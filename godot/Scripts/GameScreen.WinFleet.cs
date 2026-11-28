@@ -593,15 +593,13 @@ public partial class GameScreen
             var p = post;
             var col = Boxed(new VBoxContainer(), 8);
             col.CustomMinimumSize = new Vector2(CardW, 0);
+            // the post's name, then Paul's info mark 4 px after it (his frame, 2026-11-28 evening): its hover card says what the post does
+            var title = Boxed(new HBoxContainer(), 4);
             var cap = Look.Words(GameSession.PostWords(post), 12, Look.Text);
-            cap.MouseFilter = MouseFilterEnum.Pass;
-            cap.TooltipText = post switch
-            {
-                CharacterPost.Admiral => "The Admiral multiplies the fleet's bombardment and makes its fighters hit harder in battle.",
-                CharacterPost.General => "The General leads the troops when the fleet invades.",
-                _ => "The Commander has no effect yet.",
-            };
-            col.AddChild(cap);
+            cap.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            title.AddChild(cap);
+            title.AddChild(InfoMark(PostTip(post), $"Post info {f.Id} {post}"));
+            col.AddChild(title);
             var z = DropZone($"Fleet {f.Id} {post}", $"make {GameSession.PostWords(post)}", d => RefuseFleetPost(d, f, p), d => DropFleetPost(d, f, p));
             if (Cm.HolderOf(f.Id, post) is { } holder) z.Flow.AddChild(PostLeader(holder, f));
             else z.Flow.AddChild(EmptyCard(DropLeader));
@@ -737,7 +735,7 @@ public partial class GameScreen
     }
 
     /// <summary>This fleet's choice when an enemy fleet arrives, Defensive (fight) or Elusive (pull back), as the frames' switch (2026-11-28):
-    /// a #05060A well in a #182139 outline, 2 px in, the chosen half filled #182139, the other's word #54638A (#7893C5 on #0D1019 under the mouse, so it never looks chosen). rule: m4-battle-classic §1.3 (per fleet; in a battle with both, the Elusive
+    /// a #05060A well in a #182139 outline, 2 px in, the chosen half filled #182139, the other's word #54638A (#7893C5 on #0D1019 under the mouse, so it never looks chosen); each word has Paul's info mark, whose hover card explains it. rule: m4-battle-classic §1.3 (per fleet; in a battle with both, the Elusive
     /// fleets leave in their first step and the rest fight).</summary>
     Control BehaviorRow(Fleet f)
     {
@@ -749,14 +747,10 @@ public partial class GameScreen
         sw.AddThemeStyleboxOverride("panel", frame);
         var row = Boxed(new HBoxContainer(), 2);
         sw.AddChild(row);
-        foreach (var (word, on, tip) in new[]
-        {
-            ("Defensive", false, "This fleet stays and fights an enemy fleet that arrives."),
-            ("Elusive", true, "This fleet pulls back when an enemy fleet arrives, instead of fighting. Your Defensive fleets there stay and fight without it. An enemy ship that blocks retreat can keep it in the fight."),
-        })
+        foreach (var (word, on, tip) in new[] { ("Defensive", false, DefensiveTip), ("Elusive", true, ElusiveTip) })
         {
             bool r = on, chosen = retreat == on;
-            var b = new Button { FocusMode = FocusModeEnum.None, TooltipText = Ui.Wrap(tip + (chosen ? " Chosen." : "")),
+            var b = new Button { FocusMode = FocusModeEnum.None,
                 MouseDefaultCursorShape = chosen ? CursorShape.Arrow : CursorShape.PointingHand, SizeFlagsVertical = SizeFlags.ExpandFill };
             var clear = new Color(0, 0, 0, 0);
             StyleBoxFlat Seg(Color fill) { var x = Look.Box(fill); x.SetCornerRadiusAll(SegmentRadius); x.AntiAliasing = SegmentRadius > 0; return x; }
@@ -766,10 +760,17 @@ public partial class GameScreen
             b.AddThemeStyleboxOverride("pressed", Seg(Look.Outline));
             b.AddThemeStyleboxOverride("hover_pressed", Seg(Look.Outline));
             b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+            // the word, then the info mark 4 px after it (Paul's frame, 2026-11-28 evening): the explanation shows on the mark, not on the
+            // whole half, so a click on the switch never pops a card
+            var h = Boxed(new HBoxContainer(), 4);
             // the unchosen word in #54638A, as the frames mark a shut tab: the #182139 half alone is 1.3:1 on the well (review 39)
             var l = Look.Words(word, 12, chosen ? Look.Text : Look.Soft, true);
             l.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            Fill(b, l, 8, 7);
+            h.AddChild(l);
+            var mark = InfoMark(tip, $"Behavior info {word}");
+            mark.MouseDefaultCursorShape = b.MouseDefaultCursorShape;   // a click on the mark is a click on the half
+            h.AddChild(mark);
+            Fill(b, h, 8, 7);
             if (!chosen) { b.MouseEntered += () => l.AddThemeColorOverride("font_color", Look.Muted); b.MouseExited += () => l.AddThemeColorOverride("font_color", Look.Soft); }
             b.Pressed += () => { if (r != Elusive()) { SetRetreat(f, r); MgRefreshSoon(); } };
             b.SetMeta(UiTest.FullName, $"Behavior {word}");
@@ -777,6 +778,38 @@ public partial class GameScreen
             row.AddChild(b);
         }
         return sw;
+    }
+
+    // rule: m4-battle-classic §1.3 and m4-retreat-damage-repair §1, §3, §6: a Defensive side leaves only when nothing it has can hurt the
+    // enemy; an Elusive fleet leaves in its first step, to the system it came from when that is friendly or neutral with no enemy there,
+    // else the nearest such neighbour; a gravity well, a big Hold beam (New) or no such neighbour keeps it in the fight
+    const string DefensiveTip = "Stays and fights when an enemy fleet arrives. It pulls back only when its ships can no longer hurt the enemy.";
+    const string ElusiveTip = "Pulls back at once when an enemy fleet arrives, to the system it came from when that is safe. Some enemy ships, or no safe system next door, can keep it in the fight.";
+
+    // rule: m5-characters-and-talent §Posts: the Admiral's leadership L multiplies bombardment by L / 40 + 1 (m3-bombardment) and, in the
+    // New battle, adds L / 4 percent to the fleet's squadrons' damage (m4-battle-new §8); the fleet's General gives its landing regiments
+    // L / 30 (m3-assault); the Commander (Classic switch only) does nothing in the strategic game
+    string PostTip(CharacterPost post) => post switch
+    {
+        CharacterPost.Admiral => "Leads the fleet. The higher their leadership, the harder the fleet bombards"
+            + (S.Rules == Praedra.Core.Battle.BattleRuleset.New ? " and the harder its fighters hit in battle." : "."),
+        CharacterPost.General => "Leads the fleet's troops when it invades. The higher their leadership, the stronger the regiments that land.",
+        _ => "The Commander has no effect on the fleet.",
+    };
+
+    /// <summary>
+    /// Paul's info mark (Paper "cell-Info-8", 2026-11-28 evening): an 8 px i in a ring, flat #54638A, #7893C5 under the mouse; its hover
+    /// card explains the thing beside it. It lets clicks through to the button it sits in.
+    /// </summary>
+    static Control InfoMark(string tip, string key)
+    {
+        var hold = new CenterContainer { MouseFilter = MouseFilterEnum.Pass, TooltipText = Ui.Wrap(tip), SizeFlagsVertical = SizeFlags.ShrinkCenter };
+        var icon = IconPic.Of(PixelIconData.Bar["info8"], 1, Look.Soft, flat: true);
+        hold.AddChild(icon);
+        hold.MouseEntered += () => icon.Recolor(Look.Muted);
+        hold.MouseExited += () => icon.Recolor(Look.Soft);
+        hold.SetMeta(UiTest.FullName, key);
+        return hold;
     }
 
     bool CanAttackHere(Fleet f) => Still(f) && !S.IsDestroyed(f.At) && S.OwnerOf(f.At) != Me
