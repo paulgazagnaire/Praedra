@@ -73,17 +73,18 @@ public partial class GameScreen
         var enemy = S.VisibleEnemyFleetsAt(name);
         bool uprising = S.Host.Support.IsUprising(name);
         bool blockaded = S.Game.State.Blockades.TryGetValue(name, out var blockader);
-        if (have < need || uprising || blockaded || enemy.Count > 0 || sup < 40)
-            using (Card(Look.Bg, have < need && !uprising && enemy.Count == 0 && !blockaded ? new Color(Ui.Warn, 0.6f) : new Color(Ui.Danger, 0.7f), 8))
+        bool shortOf = S.Host.Support.GarrisonShort(name); // fighters back the regiments (rule: m2-uprisings-and-garrison §Fighters back the garrison)
+        if (shortOf || uprising || blockaded || enemy.Count > 0 || sup < 40)
+            using (Card(Look.Bg, shortOf && !uprising && enemy.Count == 0 && !blockaded ? new Color(Ui.Warn, 0.6f) : new Color(Ui.Danger, 0.7f), 8))
             {
                 if (uprising) Line("Uprising: the people are in revolt. Yards and mines stop until it ends. Station more regiments, or send a leader on Subdue Uprising.", Bad, 13);
                 if (blockaded) Line(blockader == Me ? "Blockaded by you: mines and yards here stop." : $"Blockaded by the {S.NameOf(blockader)}: mines and yards here stop until their fleet is driven off.", Bad, 13);
                 if (enemy.Count > 0) Line($"Enemy fleet here now: {string.Join("; ", enemy)}", Bad, 13);
                 if (sup < 40) Line($"Loyalty {sup}%: the people lean to the {S.NameOf(S.Enemy)}. Low loyalty needs more troops to keep order.", Bad, 13);
-                if (have < need)
+                if (shortOf)
                 {
-                    Line($"Short of troops: {have} of {need} regiments. Below 60% loyalty a system needs one regiment for every 10 points under 60, or it revolts.", Ui.Warn, 13);
-                    GarrisonFix(name, need - have);
+                    Line($"Short of troops: {HoldWords(name)} of {need} regiments. Below 60% loyalty a system needs one regiment for every 10 points under 60, or it revolts. Fighters based here count half a regiment each, never alone.", Ui.Warn, 13);
+                    GarrisonFix(name, S.Host.Support.RegimentsShort(name));
                 }
             }
 

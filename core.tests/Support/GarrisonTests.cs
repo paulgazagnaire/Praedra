@@ -4,7 +4,7 @@ using Praedra.Core.Support;
 
 namespace Praedra.Core.Tests.Support;
 
-// m2-uprisings-and-garrison, tests G1 to G25.
+// m2-uprisings-and-garrison, tests G1 to G30.
 public class GarrisonTests
 {
     private const string Ally = "Drift Harbour";
@@ -494,5 +494,79 @@ public class GarrisonTests
         Assert.Equal(new[] { 2 + 3 + 2, 4 + 5 + 2 }, ev.Select(e => e.Score).ToArray());
         Assert.Equal(1 + 30 + 10, w.Sup.StateOf(Emp)!.IncidentDue);
         Assert.Equal(1 + 30 + 20, w.Sup.StateOf(Ally)!.IncidentDue);
+    }
+
+    // ---------------------------------------------------------------- fighters back the garrison (Paul 2026-11-28, card "Half, capped")
+
+    private static SupWorld FighterWorld(int support, int regiments, int squadrons, SupportParams? prm = null, bool uprising = false)
+    {
+        var w = new SupWorld(prm: prm);
+        w.Hold(Emp, Side.Hand, support);
+        w.Regiments(Emp, Side.Hand, "Tranches", regiments);
+        for (int i = 0; i < squadrons; i++) w.W.Eco.AddObject(Side.Hand, "Gleaner", Emp);
+        if (uprising) w.Uprising(Emp, Side.Hand, erosionDue: 30, incidentDue: 90);
+        return w;
+    }
+
+    // m2-uprisings-and-garrison G26: s = 40 (N = 2): 1 regiment + 2 squadrons = 15 < 20, uprising; 2 regiments alone hold
+    [Fact]
+    public void G26_FightersAddHalfARegimentCapped()
+    {
+        var w = FighterWorld(40, 1, 2);
+        Assert.Equal(15, w.Sup.Garrison10(Emp));
+        Assert.True(w.Sup.GarrisonShort(Emp));
+        Assert.Equal(1, w.Sup.RegimentsShort(Emp)); // a second regiment: 20 + min(10, 10) = 30 >= 20
+        w.Stub.Queue(0);
+        w.Run(1);
+        Assert.True(w.Sup.IsUprising(Emp));
+        var ok = FighterWorld(40, 2, 0);
+        ok.Run(1);
+        Assert.False(ok.Sup.IsUprising(Emp));
+        Assert.Equal(30, FighterWorld(40, 2, 4).Sup.Garrison10(Emp)); // 20 + min(20, 10)
+        Assert.Equal(15, FighterWorld(40, 1, 1).Sup.Garrison10(Emp)); // Paul's example: 1 regiment and a fighter = 1.5
+    }
+
+    // m2-uprisings-and-garrison G27: s = 50 (N = 1), 0 regiments + 6 squadrons: G10 = 0, the uprising starts
+    [Fact]
+    public void G27_FightersAloneHoldNothing()
+    {
+        var w = FighterWorld(50, 0, 6);
+        Assert.Equal(0, w.Sup.Garrison10(Emp));
+        w.Stub.Queue(0);
+        w.Run(1);
+        Assert.True(w.Sup.IsUprising(Emp));
+    }
+
+    // m2-uprisings-and-garrison G28: uprising on, s = 50 (2N = 2): 1 regiment + 3 squadrons = 15, stays on; with cap 100 it is 20 and ends
+    [Theory]
+    [InlineData(50, true)]
+    [InlineData(100, false)]
+    public void G28_CapDecidesTheUprisingEnd(int cap, bool staysOn)
+    {
+        var w = FighterWorld(50, 1, 3, new SupportParams { FighterGarrisonCapPercent = cap }, uprising: true);
+        w.Run(1);
+        Assert.Equal(staysOn, w.Sup.IsUprising(Emp));
+    }
+
+    // m2-uprisings-and-garrison G29: switch off: fighters never count (Classic)
+    [Fact]
+    public void G29_SwitchOffIsClassic()
+    {
+        var w = FighterWorld(40, 1, 4, new SupportParams { FightersBackGarrison = false });
+        Assert.Equal(10, w.Sup.Garrison10(Emp));
+        Assert.Equal(1, w.Sup.RegimentsShort(Emp));
+    }
+
+    // m2-uprisings-and-garrison G30: squadrons not on the system (aboard) and the other side's do not count; nor do unfinished ones
+    [Fact]
+    public void G30_OnlyTheHoldersSquadronsOnTheSystem()
+    {
+        var w = FighterWorld(50, 1, 0);
+        w.W.Eco.AddObject(Side.Hand, "Gleaner");                    // no system: aboard a ship
+        w.W.Eco.AddObject(Side.Hand, "Gleaner", Emp, completed: false);
+        w.W.Eco.AddObject(Side.Collective, "Needle", Emp);
+        Assert.Equal(10, w.Sup.Garrison10(Emp));
+        w.W.Eco.AddObject(Side.Hand, "Gleaner", Emp);
+        Assert.Equal(15, w.Sup.Garrison10(Emp));
     }
 }

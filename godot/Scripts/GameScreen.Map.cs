@@ -137,7 +137,7 @@ public partial class GameScreen
             {
                 if (!mine) return null;
                 if (S.Host.Support.IsUprising(n) || S.VisibleEnemyFleetsAt(n).Count > 0) return new GalaxyView.MapMark(Ui.Danger, 2.8f);
-                if (S.Host.Support.RegimentCount(n) < S.Host.Support.RequiredGarrison(n) || S.Game.State.Blockades.ContainsKey(n)) return new GalaxyView.MapMark(Ui.Warn, 2.5f);
+                if (S.Host.Support.GarrisonShort(n) || S.Game.State.Blockades.ContainsKey(n)) return new GalaxyView.MapMark(Ui.Warn, 2.5f);
                 return null;
             }
             case MapLayer.Yards:
@@ -238,8 +238,8 @@ public partial class GameScreen
             row.Owner = Me; row.Known = true;
             int sup = eco.SupportOf(n, Me);
             row.Support = $"{sup}%"; row.SupportColor = sup < 40 ? Ui.Enemy : sup >= 60 ? Ui.You : Ui.Text;
-            int have = S.Host.Support.RegimentCount(n), need = S.Host.Support.RequiredGarrison(n);
-            row.Troops = $"{have} / {need}"; row.TroopsColor = have < need ? Ui.Warn : Ui.Text;
+            int need = S.Host.Support.RequiredGarrison(n); // fighters on the ground add half a regiment each (rule: m2-uprisings-and-garrison §Fighters back the garrison)
+            row.Troops = $"{HoldWords(n)} / {need}"; row.TroopsColor = S.Host.Support.GarrisonShort(n) ? Ui.Warn : Ui.Text;
             var slots = eco.SlotsOf(n);
             row.Slots = $"{eco.EnergyUsed(n)} / {slots.Energy}";
             var acts = new List<string>();

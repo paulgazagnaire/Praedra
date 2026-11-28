@@ -72,9 +72,9 @@ public partial class GameScreen
             if (enemy.Count > 0)
                 list.Add(new Item($"enemy-{n}", Level.Danger, $"Enemy fleet at {n}", string.Join("; ", enemy), n, GoThere(n)));
             if (sup.IsUprising(n))
-                list.Add(new Item($"uprising-{n}", Level.Danger, $"Uprising on {n}", $"Yards and mines there stop. It has {have} of {need} regiments needed.", n, FixTroops(n, Math.Max(1, need - have))));
-            else if (have < need)
-                list.Add(new Item($"short-{n}", Level.Warn, $"{n} is short of troops: {have} of {need}", $"At {eco.SupportOf(n, Me)}% support it needs {need}. With fewer, its people may revolt and its yards and mines stop.", n, FixTroops(n, need - have)));
+                list.Add(new Item($"uprising-{n}", Level.Danger, $"Uprising on {n}", $"Yards and mines there stop. It has {have} of {need} regiments needed.", n, FixTroops(n, Math.Max(1, sup.RegimentsShort(n)))));
+            else if (sup.GarrisonShort(n)) // fighters back the regiments (rule: m2-uprisings-and-garrison §Fighters back the garrison)
+                list.Add(new Item($"short-{n}", Level.Warn, $"{n} is short of troops: {HoldWords(n)} of {need}", $"At {eco.SupportOf(n, Me)}% support it needs {need}. With fewer, its people may revolt and its yards and mines stop.", n, FixTroops(n, sup.RegimentsShort(n))));
             if (S.Game.State.Blockades.TryGetValue(n, out var b) && b != Me)
                 list.Add(new Item($"blockade-{n}", Level.Warn, $"{n} is blockaded", "Its mines and yards stop until the enemy fleet is driven off.", n, GoThere(n)));
         }
