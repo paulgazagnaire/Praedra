@@ -186,6 +186,7 @@ public static class AiLevels
         Neutralise = true, NeutraliseElsewherePercent = NeutraliseAnywhere, RefitAway = true,
         ShieldsFeltDays = ShieldsFeltWindow, RaidShieldsSeen = true, WreckShields = true,
         FighterWaitMax = FightersWaiting, WinWallsForgetDays = WallsForgetDays, WinSiege = true,
+        GuardedOriginWait = true,
     };
 
     /// <summary>
@@ -213,6 +214,14 @@ public static class AiLevels
     // Medium Collective vs Maverick's Grinder Hand 9 / 233 / 46, 1903, 144 -> 9 / 238 / 41, 1883, 157; Hard mirror 26 / 209 / 53, 1905, 133
     // -> 24 / 215 / 49, 1891, 138; Medium mirror 9 / 250 / 29, 1872, 167 -> 9 / 254 / 25, 1851, 176. Grinder seeds 18, 119, 192 and 227
     // (Collective 264 to 538 worlds, open at day 3000 behind Charter's two generators): all four Collective wins, days 2006 to 2890.
+
+    // GuardedOriginWait at Medium and Hard (QA-136, Rooster 2026-11-28; the Collective only): no team sets out past enemy ships in orbit, and the
+    // free leaders standing under them walk to the nearest held world with none seen. Plans that make sense first (a Collective marching its
+    // leaders one after another past a Hand fleet looks stupid), measured for no cost: 288 seeds, MedE, main 542000b, Hand / Collective / open,
+    // wins by day 2000, off -> on: Hard mirror 22 / 230 / 36, 149 -> 20 / 237 / 31, 152 (leaders staying put instead: 26 / 218 / 44, abducted
+    // under the fleet). 24 Hard seeds to day 1500: leaders caught leaving 16 -> 0; caught at the target 15 -> 34 (the same missions now reach
+    // defended targets; the picker's fault, next). Medium mirror 11 / 253 / 24, 178 -> 10 / 247 / 31, 175; Medium Collective vs Grinder (96
+    // seeds) 4 / 79 / 13, 60 -> 2 / 82 / 12, 56. All inside the noise (about 10 wins in 288).
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

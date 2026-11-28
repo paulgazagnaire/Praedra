@@ -310,6 +310,10 @@ public sealed partial class SimpleAi
         if (hit == null || (lookStamp is int ls && hit.Day < ls) || hit.Value >= GateShieldsLeast()) return false;
         foreach (var n in NotesSince(AiNoteKind.WallsRefused, hit.Day))
             if (n.System == system && n.Day >= hit.Day) return false;
+        // a later own shelling there that got no hits (a ShieldsFelt note after the newest hit; an own Sabotage success, -1, is no such shelling)
+        // reads the walls back up (Ponytail #444)
+        foreach (var n in NotesSince(AiNoteKind.ShieldsFelt, hit.Day + 1))
+            if (n.System == system && n.Day > hit.Day && n.Value >= 0) return false;
         return true;
     }
 
