@@ -261,7 +261,7 @@ public partial class GameScreen
             if (S.Host.Support.IsUprising(n)) { info.Add("UPRISING"); row.InfoColor = Ui.Danger; }
             else if (S.VisibleEnemyFleetsAt(n).Count > 0) { info.Add("enemy here"); row.InfoColor = Ui.Danger; }
             else if (S.Game.State.Blockades.ContainsKey(n)) { info.Add("blockade"); row.InfoColor = Ui.Warn; }
-            else if (have < need) { info.Add($"{need - have} short"); row.InfoColor = Ui.Warn; }
+            else if (S.Host.Support.GarrisonShort(n)) { info.Add($"{S.Host.Support.RegimentsShort(n)} short"); row.InfoColor = Ui.Warn; }
             if (n == S.MyHqSystem) info.Insert(0, "HQ");
             row.Info = info.Count == 0 ? "live" : string.Join(", ", info);
             return row;
