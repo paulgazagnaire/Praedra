@@ -381,11 +381,11 @@ public partial class GameScreen
         foreach (var (id, sys, day) in seen)
         {
             int cid = id; string at = sys;
-            string cap = S.AbductionCap(id) is int c ? $" - at most {c}% a try" : "";
+            string cap = S.KeyCap(k, id) is int c ? $" - at most {c}% a try" : "";
             string when = S.InboundReachDay(id, sys) == day ? $"heading to {sys}, arrives day {day}" : $"seen at {sys}, day {day}"; // §N6d
             var b = Act($"{(p.TargetChar == id ? "> " : "")}{(kill ? "Assassinate" : "Abduct")} {S.CharName(id)} ({when}){cap}",
                 () => { p.TargetChar = cid; p.Target = at; _panelDirty = true; _panelTimer = 0; },
-                S.AbductionCap(id) is int c2
+                S.KeyCap(k, id) is int c2
                     ? $"A key leader: each try succeeds at most {c2}% of the time, and never while they ride a fleet, or stand at their capital while it holds as many regiments as it needs to stay calm."
                       // rule: m5-missions §6a.4: a success kills only with a member of combat and espionage both at least the minimum, else it injures
                       + (kill ? $" A success kills them only if someone on your team has combat {mp.KeyTeamMinCombat} and espionage {mp.KeyTeamMinEspionage} or more ({mp.KeyKidnapPercent}% of those take them prisoner instead); otherwise it only injures them." : "")

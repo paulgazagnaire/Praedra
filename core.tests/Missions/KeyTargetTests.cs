@@ -322,6 +322,33 @@ public class KeyTargetTests
         var k = GameData.Default.Missions.KeyTargets;
         Assert.Equal(new[] { (MaeAbara, 2), (Nobody, 4), (Chair, 2), (Ravilla, 4) }, k.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)).ToArray());
     }
+
+    // m5-missions KT18 (Decided Paul 2026-11-28, card "Kill, but hard"): Ledger and Midwife are key targets of Assassination only, at most 4%
+    // a try. The exposure gate guards them against Assassination; their Abduction stays an ordinary one (not gated, no cap).
+    [Fact]
+    public void KT18_LedgerAndMidwifeAreKeysOfAssassinationOnly()
+    {
+        var a = GameData.Default.Missions.AssassinationKeyTargets;
+        Assert.Equal(new[] { (Ledger, 4), (Midwife, 4) }, a.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)).ToArray());
+        var w = Assassin(Ledger);
+        Assert.True(w.Host.Missions.IsKeyTarget(MissionKind.Assassination, Ledger, out int cap));
+        Assert.Equal(4, cap);
+        Assert.False(w.Host.Missions.IsKeyTarget(MissionKind.Abduction, Ledger, out _));
+        Assert.True(w.Host.Missions.IsKeyTarget(MissionKind.Assassination, Midwife, out _));
+        RideFleet(w, Ledger, Side.Collective);
+        Assert.Equal(Protected, StartReason(w, MissionKind.Assassination, Ravilla, Ledger));
+        var ab = Assassin(Ledger);
+        RideFleet(ab, Ledger, Side.Collective);
+        Assert.NotEqual(Protected, StartReason(ab, MissionKind.Abduction, Ravilla, Ledger));
+    }
+
+    // m5-missions §6a data: a kinds value other than both or assassination is refused at load
+    [Fact]
+    public void KT18_BadKindsIsRefused()
+    {
+        const string csv = "character,name,cap_percent,source,kinds\n577,Ledger,4,test,abduction\n";
+        Assert.Throws<Praedra.Core.Data.DataLoadException>(() => MissionData.ParseKeyTargetFile(csv));
+    }
 }
 
 internal static class KeyTestExt

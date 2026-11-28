@@ -1,5 +1,7 @@
-character,name,cap_percent,source
-578,Nobody,4,"Decided Paul 2026-10-16 (Mon lowest); numbers Proposal, missions/09 §4"
-576,Mae Abara,2,"Decided Paul 2026-10-16 (Mon lowest); numbers Proposal, missions/09 §4"
-641,Cassia Ravilla,4,"Decided Paul 2026-10-16 (Abduction gate); numbers Proposal placeholders, m5-missions §6a"
-640,The Chair,2,"Decided Paul 2026-10-16 (Abduction gate); numbers Proposal placeholders, m5-missions §6a"
+character,name,cap_percent,source,kinds
+578,Nobody,4,"Decided Paul 2026-10-16 (Mon lowest); numbers Proposal, missions/09 §4",both
+576,Mae Abara,2,"Decided Paul 2026-10-16 (Mon lowest); numbers Proposal, missions/09 §4",both
+641,Cassia Ravilla,4,"Decided Paul 2026-10-16 (Abduction gate); numbers Proposal placeholders, m5-missions §6a",both
+640,The Chair,2,"Decided Paul 2026-10-16 (Abduction gate); numbers Proposal placeholders, m5-missions §6a",both
+577,Ledger,4,"Decided Paul 2026-11-28 (card 'Kill, but hard': like Nobody, at most 4% a try); Assassination only, m5-missions §6a",assassination
+579,Midwife,4,"Decided Paul 2026-11-28 (card 'Kill, but hard': like Nobody, at most 4% a try); Assassination only, m5-missions §6a",assassination

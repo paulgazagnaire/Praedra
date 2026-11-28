@@ -118,11 +118,13 @@ public class KeyTargetProtectionTests
     }
 
     // m5-missions MI71: KeyTargetGuards: at the job check of a key-target mission, Full (DEFAULT) adds the landed regiment (the walk before B2d);
-    // Classic keeps the B2d planet guards (special forces only: no detection draw); a non-key target (Midwife) never gets it
+    // Classic keeps the B2d planet guards (special forces only: no detection draw); a non-key target (Forty-One) never gets it. Midwife is a key
+    // target of Assassination since Paul's card "Kill, but hard" (2026-11-28, §6a, KT18), so he gets it too
     [Theory]
     [InlineData(KeyTargetGuards.Full, Nobody, true)]
     [InlineData(KeyTargetGuards.Classic, Nobody, false)]
-    [InlineData(KeyTargetGuards.Full, Midwife, false)]
+    [InlineData(KeyTargetGuards.Full, FortyOne, false)]
+    [InlineData(KeyTargetGuards.Full, Midwife, true)]
     public void MI71_KeyTargetGuards(KeyTargetGuards mode, int target, bool walked)
     {
         var w = KeyJob(target, new MissionParams { KeyTargetGuards = mode });

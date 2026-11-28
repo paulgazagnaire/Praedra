@@ -181,7 +181,10 @@ public sealed partial class GameSession
         && Chars.ClassOf(c).Kind == Praedra.Core.Characters.CharacterKind.Major && !Chars.Params.MajorsCanDie;
 
     /// <summary>The per-try cap of a key leader of the Abduction and Assassination rules (one file, one cap), or null (rule: m5-missions §6a, KeyTargetRules).</summary>
-    public int? AbductionCap(int id) => Missions.IsKeyTarget(MissionKind.Abduction, id, out int cap) ? cap : null;
+    public int? AbductionCap(int id) => KeyCap(MissionKind.Abduction, id);
+
+    /// <summary>The per-try cap of a key leader for this kind (Ledger and Midwife are keys of Assassination only), or null (rule: m5-missions §6a).</summary>
+    public int? KeyCap(MissionKind k, int id) => Missions.IsKeyTarget(k, id, out int cap) ? cap : null;
 
     /// <summary>Is Burn the Books still a mission the player can be offered? Off, or the books already burned: the planner hides it. rule: m5-missions §6b Target.</summary>
     public bool BooksOffered => Missions.Params.BurnTheBooks && !Game.State.Missions.BooksBurned;
