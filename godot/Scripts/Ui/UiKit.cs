@@ -36,8 +36,9 @@ public static class Ui
     public static Color Text2 => InWindow ? WinText : _text2;
     /// <summary>Quiet text (mid grey; in a window #BABABA too: it stays readable).</summary>
     public static Color Text3 => InWindow ? WinText : _text3;
-    /// <summary>Greyed out: what you can't use or don't know yet (in a window #454545, Paul 2026-11-19).</summary>
-    public static Color Dimmed => InWindow ? WinDim : _text3;
+    /// <summary>What you don't know yet: an unexplored name, an empty place (in a window #54638A: the frames of 2026-11-28 never set words
+    /// in #3A4562, and these are read, Ponytail on #446). What can't be used is greyed with <see cref="WinDim"/> as a disabled control.</summary>
+    public static Color Dimmed => InWindow ? Look.Soft : _text3;
     public static readonly Color You = new("5aa9f0");
     public static readonly Color YouDeep = new("1b3149");
     public static readonly Color Enemy = new("f08047");
@@ -70,7 +71,7 @@ public static class Ui
     public static readonly Color WinText = Look.Text;       // #B8C2E0 every other line you read, small labels
     public static readonly Color WinHover = Look.Soft;      // #54638A the outline under the mouse (a button: #182139, hover, then #B8C2E0 pressed)
     public static readonly Color WinButtonInk = Look.Soft;   // #54638A the window buttons ⋮⋮ – × (the frames of 2026-11-28)
-    public static readonly Color WinDim = Look.Dim;         // #3A4562 greyed out: unexplored, not researched, placeholders like "Empty"
+    public static readonly Color WinDim = Look.Dim;         // #3A4562 greyed out: a control or card that can't be used (not researched)
     public static readonly Color WinLine = Look.Edge;       // #182139 the outline of tiles, bar tracks, empty slots
     /// <summary>The edge of a window and of the pieces on the map: lighter than the lines inside, so a window stands off the map
     /// (Paul 2026-11-14 chose a lighter edge; #606060 is 2.9:1 on the window's #141416).</summary>

@@ -65,7 +65,7 @@ public partial class GameScreen
     /// <summary>An empty post says what to do with it (impeccable critique 2026-11-14: "Empty" taught nothing).</summary>
     const string DropLeader = "Drop a leader here";
 
-    /// <summary>A place nobody fills yet: its words in the darkest grey in a dashed frame (Paul 2026-11-14). <paramref name="slot"/>: one
+    /// <summary>A place nobody fills yet: its words in the quiet blue-grey in a dashed frame (Paul 2026-11-14; the 2026-11-28 frames' colours). <paramref name="slot"/>: one
     /// post (the General, an Admiral), drawn the size of a tile.</summary>
     Label EmptySlot(string text, bool slot = false)
     {
