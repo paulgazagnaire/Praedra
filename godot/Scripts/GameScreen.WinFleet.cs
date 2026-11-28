@@ -787,13 +787,13 @@ public partial class GameScreen
     const string ElusiveTip = "Pulls back at once when an enemy fleet arrives, to the system it came from when that is safe. Some enemy ships, or no safe system next door, can keep it in the fight.";
 
     // rule: m5-characters-and-talent §Posts: the Admiral's leadership L multiplies bombardment by L / 40 + 1 (m3-bombardment) and, in the
-    // New battle, adds L / 4 percent to the fleet's squadrons' damage (m4-battle-new §8); the fleet's General gives its landing regiments
-    // L / 30 (m3-assault); the Commander (Classic switch only) does nothing in the strategic game
+    // New battle, adds L / 4 percent to the fleet's squadrons' damage (m4-battle-new §8); the fleet's General adds L / 30 to each landing regiment's
+    // duel roll (m3-assault §3); the Commander (Classic switch only) does nothing in the strategic game
     string PostTip(CharacterPost post) => post switch
     {
         CharacterPost.Admiral => "Leads the fleet. The higher their leadership, the harder the fleet bombards"
             + (S.Rules == Praedra.Core.Battle.BattleRuleset.New ? " and the harder its fighters hit in battle." : "."),
-        CharacterPost.General => "Leads the fleet's troops when it invades. The higher their leadership, the stronger the regiments that land.",
+        CharacterPost.General => "Leads the fleet's troops when it invades. The higher their leadership, the better its regiments fight as they land.",
         _ => "The Commander has no effect on the fleet.",
     };
 
