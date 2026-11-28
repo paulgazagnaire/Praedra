@@ -348,6 +348,32 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(2, on.Notes.Count(n => n.Kind == AiNoteKind.ShieldsFelt));
     }
 
+    // WinSiege readback (m3-bombardment §2 hits = max(0, P - S); m3-assault check 4, Ponytail #444 and #448): an own shelling of Charter that got
+    // hits through shields below what the gate's generators give reads as walls down; a later shelling with no hits reads them back up only when
+    // its power (the ShieldsFelt value of a no-hit shelling: the shields are at least that) reaches the gate's least, since a weak raid that
+    // failed proves nothing about the walls.
+    [Fact]
+    public void WinSiege_AFailedShellingReadsTheWallsBackUpOnlyWithPowerEnough()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium));
+        m.RunTo(10);
+        var ai = m.Collective;
+        var mem = host.AiMemoryFor(Side.Collective, true);
+        string charter = Praedra.Core.Control.ControlModule.CapitalSystem;
+        int gate = ai.GateShieldsLeast(), d = host.Game.Day;
+        Assert.True(gate > 1);
+        void Note(AiNoteKind k, int day, int value) => mem.Notes.Add(new AiNote { Kind = k, System = charter, Day = day, Floor = day, Value = value });
+        Assert.False(ai.WinWallsFeltDown(charter, null)); // no shelling yet
+        Note(AiNoteKind.ShieldsFelt, d - 3, gate - 1);
+        Note(AiNoteKind.ShieldsHit, d - 3, gate - 1); // hits through shields below the gate's: walls down
+        Assert.True(ai.WinWallsFeltDown(charter, null));
+        Note(AiNoteKind.ShieldsFelt, d - 2, gate / 2); // a weak raid got no hits: proves only S >= its power
+        Assert.True(ai.WinWallsFeltDown(charter, null));
+        Note(AiNoteKind.ShieldsFelt, d - 1, gate); // a shelling the gate's walls would stop got no hits: walls up
+        Assert.False(ai.WinWallsFeltDown(charter, null));
+    }
+
     // GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy fleets
     // and no own Lien-150 is checked by every ship there). QA's game: seed 8383, MedA, Hard mirror, New battle, QA's base parameters, to day
     // 1000, with the leader rules of main ba6a7f7 (no fleet catch, no inbound sightings, plain Autoroute): Hand ships over Natalis foiled every

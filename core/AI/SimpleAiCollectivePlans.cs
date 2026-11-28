@@ -300,7 +300,7 @@ public sealed partial class SimpleAi
     /// (WallsRefused, so WinWallsForgetDays must be on). Only a shelling with hits tells the true S; one with none tells only the power that
     /// failed (ShieldsFelt), which is no proof the walls fell.
     /// </summary>
-    private bool WinWallsFeltDown(string system, int? lookStamp)
+    internal bool WinWallsFeltDown(string system, int? lookStamp)
     {
         if (!WinSiegeOn || !WallsForgetOn || system != WinTarget()) return false;
         int since = Today - _p.ShieldsFeltDays;
@@ -310,11 +310,16 @@ public sealed partial class SimpleAi
         if (hit == null || (lookStamp is int ls && hit.Day < ls) || hit.Value >= GateShieldsLeast()) return false;
         foreach (var n in NotesSince(AiNoteKind.WallsRefused, hit.Day))
             if (n.System == system && n.Day >= hit.Day) return false;
+        // a later own shelling there that got no hits with power the gate's walls would stop (a ShieldsFelt note after the newest hit, its value
+        // the power that failed: the shields are at least that) reads the walls back up; a weak raid that failed proves nothing (Ponytail #444, #448)
+        int gate = GateShieldsLeast();
+        foreach (var n in NotesSince(AiNoteKind.ShieldsFelt, hit.Day + 1))
+            if (n.System == system && n.Day > hit.Day && n.Value >= gate) return false;
         return true;
     }
 
     /// <summary>The least shields the assault gate's number of shield generators can give (the weakest generator class, that many times; rule: m3-assault check 4).</summary>
-    private int GateShieldsLeast()
+    internal int GateShieldsLeast()
     {
         int least = int.MaxValue;
         foreach (var c in _h.Data.Defenses.Classes)
