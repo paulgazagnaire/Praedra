@@ -186,6 +186,7 @@ public static class AiLevels
         Neutralise = true, NeutraliseElsewherePercent = NeutraliseAnywhere, RefitAway = true,
         ShieldsFeltDays = ShieldsFeltWindow, RaidShieldsSeen = true, WreckShields = true,
         FighterWaitMax = FightersWaiting, WinWallsForgetDays = WallsForgetDays, WinSiege = true,
+        GuardedOriginWait = true, MissionRiskPercent = MissionRisk,
     };
 
     /// <summary>
@@ -213,6 +214,19 @@ public static class AiLevels
     // Medium Collective vs Maverick's Grinder Hand 9 / 233 / 46, 1903, 144 -> 9 / 238 / 41, 1883, 157; Hard mirror 26 / 209 / 53, 1905, 133
     // -> 24 / 215 / 49, 1891, 138; Medium mirror 9 / 250 / 29, 1872, 167 -> 9 / 254 / 25, 1851, 176. Grinder seeds 18, 119, 192 and 227
     // (Collective 264 to 538 worlds, open at day 3000 behind Charter's two generators): all four Collective wins, days 2006 to 2890.
+
+    /// <summary>
+    /// GuardedOriginWait with MissionRiskPercent at Medium and Hard (QA-136, Rooster 2026-11-28; the Collective only). No team sets out past
+    /// enemy ships in orbit, and the free leaders standing under them walk to the nearest held world with none seen; and the planner takes half
+    /// the chance of losing the leader off a job's chance. Plans that make sense first: a Collective marching its leaders one after another past
+    /// a Hand fleet looks stupid. 96 Hard mirror seeds, MedE, to day 1500 (the same seeds each way), Collective leaders captured, off -> wait and
+    /// risk: 310 -> 286 = leaving 53 -> 0, at the target 94 -> 103, abducted 120 -> 156, caught on arrival 43 -> 27 (mission duels 147 -> 103,
+    /// paired -0.46 a game, SE 0.23); wins Collective 15 -> 17, Hand 2 -> 1; Abductions of the two keys at Charter 72 -> 7 tries, none of them
+    /// ever succeeded either way (the keys were taken elsewhere, 18 -> 21). Earlier version (no key-branch risk, commander 0), 288 seeds by day
+    /// 2000, Hand / Collective / open: Hard mirror 22 / 230 / 36 -> 23 / 236 / 29; Medium mirror 11 / 253 / 24 -> 10 / 257 / 21; Medium
+    /// Collective vs Grinder (96) 4 / 79 / 13 -> 3 / 85 / 8. Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int MissionRisk = 50;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

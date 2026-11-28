@@ -95,4 +95,13 @@ public sealed partial record SimpleAiParams
     /// (DEFAULT).
     /// </summary>
     public bool GuardedOriginWait { get; init; }
+    /// <summary>
+    /// Mission risk (Rooster 2026-11-28; with GuardedOriginWait the leaders no longer caught leaving died at defended targets instead, and with #443
+    /// the Hand's guards see teams coming and its Abduction teams wait for them): the planner takes this percent of the chance the leader is lost on
+    /// the job (LeaderRisk: foiled and caught in the escape duel, or seen coming by the guards) off the job's chance before the odds floor and the
+    /// score. Only what the side can reckon: the defenders and regiments it sees. The Collective only. 0 = no cost (DEFAULT).
+    /// </summary>
+    public int MissionRiskPercent { get; init; }
+    /// <summary>MissionRiskPercent: the percent of the leaders seen coming by the target's guards that the planner counts as lost (ai tuning).</summary>
+    public int MissionSeenLossPercent { get; init; } = 50;
 }
