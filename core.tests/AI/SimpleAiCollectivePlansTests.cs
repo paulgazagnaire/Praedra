@@ -50,7 +50,6 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(0, p.FighterWaitMaxHand); // the Hand's is Maverick's to measure
         Assert.Equal(on ? 365 : 0, p.WinWallsForgetDays); // Rooster 2026-11-28: Charter's old walls are forgotten
         Assert.Equal(on, p.WinSiege); // Rooster 2026-11-28: a pile that out-shells Charter's walls may siege it
-        Assert.Equal(on, p.GuardedOriginWait); // QA-136: no team sets out past enemy ships in orbit
     }
 
     // Plan 11, Neutralise. m2-control-and-capture §Control: a world with no regiments is held by the side with 60 support, neutral at 41 to 59.
@@ -177,7 +176,7 @@ public class SimpleAiCollectivePlansTests
         (int orders, int lateOrders, int strayOrders) Run(int max)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FighterWaitMax = max, GuardedOriginWait = false }); // QA-136 apart: its own test
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FighterWaitMax = max });
             var fighters = host.Economy.Costs.Rows.Where(r => r.Category == Praedra.Core.Economy.ObjectCategory.Fighter).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
             var since = new Dictionary<int, int>(); // lookups only
             int orders = 0, late = 0, stray = 0;
@@ -245,7 +244,7 @@ public class SimpleAiCollectivePlansTests
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them seed 29 is won both ways (kept day 1992, forgotten 2336)
             // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, both ways the Collective wins on day 2021
             var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false }); // WinSiege apart: SiegesTheWalledCharter; QA-136 apart
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false }); // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -268,7 +267,7 @@ public class SimpleAiCollectivePlansTests
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442), as the seed was scanned on main 2c98fbc
             var host = NewGame.Create(new NewGameOptions { Seed = 11, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBefore442 });
             // UseInboundSightings pinned off on both sides (AI trainer #445): the seed was scanned with it off; on, seed 11 has no winner by day 2000 either way
-            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false }); // QA-136 apart
+            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false });
             while (host.Game.Day < 2000 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -347,6 +346,32 @@ public class SimpleAiCollectivePlansTests
         on.Ingest(feed, _ => false);
         Assert.Equal(new[] { ((string?)"Charter", 9, 80) }, on.Notes.Where(n => n.Kind == AiNoteKind.ShieldsHit).Select(n => (n.System, n.Day, n.Value)).ToList());
         Assert.Equal(2, on.Notes.Count(n => n.Kind == AiNoteKind.ShieldsFelt));
+    }
+
+    // WinSiege readback (m3-bombardment §2 hits = max(0, P - S); m3-assault check 4, Ponytail #444 and #448): an own shelling of Charter that got
+    // hits through shields below what the gate's generators give reads as walls down; a later shelling with no hits reads them back up only when
+    // its power (the ShieldsFelt value of a no-hit shelling: the shields are at least that) reaches the gate's least, since a weak raid that
+    // failed proves nothing about the walls.
+    [Fact]
+    public void WinSiege_AFailedShellingReadsTheWallsBackUpOnlyWithPowerEnough()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium));
+        m.RunTo(10);
+        var ai = m.Collective;
+        var mem = host.AiMemoryFor(Side.Collective, true);
+        string charter = Praedra.Core.Control.ControlModule.CapitalSystem;
+        int gate = ai.GateShieldsLeast(), d = host.Game.Day;
+        Assert.True(gate > 1);
+        void Note(AiNoteKind k, int day, int value) => mem.Notes.Add(new AiNote { Kind = k, System = charter, Day = day, Floor = day, Value = value });
+        Assert.False(ai.WinWallsFeltDown(charter, null)); // no shelling yet
+        Note(AiNoteKind.ShieldsFelt, d - 3, gate - 1);
+        Note(AiNoteKind.ShieldsHit, d - 3, gate - 1); // hits through shields below the gate's: walls down
+        Assert.True(ai.WinWallsFeltDown(charter, null));
+        Note(AiNoteKind.ShieldsFelt, d - 2, gate / 2); // a weak raid got no hits: proves only S >= its power
+        Assert.True(ai.WinWallsFeltDown(charter, null));
+        Note(AiNoteKind.ShieldsFelt, d - 1, gate); // a shelling the gate's walls would stop got no hits: walls up
+        Assert.False(ai.WinWallsFeltDown(charter, null));
     }
 
     // GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy fleets
