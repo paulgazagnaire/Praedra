@@ -219,11 +219,12 @@ public static class AiLevels
     /// GuardedOriginWait with MissionRiskPercent at Medium and Hard (QA-136, Rooster 2026-11-28; the Collective only). No team sets out past
     /// enemy ships in orbit, and the free leaders standing under them walk to the nearest held world with none seen; and the planner takes half
     /// the chance of losing the leader off a job's chance. Plans that make sense first: a Collective marching its leaders one after another past
-    /// a Hand fleet looks stupid. The wait alone only moved the losses to the targets (24 Hard seeds to day 1500, Collective leaders captured:
-    /// off 66 = 16 leaving + 15 at the target + 26 abducted + 9 caught on arrival; wait 73 = 0 + 34 + 31 + 8; wait and risk 56 = 0 + 22 + 31 +
-    /// 2). 288 seeds, MedE, main 542000b, Hand / Collective / open, wins by day 2000, off -> wait and risk: Hard mirror 22 / 230 / 36, 149 ->
-    /// 23 / 236 / 29, 153; Medium mirror 11 / 253 / 24, 178 -> 10 / 257 / 21, 181;
-    /// Medium Collective vs Grinder (96) 4 / 79 / 13, 60 -> 3 / 85 / 8, 62. Notes: specs/engine/ai-notes/rooster-log.md.
+    /// a Hand fleet looks stupid. 96 Hard mirror seeds, MedE, to day 1500 (the same seeds each way), Collective leaders captured, off -> wait and
+    /// risk: 310 -> 286 = leaving 53 -> 0, at the target 94 -> 103, abducted 120 -> 156, caught on arrival 43 -> 27 (mission duels 147 -> 103,
+    /// paired -0.46 a game, SE 0.23); wins Collective 15 -> 17, Hand 2 -> 1; Abductions of the two keys at Charter 72 -> 7 tries, none of them
+    /// ever succeeded either way (the keys were taken elsewhere, 18 -> 21). Earlier version (no key-branch risk, commander 0), 288 seeds by day
+    /// 2000, Hand / Collective / open: Hard mirror 22 / 230 / 36 -> 23 / 236 / 29; Medium mirror 11 / 253 / 24 -> 10 / 257 / 21; Medium
+    /// Collective vs Grinder (96) 4 / 79 / 13 -> 3 / 85 / 8. Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int MissionRisk = 50;
 

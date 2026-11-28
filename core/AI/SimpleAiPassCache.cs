@@ -22,6 +22,8 @@ public sealed partial class SimpleAi
         public readonly Dictionary<YardFamily, List<string>> Yards = new();
         /// <summary>The systems worth a scout's look today with their ScoutValue (<see cref="ScoutCandidates"/>).</summary>
         public List<(string System, int Value)>? Scouting;
+        /// <summary>The best base combat of the enemy leaders seen at each system (<see cref="SeenCaptorCombat"/>). Lookup only.</summary>
+        public Dictionary<string, int>? CaptorCombat;
     }
 
     private PassCache? _pass;

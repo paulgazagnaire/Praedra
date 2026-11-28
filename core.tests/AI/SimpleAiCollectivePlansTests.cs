@@ -107,12 +107,13 @@ public class SimpleAiCollectivePlansTests
     }
 
     // m5-missions §Spying from orbit (#412): with WreckShields, Wreckers board armed Collective fleets and are launched from orbit on
-    // Sabotage over shielded Hand worlds (seeds 1-4, walled Medium Hand, day 1200). One seed was too thin: since the AI's leader missions aim at
+    // Sabotage over shielded Hand worlds (seeds 1-8, walled Medium Hand, day 1200). One seed was too thin: since the AI's leader missions aim at
     // the last sighting, seed 1 swung between 0 and 3 orbit launches, so Wreckers must board in at least 2 games and launch in at least 1 (Rooster 2026-11-28).
+    // Four seeds were too few too: with MissionRiskPercent on (#450) seeds 1-4 launched none while 5-8 launched 3 to 14 each, so 8 seeds.
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbit()
     {
-        var r = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
+        var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
@@ -398,6 +399,46 @@ public class SimpleAiCollectivePlansTests
         var off = new AiMatch(NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE }), AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { MissionRiskPercent = 0 });
         off.RunTo(10);
         Assert.Equal(0, off.Collective.LeaderRiskAt(c, Praedra.Core.Missions.MissionKind.Sabotage, charter));
+    }
+
+    // MissionRiskPercent behaviour (Dev lead on #450): two jobs equal but for the risk, the riskier one scores lower, and by the risk in the
+    // chance (value x (chance - risk) / travel: linear in the risk), on the plain branch and on the victory-key branch (VictoryKeysSkipOddsFloor,
+    // basis points) alike; the planner's own value is the one with the leader's LeaderRisk. rule: m5-missions §Guards checks, §4.
+    [Fact]
+    public void MissionRisk_TheRiskierOfTwoEqualJobsScoresLowerByItsRisk()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium));
+        m.RunTo(1);
+        var ai = m.Collective;
+        var sab = Praedra.Core.Missions.MissionKind.Sabotage;
+        var abd = Praedra.Core.Missions.MissionKind.Abduction;
+        const int value = 1000;
+        void Linear(long? s0, long? s1, long? s2)
+        {
+            Assert.True(s0 is > 0 && s1 is > 0 && s2 is > 0, $"scores {s0} {s1} {s2}");
+            Assert.True(s1 < s0 && s2 < s1, $"riskier must score lower: {s0} {s1} {s2}");
+            Assert.InRange((s0!.Value - s2!.Value) - 2 * (s0.Value - s1!.Value), -2, 2); // the drop is the risk's share of the chance
+        }
+        // the plain branch: a free leader's Sabotage of a Hand world with a risk and room above the odds floor (day 1: all stand free)
+        var free = host.Characters.InPlay.Where(x => x.Side == Side.Collective && x.Status == Praedra.Core.Characters.CharacterStatus.Free && x.System != null && x.Transit == null).OrderBy(x => x.Id).ToList();
+        var hand = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var (c, t) = free.SelectMany(x => hand.Select(h => (x, h)))
+            .First(p => ai.LeaderRiskAt(p.x, sab, p.h) > 0 && ai.ExpectedAt(p.x, sab, p.h, null, value, 0) is > 0 && ai.ExpectedAt(p.x, sab, p.h, null, value, 10) is > 0);
+        Linear(ai.ExpectedAt(c, sab, t, null, value, 0), ai.ExpectedAt(c, sab, t, null, value, 5), ai.ExpectedAt(c, sab, t, null, value, 10));
+        int risk = ai.LeaderRiskAt(c, sab, t);
+        Assert.Equal(ai.ExpectedAt(c, sab, t, null, value, risk), ai.ExpectedAt(c, sab, t, null, value)); // the planner takes the leader's own risk
+        // the victory-key branch: an Abduction of a Hand key the Collective must capture, where he stands
+        var key = host.Victory.Keys.Where(k => k.Standard && k.Side == Side.Collective).Select(k => k.Character).OrderBy(i => i)
+            .Select(i => host.Characters.Get(i)).First(k => k != null && host.Characters.LocationOf(k) != null)!;
+        string at = host.Characters.LocationOf(key)!;
+        // (a key at Charter is a long shot under 1%, so a 1% risk already takes the whole chance: the riskier job scores lower or not at all)
+        var a = free.First(x => ai.ExpectedAt(x, abd, at, key.Id, value, 0) is > 0 && ai.LeaderRiskAt(x, abd, at) > 0);
+        long k0 = ai.ExpectedAt(a, abd, at, key.Id, value, 0)!.Value;
+        Assert.True((ai.ExpectedAt(a, abd, at, key.Id, value, 1) ?? 0) < k0);
+        int keyRisk = ai.LeaderRiskAt(a, abd, at);
+        Assert.True((ai.ExpectedAt(a, abd, at, key.Id, value) ?? 0) < k0, "the key branch takes the leader's risk off too");
+        Assert.Equal(ai.ExpectedAt(a, abd, at, key.Id, value, keyRisk), ai.ExpectedAt(a, abd, at, key.Id, value));
     }
 
     // GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy fleets
