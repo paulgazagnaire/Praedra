@@ -46,8 +46,10 @@ public partial class GameScreen
         if (list.Any(o => o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k)))
             body += " A scrapped yard stops what it is building, and the work in progress is lost.";
         // QA-88: regiments on the ground count toward its garrison (rule: m2-uprisings-and-garrison), as a drag off the planet warns
-        foreach (var g in list.Where(o => o.Category == ObjectCategory.Regiment && o.AboardShip == 0 && o.System != null).GroupBy(o => o.System).OrderBy(g => g.Key, StringComparer.Ordinal))
-            if (S.Host.Support.RegimentCount(g.Key) - (_leaving.TryGetValue(g.Key, out int gone) ? gone : 0) - g.Count() < S.Host.Support.RequiredGarrison(g.Key))
+        // fighters on the ground back the garrison too (rule: m2-uprisings-and-garrison §Fighters back the garrison)
+        foreach (var g in list.Where(o => o.Category is ObjectCategory.Regiment or ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null).GroupBy(o => o.System).OrderBy(g => g.Key, StringComparer.Ordinal))
+            if (S.Host.Support.GarrisonShortAfter(g.Key, _leaving.GetValueOrDefault(g.Key) + g.Count(o => o.Category == ObjectCategory.Regiment),
+                    _fightersLeaving.GetValueOrDefault(g.Key) + g.Count(o => o.Category == ObjectCategory.Fighter)))
                 body += $" {g.Key} is then short of troops for its garrison: it may rise up.";
         return body;
     }
@@ -65,6 +67,7 @@ public partial class GameScreen
             S.Track(S.Game.Submit(seq => new ScrapObjectOrder(seq, Me, id)), $"Scrap {o.Class}");
             _scrapped.Add(id);   // QA-87: the tile drops it at once, and nothing can send or drag it again today
             if (o.Category == ObjectCategory.Regiment && o.AboardShip == 0 && o.System != null) _leaving[o.System] = (_leaving.TryGetValue(o.System, out int gone) ? gone : 0) + 1;
+            if (o.Category == ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null) _fightersLeaving[o.System] = _fightersLeaving.GetValueOrDefault(o.System) + 1;
         }
         RefreshMgmt();
         Sent($"scrap {what}", system);

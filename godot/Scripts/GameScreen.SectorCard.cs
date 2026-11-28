@@ -94,7 +94,7 @@ public partial class GameScreen
             // ---- the corner icons: lit when something is there, in the side's colour; trouble in its own colour
             // in the holder's colour: grey on a world nobody holds (impeccable critique 2026-11-14: it was drawn enemy orange)
             if (buildings > 0) d.Buildings = mine && IdleYardFamilies(n).Count > 0 ? Ui.Warn : Ui.OwnerColor(holder, Me);
-            if (troops < need) d.Troops = Ui.Danger;
+            if (mine ? S.Host.Support.GarrisonShort(n) : troops < need) d.Troops = Ui.Danger; // rule: m2-uprisings-and-garrison §Fighters back the garrison
             else if (troops > 0) d.Troops = side;
             int own = S.Game.State.Fleets.Values.Count(f => f.Side == Me && f.At == n);
             int enemy = S.Sees(n) ? S.VisibleEnemyFleetsAt(n).Count : !S.Sees(n) && pic?.Fleets is { } pf ? pf.Value.Count : 0;

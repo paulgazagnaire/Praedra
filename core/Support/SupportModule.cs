@@ -93,15 +93,60 @@ public sealed class SupportModule
 
     /// <summary>
     /// G in tenths: the holder's completed regiments standing on the system (not aboard fleets, not special forces); 10 each in
-    /// Classic, the weight file's value in New. rule: m2-uprisings-and-garrison §Garrison G and the check.
+    /// Classic, the weight file's value in New; plus the fighters' help (<see cref="WithFighters"/>). rule: m2-uprisings-and-garrison §Garrison G
+    /// and the check, §Fighters back the garrison.
     /// </summary>
     public int Garrison10(string system)
     {
-        if (_fleets.OwnerOf(system) is not Side holder) return 0;
-        int sum = 0;
-        foreach (var o in HolderRegiments(system, holder)) sum += Weight10(o);
-        return sum;
+        var (regiments10, fighters) = GarrisonParts(system);
+        return WithFighters(regiments10, fighters);
     }
+
+    /// <summary>The regiments' G in tenths and the holder's squadrons on the system (not aboard). rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    private (int Regiments10, int Fighters) GarrisonParts(string system)
+    {
+        if (_fleets.OwnerOf(system) is not Side holder) return (0, 0);
+        int sum = 0, fighters = 0;
+        foreach (var o in HolderRegiments(system, holder)) sum += Weight10(o);
+        foreach (var o in _eco.ObjectsAt(system))
+            if (o.Category == ObjectCategory.Fighter && o.Completed && o.Side == holder) fighters++;
+        return (sum, fighters);
+    }
+
+    /// <summary>G is below N today: the system will rise up (or stay up) at the next refresh. For the screens. rule: m2-uprisings-and-garrison §Uprising start, keep, end.</summary>
+    public bool GarrisonShort(string system) => Garrison10(system) < 10 * RequiredGarrison(system);
+
+    /// <summary>
+    /// How many more 1.0 regiments would bring G up to N, counting the fighters already there (they add more as regiments arrive, up to the
+    /// cap). For the screens' "send N regiments" fixes. rule: m2-uprisings-and-garrison §Fighters back the garrison.
+    /// </summary>
+    public int RegimentsShort(string system)
+    {
+        int n10 = 10 * RequiredGarrison(system);
+        var (r10, f) = GarrisonParts(system);
+        int k = 0;
+        while (WithFighters(r10 + 10 * k, f) < n10) k++;
+        return k;
+    }
+
+    /// <summary>
+    /// G would be below N once this many regiments (counted 1.0 each) and squadrons leave the ground today: the screens' warning when a drag,
+    /// a send or a scrap strips the garrison, the fighters' share included. rule: m2-uprisings-and-garrison §Fighters back the garrison.
+    /// </summary>
+    public bool GarrisonShortAfter(string system, int regimentsGone, int fightersGone)
+    {
+        var (r10, f) = GarrisonParts(system);
+        return WithFighters(Math.Max(0, r10 - 10 * regimentsGone), Math.Max(0, f - fightersGone)) < 10 * RequiredGarrison(system);
+    }
+
+
+    /// <summary>
+    /// G in tenths with the fighters' help: regiments' tenths plus half a regiment a squadron, at most half the regiments' tenths, and nothing
+    /// without regiments. Switch off = the regiments alone. rule: m2-uprisings-and-garrison §Fighters back the garrison.
+    /// </summary>
+    public int WithFighters(int regiments10, int fighters) =>
+        !Params.FightersBackGarrison || regiments10 <= 0 || fighters <= 0 ? regiments10
+        : regiments10 + Math.Min(fighters * Params.FighterGarrisonWeight10, regiments10 * Params.FighterGarrisonCapPercent / 100);
 
     /// <summary>R: the holder's completed regiments on the system, flat count (both rulesets). rule: m2-uprisings-and-garrison §Incident (Score).</summary>
     public int RegimentCount(string system) =>
@@ -156,11 +201,14 @@ public sealed class SupportModule
 
         // One pass over the objects: holder's completed regiments per system, in tenths. Lookup only, never iterated.
         var g10 = new Dictionary<string, int>(StringComparer.Ordinal);
+        var fighters = new Dictionary<string, int>(StringComparer.Ordinal); // rule: m2-uprisings-and-garrison §Fighters back the garrison
         foreach (var o in _eco.Objects)
         {
-            if (o.Category != ObjectCategory.Regiment || !o.Completed || o.System == null || o.Side == null) continue;
+            if (!o.Completed || o.System == null || o.Side == null) continue;
+            if (o.Category != ObjectCategory.Regiment && o.Category != ObjectCategory.Fighter) continue;
             if (_fleets.OwnerOf(o.System) != o.Side) continue;
-            g10[o.System] = g10.GetValueOrDefault(o.System) + Weight10(o);
+            if (o.Category == ObjectCategory.Fighter) fighters[o.System] = fighters.GetValueOrDefault(o.System) + 1;
+            else g10[o.System] = g10.GetValueOrDefault(o.System) + Weight10(o);
         }
 
         foreach (var sys in systems)
@@ -176,7 +224,7 @@ public sealed class SupportModule
             {
                 bool on = st is { Uprising: true };
                 int n = RequiredGarrison(Params, _eco.SupportOf(sys, h), on, h == Side.Hand && IsHarvesterSector(sys));
-                int surplus10 = g10.GetValueOrDefault(sys) - 10 * n; // N in tenths; Classic weights are 10 each
+                int surplus10 = WithFighters(g10.GetValueOrDefault(sys), fighters.GetValueOrDefault(sys)) - 10 * n; // N in tenths; Classic weights are 10 each
                 if (!on && surplus10 < 0)
                     StartUprising(ctx, t, sys, h);
                 else if (on && surplus10 >= 0)

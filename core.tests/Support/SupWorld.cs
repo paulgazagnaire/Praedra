@@ -15,12 +15,12 @@ internal sealed class SupWorld
     public Game Game => W.Game;
     public StubRng Stub => W.Stub!;
 
-    public SupWorld(GarrisonRuleset ruleset = GarrisonRuleset.Classic, bool stub = true, ulong seed = 1)
+    public SupWorld(GarrisonRuleset ruleset = GarrisonRuleset.Classic, bool stub = true, ulong seed = 1, SupportParams? prm = null)
     {
         // Autoscrap is pushed out of reach so test garrisons are not scrapped for maintenance (that is the maintenance sheet's business).
         var p = new EconomyParams { ScrapPeriod = 1_000_000 };
         W = stub ? new EcoWorld(false, p) : new EcoWorld(seed, false, p);
-        Sup = SupportModule.Attach(W.Game, TestData.RealGalaxy, W.Eco, W.Fleets, Weights.Value);
+        Sup = SupportModule.Attach(W.Game, TestData.RealGalaxy, W.Eco, W.Fleets, Weights.Value, prm);
         Sup.Ruleset = ruleset;
     }
 

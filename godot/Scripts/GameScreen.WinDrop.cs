@@ -49,6 +49,7 @@ public partial class GameScreen
     static bool Still(Fleet f) => f.At != null && f.Transit == null;
 
     readonly Dictionary<string, int> _leaving = new(StringComparer.Ordinal); // regiments boarding from each planet today (lookup only)
+    readonly Dictionary<string, int> _fightersLeaving = new(StringComparer.Ordinal); // squadrons lifting off each planet today, for the garrison warning (lookup only)
 
     int Promised(int fleet) => _pendingIn.TryGetValue(fleet, out int n) ? n : 0;
 
@@ -291,6 +292,7 @@ public partial class GameScreen
             S.Track(Fm.SubmitMoveSquadrons(Me, new[] { d.Id }, n), $"Fly the {o.Class} to {n}");
             Sent($"fly the {o.Class} from {at} to {n}", n);
             _moved[d.Key] = ($"on the way to {n}, {Ui.Count(days, "day", "days")}", $"Ground {n} Fighters");
+            WarnGarrison(at, fighter: true);
             return;
         }
         var f = S.Game.State.Fleets[fleet];
@@ -369,7 +371,7 @@ public partial class GameScreen
         if (d.Kind == 'R') LoadTroops(f, new List<int> { d.Id }); else LoadFighters(f, new List<int> { d.Id });
         _pendingIn[f.Id] = Promised(f.Id) + 1;
         _moved[d.Key] = ($"boards {S.NameOf(f)}", d.Kind == 'R' ? $"Fleet {f.Id} Troops" : $"Fleet {f.Id} Fighters");
-        if (d.Kind == 'R' && fleet == 0) WarnGarrison(f.At);
+        if (fleet == 0) WarnGarrison(f.At, fighter: d.Kind != 'R');
     }
 
     /// <summary>A lone traveller's way crosses a known enemy interdictor: say so in red (as the fleet move preview does). rule: m1-travel §Path rule (5).</summary>
@@ -380,12 +382,14 @@ public partial class GameScreen
         Toast($"{what} passes {string.Join(", ", traps.Select(t => t.System))}, where an enemy interdictor was seen: it may be caught there.", MsgKind.Warn);
     }
 
-    /// <summary>One more regiment leaves the planet <paramref name="at"/> today: warn when its garrison drops too low.</summary>
-    void WarnGarrison(string at)
+    /// <summary>One more regiment (or squadron, which backs the garrison) leaves the planet <paramref name="at"/> today: warn when its garrison
+    /// drops too low. rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    void WarnGarrison(string at, bool fighter = false)
     {
-        _leaving[at] = (_leaving.TryGetValue(at, out int gone) ? gone : 0) + 1;
-        if (S.Host.Support.RegimentCount(at) - _leaving[at] < S.Host.Support.RequiredGarrison(at))
-            Toast($"{at} is now short of troops: it may rise up.", MsgKind.Warn);
+        var count = fighter ? _fightersLeaving : _leaving;
+        count[at] = (count.TryGetValue(at, out int gone) ? gone : 0) + 1;
+        if (S.Host.Support.GarrisonShortAfter(at, _leaving.GetValueOrDefault(at), _fightersLeaving.GetValueOrDefault(at)))
+            Toast(fighter ? $"{at} is now short of troops without those fighters: it may rise up." : $"{at} is now short of troops: it may rise up.", MsgKind.Warn);
     }
 
     /// <summary>Ships: from another fleet here (a transfer), or a whole fleet dragged by its grip (a merge).</summary>

@@ -49,13 +49,15 @@ public partial class GameScreen
             FleetStrip(w,
                 ("Command", null, null, () => GroundCommand(n, gen, here, null, sf)),
                 // a planet that needs no garrison shows the regiments alone, "14" not "14/0" (Paul 2026-11-25, "B"); none and none: no count
-                ("Troops", need > 0 ? $"{have}/{need}" : have > 0 ? have.ToString() : null, have < need ? Ui.Warn : null, () => GroundTroops(n, regs)),
+                ("Troops", need > 0 ? $"{HoldWords(n)}/{need}" : have > 0 ? have.ToString() : null, S.Host.Support.GarrisonShort(n) ? Ui.Warn : null, () => GroundTroops(n, regs)),
                 ("Fighters", based.Count == 0 ? null : based.Count.ToString(), null, () => GroundFighters(n, based)),
                 ("Fleets", fleetsCount, null, () => GroundFleets(n, own, foes, foesDay)));
             if (w.Pages.TryGetValue("Troops", out var tt))
                 tt.Tab.TooltipText = Ui.Wrap($"{have} {Plural(have, "regiment", "regiments")} here; {(need == 0 ? "none needed" : $"{need} needed")} to keep {n} calm."
                     + " Below 60% loyalty a planet needs one regiment for every 10 points under 60. With fewer, it can rise up and its mines and yards stop."
-                    + (have < need ? " Amber: too few." : ""));
+                    + " Fighters based here count as half a regiment each, adding at most half of what the regiments give; without regiments they hold nothing."
+                    + (HoldWords(n) != have.ToString() ? $" With the fighters it counts {HoldWords(n)}." : "")
+                    + (S.Host.Support.GarrisonShort(n) ? " Amber: too few." : ""));
         }
         else
         {
@@ -143,7 +145,7 @@ public partial class GameScreen
             int have = S.Host.Support.RegimentCount(n), need = S.Host.Support.RequiredGarrison(n);
             if (S.Host.Support.IsUprising(n)) (words, ink) = ("Uprising: its mines and yards stop until it ends.", Ui.Danger);
             else if (S.Game.State.Blockades.ContainsKey(n)) (words, ink) = ("Blockaded: its mines and yards stop until the enemy fleet is driven off.", Ui.Danger);
-            else if (have < need) (words, ink) = ($"Too few regiments: {have} of the {need} needed to keep it calm.", Ui.Warn);
+            else if (S.Host.Support.GarrisonShort(n)) (words, ink) = ($"Too few regiments: {HoldWords(n)} of the {need} needed to keep it calm.", Ui.Warn);
         }
         else
         {

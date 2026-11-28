@@ -61,6 +61,13 @@ public sealed record SupportParams
     public int DefaultWeight10 { get; init; } = 10;
     /// <summary>Tenths per regiment in the Classic check (weight 1.0).</summary>
     public int ClassicWeight10 { get; init; } = 10;
+    /// <summary>The holder's fighter squadrons on the system add to G, never alone (Paul 2026-11-28). On by default (our rule); off = Classic (fighters never count).
+    /// rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    public bool FightersBackGarrison { get; init; } = true;
+    /// <summary>Tenths one squadron adds (half a regiment). Decided (Paul 2026-11-28, card "Half, capped"). rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    public int FighterGarrisonWeight10 { get; init; } = 5;
+    /// <summary>Fighters add at most this percent of the regiments' G. Decided 50 (Paul 2026-11-28, card "Half, capped"; the other option, "Half, up to double", = 100). rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    public int FighterGarrisonCapPercent { get; init; } = 50;
 
     // ---- incident timer and score
     /// <summary>GNPRTB 7701 / 7702: next incident in Min + rand(0..Spread) days. Traced.</summary>

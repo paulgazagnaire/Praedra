@@ -29,6 +29,13 @@ public partial class GameScreen
     List<EconObject> FightersAboard(Fleet f) =>
         S.Host.Economy.Objects.Where(o => o.Category == ObjectCategory.Fighter && o.AboardShip != 0 && f.Ships.Contains(o.AboardShip)).OrderBy(o => o.Id).ToList();
 
+    /// <summary>The garrison's strength in regiments, one decimal when fighters add half ones ("1.5"). rule: m2-uprisings-and-garrison §Fighters back the garrison.</summary>
+    string HoldWords(string system)
+    {
+        int g = S.Host.Support.Garrison10(system);
+        return g % 10 == 0 ? (g / 10).ToString() : $"{g / 10}.{g % 10}";
+    }
+
     List<EconObject> FightersBasedAt(string system) => system == null ? new List<EconObject>() :
         S.Host.Economy.Objects.Where(o => o.Category == ObjectCategory.Fighter && o.Side == Me && o.Completed && o.AboardShip == 0 && o.System == system).OrderBy(o => o.Id).ToList();
 
