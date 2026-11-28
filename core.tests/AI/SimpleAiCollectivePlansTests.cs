@@ -108,8 +108,8 @@ public class SimpleAiCollectivePlansTests
 
     // m5-missions §Spying from orbit (#412): with WreckShields, Wreckers board armed Collective fleets and are launched from orbit on
     // Sabotage over shielded Hand worlds (seeds 1-8, walled Medium Hand, day 1200). One seed was too thin: since the AI's leader missions aim at
-    // the last sighting, seed 1 swung between 0 and 3 orbit launches, so Wreckers must board in at least 2 games and launch in at least 1 (Rooster 2026-11-28).
-    // Four seeds were too few too: with MissionRiskPercent on (#450) seeds 1-4 launched none while 5-8 launched 3 to 14 each, so 8 seeds.
+    // the last sighting, seed 1 swung between 0 and 3 orbit launches (Rooster 2026-11-28). Four seeds were too few too: with MissionRiskPercent on (#450)
+    // seeds 1-4 launched none while 5-8 launched 3 to 14 each, so 8 seeds; Wreckers must board in at least 4 and launch in at least 3 (Ponytail #450).
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbit()
     {
@@ -129,8 +129,8 @@ public class SimpleAiCollectivePlansTests
             return (seed, loads, launches, orbit);
         });
         foreach (var g in r) _out.WriteLine($"seed {g.seed}: Wrecker loads {g.loads}, orbit sabotage orders {g.launches}, started {g.orbit}");
-        Assert.True(r.Count(g => g.loads > 0) >= 2, "Wreckers boarded a fleet in fewer than 2 of 4 games");
-        Assert.True(r.Any(g => g.launches > 0 && g.orbit > 0), "no Sabotage was launched from orbit in 4 games");
+        Assert.True(r.Count(g => g.loads > 0) >= 4, "Wreckers boarded a fleet in fewer than 4 of 8 games");
+        Assert.True(r.Count(g => g.launches > 0 && g.orbit > 0) >= 3, "Sabotage was launched from orbit in fewer than 3 of 8 games");
     }
 
     // m1-clock-and-orders K12 with the shields felt: the notes ride in the AI memory of the save, so a loaded game decides as the uninterrupted one.
