@@ -49,13 +49,34 @@ public partial class Main
             gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
         }
 
-        // Abduction goes after the enemy leaders your side has seen; Assassination stays shut (m5-missions §Targets, Where a leader target is
-        // sought; Paul 2026-11-27, card "Spies plus Abduction")
+        // Abduction goes after the enemy leaders your side has seen; so does Assassination, for the Hand only (m5-missions §Targets, Where a
+        // leader target is sought; Paul 2026-11-27, card "Spies plus Abduction"; Paul 2026-11-28 "I want the hand to be able to assassinate a target", the Collective "No")
         var seenLeaders = s.SeenEnemyLeaders();
         string ab = s.KindBlockedReason(MissionKind.Abduction);
         Expect(seenLeaders.Count == 0 ? ab != null && ab.Contains("Espionage") : ab == null,
             $"Abduction is {(ab == null ? "open" : "shut: " + ab)} with {seenLeaders.Count} enemy leaders seen");
-        Expect(s.KindBlockedReason(MissionKind.Assassination) != null, "Assassination stays shut");
+        string asn = s.KindBlockedReason(MissionKind.Assassination);
+        bool asnSide = s.Missions.Data.Get(MissionKind.Assassination).AvailableTo(me);
+        Expect(asnSide == (me == Side.Hand), $"Assassination is the Hand's only ({me}: {(asnSide ? "has it" : "not offered")})");
+        if (asnSide)
+            Expect(seenLeaders.Count == 0 ? asn != null && asn.Contains("Espionage") : asn == null,
+                $"Assassination is {(asn == null ? "open" : "shut: " + asn)} with {seenLeaders.Count} enemy leaders seen");
+        // the Hand's planner lists the leaders seen as Assassination targets and lets the order through (Paul 2026-11-28)
+        if (asnSide && asn == null && s.MyCharacters.Where(Free).Where(c => cm.EffectiveSkill(c, Praedra.Core.Characters.Skill.Combat) > 0).OrderBy(c => c.Id).FirstOrDefault() is { } ac)
+        {
+            string open = $"Send {s.CharName(ac.Id)} on a mission...";
+            if (!gs.Has(open)) { gs.ClickViaMenu("Leaders"); gs.PlayRefresh(); }
+            Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'");
+            gs.PlayRefresh();
+            Expect(gs.Enabled("Assassination") && gs.Click("Assassination"), "choose Assassination");
+            gs.PlayRefresh();
+            var (tid, tsys, _) = seenLeaders[0];
+            string pick = gs.ButtonTexts().FirstOrDefault(t => t.StartsWith($"Assassinate {s.CharName(tid)} (", StringComparison.Ordinal));
+            Expect(pick != null && gs.Click(pick), $"the target list offers Assassinate {s.CharName(tid)}: " + string.Join(" | ", gs.ButtonTexts().Where(t => t.StartsWith("Assassinate"))));
+            gs.PlayRefresh();
+            Expect(gs.Enabled($"Send: Assassination on {tsys}"), $"the planner offers Send: Assassination on {tsys}: " + gs.PanelText().Replace("\n", " / "));
+            gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
+        }
 
         bool Free(CharacterRecord c) => cm.IsAvailable(c) && c.Transit == null && c.System != null;
         int Ticks(string a, string b) => fm.FindPath(a, b, 100) is { Ok: true } p ? p.TotalTicks : int.MaxValue;
