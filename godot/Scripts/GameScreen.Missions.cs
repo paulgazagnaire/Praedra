@@ -213,7 +213,7 @@ public partial class GameScreen
         }
         OpenPlanner(home, character, unit);
         ChooseKind(k);
-        if (k is not (MissionKind.Rescue or MissionKind.Abduction)) StartMissionPick();   // Rescue and Abduction pick a leader in the planner, not a system
+        if (k is not (MissionKind.Rescue or MissionKind.Abduction or MissionKind.Assassination)) StartMissionPick();   // these pick a leader in the planner, not a system
     }
 
     void ClosePlanner()
@@ -330,7 +330,7 @@ public partial class GameScreen
                 Act($"Rescue {S.CharName(c.Id)} (held at {c.HeldAt})", () => { p.TargetChar = cc.Id; p.Target = cc.HeldAt; _panelDirty = true; _panelTimer = 0; });
             }
         }
-        else if (sel == MissionKind.Abduction) AbductionTargets(p);
+        else if (sel is MissionKind.Abduction or MissionKind.Assassination) LeaderTargets(p, sel);
         else Act(_pickMission ? "Cancel target pick" : p.Target == null ? "Pick the target system..." : $"Change the target ({p.Target})...", () => { if (_pickMission) CancelMove(); else StartMissionPick(); },
             "Then click a system on the map. The route and the arrival day show before you choose.");
 
@@ -352,7 +352,7 @@ public partial class GameScreen
                     Line(chk.Target == of.At ? $"From orbit: the team works from {S.NameOf(of)} and never lands. Each guard's chance to spot it is halved while {S.NameOf(of)} stays over {of.At}."
                         : $"The team sets out from {S.NameOf(of)} and comes back to it, or to your nearest system if {S.NameOf(of)} is gone or full.", Good, 13);
             }
-            if (chk.Reason == null && sel == MissionKind.Abduction && p.TargetChar is int tc)
+            if (chk.Reason == null && sel is MissionKind.Abduction or MissionKind.Assassination && p.TargetChar is int tc)
             {
                 int max = Mm.Params.AmbushWaitMaxDays;
                 if (S.InboundReachDay(tc, chk.Target) is int reach && reach > chk.ArrivalDay)
@@ -369,11 +369,13 @@ public partial class GameScreen
     }
 
     /// <summary>
-    /// The Abduction target list: every enemy leader your side has seen, where and when it last saw them; a key leader says its per-try cap and
-    /// when it cannot be taken. rule: m5-missions §Targets (Where a leader target is sought), §6a (key targets); m5-fog-and-hq §F1 group D.
+    /// The Abduction or Assassination target list: every enemy leader your side has seen, where and when it last saw them; a key leader says its
+    /// per-try cap and when it cannot be reached. rule: m5-missions §Targets (Where a leader target is sought), §6a (key targets); m5-fog-and-hq §F1 group D.
     /// </summary>
-    void AbductionTargets(MissionPlan p)
+    void LeaderTargets(MissionPlan p, MissionKind k)
     {
+        bool kill = k == MissionKind.Assassination;
+        var mp = Mm.Params;
         var seen = S.SeenEnemyLeaders();
         if (seen.Count == 0) { Line("You have not seen any enemy leader. A successful Espionage mission shows the leaders on that world.", Dim); return; }
         foreach (var (id, sys, day) in seen)
@@ -381,18 +383,22 @@ public partial class GameScreen
             int cid = id; string at = sys;
             string cap = S.AbductionCap(id) is int c ? $" - at most {c}% a try" : "";
             string when = S.InboundReachDay(id, sys) == day ? $"heading to {sys}, arrives day {day}" : $"seen at {sys}, day {day}"; // §N6d
-            var b = Act($"{(p.TargetChar == id ? "> " : "")}Abduct {S.CharName(id)} ({when}){cap}",
+            var b = Act($"{(p.TargetChar == id ? "> " : "")}{(kill ? "Assassinate" : "Abduct")} {S.CharName(id)} ({when}){cap}",
                 () => { p.TargetChar = cid; p.Target = at; _panelDirty = true; _panelTimer = 0; },
                 S.AbductionCap(id) is int c2
                     ? $"A key leader: each try succeeds at most {c2}% of the time, and never while they ride a fleet, or stand at their capital while it holds as many regiments as it needs to stay calm."
-                    : "The team goes to where you last saw them.");
+                      // rule: m5-missions §6a.4: a success kills only with a member of combat and espionage both at least the minimum, else it injures
+                      + (kill ? $" A success kills them only if someone on your team has combat {mp.KeyTeamMinCombat} and espionage {mp.KeyTeamMinEspionage} or more ({mp.KeyKidnapPercent}% of those take them prisoner instead); otherwise it only injures them." : "")
+                    : kill && S.AssassinationOnlyInjures(id)
+                        ? "The team goes to where you last saw them. A great leader of the other side: a success only injures them, it does not kill."
+                        : "The team goes to where you last saw them.");
             if (p.TargetChar == id) b.AddThemeColorOverride("font_color", Pending);
         }
     }
 
     /// <summary>The arrival day of the leader the team would lie in wait for, when it lands before him within AmbushWaitMaxDays; else null. rule: m5-missions §Targets (Lying in wait).</summary>
     int? Wait(MissionKind k, MissionPlan p, int landing) =>
-        k is MissionKind.Abduction && p.TargetChar is int tc && p.Target is string t && S.InboundReachDay(tc, t) is int r
+        k is MissionKind.Abduction or MissionKind.Assassination && p.TargetChar is int tc && p.Target is string t && S.InboundReachDay(tc, t) is int r
             && Mm.Params.AmbushWaitMaxDays > 0 && r > landing && r - landing <= Mm.Params.AmbushWaitMaxDays ? r : null;
 
     void CloseRow()
@@ -423,7 +429,7 @@ public partial class GameScreen
     void ChooseKind(MissionKind k)
     {
         if (_plan == null) return;
-        if (_plan.Kind != k) { _plan.Kind = k; _plan.TargetChar = null; if (k is MissionKind.Rescue or MissionKind.Abduction) _plan.Target = null; if (k == MissionKind.TrainTalent) _plan.Target ??= _plan.Home; }
+        if (_plan.Kind != k) { _plan.Kind = k; _plan.TargetChar = null; if (k is MissionKind.Rescue or MissionKind.Abduction or MissionKind.Assassination) _plan.Target = null; if (k == MissionKind.TrainTalent) _plan.Target ??= _plan.Home; }
         _panelDirty = true; _panelTimer = 0;
     }
 

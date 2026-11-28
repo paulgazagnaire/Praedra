@@ -124,7 +124,7 @@ public sealed partial class GameSession
             "One of your systems with the matching yard (shipyard, construction yard or training facility): research points; repeats until you cancel it.",
         MissionKind.Rescue => "Frees one of your captured characters where the enemy holds him or her. Skill: combat.",
         MissionKind.Abduction => "Captures an enemy leader you have seen. The team goes where you last saw them; if they have left, it comes home empty-handed. Skill: combat.",
-        MissionKind.Assassination => "Kills an enemy leader. Skill: combat.",
+        MissionKind.Assassination => "Kills an enemy leader you have seen. The team goes where you last saw them; if they have left, it comes home empty-handed. Skill: combat.",
         MissionKind.Recruitment => "Brings a new leader to your side at one of your systems.",
         MissionKind.SpikeTheHarvester => "Destroys an enemy harvester.",
         MissionKind.BurnTheBooks => "Charter only, while the Hand holds it: burn the debt books on the Tabularium. Once per game; every populated world leans to you. The hardest mission there is. Skill: combat and espionage.",
@@ -142,7 +142,9 @@ public sealed partial class GameSession
         MissionKind.SpikeTheHarvester when Missions.HasHarvester == null => "not available yet: there is no harvester in this game",
         // rule: m5-missions §Targets (Where a leader target is sought): a leader target is one your side has seen (m5-fog-and-hq §F1 group D)
         MissionKind.Abduction when SeenEnemyLeaders().Count == 0 => "first find an enemy leader: a successful Espionage mission shows the leaders on that world",
-        MissionKind.Assassination => "not switched on: only Abduction goes after leaders you have seen",
+        // rule: m5-missions §Targets (Where a leader target is sought): Assassination opens for the Hand the same way (Paul 2026-11-28); the
+        // Collective never has it (record mask, WrongSide), so its window never offers it
+        MissionKind.Assassination when SeenEnemyLeaders().Count == 0 => "first find an enemy leader: a successful Espionage mission shows the leaders on that world",
         // rule: m5-missions §6b Target: Charter only, while the Hand holds it
         MissionKind.BurnTheBooks when OwnerOf(Praedra.Core.Control.ControlModule.CapitalSystem) != Side.Hand => "only while the Hand holds Charter",
         // rule: m5-missions §6b Target (BooksOneTeam, Paul 2026-11-06): one team at a time; QA round 137
@@ -171,7 +173,14 @@ public sealed partial class GameSession
     /// <summary>The day the player's spies said this enemy leader will stand at the system (an inbound sighting), or null. rule: m5-fog-and-hq §N6d.</summary>
     public int? InboundReachDay(int id, string system) => Fog.InboundReachDay(Player, id, system);
 
-    /// <summary>The per-try cap of a key leader of the Abduction rules, or null (rule: m5-missions §6a, KeyTargetRules).</summary>
+    /// <summary>
+    /// Would a successful Assassination only injure this leader? True for a major who is not a key target while MajorsCanDie is off: the
+    /// mission's kill falls back to an injury (rule: m5-missions §6 Assassination effect; m5-characters-and-talent MajorsCanDie; Ponytail on #449).
+    /// </summary>
+    public bool AssassinationOnlyInjures(int id) => Chars.Get(id) is { } c && !Missions.IsKeyTarget(MissionKind.Assassination, id, out _)
+        && Chars.ClassOf(c).Kind == Praedra.Core.Characters.CharacterKind.Major && !Chars.Params.MajorsCanDie;
+
+    /// <summary>The per-try cap of a key leader of the Abduction and Assassination rules (one file, one cap), or null (rule: m5-missions §6a, KeyTargetRules).</summary>
     public int? AbductionCap(int id) => Missions.IsKeyTarget(MissionKind.Abduction, id, out int cap) ? cap : null;
 
     /// <summary>Is Burn the Books still a mission the player can be offered? Off, or the books already burned: the planner hides it. rule: m5-missions §6b Target.</summary>

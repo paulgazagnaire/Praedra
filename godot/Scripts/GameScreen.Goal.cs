@@ -26,6 +26,10 @@ public partial class GameScreen
     bool InMyPrison(int id) => Cm.Get(id) is { Status: CharacterStatus.Captured } c && c.Captor == Me;
     // rule: m5-missions §6a: a key leader's per-try Abduction cap, as the Mission window says it
     string CapWords(int id) => S.AbductionCap(id) is int c ? $" (at most {c}% a try)" : "";
+    // rule: m5-missions §6a (Assassination is the Hand's; Paul 2026-11-28 opened it to the player) and m5-setup-and-victory KeyDeathFallback:
+    // a dead key leader meets the term only while the fallback waives it
+    string AssassinWords => Me == Side.Hand && Vm.Rules.KeyDeathFallback == Praedra.Core.Victory.KeyDeathFallback.WaiveCondition
+        && Mm.Data.TryGet(Praedra.Core.Missions.MissionKind.Assassination, out var r) && r.AvailableTo(Me) ? " Or an Assassination: a dead leader counts too." : "";
     bool KeyDead(int id) => Cm.Get(id) is { Status: CharacterStatus.Dead };
     bool KeyMet(int id) => InMyPrison(id) || (KeyDead(id) && Vm.Rules.KeyDeathFallback == Praedra.Core.Victory.KeyDeathFallback.WaiveCondition);
 
@@ -115,7 +119,7 @@ public partial class GameScreen
             string name = S.CharName(id);
             string how = InMyPrison(id) ? $"In your prison{(Cm.Get(id)?.HeldAt is string at ? $" at {at}" : "")}. Keep them there."
                 : KeyDead(id) ? "Dead: no longer needed."
-                : LastSeen(id) is { } ls ? $"Free. Last seen at {ls.System}, day {ls.Day}. Send an Abduction there{CapWords(id)}."
+                : LastSeen(id) is { } ls ? $"Free. Last seen at {ls.System}, day {ls.Day}. Send an Abduction there{CapWords(id)}.{AssassinWords}"
                 : "Free, whereabouts unknown. Spy on enemy worlds: a successful Espionage mission shows the leaders there.";
             Check(c1, KeyMet(id), $"Hold {name} prisoner", how, LastSeen(id)?.System);
         }
