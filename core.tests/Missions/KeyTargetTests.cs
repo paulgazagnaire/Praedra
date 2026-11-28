@@ -342,6 +342,23 @@ public class KeyTargetTests
         Assert.NotEqual(Protected, StartReason(ab, MissionKind.Abduction, Ravilla, Ledger));
     }
 
+    // m5-missions KT19 (Decided Paul 2026-11-28, card "Kill, but hard"): a qualified team that wins its 4% roll kills Ledger or Midwife
+    // (Dead although MajorsCanDie is off), the same k draw as KT7; before #452 they were only injured.
+    [Theory]
+    [InlineData(Ledger)]
+    [InlineData(Midwife)]
+    public void KT19_QualifiedTeamKillsLedgerOrMidwife(int target)
+    {
+        var w = Assassin(target);
+        Assert.False(w.Ch.Params.MajorsCanDie);
+        w.Stub!.Expect(0, 99, Bt(1, 0, 3)); // B2b betrayal, the roll 0 < 4, k = 3 kills
+        Assert.Null(StartReason(w, MissionKind.Assassination, Ravilla, target));
+        w.RunIteration(w.LastMission);
+        Assert.Equal(CharacterStatus.Dead, w.Ch.Get(target)!.Status);
+        Assert.Equal(MissionModule.CauseAssassination, w.Events<CharacterKilled>().Single().Cause);
+        Assert.Empty(w.Events<CharacterInjured>());
+    }
+
     // m5-missions §6a data: a kinds value other than both or assassination is refused at load
     [Fact]
     public void KT18_BadKindsIsRefused()
