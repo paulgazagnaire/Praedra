@@ -348,6 +348,15 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int ShelledGarrison { get; init; }
     public int ShelledGarrisonDays { get; init; } = 120;
+    /// <summary>
+    /// The garrison planner counts the side's fighter squadrons on the ground the way the rule does (m2-uprisings-and-garrison §Fighters back the
+    /// garrison: half a regiment each, at most half of what the regiments give, nothing alone; Paul 2026-11-28 "make sure they do"): a world
+    /// needs the fewest regiments that reach its garrison target with the squadrons standing there, the regiments above that are spare, and
+    /// squadrons a garrison leans on are neither loaded onto a fleet nor scrapped for upkeep. Building fighters for this is never worth it (a
+    /// Tranches regiment gives 1 G for 3 upkeep, a Gleaner half a G for 3), so the AI only counts the squadrons it already has. Both sides and the
+    /// advisor (Sibyl) read it. False = regiments only, as before.
+    /// </summary>
+    public bool GarrisonCountsFighters { get; init; }
     public int CampaignPrepareDays { get; init; } = 120;
     public int CampaignMaxDays { get; init; } = 420;
     public int CampaignHoldPercent { get; init; } = 70;

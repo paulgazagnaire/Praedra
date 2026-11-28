@@ -494,7 +494,7 @@ public sealed partial class SimpleAi
         if (first) held = held.OrderByDescending(_h.Support.IsUprising).ThenBy(_h.Support.RegimentCount).ThenBy(s => s, StringComparer.Ordinal).ToList();
         foreach (var s in held)
         {
-            int need = GarrisonTarget(s);
+            int need = RegimentsWanted(s);
             if (need == 0) continue;
             int deficit = need - _h.Support.RegimentCount(s) - pending.GetValueOrDefault(s);
             if (deficit <= 0) continue;
@@ -563,7 +563,7 @@ public sealed partial class SimpleAi
     {
         if (!_p.GarrisonsFirst || !Finishing()) return _p.DesiredTrainingFacilities;
         var pending = PendingRegiments();
-        int shortBy = HeldSystems().Sum(s => Math.Max(0, GarrisonTarget(s) - _h.Support.RegimentCount(s) - pending.GetValueOrDefault(s)));
+        int shortBy = HeldSystems().Sum(s => Math.Max(0, RegimentsWanted(s) - _h.Support.RegimentCount(s) - pending.GetValueOrDefault(s)));
         return Math.Min(Math.Max(_p.DesiredTrainingFacilities, _p.MaxTrainingFacilities), _p.DesiredTrainingFacilities + shortBy / Math.Max(1, _p.GarrisonShortPerTrainingFacility));
     }
 
@@ -593,11 +593,48 @@ public sealed partial class SimpleAi
         if (system == _hqMoveTo) return new List<int>();
         var ids = _h.Economy.ObjectsAt(system).Where(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == _side && o.AboardShip == 0)
             .Select(o => o.Id).ToList();
-        int keep = Held(system) ? GarrisonTarget(system) : 0;
+        int keep = Held(system) ? RegimentsWanted(system) : 0;
         return ids.Count > keep ? ids.Skip(keep).ToList() : new List<int>();
     }
 
     private string? _hqMoveTo; // PlanHqHide's destination today (null when the HQ stays)
+
+    /// <summary>GarrisonCountsFighters while the rule counts fighters (FightersBackGarrison). rule: ai tuning, SimpleAiParams.GarrisonCountsFighters.</summary>
+    private bool FightersInGarrison => _p.GarrisonCountsFighters && _h.Support.Params.FightersBackGarrison;
+
+    /// <summary>The side's completed fighter squadrons on the ground at the system (the ones the garrison rule counts).</summary>
+    private int GroundFighters(string system) =>
+        _h.Economy.ObjectsAt(system).Count(o => o.Category == ObjectCategory.Fighter && o.Completed && o.Side == _side && o.AboardShip == 0);
+
+    /// <summary>
+    /// Regiments the AI wants on a held world: GarrisonTarget, or with GarrisonCountsFighters the fewest regiments that reach it with the
+    /// squadrons on the ground there (counted 1.0 each, as the planner counts them). rule: m2-uprisings-and-garrison §Fighters back the garrison;
+    /// ai tuning, SimpleAiParams.GarrisonCountsFighters.
+    /// </summary>
+    internal int RegimentsWanted(string system)
+    {
+        int t = GarrisonTarget(system);
+        if (t == 0 || !FightersInGarrison) return t;
+        int f = GroundFighters(system);
+        if (f == 0) return t;
+        int r = 0;
+        while (_h.Support.WithFighters(10 * r, f) < 10 * t) r++;
+        return r;
+    }
+
+    /// <summary>
+    /// GarrisonCountsFighters: squadrons that must stay on the ground at a held world so that, with <paramref name="regiments"/> regiments left
+    /// there, it still reaches its garrison target; 0 with the switch off or nothing to back.
+    /// </summary>
+    internal int FightersToKeep(string system, int regiments)
+    {
+        if (!FightersInGarrison || !Held(system)) return 0;
+        int t = GarrisonTarget(system), f = GroundFighters(system);
+        if (t == 0 || f == 0 || 10 * regiments >= 10 * t) return 0;
+        int k = 0;
+        while (k < f && _h.Support.WithFighters(10 * regiments, k) < 10 * t) k++;
+        return k;
+    }
 
     // The Classic AI's garrison wish (B6b §3, EXE-own 0x434e4d..0x43507c): below 70 support min((79 - s) / 10, 6), doubled in an uprising (after the cap);
     // the special world's base is 9 (the claimed-world base 3 and the base drift are the Classic AI's, not built here).
@@ -922,6 +959,8 @@ public sealed partial class SimpleAi
                 var f = _h.Fleets.FleetOfShip(o.Id);
                 if (o.Category == ObjectCategory.CapitalShip && (f == null || f.Transit != null || Pending(f))) continue;
                 if (o.Category == ObjectCategory.Fighter && o.AboardShip != 0 && _h.Fleets.FleetOfShip(o.AboardShip) is { Transit: not null }) continue;
+                // rule: ai tuning, SimpleAiParams.GarrisonCountsFighters: a squadron a garrison leans on stays (m2-uprisings-and-garrison §Fighters back the garrison)
+                if (o.Category == ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null && FightersToKeep(o.System, _h.Support.RegimentCount(o.System)) > 0) continue;
                 _h.Fleets.ShipClasses.TryGetValue(o.Class, out var sc);
                 double v = ClassStrength(o.Class) + (sc != null ? 6 * sc.TroopCapacity + fighterStr * sc.FighterCapacity * _p.FighterTrustPercent / 100 : 0);
                 use = v * 1000 / m;
