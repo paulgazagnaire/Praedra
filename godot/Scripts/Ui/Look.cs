@@ -84,6 +84,9 @@ public partial class IconPic : Control
         return i;
     }
 
+    /// <summary>Another ink, drawn at once (an info mark lit under the mouse).</summary>
+    public void Recolor(Color ink) { _ink = ink; QueueRedraw(); }
+
     public override void _Draw()
     {
         if (_grid == null) return;

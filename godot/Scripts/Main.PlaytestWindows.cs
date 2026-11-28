@@ -126,6 +126,12 @@ public partial class Main
         Expect(string.Join(",", gs.MgTabs($"Fleet {fid}")) == "Command,Ships,Fighters,Troops", $"the fleet's tabs: {string.Join(", ", gs.MgTabs($"Fleet {fid}"))}");
         Expect(gs.Click($"Tab Fleet {fid} Command") && !gs.MgText($"Fleet {fid}").Contains("all fleets") && gs.Has("Behavior Defensive") && gs.Has("Behavior Elusive"),
             "Command: Defensive or Elusive, this fleet's own (no \"all fleets\" note)");
+        // Paul's info marks (2026-11-28 evening): each word has one, and its hover card explains it; the half itself has none
+        Expect(gs.CardTip("Behavior info Defensive").Contains("Stays and fights") && gs.CardTip("Behavior info Elusive").Contains("Pulls back at once")
+            && gs.CardTip("Behavior Defensive") == "" && gs.CardTip("Behavior Elusive") == "",
+            $"Defensive and Elusive each have an info mark that explains them: \"{gs.CardTip("Behavior info Defensive")}\" / \"{gs.CardTip("Behavior info Elusive")}\"");
+        Expect(gs.CardTip($"Post info {fid} Admiral").Contains("bombards") && gs.CardTip($"Post info {fid} General").Contains("invades"),
+            $"the Admiral and General posts each have an info mark that says what the post does: \"{gs.CardTip($"Post info {fid} Admiral")}\" / \"{gs.CardTip($"Post info {fid} General")}\"");
         Expect(gs.Has("Fleet Move") && gs.Has("Fleet Bombard") && gs.Has("Fleet Invade"), "the actions: Bombardment, Invasion, Move");
         if (fleet.At != null && fleet.Transit == null) Expect(gs.MenuOf($"Fleet head {fid}").Any(l => l.StartsWith("Scrap the whole fleet", StringComparison.Ordinal)), "the head's right-click scraps the fleet");
         {
