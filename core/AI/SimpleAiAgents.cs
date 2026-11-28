@@ -903,7 +903,31 @@ public sealed partial class SimpleAi
         if (_p.LeaderMarks && j.Kind == MissionKind.Diplomacy && c.Id == _h.Characters.Params.Chair) return null; // B6c §7: The Chair is never a diplomat
         var n = mi.Data.Numbers;
         int speed = c.Id == n.MidwifeCharacterId ? n.RunnerLines : n.GroupSpeed; // m5-missions §1 group speed (a lone Midwife flies at 50)
-        return Score(j, sk, c.System!, speed, 0, key ? _p.KeyCharacterValuePercent : 100);
+        return Score(j, sk, c.System!, speed, 0, key ? _p.KeyCharacterValuePercent : 100, LeaderRisk(c, j));
+    }
+
+    /// <summary>
+    /// MissionRiskPercent (Collective; Rooster 2026-11-28, after QA-136 and Maverick's #443 count): the chance, in percent, that the leader is
+    /// lost on the job as the side can reckon it: foiled (100 - P(unseen), the defenders seen) and caught in the escape duel (m5-missions §4:
+    /// RLEVADTB(combat - the guard's commander), the commander unknown so 0), plus seen coming by the target's guards (m5-fog-and-hq §N6e: a
+    /// world the enemy holds, per regiment seen, capped; the General unknown) times MissionSeenLossPercent. Scaled by MissionRiskPercent;
+    /// 0 = no such cost (DEFAULT).
+    /// </summary>
+    private int LeaderRisk(CharacterRecord c, Job j) => LeaderRiskAt(c, j.Kind, j.System);
+
+    /// <summary>LeaderRisk for a job of this kind at this system (internal for the tests).</summary>
+    internal int LeaderRiskAt(CharacterRecord c, MissionKind kind, string system)
+    {
+        if (_p.MissionRiskPercent <= 0 || _side != Side.Collective) return 0;
+        var mi = _h.Missions;
+        var rec = mi.Data.Get(kind);
+        int foil = rec.Foilable ? 100 - UnseenBasisPoints(Skill(c, Characters.Skill.Espionage), system) / 100 : 0;
+        int escape = mi.Data.Evade is { } ev ? MissionModule.Lookup(ev, Skill(c, Characters.Skill.Combat), MstbLookupMode.Step, MstbBelowFirstRow.FirstRowValue) : 50;
+        int lost = foil * (100 - escape) / 100;
+        var fp = _h.Fog.Params;
+        if (fp.GuardsSeeInbound && system != c.System && IsEnemyHeld(system))
+            lost += Math.Min(fp.GuardRegimentCapPercent, fp.GuardRegimentPercent * DefendersAt(system)) * _p.MissionSeenLossPercent / 100;
+        return Math.Min(100, lost) * _p.MissionRiskPercent / 100;
     }
 
     /// <summary>
@@ -925,12 +949,12 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>value x chance / (travel ticks + MissionTravelBias) for a one-member team standing at <paramref name="at"/>.</summary>
-    private long? Score(Job j, Func<Skill, int> sk, string at, int speed, int specialForces, int valuePercent)
+    private long? Score(Job j, Func<Skill, int> sk, string at, int speed, int specialForces, int valuePercent, int risk = 0)
     {
         var rec = _h.Missions.Data.Get(j.Kind);
         int unseen = rec.Foilable ? UnseenBasisPoints(sk(Characters.Skill.Espionage), j.System, specialForces) : 10000;
         int pct = SuccessPercent(sk, j);
-        int chance = (int)((long)unseen * pct / 10000); // percent
+        int chance = (int)((long)unseen * pct / 10000) - risk; // percent; MissionRiskPercent: less the chance the leader is lost
         // a victory key (VictoryKeysSkipOddsFloor): no odds floor; it competes on value x honest chance, in basis points (a 2% cap rounds to 0 in percent)
         bool key = _p.VictoryKeysSkipOddsFloor && j.Kind == MissionKind.Abduction && j.TargetCharacter is int t && IsVictoryKey(t);
         // HarvesterYardMinOddsPercent (QA-60): a harvester seen in the yard is worth long odds, Spike teams and re-looks alike

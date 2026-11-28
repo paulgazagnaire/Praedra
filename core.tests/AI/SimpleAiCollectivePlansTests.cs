@@ -30,6 +30,8 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.WinSiege);
         Assert.Equal(40, p.WinSiegeMarginPower);
         Assert.False(p.GuardedOriginWait);
+        Assert.Equal(0, p.MissionRiskPercent);
+        Assert.Equal(50, p.MissionSeenLossPercent);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -50,6 +52,8 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(0, p.FighterWaitMaxHand); // the Hand's is Maverick's to measure
         Assert.Equal(on ? 365 : 0, p.WinWallsForgetDays); // Rooster 2026-11-28: Charter's old walls are forgotten
         Assert.Equal(on, p.WinSiege); // Rooster 2026-11-28: a pile that out-shells Charter's walls may siege it
+        Assert.Equal(on, p.GuardedOriginWait); // QA-136: no team sets out past enemy ships in orbit
+        Assert.Equal(on ? 50 : 0, p.MissionRiskPercent); // and the planner weighs losing the leader
     }
 
     // Plan 11, Neutralise. m2-control-and-capture §Control: a world with no regiments is held by the side with 60 support, neutral at 41 to 59.
@@ -176,7 +180,7 @@ public class SimpleAiCollectivePlansTests
         (int orders, int lateOrders, int strayOrders) Run(int max)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FighterWaitMax = max });
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FighterWaitMax = max, GuardedOriginWait = false, MissionRiskPercent = 0 }); // QA-136 apart: its own test
             var fighters = host.Economy.Costs.Rows.Where(r => r.Category == Praedra.Core.Economy.ObjectCategory.Fighter).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
             var since = new Dictionary<int, int>(); // lookups only
             int orders = 0, late = 0, stray = 0;
@@ -244,7 +248,7 @@ public class SimpleAiCollectivePlansTests
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them seed 29 is won both ways (kept day 1992, forgotten 2336)
             // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, both ways the Collective wins on day 2021
             var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false }); // WinSiege apart: SiegesTheWalledCharter
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0 }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -267,7 +271,7 @@ public class SimpleAiCollectivePlansTests
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442), as the seed was scanned on main 2c98fbc
             var host = NewGame.Create(new NewGameOptions { Seed = 11, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBefore442 });
             // UseInboundSightings pinned off on both sides (AI trainer #445): the seed was scanned with it off; on, seed 11 has no winner by day 2000 either way
-            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false });
+            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0 }); // QA-136 apart
             while (host.Game.Day < 2000 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -372,6 +376,28 @@ public class SimpleAiCollectivePlansTests
         Assert.True(ai.WinWallsFeltDown(charter, null));
         Note(AiNoteKind.ShieldsFelt, d - 1, gate); // a shelling the gate's walls would stop got no hits: walls up
         Assert.False(ai.WinWallsFeltDown(charter, null));
+    }
+
+    // MissionRiskPercent (m5-missions §3 and §4: a foiled member fights the escape duel, RLEVADTB(combat - commander); m5-fog-and-hq §N6e: the
+    // guards of a world the enemy holds may see a team coming, per regiment, capped): the Collective planner reckons the chance of losing the leader
+    // from what it sees. A job at Charter (enemy-held, defended, regiments believed there) carries a risk; one at the leader's own held world none;
+    // the Hand's planner and a planner with the switch off reckon none.
+    [Fact]
+    public void MissionRisk_ALeaderSentToADefendedEnemyWorldCarriesARisk()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium));
+        m.RunTo(10);
+        string charter = Praedra.Core.Control.ControlModule.CapitalSystem;
+        var c = host.Characters.InPlay.Where(x => x.Side == Side.Collective).OrderBy(x => x.Id).First();
+        string own = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal).First();
+        int there = m.Collective.LeaderRiskAt(c, Praedra.Core.Missions.MissionKind.Sabotage, charter);
+        Assert.InRange(there, 1, 50);
+        Assert.Equal(0, m.Collective.LeaderRiskAt(c, Praedra.Core.Missions.MissionKind.Diplomacy, own)); // an own world: no guards, no defenders
+        Assert.Equal(0, m.Hand.LeaderRiskAt(c, Praedra.Core.Missions.MissionKind.Sabotage, charter)); // the Collective only
+        var off = new AiMatch(NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE }), AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { MissionRiskPercent = 0 });
+        off.RunTo(10);
+        Assert.Equal(0, off.Collective.LeaderRiskAt(c, Praedra.Core.Missions.MissionKind.Sabotage, charter));
     }
 
     // GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy fleets
