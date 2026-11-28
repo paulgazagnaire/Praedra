@@ -70,7 +70,7 @@ public partial class GameScreen
         if (owner == Me)
         {
             int have = S.Host.Support.RegimentCount(hn), need = S.Host.Support.RequiredGarrison(hn);
-            string troops = need > 0 ? $"troops {have} of {need}" : $"{Ui.Count(have, "troop", "troops")}, none needed";
+            string troops = need > 0 ? $"troops {HoldWords(hn)} of {need}" : $"{Ui.Count(have, "troop", "troops")}, none needed"; // fighters back the regiments (rule: m2-uprisings-and-garrison §Fighters back the garrison)
             return $"{hn} · yours · support {S.Host.Economy.SupportOf(hn, Me)}% · {troops}" + (S.Host.Support.IsUprising(hn) ? " · uprising" : "");
         }
         int? seen = S.LastSeenDay(hn);

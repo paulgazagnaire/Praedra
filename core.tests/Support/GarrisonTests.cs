@@ -516,6 +516,13 @@ public class GarrisonTests
         Assert.Equal(15, w.Sup.Garrison10(Emp));
         Assert.True(w.Sup.GarrisonShort(Emp));
         Assert.Equal(1, w.Sup.RegimentsShort(Emp)); // a second regiment: 20 + min(10, 10) = 30 >= 20
+        var held = FighterWorld(50, 1, 1); // N = 1: 1 regiment holds alone; a squadron leaving changes nothing
+        Assert.False(held.Sup.GarrisonShortAfter(Emp, 0, 1));
+        var thanks = FighterWorld(40, 2, 2); // N = 2: 20 + 10 = 30; one regiment leaving leaves 10 + 5 = 15 < 20
+        Assert.False(thanks.Sup.GarrisonShortAfter(Emp, 0, 2));
+        Assert.True(thanks.Sup.GarrisonShortAfter(Emp, 1, 0));
+        var onlyByFighters = FighterWorld(40, 1, 2); // short already; with the 2nd regiment sent away, nothing to add
+        Assert.True(onlyByFighters.Sup.GarrisonShortAfter(Emp, 0, 0));
         w.Stub.Queue(0);
         w.Run(1);
         Assert.True(w.Sup.IsUprising(Emp));

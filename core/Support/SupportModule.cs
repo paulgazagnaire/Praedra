@@ -130,6 +130,17 @@ public sealed class SupportModule
     }
 
     /// <summary>
+    /// G would be below N once this many regiments (counted 1.0 each) and squadrons leave the ground today: the screens' warning when a drag,
+    /// a send or a scrap strips the garrison, the fighters' share included. rule: m2-uprisings-and-garrison §Fighters back the garrison.
+    /// </summary>
+    public bool GarrisonShortAfter(string system, int regimentsGone, int fightersGone)
+    {
+        var (r10, f) = GarrisonParts(system);
+        return WithFighters(Math.Max(0, r10 - 10 * regimentsGone), Math.Max(0, f - fightersGone)) < 10 * RequiredGarrison(system);
+    }
+
+
+    /// <summary>
     /// G in tenths with the fighters' help: regiments' tenths plus half a regiment a squadron, at most half the regiments' tenths, and nothing
     /// without regiments. Switch off = the regiments alone. rule: m2-uprisings-and-garrison §Fighters back the garrison.
     /// </summary>
