@@ -627,7 +627,9 @@ public sealed partial class MissionModule
     public bool IsKeyTarget(MissionKind k, int? targetChar, out int cap)
     {
         cap = 0;
-        return k is MissionKind.Assassination or MissionKind.Abduction && Params.KeyTargetRules && targetChar is int id && Data.KeyTargets.TryGetValue(id, out cap);
+        // rule: m5-missions §6a: the file's assassination-only rows (Ledger, Midwife; Paul 2026-11-28) are key targets of Assassination alone
+        return k is MissionKind.Assassination or MissionKind.Abduction && Params.KeyTargetRules && targetChar is int id
+            && (Data.KeyTargets.TryGetValue(id, out cap) || (k == MissionKind.Assassination && Data.AssassinationKeyTargets.TryGetValue(id, out cap)));
     }
 
     /// <summary>

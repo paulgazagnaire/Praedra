@@ -96,13 +96,20 @@ public sealed class MissionData
     /// rule: m5-missions §6a (Decided Paul 2026-10-16; numbers Proposal, missions/09 §4).
     /// </summary>
     public IReadOnlyDictionary<int, int> KeyTargets { get; }
+    /// <summary>
+    /// Key targets of Assassination only (kinds = assassination): roster id to cap percent. They meet the Assassination key rules (exposure gate,
+    /// one capped roll, kill or kidnap) and nothing else: their Abduction and duel capture stay as for any leader. Lookup only, never iterated.
+    /// rule: m5-missions §6a (Decided Paul 2026-11-28, card "Kill, but hard": Ledger and Midwife join the key list like Nobody, at most 4% a try).
+    /// </summary>
+    public IReadOnlyDictionary<int, int> AssassinationKeyTargets { get; }
     /// <summary>The decoy table (FDECOYTB and TDECOYTB are byte-identical: one table). Null = Missing: decoys are refused RuleMissing.</summary>
     public IReadOnlyList<TableRow>? DecoyTable { get; }
 
     public MissionData(IEnumerable<MissionRecord> records, IReadOnlyDictionary<string, IReadOnlyList<TableRow>> tables, MissionNumbers numbers,
-        IReadOnlyList<TableRow>? decoyTable = null, IReadOnlyDictionary<int, int>? keyTargets = null)
+        IReadOnlyList<TableRow>? decoyTable = null, IReadOnlyDictionary<int, int>? keyTargets = null, IReadOnlyDictionary<int, int>? assassinationKeyTargets = null)
     {
         KeyTargets = keyTargets ?? new Dictionary<int, int>();
+        AssassinationKeyTargets = assassinationKeyTargets ?? new Dictionary<int, int>();
         _records = new SortedDictionary<MissionKind, MissionRecord>();
         foreach (var r in records)
             if (!_records.TryAdd(r.Kind, r)) throw new DataLoadException($"missions: kind {r.Kind} appears twice.");
@@ -134,7 +141,7 @@ public sealed class MissionData
     public IReadOnlyList<TableRow> Foil => _tables[FoilTable];
 
     /// <summary>The same data with another decoy table, or none (tests).</summary>
-    public MissionData WithDecoyTable(IReadOnlyList<TableRow>? decoy) => new(_records.Values, _tables, Numbers, decoy, KeyTargets);
+    public MissionData WithDecoyTable(IReadOnlyList<TableRow>? decoy) => new(_records.Values, _tables, Numbers, decoy, KeyTargets, AssassinationKeyTargets);
 
     /// <summary>
     /// Records from data/classic merged with data/design (the design rows: Burn the Books, m5-missions §6b); tables from data/classic; numbers from
@@ -146,18 +153,30 @@ public sealed class MissionData
         File.ReadAllText(Path.Combine(design, KeyTargetsFile)));
 
     /// <summary>rule: m5-missions §6a (assassination-key-targets.csv: character, name, cap_percent, source).</summary>
-    public static IReadOnlyDictionary<int, int> ParseKeyTargets(string csv)
+    public static IReadOnlyDictionary<int, int> ParseKeyTargets(string csv) => ParseKeyTargetFile(csv).Both;
+
+    /// <summary>
+    /// rule: m5-missions §6a (assassination-key-targets.csv: character, name, cap_percent, source, optional kinds). kinds blank or "both" = a key
+    /// target of Assassination and Abduction; "assassination" = of Assassination only (Paul 2026-11-28, Ledger and Midwife).
+    /// </summary>
+    public static (IReadOnlyDictionary<int, int> Both, IReadOnlyDictionary<int, int> AssassinationOnly) ParseKeyTargetFile(string csv)
     {
         var k = CsvTable.Parse(csv, KeyTargetsFile);
         k.Require("character", "name", "cap_percent", "source");
-        var d = new Dictionary<int, int>(); // lookup only
+        bool kinds = k.HasColumn("kinds");
+        var both = new Dictionary<int, int>(); var asn = new Dictionary<int, int>(); // lookup only
         for (int r = 0; r < k.RowCount; r++)
         {
             int cap = k.GetInt(r, "cap_percent");
             if (cap < 0 || cap > 100) throw new DataLoadException($"{k.Where(r)}: cap_percent {cap} is not a percent.");
-            if (!d.TryAdd(k.GetInt(r, "character"), cap)) throw new DataLoadException($"{k.Where(r)}: duplicate character.");
+            int id = k.GetInt(r, "character");
+            string kind = kinds ? k.Get(r, "kinds").Trim() : "";
+            var into = kind is "" or "both" ? both : kind == "assassination" ? asn
+                : throw new DataLoadException($"{k.Where(r)}: kinds '{kind}' is not both or assassination.");
+            if (both.ContainsKey(id) || asn.ContainsKey(id)) throw new DataLoadException($"{k.Where(r)}: duplicate character.");
+            into.Add(id, cap);
         }
-        return d;
+        return (both, asn);
     }
 
     public static MissionData Parse(string recordsCsv, string tablesCsv, string numbersCsv, string foilableCsv, string? keyTargetsCsv = null) =>
@@ -203,8 +222,9 @@ public sealed class MissionData
         }
         IReadOnlyList<TableRow>? decoy = null;
         if (tables.TryGetValue(DecoyTableName, out var d)) { decoy = d; tables.Remove(DecoyTableName); }
+        var keys = keyTargetsCsv == null ? ((IReadOnlyDictionary<int, int> Both, IReadOnlyDictionary<int, int> AssassinationOnly)?)null : ParseKeyTargetFile(keyTargetsCsv);
         return new MissionData(recs, tables.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<TableRow>)kv.Value, StringComparer.Ordinal),
-            MissionNumbers.Parse(numbers), decoy, keyTargetsCsv == null ? null : ParseKeyTargets(keyTargetsCsv));
+            MissionNumbers.Parse(numbers), decoy, keys?.Both, keys?.AssassinationOnly);
     }
 
     private static MissionKind ParseKind(CsvTable t, int r) =>
