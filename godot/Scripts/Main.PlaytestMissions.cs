@@ -61,6 +61,13 @@ public partial class Main
         if (asnSide)
             Expect(seenLeaders.Count == 0 ? asn != null && asn.Contains("Espionage") : asn == null,
                 $"Assassination is {(asn == null ? "open" : "shut: " + asn)} with {seenLeaders.Count} enemy leaders seen");
+        // a non-key major of the other side is only injured while MajorsCanDie is off; a key leader (Nobody 578) can die (Ponytail on #449)
+        if (asnSide)
+        {
+            var majors = s.Host.Characters.Data.All.Where(c => c.Side != me && c.Kind == Praedra.Core.Characters.CharacterKind.Major && !mm.IsKeyTarget(MissionKind.Assassination, c.Id, out _)).ToList();
+            Expect(majors.Count > 0 && majors.All(c => s.AssassinationOnlyInjures(c.Id) == !s.Host.Characters.Params.MajorsCanDie) && !s.AssassinationOnlyInjures(578),
+                $"Assassination only injures the other side's {majors.Count} non-key majors ({string.Join(", ", majors.Select(c => s.CharName(c.Id)))}), never Nobody");
+        }
         // the Hand's planner lists the leaders seen as Assassination targets and lets the order through (Paul 2026-11-28)
         if (asnSide && asn == null && s.MyCharacters.Where(Free).Where(c => cm.EffectiveSkill(c, Praedra.Core.Characters.Skill.Combat) > 0).OrderBy(c => c.Id).FirstOrDefault() is { } ac)
         {

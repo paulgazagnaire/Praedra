@@ -173,6 +173,13 @@ public sealed partial class GameSession
     /// <summary>The day the player's spies said this enemy leader will stand at the system (an inbound sighting), or null. rule: m5-fog-and-hq §N6d.</summary>
     public int? InboundReachDay(int id, string system) => Fog.InboundReachDay(Player, id, system);
 
+    /// <summary>
+    /// Would a successful Assassination only injure this leader? True for a major who is not a key target while MajorsCanDie is off: the
+    /// mission's kill falls back to an injury (rule: m5-missions §6 Assassination effect; m5-characters-and-talent MajorsCanDie; Ponytail on #449).
+    /// </summary>
+    public bool AssassinationOnlyInjures(int id) => Chars.Get(id) is { } c && !Missions.IsKeyTarget(MissionKind.Assassination, id, out _)
+        && Chars.ClassOf(c).Kind == Praedra.Core.Characters.CharacterKind.Major && !Chars.Params.MajorsCanDie;
+
     /// <summary>The per-try cap of a key leader of the Abduction and Assassination rules (one file, one cap), or null (rule: m5-missions §6a, KeyTargetRules).</summary>
     public int? AbductionCap(int id) => Missions.IsKeyTarget(MissionKind.Abduction, id, out int cap) ? cap : null;
 
