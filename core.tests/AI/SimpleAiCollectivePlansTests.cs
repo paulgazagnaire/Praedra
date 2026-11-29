@@ -32,6 +32,8 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.GuardedOriginWait);
         Assert.Equal(0, p.MissionRiskPercent);
         Assert.Equal(50, p.MissionSeenLossPercent);
+        Assert.Equal(0, p.FoundYardSystems);
+        Assert.Equal(2, p.FoundYardsAtOnce);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -54,6 +56,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(on, p.WinSiege); // Rooster 2026-11-28: a pile that out-shells Charter's walls may siege it
         Assert.Equal(on, p.GuardedOriginWait); // QA-136: no team sets out past enemy ships in orbit
         Assert.Equal(on ? 50 : 0, p.MissionRiskPercent); // and the planner weighs losing the leader
+        Assert.Equal(on ? 8 : 0, p.FoundYardSystems); // Rooster 2026-11-29: the Collective spends its refined on yard worlds
     }
 
     // Plan 11, Neutralise. m2-control-and-capture §Control: a world with no regiments is held by the side with 60 support, neutral at 41 to 59.
@@ -475,5 +478,35 @@ public class SimpleAiCollectivePlansTests
         _out.WriteLine($"Collective leaders taken in mission duels by day 1000: {off} without, {on} with GuardedOriginWait");
         Assert.True(off >= 10, $"only {off} duel captures: the test no longer shows QA-136");
         Assert.True(on <= 2, $"{on} duel captures with GuardedOriginWait");
+    }
+
+    // Rooster 2026-11-29 (Paul: "ai must SPEND"): m2-construction §Founding a construction yard. With FoundYardSystems the Collective founds
+    // construction yards on several worlds at once, so by day 400 it owns more of them and holds less refined unspent than without (seeds 1-4,
+    // Hard mirror, MedE; 8 seeds measured: day 500 refined 1947 -> 441).
+    [Fact]
+    public void FoundYardSystems_TheCollectiveSpendsItsRefinedOnYardWorlds()
+    {
+        var r = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
+        {
+            (int Yards, int Refined, int HandFoundings) Run(int n)
+            {
+                var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n });
+                int handFound = 0;
+                while (host.Game.Day < 400 && host.Victory.Winner == null)
+                {
+                    m.Step();
+                    handFound += m.Hand.Submitted.Count(o => o.Detail.Contains("founded at", StringComparison.Ordinal));
+                }
+                int yards = host.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed
+                    && host.Economy.OwnerOf(o) == Side.Collective && o.Class == "Construction Yard");
+                return (yards, host.Economy.Refined(Side.Collective), handFound);
+            }
+            var off = Run(0); var on = Run(8);
+            return (off, on);
+        });
+        foreach (var x in r) _out.WriteLine($"Collective construction yards at day 400 off {x.off.Yards}, on {x.on.Yards}; refined off {x.off.Refined}, on {x.on.Refined}; Hand foundings on {x.on.HandFoundings} (only with no yard left)");
+        Assert.True(r.Count(x => x.on.Yards > x.off.Yards) >= 3, "the Collective did not own more construction yards with FoundYardSystems in 3 of 4 games");
+        Assert.True(r.Count(x => x.on.Refined < x.off.Refined) >= 3, "the Collective did not hold less refined with FoundYardSystems in 3 of 4 games");
     }
 }
