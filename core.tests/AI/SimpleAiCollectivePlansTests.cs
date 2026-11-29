@@ -514,4 +514,46 @@ public class SimpleAiCollectivePlansTests
         Assert.All(r, x => Assert.Equal(0, x.on.HandFoundings));
         Assert.All(r, x => Assert.True(x.on.HandAtOnce <= 1, $"the Hand had {x.on.HandAtOnce} foundings at once"));
     }
+
+    // Ponytail #466 (Rooster 2026-11-29): rule: m2-uprisings-and-garrison §Required garrison N. The parallel foundings take the upkeep margin,
+    // so they wait while any held world still needs regiments that are not in training, read from the worlds that day (GarrisonsFirst off, so
+    // the garrison pass keeps no shortfall). Seed 1 MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the day a parallel
+    // founding starts, the same game with one world's regiments taken away the day before (test setup) starts none.
+    [Fact]
+    public void FoundYardSystems_NoFoundingWhileAWorldIsShortOfItsGarrison()
+    {
+        var p = AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 8, ExtraYardRefinedReserve = 0, GarrisonsFirst = false };
+        AiMatch Start(out GameHost host) { host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE }); return new AiMatch(host, AiLevels.For(AiLevel.Hard), p); }
+        int Foundings(GameHost h) => h.Data.Galaxy.Systems.Count(s => h.Fleets.OwnerOf(s.Name) == Side.Collective
+            && h.Construction.ProjectAt(s.Name, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
+        int Yards(GameHost h) => h.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed && o.Class == "Construction Yard"
+            && h.Economy.OwnerOf(o) == Side.Collective);
+
+        var m = Start(out var host);
+        int day = -1;
+        while (host.Game.Day < 600 && host.Victory.Winner == null)
+        {
+            int before = Foundings(host), yards = Yards(host), d = host.Game.Day;
+            m.Step();
+            if (yards > 0 && Foundings(host) > before) { day = d; break; } // a side with a yard founds only by FoundYardSystems
+        }
+        Assert.True(day >= 0, "no parallel founding by day 600: the test no longer shows the spread");
+
+        var m2 = Start(out var host2);
+        while (host2.Game.Day < day) m2.Step();
+        var eco = host2.Economy;
+        string? shortWorld = null;
+        foreach (var w in host2.Data.Galaxy.Systems.Select(s => s.Name).Where(s => host2.Fleets.OwnerOf(s) == Side.Collective).OrderBy(s => s, StringComparer.Ordinal))
+        {
+            foreach (var id in eco.ObjectsAt(w).Where(o => o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.Side == Side.Collective && o.AboardShip == 0)
+                         .Select(o => o.Id).OrderBy(i => i).ToList())
+                eco.RemoveObject(id);
+            if (m2.Collective.RegimentsToOrder(w) > 0) { shortWorld = w; break; }
+        }
+        Assert.NotNull(shortWorld);
+        int before2 = Foundings(host2);
+        m2.Step();
+        _out.WriteLine($"parallel founding on day {day}; with {shortWorld} short of its garrison: foundings {before2} -> {Foundings(host2)}");
+        Assert.Equal(before2, Foundings(host2));
+    }
 }

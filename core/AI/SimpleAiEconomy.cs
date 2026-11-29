@@ -39,17 +39,17 @@ public sealed partial class SimpleAi
         int founding = HeldSystems().Count(s => _h.Construction.ProjectAt(s, YardFamily.Construction) is { Founding: true });
         // rule: ai tuning, SimpleAiParams.FoundYardSystems (AI trainer 2026-11-27, QA-127; Collective only, Rooster 2026-11-29 after Paul's "AI must SPEND"): with fewer yard systems than that, more are founded at once, from the upkeep margin
         // (each system runs one project at a time, m2-construction §Build time, so the side builds only as many things at once as it has yard systems).
-        // Garrisons first (Ponytail #466): never while the last garrison pass was short of regiments, and the room it kept for them stays kept
-        // (PlanEconomy runs before PlanProduction, so these are the last pass's numbers).
+        // Garrisons first (Ponytail #466): never while any held world still needs regiments that are not in training (m2-uprisings-and-garrison
+        // §Required garrison N), read from the worlds today, since PlanGarrison runs later and only keeps its shortfall when GarrisonsFirst is on.
         bool spread = !_advisor && _side == Side.Collective && _p.FoundYardSystems > 0 && YardSystems(YardFamily.Construction).Count + founding < _p.FoundYardSystems
-            && _h.Economy.Refined(_side) >= _p.ExtraYardRefinedReserve && founding < _p.FoundYardsAtOnce && _garrisonShort <= 0;
+            && _h.Economy.Refined(_side) >= _p.ExtraYardRefinedReserve && founding < _p.FoundYardsAtOnce && GarrisonShortNow() == 0;
         if (!spread)
         {
             if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
             if (founding > 0) return;
         }
         string cls = FacilityKinds.ClassName(FacilityKind.ConstructionYard);
-        if (!Available(cls) || Budget + (spread ? _p.MaintenanceMargin - _garrisonReserve : 0) - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
+        if (!Available(cls) || Budget + (spread ? _p.MaintenanceMargin : 0) - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
         var eco = _h.Economy;
         // the AI: the world farthest from the enemy it knows first; Sibyl reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
         string? site = HeldSystems().Where(s => eco.SlotsOf(s).Populated && !_h.Support.IsUprising(s) && eco.FreeEnergy(s) - _reservedEnergy.GetValueOrDefault(s) >= 1
@@ -596,9 +596,15 @@ public sealed partial class SimpleAi
     private int TrainingFacilitiesWanted()
     {
         if (!_p.GarrisonsFirst || !Finishing()) return _p.DesiredTrainingFacilities;
-        var pending = PendingRegiments();
-        int shortBy = HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
+        int shortBy = GarrisonShortNow();
         return Math.Min(Math.Max(_p.DesiredTrainingFacilities, _p.MaxTrainingFacilities), _p.DesiredTrainingFacilities + shortBy / Math.Max(1, _p.GarrisonShortPerTrainingFacility));
+    }
+
+    /// <summary>Regiments the side's held worlds still need for their required garrison, beyond those in training. rule: m2-uprisings-and-garrison §Required garrison N.</summary>
+    private int GarrisonShortNow()
+    {
+        var pending = PendingRegiments();
+        return HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
     }
 
     private void PlanInvasionRegiments()
