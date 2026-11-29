@@ -847,11 +847,21 @@ public sealed class EconomyModule
         };
     }
 
-    /// <summary>The side's own capital: Charter for the Hand while it holds it, the world the Hearth rests on for the Collective; null if none.
+    /// <summary>The side's own capital: Charter for the Hand while it holds it; for the Collective the world the Hearth rests on, or, while it
+    /// moves, the world it is going to (Ponytail on #467: its new home's walls matter most then); null if there is none or it is destroyed.
     /// rule: m2-maintenance §Rule (New) InfrastructureFirst step 2 (CapitalDefencesLast).</summary>
-    private string? OwnCapital(Side side) => side == Side.Hand
-        ? (_fleets.OwnerOf(Control.ControlModule.CapitalSystem) == Side.Hand ? Control.ControlModule.CapitalSystem : null)
-        : _game.State.Scenario.HqSystem;
+    private string? OwnCapital(Side side)
+    {
+        if (side == Side.Hand)
+            return _fleets.OwnerOf(Control.ControlModule.CapitalSystem) == Side.Hand ? Control.ControlModule.CapitalSystem : null;
+        var hq = _game.State.Scenario.Hq;
+        return hq.Status switch
+        {
+            Fog.HqStatus.AtRest => hq.System,
+            Fog.HqStatus.InTransit => hq.Path.Count > 0 ? hq.Path[^1] : hq.From,
+            _ => null,
+        };
+    }
 
     /// <summary>Inside an InfrastructureFirst group: buildings by highest upkeep, units by lowest refined cost. rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
     private int InfrastructureFirstRank(EconObject o) =>

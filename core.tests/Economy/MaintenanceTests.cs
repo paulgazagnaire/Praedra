@@ -276,18 +276,24 @@ public class MaintenanceTests
     }
 
     // m2-maintenance M27
-    [Fact]
-    public void M27_TheCollectivesCapitalIsTheWorldTheHearthRestsOn()
+    [Theory]
+    [InlineData(Praedra.Core.Fog.HqStatus.AtRest, new[] { 20, 10, 31 })]
+    [InlineData(Praedra.Core.Fog.HqStatus.InTransit, new[] { 20, 10, 31 })]   // on its way to Sourwater: that world's walls already count
+    [InlineData(Praedra.Core.Fog.HqStatus.Destroyed, new[] { 10, 20, 31 })]   // no Hearth, no capital: the plain order
+    public void M27_TheCollectivesCapitalIsTheWorldTheHearthRestsOnOrIsGoingTo(Praedra.Core.Fog.HqStatus status, int[] order)
     {
         var w = new EcoWorld();
         w.Hold("Sourwater", Side.Collective); w.Hold(Home, Side.Collective);
-        w.State.Scenario.Hq.Status = Praedra.Core.Fog.HqStatus.AtRest; w.State.Scenario.Hq.System = "Sourwater";
+        var hq = w.State.Scenario.Hq;
+        hq.Status = status;
+        if (status == Praedra.Core.Fog.HqStatus.InTransit) { hq.From = Home; hq.Path = new() { Home, "Sourwater" }; }
+        else hq.System = "Sourwater";
         w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
         w.Eco.AddFacility("Sourwater", FacilityKind.CovenantI, id: 10);      // 7
         w.Eco.AddFacility(Home, FacilityKind.ConstructionYard, id: 20);      // 10
         w.Eco.AddObject(Side.Collective, "Mandate", id: 31);                 // 71: load 88
         w.Run(11 + 10 * 2);
-        Assert.Equal(new[] { 20, 10, 31 }, Scraps(w).Select(x => x.Object).ToArray());
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
     }
 
     // m2-maintenance M16
