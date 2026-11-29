@@ -483,7 +483,7 @@ public partial class GameScreen
             .ThenBy(o => o.Class, StringComparer.Ordinal).ThenBy(o => o.Id).ToList();
         var coming = here.Where(o => !o.Completed).OrderBy(o => o.Class, StringComparer.Ordinal).ThenBy(o => o.Id).ToList();
         var sec = Boxed(new VBoxContainer(), 16);
-        sec.AddChild(Heading2("Buildings", done.Count.ToString()));
+        sec.AddChild(Heading2("Buildings", done.Count.ToString(), coming.Count > 0 ? $"{coming.Count} being built" : null));   // built ones counted, the rest said (Paul 2026-11-29 screenshot: "0" over six)
         if (here.Count == 0) sec.AddChild(Look.Words($"No {CellName(tab).ToLowerInvariant()} here.", 12, Look.Soft));
         else
         {
@@ -538,7 +538,7 @@ public partial class GameScreen
 
     /// <summary>A section's title (the frames of 2026-11-28, "BUILDINGS 3"): the word in Pixel Operator 16 capitals and its count 8 px to its
     /// right, both in the words' colour (#54638A for a zero).</summary>
-    static Control Heading2(string word, string count = null)
+    static Control Heading2(string word, string count = null, string note = null)
     {
         var h = Boxed(new HBoxContainer(), 8);
         var t = Look.Words(word.ToUpperInvariant(), Ui.SectionSize, Look.Text);
@@ -550,6 +550,12 @@ public partial class GameScreen
             var c = Look.Words(count, 16, count == "0" ? Look.Soft : Look.Text);
             c.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             h.AddChild(c);
+        }
+        if (note != null)
+        {
+            var q = Look.Words(note, 12, Look.Muted);   // what is not counted yet ("6 being built"), quieter than the count
+            q.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            h.AddChild(q);
         }
         return h;
     }
@@ -572,7 +578,7 @@ public partial class GameScreen
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         center.AddChild(IconPic.Of(grid, 2, Look.Text));
         b.AddChild(center);
-        string tip = o.Class + (ghost ? ": being built" : "") + (ClassTip(o.Class) is string ct ? "\n" + ct : "");
+        string tip = o.Class + (ghost ? ": being built" + (ReadyWords(o) is string eta ? ", " + eta : "") : "") + (ClassTip(o.Class) is string ct ? "\n" + ct : "");
         if (!ghost && Scrappable(o))
         {
             tip += "\nRight-click to scrap.";

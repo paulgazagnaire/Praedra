@@ -562,6 +562,12 @@ public sealed class ConstructionModule
         ctx.Emit((i, _) => new UnitRemoved(i, day, side, sys, fam, id, reason));
     }
 
+    /// <summary>The project that will build the object (its current order or a queued one), or null. Read only, for the screens.</summary>
+    public Project? ProjectHolding(int objectId) => C.AllProjects().FirstOrDefault(p => p.AllUnits().Contains(objectId));
+
+    /// <summary>The delivery carrying the object to its destination, or null. Read only, for the screens.</summary>
+    public Delivery? DeliveryOf(int objectId) => C.Deliveries.Values.FirstOrDefault(d => d.Object == objectId);
+
     /// <summary>True if the object is a unit of a project or is travelling as a delivery: construction owns it and decides its fate.</summary>
     public bool OwnsObject(int objectId) =>
         C.Deliveries.Values.Any(d => d.Object == objectId) || C.AllProjects().Any(p => p.AllUnits().Contains(objectId));
