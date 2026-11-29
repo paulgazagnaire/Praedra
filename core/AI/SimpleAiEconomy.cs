@@ -466,18 +466,31 @@ public sealed partial class SimpleAi
         _plannedLoad += count * Maint(cls);
     }
 
-    /// <summary>Regiments queued per destination (units of projects not yet finished).</summary>
-    private Dictionary<string, int> PendingRegiments()
+    /// <summary>
+    /// Regiments queued per destination (units of projects not yet finished): how many, and what they will weigh in G, in tenths (each unit's
+    /// class: rule: m2-uprisings-and-garrison §Garrison G; 10 each under SupportRuleset Classic).
+    /// </summary>
+    internal Dictionary<string, InTraining> PendingRegiments()
     {
-        var d = new Dictionary<string, int>(StringComparer.Ordinal);
+        var d = new Dictionary<string, InTraining>(StringComparer.Ordinal);
+        void Add(string dest, List<int> units)
+        {
+            int w10 = 0;
+            foreach (int id in units) w10 += _h.Economy.Find(id) is { } o ? RegimentWeight10(o) : _h.Support.Params.ClassicWeight10;
+            var p = d.GetValueOrDefault(dest);
+            d[dest] = new InTraining(p.N + units.Count, p.W10 + w10);
+        }
         foreach (var pr in S.Construction.AllProjects())
             if (pr.Side == _side && pr.Family == YardFamily.Training)
             {
-                d[pr.Destination] = d.GetValueOrDefault(pr.Destination) + pr.Units.Count;
-                foreach (var q in pr.Next ?? new List<QueuedOrder>()) d[q.Destination] = d.GetValueOrDefault(q.Destination) + q.Units.Count; // orders queued behind (B5b)
+                Add(pr.Destination, pr.Units);
+                foreach (var q in pr.Next ?? new List<QueuedOrder>()) Add(q.Destination, q.Units); // orders queued behind (B5b)
             }
         return d;
     }
+
+    /// <summary>Regiments in training for one world: how many and their weight in G, in tenths.</summary>
+    internal readonly record struct InTraining(int N, int W10);
 
     // rule: m2-uprisings-and-garrison §Required garrison N: keep N regiments on every system where the support is low.
     private void PlanGarrison()
@@ -522,7 +535,7 @@ public sealed partial class SimpleAi
     /// speed; ties: ordinal), one redirect per facility a day, never from an order bound for another world in uprising. The world they were
     /// bound for no longer counts them. Returns how many were redirected. rule: m6-advisor-sibyl §Manage Garrisons 8; m2-construction §Redirect training.
     /// </summary>
-    private int RedirectForUprising(string world, string cls, int deficit, Dictionary<string, int> pending, HashSet<string> redirected)
+    private int RedirectForUprising(string world, string cls, int deficit, Dictionary<string, InTraining> pending, HashSet<string> redirected)
     {
         int moved = 0;
         foreach (var t in YardSystems(YardFamily.Training).OrderBy(t => Ticks(t, world, UnratedSpeed)).ThenBy(t => t, StringComparer.Ordinal))
@@ -538,8 +551,9 @@ public sealed partial class SimpleAi
             long seq = _h.Construction.SubmitRedirectTraining(_side, t, k, world);
             Note(seq, "Redirect", $"{k} x {cls} in training at {t} redirected from {from} to {world}");
             redirected.Add(t);
-            pending[world] = pending.GetValueOrDefault(world) + k;
-            pending[from] = pending.GetValueOrDefault(from) - k;
+            int w10 = k * _h.Support.RegimentWeight10(cls); // her own orders: the garrison class
+            var to = pending.GetValueOrDefault(world); pending[world] = new InTraining(to.N + k, to.W10 + w10);
+            var fr = pending.GetValueOrDefault(from); pending[from] = new InTraining(fr.N - k, fr.W10 - w10);
             moved += k;
         }
         return moved;
@@ -575,7 +589,7 @@ public sealed partial class SimpleAi
         int spares = _p.InvasionReadyAtRally && _side == Side.Collective ? SpareRegimentsAt(rally)
                      : HeldSystems().Select(SpareRegimentsAt).Where(n => !_p.InvasionBatchesOnly || n >= _p.MinLaunchRegiments).Sum();
         int have = _h.Economy.Objects.Count(o => o.Category == ObjectCategory.Regiment && o.Side == _side && o.AboardShip != 0) + spares;
-        have += PendingRegiments().GetValueOrDefault(rally);
+        have += PendingRegiments().GetValueOrDefault(rally).N;
         if (have >= _p.InvasionRegimentTarget) return;
         int count = Math.Min(_p.InvasionRegimentTarget - have, _p.GarrisonBatch);
         if (Budget < count * Maint(cls)) return;
@@ -628,16 +642,19 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// New garrison regiments (<see cref="SimpleAiParams.GarrisonRegiment"/>) a held world still needs to meet its target (Holds), after the
-    /// <paramref name="pending"/> ones in training for it (counted at the garrison class's weight); 0 when it already does.
+    /// <paramref name="pending"/> ones in training for it (each at its own class's weight); 0 when it already does.
     /// </summary>
-    internal int RegimentsToOrder(string system, int pending)
+    internal int RegimentsToOrder(string system) => RegimentsToOrder(system, PendingRegiments().GetValueOrDefault(system));
+
+    /// <inheritdoc cref="RegimentsToOrder(string)"/>
+    internal int RegimentsToOrder(string system, InTraining pending)
     {
         int up = UprisingTarget(system), floor = DefenceFloor(system);
         if (up == 0 && floor == 0) return 0;
         var regs = GroundRegiments(system);
         int r10 = regs.Sum(RegimentWeight10), n = regs.Count, f = FightersInGarrison ? GroundFighters(system) : 0;
         int w = Math.Max(1, _h.Support.RegimentWeight10(_p.GarrisonRegiment(_side))), k = 0;
-        while (!Holds(r10 + (pending + k) * w, n + pending + k, f, up, floor)) k++;
+        while (!Holds(r10 + pending.W10 + k * w, n + pending.N + k, f, up, floor)) k++;
         return k;
     }
 

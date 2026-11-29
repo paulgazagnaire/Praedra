@@ -29,9 +29,9 @@ public class GarrisonWeightsAiTests
     {
         var neu = World(GarrisonRuleset.New, Side.Hand, "Proxies", 3);
         Assert.Equal(3, neu.GarrisonTarget(T));
-        Assert.Equal(2, neu.RegimentsToOrder(T, 0));
-        Assert.Equal(0, neu.RegimentsToOrder(T, 2)); // the 2 in training already cover it
-        Assert.Equal(0, World(GarrisonRuleset.Classic, Side.Hand, "Proxies", 3).RegimentsToOrder(T, 0));
+        Assert.Equal(2, neu.RegimentsToOrder(T));
+        Assert.Equal(0, neu.RegimentsToOrder(T, new SimpleAi.InTraining(2, 20))); // 2 Tranches in training already cover it
+        Assert.Equal(0, World(GarrisonRuleset.Classic, Side.Hand, "Proxies", 3).RegimentsToOrder(T));
     }
 
     // m2-uprisings-and-garrison §Garrison G, QA-137 W2: 3 Lictors weigh 48 tenths under New, so 2 (32) hold the need of 30 and the third is
@@ -51,7 +51,29 @@ public class GarrisonWeightsAiTests
         var neu = World(GarrisonRuleset.New, Side.Collective, "Deckhands", 3);
         Assert.Equal(3, neu.GarrisonTarget(T));
         Assert.Empty(neu.SpareRegimentIds(T));
-        Assert.Equal(2, neu.RegimentsToOrder(T, 0));
-        Assert.Equal(0, World(GarrisonRuleset.Classic, Side.Collective, "Deckhands", 3).RegimentsToOrder(T, 0));
+        Assert.Equal(2, neu.RegimentsToOrder(T));
+        Assert.Equal(0, World(GarrisonRuleset.Classic, Side.Collective, "Deckhands", 3).RegimentsToOrder(T));
+    }
+
+    // m2-uprisings-and-garrison §Garrison G, QA-137 W4 (Ponytail on #459): regiments in training count at their own class's weight, so 2
+    // Deckhands on their way (12 tenths) and 2 on the ground (12) leave a need of 30 short by one Militia; under Classic (40) none is ordered
+    [Theory]
+    [InlineData(GarrisonRuleset.New, 12, 1)]
+    [InlineData(GarrisonRuleset.Classic, 20, 0)]
+    public void W4_RegimentsInTrainingAreWeighed(GarrisonRuleset rule, int pending10, int order)
+    {
+        var w = new DerivedWorld(1, DerivedWorld.Settings() with { SupportRuleset = rule });
+        w.Hold(T, Side.Collective, 90); // calm while the order goes in (no need, no uprising)
+        w.H.Economy.AddObject(Side.Collective, "Deckhands", T);
+        w.H.Economy.AddObject(Side.Collective, "Deckhands", T);
+        w.H.Economy.AddFacility(T, Praedra.Core.Economy.FacilityKind.TrainingFacility);
+        w.H.Construction.SubmitBuild(Side.Collective, T, Praedra.Core.Construction.YardFamily.Training, "Deckhands", 2, T);
+        w.Step();
+        w.Hold(T, Side.Collective, 30); // then support 30: need 3
+        var ai = new SimpleAi(w.H, Side.Collective, new SimpleAiParams { ClassicGarrisonFloor = false });
+        Assert.False(w.H.Support.IsUprising(T));
+        Assert.Equal(3, w.H.Support.RequiredGarrison(T));
+        Assert.Equal(new SimpleAi.InTraining(2, pending10), ai.PendingRegiments()[T]);
+        Assert.Equal(order, ai.RegimentsToOrder(T));
     }
 }
