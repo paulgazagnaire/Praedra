@@ -533,7 +533,7 @@ public sealed partial class SimpleAi
         if (bt > 0)
         {
             // rule: ai tuning, SimpleAiParams.GarrisonCountsFighters: the squadrons the garrison leans on once the spare regiments are aboard stay
-            int keepF = FightersToKeep(at, _h.Support.RegimentCount(at) - take);
+            int keepF = FightersToKeep(at, GroundRegiments(at).Where(o => !spare.Take(take).Contains(o.Id)).Sum(RegimentWeight10));
             var based = _h.Fleets.BasedSquadrons(at, _side).Select(o => o.Id).ToList();
             var sq = based.Take(Math.Min(bt, Math.Max(0, based.Count - keepF))).ToList();
             if (sq.Count > 0 && !sq.Any(_loading.Contains)) // the same for squadrons (SquadronNotBased)
