@@ -358,14 +358,14 @@ public partial class GameScreen
                 int totalLeft = BuildDaysAt(n, fam, all.Sum(CostOf) - p.Progress);
                 (left, right, hover, ink, track) = ("Building:", daysLeft <= 0 ? "done next cycle" : $"{daysLeft} {Plural(daysLeft, "day", "days")} left", curName, Look.Text, true);
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
-                tip = $"The {fname} is building {Counts(all)}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
+                tip = $"The {fname} is building {Tally(all.Select(u => (u, 1)))}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
                     + " Each yard adds one point per cycle while it has refined material.";
                 var f2 = fam;
                 menu.Add(("Stop building...", () => AskStopBuild(n, f2)));
             }
             else if (queued.Count > 0)
             {
-                (left, right, hover, ink, track) = ("Ordered:", "next day", string.Join(", ", queued.Select(o => o.Count > 1 ? $"{o.Count} {o.Class}" : o.Class)), Look.Text, true);
+                (left, right, hover, ink, track) = ("Ordered:", "next day", Tally(queued.Select(o => (o.Class, o.Count))), Look.Text, true);
                 tip = $"The {fname} starts on {(queued.Count == 1 ? "this order" : "these orders")} as soon as the clock moves.";
             }
             else if (count > 0)
@@ -376,10 +376,10 @@ public partial class GameScreen
             else tip = $"No {fname} here. " + (fam == YardFamily.Construction ? "Build one from a planet that already has a construction yard." : "Build one with this planet's construction yards.");
             foreach (var o in queued)
             {
-                string what = S.WhatOf(o.Sequence) ?? $"Build {o.Count} x {o.Class} at {o.System}";
+                string what = S.WhatOf(o.Sequence) ?? $"Build {Tally(new[] { (o.Class, o.Count) })} at {o.System}";
                 long seq = o.Sequence;
                 menu.Add(($"Cancel: {what}", () => CancelOrder(seq)));
-                tip += $"\nOrdered: {o.Count} x {o.Class}.";
+                tip += $"\nOrdered: {Tally(new[] { (o.Class, o.Count) })}.";
             }
             tip += "\nClick: what it can build." + (menu.Count > 0 ? " Right-click: " + (p is { Units.Count: > 0 } ? "stop its work" + (queued.Count > 0 ? " or cancel an order." : ".") : "cancel an order.") : "");
         }
@@ -583,7 +583,7 @@ public partial class GameScreen
         {
             tip += "\nRight-click to scrap.";
             var items = new List<(string, Action)> { ("Scrap this one...", () => AskScrap(new[] { o }, $"one {o.Class}", n)) };
-            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, $"{same.Count} x {o.Class}", n)));
+            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, Tally(new[] { (o.Class, same.Count) }), n)));
             RightClickMenu(b, items.ToArray());
         }
         b.TooltipText = Ui.Wrap(tip);

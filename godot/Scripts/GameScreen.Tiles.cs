@@ -224,7 +224,7 @@ public partial class GameScreen
                     tip += "\nRight-click to scrap.";
                     var one = u.O;
                     var items = new List<(string, Action)> { ("Scrap this one...", () => AskScrap(new[] { one }, $"one {cls}", system)) };
-                    if (scrapAll.Count > 1) items.Add(($"Scrap all {scrapAll.Count} {cls}...", () => AskScrap(scrapAll, $"{scrapAll.Count} x {cls}", system)));
+                    if (scrapAll.Count > 1) items.Add(($"Scrap all {scrapAll.Count} {cls}...", () => AskScrap(scrapAll, Tally(new[] { (cls, scrapAll.Count) }), system)));
                     // right-click on a picked card acts on every picked unit (Paul 2026-11-19)
                     if (u.D is { } pd && IsPicked(pd) && LivePicks() is { Count: > 1 } picks)
                     {
@@ -244,7 +244,7 @@ public partial class GameScreen
 
     /// <summary>"3 x Pacifiers, 1 x Tranches": what a pick holds, by class.</summary>
     static string PickedWords(IEnumerable<EconObject> all) =>
-        string.Join(", ", all.GroupBy(o => o.Class).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} x {g.Key}"));
+        string.Join(", ", all.GroupBy(o => o.Class).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => Tally(new[] { (g.Key, g.Count()) })));
 
     /// <summary>A small menu on right-click (Classic's windows had one on every unit).</summary>
     void RightClickMenu(Control c, params (string Text, Action Do)[] items) => RightClickMenu(c, () => items);

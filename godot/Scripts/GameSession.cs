@@ -424,8 +424,7 @@ public sealed partial class GameSession
 
     string Group(IEnumerable<int> units)
     {
-        var parts = units.GroupBy(ClassName).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} x {g.Key}");
-        string s = string.Join(", ", parts);
+        string s = GameScreen.Tally(units.Select(ClassName).OrderBy(c => c, StringComparer.Ordinal).Select(c => (c, 1)));
         return s.Length == 0 ? "nothing" : s;
     }
 

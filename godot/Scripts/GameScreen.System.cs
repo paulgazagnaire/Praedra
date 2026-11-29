@@ -140,7 +140,7 @@ public partial class GameScreen
                 right = left <= 0 ? "done next cycle" : $"{left} {Plural(left, "day", "days")} left";
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
             }
-            else if (queued.Count > 0) { state = "Ordered: " + string.Join(", ", queued.Select(o => o.Count > 1 ? $"{o.Count} {o.Class}" : o.Class)); right = "next day"; }
+            else if (queued.Count > 0) { state = "Ordered: " + Tally(queued.Select(o => (o.Class, o.Count))); right = "next day"; }
             else { state = idle.Contains(fam) ? "Idle" : "Nothing to build"; ink = Ui.Warn; }
             var tab = fam switch { YardFamily.Shipyard => InfraTab.Shipyard, YardFamily.Training => InfraTab.Training, _ => InfraTab.Construction };
             var kind = fam switch { YardFamily.Shipyard => UnitIcon.Kind.Shipyard, YardFamily.Training => UnitIcon.Kind.Training, _ => UnitIcon.Kind.Construction };
@@ -223,7 +223,7 @@ public partial class GameScreen
         if (!HasYard(system, YardFamily.Training)) { Note("No training facility here: bring regiments by fleet (Load troops elsewhere, then Unload all troops here)."); return; }
         var row = CheapestRegiment();
         if (row == null) return;
-        Act($"Train {missing} x {row.Name} here", () => SubmitBuild(system, YardFamily.Training, row, missing),
+        Act($"Train {Tally(new[] { (row.Name, missing) })} here", () => SubmitBuild(system, YardFamily.Training, row, missing),
             $"Costs {row.Cost} refined each and {row.Maintenance} upkeep each. They join the garrison when trained.", false, "WarnButton");
     }
 
@@ -260,7 +260,7 @@ public partial class GameScreen
 
         Heading("Buildings");
         if (pic.Facilities is { } fac)
-            Line((fac.Value.Count == 0 ? "none" : string.Join(", ", fac.Value.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Value == 1 ? kv.Key : $"{kv.Value} x {kv.Key}"))) + $"   (seen day {fac.Stamp})", Ui.Text2);
+            Line((fac.Value.Count == 0 ? "none" : Tally(fac.Value.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)))) + $"   (seen day {fac.Stamp})", Ui.Text2);
         else Line($"never seen ({BuildingsMissions} shows them)", Dim);
         if (pic.HarvesterQueued is { Value: true } hq) Line($"A harvester was being built here (seen day {hq.Stamp}).", Bad);
 
@@ -307,7 +307,7 @@ public partial class GameScreen
         {
             if (gr.Value.All(x => x.Total == 0)) Line($"none seen (day {gr.Stamp})", Dim);
             foreach (var g in gr.Value.Where(x => x.Total > 0))
-                Line($"{S.You(g.Side)}: {string.Join(", ", g.Units.Select(kv => kv.Value == 1 ? kv.Key : $"{kv.Value} x {kv.Key}"))}   (seen day {gr.Stamp})", Ui.Text2);
+                Line($"{S.You(g.Side)}: {Tally(g.Units.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => (kv.Key, kv.Value)))}   (seen day {gr.Stamp})", Ui.Text2);
         }
         else Line("unknown", Dim);
     }
