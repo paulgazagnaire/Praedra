@@ -39,10 +39,10 @@ public sealed partial class SimpleAi
         int founding = HeldSystems().Count(s => _h.Construction.ProjectAt(s, YardFamily.Construction) is { Founding: true });
         // rule: ai tuning, SimpleAiParams.FoundYardSystems (AI trainer 2026-11-27, QA-127; Collective only, Rooster 2026-11-29 after Paul's "AI must SPEND"): with fewer yard systems than that, more are founded at once, from the upkeep margin
         // (each system runs one project at a time, m2-construction §Build time, so the side builds only as many things at once as it has yard systems).
-        // Garrisons first (Ponytail #466): never while any held world still needs regiments that are not in training (m2-uprisings-and-garrison
+        // Garrisons first (Ponytail #466): never while any held world is below the rule's required garrison, regiments in training counted (m2-uprisings-and-garrison
         // §Required garrison N), read from the worlds today, since PlanGarrison runs later and only keeps its shortfall when GarrisonsFirst is on.
         bool spread = !_advisor && _side == Side.Collective && _p.FoundYardSystems > 0 && YardSystems(YardFamily.Construction).Count + founding < _p.FoundYardSystems
-            && _h.Economy.Refined(_side) >= _p.ExtraYardRefinedReserve && founding < _p.FoundYardsAtOnce && GarrisonShortNow() == 0;
+            && _h.Economy.Refined(_side) >= _p.ExtraYardRefinedReserve && founding < _p.FoundYardsAtOnce && !RuleGarrisonShort();
         if (!spread)
         {
             if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
@@ -598,6 +598,14 @@ public sealed partial class SimpleAi
         if (!_p.GarrisonsFirst || !Finishing()) return _p.DesiredTrainingFacilities;
         int shortBy = GarrisonShortNow();
         return Math.Min(Math.Max(_p.DesiredTrainingFacilities, _p.MaxTrainingFacilities), _p.DesiredTrainingFacilities + shortBy / Math.Max(1, _p.GarrisonShortPerTrainingFacility));
+    }
+
+    /// <summary>Any held world below the rule's required garrison (G &lt; N), regiments in training for it counted; the AI's own wishes and floors are not.
+    /// rule: m2-uprisings-and-garrison §Required garrison N.</summary>
+    private bool RuleGarrisonShort()
+    {
+        var pending = PendingRegiments();
+        return HeldSystems().Any(s => _h.Support.Garrison10(s) + pending.GetValueOrDefault(s).W10 < 10 * _h.Support.RequiredGarrison(s));
     }
 
     /// <summary>Regiments the side's held worlds still need for their required garrison, beyond those in training. rule: m2-uprisings-and-garrison §Required garrison N.</summary>

@@ -516,9 +516,10 @@ public class SimpleAiCollectivePlansTests
     }
 
     // Ponytail #466 (Rooster 2026-11-29): rule: m2-uprisings-and-garrison §Required garrison N. The parallel foundings take the upkeep margin,
-    // so they wait while any held world still needs regiments that are not in training, read from the worlds that day (GarrisonsFirst off, so
-    // the garrison pass keeps no shortfall). Seed 1 MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the day a parallel
-    // founding starts, the same game with one world's regiments taken away the day before (test setup) starts none.
+    // so they wait while any held world is below the rule's required garrison (regiments in training counted), read from the worlds that day
+    // (GarrisonsFirst off, so the garrison pass keeps no shortfall). The AI's own wishes and floors above N do not stop them.
+    // Seed 1 MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the first day a parallel
+    // founding starts while some world needs a garrison (N > 0), the same game with one world's regiments taken away the day before (test setup) starts none.
     [Fact]
     public void FoundYardSystems_NoFoundingWhileAWorldIsShortOfItsGarrison()
     {
@@ -531,24 +532,26 @@ public class SimpleAiCollectivePlansTests
 
         var m = Start(out var host);
         int day = -1;
-        while (host.Game.Day < 600 && host.Victory.Winner == null)
+        while (host.Game.Day < 1500 && host.Victory.Winner == null)
         {
             int before = Foundings(host), yards = Yards(host), d = host.Game.Day;
+            bool needs = host.Data.Galaxy.Systems.Any(s => host.Fleets.OwnerOf(s.Name) == Side.Collective && host.Support.RequiredGarrison(s.Name) > 0);
             m.Step();
-            if (yards > 0 && Foundings(host) > before) { day = d; break; } // a side with a yard founds only by FoundYardSystems
+            if (yards > 0 && needs && Foundings(host) > before) { day = d; break; } // a side with a yard founds only by FoundYardSystems; a world with a need N > 0
         }
-        Assert.True(day >= 0, "no parallel founding by day 600: the test no longer shows the spread");
+        Assert.True(day >= 0, "no parallel founding while a world needs a garrison by day 1500: the test no longer shows the guard");
 
         var m2 = Start(out var host2);
         while (host2.Game.Day < day) m2.Step();
         var eco = host2.Economy;
         string? shortWorld = null;
-        foreach (var w in host2.Data.Galaxy.Systems.Select(s => s.Name).Where(s => host2.Fleets.OwnerOf(s) == Side.Collective).OrderBy(s => s, StringComparer.Ordinal))
+        foreach (var w in host2.Data.Galaxy.Systems.Select(s => s.Name).Where(s => host2.Fleets.OwnerOf(s) == Side.Collective && host2.Support.RequiredGarrison(s) > 0)
+                     .OrderBy(s => s, StringComparer.Ordinal))
         {
             foreach (var id in eco.ObjectsAt(w).Where(o => o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.Side == Side.Collective && o.AboardShip == 0)
                          .Select(o => o.Id).OrderBy(i => i).ToList())
                 eco.RemoveObject(id);
-            if (m2.Collective.RegimentsToOrder(w) > 0) { shortWorld = w; break; }
+            if (host2.Support.GarrisonShort(w)) { shortWorld = w; break; } // below the rule's N (G < N), not only the AI's own wish
         }
         Assert.NotNull(shortWorld);
         int before2 = Foundings(host2);
