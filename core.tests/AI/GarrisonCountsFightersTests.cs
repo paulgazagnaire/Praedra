@@ -50,4 +50,21 @@ public class GarrisonCountsFightersTests
         Assert.Equal(0, on.FightersToKeep(T, 3));
         Assert.Equal(0, off.FightersToKeep(T, 2));
     }
+
+    // ai tuning GarrisonCountsFighters F3 (Ponytail on #458): fighters back the uprising check only, never an assault (m3-assault), so the
+    // capital's CriticalGarrison 8 stays 8 regiments with 8 squadrons there, while its calm part alone would want fewer
+    [Fact]
+    public void F3_DefenceFloorsStayInRegiments()
+    {
+        var w = new DerivedWorld();
+        string cap = Praedra.Core.Control.ControlModule.CapitalSystem;
+        w.Hold(cap, Side.Hand, 70);
+        w.Regiments(cap, Side.Hand, 8);
+        for (int i = 0; i < 8; i++) w.H.Economy.AddObject(Side.Hand, "Gleaner", cap);
+        var ai = new SimpleAi(w.H, Side.Hand, new SimpleAiParams { ClassicGarrisonFloor = false, CriticalGarrison = 8, GarrisonCountsFighters = true });
+        Assert.Equal(8, ai.GarrisonTarget(cap));
+        Assert.Equal(8, ai.RegimentsWanted(cap));
+        Assert.Empty(ai.SpareRegimentIds(cap));
+        Assert.Equal(0, ai.FightersToKeep(cap, 8));
+    }
 }

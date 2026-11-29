@@ -617,9 +617,34 @@ public sealed partial class SimpleAi
         if (t == 0 || !FightersInGarrison) return t;
         int f = GroundFighters(system);
         if (f == 0) return t;
-        int r = 0;
-        while (_h.Support.WithFighters(10 * r, f) < 10 * t) r++;
-        return r;
+        // fighters back the uprising check only (m2-uprisings-and-garrison §Fighters back the garrison; m3-assault never reads them), so the
+        // defence floors (the special base, CriticalGarrison, CapitalAlarmGarrison, ShelledGarrison) stay in plain regiments (Ponytail on #458)
+        int up = UprisingTarget(system), r = 0;
+        while (_h.Support.WithFighters(10 * r, f) < 10 * up) r++;
+        return Math.Max(r, DefenceFloor(system));
+    }
+
+    /// <summary>The part of GarrisonTarget that keeps the world calm: the rule's need and the Classic wish (or the advisor's buffer); fighters may back it.</summary>
+    private int UprisingTarget(string system)
+    {
+        if (_advisor) return BaseGarrisonTarget(system);
+        int need = _h.Support.RequiredGarrison(system), s = _h.Economy.SupportOf(system, _side);
+        if (!_p.ClassicGarrisonFloor) return s < Praedra.Core.Control.ControlModule.JoinSupport ? Math.Max(need, 1) : need;
+        int wish = s < WishBelowSupport ? Math.Min((WishTop - s) / WishStep, WishCap) : 0;
+        if (_h.Support.IsUprising(system)) wish *= UprisingFactor;
+        return Math.Max(need, wish);
+    }
+
+    /// <summary>The part of GarrisonTarget held against an assault, in plain regiments: the special base, CriticalGarrison, CapitalAlarmGarrison, ShelledGarrison.</summary>
+    private int DefenceFloor(string system)
+    {
+        if (_advisor) return 0;
+        int t = 0;
+        if (_p.ClassicGarrisonFloor) { if (system == SpecialSystem()) t = SpecialBase; }
+        else if (system == CriticalSystem()) t = _p.CriticalGarrison;
+        if (system == CriticalSystem() && CapitalAlarm()) t = Math.Max(t, _p.CapitalAlarmGarrison);
+        if (_p.ShelledGarrison > 0 && ShelledLately(system)) t = Math.Max(t, _p.ShelledGarrison);
+        return t;
     }
 
     /// <summary>
@@ -629,7 +654,7 @@ public sealed partial class SimpleAi
     internal int FightersToKeep(string system, int regiments)
     {
         if (!FightersInGarrison || !Held(system)) return 0;
-        int t = GarrisonTarget(system), f = GroundFighters(system);
+        int t = UprisingTarget(system), f = GroundFighters(system); // the defence floors never lean on fighters (RegimentsWanted)
         if (t == 0 || f == 0 || 10 * regiments >= 10 * t) return 0;
         int k = 0;
         while (k < f && _h.Support.WithFighters(10 * regiments, k) < 10 * t) k++;
@@ -941,6 +966,7 @@ public sealed partial class SimpleAi
         string? fighter = BestFighter();
         double fighterStr = fighter != null ? ClassStrength(fighter) : 0;
         var cands = new List<(double Use, int Id, int Maint)>();
+        Dictionary<string, int>? keepFighters = null; // GarrisonCountsFighters: squadrons each world's garrison still needs (lookup only)
         foreach (var o in eco.Objects.OrderBy(o => o.Id))
         {
             if (!o.Completed || eco.OwnerOf(o) != _side || o.Category == ObjectCategory.Facility || o.Category == ObjectCategory.SpecialForce) continue;
@@ -960,7 +986,13 @@ public sealed partial class SimpleAi
                 if (o.Category == ObjectCategory.CapitalShip && (f == null || f.Transit != null || Pending(f))) continue;
                 if (o.Category == ObjectCategory.Fighter && o.AboardShip != 0 && _h.Fleets.FleetOfShip(o.AboardShip) is { Transit: not null }) continue;
                 // rule: ai tuning, SimpleAiParams.GarrisonCountsFighters: a squadron a garrison leans on stays (m2-uprisings-and-garrison §Fighters back the garrison)
-                if (o.Category == ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null && FightersToKeep(o.System, _h.Support.RegimentCount(o.System)) > 0) continue;
+                if (o.Category == ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null)
+                {
+                    keepFighters ??= new(StringComparer.Ordinal);
+                    if (!keepFighters.TryGetValue(o.System, out int k)) k = FightersToKeep(o.System, _h.Support.RegimentCount(o.System));
+                    keepFighters[o.System] = k - 1;
+                    if (k > 0) continue; // the lowest ids the garrison needs stay; the rest may go
+                }
                 _h.Fleets.ShipClasses.TryGetValue(o.Class, out var sc);
                 double v = ClassStrength(o.Class) + (sc != null ? 6 * sc.TroopCapacity + fighterStr * sc.FighterCapacity * _p.FighterTrustPercent / 100 : 0);
                 use = v * 1000 / m;
