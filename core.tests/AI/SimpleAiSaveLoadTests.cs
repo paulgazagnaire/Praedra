@@ -57,6 +57,22 @@ public class SimpleAiSaveLoadTests
         Assert.Empty(old.AiMemoryFor(Side.Hand, true).Notes);
     }
 
+    // m1-clock-and-orders K12 (AI memory): a bombardment note keeps its shooter through a save and load (Ponytail #461), and a note with none,
+    // as every note in a save made before it, writes no Bomber at all and loads with none (read as the enemy's)
+    [Fact]
+    public void K12_BombardmentNotesKeepTheirShooter()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
+        var notes = host.AiMemoryFor(Side.Hand, true).Notes;
+        foreach (var by in new Side?[] { Side.Hand, Side.Collective, null })
+            notes.Add(new AiNote { Kind = AiNoteKind.Bombardment, System = Praedra.Core.Control.ControlModule.CapitalSystem, Bomber = by });
+        string save = host.SaveWithSettings();
+        string memory = save.Split('\n')[2];
+        Assert.Equal(2, memory.Split("Bomber").Length - 1);
+        var loaded = GameHost.Load(save).AiMemoryFor(Side.Hand, true).Notes.Where(n => n.Kind == AiNoteKind.Bombardment).Select(n => n.Bomber);
+        Assert.Equal(new Side?[] { Side.Hand, Side.Collective, null }, loaded);
+    }
+
     // m1-clock-and-orders K16: QA-17 repro. The save kept only the battle ruleset; every other setting fell back to the code DEFAULT on load.
     // Seed 12 under ControlRule Derived (AssaultOnly is the code DEFAULT today), fog AIs to day 400: the loaded copy came back AssaultOnly and
     // split on day 448 (Port Isolde changed hands only in Classic).
