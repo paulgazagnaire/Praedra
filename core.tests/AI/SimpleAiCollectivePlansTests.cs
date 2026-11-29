@@ -488,19 +488,21 @@ public class SimpleAiCollectivePlansTests
     {
         var r = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            (int Yards, int Refined, int HandFoundings) Run(int n)
+            (int Yards, int Refined, int HandFoundings, int HandAtOnce) Run(int n)
             {
                 var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
                 var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n });
-                int handFound = 0;
+                int handFound = 0, handAtOnce = 0;
                 while (host.Game.Day < 400 && host.Victory.Winner == null)
                 {
                     m.Step();
                     handFound += m.Hand.Submitted.Count(o => o.Detail.Contains("founded at", StringComparison.Ordinal));
+                    int now = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Count(kv => host.Construction.ProjectAt(kv.Key, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
+                    handAtOnce = Math.Max(handAtOnce, now);
                 }
                 int yards = host.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed
                     && host.Economy.OwnerOf(o) == Side.Collective && o.Class == "Construction Yard");
-                return (yards, host.Economy.Refined(Side.Collective), handFound);
+                return (yards, host.Economy.Refined(Side.Collective), handFound, handAtOnce);
             }
             var off = Run(0); var on = Run(8);
             return (off, on);
@@ -508,5 +510,8 @@ public class SimpleAiCollectivePlansTests
         foreach (var x in r) _out.WriteLine($"Collective construction yards at day 400 off {x.off.Yards}, on {x.on.Yards}; refined off {x.off.Refined}, on {x.on.Refined}; Hand foundings on {x.on.HandFoundings} (only with no yard left)");
         Assert.True(r.Count(x => x.on.Yards > x.off.Yards) >= 3, "the Collective did not own more construction yards with FoundYardSystems in 3 of 4 games");
         Assert.True(r.Count(x => x.on.Refined < x.off.Refined) >= 3, "the Collective did not hold less refined with FoundYardSystems in 3 of 4 games");
+        // the switch is the Collective's only: the Hand founds by FoundYardsBelow alone, one at a time, and on these seeds it keeps its yards and founds none
+        Assert.All(r, x => Assert.Equal(0, x.on.HandFoundings));
+        Assert.All(r, x => Assert.True(x.on.HandAtOnce <= 1, $"the Hand had {x.on.HandAtOnce} foundings at once"));
     }
 }
