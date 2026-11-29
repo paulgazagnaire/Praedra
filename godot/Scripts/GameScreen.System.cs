@@ -83,7 +83,7 @@ public partial class GameScreen
                 if (sup < 40) Line($"Loyalty {sup}%: the people lean to the {S.NameOf(S.Enemy)}. Low loyalty needs more troops to keep order.", Bad, 13);
                 if (shortOf)
                 {
-                    Line($"Short of troops: {HoldWords(name)} of {need} regiments. Below 60% loyalty a system needs one regiment for every 10 points under 60, or it revolts. Fighters based here count half a regiment each, never alone.", Ui.Warn, 13);
+                    Line($"Short of troops: {HoldWords(name)} of {need} regiments. Below 60% loyalty a system needs one regiment for every 10 points under 60, or it revolts. Fighters based here count half a regiment each, adding at most half of what the regiments give, and nothing alone.", Ui.Warn, 13);
                     GarrisonFix(name, S.Host.Support.RegimentsShort(name));
                 }
             }
