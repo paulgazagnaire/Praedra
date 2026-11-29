@@ -93,6 +93,7 @@ public static class AiLevels
                 FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, // the adaptive commander, as Medium (2026-11-27)
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
+                CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
             },
             _ => p,
         };
@@ -124,6 +125,10 @@ public static class AiLevels
     /// last 60 days, ShelledSiteDays (10 and 30 gave the same games at Medium). Numbers: SimpleAiParams.ShelledSitePenalty. Easy keeps rebuilding where it is shelled.
     /// </summary>
     private const int ShelledSite = 10;
+
+    /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
+    /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>
+    private const int HardCharterShields = 4;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;

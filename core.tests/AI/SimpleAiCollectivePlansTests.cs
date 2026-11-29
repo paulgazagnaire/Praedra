@@ -254,8 +254,8 @@ public class SimpleAiCollectivePlansTests
             // GarrisonCountsFighters pinned off on both sides (AI trainer 2026-11-29, #458): the seed was scanned before it; on, the kept-walls
             // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
             // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
-            // ShelledSitePenalty pinned off on the Hand too (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
+            // ShelledSitePenalty and CharterShields pinned off on the Hand too (AI trainer 2026-11-29): the seed was scanned before them
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -298,9 +298,9 @@ public class SimpleAiCollectivePlansTests
     {
         // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them no landing is refused on seed 13 by day 2000
         // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, still no landing refused by day 2000
-        // ShelledSitePenalty pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
+        // ShelledSitePenalty and CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before them
         var host = NewGame.Create(new NewGameOptions { Seed = 13, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Hard));
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard));
         int run = 0, longest = 0, last = -10;
         while (host.Game.Day < 2000 && host.Victory.Winner == null)
         {
@@ -466,7 +466,8 @@ public class SimpleAiCollectivePlansTests
                 Fog = new Praedra.Core.Fog.FogParams { EspionageSeesInbound = false, GuardsSeeInbound = false }, // and no §N6e guards' sightings (#443)
             } });
             var b = new SimpleAiParams { UseFog = true, LeaderMarks = false, SpecialForceAgents = false, TaskForces = true };
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b), AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait });
+            // CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0 }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait });
             while (host.Game.Day < 1000 && host.Victory.Winner == null) m.Step();
             return host.Game.Events.OfType<Praedra.Core.Characters.CharacterCaptured>().Count(c => c.Side == Side.Collective && c.Cause == "MissionDuel");
         }

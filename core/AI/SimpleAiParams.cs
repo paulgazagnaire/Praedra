@@ -319,6 +319,15 @@ public sealed partial record SimpleAiParams
     public int FortifyWorlds { get; init; }
     /// <summary>Shield generators wanted on each Fortify world (<see cref="FortifyWorlds"/>); 2 = assault-proof (m3-assault check 4).</summary>
     public int FortifyShields { get; init; } = 2;
+    /// <summary>
+    /// Thick walls on Charter (AI trainer 2026-11-29: Charter falls by assault in every Collective win, mostly days 800-1650): the Hand's
+    /// Fortify wants this many shield generators on Charter instead of <see cref="FortifyShields"/>. Each absorbs its strength from a bombarding
+    /// pile's power (m3-bombardment §2), so the Collective's sieges hit nothing until they mass more than the walls absorb. Hand only (the
+    /// Collective walling its Hearth's world the same took the Hand's gain away). 0 = <see cref="FortifyShields"/> (DEFAULT); AiLevels sets 4 at
+    /// Hard. Hard mirror, fog, day 3000, Hand / Collective / open, 384 games (MedE 601-856, MedA 601-728), main f010918: off 58/249/77 with
+    /// Charter lost in 306 games, 4 shields 70/225/89 with Charter lost in 255; on the 288 games not used to pick it, 42/185/61 against 52/175/61.
+    /// </summary>
+    public int CharterShields { get; init; }
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
     /// <summary>
