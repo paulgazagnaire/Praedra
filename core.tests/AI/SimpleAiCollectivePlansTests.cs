@@ -212,7 +212,8 @@ public class SimpleAiCollectivePlansTests
     }
 
     // AiMemory.Ingest, FighterGrounded (FighterWaitMax): an own squadron built (UnitCompleted), delivered from another yard (DeliveryArrived,
-    // dated the day it lands) or unloaded (SquadronsUnloaded, one note per squadron) is noted with its system; the enemy's, ships, and anything while the note is not kept are not.
+    // dated the day it lands), unloaded (SquadronsUnloaded, one note per squadron) or based when its carrier is scrapped (SquadronsBased, Rooster
+    // 2026-11-29) is noted with its system; the enemy's, ships, and anything while the note is not kept are not.
     [Fact]
     public void AiMemory_NotesTheSquadronsSetDown()
     {
@@ -224,6 +225,7 @@ public class SimpleAiCollectivePlansTests
             new Praedra.Core.Fleets.SquadronsUnloaded(2, 7, new ValueList<int>(new[] { 12, 13 }), 4, new ValueList<int>(new[] { 30 }), "Midway"),
             new Praedra.Core.Construction.DeliveryArrived(3, 9, 1, 11, "Sting", "Tessera"),
             new Praedra.Core.Construction.DeliveryArrived(4, 9, 2, 30, "Lancer", "Tessera"),
+            new Praedra.Core.Fleets.SquadronsBased(5, 11, new ValueList<int>(new[] { 12, 30 }), 4, new ValueList<int>(new[] { 30, 0 }), "Rustwell"),
         };
         var off = new AiMemory { Side = Side.Collective, Fog = true };
         off.Ingest(feed, _ => false, null, Fighter);
@@ -232,7 +234,7 @@ public class SimpleAiCollectivePlansTests
         on.KeepAtLeast(0, 0, 0, 0, 0, 0, fighterGrounded: 120);
         on.Ingest(feed, _ => false, null, Fighter);
         var g = on.Notes.Where(n => n.Kind == AiNoteKind.FighterGrounded).Select(n => (n.Value, n.System, n.Day)).ToList();
-        Assert.Equal(new[] { (11, (string?)"Navalia", 5), (12, "Midway", 7), (13, "Midway", 7), (11, "Tessera", 9) }, g);
+        Assert.Equal(new[] { (11, (string?)"Navalia", 5), (12, "Midway", 7), (13, "Midway", 7), (11, "Tessera", 9), (12, "Rustwell", 11) }, g);
         var hand = new AiMemory { Side = Side.Hand, Fog = true };
         hand.KeepAtLeast(0, 0, 0, 0, 0, 0, fighterGrounded: 120);
         hand.Ingest(feed, _ => false, null, _ => false);
