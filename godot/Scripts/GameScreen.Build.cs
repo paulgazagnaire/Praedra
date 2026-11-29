@@ -76,7 +76,7 @@ public partial class GameScreen
         var units = p.AllUnits().Select(u => eco.Find(u)?.Class ?? "?").ToList();
         var cur = eco.Find(p.Units[0]);
         Confirm($"Stop the {FamilyName(fam).ToLowerInvariant()} at {system}?",
-            $"These units are not finished and will be removed: {Counts(units)}. The refined already spent on the {cur?.Class ?? "current unit"} ({p.Progress} of {CostOf(cur?.Class ?? "")} points) is lost, nothing is paid back. Units already finished stay. It happens as soon as the clock moves.",
+            $"These units are not finished and will be removed: {Tally(units.Select(u => (u, 1)))}. The refined already spent on the {cur?.Class ?? "current unit"} ({p.Progress} of {CostOf(cur?.Class ?? "")} points) is lost, nothing is paid back. Units already finished stay. It happens as soon as the clock moves.",
             "Yes, stop it", () => StopBuild(system, fam));
     }
 

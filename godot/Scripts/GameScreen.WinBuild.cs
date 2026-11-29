@@ -358,7 +358,7 @@ public partial class GameScreen
                 int totalLeft = BuildDaysAt(n, fam, all.Sum(CostOf) - p.Progress);
                 (left, right, hover, ink, track) = ("Building:", daysLeft <= 0 ? "done next cycle" : $"{daysLeft} {Plural(daysLeft, "day", "days")} left", curName, Look.Text, true);
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
-                tip = $"The {fname} is building {Counts(all)}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
+                tip = $"The {fname} is building {Tally(all.Select(u => (u, 1)))}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
                     + " Each yard adds one point per cycle while it has refined material.";
                 var f2 = fam;
                 menu.Add(("Stop building...", () => AskStopBuild(n, f2)));
@@ -577,7 +577,7 @@ public partial class GameScreen
         {
             tip += "\nRight-click to scrap.";
             var items = new List<(string, Action)> { ("Scrap this one...", () => AskScrap(new[] { o }, $"one {o.Class}", n)) };
-            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, $"{same.Count} x {o.Class}", n)));
+            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, Tally(new[] { (o.Class, same.Count) }), n)));
             RightClickMenu(b, items.ToArray());
         }
         b.TooltipText = Ui.Wrap(tip);

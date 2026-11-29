@@ -315,7 +315,7 @@ public partial class GameScreen
         var acts = new List<(string, Action, string)>();
         var row = CheapestRegiment();
         if (row != null && HasYard(system, YardFamily.Training))
-            acts.Add(($"Train {missing} x {row.Name} here", () => SubmitBuild(system, YardFamily.Training, row, missing), "WarnButton"));
+            acts.Add(($"Train {Tally(new[] { (row.Name, missing) })} here", () => SubmitBuild(system, YardFamily.Training, row, missing), "WarnButton"));
         acts.Add(("Go there", () => GoTo(system, true), null));
         return acts;
     }

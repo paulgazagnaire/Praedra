@@ -633,7 +633,8 @@ public partial class GameScreen
 
     string Counts(IEnumerable<string> names)
     {
-        string s = Tally(names.Select(n => (n, 1)));
+        // a summary (built, seen) reads by name; a build queue calls Tally itself to keep build order (Ponytail on #464)
+        string s = Tally(names.OrderBy(n => n, StringComparer.Ordinal).Select(n => (n, 1)));
         return s.Length == 0 ? "none" : s;
     }
 
