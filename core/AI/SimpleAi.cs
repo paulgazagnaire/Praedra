@@ -304,7 +304,7 @@ public sealed partial class SimpleAi
         _mem = _h.AiMemoryFor(_side, _p.UseFog);
         _mem.KeepAtLeast(
             battle: Math.Max(_p.LossMemoryDays, _p.RunnerMemoryDays), systemLost: _p.RetakeDays,
-            bombardment: _p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, // and with fog back to the last ground look (AiMemory.ForSave)
+            bombardment: Math.Max(_p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, ShelledSiteOn ? _p.ShelledSiteDays : 0), // and with fog back to the last ground look (AiMemory.ForSave)
             lookFoiled: Math.Max(_p.SpyFoilMemoryDays, _p.HqRecheckFoilDays), hqMoved: _p.HqMoveCooldownDays,
             character: _p.BooksTalentWindow && _side == Side.Collective ? Math.Max(_p.AbductionInfoDays, _p.BooksSenserInfoDays) : _p.AbductionInfoDays,
             harvesterYardGone: _p.HarvesterYardValue > 0 ? _p.HarvesterBuildSeenDays : 0, booksFailed: _p.BurnTheBooks ? _p.BooksRetryDays : 0,
@@ -390,6 +390,10 @@ public sealed partial class SimpleAi
         for (int i = notes.Count - 1; i >= 0 && notes[i].Floor >= sinceDay; i--)
             if (notes[i].Kind == kind) yield return notes[i];
     }
+
+    /// <summary>The bombardments of the side's worlds by the enemy since <paramref name="sinceDay"/> (a note with no Bomber, from an older save,
+    /// counts as the enemy's): the side's own shellings of a world it took since are not raids on it (Ponytail #461).</summary>
+    private IEnumerable<AiNote> EnemyBombardmentsSince(int sinceDay) => NotesSince(AiNoteKind.Bombardment, sinceDay).Where(n => n.Bomber != _side);
 
     private bool IsOwnFighter(int id) => _h.Economy.Find(id) is { } o && o.Category == ObjectCategory.Fighter && o.Side == _side; // FighterWaitMax
     private bool IsArmedCapital(int id) =>

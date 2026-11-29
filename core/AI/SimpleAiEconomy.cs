@@ -225,7 +225,7 @@ public sealed partial class SimpleAi
         var eco = _h.Economy;
         var key = _p.FortifyWorlds > 0 ? FortifyTargets().Take(_p.FortifyWorlds).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var b in NotesSince(AiNoteKind.Bombardment, Today - _p.GuardRaidedDays))
+        foreach (var b in EnemyBombardmentsSince(Today - _p.GuardRaidedDays))
             if (b.System != null && Held(b.System)) counts[b.System] = counts.GetValueOrDefault(b.System) + 1;
         return counts.Where(kv => !key.Contains(kv.Key) && eco.SlotsOf(kv.Key).Populated
                 && eco.Objects.Any(o => o.System == kv.Key && (o.Class == "Mine" || o.Class == "Refinery") && eco.OwnerOf(o) == _side))
@@ -353,11 +353,17 @@ public sealed partial class SimpleAi
     /// <summary>Yards of a family standing or queued on a system (the side's).</summary>
     private int YardsAt(string system, YardFamily fam) => _h.Economy.ObjectsAt(system).Count(o => IsYardClass(o, fam));
 
-    private string? PickSite(string from, FacilityKind kind)
+    /// <summary>ShelledSitePenalty on for this side (the Hand's AI, not the advisor).</summary>
+    private bool ShelledSiteOn => _p.ShelledSitePenalty > 0 && _side == Side.Hand && !_advisor;
+
+    internal string? PickSite(string from, FacilityKind kind)
     {
         var eco = _h.Economy;
         bool mine = kind == FacilityKind.Mine, yard = IsYardKind(kind);
         string? best = null; int bestScore = int.MinValue;
+        var shelled = !yard && ShelledSiteOn // rule: ai tuning, SimpleAiParams.ShelledSitePenalty
+            ? EnemyBombardmentsSince(Today - _p.ShelledSiteDays).Where(n => n.System != null).GroupBy(n => n.System!, StringComparer.Ordinal).ToDictionary(gr => gr.Key, gr => gr.Count(), StringComparer.Ordinal)
+            : null; // lookup only
         foreach (var s in HeldSystems())
         {
             var slots = eco.SlotsOf(s);
@@ -378,6 +384,8 @@ public sealed partial class SimpleAi
                 if (!_advisor) score -= BorderDanger(s) * 15; // the advisor reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
             }
             else score -= YardsAnyAt(s) * 3; // keep room on the yard systems for more yards
+            // rule: ai tuning, SimpleAiParams.ShelledSitePenalty: a mine or refinery is not rebuilt where the raiders keep coming
+            if (shelled != null) score -= _p.ShelledSitePenalty * shelled.GetValueOrDefault(s);
             if (score > bestScore) { bestScore = score; best = s; }
         }
         if (best != null && yard) { var fam = FamilyOfKind(kind); _reservedYards[(best, fam)] = _reservedYards.GetValueOrDefault((best, fam)) + 1; }
@@ -730,7 +738,7 @@ public sealed partial class SimpleAi
     internal int GarrisonTarget(string system) => Math.Max(UprisingTarget(system), DefenceFloor(system));
 
     /// <summary>ShelledGarrison: a bombardment at the system in the side's notes of the last ShelledGarrisonDays (its own worlds are in its picture).</summary>
-    private bool ShelledLately(string system) => NotesSince(AiNoteKind.Bombardment, Today - _p.ShelledGarrisonDays).Any(n => n.System == system);
+    private bool ShelledLately(string system) => EnemyBombardmentsSince(Today - _p.ShelledGarrisonDays).Any(n => n.System == system);
 
     /// <summary>The advisor's garrison: the rule's need, and a calm world near a step keeps one more (the buffer). rule: m6-advisor-sibyl §Manage Garrisons 2.</summary>
     private int AdvisorGarrisonTarget(string system)
