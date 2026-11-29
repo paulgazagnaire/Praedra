@@ -73,6 +73,8 @@ public sealed record GameSettings
     public AutoscrapTimer AutoscrapTimer { get; init; } = AutoscrapTimer.Armed;
     /// <summary>rule: m2-maintenance §Rule (New) AutoscrapMode.</summary>
     public AutoscrapMode AutoscrapMode { get; init; } = AutoscrapMode.InfrastructureFirst;
+    /// <summary>The own capital's defences are scrapped after every other building (DEFAULT on, Dev lead 2026-11-29, QA-138). rule: m2-maintenance §Rule (New) InfrastructureFirst step 2.</summary>
+    public bool CapitalDefencesLast { get; init; } = true;
     /// <summary>rule: m2-slots-and-resources §Rule (New) SlotSource.</summary>
     public SlotSource SlotSource { get; init; } = SlotSource.Pinned;
     public EconomyParams? Economy { get; init; }

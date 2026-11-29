@@ -51,6 +51,10 @@ public sealed class EconomyModule
     /// <summary>Both incident timers run. DEFAULT on. Off: neither is armed, no draws. rule: m2-slots-and-resources §Do incidents run on pinned values.</summary>
     public bool IncidentsEnabled { get; set; } = true;
     public AutoscrapMode AutoscrapMode { get; set; } = AutoscrapMode.InfrastructureFirst;   // rule: m2-maintenance §Rule (New) (Paul 2026-11-15)
+    /// <summary>InfrastructureFirst: the defences and sensor stations on the side's own capital (Charter for the Hand, the Hearth's world
+    /// for the Collective) go after every other building, not first (QA-138: an overdraft stripped Charter's walls and the Collective walked in).
+    /// On by DEFAULT (Dev lead 2026-11-29); off = the 2026-11-15 order. rule: m2-maintenance §Rule (New) InfrastructureFirst step 2.</summary>
+    public bool CapitalDefencesLast { get; set; } = true;
     public SlotSource SlotSource { get; set; } = SlotSource.Pinned;
     /// <summary>
     /// Is the system in a harvester sector (Hand regiments count double for smuggling)? The flag belongs to the support
@@ -806,10 +810,13 @@ public sealed class EconomyModule
         {
             // rule: m2-maintenance §Rule (New) InfrastructureFirst (Decided, Paul 2026-11-15; order DEFAULT, Dev lead): buildings first (the eligible list
             // already leaves out mines and refineries, whose loss lowers capacity), then units; no draw. Groups: defences and sensor stations,
-            // training facilities, shipyards, construction yards (last: they build the mines and refineries that end an overdraft), then
+            // training facilities, shipyards, construction yards (they build the mines and refineries that end an overdraft), the own
+            // capital's defences (CapitalDefencesLast, DEFAULT on, QA-138), then
             // regiments and special forces, fighters, capital ships. Inside a building group: highest upkeep first, so the fewest buildings
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
-            pick = eligible.OrderBy(InfrastructureFirstGroup).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
+            // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
+            string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
+            pick = eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
         }
         else
         {
@@ -827,16 +834,32 @@ public sealed class EconomyModule
     }
 
     /// <summary>The InfrastructureFirst order. rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
-    private static int InfrastructureFirstGroup(EconObject o)
+    private static int InfrastructureFirstGroup(EconObject o, string? capital)
     {
-        if (o.Category != ObjectCategory.Facility) return 4 + SmartGroup(o);   // units after every building: 4 troops, 5 fighters, 6 capital ships
+        if (o.Category != ObjectCategory.Facility) return 5 + SmartGroup(o);   // units after every building: 5 troops, 6 fighters, 7 capital ships
         if (!FacilityKinds.TryParse(o.Class, out var k)) return 0;
         return k switch
         {
             FacilityKind.TrainingFacility or FacilityKind.AdvancedTrainingFacility => 1,
             FacilityKind.OrbitalShipyard or FacilityKind.AdvancedShipyard => 2,
             FacilityKind.ConstructionYard or FacilityKind.AdvancedConstructionYard => 3,
-            _ => 0,   // defences, sensor stations
+            _ => capital != null && o.System == capital ? 4 : 0,   // defences, sensor stations; on the own capital last among buildings
+        };
+    }
+
+    /// <summary>The side's own capital: Charter for the Hand while it holds it; for the Collective the world the Hearth rests on, or, while it
+    /// moves, the world it is going to (Ponytail on #467: its new home's walls matter most then); null if there is none or it is destroyed.
+    /// rule: m2-maintenance §Rule (New) InfrastructureFirst step 2 (CapitalDefencesLast).</summary>
+    private string? OwnCapital(Side side)
+    {
+        if (side == Side.Hand)
+            return _fleets.OwnerOf(Control.ControlModule.CapitalSystem) == Side.Hand ? Control.ControlModule.CapitalSystem : null;
+        var hq = _game.State.Scenario.Hq;
+        return hq.Status switch
+        {
+            Fog.HqStatus.AtRest => hq.System,
+            Fog.HqStatus.InTransit => hq.Path.Count > 0 ? hq.Path[^1] : hq.From,
+            _ => null,
         };
     }
 

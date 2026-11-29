@@ -141,6 +141,7 @@ public sealed class GameHost
         Economy.IncidentsEnabled = settings.IncidentsEnabled;
         Economy.BlockadeStopsMining = settings.BlockadeStopsMining;
         Economy.AutoscrapMode = settings.AutoscrapMode;
+        Economy.CapitalDefencesLast = settings.CapitalDefencesLast;
         Economy.UprisingStopsMining = settings.UprisingStopsMining;
         Economy.SuspendedLeaveCapacity = settings.SuspendedLeaveCapacity;
         Economy.MineStopMode = settings.MineStopMode;

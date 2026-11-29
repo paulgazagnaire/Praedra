@@ -3,7 +3,7 @@ using Praedra.Core.Economy;
 
 namespace Praedra.Core.Tests.Economy;
 
-// Tests of m2-maintenance (ids M1 to M25) on the real costs file. Hook time T = K + 1; events carry Day = T.
+// Tests of m2-maintenance (ids M1 to M27) on the real costs file. Hook time T = K + 1; events carry Day = T.
 // Hand fixture E: 7 mines and 7 refineries (capacity 350); Orbital Shipyard id 100; 4 Mandate ids 101 to 104;
 // 10 Pacifier Regiments ids 105 to 114; all completed. Load = 13 + 4 x 71 + 10 x 6 = 357.
 public class MaintenanceTests
@@ -253,6 +253,47 @@ public class MaintenanceTests
         w.Run(11 + 10 * 3);
         Assert.Equal(21, Assert.Single(Scraps(w)).Object);
         Assert.Equal(47, w.Eco.Load(Side.Hand));
+    }
+
+    // m2-maintenance M26
+    [Theory]
+    [InlineData(true, new[] { 21, 20, 11, 10, 30, 31 })]    // DEFAULT: Charter's walls after the construction yard
+    [InlineData(false, new[] { 11, 10, 21, 20, 30, 31 })]   // switch off: the 2026-11-15 order (QA-138: Charter stripped first)
+    public void M26_TheCapitalsDefencesGoAfterEveryOtherBuilding(bool capitalLast, int[] order)
+    {
+        var w = new EcoWorld();
+        w.Eco.CapitalDefencesLast = capitalLast;
+        w.Hold("Charter", Side.Hand); w.Hold(Home, Side.Hand);
+        w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
+        w.Eco.AddFacility("Charter", FacilityKind.Lien150, id: 10);          // 4
+        w.Eco.AddFacility("Charter", FacilityKind.CovenantI, id: 11);        // 7
+        w.Eco.AddFacility(Home, FacilityKind.ConstructionYard, id: 20);      // 10
+        w.Eco.AddFacility(Home, FacilityKind.Lien150, id: 21);               // 4
+        w.Eco.AddObject(Side.Hand, "Pacifiers", id: 30);                     // 6
+        w.Eco.AddObject(Side.Hand, "Mandate", id: 31);                       // 71: load 102
+        w.Run(11 + 10 * 5);                                                  // six firings
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
+    }
+
+    // m2-maintenance M27
+    [Theory]
+    [InlineData(Praedra.Core.Fog.HqStatus.AtRest, new[] { 20, 10, 31 })]
+    [InlineData(Praedra.Core.Fog.HqStatus.InTransit, new[] { 20, 10, 31 })]   // on its way to Sourwater: that world's walls already count
+    [InlineData(Praedra.Core.Fog.HqStatus.Destroyed, new[] { 10, 20, 31 })]   // no Hearth, no capital: the plain order
+    public void M27_TheCollectivesCapitalIsTheWorldTheHearthRestsOnOrIsGoingTo(Praedra.Core.Fog.HqStatus status, int[] order)
+    {
+        var w = new EcoWorld();
+        w.Hold("Sourwater", Side.Collective); w.Hold(Home, Side.Collective);
+        var hq = w.State.Scenario.Hq;
+        hq.Status = status;
+        if (status == Praedra.Core.Fog.HqStatus.InTransit) { hq.From = Home; hq.Path = new() { Home, "Sourwater" }; }
+        else hq.System = "Sourwater";
+        w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
+        w.Eco.AddFacility("Sourwater", FacilityKind.CovenantI, id: 10);      // 7
+        w.Eco.AddFacility(Home, FacilityKind.ConstructionYard, id: 20);      // 10
+        w.Eco.AddObject(Side.Collective, "Mandate", id: 31);                 // 71: load 88
+        w.Run(11 + 10 * 2);
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
     }
 
     // m2-maintenance M16
