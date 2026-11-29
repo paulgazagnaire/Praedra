@@ -420,7 +420,7 @@ public partial class Main
             {
                 gs.ShotWindow("infra", $"{refinery.System}:Refineries"); gs.PlayRefresh();
                 string tip = gs.TipOf($"Building Refinery {refinery.Id}");
-                Expect(tip.Contains("being built, about ") && tip.Contains(" left"), $"the Refinery tile says how many days are left on hover: {tip}");
+                Expect((tip.Contains("being built, about ") && tip.Contains(" left")) || tip.Contains("being built, waiting for refined, then about "), $"the Refinery tile says how many days are left on hover: {tip}");
                 Expect(gs.MgText($"Infra {refinery.System}").Contains("being built"), "the Buildings heading says how many are being built");
                 gs.MgCloseAll();
             }

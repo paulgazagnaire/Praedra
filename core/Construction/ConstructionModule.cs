@@ -150,6 +150,12 @@ public sealed class ConstructionModule
     public Project? ProjectAt(string system, YardFamily family) => C.Find(system, family);
     public IReadOnlyCollection<Delivery> Deliveries => C.Deliveries.Values;
     public IReadOnlyList<int> RefinedLine(Side side) => C.Of(side).RefinedLine;
+    /// <summary>Is the project held up for refined right now: one of its yards waits in the side's refined line, or a founding has not got its
+    /// refined yet (the line ahead of it, or too little in the pool). Read-only, for the hover's days left (QA-139). rule: m2-construction §Build time,
+    /// §Founding a construction yard.</summary>
+    public bool WaitingForRefined(Project p) => p.Units.Count > 0 && (p.Founding
+        ? p.FoundDue == 0 && (C.Of(p.Side).RefinedLine.Count > 0 || E.Pool(p.Side).Refined < Params.RefinedPerCycle)
+        : YardsOf(p.System, p.Family).Any(y => y.InLine));
 
     /// <summary>Queue a BuildOrder (validated in the next Step). Returns its sequence number.</summary>
     public long SubmitBuild(Side side, string system, YardFamily family, string className, int count, string? destination = null, bool byAdvisor = false) =>

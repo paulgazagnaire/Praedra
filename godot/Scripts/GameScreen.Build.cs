@@ -101,6 +101,9 @@ public partial class GameScreen
         if (trip && S.Host.Fleets.FindPath(p.System, dest, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
             days += path.TotalTicks;   // the trip from another planet's yard (buildings travel at the unrated delivery speed)
         string where = trip ? $" (built at {p.System}, then the trip)" : "";
+        // the yard waits for refined: the wait itself cannot be told, so say so rather than a count that runs late (QA-139)
+        if (cons.WaitingForRefined(p))
+            return $"waiting for refined, then about {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")}{where}";
         return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
     }
 
