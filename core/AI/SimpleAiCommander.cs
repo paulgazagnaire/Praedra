@@ -19,7 +19,7 @@ public sealed partial class SimpleAi
         if (_p.FortifyWorlds > 0)
         {
             var targets = FortifyTargets().Take(_p.FortifyWorlds).ToList();
-            int done = targets.Count(w => { var (sh, bat) = OwnDefencesAt(w); return sh >= _p.FortifyShields && bat >= _p.FortifyBatteries; });
+            int done = targets.Count(w => { var (sh, bat) = OwnDefencesAt(w); return sh >= ShieldsWanted(w) && bat >= _p.FortifyBatteries; });
             list.Add(new AiPlanNow("Fortify", $"key worlds: {string.Join(", ", targets)}", $"{done} of {targets.Count} walled"));
         }
         foreach (var c in Campaigns())

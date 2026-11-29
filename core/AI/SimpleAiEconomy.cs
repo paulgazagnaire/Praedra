@@ -186,7 +186,7 @@ public sealed partial class SimpleAi
             if (_h.Support.IsUprising(w) || eco.FreeEnergy(w) - _reservedEnergy.GetValueOrDefault(w) < 1) continue;
             if (Ticks(from, w, UnratedSpeed) == int.MaxValue) continue;
             var (shields, batteries) = OwnDefencesAt(w);
-            FacilityKind? kind = shields < _p.FortifyShields ? ShieldKind() : batteries < _p.FortifyBatteries ? FacilityKind.Lien150 : null;
+            FacilityKind? kind = shields < ShieldsWanted(w) ? ShieldKind() : batteries < _p.FortifyBatteries ? FacilityKind.Lien150 : null;
             if (kind is not { } k || !Available(FacilityKinds.ClassName(k)) || !Affordable(k)) continue;
             _fortifyOrdered[(w, k == FacilityKind.Lien150)] = _fortifyOrdered.GetValueOrDefault((w, k == FacilityKind.Lien150)) + 1;
             return (k, w);
@@ -266,6 +266,10 @@ public sealed partial class SimpleAi
             .OrderByDescending(t => t.sh).ThenByDescending(t => t.hops).ThenBy(t => t.r).ThenBy(t => t.s, StringComparer.Ordinal)
             .Take(ShellHolesOn).Select(t => t.s).ToList();
     }
+
+    /// <summary>Fortify: the shield generators wanted on a key world. rule: ai tuning, SimpleAiParams.CharterShields (the Hand's Charter only).</summary>
+    internal int ShieldsWanted(string world) =>
+        _p.CharterShields > 0 && _side == Side.Hand && !_advisor && world == Praedra.Core.Control.ControlModule.CapitalSystem ? _p.CharterShields : _p.FortifyShields;
 
     /// <summary>The better shield generator the side can build: Escrow II once researched, else Escrow I.</summary>
     private FacilityKind ShieldKind() => Available(FacilityKinds.ClassName(FacilityKind.EscrowII)) ? FacilityKind.EscrowII : FacilityKind.EscrowI;
