@@ -212,7 +212,7 @@ public partial class GameScreen
         foreach (var fam in YardFamiliesAt(n).Where(f => !idleFams.Contains(f)))
             parts.Add(S.Host.Construction.ProjectAt(n, fam) is { Units.Count: > 0 } p
                 ? $"{eco.Find(p.Units[0])?.Class ?? "?"} {DaysLeftOf(n, fam)}d"
-                : $"{string.Join(", ", QueuedBuilds(n, fam).Select(o => o.Class))} ordered");   // only orders waiting for the clock
+                : $"{Tally(QueuedBuilds(n, fam).Select(o => (o.Class, o.Count)))} ordered");   // only orders waiting for the clock
         if (parts.Count == 0) return idle ? ("idle", Ui.Warn) : ("none", Ui.Text3);
         return (string.Join(", ", parts) + (idle ? " +idle" : ""), idle ? Ui.Warn : Ui.Text);
     }

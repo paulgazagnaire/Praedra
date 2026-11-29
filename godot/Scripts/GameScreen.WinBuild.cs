@@ -365,7 +365,7 @@ public partial class GameScreen
             }
             else if (queued.Count > 0)
             {
-                (left, right, hover, ink, track) = ("Ordered:", "next day", string.Join(", ", queued.Select(o => o.Count > 1 ? $"{o.Count} {o.Class}" : o.Class)), Look.Text, true);
+                (left, right, hover, ink, track) = ("Ordered:", "next day", Tally(queued.Select(o => (o.Class, o.Count))), Look.Text, true);
                 tip = $"The {fname} starts on {(queued.Count == 1 ? "this order" : "these orders")} as soon as the clock moves.";
             }
             else if (count > 0)
@@ -376,10 +376,10 @@ public partial class GameScreen
             else tip = $"No {fname} here. " + (fam == YardFamily.Construction ? "Build one from a planet that already has a construction yard." : "Build one with this planet's construction yards.");
             foreach (var o in queued)
             {
-                string what = S.WhatOf(o.Sequence) ?? $"Build {o.Count} x {o.Class} at {o.System}";
+                string what = S.WhatOf(o.Sequence) ?? $"Build {Tally(new[] { (o.Class, o.Count) })} at {o.System}";
                 long seq = o.Sequence;
                 menu.Add(($"Cancel: {what}", () => CancelOrder(seq)));
-                tip += $"\nOrdered: {o.Count} x {o.Class}.";
+                tip += $"\nOrdered: {Tally(new[] { (o.Class, o.Count) })}.";
             }
             tip += "\nClick: what it can build." + (menu.Count > 0 ? " Right-click: " + (p is { Units.Count: > 0 } ? "stop its work" + (queued.Count > 0 ? " or cancel an order." : ".") : "cancel an order.") : "");
         }

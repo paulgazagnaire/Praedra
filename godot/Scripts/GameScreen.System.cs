@@ -140,7 +140,7 @@ public partial class GameScreen
                 right = left <= 0 ? "done next cycle" : $"{left} {Plural(left, "day", "days")} left";
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
             }
-            else if (queued.Count > 0) { state = "Ordered: " + string.Join(", ", queued.Select(o => o.Count > 1 ? $"{o.Count} {o.Class}" : o.Class)); right = "next day"; }
+            else if (queued.Count > 0) { state = "Ordered: " + Tally(queued.Select(o => (o.Class, o.Count))); right = "next day"; }
             else { state = idle.Contains(fam) ? "Idle" : "Nothing to build"; ink = Ui.Warn; }
             var tab = fam switch { YardFamily.Shipyard => InfraTab.Shipyard, YardFamily.Training => InfraTab.Training, _ => InfraTab.Construction };
             var kind = fam switch { YardFamily.Shipyard => UnitIcon.Kind.Shipyard, YardFamily.Training => UnitIcon.Kind.Training, _ => UnitIcon.Kind.Construction };

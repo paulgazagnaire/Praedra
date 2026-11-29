@@ -633,8 +633,24 @@ public partial class GameScreen
 
     string Counts(IEnumerable<string> names)
     {
-        var parts = names.GroupBy(x => x).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} x {g.Key}").ToList();
-        return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        string s = Tally(names.Select(n => (n, 1)));
+        return s.Length == 0 ? "none" : s;
+    }
+
+    /// <summary>
+    /// Classes and how many of each, "Gleaner x5, Edict": in order of first appearance (a build queue reads in build order), repeats
+    /// summed, a lone one bare (Paul 2026-11-29: "Gleaner xN instead of repeating the unit name. Same as everything that the player can
+    /// build"). Text only: cards stay one unit each (Paul 2026-11-14).
+    /// </summary>
+    internal static string Tally(IEnumerable<(string Class, int Count)> items)
+    {
+        var order = new List<string>(); var sum = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (cls, n) in items)
+        {
+            if (!sum.ContainsKey(cls)) { order.Add(cls); sum[cls] = 0; }
+            sum[cls] += n;
+        }
+        return string.Join(", ", order.Select(c => sum[c] == 1 ? c : $"{c} x{sum[c]}"));
     }
 
     static string Plural(int n, string one, string many) => n == 1 ? one : many;
