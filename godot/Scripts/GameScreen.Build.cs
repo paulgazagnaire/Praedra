@@ -84,18 +84,23 @@ public partial class GameScreen
             return $"built, on its way from {d.From}, arrives in {inDays} {Plural(inDays, "day", "days")}";
         }
         if (cons.ProjectHolding(o.Id) is not { } p) return null;
-        // the points the yard must add before this unit is done: every unit ahead of it and its own, less the current one's progress
-        long points = 0;
+        // a paused yard (blockade or uprising) makes no progress: say so rather than a count that will not run (Ponytail on #463)
+        if (cons.IsSuspendedAt(p.System)) return $"paused: the yard at {p.System} is blockaded or in uprising";
+        // the unit's own order decides where it goes: a queued order may send it elsewhere than the current one (Ponytail on #463)
+        string dest = p.Units.Contains(o.Id) ? p.Destination : p.Next?.FirstOrDefault(q => q.Units.Contains(o.Id))?.Destination ?? p.Destination;
+        // days unit by unit, as the yard builds them (each unit starts from 0 points, so a part cycle is not carried over): every unit
+        // ahead of it and its own, the current one less its progress
+        int days = 0, k = 0;
         foreach (var id in p.AllUnits())
         {
-            points += CostOf(eco.Find(id)?.Class ?? "");
+            int pts = Math.Max(0, CostOf(eco.Find(id)?.Class ?? "") - (k++ == 0 ? p.Progress : 0));
+            days += p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts);
             if (id == o.Id) break;
         }
-        int pts = (int)Math.Min(int.MaxValue, Math.Max(0, points - p.Progress));
-        int days = p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts);
-        if (p.System != p.Destination && S.Host.Fleets.FindPath(p.System, p.Destination, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
-            days += path.TotalTicks;   // the trip from another planet's yard
-        string where = p.System != p.Destination ? $" (built at {p.System}, then the trip)" : "";
+        bool trip = p.System != dest;
+        if (trip && S.Host.Fleets.FindPath(p.System, dest, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
+            days += path.TotalTicks;   // the trip from another planet's yard (buildings travel at the unrated delivery speed)
+        string where = trip ? $" (built at {p.System}, then the trip)" : "";
         return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
     }
 
