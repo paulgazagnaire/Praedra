@@ -31,24 +31,26 @@ public class GarrisonCountsFightersTests
     {
         var (w, on, off) = World(3, 2);
         Assert.Equal(3, on.GarrisonTarget(T));
-        Assert.Equal(2, on.RegimentsWanted(T));
         Assert.Single(on.SpareRegimentIds(T));
-        Assert.Equal(3, off.RegimentsWanted(T));
         Assert.Empty(off.SpareRegimentIds(T));
+        // with one regiment there: 2 more reach 30 with the squadrons, 2 more without them
+        var (_, on1, off1) = World(1, 2);
+        Assert.Equal(1, on1.RegimentsToOrder(T, 0));
+        Assert.Equal(2, off1.RegimentsToOrder(T, 0));
         // none alone: with no squadrons the target stands
-        var (_, bare, _) = World(3, 0);
-        Assert.Equal(3, bare.RegimentsWanted(T));
+        var (_, bare, _) = World(1, 0);
+        Assert.Equal(2, bare.RegimentsToOrder(T, 0));
     }
 
-    // ai tuning GarrisonCountsFighters F2: with 2 regiments left the garrison leans on both squadrons (20 + 5 = 25 < 30 with one), so neither
+    // ai tuning GarrisonCountsFighters F2: with 2 regiments (20 tenths) left the garrison leans on both squadrons (20 + 5 = 25 < 30 with one), so neither
     // may leave; with 3 regiments none is needed; off, none is ever kept
     [Fact]
     public void F2_SquadronsTheGarrisonLeansOnStay()
     {
         var (_, on, off) = World(3, 2);
-        Assert.Equal(2, on.FightersToKeep(T, 2));
-        Assert.Equal(0, on.FightersToKeep(T, 3));
-        Assert.Equal(0, off.FightersToKeep(T, 2));
+        Assert.Equal(2, on.FightersToKeep(T, 20));
+        Assert.Equal(0, on.FightersToKeep(T, 30));
+        Assert.Equal(0, off.FightersToKeep(T, 20));
     }
 
     // ai tuning GarrisonCountsFighters F3 (Ponytail on #458): fighters back the uprising check only, never an assault (m3-assault), so the
@@ -63,8 +65,8 @@ public class GarrisonCountsFightersTests
         for (int i = 0; i < 8; i++) w.H.Economy.AddObject(Side.Hand, "Gleaner", cap);
         var ai = new SimpleAi(w.H, Side.Hand, new SimpleAiParams { ClassicGarrisonFloor = false, CriticalGarrison = 8, GarrisonCountsFighters = true });
         Assert.Equal(8, ai.GarrisonTarget(cap));
-        Assert.Equal(8, ai.RegimentsWanted(cap));
+        Assert.Equal(0, ai.RegimentsToOrder(cap, 0));
         Assert.Empty(ai.SpareRegimentIds(cap));
-        Assert.Equal(0, ai.FightersToKeep(cap, 8));
+        Assert.Equal(0, ai.FightersToKeep(cap, 80));
     }
 }

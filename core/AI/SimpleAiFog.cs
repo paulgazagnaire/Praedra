@@ -443,8 +443,10 @@ public sealed partial class SimpleAi
         {
             int after = Math.Max(0, _h.Economy.SupportOf(w, _side) + delta);
             int need = Praedra.Core.Support.SupportModule.RequiredGarrison(_h.Support.Params, after, _h.Support.IsUprising(w), false);
-            if (after < Praedra.Core.Control.ControlModule.JoinSupport) need = Math.Max(need, 1);
-            return need - _h.Support.RegimentCount(w);
+            // the need in whole regiments weighed as the rule does (SupportRuleset New: the weight file; QA-137); below JoinSupport, at least one
+            // regiment of any weight (a count, as DefenceFloor's B5a guard)
+            int short10 = 10 * need - GroundRegiments10(w), by = short10 > 0 ? (short10 + 9) / 10 : short10 / 10;
+            return after < Praedra.Core.Control.ControlModule.JoinSupport ? Math.Max(by, 1 - GroundRegiments(w).Count) : by;
         }
         string sector = g.Systems[i].Sector;
         foreach (var w in HeldSystems())
@@ -463,7 +465,7 @@ public sealed partial class SimpleAi
     {
         int sup = _h.Economy.SupportOf(at, _side);
         if (sup >= Praedra.Core.Control.ControlModule.JoinSupport + _p.HearthShortSupportMargin) return false;
-        return _h.Support.RegimentCount(at) < _h.Support.RequiredGarrison(at) + _p.HearthShortRegimentMargin;
+        return GroundRegiments10(at) < 10 * (_h.Support.RequiredGarrison(at) + _p.HearthShortRegimentMargin); // weighed as the rule does (QA-137)
     }
 
     /// <summary>Lanes from each system to the nearest system the picture shows Hand (int.MaxValue when none is known).</summary>

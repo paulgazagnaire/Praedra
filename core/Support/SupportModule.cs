@@ -152,7 +152,10 @@ public sealed class SupportModule
     public int RegimentCount(string system) =>
         _fleets.OwnerOf(system) is Side h ? HolderRegiments(system, h).Count() : 0;
 
-    private int Weight10(EconObject o) => Ruleset == GarrisonRuleset.New ? Weights.Weight10(o.Class) : Params.ClassicWeight10;
+    private int Weight10(EconObject o) => RegimentWeight10(o.Class);
+
+    /// <summary>One regiment of the class in G, in tenths: 10 in Classic, the weight file's value in New. For the AI's garrison planning. rule: m2-uprisings-and-garrison §Garrison G.</summary>
+    public int RegimentWeight10(string regimentClass) => Ruleset == GarrisonRuleset.New ? Weights.Weight10(regimentClass) : Params.ClassicWeight10;
 
     private IEnumerable<EconObject> HolderRegiments(string system, Side holder) =>
         _eco.ObjectsAt(system).Where(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == holder);

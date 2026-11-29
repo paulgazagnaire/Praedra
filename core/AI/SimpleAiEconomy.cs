@@ -494,9 +494,7 @@ public sealed partial class SimpleAi
         if (first) held = held.OrderByDescending(_h.Support.IsUprising).ThenBy(_h.Support.RegimentCount).ThenBy(s => s, StringComparer.Ordinal).ToList();
         foreach (var s in held)
         {
-            int need = RegimentsWanted(s);
-            if (need == 0) continue;
-            int deficit = need - _h.Support.RegimentCount(s) - pending.GetValueOrDefault(s);
+            int deficit = RegimentsToOrder(s, pending.GetValueOrDefault(s));
             if (deficit <= 0) continue;
             if (_advisor && _h.Support.IsUprising(s)) deficit -= RedirectForUprising(s, cls, deficit, pending, redirected);
             if (deficit <= 0) continue;
@@ -563,7 +561,7 @@ public sealed partial class SimpleAi
     {
         if (!_p.GarrisonsFirst || !Finishing()) return _p.DesiredTrainingFacilities;
         var pending = PendingRegiments();
-        int shortBy = HeldSystems().Sum(s => Math.Max(0, RegimentsWanted(s) - _h.Support.RegimentCount(s) - pending.GetValueOrDefault(s)));
+        int shortBy = HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
         return Math.Min(Math.Max(_p.DesiredTrainingFacilities, _p.MaxTrainingFacilities), _p.DesiredTrainingFacilities + shortBy / Math.Max(1, _p.GarrisonShortPerTrainingFacility));
     }
 
@@ -591,10 +589,12 @@ public sealed partial class SimpleAi
         // the world PlanHqHide sends the Hearth to today keeps all its regiments: the HQ only goes in transit in this Step, so SpecialSystem
         // does not cover it yet, and a fleet loading them would leave the Hearth arriving on a bare world (SafeHearth, seed 2 on 2026-11-16)
         if (system == _hqMoveTo) return new List<int>();
-        var ids = _h.Economy.ObjectsAt(system).Where(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == _side && o.AboardShip == 0)
-            .Select(o => o.Id).ToList();
-        int keep = Held(system) ? RegimentsWanted(system) : 0;
-        return ids.Count > keep ? ids.Skip(keep).ToList() : new List<int>();
+        var regs = GroundRegiments(system);
+        if (!Held(system)) return regs.Select(o => o.Id).ToList();
+        // the lowest ids hold the world until the garrison stands (Holds); the rest are spare
+        int up = UprisingTarget(system), floor = DefenceFloor(system), f = FightersInGarrison ? GroundFighters(system) : 0, r10 = 0, n = 0;
+        while (n < regs.Count && !Holds(r10, n, f, up, floor)) r10 += RegimentWeight10(regs[n++]);
+        return regs.Skip(n).Select(o => o.Id).ToList();
     }
 
     private string? _hqMoveTo; // PlanHqHide's destination today (null when the HQ stays)
@@ -606,58 +606,83 @@ public sealed partial class SimpleAi
     private int GroundFighters(string system) =>
         _h.Economy.ObjectsAt(system).Count(o => o.Category == ObjectCategory.Fighter && o.Completed && o.Side == _side && o.AboardShip == 0);
 
+    /// <summary>The side's completed regiments on the ground at the system, in id order.</summary>
+    private List<EconObject> GroundRegiments(string system) =>
+        _h.Economy.ObjectsAt(system).Where(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == _side && o.AboardShip == 0).ToList();
+
+    /// <summary>One regiment in G, in tenths: 10 in Classic, the weight file's value under SupportRuleset New. rule: m2-uprisings-and-garrison §Garrison G (QA-137).</summary>
+    private int RegimentWeight10(EconObject o) => _h.Support.RegimentWeight10(o.Class);
+
+    /// <summary>The tenths of G the side's ground regiments give at the system (fighters aside). rule: m2-uprisings-and-garrison §Garrison G (QA-137).</summary>
+    private int GroundRegiments10(string system) => GroundRegiments(system).Sum(RegimentWeight10);
+
     /// <summary>
-    /// Regiments the AI wants on a held world: GarrisonTarget, or with GarrisonCountsFighters the fewest regiments that reach it with the
-    /// squadrons on the ground there (counted 1.0 each, as the planner counts them). rule: m2-uprisings-and-garrison §Fighters back the garrison;
-    /// ai tuning, SimpleAiParams.GarrisonCountsFighters.
+    /// A garrison of <paramref name="regiments"/> regiments worth <paramref name="regiments10"/> tenths of G and <paramref name="fighters"/>
+    /// squadrons on the ground meets the AI's target: G (in tenths, as the rule weighs it; the squadrons back it with GarrisonCountsFighters, the
+    /// caller passes 0 without) reaches <paramref name="calm"/> regiments, and the regiments, counted one each, reach the defence floor. With
+    /// SupportRuleset Classic (10 tenths a regiment) and no fighters this is "regiments >= GarrisonTarget". rule: m2-uprisings-and-garrison
+    /// §Garrison G and §Fighters back the garrison (QA-137); ai tuning, SimpleAiParams.GarrisonCountsFighters.
     /// </summary>
-    internal int RegimentsWanted(string system)
+    private bool Holds(int regiments10, int regiments, int fighters, int calm, int floor) =>
+        regiments >= floor && (fighters > 0 ? _h.Support.WithFighters(regiments10, fighters) : regiments10) >= 10 * calm;
+
+    /// <summary>
+    /// New garrison regiments (<see cref="SimpleAiParams.GarrisonRegiment"/>) a held world still needs to meet its target (Holds), after the
+    /// <paramref name="pending"/> ones in training for it (counted at the garrison class's weight); 0 when it already does.
+    /// </summary>
+    internal int RegimentsToOrder(string system, int pending)
     {
-        int t = GarrisonTarget(system);
-        if (t == 0 || !FightersInGarrison) return t;
-        int f = GroundFighters(system);
-        if (f == 0) return t;
-        // fighters back the uprising check only (m2-uprisings-and-garrison §Fighters back the garrison; m3-assault never reads them), so the
-        // defence floors (the special base, CriticalGarrison, CapitalAlarmGarrison, ShelledGarrison) stay in plain regiments (Ponytail on #458)
-        int up = UprisingTarget(system), r = 0;
-        while (_h.Support.WithFighters(10 * r, f) < 10 * up) r++;
-        return Math.Max(r, DefenceFloor(system));
+        int up = UprisingTarget(system), floor = DefenceFloor(system);
+        if (up == 0 && floor == 0) return 0;
+        var regs = GroundRegiments(system);
+        int r10 = regs.Sum(RegimentWeight10), n = regs.Count, f = FightersInGarrison ? GroundFighters(system) : 0;
+        int w = Math.Max(1, _h.Support.RegimentWeight10(_p.GarrisonRegiment(_side))), k = 0;
+        while (!Holds(r10 + (pending + k) * w, n + pending + k, f, up, floor)) k++;
+        return k;
     }
 
     /// <summary>The part of GarrisonTarget that keeps the world calm: the rule's need and the Classic wish (or the advisor's buffer); fighters may back it.</summary>
     private int UprisingTarget(string system)
     {
-        if (_advisor) return BaseGarrisonTarget(system);
+        if (_advisor) return AdvisorGarrisonTarget(system);
         int need = _h.Support.RequiredGarrison(system), s = _h.Economy.SupportOf(system, _side);
-        if (!_p.ClassicGarrisonFloor) return s < Praedra.Core.Control.ControlModule.JoinSupport ? Math.Max(need, 1) : need;
+        if (!_p.ClassicGarrisonFloor) return need; // the B5a last-regiment guard is a count: DefenceFloor
         int wish = s < WishBelowSupport ? Math.Min((WishTop - s) / WishStep, WishCap) : 0;
         if (_h.Support.IsUprising(system)) wish *= UprisingFactor;
         return Math.Max(need, wish);
     }
 
-    /// <summary>The part of GarrisonTarget held against an assault, in plain regiments: the special base, CriticalGarrison, CapitalAlarmGarrison, ShelledGarrison.</summary>
+    /// <summary>
+    /// The part of GarrisonTarget held in regiments counted one each, whatever their weight or the fighters: the special base, CriticalGarrison,
+    /// CapitalAlarmGarrison, ShelledGarrison (held against an assault, which never reads fighters or garrison weights: m3-assault) and, off
+    /// ClassicGarrisonFloor, the B5a last-regiment guard below JoinSupport.
+    /// </summary>
     private int DefenceFloor(string system)
     {
         if (_advisor) return 0;
         int t = 0;
         if (_p.ClassicGarrisonFloor) { if (system == SpecialSystem()) t = SpecialBase; }
-        else if (system == CriticalSystem()) t = _p.CriticalGarrison;
+        else
+        {
+            if (system == CriticalSystem()) t = _p.CriticalGarrison;
+            if (_h.Economy.SupportOf(system, _side) < Praedra.Core.Control.ControlModule.JoinSupport) t = Math.Max(t, 1);
+        }
         if (system == CriticalSystem() && CapitalAlarm()) t = Math.Max(t, _p.CapitalAlarmGarrison);
         if (_p.ShelledGarrison > 0 && ShelledLately(system)) t = Math.Max(t, _p.ShelledGarrison);
         return t;
     }
 
     /// <summary>
-    /// GarrisonCountsFighters: squadrons that must stay on the ground at a held world so that, with <paramref name="regiments"/> regiments left
-    /// there, it still reaches its garrison target; 0 with the switch off or nothing to back.
+    /// GarrisonCountsFighters: squadrons that must stay on the ground at a held world so that, with regiments worth <paramref name="regiments10"/>
+    /// tenths of G left there, it still keeps calm (the defence floors never lean on fighters); 0 with the switch off or nothing to back.
     /// </summary>
-    internal int FightersToKeep(string system, int regiments)
+    internal int FightersToKeep(string system, int regiments10)
     {
         if (!FightersInGarrison || !Held(system)) return 0;
-        int t = UprisingTarget(system), f = GroundFighters(system); // the defence floors never lean on fighters (RegimentsWanted)
-        if (t == 0 || f == 0 || 10 * regiments >= 10 * t) return 0;
+        int t = UprisingTarget(system), f = GroundFighters(system);
+        if (t == 0 || f == 0 || regiments10 >= 10 * t) return 0;
         int k = 0;
-        while (k < f && _h.Support.WithFighters(10 * regiments, k) < 10 * t) k++;
+        while (k < f && _h.Support.WithFighters(regiments10, k) < 10 * t) k++;
         return k;
     }
 
@@ -678,42 +703,24 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>
-    /// Regiments the AI wants standing on a held world: built toward (PlanGarrison) and never moved off (SpareRegimentIds). With
-    /// <see cref="SimpleAiParams.ClassicGarrisonFloor"/> (DEFAULT): max(the rule's need, the Classic wish, 9 on the special world). Off: the rule's need,
-    /// <see cref="SimpleAiParams.CriticalGarrison"/> on the critical world, and never the last regiment below 60 support (the B5a guard, Dev lead
-    /// 2026-10-17). rule: ai tuning, B6b §3 and §11 (Dev lead 2026-10-18).
+    /// Regiments the AI wants standing on a held world, counted 1.0 each with no fighters: built toward (PlanGarrison) and never moved off
+    /// (SpareRegimentIds), which weigh it as the rule does (Holds). With <see cref="SimpleAiParams.ClassicGarrisonFloor"/>: max(the rule's need,
+    /// the Classic wish, 9 on the special world). Off (DEFAULT): the rule's need, <see cref="SimpleAiParams.CriticalGarrison"/> on the critical
+    /// world, and never the last regiment below 60 support (the B5a guard, Dev lead 2026-10-17). Both: CapitalAlarmGarrison on the capital in
+    /// danger, ShelledGarrison on a world shelled lately (a counter to Neutralise). rule: ai tuning, B6b §3 and §11 (Dev lead 2026-10-18);
+    /// SimpleAiParams.CapitalAlarmDays, ShelledGarrison.
     /// </summary>
-    internal int GarrisonTarget(string system)
-    {
-        if (_advisor) return BaseGarrisonTarget(system);
-        int t = BaseGarrisonTarget(system);
-        // rule: ai tuning, SimpleAiParams.CapitalAlarmDays: the capital in danger keeps CapitalAlarmGarrison regiments
-        if (system == CriticalSystem() && CapitalAlarm()) t = Math.Max(t, _p.CapitalAlarmGarrison);
-        // rule: ai tuning, SimpleAiParams.ShelledGarrison: a held world shelled lately keeps ShelledGarrison regiments (a counter to Neutralise)
-        if (_p.ShelledGarrison > 0 && ShelledLately(system)) t = Math.Max(t, _p.ShelledGarrison);
-        return t;
-    }
+    internal int GarrisonTarget(string system) => Math.Max(UprisingTarget(system), DefenceFloor(system));
 
     /// <summary>ShelledGarrison: a bombardment at the system in the side's notes of the last ShelledGarrisonDays (its own worlds are in its picture).</summary>
     private bool ShelledLately(string system) => NotesSince(AiNoteKind.Bombardment, Today - _p.ShelledGarrisonDays).Any(n => n.System == system);
 
-    private int BaseGarrisonTarget(string system)
+    /// <summary>The advisor's garrison: the rule's need, and a calm world near a step keeps one more (the buffer). rule: m6-advisor-sibyl §Manage Garrisons 2.</summary>
+    private int AdvisorGarrisonTarget(string system)
     {
         int need = _h.Support.RequiredGarrison(system);
-        if (_advisor) // rule: m6-advisor-sibyl §Manage Garrisons 2: the rule's need, and a calm world near a step keeps one more (the buffer)
-            return _h.Support.IsUprising(system) ? need : Math.Max(need, Praedra.Core.Support.SupportModule.RequiredGarrison(_h.Support.Params,
-                _h.Economy.SupportOf(system, _side) - _p.AdvisorBufferSupport, false, _side == Side.Hand && _h.Support.IsHarvesterSector(system)));
-        int s = _h.Economy.SupportOf(system, _side); // its own world: the AI sees it
-        if (!_p.ClassicGarrisonFloor)
-        {
-            if (system == CriticalSystem()) need = Math.Max(need, _p.CriticalGarrison);
-            if (s < Praedra.Core.Control.ControlModule.JoinSupport) need = Math.Max(need, 1);
-            return need;
-        }
-        int wish = s < WishBelowSupport ? Math.Min((WishTop - s) / WishStep, WishCap) : 0;
-        if (_h.Support.IsUprising(system)) wish *= UprisingFactor;
-        int @base = system == SpecialSystem() ? SpecialBase : 0;
-        return Math.Max(need, Math.Max(wish, @base));
+        return _h.Support.IsUprising(system) ? need : Math.Max(need, Praedra.Core.Support.SupportModule.RequiredGarrison(_h.Support.Params,
+            _h.Economy.SupportOf(system, _side) - _p.AdvisorBufferSupport, false, _side == Side.Hand && _h.Support.IsHarvesterSector(system)));
     }
     private int SpareRegimentsAt(string system) => SpareRegimentIds(system).Count;
 
@@ -989,7 +996,7 @@ public sealed partial class SimpleAi
                 if (o.Category == ObjectCategory.Fighter && o.AboardShip == 0 && o.System != null)
                 {
                     keepFighters ??= new(StringComparer.Ordinal);
-                    if (!keepFighters.TryGetValue(o.System, out int k)) k = FightersToKeep(o.System, _h.Support.RegimentCount(o.System));
+                    if (!keepFighters.TryGetValue(o.System, out int k)) k = FightersToKeep(o.System, GroundRegiments10(o.System));
                     keepFighters[o.System] = k - 1;
                     if (k > 0) continue; // the lowest ids the garrison needs stay; the rest may go
                 }
