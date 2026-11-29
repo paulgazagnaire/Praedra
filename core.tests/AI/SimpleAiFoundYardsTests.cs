@@ -22,7 +22,7 @@ public class SimpleAiFoundYardsTests
     private (int Yards, int Founding, string Where, bool Built) AfterLosingTheYards(int below, bool rule = true)
     {
         var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { FoundConstructionYards = rule } });
-        var p = AiLevels.For(AiLevel.Medium);
+        var p = AiLevels.For(AiLevel.Medium) with { FoundYardSystems = 0 }; // the re-founding alone, not the parallel foundings (SimpleAiCollectivePlansTests)
         var m = new AiMatch(host, p, p with { FoundYardsBelow = below });
         while (host.Game.Day < 100) m.Step();
         var eco = host.Economy;
@@ -56,7 +56,7 @@ public class SimpleAiFoundYardsTests
     private static string? FoundingSite(int seed)
     {
         var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
-        var p = AiLevels.For(AiLevel.Medium);
+        var p = AiLevels.For(AiLevel.Medium) with { FoundYardSystems = 0 }; // the re-founding alone (FoundYardsBelow)
         var m = new AiMatch(host, p, p);
         while (host.Game.Day < 150) m.Step();
         var eco = host.Economy;

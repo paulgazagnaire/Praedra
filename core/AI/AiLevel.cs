@@ -244,7 +244,7 @@ public static class AiLevels
     /// FoundYardSystems at Medium and Hard, the Collective only (Rooster 2026-11-29; Paul: "ai must SPEND! What would be the point is hoarding
     /// resources?"): the Collective sat on 1,200 to 1,950 refined from day 250 to 750 with 2 to 12 construction yards, so it founds more at once
     /// (m2-construction §Founding a construction yard) until 8 of its worlds have one. MedE, fog, 2000 days, main b3d1c6c, 288 seeds, Collective
-    /// / Hand / open: Hard mirror 132 / 16 / 140 off, 160 / 6 / 122 on; refined unspent (8 seeds) day 500 1947 -> 441, day 750 1724 -> 100.
+    /// / Hand / open: Hard mirror 132 / 16 / 140 off, 160 / 6 / 122 on; Medium Collective vs the Grinder Hand 143 / 7 / 138 off, 160 / 1 / 127 on; refined unspent (8 seeds) day 500 1947 -> 441, day 750 1724 -> 100.
     /// Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int FoundYards = 8;
