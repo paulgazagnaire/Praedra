@@ -20,7 +20,7 @@ public class GarrisonCountsFightersTests
         w.Regiments(T, Side.Hand, regiments);
         for (int i = 0; i < squadrons; i++) w.H.Economy.AddObject(Side.Hand, "Gleaner", T);
         var on = new SimpleAi(w.H, Side.Hand, new SimpleAiParams { ClassicGarrisonFloor = false, GarrisonCountsFighters = true });
-        var off = new SimpleAi(w.H, Side.Hand, new SimpleAiParams { ClassicGarrisonFloor = false });
+        var off = new SimpleAi(w.H, Side.Hand, new SimpleAiParams { ClassicGarrisonFloor = false, GarrisonCountsFighters = false });
         return (w, on, off);
     }
 

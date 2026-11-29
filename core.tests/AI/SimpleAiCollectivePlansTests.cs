@@ -249,7 +249,8 @@ public class SimpleAiCollectivePlansTests
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them seed 29 is won both ways (kept day 1992, forgotten 2336)
             // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, both ways the Collective wins on day 2021
             var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0 }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
+            // GarrisonCountsFighters pinned off on both sides (AI trainer 2026-11-29): the seed was scanned before it; on, seed 29's games move
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
