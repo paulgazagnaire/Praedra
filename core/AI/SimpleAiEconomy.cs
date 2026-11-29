@@ -353,11 +353,17 @@ public sealed partial class SimpleAi
     /// <summary>Yards of a family standing or queued on a system (the side's).</summary>
     private int YardsAt(string system, YardFamily fam) => _h.Economy.ObjectsAt(system).Count(o => IsYardClass(o, fam));
 
-    private string? PickSite(string from, FacilityKind kind)
+    /// <summary>ShelledSitePenalty on for this side (the Hand's AI, not the advisor).</summary>
+    private bool ShelledSiteOn => _p.ShelledSitePenalty > 0 && _side == Side.Hand && !_advisor;
+
+    internal string? PickSite(string from, FacilityKind kind)
     {
         var eco = _h.Economy;
         bool mine = kind == FacilityKind.Mine, yard = IsYardKind(kind);
         string? best = null; int bestScore = int.MinValue;
+        var shelled = !yard && ShelledSiteOn // rule: ai tuning, SimpleAiParams.ShelledSitePenalty
+            ? NotesSince(AiNoteKind.Bombardment, Today - _p.ShelledSiteDays).Where(n => n.System != null).GroupBy(n => n.System!, StringComparer.Ordinal).ToDictionary(gr => gr.Key, gr => gr.Count(), StringComparer.Ordinal)
+            : null; // lookup only
         foreach (var s in HeldSystems())
         {
             var slots = eco.SlotsOf(s);
@@ -378,6 +384,8 @@ public sealed partial class SimpleAi
                 if (!_advisor) score -= BorderDanger(s) * 15; // the advisor reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
             }
             else score -= YardsAnyAt(s) * 3; // keep room on the yard systems for more yards
+            // rule: ai tuning, SimpleAiParams.ShelledSitePenalty: a mine or refinery is not rebuilt where the raiders keep coming
+            if (shelled != null) score -= _p.ShelledSitePenalty * shelled.GetValueOrDefault(s);
             if (score > bestScore) { bestScore = score; best = s; }
         }
         if (best != null && yard) { var fam = FamilyOfKind(kind); _reservedYards[(best, fam)] = _reservedYards.GetValueOrDefault((best, fam)) + 1; }
