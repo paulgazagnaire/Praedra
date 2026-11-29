@@ -412,6 +412,18 @@ public partial class Main
             gs.MgCloseAll();
             gs.SelectSystem(facSys); gs.PlayRefresh();
             Expect(gs.PanelText().Contains("Building: ") || gs.PanelText().Contains("Under construction"), "the Selected tab shows it being built");
+            // its tile says when it will be ready on hover, and the heading says how many are coming (Paul 2026-11-29: "I want an ETA displayed here")
+            var refinery = eco.Objects.Where(o => o.Category == ObjectCategory.Facility && !o.Completed && o.Class == "Refinery" && s.Host.Construction.OwnsObject(o.Id))
+                .OrderByDescending(o => o.Id).FirstOrDefault();
+            Expect(refinery != null, "the ordered Refinery exists, unfinished");
+            if (refinery != null)
+            {
+                gs.ShotWindow("infra", $"{refinery.System}:Refineries"); gs.PlayRefresh();
+                string tip = gs.TipOf($"Building Refinery {refinery.Id}");
+                Expect(tip.Contains("being built, about ") && tip.Contains(" left"), $"the Refinery tile says how many days are left on hover: {tip}");
+                Expect(gs.MgText($"Infra {refinery.System}").Contains("being built"), "the Buildings heading says how many are being built");
+                gs.MgCloseAll();
+            }
         }
 
         // ---------------------------------------------------------------- save, then load with the confirm dialog

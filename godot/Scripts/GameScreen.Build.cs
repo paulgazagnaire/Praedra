@@ -66,6 +66,39 @@ public partial class GameScreen
         return BuildDaysAt(system, fam, CostOf(cur?.Class ?? "") - p.Progress);
     }
 
+    /// <summary>
+    /// Where an unfinished unit stands on its way to being ready, in words for a hover (Paul 2026-11-29: "I want an ETA displayed here"):
+    /// "about 12 days left" while its yard builds it (the work ahead of it in the queue, its own points, then the trip when another
+    /// planet's yard builds it), "on its way from X, arrives in 3 days", "held at X on the way". Null when nothing holds it. The yard
+    /// figure assumes refined material keeps coming, as the yard cell's does. rule: m2-construction §Build time, §Completion and delivery.
+    /// </summary>
+    internal string ReadyWords(EconObject o)
+    {
+        var cons = S.Host.Construction; var eco = S.Host.Economy;
+        if (cons.DeliveryOf(o.Id) is { } d)
+        {
+            if (d.Held) return $"held at {d.Path[d.Index]} on the way";
+            int arrive = d.DueDay;
+            for (int h = d.Index + 1; h < d.HopTicks.Count; h++) arrive += d.HopTicks[h];
+            int inDays = Math.Max(0, arrive - S.Game.Day);
+            return $"built, on its way from {d.From}, arrives in {inDays} {Plural(inDays, "day", "days")}";
+        }
+        if (cons.ProjectHolding(o.Id) is not { } p) return null;
+        // the points the yard must add before this unit is done: every unit ahead of it and its own, less the current one's progress
+        long points = 0;
+        foreach (var id in p.AllUnits())
+        {
+            points += CostOf(eco.Find(id)?.Class ?? "");
+            if (id == o.Id) break;
+        }
+        int pts = (int)Math.Min(int.MaxValue, Math.Max(0, points - p.Progress));
+        int days = p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts);
+        if (p.System != p.Destination && S.Host.Fleets.FindPath(p.System, p.Destination, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
+            days += path.TotalTicks;   // the trip from another planet's yard
+        string where = p.System != p.Destination ? $" (built at {p.System}, then the trip)" : "";
+        return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
+    }
+
     // ================================================================== stopping a yard (E5)
 
     void AskStopBuild(string system, YardFamily fam)
