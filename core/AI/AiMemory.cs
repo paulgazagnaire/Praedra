@@ -77,6 +77,10 @@ public sealed class AiNote
     public BattleOutcome Other { get; set; }
     /// <summary>Battle: the side's units in the battle's BattleStarted that were armed capital ships when noted; null = no start in the feed.</summary>
     public List<int>? Armed { get; set; }
+    /// <summary>Bombardment: the side that shelled (the resolution's BombardmentStarted); null in saves made before it was noted (2026-11-29),
+    /// read as the enemy, as those saves did.</summary>
+    [global::System.Text.Json.Serialization.JsonIgnore(Condition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Side? Bomber { get; set; }
 }
 
 /// <summary>Days each kind of note is kept in a save (the longest window any attached AI reads it with). int.MaxValue = all.</summary>
@@ -161,17 +165,19 @@ public sealed class AiMemory
         int first = Notes.Count;
         int batchMin = int.MaxValue;
         var sources = new List<int>(); // feed index of each new note
+        Side? bomber = null; // the side of the last BombardmentStarted: its BombardmentResolved follows in the same Step (m3-bombardment §Events)
         for (int i = _feedSeen; i < feed.Count; i++)
         {
             var e = feed[i];
             batchMin = Math.Min(batchMin, e.Day);
             if (e.Day != _runDay) { _runDay = e.Day; _runStarts.Clear(); }
+            if (e is BombardmentStarted started) bomber = started.Side;
             AiNote? n = e switch
             {
                 BattleStarted bs => Remember(bs),
                 BattleEnded be => BattleNote(be, armedCapital),
                 SystemCaptured c when c.From == Side && c.To != Side => new AiNote { Kind = AiNoteKind.SystemLost, System = c.System }, // to the enemy or to neutral (B5a)
-                BombardmentResolved b => new AiNote { Kind = AiNoteKind.Bombardment, System = b.System, Value = b.Regiments },
+                BombardmentResolved b => new AiNote { Kind = AiNoteKind.Bombardment, System = b.System, Value = b.Regiments, Bomber = bomber },
                 MissionEnded me when me.Side == Side && me.Outcome == MissionOutcome.Foiled && me.MissionKind is MissionKind.Espionage or MissionKind.Reconnaissance
                     => new AiNote { Kind = AiNoteKind.LookFoiled, System = me.Target },
                 MissionEnded me when me.Side == Side && me.MissionKind == MissionKind.BurnTheBooks && me.Outcome is MissionOutcome.Failed or MissionOutcome.Foiled

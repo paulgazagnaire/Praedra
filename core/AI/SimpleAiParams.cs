@@ -412,8 +412,8 @@ public sealed partial record SimpleAiParams
     public bool HandFronts { get; init; }
     /// <summary>
     /// Safe economy sites (AI trainer 2026-11-29: Collective raids kill ~53 Hand mines and refineries a game, five worlds take 74% of the hits,
-    /// and the Hand rebuilt on the freed slots): a new Hand mine or refinery site's score loses this much per bombardment at the world in the
-    /// side's notes of the last <see cref="ShelledSiteDays"/>. Hand only (the Collective gained nothing from it). 0 = off (DEFAULT); AiLevels sets
+    /// and the Hand rebuilt on the freed slots): a new Hand mine or refinery site's score loses this much per enemy bombardment at the world in
+    /// the side's notes of the last <see cref="ShelledSiteDays"/>. Hand only (the Collective gained nothing from it). 0 = off (DEFAULT); AiLevels sets
     /// it at Medium and Hard. MedE 601-664 + MedA 601-632, fog, day 3000, Hand / Collective / open, main f3d8ed7: Medium mirror 5/83/8 off,
     /// 8/73/15 at 10 (Hand mine/refinery pairs at day 1000 +25%); Hard mirror 12/70/14 off, 17/63/16 at 10 (+7%); Grinder 11/70/15 off, 13/70/13 at 10.
     /// </summary>

@@ -391,6 +391,10 @@ public sealed partial class SimpleAi
             if (notes[i].Kind == kind) yield return notes[i];
     }
 
+    /// <summary>The bombardments of the side's worlds by the enemy since <paramref name="sinceDay"/> (a note with no Bomber, from an older save,
+    /// counts as the enemy's): the side's own shellings of a world it took since are not raids on it (Ponytail #461).</summary>
+    private IEnumerable<AiNote> EnemyBombardmentsSince(int sinceDay) => NotesSince(AiNoteKind.Bombardment, sinceDay).Where(n => n.Bomber != _side);
+
     private bool IsOwnFighter(int id) => _h.Economy.Find(id) is { } o && o.Category == ObjectCategory.Fighter && o.Side == _side; // FighterWaitMax
     private bool IsArmedCapital(int id) =>
         _h.Economy.Find(id) is { } o && o.Category == ObjectCategory.CapitalShip && _h.Fleets.ClassOf(o) is { } c && CombatStrength.IsArmed(c);

@@ -298,8 +298,9 @@ public class SimpleAiCollectivePlansTests
     {
         // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them no landing is refused on seed 13 by day 2000
         // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, still no landing refused by day 2000
+        // ShelledSitePenalty pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
         var host = NewGame.Create(new NewGameOptions { Seed = 13, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard));
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Hard));
         int run = 0, longest = 0, last = -10;
         while (host.Game.Day < 2000 && host.Victory.Winner == null)
         {

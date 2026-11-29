@@ -225,7 +225,7 @@ public sealed partial class SimpleAi
         var eco = _h.Economy;
         var key = _p.FortifyWorlds > 0 ? FortifyTargets().Take(_p.FortifyWorlds).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var b in NotesSince(AiNoteKind.Bombardment, Today - _p.GuardRaidedDays))
+        foreach (var b in EnemyBombardmentsSince(Today - _p.GuardRaidedDays))
             if (b.System != null && Held(b.System)) counts[b.System] = counts.GetValueOrDefault(b.System) + 1;
         return counts.Where(kv => !key.Contains(kv.Key) && eco.SlotsOf(kv.Key).Populated
                 && eco.Objects.Any(o => o.System == kv.Key && (o.Class == "Mine" || o.Class == "Refinery") && eco.OwnerOf(o) == _side))
@@ -362,7 +362,7 @@ public sealed partial class SimpleAi
         bool mine = kind == FacilityKind.Mine, yard = IsYardKind(kind);
         string? best = null; int bestScore = int.MinValue;
         var shelled = !yard && ShelledSiteOn // rule: ai tuning, SimpleAiParams.ShelledSitePenalty
-            ? NotesSince(AiNoteKind.Bombardment, Today - _p.ShelledSiteDays).Where(n => n.System != null).GroupBy(n => n.System!, StringComparer.Ordinal).ToDictionary(gr => gr.Key, gr => gr.Count(), StringComparer.Ordinal)
+            ? EnemyBombardmentsSince(Today - _p.ShelledSiteDays).Where(n => n.System != null).GroupBy(n => n.System!, StringComparer.Ordinal).ToDictionary(gr => gr.Key, gr => gr.Count(), StringComparer.Ordinal)
             : null; // lookup only
         foreach (var s in HeldSystems())
         {
@@ -738,7 +738,7 @@ public sealed partial class SimpleAi
     internal int GarrisonTarget(string system) => Math.Max(UprisingTarget(system), DefenceFloor(system));
 
     /// <summary>ShelledGarrison: a bombardment at the system in the side's notes of the last ShelledGarrisonDays (its own worlds are in its picture).</summary>
-    private bool ShelledLately(string system) => NotesSince(AiNoteKind.Bombardment, Today - _p.ShelledGarrisonDays).Any(n => n.System == system);
+    private bool ShelledLately(string system) => EnemyBombardmentsSince(Today - _p.ShelledGarrisonDays).Any(n => n.System == system);
 
     /// <summary>The advisor's garrison: the rule's need, and a calm world near a step keeps one more (the buffer). rule: m6-advisor-sibyl §Manage Garrisons 2.</summary>
     private int AdvisorGarrisonTarget(string system)
