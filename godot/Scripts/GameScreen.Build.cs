@@ -66,6 +66,48 @@ public partial class GameScreen
         return BuildDaysAt(system, fam, CostOf(cur?.Class ?? "") - p.Progress);
     }
 
+    /// <summary>
+    /// Where an unfinished unit stands on its way to being ready, in words for a hover (Paul 2026-11-29: "I want an ETA displayed here"):
+    /// "about 12 days left" while its yard builds it (the work ahead of it in the queue, its own points, then the trip when another
+    /// planet's yard builds it), "on its way from X, arrives in 3 days", "held at X on the way". Null when nothing holds it. The yard
+    /// figure assumes refined material keeps coming, as the yard cell's does. rule: m2-construction §Build time, §Completion and delivery.
+    /// </summary>
+    internal string ReadyWords(EconObject o)
+    {
+        var cons = S.Host.Construction; var eco = S.Host.Economy;
+        if (cons.DeliveryOf(o.Id) is { } d)
+        {
+            if (d.Held) return $"held at {d.Path[d.Index]} on the way";
+            int arrive = d.DueDay;
+            for (int h = d.Index + 1; h < d.HopTicks.Count; h++) arrive += d.HopTicks[h];
+            int inDays = Math.Max(0, arrive - S.Game.Day);
+            return $"built, on its way from {d.From}, arrives in {inDays} {Plural(inDays, "day", "days")}";
+        }
+        if (cons.ProjectHolding(o.Id) is not { } p) return null;
+        // a paused yard (blockade or uprising) makes no progress: say so rather than a count that will not run (Ponytail on #463)
+        if (cons.IsSuspendedAt(p.System)) return $"paused: the yard at {p.System} is blockaded or in uprising";
+        // the unit's own order decides where it goes: a queued order may send it elsewhere than the current one (Ponytail on #463)
+        string dest = p.Units.Contains(o.Id) ? p.Destination : p.Next?.FirstOrDefault(q => q.Units.Contains(o.Id))?.Destination ?? p.Destination;
+        // days unit by unit, as the yard builds them (each unit starts from 0 points, so a part cycle is not carried over): every unit
+        // ahead of it and its own, the current one less its progress
+        int days = 0, k = 0;
+        foreach (var id in p.AllUnits())
+        {
+            int pts = Math.Max(0, CostOf(eco.Find(id)?.Class ?? "") - (k++ == 0 ? p.Progress : 0));
+            days += p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts);
+            if (id == o.Id) break;
+        }
+        bool trip = p.System != dest;
+        if (trip && S.Host.Fleets.FindPath(p.System, dest, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
+            days += path.TotalTicks;   // the trip from another planet's yard (buildings travel at the unrated delivery speed)
+        string where = trip ? $" (built at {p.System}, then the trip)" : "";
+        // a yard waits for refined: the wait itself cannot be told, so say so rather than a count that runs late (QA-139); "at least", as
+        // other yards on the world may still run (Ponytail on #468)
+        if (cons.WaitingForRefined(p))
+            return $"short of refined, at least {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")} left{where}";
+        return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
+    }
+
     // ================================================================== stopping a yard (E5)
 
     void AskStopBuild(string system, YardFamily fam)
@@ -76,7 +118,7 @@ public partial class GameScreen
         var units = p.AllUnits().Select(u => eco.Find(u)?.Class ?? "?").ToList();
         var cur = eco.Find(p.Units[0]);
         Confirm($"Stop the {FamilyName(fam).ToLowerInvariant()} at {system}?",
-            $"These units are not finished and will be removed: {Counts(units)}. The refined already spent on the {cur?.Class ?? "current unit"} ({p.Progress} of {CostOf(cur?.Class ?? "")} points) is lost, nothing is paid back. Units already finished stay. It happens as soon as the clock moves.",
+            $"These units are not finished and will be removed: {Tally(units.Select(u => (u, 1)))}. The refined already spent on the {cur?.Class ?? "current unit"} ({p.Progress} of {CostOf(cur?.Class ?? "")} points) is lost, nothing is paid back. Units already finished stay. It happens as soon as the clock moves.",
             "Yes, stop it", () => StopBuild(system, fam));
     }
 
@@ -206,7 +248,7 @@ public partial class GameScreen
         int n = Math.Max(1, count);
         string dest = row.Category == ObjectCategory.Facility ? deliverTo ?? system : null;
         long seq = S.Host.Construction.SubmitBuild(Me, system, fam, row.Name, n, dest);
-        string what = dest != null && dest != system ? $"build {n} x {row.Name} for {dest}, built at {system}" : $"build {n} x {row.Name} at {system}";
+        string what = dest != null && dest != system ? $"build {Tally(new[] { (row.Name, n) })} for {dest}, built at {system}" : $"build {Tally(new[] { (row.Name, n) })} at {system}";
         S.Track(seq, char.ToUpper(what[0]) + what[1..]);
         S.Say($"Order sent: {what}.", MsgKind.Info, system);
         AddLogItem(S.Messages[^1], false);

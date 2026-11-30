@@ -150,6 +150,12 @@ public sealed class ConstructionModule
     public Project? ProjectAt(string system, YardFamily family) => C.Find(system, family);
     public IReadOnlyCollection<Delivery> Deliveries => C.Deliveries.Values;
     public IReadOnlyList<int> RefinedLine(Side side) => C.Of(side).RefinedLine;
+    /// <summary>Is the project held up for refined right now: one of its yards waits in the side's refined line, or a founding has not got its
+    /// refined yet (the line ahead of it, or too little in the pool). Read-only, for the hover's days left (QA-139). rule: m2-construction §Build time,
+    /// §Founding a construction yard.</summary>
+    public bool WaitingForRefined(Project p) => p.Units.Count > 0 && (p.Founding
+        ? p.FoundDue == 0 && (C.Of(p.Side).RefinedLine.Count > 0 || E.Pool(p.Side).Refined < Params.RefinedPerCycle)
+        : YardsOf(p.System, p.Family).Any(y => y.InLine));
 
     /// <summary>Queue a BuildOrder (validated in the next Step). Returns its sequence number.</summary>
     public long SubmitBuild(Side side, string system, YardFamily family, string className, int count, string? destination = null, bool byAdvisor = false) =>
@@ -561,6 +567,12 @@ public sealed class ConstructionModule
         var side = p.Side; string sys = p.System; var fam = p.Family;
         ctx.Emit((i, _) => new UnitRemoved(i, day, side, sys, fam, id, reason));
     }
+
+    /// <summary>The project that will build the object (its current order or a queued one), or null. Read only, for the screens.</summary>
+    public Project? ProjectHolding(int objectId) => C.AllProjects().FirstOrDefault(p => p.AllUnits().Contains(objectId));
+
+    /// <summary>The delivery carrying the object to its destination, or null. Read only, for the screens.</summary>
+    public Delivery? DeliveryOf(int objectId) => C.Deliveries.Values.FirstOrDefault(d => d.Object == objectId);
 
     /// <summary>True if the object is a unit of a project or is travelling as a delivery: construction owns it and decides its fate.</summary>
     public bool OwnsObject(int objectId) =>

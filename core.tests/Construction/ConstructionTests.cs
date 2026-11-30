@@ -97,6 +97,23 @@ public class ConstructionTests
         Assert.Contains(w.Events<YardWaiting>(), e => e.Day == 1); // the yard waited in the line from hook 1
     }
 
+    // m2-construction §Build time (the yard waits in the refined line): the hover's WaitingForRefined (QA-139)
+    [Fact]
+    public void WaitingForRefinedWhileTheYardStandsInTheLine()
+    {
+        var w = new BuildWorld(BuildWorld.ZeroMaintenance());
+        w.Hold(Home, Side.Collective, 100);
+        w.Yard(Home, FacilityKind.Mine, 1); w.Yard(Home, FacilityKind.Refinery, 2);
+        w.Yard(Home, FacilityKind.OrbitalShipyard, 3);
+        Assert.Null(w.TryOrder(Side.Collective, Home, YardFamily.Shipyard, "Swift", 1));
+        w.RunTo(2);                                                          // no refined: the yard waits in the line from hook 1 (C5)
+        Assert.True(w.Build.WaitingForRefined(w.Build.ProjectAt(Home, YardFamily.Shipyard)!));
+        var fed = Hand(100, FacilityKind.OrbitalShipyard);
+        Assert.Null(fed.TryOrder(Emp, Home, YardFamily.Shipyard, "Mandate", 1));
+        fed.RunTo(2);                                                        // refined in stock: the yard runs
+        Assert.False(fed.Build.WaitingForRefined(fed.Build.ProjectAt(Home, YardFamily.Shipyard)!));
+    }
+
     // m2-construction C5, real maintenance numbers: load 17 (shipyard 13 + Swift 4) slows the mine and refinery, so the Swift is later than 32.
     [Fact]
     public void C5_WithRealMaintenanceTheCyclesAreLonger()

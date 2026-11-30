@@ -86,6 +86,16 @@ public partial class Main
             bool busy = s.Host.Construction.ProjectAt(sys, usableFam) is { Units.Count: > 0 };
             var words = gs.CellWords(yardCell);
             Expect(busy ? words.Normal == "Building:" && words.Hover != null : words.Normal == "Ordered:" && words.Hover == usable, $"the {CellOf(usableFam)} cell says so: {words}");
+            if (!busy)
+            {
+                // a second order of the same class reads "X x2", never "X, X" (Paul 2026-11-29: "Gleaner xN instead of repeating the unit name")
+                Expect(gs.Click($"Build {usable}") && s.QueuedOrders == q + 2, $"a second click orders another {usable}");
+                gs.MgText(key);
+                var twice = gs.CellWords(yardCell);
+                Expect(twice.Hover == $"{usable} x2", $"two orders of {usable} read \"{usable} x2\": {twice}");
+                Expect(gs.RunMenu(yardCell, "Cancel: ") && s.QueuedOrders == q + 1, "Cancel takes one back");
+                gs.MgText(key);
+            }
             var menu = gs.MenuOf(yardCell);
             Expect(menu.Any(x => x.StartsWith("Cancel: ", StringComparison.Ordinal)), "its right-click menu can cancel the order: " + string.Join(" | ", menu));
             Expect(gs.RunMenu(yardCell, "Cancel: ") && s.QueuedOrders == q, "and Cancel takes it back");

@@ -1183,7 +1183,7 @@ public partial class GameScreen
         }
         if (Scrappable(o)) lines.Add(("Scrap this one...", () => AskScrap(new[] { o }, $"one {o.Class}", live.At)));
         var same = live.Ships.Select(S.Host.Economy.Find).Where(x => x != null && x.Class == o.Class && Scrappable(x) && !_scrapped.Contains(x.Id)).ToList();
-        if (same.Count > 1) lines.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, $"{same.Count} x {o.Class}", live.At)));
+        if (same.Count > 1) lines.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, Tally(new[] { (o.Class, same.Count) }), live.At)));
         return lines;
     }
 

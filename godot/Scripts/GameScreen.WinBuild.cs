@@ -358,14 +358,14 @@ public partial class GameScreen
                 int totalLeft = BuildDaysAt(n, fam, all.Sum(CostOf) - p.Progress);
                 (left, right, hover, ink, track) = ("Building:", daysLeft <= 0 ? "done next cycle" : $"{daysLeft} {Plural(daysLeft, "day", "days")} left", curName, Look.Text, true);
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
-                tip = $"The {fname} is building {Counts(all)}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
+                tip = $"The {fname} is building {Tally(all.Select(u => (u, 1)))}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")
                     + " Each yard adds one point per cycle while it has refined material.";
                 var f2 = fam;
                 menu.Add(("Stop building...", () => AskStopBuild(n, f2)));
             }
             else if (queued.Count > 0)
             {
-                (left, right, hover, ink, track) = ("Ordered:", "next day", string.Join(", ", queued.Select(o => o.Count > 1 ? $"{o.Count} {o.Class}" : o.Class)), Look.Text, true);
+                (left, right, hover, ink, track) = ("Ordered:", "next day", Tally(queued.Select(o => (o.Class, o.Count))), Look.Text, true);
                 tip = $"The {fname} starts on {(queued.Count == 1 ? "this order" : "these orders")} as soon as the clock moves.";
             }
             else if (count > 0)
@@ -376,10 +376,10 @@ public partial class GameScreen
             else tip = $"No {fname} here. " + (fam == YardFamily.Construction ? "Build one from a planet that already has a construction yard." : "Build one with this planet's construction yards.");
             foreach (var o in queued)
             {
-                string what = S.WhatOf(o.Sequence) ?? $"Build {o.Count} x {o.Class} at {o.System}";
+                string what = S.WhatOf(o.Sequence) ?? $"Build {Tally(new[] { (o.Class, o.Count) })} at {o.System}";
                 long seq = o.Sequence;
                 menu.Add(($"Cancel: {what}", () => CancelOrder(seq)));
-                tip += $"\nOrdered: {o.Count} x {o.Class}.";
+                tip += $"\nOrdered: {Tally(new[] { (o.Class, o.Count) })}.";
             }
             tip += "\nClick: what it can build." + (menu.Count > 0 ? " Right-click: " + (p is { Units.Count: > 0 } ? "stop its work" + (queued.Count > 0 ? " or cancel an order." : ".") : "cancel an order.") : "");
         }
@@ -483,7 +483,7 @@ public partial class GameScreen
             .ThenBy(o => o.Class, StringComparer.Ordinal).ThenBy(o => o.Id).ToList();
         var coming = here.Where(o => !o.Completed).OrderBy(o => o.Class, StringComparer.Ordinal).ThenBy(o => o.Id).ToList();
         var sec = Boxed(new VBoxContainer(), 16);
-        sec.AddChild(Heading2("Buildings", done.Count.ToString()));
+        sec.AddChild(Heading2("Buildings", done.Count.ToString(), coming.Count > 0 ? $"{coming.Count} being built" : null));   // built ones counted, the rest said (Paul 2026-11-29 screenshot: "0" over six)
         if (here.Count == 0) sec.AddChild(Look.Words($"No {CellName(tab).ToLowerInvariant()} here.", 12, Look.Soft));
         else
         {
@@ -538,7 +538,7 @@ public partial class GameScreen
 
     /// <summary>A section's title (the frames of 2026-11-28, "BUILDINGS 3"): the word in Pixel Operator 16 capitals and its count 8 px to its
     /// right, both in the words' colour (#54638A for a zero).</summary>
-    static Control Heading2(string word, string count = null)
+    static Control Heading2(string word, string count = null, string note = null)
     {
         var h = Boxed(new HBoxContainer(), 8);
         var t = Look.Words(word.ToUpperInvariant(), Ui.SectionSize, Look.Text);
@@ -550,6 +550,12 @@ public partial class GameScreen
             var c = Look.Words(count, 16, count == "0" ? Look.Soft : Look.Text);
             c.SizeFlagsVertical = SizeFlags.ShrinkCenter;
             h.AddChild(c);
+        }
+        if (note != null)
+        {
+            var q = Look.Words(note, 12, Look.Muted);   // what is not counted yet ("6 being built"), quieter than the count
+            q.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+            h.AddChild(q);
         }
         return h;
     }
@@ -572,12 +578,12 @@ public partial class GameScreen
         center.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         center.AddChild(IconPic.Of(grid, 2, Look.Text));
         b.AddChild(center);
-        string tip = o.Class + (ghost ? ": being built" : "") + (ClassTip(o.Class) is string ct ? "\n" + ct : "");
+        string tip = o.Class + (ghost ? ": being built" + (ReadyWords(o) is string eta ? ", " + eta : "") : "") + (ClassTip(o.Class) is string ct ? "\n" + ct : "");
         if (!ghost && Scrappable(o))
         {
             tip += "\nRight-click to scrap.";
             var items = new List<(string, Action)> { ("Scrap this one...", () => AskScrap(new[] { o }, $"one {o.Class}", n)) };
-            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, $"{same.Count} x {o.Class}", n)));
+            if (same is { Count: > 1 }) items.Add(($"Scrap all {same.Count} {o.Class}...", () => AskScrap(same, Tally(new[] { (o.Class, same.Count) }), n)));
             RightClickMenu(b, items.ToArray());
         }
         b.TooltipText = Ui.Wrap(tip);
