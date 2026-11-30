@@ -97,9 +97,9 @@ public class ConstructionTests
         Assert.Contains(w.Events<YardWaiting>(), e => e.Day == 1); // the yard waited in the line from hook 1
     }
 
-    // m2-construction §Build time (the yard waits in the refined line): the hover's WaitingForRefined (QA-139)
+    // m2-construction §Build time (the yard waits in the refined line): the hover's ShortOfRefined (QA-139)
     [Fact]
-    public void WaitingForRefinedWhileTheYardStandsInTheLine()
+    public void ShortOfRefinedWhileTheYardStandsInTheLineOrThePoolCannotPay()
     {
         var w = new BuildWorld(BuildWorld.ZeroMaintenance());
         w.Hold(Home, Side.Collective, 100);
@@ -107,11 +107,25 @@ public class ConstructionTests
         w.Yard(Home, FacilityKind.OrbitalShipyard, 3);
         Assert.Null(w.TryOrder(Side.Collective, Home, YardFamily.Shipyard, "Swift", 1));
         w.RunTo(2);                                                          // no refined: the yard waits in the line from hook 1 (C5)
-        Assert.True(w.Build.WaitingForRefined(w.Build.ProjectAt(Home, YardFamily.Shipyard)!));
+        Assert.True(w.Build.ShortOfRefined(w.Build.ProjectAt(Home, YardFamily.Shipyard)!));
         var fed = Hand(100, FacilityKind.OrbitalShipyard);
         Assert.Null(fed.TryOrder(Emp, Home, YardFamily.Shipyard, "Mandate", 1));
         fed.RunTo(2);                                                        // refined in stock: the yard runs
-        Assert.False(fed.Build.WaitingForRefined(fed.Build.ProjectAt(Home, YardFamily.Shipyard)!));
+        Assert.False(fed.Build.ShortOfRefined(fed.Build.ProjectAt(Home, YardFamily.Shipyard)!));
+    }
+
+    // m2-construction §Build time: a yard that runs is still short while another yard of the side waits in the refined line (QA-139 residual)
+    [Fact]
+    public void ShortOfRefinedWhileAnotherYardOfTheSideWaits()
+    {
+        var w = Hand(1, FacilityKind.OrbitalShipyard);                       // one refined: one yard can start, the other waits
+        w.Yard(Far, FacilityKind.OrbitalShipyard);
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Shipyard, "Mandate", 1));
+        Assert.Null(w.TryOrder(Emp, Far, YardFamily.Shipyard, "Mandate", 1));
+        w.RunTo(2);
+        string waiting = Assert.Single(w.Events<YardWaiting>()).System, running = waiting == Home ? Far : Home;
+        Assert.True(w.Build.ShortOfRefined(w.Build.ProjectAt(running, YardFamily.Shipyard)!));   // its own yard is not in the line
+        Assert.True(w.Build.ShortOfRefined(w.Build.ProjectAt(waiting, YardFamily.Shipyard)!));
     }
 
     // m2-construction C5, real maintenance numbers: load 17 (shipyard 13 + Swift 4) slows the mine and refinery, so the Swift is later than 32.

@@ -447,6 +447,16 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int RoomFloor { get; init; }
     /// <summary>
+    /// Yard systems (AI trainer 2026-11-27, QA-127: the Medium Hand had 2-3 yard systems at day 200, each building one thing at a time, so its
+    /// bombarded mines and refineries never came back): while the side has fewer systems with a construction yard than this, it founds more
+    /// (m2-construction §Founding a construction yard), up to FoundYardsAtOnce at once, from the upkeep margin, while refined is at least
+    /// ExtraYardRefinedReserve. The Collective only (Rooster 2026-11-29, Paul "AI must SPEND": at day 250 the Hard Collective held 1,237 refined
+    /// and 1,435 upkeep room unspent with 2 construction yards and 1 shipyard; the Hand version measured flat on 2026-11-27). 0 = off (DEFAULT).
+    /// </summary>
+    public int FoundYardSystems { get; init; }
+    /// <summary>Yard systems: foundings at once (FoundYardSystems).</summary>
+    public int FoundYardsAtOnce { get; init; } = 2;
+    /// <summary>
     /// Shell game (AI trainer 2026-11-26; the adaptive commander's Collective plan 2): with fog and SafeHearth, the Collective walls this many
     /// bolt-holes besides the Hearth's world (FortifyShields shields and FortifyBatteries batteries each, as Fortify; quiet held worlds far from
     /// the Hand, walled ones kept first), and a moving Hearth prefers a walled world by ShellWalledScore (m5-fog-and-hq §F6; m3-assault check 4:
