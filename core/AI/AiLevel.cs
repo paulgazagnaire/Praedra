@@ -70,7 +70,7 @@ public static class AiLevels
             // Medium Collective, 96 seeds, 14 / 50 / 32 (18) and 15 / 63 / 18 (21); Medium Hand walling 4 worlds with 2 batteries, 32 seeds,
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
-            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite },
+            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards },
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -89,7 +89,7 @@ public static class AiLevels
                 MilitaryEvery = 1, HuntSpeculators = 8, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true,
                 CellsForcesWanted = 20, CellsSubversion = 10, WatchLooks = 4, RaidStrikes = 3, HarvesterYardValue = HarvesterYardHunt,
                 InvasionReadyAtRally = true, BooksTalentWindow = true, CellsHops = HardReach, GuerrillaHops = HardReach,
-                FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2,
+                FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2, FoundYardSystems = FoundYards,
                 FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, // the adaptive commander, as Medium (2026-11-27)
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
@@ -239,6 +239,15 @@ public static class AiLevels
     /// Collective vs Grinder (96) 4 / 79 / 13 -> 3 / 85 / 8. Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int MissionRisk = 50;
+
+    /// <summary>
+    /// FoundYardSystems at Medium and Hard, the Collective only (Rooster 2026-11-29; Paul: "ai must SPEND! What would be the point is hoarding
+    /// resources?"): the Collective sat on 1,200 to 1,950 refined from day 250 to 750 with 2 to 12 construction yards, so it founds more at once
+    /// (m2-construction §Founding a construction yard) until 8 of its worlds have one. MedE, fog, 2000 days, main b3d1c6c, 288 seeds, Collective
+    /// / Hand / open: Hard mirror 132 / 16 / 140 off, 160 / 6 / 122 on; Medium Collective vs the Grinder Hand 143 / 7 / 138 off, 160 / 1 / 127 on; refined unspent (8 seeds) day 500 1947 -> 441, day 750 1724 -> 100.
+    /// Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int FoundYards = 8;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

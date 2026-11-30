@@ -32,7 +32,7 @@ public class AiLevelTests
     private static readonly string[] Guerrilla = { nameof(SimpleAiParams.SafeHearth), nameof(SimpleAiParams.Cells), nameof(SimpleAiParams.Guerrilla), nameof(SimpleAiParams.HarvesterYardValue), nameof(SimpleAiParams.InvasionReadyAtRally), nameof(SimpleAiParams.BooksTalentWindow), nameof(SimpleAiParams.CollectiveMilitaryEvery), nameof(SimpleAiParams.Campaign), nameof(SimpleAiParams.StrandedAgentsHome) };
     // AI trainer 2026-11-19: the game plan is on at every level (AiLevels.GamePlan), off in the SimpleAiParams DEFAULT.
     // AI trainer 2026-11-20: both sides found a construction yard when short of them (m2-construction §Founding), Easy only when none is left.
-    private static readonly string[] Founding = { nameof(SimpleAiParams.FoundYardsBelow) };
+    private static readonly string[] Founding = { nameof(SimpleAiParams.FoundYardsBelow), nameof(SimpleAiParams.FoundYardSystems) };
     // the best navy (AI trainer 2026-11-26), SimpleAiNavyTests
     private static readonly string[] Navy =
     {
@@ -63,6 +63,8 @@ public class AiLevelTests
         Assert.True(m.CollectiveMilitaryEvery > 0 && m.CollectiveMilitaryEvery < m.MilitaryEvery && d.CollectiveMilitaryEvery == 0);
         // AI trainer 2026-11-20 (Paul: a losing side must rebuild and fight to the end, smarter only): founding yards, off in the DEFAULT
         Assert.True(m.FoundYardsBelow > 0 && d.FoundYardsBelow == 0 && AiLevels.For(AiLevel.Easy).FoundYardsBelow > 0);
+        // Rooster 2026-11-29 (Paul: "ai must SPEND"): the Collective founds yard worlds in parallel at Medium and Hard, not at Easy
+        Assert.True(m.FoundYardSystems > 0 && AiLevels.For(AiLevel.Hard).FoundYardSystems > 0 && AiLevels.For(AiLevel.Easy).FoundYardSystems == 0 && d.FoundYardSystems == 0);
         Assert.False(d.SafeHearth || d.Cells || d.Guerrilla || d.HarvesterYardValue > 0 || d.InvasionReadyAtRally || d.BooksTalentWindow);
         Assert.True(m.PlanSectorSpreadPercent > 0 && m.PlanSystemSpreadPercent > 0 && d.PlanSectorSpreadPercent == 0 && d.PlanSystemSpreadPercent == 0);
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Hard }) Assert.Equal(m.PlanSectorSpreadPercent, AiLevels.For(level).PlanSectorSpreadPercent);
@@ -125,7 +127,7 @@ public class AiLevelTests
             WorldsPerConstructionYard = 5, MaxConstructionYards = 30, YardsFromMargin = true, ShipyardsPerSystem = 5, AdvancedShipyards = true,
             RefitBelowPercent = 50, ShipResearchMissions = 3, ShipResearchValue = 600, DesiredShipyards = 15, HoldShipPercent = 10, GarrisonsFirstHoldsNavy = true, Campaign = true, StrandedAgentsHome = true,
             FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, Neutralise = true, NeutraliseElsewherePercent = 100, RefitAway = true,
-            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10 }, AiLevels.For(AiLevel.Medium, b));
+            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10, FoundYardSystems = 8 }, AiLevels.For(AiLevel.Medium, b));
     }
 
     [Theory]

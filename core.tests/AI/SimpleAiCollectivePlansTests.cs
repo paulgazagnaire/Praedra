@@ -32,6 +32,8 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.GuardedOriginWait);
         Assert.Equal(0, p.MissionRiskPercent);
         Assert.Equal(50, p.MissionSeenLossPercent);
+        Assert.Equal(0, p.FoundYardSystems);
+        Assert.Equal(2, p.FoundYardsAtOnce);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -54,6 +56,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(on, p.WinSiege); // Rooster 2026-11-28: a pile that out-shells Charter's walls may siege it
         Assert.Equal(on, p.GuardedOriginWait); // QA-136: no team sets out past enemy ships in orbit
         Assert.Equal(on ? 50 : 0, p.MissionRiskPercent); // and the planner weighs losing the leader
+        Assert.Equal(on ? 8 : 0, p.FoundYardSystems); // Rooster 2026-11-29: the Collective spends its refined on yard worlds
     }
 
     // Plan 11, Neutralise. m2-control-and-capture §Control: a world with no regiments is held by the side with 60 support, neutral at 41 to 59.
@@ -209,7 +212,8 @@ public class SimpleAiCollectivePlansTests
     }
 
     // AiMemory.Ingest, FighterGrounded (FighterWaitMax): an own squadron built (UnitCompleted), delivered from another yard (DeliveryArrived,
-    // dated the day it lands) or unloaded (SquadronsUnloaded, one note per squadron) is noted with its system; the enemy's, ships, and anything while the note is not kept are not.
+    // dated the day it lands), unloaded (SquadronsUnloaded, one note per squadron) or based when its carrier is scrapped (SquadronsBased, Rooster
+    // 2026-11-29) is noted with its system; the enemy's, ships, and anything while the note is not kept are not.
     [Fact]
     public void AiMemory_NotesTheSquadronsSetDown()
     {
@@ -221,6 +225,7 @@ public class SimpleAiCollectivePlansTests
             new Praedra.Core.Fleets.SquadronsUnloaded(2, 7, new ValueList<int>(new[] { 12, 13 }), 4, new ValueList<int>(new[] { 30 }), "Midway"),
             new Praedra.Core.Construction.DeliveryArrived(3, 9, 1, 11, "Sting", "Tessera"),
             new Praedra.Core.Construction.DeliveryArrived(4, 9, 2, 30, "Lancer", "Tessera"),
+            new Praedra.Core.Fleets.SquadronsBased(5, 11, new ValueList<int>(new[] { 12, 30 }), 4, new ValueList<int>(new[] { 30, 0 }), "Rustwell"),
         };
         var off = new AiMemory { Side = Side.Collective, Fog = true };
         off.Ingest(feed, _ => false, null, Fighter);
@@ -229,7 +234,7 @@ public class SimpleAiCollectivePlansTests
         on.KeepAtLeast(0, 0, 0, 0, 0, 0, fighterGrounded: 120);
         on.Ingest(feed, _ => false, null, Fighter);
         var g = on.Notes.Where(n => n.Kind == AiNoteKind.FighterGrounded).Select(n => (n.Value, n.System, n.Day)).ToList();
-        Assert.Equal(new[] { (11, (string?)"Navalia", 5), (12, "Midway", 7), (13, "Midway", 7), (11, "Tessera", 9) }, g);
+        Assert.Equal(new[] { (11, (string?)"Navalia", 5), (12, "Midway", 7), (13, "Midway", 7), (11, "Tessera", 9), (12, "Rustwell", 11) }, g);
         var hand = new AiMemory { Side = Side.Hand, Fog = true };
         hand.KeepAtLeast(0, 0, 0, 0, 0, 0, fighterGrounded: 120);
         hand.Ingest(feed, _ => false, null, _ => false);
@@ -256,7 +261,7 @@ public class SimpleAiCollectivePlansTests
             // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
             // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
             // ShelledSitePenalty and CharterShields pinned off on the Hand too (AI trainer 2026-11-29): the seed was scanned before them
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false }); // QA-136 apart // WinSiege apart: SiegesTheWalledCharter
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -280,7 +285,7 @@ public class SimpleAiCollectivePlansTests
             var host = NewGame.Create(new NewGameOptions { Seed = 11, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBefore442 });
             // UseInboundSightings pinned off on both sides (AI trainer #445): the seed was scanned with it off; on, seed 11 has no winner by day 2000 either way
             // ShelledSitePenalty pinned off on the Grinder (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false, ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0 }); // QA-136 apart
+            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false, ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart
             while (host.Game.Day < 2000 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -301,7 +306,7 @@ public class SimpleAiCollectivePlansTests
         // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, still no landing refused by day 2000
         // ShelledSitePenalty and CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before them
         var host = NewGame.Create(new NewGameOptions { Seed = 13, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard));
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
         int run = 0, longest = 0, last = -10;
         while (host.Game.Day < 2000 && host.Victory.Winner == null)
         {
@@ -468,7 +473,7 @@ public class SimpleAiCollectivePlansTests
             } });
             var b = new SimpleAiParams { UseFog = true, LeaderMarks = false, SpecialForceAgents = false, TaskForces = true };
             // CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0 }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait });
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0 }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait, FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
             while (host.Game.Day < 1000 && host.Victory.Winner == null) m.Step();
             return host.Game.Events.OfType<Praedra.Core.Characters.CharacterCaptured>().Count(c => c.Side == Side.Collective && c.Cause == "MissionDuel");
         }
@@ -476,5 +481,85 @@ public class SimpleAiCollectivePlansTests
         _out.WriteLine($"Collective leaders taken in mission duels by day 1000: {off} without, {on} with GuardedOriginWait");
         Assert.True(off >= 10, $"only {off} duel captures: the test no longer shows QA-136");
         Assert.True(on <= 2, $"{on} duel captures with GuardedOriginWait");
+    }
+
+    // Rooster 2026-11-29 (Paul: "ai must SPEND"): m2-construction §Founding a construction yard. With FoundYardSystems the Collective founds
+    // construction yards on several worlds at once, so by day 400 it owns more of them and holds less refined unspent than without (seeds 1-4,
+    // Hard mirror, MedE; 8 seeds measured: day 500 refined 1947 -> 441).
+    [Fact]
+    public void FoundYardSystems_TheCollectiveSpendsItsRefinedOnYardWorlds()
+    {
+        var r = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
+        {
+            (int Yards, int Refined, int HandFoundings, int HandAtOnce) Run(int n)
+            {
+                var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = n });
+                int handFound = 0, handAtOnce = 0;
+                while (host.Game.Day < 400 && host.Victory.Winner == null)
+                {
+                    m.Step();
+                    handFound += m.Hand.Submitted.Count(o => o.Detail.Contains("founded at", StringComparison.Ordinal));
+                    int now = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Count(kv => host.Construction.ProjectAt(kv.Key, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
+                    handAtOnce = Math.Max(handAtOnce, now);
+                }
+                int yards = host.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed
+                    && host.Economy.OwnerOf(o) == Side.Collective && o.Class == "Construction Yard");
+                return (yards, host.Economy.Refined(Side.Collective), handFound, handAtOnce);
+            }
+            var off = Run(0); var on = Run(8);
+            return (off, on);
+        });
+        foreach (var x in r) _out.WriteLine($"Collective construction yards at day 400 off {x.off.Yards}, on {x.on.Yards}; refined off {x.off.Refined}, on {x.on.Refined}; Hand foundings on {x.on.HandFoundings} (only with no yard left)");
+        Assert.True(r.Count(x => x.on.Yards > x.off.Yards) >= 3, "the Collective did not own more construction yards with FoundYardSystems in 3 of 4 games");
+        Assert.True(r.Count(x => x.on.Refined < x.off.Refined) >= 3, "the Collective did not hold less refined with FoundYardSystems in 3 of 4 games");
+        // the switch is the Collective's only: the Hand founds by FoundYardsBelow alone, one at a time, and on these seeds it keeps its yards and founds none
+        Assert.All(r, x => Assert.Equal(0, x.on.HandFoundings));
+        Assert.All(r, x => Assert.True(x.on.HandAtOnce <= 1, $"the Hand had {x.on.HandAtOnce} foundings at once"));
+    }
+
+    // Ponytail #466 (Rooster 2026-11-29): rule: m2-uprisings-and-garrison §Required garrison N. The parallel foundings take the upkeep margin,
+    // so they wait while any held world is below the rule's required garrison (regiments in training counted), read from the worlds that day
+    // (GarrisonsFirst off, so the garrison pass keeps no shortfall). The AI's own wishes and floors above N do not stop them.
+    // Seed 1 MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the first day a parallel
+    // founding starts while some world needs a garrison (N > 0), the same game with one world's regiments taken away the day before (test setup) starts none.
+    [Fact]
+    public void FoundYardSystems_NoFoundingWhileAWorldIsShortOfItsGarrison()
+    {
+        var p = AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 8, ExtraYardRefinedReserve = 0, GarrisonsFirst = false };
+        AiMatch Start(out GameHost host) { host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE }); return new AiMatch(host, AiLevels.For(AiLevel.Hard), p); }
+        int Foundings(GameHost h) => h.Data.Galaxy.Systems.Count(s => h.Fleets.OwnerOf(s.Name) == Side.Collective
+            && h.Construction.ProjectAt(s.Name, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
+        int Yards(GameHost h) => h.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed && o.Class == "Construction Yard"
+            && h.Economy.OwnerOf(o) == Side.Collective);
+
+        var m = Start(out var host);
+        int day = -1;
+        while (host.Game.Day < 1500 && host.Victory.Winner == null)
+        {
+            int before = Foundings(host), yards = Yards(host), d = host.Game.Day;
+            bool needs = host.Data.Galaxy.Systems.Any(s => host.Fleets.OwnerOf(s.Name) == Side.Collective && host.Support.RequiredGarrison(s.Name) > 0);
+            m.Step();
+            if (yards > 0 && needs && Foundings(host) > before) { day = d; break; } // a side with a yard founds only by FoundYardSystems; a world with a need N > 0
+        }
+        Assert.True(day >= 0, "no parallel founding while a world needs a garrison by day 1500: the test no longer shows the guard");
+
+        var m2 = Start(out var host2);
+        while (host2.Game.Day < day) m2.Step();
+        var eco = host2.Economy;
+        string? shortWorld = null;
+        foreach (var w in host2.Data.Galaxy.Systems.Select(s => s.Name).Where(s => host2.Fleets.OwnerOf(s) == Side.Collective && host2.Support.RequiredGarrison(s) > 0)
+                     .OrderBy(s => s, StringComparer.Ordinal))
+        {
+            foreach (var id in eco.ObjectsAt(w).Where(o => o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.Side == Side.Collective && o.AboardShip == 0)
+                         .Select(o => o.Id).OrderBy(i => i).ToList())
+                eco.RemoveObject(id);
+            if (host2.Support.GarrisonShort(w)) { shortWorld = w; break; } // below the rule's N (G < N), not only the AI's own wish
+        }
+        Assert.NotNull(shortWorld);
+        int before2 = Foundings(host2);
+        m2.Step();
+        _out.WriteLine($"parallel founding on day {day}; with {shortWorld} short of its garrison: foundings {before2} -> {Foundings(host2)}");
+        Assert.Equal(before2, Foundings(host2));
     }
 }
