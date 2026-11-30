@@ -106,7 +106,7 @@ public partial class GameScreen
         int late = RefinedDelayOf(o.Id, out bool past);
         if (late > 0)
             return $"about {days + late} {Plural(days + late, "day", "days")} left{where}, {late} of them waiting for refined";
-        if (cons.WaitingForRefined(p))   // waiting now and not done within the forecast: the wait cannot be told
+        if (cons.ShortOfRefined(p))   // short now (QA-139) and not done within the forecast: the wait cannot be told
             return past ? $"short of refined, over {Praedra.Core.Economy.EconomyForecast.Horizon} days left{where}"
                 : $"short of refined, at least {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")} left{where}";
         return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";

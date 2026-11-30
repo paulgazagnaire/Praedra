@@ -94,8 +94,8 @@ public class FoundingTests
         Assert.True(p.Founding);
         Assert.Equal(0, p.FoundDue);
         Assert.Equal(0, p.Progress);
-        Assert.True(h.Construction.WaitingForRefined(p));   // the hover's "short of refined" (QA-139) reads the same gate
+        Assert.True(h.Construction.ShortOfRefined(p));   // the hover's "short of refined" (QA-139) reads the same gate
         h.Economy.SetPools(Side.Hand, h.Economy.Raw(Side.Hand), 5);
-        Assert.False(h.Construction.WaitingForRefined(p)); // the pool can pay and the line is empty: it starts next Step
+        Assert.False(h.Construction.ShortOfRefined(p)); // the pool can pay and the line is empty: it starts next Step
     }
 }
