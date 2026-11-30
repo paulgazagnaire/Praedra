@@ -129,8 +129,8 @@ public static class AiLevels
     private const int ShelledSite = 10;
 
     /// <summary>
-    /// The Hand's deep economy at Medium and Hard (AI trainer 2026-11-30): a new mine or refinery site loses this per step it lies inside
-    /// DeepSiteHops (4) of the nearest enemy-held world. Hard mirror, day 3000, fog, MedE 601-856 + MedA 601-728 (384 seeds), Hand / Collective /
+    /// The Hand's deep economy at Medium and Hard (AI trainer 2026-11-30): a new mine or refinery site loses this for each lane it lies short
+    /// of being more than DeepSiteHops (4) lanes from the nearest enemy-held world. Hard mirror, day 3000, fog, MedE 601-856 + MedA 601-728 (384 seeds), Hand / Collective /
     /// open: off 34 / 216 / 134; 5: 49 / 145 / 190; 15 (this): 49 / 108 / 227. Medium mirror, MedE 601-728 + MedA 601-664 (192 seeds): off
     /// 11 / 155 / 26; 5 (this): 15 / 117 / 60; 15: 8 / 108 / 76 (fewer Hand wins). Numbers: SimpleAiParams.DeepSitePenalty. Easy builds where it likes.
     /// </summary>

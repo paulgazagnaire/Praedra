@@ -9,14 +9,14 @@ namespace Praedra.Core.Tests.AI;
 
 /// <summary>
 /// SimpleAiParams.DeepSitePenalty (AI trainer 2026-11-30): the Hand builds new mines and refineries away from the enemy's reach, a site losing
-/// the penalty per step it lies inside DeepSiteHops of the nearest enemy-held world (m1-galaxy-data Nearby).
+/// the penalty for each lane it lies short of being more than DeepSiteHops lanes from the nearest enemy-held world (m1-galaxy-data Nearby).
 /// </summary>
 public class DeepSiteTests
 {
     private readonly ITestOutputHelper _out;
     public DeepSiteTests(ITestOutputHelper output) => _out = output;
 
-    // Steps from a system to the nearest Collective-held one on the Nearby graph, up to cap (the test's own count, no fog).
+    // Lanes from a system to the nearest Collective-held one on the Nearby graph less one (a neighbour gives 0), up to cap (the test's own count, no fog).
     static int Depth(GameHost h, string system, int cap)
     {
         var g = h.Data.Galaxy;

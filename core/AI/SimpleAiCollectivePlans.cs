@@ -107,7 +107,7 @@ public sealed partial class SimpleAi
     /// RaidShieldsSeen: a raid (Civilian shelling) is worth it only where the pile's power gets through the shields seen, or the pile carries
     /// Wreckers (WreckShields). Off = raids ignore the shields (DEFAULT, the AI before 2026-11-27: a pile under the shields shelled for no hits).
     /// </summary>
-    private bool RaidShieldsOk(string system, int power, bool wreck) => !RaidShieldsOn || ShieldsBeaten(system, power, wreck);
+    internal bool RaidShieldsOk(string system, int power, bool wreck) => !RaidShieldsOn || ShieldsBeaten(system, power, wreck);
 
     /// <summary>A free special force of a class that can sabotage (its mission bit in Sabotage's special-force mask, m5-missions §Special forces).</summary>
     private bool IsWrecker(EconObject o) => _h.Troops.Data.SpecialForce(o.Class) is { } k && (k.MissionBit & _h.Missions.Data.Get(Praedra.Core.Missions.MissionKind.Sabotage).SpecialForceMask) != 0;
@@ -290,7 +290,7 @@ public sealed partial class SimpleAi
     private bool WinSiegeOn => _p.WinSiege && _p.SiegeShields && _view != null && _side == Side.Collective;
 
     /// <summary>WinSiege in PickTarget: the walled win target may be picked by a pile whose shelling beats the shields seen there by the margin.</summary>
-    private bool WinSiegeFits(string system, int shellPower) =>
+    internal bool WinSiegeFits(string system, int shellPower) =>
         WinSiegeOn && system == WinTarget() && shellPower > ShieldStrengthSeen(system) + _p.WinSiegeMarginPower;
 
     /// <summary>
