@@ -311,9 +311,24 @@ public sealed partial class SimpleAi
         string? guard = GuardSystem();
         long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
         if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
-        if (_p.SiegeMusterCycleDays > 0 && Today % _p.SiegeMusterCycleDays >= _p.SiegeMusterMaxDays) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
+        if (SiegeMusterReleased()) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
         return _siegeMuster = (rally, need);
     }
+    /// <summary>
+    /// SiegeMusterCycleDays: today falls in the release window, the last CycleDays - MaxDays days of each cycle. The cycle starts at an offset
+    /// drawn from the side's game plan number (AiMemory.Plan), so the window falls on other days in every game and a player cannot learn to
+    /// time strikes to it (Paul: the enemy must not be predictable); stateless. MaxDays is held below CycleDays, so a data edit cannot bring
+    /// back a muster that holds for good.
+    /// </summary>
+    private bool SiegeMusterReleased()
+    {
+        int cycle = _p.SiegeMusterCycleDays;
+        if (cycle <= 0) return false;
+        int hold = Math.Clamp(_p.SiegeMusterMaxDays, 0, cycle - 1);
+        int offset = (int)(PlanNumber() % (ulong)cycle);
+        return (Today + offset) % cycle >= hold;
+    }
+
     /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
     private bool MusterCallable(Fleet f, string rally, string? guard)
     {

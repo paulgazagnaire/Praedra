@@ -279,6 +279,8 @@ public static class AiLevels
     /// waits at the rally for good (a Collective fleet parked by Charter for 500 days would be a plan that makes no sense). Hard mirror, 288 seeds,
     /// C / H / open, Hearth lost, against 120 / 7 / 161, 32 unbounded: 180 of 240 111 / 7 / 170, 28; 300 of 360 112 / 7 / 169, 29; 120 of 180
     /// 106 / 8 / 174, 31 (also with a nearly whole pile kept through the release, 106). The bound costs about 9 wins; it is kept for plan sense.
+    /// The window starts at a per-game offset (the game plan), so a player cannot time strikes to it: on main e166e6b 40 / 18 / 230, 40 against
+    /// 43 / 15 / 230, 44 with fixed days (seeds +16 / -19, neutral).
     /// </summary>
     private const int HardSiegeMusterCycle = 240, HardSiegeMusterHold = 180;
 
