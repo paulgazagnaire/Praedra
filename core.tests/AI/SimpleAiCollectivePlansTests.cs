@@ -262,7 +262,7 @@ public class SimpleAiCollectivePlansTests
             // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
             // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
             // ShelledSitePenalty and CharterShields pinned off on the Hand too (AI trainer 2026-11-29): the seed was scanned before them
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart // WinSiege apart: SiegesTheWalledCharter
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0 }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0, CampaignSkipWon = false }); // QA-136 apart, the yard foundings apart, the won-sector fronts apart (2026-11-30) // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
