@@ -34,6 +34,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(50, p.MissionSeenLossPercent);
         Assert.Equal(0, p.FoundYardSystems);
         Assert.Equal(2, p.FoundYardsAtOnce);
+        Assert.False(p.CampaignSkipWon);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -261,7 +262,7 @@ public class SimpleAiCollectivePlansTests
             // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
             // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
             // ShelledSitePenalty, CharterShields and the upkeep-crisis switches pinned off on the Hand too (AI trainer 2026-11-29/30): the seed was scanned before them
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart // WinSiege apart: SiegesTheWalledCharter
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0, CampaignSkipWon = false }); // QA-136 apart, the yard foundings apart, the won-sector fronts apart (2026-11-30) // WinSiege apart: SiegesTheWalledCharter
             while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -561,5 +562,37 @@ public class SimpleAiCollectivePlansTests
         m2.Step();
         _out.WriteLine($"parallel founding on day {day}; with {shortWorld} short of its garrison: foundings {before2} -> {Foundings(host2)}");
         Assert.Equal(before2, Foundings(host2));
+    }
+
+    // CampaignSkipWon (Rooster 2026-11-30, plan-sense review): rule: ai tuning, SimpleAiParams.CampaignSkipWon. A new front never goes to a
+    // sector the Collective already holds CampaignHoldPercent of, so no front opens one day and ends the next. Seed 7 MedE, Hard mirror, to
+    // day 1600: off, the two slots open one-day fronts in won sectors (49 on main ce7d57c, 9 after #471); on, at most two.
+    [Trait("Category", "Play")]
+    [Fact]
+    public void CampaignSkipWon_NoFrontOpensInASectorAlreadyWon()
+    {
+        int OneDayFronts(bool skip)
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedE });
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip });
+            var started = new Dictionary<int, int>(); // lookups only
+            int brief = 0;
+            while (host.Game.Day < 1600 && host.Victory.Winner == null)
+            {
+                m.Step();
+                var now = m.Collective.FrontsNow;
+                foreach (var f in now) started.TryAdd(f.Number, host.Game.Day);
+                foreach (var n in started.Keys.Where(k => !now.Any(f => f.Number == k)).OrderBy(k => k).ToList())
+                {
+                    if (host.Game.Day - started[n] <= 1) brief++;
+                    started.Remove(n);
+                }
+            }
+            return brief;
+        }
+        int off = OneDayFronts(false), on = OneDayFronts(true);
+        _out.WriteLine($"one-day fronts by day 1600: off {off}, on {on}");
+        Assert.True(off >= 5, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
+        Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
     }
 }

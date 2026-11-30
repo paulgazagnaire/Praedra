@@ -104,4 +104,12 @@ public sealed partial record SimpleAiParams
     public int MissionRiskPercent { get; init; }
     /// <summary>MissionRiskPercent: the percent of the leaders seen coming by the target's guards that the planner counts as lost (ai tuning).</summary>
     public int MissionSeenLossPercent { get; init; } = 50;
+
+    /// <summary>
+    /// CampaignSkipWon (Rooster 2026-11-30, plan-sense review of a Hard game): a new front never goes to a sector the side already holds
+    /// <see cref="CampaignHoldPercent"/> of (the review would end it the next day). Without it, from about day 1300 of seed 7 two slots picked
+    /// and dropped two such sectors every day for 50 days, so the fronts a player could read flickered and no front went where worlds were
+    /// still to take. Off = such sectors may be picked (DEFAULT).
+    /// </summary>
+    public bool CampaignSkipWon { get; init; }
 }
