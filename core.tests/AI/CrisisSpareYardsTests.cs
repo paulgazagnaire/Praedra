@@ -17,7 +17,8 @@ public class CrisisSpareYardsTests
     private readonly ITestOutputHelper _out;
     public CrisisSpareYardsTests(ITestOutputHelper output) => _out = output;
 
-    // Seed 1, MedA: the Hand gets 6 extra advanced shipyards on its worlds, enough to push its upkeep over the capacity. Returns the classes
+    // Seed 1, MedA: the Hand gets extra advanced shipyards on its worlds, at least 6 and until its upkeep is over the capacity (29 on this
+    // seed). Returns the classes
     // the Hand AI scrapped by order on that day, and the Hand's free upkeep after.
     private (List<(string Class, int Id)> Scrapped, int Free, HashSet<int> Added) Crisis(bool on)
     {
@@ -79,5 +80,30 @@ public class CrisisSpareYardsTests
         }
         Assert.True(AiLevels.For(AiLevel.Hard).CrisisScrapsSpareYards);
         Assert.True(AiLevels.For(AiLevel.Hard).OptionalBuildsPaid);
+    }
+
+    // ai tuning OptionalBuildsPaid P1: seed 1, MedA, Hard mirror to day 685, where the Hard Hand wants 2 troop transports (Bond II, 15 refined
+    // each). With 0 refined it orders them anyway when the switch is off; on, it orders none, and with the refined of one it orders exactly
+    // one: the count is cut to what the pool pays and that refined is claimed for the day (two optional orders never pass on one pool).
+    [Fact]
+    public void P1_TransportsWaitForTheRefined()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(685);
+        string save = host.SaveWithSettings();
+        int Transports(bool on, int refined)
+        {
+            var c = GameHost.Load(save);
+            c.Economy.SetPools(Side.Hand, c.Economy.Raw(Side.Hand), refined);
+            var ai = new SimpleAi(c, Side.Hand, AiLevels.For(AiLevel.Hard) with { OptionalBuildsPaid = on });
+            ai.PlanDay();
+            var orders = ai.Submitted.Where(o => o.Kind == "Build" && o.Detail.Contains(" x Bond II at ")).Select(o => o.Detail).ToList();
+            _out.WriteLine($"on={on} refined {refined}: {string.Join(" | ", orders)}");
+            return orders.Sum(d => int.Parse(d[..d.IndexOf(' ')]));
+        }
+        Assert.Equal(2, Transports(on: false, refined: 0));
+        Assert.Equal(0, Transports(on: true, refined: 0));
+        Assert.Equal(1, Transports(on: true, refined: 15));
+        Assert.Equal(2, Transports(on: true, refined: 30));
     }
 }
