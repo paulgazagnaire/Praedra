@@ -94,7 +94,7 @@ public partial class GameScreen
         // ---- upkeep (E6)
         int load = eco.Load(Me), cap = eco.Capacity(Me);
         if (load > cap)
-            list.Add(new Item("upkeep-over", Level.Danger, $"Upkeep over the limit: {load} of {cap}", $"Every {eco.Params.ScrapPeriod} days the game scraps one of your {eco.AutoscrapMode switch { Praedra.Core.Economy.AutoscrapMode.Classic => "units at random", Praedra.Core.Economy.AutoscrapMode.Smart => "units (cheapest troops first)", _ => $"buildings (never a mine or refinery; defences first, then construction yards{(eco.CapitalDefencesLast ? ", your capital's defences last" : " last")}), then units once no such building is left" }} until you are back under it. Build mines and refineries (each pair adds {eco.Params.CapacityPerFacility}), or choose what goes yourself: Scrap in a fleet's window or a system's Forces and Overview.", null,
+            list.Add(new Item("upkeep-over", Level.Danger, $"Upkeep over the limit: {load} of {cap}", $"Every {eco.Params.ScrapPeriod} days the game scraps one of your {eco.AutoscrapMode switch { Praedra.Core.Economy.AutoscrapMode.Classic => "units at random", Praedra.Core.Economy.AutoscrapMode.Smart => "units (cheapest troops first)", _ => $"buildings (never a mine or refinery; defences first, then construction yards{(eco.CapitalDefencesLast ? ", your capital's defences last" : " last")}), then units once no such building is left" }} until you are back under it. Build mines and refineries (each pair adds {eco.Params.CapacityPerFacility}), or choose what goes yourself: Scrap in a fleet's window or a system's Forces and Overview." + (NextScrapWords() is string nx ? " " + nx : ""), null,
                 new() { ("Fleets", () => ShowTab(DrawerTab.Fleets), null) }));
         else if (cap > 0 && load * 10 >= cap * 9)
             list.Add(new Item("upkeep-near", Level.Warn, $"Upkeep near the limit: {load} of {cap}", "A build order that would pass the limit is refused. Build a mine and a refinery to raise it.", null, new()));
@@ -104,6 +104,13 @@ public partial class GameScreen
         if (waitingYards > 0)
             list.Add(new Item("yards-waiting", Level.Warn, $"{Ui.Count(waitingYards, "yard is", "yards are")} waiting for refined",
                 $"They stopped mid-build because your refined stock ({eco.Refined(Me)}) ran out, and go on as refined comes in. More refineries (with mines to feed them) fix it, or stop builds you need less.", null,
+                new() { ("Show the Yards layer", () => SetLayer(MapLayer.Yards), null) }));
+
+        // ---- refined piling up with nothing building (Paul's pick 8 A, 2026-11-30): refined in stock does nothing
+        int stock = eco.Refined(Me);
+        if (stock >= IdleRefinedAlert && !Praedra.Core.Economy.RefinedFlow.UseBySet(S.Host, Me).Any(x => x.Busy))
+            list.Add(new Item("refined-idle", Level.Warn, $"{stock} refined unused",
+                "None of your yards is building. Refined in stock does nothing: order ships, troops or buildings, or a construction yard to build more.", null,
                 new() { ("Show the Yards layer", () => SetLayer(MapLayer.Yards), null) }));
 
         // ---- chances: troops ready at a target, a harvester in place, idle yards, leaders with nothing to do

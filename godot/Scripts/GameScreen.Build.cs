@@ -101,10 +101,14 @@ public partial class GameScreen
         if (trip && S.Host.Fleets.FindPath(p.System, dest, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
             days += path.TotalTicks;   // the trip from another planet's yard (buildings travel at the unrated delivery speed)
         string where = trip ? $" (built at {p.System}, then the trip)" : "";
-        // a yard waits for refined: the wait itself cannot be told, so say so rather than a count that runs late (QA-139); "at least", as
-        // other yards on the world may still run (Ponytail on #468)
-        if (cons.WaitingForRefined(p))
-            return $"short of refined, at least {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")} left{where}";
+        // short of refined, now or later: the economy forecast tells the wait (Paul's pick 2026-11-30 on the economy cards, after QA-139): the
+        // days the yard would lose waiting for refined, from the forecast with and without enough refined (GameScreen.Economy)
+        int late = RefinedDelayOf(o.Id, out bool past);
+        if (late > 0)
+            return $"about {days + late} {Plural(days + late, "day", "days")} left{where}, {late} of them waiting for refined";
+        if (cons.WaitingForRefined(p))   // waiting now and not done within the forecast: the wait cannot be told
+            return past ? $"short of refined, over {Praedra.Core.Economy.EconomyForecast.Horizon} days left{where}"
+                : $"short of refined, at least {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")} left{where}";
         return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
     }
 

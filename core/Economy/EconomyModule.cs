@@ -11,7 +11,7 @@ namespace Praedra.Core.Economy;
 /// <see cref="GameState.Economy"/>). After <see cref="GameSave.Load"/>, attach again to the loaded game.
 /// rule: m2-slots-and-resources, m2-mines-refineries-pools, m2-maintenance.
 /// </summary>
-public sealed class EconomyModule
+public sealed partial class EconomyModule
 {
     /// <summary>Ship class of the harvester (name in the costs file; used for the smuggling exception).</summary>
     public const string HarvesterClass = "harvester";
@@ -793,12 +793,7 @@ public sealed class EconomyModule
     private void AutoscrapFiring(StepContext ctx, int t, Side side)
     {
         if (Load(side) <= Capacity(side)) return; // nothing happens, no draw
-        // eligible: completed (in transit included), maintenance not 0, never a mine or refinery, sorted by object id (Objects is id-sorted).
-        // A victim already pending can be picked again (a wasted firing, B5b §6).
-        var eligible = E.Objects.Values
-            .Where(o => o.Completed && OwnerOf(o) == side && Costs.Get(o.Class).Maintenance != 0
-                        && !IsClass(o, FacilityKind.Mine) && !IsClass(o, FacilityKind.Refinery))
-            .ToList();
+        var eligible = AutoscrapEligible(side);
         if (eligible.Count == 0) return;
 
         EconObject pick;
@@ -806,7 +801,29 @@ public sealed class EconomyModule
         {
             pick = eligible[ctx.Rng.NextInt(0, eligible.Count - 1)]; // one uniform pick, one object per firing
         }
-        else if (AutoscrapMode == AutoscrapMode.InfrastructureFirst)
+        else
+        {
+            var (chosen, yardsOnly) = OrderedPick(side, eligible);
+            pick = chosen;
+            if (yardsOnly) { int id = pick.Id; ctx.Emit((i, _) => new AutoscrapWarning(i, t, side, id)); }
+        }
+        // rule: B5b §6: destroyed at once only if usable; a victim in transit is marked and scrapped on arrival (with the FreeRunning rule: at once, as before)
+        if (AutoscrapTimer == AutoscrapTimer.Armed && InTransit(pick)) { pick.ScrapPending = true; return; }
+        Scrap(ctx, t, pick, side, "Autoscrap");
+    }
+
+    // eligible: completed (in transit included), maintenance not 0, never a mine or refinery, sorted by object id (Objects is id-sorted).
+    // A victim already pending can be picked again (a wasted firing, B5b §6). rule: m2-maintenance §Overdraft and autoscrap step 2.
+    private List<EconObject> AutoscrapEligible(Side side) => E.Objects.Values
+        .Where(o => o.Completed && OwnerOf(o) == side && Costs.Get(o.Class).Maintenance != 0
+                    && !IsClass(o, FacilityKind.Mine) && !IsClass(o, FacilityKind.Refinery))
+        .ToList();
+
+    /// <summary>The pick of the two orders that draw nothing (InfrastructureFirst, Smart), and whether Smart fell back on the yards. One place, so
+    /// the firing and the screen's "next to go" line cannot disagree (Economy hover 2026-11-29). rule: m2-maintenance §Rule (New).</summary>
+    private (EconObject Pick, bool YardsOnly) OrderedPick(Side side, List<EconObject> eligible)
+    {
+        if (AutoscrapMode == AutoscrapMode.InfrastructureFirst)
         {
             // rule: m2-maintenance §Rule (New) InfrastructureFirst (Decided, Paul 2026-11-15; order DEFAULT, Dev lead): buildings first (the eligible list
             // already leaves out mines and refineries, whose loss lowers capacity), then units; no draw. Groups: defences and sensor stations,
@@ -816,21 +833,37 @@ public sealed class EconomyModule
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
             // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
             string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
-            pick = eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
+            return (eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First(), false);
         }
-        else
-        {
-            // Smart (Proposal, no draw): not yards; if nothing else, the yards after a warning. Groups: regiments and special
-            // forces, fighters, capital ships, other facilities; inside a group lowest refined cost, then lowest id.
-            var cands = eligible.Where(o => !(o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k))).ToList();
-            bool yardsOnly = cands.Count == 0;
-            if (yardsOnly) cands = eligible;
-            pick = cands.OrderBy(o => yardsOnly ? 0 : SmartGroup(o)).ThenBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First();
-            if (yardsOnly) { int id = pick.Id; ctx.Emit((i, _) => new AutoscrapWarning(i, t, side, id)); }
-        }
-        // rule: B5b §6: destroyed at once only if usable; a victim in transit is marked and scrapped on arrival (with the FreeRunning rule: at once, as before)
-        if (AutoscrapTimer == AutoscrapTimer.Armed && InTransit(pick)) { pick.ScrapPending = true; return; }
-        Scrap(ctx, t, pick, side, "Autoscrap");
+        // Smart (Proposal, no draw): not yards; if nothing else, the yards after a warning. Groups: regiments and special
+        // forces, fighters, capital ships, other facilities; inside a group lowest refined cost, then lowest id.
+        var cands = eligible.Where(o => !(o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k))).ToList();
+        bool yardsOnly = cands.Count == 0;
+        if (yardsOnly) cands = eligible;
+        return (cands.OrderBy(o => yardsOnly ? 0 : SmartGroup(o)).ThenBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First(), yardsOnly);
+    }
+
+    /// <summary>
+    /// For the screen: what the next autoscrap firing would take if the side were over its limit when it fires, read without a draw; null when the
+    /// order draws (Classic) or nothing is eligible. Reads only. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New).
+    /// </summary>
+    public EconObject? NextAutoscrapPick(Side side)
+    {
+        if (AutoscrapMode == AutoscrapMode.Classic) return null;
+        var eligible = AutoscrapEligible(side);
+        return eligible.Count == 0 ? null : OrderedPick(side, eligible).Pick;
+    }
+
+    /// <summary>
+    /// For the screen: days from <paramref name="today"/> until the next autoscrap firing while the side is over its limit; null when it is not over.
+    /// Armed (DEFAULT): a timer not yet armed arms at the next day-end and fires a period later. rule: m2-maintenance §Overdraft and autoscrap (B5b §6).
+    /// </summary>
+    public int? DaysToNextAutoscrap(Side side, int today)
+    {
+        if (Load(side) <= Capacity(side)) return null;
+        int due = E.Pool(side).ScrapDue;
+        if (due == 0) due = AutoscrapTimer == AutoscrapTimer.Armed ? today + 1 + Params.ScrapPeriod : Params.ScrapPeriod;
+        return Math.Max(1, due - today);
     }
 
     /// <summary>The InfrastructureFirst order. rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
