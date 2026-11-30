@@ -575,7 +575,7 @@ public class SimpleAiCollectivePlansTests
         int OneDayFronts(bool skip)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedE });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip });
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip, SiegeMusterPercent = 0 }); // the siege muster apart (it changes seed 7's game)
             var started = new Dictionary<int, int>(); // lookups only
             int brief = 0;
             while (host.Game.Day < 1600 && host.Victory.Winner == null)
