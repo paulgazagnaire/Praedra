@@ -93,7 +93,7 @@ public class SimpleAiCollectivePlansTests
 
     // ShelledSitePenalty pinned off (AI trainer 2026-11-29): the walled-Hand seeds were read before the Hand stopped rebuilding on shelled worlds;
     // on, seeds 1-8 of WreckersRideFleetsAndSabotageShieldsFromOrbit launch fewer orbit Sabotages
-    private static SimpleAiParams WalledHand() => AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 4, FortifyBatteries = 2, ShelledSitePenalty = 0 };
+    private static SimpleAiParams WalledHand() => AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 4, FortifyBatteries = 2, ShelledSitePenalty = 0, DeepSitePenalty = 0 }; // DeepSitePenalty apart (2026-11-30)
     private static SimpleAiParams ShieldWise(bool wreck) => AiLevels.For(AiLevel.Medium) with { ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = wreck };
 
     // m3-bombardment §2 (hits = max(0, P - S)) and m5-fog-and-hq §F2 (a fleet in orbit sees no facilities): with fog the Collective shelled
@@ -288,7 +288,7 @@ public class SimpleAiCollectivePlansTests
             var host = NewGame.Create(new NewGameOptions { Seed = 11, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBefore442 });
             // UseInboundSightings pinned off on both sides (AI trainer #445): the seed was scanned with it off; on, seed 11 has no winner by day 2000 either way
             // ShelledSitePenalty pinned off on the Grinder (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false, ShelledSitePenalty = 0 }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart
+            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false, ShelledSitePenalty = 0, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart
             while (host.Game.Day < 2000 && host.Victory.Winner == null) m.Step();
             return (host.Victory.Winner, host.Game.Day);
         }
@@ -309,7 +309,7 @@ public class SimpleAiCollectivePlansTests
         // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, still no landing refused by day 2000
         // ShelledSitePenalty and CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before them
         var host = NewGame.Create(new NewGameOptions { Seed = 13, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
+        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
         int run = 0, longest = 0, last = -10;
         while (host.Game.Day < 2000 && host.Victory.Winner == null)
         {
@@ -476,7 +476,7 @@ public class SimpleAiCollectivePlansTests
             } });
             var b = new SimpleAiParams { UseFog = true, LeaderMarks = false, SpecialForceAgents = false, TaskForces = true };
             // CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait, FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait, FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
             while (host.Game.Day < 1000 && host.Victory.Winner == null) m.Step();
             return host.Game.Events.OfType<Praedra.Core.Characters.CharacterCaptured>().Count(c => c.Side == Side.Collective && c.Cause == "MissionDuel");
         }
@@ -576,7 +576,7 @@ public class SimpleAiCollectivePlansTests
         int OneDayFronts(bool skip)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedE });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip, SiegeMusterPercent = 0 }); // the siege muster apart (it changes seed 7's game)
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip, SiegeMusterPercent = 0 }); // the Hand's deep economy and the siege muster apart (2026-11-30)
             var started = new Dictionary<int, int>(); // lookups only
             int brief = 0;
             while (host.Game.Day < 1600 && host.Victory.Winner == null)

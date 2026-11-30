@@ -400,10 +400,19 @@ public sealed partial class SimpleAi
             else score -= YardsAnyAt(s) * 3; // keep room on the yard systems for more yards
             // rule: ai tuning, SimpleAiParams.ShelledSitePenalty: a mine or refinery is not rebuilt where the raiders keep coming
             if (shelled != null) score -= _p.ShelledSitePenalty * shelled.GetValueOrDefault(s);
+            // rule: ai tuning, SimpleAiParams.DeepSitePenalty: mines and refineries away from the enemy's reach
+            if (!yard && _p.DeepSitePenalty > 0 && _side == Side.Hand && !_advisor) score -= _p.DeepSitePenalty * (_p.DeepSiteHops - DeepHops(s));
             if (score > bestScore) { bestScore = score; best = s; }
         }
         if (best != null && yard) { var fam = FamilyOfKind(kind); _reservedYards[(best, fam)] = _reservedYards.GetValueOrDefault((best, fam)) + 1; }
         return best;
+    }
+
+    private readonly Dictionary<string, int> _deepHops = new(StringComparer.Ordinal); // lookup only, cleared every day
+    private int DeepHops(string system)
+    {
+        if (!_deepHops.TryGetValue(system, out int h)) _deepHops[system] = h = HopsFromEnemy(system, _p.DeepSiteHops);
+        return h;
     }
 
     private int YardsAnyAt(string system) => _h.Economy.ObjectsAt(system).Count(o => o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k));
