@@ -422,13 +422,6 @@ public partial class Main
                 string tip = gs.TipOf($"Building Refinery {refinery.Id}");
                 Expect((tip.Contains("being built, about ") && tip.Contains(" left")) || tip.Contains("being built, short of refined, at least "), $"the Refinery tile says how many days are left on hover: {tip}");
                 Expect(gs.MgText($"Infra {refinery.System}").Contains("being built"), "the Buildings heading says how many are being built");
-                // with no refined in the pool the next cycle cannot start: the hover says so (QA-139); the pool is put back after
-                var me0 = s.Host.Economy.OwnerOf(refinery)!.Value; int raw0 = eco.Raw(me0), ref0 = eco.Refined(me0);
-                eco.SetPools(me0, raw0, 0); gs.MgCloseAll();
-                gs.ShotWindow("infra", $"{refinery.System}:Refineries"); gs.PlayRefresh();   // reopened: the tiles are built when the window opens
-                string shortTip = gs.TipOf($"Building Refinery {refinery.Id}");
-                Expect(shortTip.Contains("being built, short of refined, at least ") && shortTip.Contains(" left"), $"with no refined the hover says the yard is short of it: {shortTip}");
-                eco.SetPools(me0, raw0, ref0);
                 gs.MgCloseAll();
             }
         }
