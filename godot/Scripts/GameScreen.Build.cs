@@ -101,6 +101,10 @@ public partial class GameScreen
         if (trip && S.Host.Fleets.FindPath(p.System, dest, cons.Params.UnratedDeliverySpeed) is { Ok: true } path)
             days += path.TotalTicks;   // the trip from another planet's yard (buildings travel at the unrated delivery speed)
         string where = trip ? $" (built at {p.System}, then the trip)" : "";
+        // a yard waits for refined: the wait itself cannot be told, so say so rather than a count that runs late (QA-139); "at least", as
+        // other yards on the world may still run (Ponytail on #468)
+        if (cons.ShortOfRefined(p))
+            return $"short of refined, at least {Math.Max(1, days)} {Plural(Math.Max(1, days), "day", "days")} left{where}";
         return days <= 0 ? $"done in about a day{where}" : $"about {days} {Plural(days, "day", "days")} left{where}";
     }
 

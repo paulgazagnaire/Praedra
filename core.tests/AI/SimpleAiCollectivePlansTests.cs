@@ -255,7 +255,8 @@ public class SimpleAiCollectivePlansTests
         {
             // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them seed 29 is won both ways (kept day 1992, forgotten 2336)
             // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, both ways the Collective wins on day 2021
-            var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
+            // CapitalDefencesLast pinned off (Dev lead 2026-11-29, QA-138): the seed was scanned before it; on, an overdraft no longer strips Charter's walls
+            var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards with { CapitalDefencesLast = false } });
             // GarrisonCountsFighters pinned off on both sides (AI trainer 2026-11-29, #458): the seed was scanned before it; on, the kept-walls
             // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
             // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
