@@ -70,7 +70,7 @@ public static class AiLevels
             // Medium Collective, 96 seeds, 14 / 50 / 32 (18) and 15 / 63 / 18 (21); Medium Hand walling 4 worlds with 2 batteries, 32 seeds,
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
-            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards },
+            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite },
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -95,6 +95,7 @@ public static class AiLevels
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
+                DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
             },
             _ => p,
         };
@@ -126,6 +127,14 @@ public static class AiLevels
     /// last 60 days, ShelledSiteDays (10 and 30 gave the same games at Medium). Numbers: SimpleAiParams.ShelledSitePenalty. Easy keeps rebuilding where it is shelled.
     /// </summary>
     private const int ShelledSite = 10;
+
+    /// <summary>
+    /// The Hand's deep economy at Medium and Hard (AI trainer 2026-11-30): a new mine or refinery site loses this per step it lies inside
+    /// DeepSiteHops (4) of the nearest enemy-held world. Hard mirror, day 3000, fog, MedE 601-856 + MedA 601-728 (384 seeds), Hand / Collective /
+    /// open: off 34 / 216 / 134; 5: 49 / 145 / 190; 15 (this): 49 / 108 / 227. Medium mirror, MedE 601-728 + MedA 601-664 (192 seeds): off
+    /// 11 / 155 / 26; 5 (this): 15 / 117 / 60; 15: 8 / 108 / 76 (fewer Hand wins). Numbers: SimpleAiParams.DeepSitePenalty. Easy builds where it likes.
+    /// </summary>
+    private const int MediumDeepSite = 5, HardDeepSite = 15;
 
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>
