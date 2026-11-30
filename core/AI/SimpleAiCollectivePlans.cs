@@ -294,6 +294,39 @@ public sealed partial class SimpleAi
         WinSiegeOn && system == WinTarget() && shellPower > ShieldStrengthSeen(system) + _p.WinSiegeMarginPower;
 
     /// <summary>
+    /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the side's
+    /// armed fleets together shell SiegeMusterPercent of the need), else null. Cached per day.
+    /// </summary>
+    private (string Rally, int Need)? SiegeMuster()
+    {
+        if (_siegeMusterDone) return _siegeMuster;
+        _siegeMusterDone = true;
+        _siegeMuster = null;
+        if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
+        if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
+        int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
+        long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0).Sum(f => (long)_h.Bombardment.Power(f));
+        if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
+        return _siegeMuster = (rally, need);
+    }
+    private (string Rally, int Need)? _siegeMuster;
+    private bool _siegeMusterDone;
+
+    /// <summary>SiegeMusterPercent at the rally: the strike fleets there form one pile (no task forces), the siege pile.</summary>
+    private bool SiegeMusterAt(string system) => SiegeMuster() is { } sm && sm.Rally == system;
+
+    /// <summary>
+    /// SiegeMusterPercent in DecideOwn, once the pile has loaded: a pile at the rally too weak to siege waits there; an armed pile elsewhere too
+    /// weak to siege alone flies to the rally. True when it was held or sent.
+    /// </summary>
+    private bool SiegeMusterHolds(Pile p, string at)
+    {
+        if (SiegeMuster() is not { } sm || p.Strength <= 0 || ShellPower(p.Members) >= sm.Need) return false;
+        if (at == sm.Rally) return true;
+        return Move(p.Leader, sm.Rally);
+    }
+
+    /// <summary>
     /// WinSiege: the walls of the win target are believed down. An own shelling there that got hits (ShieldsHit, within ShieldsFeltDays) and
     /// is newer than the last look at its facilities met shields below the least that the assault gate's generators give (m3-assault check 4,
     /// m3-bombardment §2: S sums the completed generators), and no own landing there was refused for the shields since that shelling

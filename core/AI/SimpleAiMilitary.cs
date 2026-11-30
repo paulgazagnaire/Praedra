@@ -356,7 +356,7 @@ public sealed partial class SimpleAi
             if (dsHere.Count > 0) { strike = HarvesterHome(dsHere, strike); }
             else strike = HarvesterCall(g.Key, strike);
             if (strike.Count == 0) continue;
-            var forces = TaskForces(strike);
+            var forces = SiegeMusterAt(g.Key) ? new List<List<Fleet>> { strike } : TaskForces(strike); // SiegeMusterPercent: SimpleAiCollectivePlans.cs
             _tfClaims = forces.Count > 1 ? Claims() : null;
             foreach (var tf in forces)
             {
@@ -547,6 +547,7 @@ public sealed partial class SimpleAi
         bool damaged = p.HullPct < _p.RepairBelowPercent;
         // rule: ai tuning, SimpleAiParams.CapitalAlarmDays: the capital in danger and its guard short, so the pile goes home (its yards repair it there too)
         if (CapitalAlarm() && GuardSystem() is { } home && home != at && Str(f) > 0 && GuardStrengthNow(home) < HomeWanted() && Move(f, home)) return;
+        if (!damaged && SiegeMusterHolds(p, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterPercent (SimpleAiCollectivePlans.cs)
         // defence first: a threatened system we can relieve beats repairs
         var relief = PickRelief(p, at);
         if (relief != null && Move(f, relief)) return;
