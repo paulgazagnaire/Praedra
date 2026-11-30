@@ -94,6 +94,7 @@ public static class AiLevels
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
+                CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
             },
             _ => p,
         };
