@@ -601,20 +601,20 @@ public class SimpleAiCollectivePlansTests
     [Fact]
     public void SiegeMuster_IsOnAtHardOnly()
     {
-        Assert.Equal(130, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
+        Assert.Equal(70, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
         Assert.Equal(0, AiLevels.For(AiLevel.Medium).SiegeMusterPercent);
         Assert.Equal(0, AiLevels.For(AiLevel.Easy).SiegeMusterPercent);
     }
 
     // SiegeMusterPercent (Rooster 2026-11-30): rule: ai tuning, SimpleAiParams.SiegeMusterPercent; m3-bombardment §2 hits = max(0, P - S), so
-    // only a combined pile breaks Charter's walls. Hard mirror seeds 28 and 40 (MedE, main f217d02), left open at day 2000 by Charter's 160 shields
-    // (#467): off, the Collective's fleets out-shell the walls together but never gather (no held system ever hosts a pile above the shields
-    // plus WinSiegeMarginPower); on (130), they gather at the rally and break the walls, or win outright (seed 40, before a 10-day check saw it).
+    // only a combined pile breaks Charter's walls. Hard mirror seeds 40 and 112 (MedE, main 6dbb939), left open at day 2000 by Charter's 160
+    // shields (#467): off, the Collective's fleets out-shell the walls together but never gather (no held system ever hosts a pile above the
+    // shields plus WinSiegeMarginPower); on (70, Hard), they gather at the rally and break the walls, or win outright.
     [Trait("Category", "Play")]
     [Fact]
     public void SiegeMuster_GathersAPileThatBreaksCharter()
     {
-        var r = MultiSeed.Play(new[] { 28, 40 }, seed =>
+        var r = MultiSeed.Play(new[] { 40, 112 }, seed =>
         {
             (bool Gathered, int ShieldsAtEnd, Side? Winner) Run(int percent)
             {
@@ -633,7 +633,7 @@ public class SimpleAiCollectivePlansTests
                 }
                 return (gathered, host.Defenses.ShieldStrength(charter), host.Victory.Winner);
             }
-            return (Seed: seed, Off: Run(0), On: Run(130));
+            return (Seed: seed, Off: Run(0), On: Run(70));
         });
         foreach (var x in r) _out.WriteLine($"seed {x.Seed}: off gathered {x.Off.Gathered}, Charter shields {x.Off.ShieldsAtEnd}, winner {x.Off.Winner?.ToString() ?? "none"}; on gathered {x.On.Gathered}, shields {x.On.ShieldsAtEnd}, winner {x.On.Winner?.ToString() ?? "none"}");
         Assert.All(r, x => Assert.False(x.Off.Gathered));

@@ -255,13 +255,14 @@ public static class AiLevels
     private const int FoundYards = 8;
 
     /// <summary>
-    /// SiegeMusterPercent at Hard (Rooster 2026-11-30; the Collective only, with WinSiege): once its armed fleets together shell 130% of what
-    /// Charter's seen walls need, the piles too weak alone gather at the rally and break them together. 288 seeds, MedE, 2,000 days, Collective
-    /// / Hand / open: Hard mirror (main ce7d57c, CampaignSkipWon on) 92 / 5 / 191 off, 156 / 7 / 125 on (Hearth lost 21 -> 28); the Medium
-    /// Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone already breaks) 167 / 0 / 121 off, 160 / 1 / 127 on, so not at Medium.
-    /// Notes: specs/engine/ai-notes/rooster-log.md.
+    /// SiegeMusterPercent at Hard (Rooster 2026-11-30; the Collective only, with WinSiege): once the fleets it can call shell 70% of what
+    /// Charter's seen walls need, the piles too weak alone gather at the rally and break them together (repairs and new ships bring the rest).
+    /// 288 seeds, MedE, 2,000 days, Collective / Hand / open, Hearth lost: Hard mirror (main 6dbb939) 72 / 8 / 208, 30 off; 120 / 7 / 161, 32 at 70;
+    /// 87 / 7 / 194 at 100; 78 / 8 / 202 at 130. (Counting every armed fleet instead, 130 gave 123 / 8 / 157, but a pile could then wait at the
+    /// rally for fleets that never come: Ponytail #473.) The Medium Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone
+    /// already breaks) lost 7 wins with the muster, so not at Medium. Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
-    private const int HardSiegeMuster = 130;
+    private const int HardSiegeMuster = 70;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

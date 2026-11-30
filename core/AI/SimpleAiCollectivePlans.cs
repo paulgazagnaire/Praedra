@@ -294,8 +294,8 @@ public sealed partial class SimpleAi
         WinSiegeOn && system == WinTarget() && shellPower > ShieldStrengthSeen(system) + _p.WinSiegeMarginPower;
 
     /// <summary>
-    /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the side's
-    /// armed fleets together shell SiegeMusterPercent of the need), else null. Cached per day.
+    /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the armed
+    /// fleets the side can call together shell SiegeMusterPercent of the need), else null. Cached per day.
     /// </summary>
     private (string Rally, int Need)? SiegeMuster()
     {
@@ -305,10 +305,35 @@ public sealed partial class SimpleAi
         if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
         if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
         int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
-        long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0).Sum(f => (long)_h.Bombardment.Power(f));
+        // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world
+        // (its home guard stays), or on the way to the rally; fleets out at targets, repairing or guarding home never come, so a total that
+        // counted them could hold a pile at the rally for ever
+        string? guard = GuardSystem();
+        long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
         if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
         return _siegeMuster = (rally, need);
     }
+    /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
+    private bool MusterCallable(Fleet f, string rally, string? guard)
+    {
+        if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
+        if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
+        return f.At != null && Held(f.At) && (f.At == rally || f.At != guard);
+    }
+
+    /// <summary>A fleet's mean hull percent over its ships, as the fleet review's piles count it (100 for none).</summary>
+    private double HullPercent(Fleet f)
+    {
+        double sum = 0; int n = 0;
+        foreach (var id in f.Ships)
+        {
+            var o = _h.Economy.Find(id); var c = o == null ? null : _h.Fleets.ClassOf(o);
+            if (o == null || c == null) continue;
+            sum += c.Hull > 0 ? Math.Min(100.0, 100.0 * o.Hull / c.Hull) : 100; n++;
+        }
+        return n > 0 ? sum / n : 100;
+    }
+
     private (string Rally, int Need)? _siegeMuster;
     private bool _siegeMusterDone;
 
