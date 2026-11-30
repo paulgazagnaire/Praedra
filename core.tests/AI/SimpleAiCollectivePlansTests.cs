@@ -35,6 +35,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(0, p.FoundYardSystems);
         Assert.Equal(2, p.FoundYardsAtOnce);
         Assert.False(p.CampaignSkipWon);
+        Assert.Equal(0, p.SiegeMusterPercent);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -594,5 +595,41 @@ public class SimpleAiCollectivePlansTests
         _out.WriteLine($"one-day fronts by day 1600: off {off}, on {on}");
         Assert.True(off >= 5, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
         Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
+    }
+
+    // SiegeMusterPercent (Rooster 2026-11-30): rule: ai tuning, SimpleAiParams.SiegeMusterPercent; m3-bombardment §2 hits = max(0, P - S), so
+    // only a combined pile breaks Charter's walls. Hard mirror seeds 28 and 40 (MedE, main f217d02), left open at day 2000 by Charter's 160 shields
+    // (#467): off, the Collective's fleets out-shell the walls together but never gather (no held system ever hosts a pile above the shields
+    // plus WinSiegeMarginPower); on (130), they gather at the rally and break the walls, or win outright (seed 40, before a 10-day check saw it).
+    [Trait("Category", "Play")]
+    [Fact]
+    public void SiegeMuster_GathersAPileThatBreaksCharter()
+    {
+        var r = MultiSeed.Play(new[] { 28, 40 }, seed =>
+        {
+            (bool Gathered, int ShieldsAtEnd, Side? Winner) Run(int percent)
+            {
+                var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { SiegeMusterPercent = percent });
+                string charter = ControlModule.CapitalSystem; bool gathered = false;
+                int margin = AiLevels.For(AiLevel.Hard).WinSiegeMarginPower;
+                while (host.Game.Day < 2000 && host.Victory.Winner == null)
+                {
+                    m.Step();
+                    if (gathered || host.Game.Day % 10 != 0) continue;
+                    int walls = host.Defenses.ShieldStrength(charter);
+                    if (walls == 0) continue;
+                    gathered = host.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.At != null && host.Fleets.OwnerOf(f.At) == Side.Collective)
+                        .GroupBy(f => f.At!, StringComparer.Ordinal).Any(g => g.Sum(f => host.Bombardment.Power(f)) > walls + margin);
+                }
+                return (gathered, host.Defenses.ShieldStrength(charter), host.Victory.Winner);
+            }
+            return (Seed: seed, Off: Run(0), On: Run(130));
+        });
+        foreach (var x in r) _out.WriteLine($"seed {x.Seed}: off gathered {x.Off.Gathered}, Charter shields {x.Off.ShieldsAtEnd}, winner {x.Off.Winner?.ToString() ?? "none"}; on gathered {x.On.Gathered}, shields {x.On.ShieldsAtEnd}, winner {x.On.Winner?.ToString() ?? "none"}");
+        Assert.All(r, x => Assert.False(x.Off.Gathered));
+        Assert.All(r, x => Assert.Null(x.Off.Winner)); // both left open without the muster
+        Assert.All(r, x => Assert.True(x.On.Gathered || x.On.Winner == Side.Collective, $"seed {x.Seed}: no siege pile gathered and no win"));
+        Assert.All(r, x => Assert.True(x.On.ShieldsAtEnd == 0 || x.On.Winner == Side.Collective, $"seed {x.Seed}: Charter's walls still stand"));
     }
 }
