@@ -468,6 +468,12 @@ public sealed partial class SimpleAi
         PlanShips();
     }
 
+    /// <summary>OptionalBuildsPaid while it applies: the Hand, not the advisor (measured on the Hand only).</summary>
+    private bool OptionalBuildsPaidOn => _p.OptionalBuildsPaid && _side == Side.Hand && !_advisor;
+
+    /// <summary>OptionalBuildsPaid: the refined pool less what today's optional orders already claimed (two orders never pass on one pool).</summary>
+    private int OptionalRefinedLeft => _h.Economy.Refined(_side) - _optionalRefined;
+
     private string? TrainingYardNear(string dest)
     {
         string? best = null; int bt = int.MaxValue;
@@ -629,8 +635,12 @@ public sealed partial class SimpleAi
         if (have >= _p.InvasionRegimentTarget) return;
         int count = Math.Min(_p.InvasionRegimentTarget - have, _p.GarrisonBatch);
         if (Budget < count * Maint(cls)) return;
+        int paid = count * _h.Economy.Costs.Get(cls).Cost;
+        if (OptionalBuildsPaidOn && OptionalRefinedLeft < paid) return; // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
         var yard = TrainingYardNear(rally);
-        if (yard != null) OrderRegiments(yard, cls, count, rally);
+        if (yard == null) return;
+        OrderRegiments(yard, cls, count, rally);
+        if (OptionalBuildsPaidOn) _optionalRefined += paid;
     }
 
     /// <summary>Landed regiments of the side on a system above what its garrison needs.</summary>
@@ -902,11 +912,18 @@ public sealed partial class SimpleAi
 
             string? cls = null; int count = 1;
             string transport = _p.Transport(_side);
-            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered)
+            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered
+                && !(OptionalBuildsPaidOn && OptionalRefinedLeft < eco.Costs.Get(transport).Cost)) // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
             {
                 cls = transport;
                 int per = Math.Max(1, _h.Fleets.ShipClasses[transport].TroopCapacity);
                 count = Math.Min(2, (_p.TroopCapacityTarget - troopCap + per - 1) / per);
+                if (OptionalBuildsPaidOn) // only as many as the refined pays, and that refined is claimed for today
+                {
+                    int cost = eco.Costs.Get(transport).Cost;
+                    count = Math.Min(count, OptionalRefinedLeft / Math.Max(1, cost));
+                    _optionalRefined += count * cost;
+                }
                 transportOrdered = true;
             }
             else if (fighter != null && fighters * 100 < berths * _p.FighterFillPercent && berths - fighters >= 1 && FightersMayWait()) // FighterWaitMax: SimpleAiCollectivePlans.cs
@@ -1060,12 +1077,41 @@ public sealed partial class SimpleAi
             }
             cands.Add((use, o.Id, m));
         }
+        if (_p.CrisisScrapsSpareYards && _side == Side.Hand && !_advisor) cands.AddRange(SpareYardsInCrisis()); // Hand only: measured on the Hand
         foreach (var c in cands.OrderBy(c => c.Use).ThenBy(c => c.Id))
         {
             if (over <= 0) break;
             long seq = _h.Game.Submit(sq => new ScrapObjectOrder(sq, _side, c.Id));
             Note(seq, "Scrap", $"object {c.Id} (upkeep over capacity)");
             over -= c.Maint;
+            // CrisisScrapsSpareYards: a yard scrapped today takes no order today (the scrap lands in the day's Step, after the plans)
+            if (_h.Economy.Find(c.Id) is { Category: ObjectCategory.Facility, System: { } ys } yo && FacilityKinds.TryParse(yo.Class, out var yk) && FacilityKinds.IsYard(yk))
+                _busy.Add((ys, Yards.FamilyOf(yk)));
+        }
+    }
+
+    /// <summary>
+    /// rule: ai tuning, SimpleAiParams.CrisisScrapsSpareYards (AI trainer 2026-11-30, QA-140): the idle shipyards and training facilities beyond
+    /// CrisisKeepYards per family, as upkeep-crisis candidates ahead of every unit (use -2 minus the upkeep, so the costliest yard goes first).
+    /// Kept per family: the busy ones first, then the advanced ones, then the lowest ids. An idle yard is one whose (system, family) has no project.
+    /// Construction yards never (m2-maintenance §Overdraft and autoscrap: they build the mines and refineries that end it).
+    /// </summary>
+    private IEnumerable<(double Use, int Id, int Maint)> SpareYardsInCrisis()
+    {
+        var eco = _h.Economy;
+        foreach (var fam in new[] { YardFamily.Shipyard, YardFamily.Training })
+        {
+            var yards = eco.Objects
+                .Where(o => o.Completed && o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == _side && o.System != null
+                            && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k) && Yards.FamilyOf(k) == fam)
+                .Select(o => (Obj: o, Busy: _h.Construction.ProjectAt(o.System!, fam) != null, Adv: FacilityKinds.TryParse(o.Class, out var k2) && Yards.IsAdvanced(k2)))
+                .OrderByDescending(y => y.Busy).ThenByDescending(y => y.Adv).ThenBy(y => y.Obj.Id).ToList();
+            foreach (var y in yards.Skip(Math.Max(0, _p.CrisisKeepYards)))
+            {
+                if (y.Busy) continue;
+                int m = Maint(y.Obj.Class);
+                if (m > 0) yield return (-2 - m, y.Obj.Id, m);
+            }
         }
     }
 }

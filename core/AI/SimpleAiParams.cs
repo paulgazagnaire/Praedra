@@ -326,8 +326,34 @@ public sealed partial record SimpleAiParams
     /// Collective walling its Hearth's world the same took the Hand's gain away). 0 = <see cref="FortifyShields"/> (DEFAULT); AiLevels sets 4 at
     /// Hard. Hard mirror, fog, day 3000, Hand / Collective / open, 384 games (MedE 601-856, MedA 601-728), main f010918: off 58/249/77 with
     /// Charter lost in 306 games, 4 shields 70/225/89 with Charter lost in 255; on the 288 games not used to pick it, 42/185/61 against 52/175/61.
+    /// Notes (Ponytail on #465): Charter's walls take 5 of its energy slots (4 shields and the Fortify battery), the battery comes after the 4 shields,
+    /// 2 builds later than with 2, and a stand-in capital after Charter falls gets FortifyShields (2), as the switch names Charter itself.
     /// </summary>
     public int CharterShields { get; init; }
+    /// <summary>
+    /// Optional stock paid now (AI trainer 2026-11-29, QA r272: seed 755 Hard mirror, the Hand ordered a Bond and 4 Pacifiers with 0 refined, and
+    /// its own upkeep-crisis scraps took them 20 to 70 days later): invasion regiments and troop transports are ordered only when the refined
+    /// pool already pays for them (m2-construction: a yard waits for refined, so an unpaid order sits while the upkeep room it booked can vanish).
+    /// Garrison regiments and warships keep their usual rules. Hand only. false = off (DEFAULT); Hard sets it with <see cref="CrisisScrapsSpareYards"/>
+    /// (measured together, see there).
+    /// </summary>
+    public bool OptionalBuildsPaid { get; init; }
+
+    /// <summary>
+    /// Spare yards before warships in an upkeep crisis (AI trainer 2026-11-30, QA-140: seeds 752 and 755 Hard mirror, MedA, the Hand lost mines,
+    /// scrapped 500+ upkeep of its warships by order, kept 9 advanced shipyards and 6 training facilities idle, then lost its worlds and, last,
+    /// its construction yards). When on, PlanUpkeepCrisis offers the side's idle shipyards and training facilities beyond
+    /// <see cref="CrisisKeepYards"/> per family first, highest upkeep first. Construction yards are never offered (they build the mines and
+    /// refineries that end the overdraft). Hand only. false = off (DEFAULT). Hard sets it, with <see cref="OptionalBuildsPaid"/>: Hard mirror, fog, day 3000, main
+    /// ce7d57c, 384 games (MedE 601-856, MedA 601-728), Hand / Collective / open 26/255/103 off, 37/217/130 both on; on the 288 games not
+    /// used before, 18/200/70 against 29/164/95. Medium (192 games) gained nothing: 11/155/26 off, 7/152/33 both, 8/155/29 this alone,
+    /// 10/155/27 OptionalBuildsPaid alone, so Medium keeps both off. The construction yards the Hand loses to autoscrap did not drop (1693
+    /// against 1751 at Hard): they go when the mine worlds are lost, below what any order can save.
+    /// </summary>
+    public bool CrisisScrapsSpareYards { get; init; }
+
+    /// <summary>Shipyards and training facilities each kept by CrisisScrapsSpareYards (busy ones first, then advanced ones, then lowest id). DEFAULT 2.</summary>
+    public int CrisisKeepYards { get; init; } = 2;
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
     /// <summary>
