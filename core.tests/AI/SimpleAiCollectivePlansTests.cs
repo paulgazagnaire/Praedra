@@ -566,7 +566,7 @@ public class SimpleAiCollectivePlansTests
 
     // CampaignSkipWon (Rooster 2026-11-30, plan-sense review): rule: ai tuning, SimpleAiParams.CampaignSkipWon. A new front never goes to a
     // sector the Collective already holds CampaignHoldPercent of, so no front opens one day and ends the next. Seed 7 MedE, Hard mirror, to
-    // day 1600: off, the two slots open dozens of one-day fronts in won sectors from about day 1300; on, at most two.
+    // day 1600: off, the two slots open one-day fronts in won sectors (49 on main ce7d57c, 9 after #471); on, at most two.
     [Trait("Category", "Play")]
     [Fact]
     public void CampaignSkipWon_NoFrontOpensInASectorAlreadyWon()
@@ -592,7 +592,7 @@ public class SimpleAiCollectivePlansTests
         }
         int off = OneDayFronts(false), on = OneDayFronts(true);
         _out.WriteLine($"one-day fronts by day 1600: off {off}, on {on}");
-        Assert.True(off >= 20, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
+        Assert.True(off >= 5, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
         Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
     }
 }
