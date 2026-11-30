@@ -34,6 +34,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(50, p.MissionSeenLossPercent);
         Assert.Equal(0, p.FoundYardSystems);
         Assert.Equal(2, p.FoundYardsAtOnce);
+        Assert.False(p.CampaignSkipWon);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -561,5 +562,37 @@ public class SimpleAiCollectivePlansTests
         m2.Step();
         _out.WriteLine($"parallel founding on day {day}; with {shortWorld} short of its garrison: foundings {before2} -> {Foundings(host2)}");
         Assert.Equal(before2, Foundings(host2));
+    }
+
+    // CampaignSkipWon (Rooster 2026-11-30, plan-sense review): rule: ai tuning, SimpleAiParams.CampaignSkipWon. A new front never goes to a
+    // sector the Collective already holds CampaignHoldPercent of, so no front opens one day and ends the next. Seed 7 MedE, Hard mirror, to
+    // day 1600: off, the two slots open dozens of one-day fronts in won sectors from about day 1300; on, at most two.
+    [Trait("Category", "Play")]
+    [Fact]
+    public void CampaignSkipWon_NoFrontOpensInASectorAlreadyWon()
+    {
+        int OneDayFronts(bool skip)
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedE });
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip });
+            var started = new Dictionary<int, int>(); // lookups only
+            int brief = 0;
+            while (host.Game.Day < 1600 && host.Victory.Winner == null)
+            {
+                m.Step();
+                var now = m.Collective.FrontsNow;
+                foreach (var f in now) started.TryAdd(f.Number, host.Game.Day);
+                foreach (var n in started.Keys.Where(k => !now.Any(f => f.Number == k)).OrderBy(k => k).ToList())
+                {
+                    if (host.Game.Day - started[n] <= 1) brief++;
+                    started.Remove(n);
+                }
+            }
+            return brief;
+        }
+        int off = OneDayFronts(false), on = OneDayFronts(true);
+        _out.WriteLine($"one-day fronts by day 1600: off {off}, on {on}");
+        Assert.True(off >= 20, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
+        Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
     }
 }
