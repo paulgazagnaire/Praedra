@@ -82,22 +82,25 @@ public class CrisisSpareYardsTests
         Assert.True(AiLevels.For(AiLevel.Hard).OptionalBuildsPaid);
     }
 
-    // ai tuning OptionalBuildsPaid P1: seed 1, MedA, Hard mirror to day 685, where the Hard Hand wants 2 troop transports (Bond II, 15 refined
-    // each). With 0 refined it orders them anyway when the switch is off; on, it orders none, and with the refined of one it orders exactly
-    // one: the count is cut to what the pool pays and that refined is claimed for the day (two optional orders never pass on one pool).
+    // ai tuning OptionalBuildsPaid P1, built scenario (Ponytail #474: the seed-scanned day-685 game lost its scenario under new switches): seed 1,
+    // MedA, day 0, every ship class researched and the Hand's troop transports taken away (test setup), so the Hard Hand wants 2 more (Bond II, 15 refined each). With 0 refined
+    // it orders them anyway when the switch is off; on, it orders none, and with the refined of one it orders exactly one: the count is cut to
+    // what the pool pays and that refined is claimed for the day (two optional orders never pass on one pool).
     [Fact]
     public void P1_TransportsWaitForTheRefined()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
-        new AiMatch(host, AiLevels.For(AiLevel.Hard) with { DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard)).RunTo(685); // the deep economy apart (2026-11-30)
-        string save = host.SaveWithSettings();
         int Transports(bool on, int refined)
         {
-            var c = GameHost.Load(save);
+            var c = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+            var p = AiLevels.For(AiLevel.Hard) with { OptionalBuildsPaid = on };
+            string transport = p.Transport(Side.Hand);
+            foreach (var id in c.Economy.Objects.Where(o => o.Class == transport && c.Economy.OwnerOf(o) == Side.Hand).Select(o => o.Id).OrderBy(i => i).ToList())
+                c.Economy.RemoveObject(id);
+            c.Research.SetLevel(Side.Hand, Praedra.Core.Research.ResearchKind.Ship, 11); // every ship class researched, Bond II among them
             c.Economy.SetPools(Side.Hand, c.Economy.Raw(Side.Hand), refined);
-            var ai = new SimpleAi(c, Side.Hand, AiLevels.For(AiLevel.Hard) with { OptionalBuildsPaid = on });
+            var ai = new SimpleAi(c, Side.Hand, p);
             ai.PlanDay();
-            var orders = ai.Submitted.Where(o => o.Kind == "Build" && o.Detail.Contains(" x Bond II at ")).Select(o => o.Detail).ToList();
+            var orders = ai.Submitted.Where(o => o.Kind == "Build" && o.Detail.Contains($" x {transport} at ")).Select(o => o.Detail).ToList();
             _out.WriteLine($"on={on} refined {refined}: {string.Join(" | ", orders)}");
             return orders.Sum(d => int.Parse(d[..d.IndexOf(' ')]));
         }

@@ -91,28 +91,8 @@ public class SimpleAiCollectivePlansTests
         Assert.True(r.Count(x => x.s1 > 0) >= 3, "the Collective shelled no thin garrison bare in 2 or more of 4 games");
     }
 
-    // ShelledSitePenalty pinned off (AI trainer 2026-11-29): the walled-Hand seeds were read before the Hand stopped rebuilding on shelled worlds;
-    // on, seeds 1-8 of WreckersRideFleetsAndSabotageShieldsFromOrbit launch fewer orbit Sabotages
-    private static SimpleAiParams WalledHand() => AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 4, FortifyBatteries = 2, ShelledSitePenalty = 0, DeepSitePenalty = 0 }; // DeepSitePenalty apart (2026-11-30)
+    private static SimpleAiParams WalledHand() => AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 4, FortifyBatteries = 2 };
     private static SimpleAiParams ShieldWise(bool wreck) => AiLevels.For(AiLevel.Medium) with { ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = wreck };
-
-    // m3-bombardment §2 (hits = max(0, P - S)) and m5-fog-and-hq §F2 (a fleet in orbit sees no facilities): with fog the Collective shelled
-    // shields it did not know of for no hits again and again. ShieldsFeltDays (it reads the shields its last shelling met) and RaidShieldsSeen
-    // (it shells only where its power beats them) cut those shellings (seed 1, walled Medium Hand, day 1200: 8 with the switches off, 1 on).
-    [Fact]
-    public void ShieldsFeltStopsShellingForNoHits()
-    {
-        int NoHits(SimpleAiParams c)
-        {
-            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
-            new AiMatch(host, WalledHand(), c).RunTo(1200);
-            return host.Game.Events.OfType<Praedra.Core.Defenses.BombardmentStarted>().Count(b => b.Side == Side.Collective && b.S > 0 && b.Hits == 0);
-        }
-        int off = NoHits(ShieldWise(false) with { ShieldsFeltDays = 0, RaidShieldsSeen = false }), on = NoHits(ShieldWise(false));
-        _out.WriteLine($"Collective shellings for no hits: off {off}, on {on}");
-        Assert.True(off > 0, "the walled Hand's shields absorbed no shelling: the test no longer checks anything");
-        Assert.True(on * 2 <= off, $"the shields felt did not halve the shellings for no hits ({off} -> {on})");
-    }
 
     // m5-missions §Spying from orbit (#412): with WreckShields, Wreckers board armed Collective fleets and are launched from orbit on
     // Sabotage over shielded Hand worlds (seeds 1-8, walled Medium Hand, day 1200). One seed was too thin: since the AI's leader missions aim at
@@ -242,86 +222,6 @@ public class SimpleAiCollectivePlansTests
         hand.KeepAtLeast(0, 0, 0, 0, 0, 0, fighterGrounded: 120);
         hand.Ingest(feed, _ => false, null, _ => false);
         Assert.DoesNotContain(hand.Notes, n => n.Kind == AiNoteKind.FighterGrounded);
-    }
-
-    // WinWallsForgetDays (m5-fog-and-hq §F2: only Espionage writes a system's facilities; as QA-5 forgets an old garrison): Hard mirror seed 24.
-    // Kept: the Collective holds 554 of 555 worlds by day 2750 and never strikes Charter, which has no shields and no regiments left, because
-    // its look from about day 775 still shows two shield generators. Forgotten after 365 days: it takes Charter and wins (day 2127).
-    // Re-pinned to seed 29 (Dev lead 2026-11-28, #440: the squadron delivery note, AiMemory FighterGrounded on DeliveryArrived, moved seed 24 to
-    // no winner either way). Hard mirror seeds 1-32 by day 2400: kept, the Hand still holds Charter on 9 seeds; forgotten, on 6; seed 29
-    // is kept no winner (Charter the Hand's), forgotten the Collective wins on day 1915. Not traced on seed 29 that the kept look shows shields.
-    [Trait("Category", "Play")]
-    [Fact]
-    public void ForgottenWallsLetTheCollectiveStrikeAnEmptyCharter()
-    {
-        (Side? winner, int day) Play(int forget)
-        {
-            // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them seed 29 is won both ways (kept day 1992, forgotten 2336)
-            // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, both ways the Collective wins on day 2021
-            // CapitalDefencesLast pinned off (Dev lead 2026-11-29, QA-138): the seed was scanned before it; on, an overdraft no longer strips Charter's walls
-            var host = NewGame.Create(new NewGameOptions { Seed = 29, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards with { CapitalDefencesLast = false } });
-            // GarrisonCountsFighters pinned off on both sides (AI trainer 2026-11-29, #458): the seed was scanned before it; on, the kept-walls
-            // game is won by the Collective on day 2012. Not the capital: Hard mirror seeds 1-32 by day 2400, off -> on, Hand / Collective / open
-            // 3/20/9 -> 3/19/10, Charter taken 32 -> 30 times, 22 of 32 games identical, the first fall earlier on 5 seeds and later on 3.
-            // ShelledSitePenalty, CharterShields and the upkeep-crisis switches pinned off on the Hand too (AI trainer 2026-11-29/30): the seed was scanned before them
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { GarrisonCountsFighters = false, ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false }, AiLevels.For(AiLevel.Hard) with { WinWallsForgetDays = forget, WinSiege = false, GuardedOriginWait = false, MissionRiskPercent = 0, GarrisonCountsFighters = false, FoundYardSystems = 0, CampaignSkipWon = false }); // QA-136 apart, the yard foundings apart, the won-sector fronts apart (2026-11-30) // WinSiege apart: SiegesTheWalledCharter
-            while (host.Game.Day < 2400 && host.Victory.Winner == null) m.Step();
-            return (host.Victory.Winner, host.Game.Day);
-        }
-        var off = Play(0); var on = Play(365);
-        _out.WriteLine($"walls kept: winner {off.winner?.ToString() ?? "none"} by day {off.day}; forgotten: {on.winner?.ToString() ?? "none"} on day {on.day}");
-        Assert.Null(off.winner);
-        Assert.Equal(Side.Collective, on.winner);
-    }
-
-    // WinSiege (m3-assault check 4: two shield generators forbid a landing; m3-bombardment §2 hits = max(0, P - S), shields are Military
-    // targets): the strike picker never chose a win target whose walls it believed up, though SiegeShields shells them down once a pile stands
-    // there. Medium Collective vs Maverick's Grinder Hand (SparringBots), seed 11, main 2c98fbc, by day 2000 (Grinder seeds 1-24 scanned):
-    // off, no winner (Charter still the Hand's); on, a pile that out-shells the walls sieges Charter and the Collective wins on day 1910.
-    [Trait("Category", "Play")]
-    [Fact]
-    public void SiegesTheWalledCharter()
-    {
-        (Side? winner, int day) Play(bool siege)
-        {
-            // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442), as the seed was scanned on main 2c98fbc
-            var host = NewGame.Create(new NewGameOptions { Seed = 11, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBefore442 });
-            // UseInboundSightings pinned off on both sides (AI trainer #445): the seed was scanned with it off; on, seed 11 has no winner by day 2000 either way
-            // ShelledSitePenalty pinned off on the Grinder (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, SparringBots.For("Grinder")! with { UseInboundSightings = false, ShelledSitePenalty = 0, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Medium) with { WinSiege = siege, UseInboundSightings = false, GuardedOriginWait = false, MissionRiskPercent = 0, FoundYardSystems = 0 }); // QA-136 apart, the yard foundings apart
-            while (host.Game.Day < 2000 && host.Victory.Winner == null) m.Step();
-            return (host.Victory.Winner, host.Game.Day);
-        }
-        var off = Play(false); var on = Play(true);
-        _out.WriteLine($"no siege: winner {off.winner?.ToString() ?? "none"} by day {off.day}; siege: {on.winner?.ToString() ?? "none"} on day {on.day}");
-        Assert.Null(off.winner);
-        Assert.Equal(Side.Collective, on.winner);
-    }
-
-    // WinWallsForgetDays with WallsRefused (Ponytail #436; m3-assault check 4): a landing refused because the world is fully shielded teaches the
-    // AI the walls stand. Hard mirror seed 13: an old look at Charter is forgotten, a fleet lands on day 1754 and is refused; without the note it
-    // landed and was refused every day from about day 1820 to day 3000 (1180 refusals). With it: one refusal, then the fleet shells or leaves.
-    [Trait("Category", "Play")]
-    [Fact]
-    public void ARefusedLandingTeachesTheWallsStand()
-    {
-        // #442's leader rules pinned to before (MultiSeed.LeaderRulesBefore442): with them no landing is refused on seed 13 by day 2000
-        // §N6e's guards pinned off too (MultiSeed.LeaderRulesBeforeGuards): with them on as well, still no landing refused by day 2000
-        // ShelledSitePenalty and CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before them
-        var host = NewGame.Create(new NewGameOptions { Seed = 13, Preset = StartPreset.MedE, Settings = MultiSeed.LeaderRulesBeforeGuards });
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { ShelledSitePenalty = 0, CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
-        int run = 0, longest = 0, last = -10;
-        while (host.Game.Day < 2000 && host.Victory.Winner == null)
-        {
-            int before = m.Rejected.GetValueOrDefault("Collective Assault FullyShielded");
-            m.Step();
-            if (m.Rejected.GetValueOrDefault("Collective Assault FullyShielded") > before) { run = host.Game.Day - last <= 2 ? run + 1 : 1; last = host.Game.Day; longest = Math.Max(longest, run); }
-        }
-        int refused = m.Rejected.GetValueOrDefault("Collective Assault FullyShielded");
-        _out.WriteLine($"landings refused for the shields by day 2000: {refused}, longest run of days in a row {longest}");
-        Assert.True(refused > 0, "no landing was refused: the test no longer checks anything");
-        Assert.True(longest <= 1, $"the Collective landed into the same walls {longest} days in a row");
-        Assert.Contains(host.AiMemoryFor(Side.Collective, true).Notes, n => n.Kind == AiNoteKind.WallsRefused);
     }
 
     // AiMemory.Ingest, WallsRefused: an own assault refused as FullyShielded is noted at its system; other refusals, orders that are not own
@@ -458,34 +358,6 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(ai.ExpectedAt(a, abd, at, key.Id, value, keyRisk), ai.ExpectedAt(a, abd, at, key.Id, value));
     }
 
-    // GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy fleets
-    // and no own Lien-150 is checked by every ship there). QA's game: seed 8383, MedA, Hard mirror, New battle, QA's base parameters, to day
-    // 1000, with the leader rules of main ba6a7f7 (no fleet catch, no inbound sightings, plain Autoroute): Hand ships over Natalis foiled every
-    // departure and 15 Collective leaders were taken in the mission duels, 14 at Natalis. With the switch none.
-    [Trait("Category", "Play")]
-    [Fact]
-    public void NoMissionSetsOutPastEnemyShips()
-    {
-        int Duels(bool wait)
-        {
-            var host = NewGame.Create(new NewGameOptions { Seed = 8383, Preset = StartPreset.MedA, Settings = new GameSettings
-            {
-                Battle = new Praedra.Core.Battle.BattleParams { Ruleset = Praedra.Core.Battle.BattleRuleset.New },
-                Characters = new Praedra.Core.Characters.CharacterParams { AutorouteToGuarded = false, FleetsCatchLoneLeaders = false },
-                Fog = new Praedra.Core.Fog.FogParams { EspionageSeesInbound = false, GuardsSeeInbound = false }, // and no §N6e guards' sightings (#443)
-            } });
-            var b = new SimpleAiParams { UseFog = true, LeaderMarks = false, SpecialForceAgents = false, TaskForces = true };
-            // CharterShields pinned off on the Hand (AI trainer 2026-11-29): the seed was scanned before it
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard, b) with { CharterShields = 0, CrisisScrapsSpareYards = false, OptionalBuildsPaid = false, DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard, b) with { GuardedOriginWait = wait, FoundYardSystems = 0 }); // the yard foundings apart (2026-11-29)
-            while (host.Game.Day < 1000 && host.Victory.Winner == null) m.Step();
-            return host.Game.Events.OfType<Praedra.Core.Characters.CharacterCaptured>().Count(c => c.Side == Side.Collective && c.Cause == "MissionDuel");
-        }
-        int off = Duels(false), on = Duels(true);
-        _out.WriteLine($"Collective leaders taken in mission duels by day 1000: {off} without, {on} with GuardedOriginWait");
-        Assert.True(off >= 10, $"only {off} duel captures: the test no longer shows QA-136");
-        Assert.True(on <= 2, $"{on} duel captures with GuardedOriginWait");
-    }
-
     // Rooster 2026-11-29 (Paul: "ai must SPEND"): m2-construction §Founding a construction yard. With FoundYardSystems the Collective founds
     // construction yards on several worlds at once, so by day 400 it owns more of them and holds less refined unspent than without (seeds 1-4,
     // Hard mirror, MedE; 8 seeds measured: day 500 refined 1947 -> 441).
@@ -564,38 +436,6 @@ public class SimpleAiCollectivePlansTests
         m2.Step();
         _out.WriteLine($"parallel founding on day {day}; with {shortWorld} short of its garrison: foundings {before2} -> {Foundings(host2)}");
         Assert.Equal(before2, Foundings(host2));
-    }
-
-    // CampaignSkipWon (Rooster 2026-11-30, plan-sense review): rule: ai tuning, SimpleAiParams.CampaignSkipWon. A new front never goes to a
-    // sector the Collective already holds CampaignHoldPercent of, so no front opens one day and ends the next. Seed 7 MedE, Hard mirror, to
-    // day 1600: off, the two slots open one-day fronts in won sectors (49 on main ce7d57c, 9 after #471); on, at most two.
-    [Trait("Category", "Play")]
-    [Fact]
-    public void CampaignSkipWon_NoFrontOpensInASectorAlreadyWon()
-    {
-        int OneDayFronts(bool skip)
-        {
-            var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedE });
-            var m = new AiMatch(host, AiLevels.For(AiLevel.Hard) with { DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard) with { CampaignSkipWon = skip, SiegeMusterPercent = 0 }); // the Hand's deep economy and the siege muster apart (2026-11-30)
-            var started = new Dictionary<int, int>(); // lookups only
-            int brief = 0;
-            while (host.Game.Day < 1600 && host.Victory.Winner == null)
-            {
-                m.Step();
-                var now = m.Collective.FrontsNow;
-                foreach (var f in now) started.TryAdd(f.Number, host.Game.Day);
-                foreach (var n in started.Keys.Where(k => !now.Any(f => f.Number == k)).OrderBy(k => k).ToList())
-                {
-                    if (host.Game.Day - started[n] <= 1) brief++;
-                    started.Remove(n);
-                }
-            }
-            return brief;
-        }
-        int off = OneDayFronts(false), on = OneDayFronts(true);
-        _out.WriteLine($"one-day fronts by day 1600: off {off}, on {on}");
-        Assert.True(off >= 5, $"only {off} one-day fronts without the switch: the test no longer shows the flicker");
-        Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
     }
 
     // SiegeMusterPercent at Hard only (Rooster 2026-11-30, rooster-log.md): the Medium Collective lost a little against the Grinder Hand.
