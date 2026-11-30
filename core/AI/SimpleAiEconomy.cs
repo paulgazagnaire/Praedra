@@ -138,8 +138,7 @@ public sealed partial class SimpleAi
         int refined = eco.Refined(_side);
         int ships = CountYards(YardFamily.Shipyard), train = CountYards(YardFamily.Training), cons = CountYards(YardFamily.Construction);
         // rule: ai tuning, SimpleAiParams.RoomFloor (AI trainer 2026-11-26, QA-127): short of upkeep room, mines and refineries come first
-        // rule: ai tuning, SimpleAiParams.PairFloor (AI trainer 2026-11-30): short of pairs, the lost ones are rebuilt first
-        if ((LowRoom || PairsLow) && PairChoice(from) is { } pair) return pair;
+        if (LowRoom && PairChoice(from) is { } pair) return pair;
         // rule: m6-advisor-sibyl §Manage Production 1: the advisor's yards come from PlanAdvisorYards, so here only mines and refineries
         if (!_advisor && ships == 0) order.Add(ShipyardKind());
         if (!_advisor && train == 0) order.Add(FacilityKind.TrainingFacility);
@@ -148,6 +147,8 @@ public sealed partial class SimpleAi
             if (Available(FacilityKinds.ClassName(kind)) && Affordable(kind) && PickSite(from, kind) is { } first) return (kind, first);
         order.Clear();
         if (FortifyChoice(from) is { } fort) return fort;
+        // rule: ai tuning, SimpleAiParams.PairFloor (AI trainer 2026-11-30): short of pairs, the lost ones are rebuilt right after the walls
+        if (PairsLow && PairChoice(from) is { } lost) return lost;
         // rule: m2-construction §Build time: a yard adds 1 point per cycle, so throughput is the number of yards; refined that floats is turned into yards.
         if (!_advisor && refined >= _p.ExtraYardRefinedReserve)
         {
