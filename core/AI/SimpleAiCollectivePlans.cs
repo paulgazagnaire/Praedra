@@ -294,6 +294,65 @@ public sealed partial class SimpleAi
         WinSiegeOn && system == WinTarget() && shellPower > ShieldStrengthSeen(system) + _p.WinSiegeMarginPower;
 
     /// <summary>
+    /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the armed
+    /// fleets the side can call together shell SiegeMusterPercent of the need), else null. Cached per day.
+    /// </summary>
+    private (string Rally, int Need)? SiegeMuster()
+    {
+        if (_siegeMusterDone) return _siegeMuster;
+        _siegeMusterDone = true;
+        _siegeMuster = null;
+        if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
+        if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
+        int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
+        // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world
+        // (its home guard stays), or on the way to the rally; fleets out at targets, repairing or guarding home never come, so a total that
+        // counted them could hold a pile at the rally for ever
+        string? guard = GuardSystem();
+        long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
+        if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
+        if (_p.SiegeMusterCycleDays > 0 && Today % _p.SiegeMusterCycleDays >= _p.SiegeMusterMaxDays) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
+        return _siegeMuster = (rally, need);
+    }
+    /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
+    private bool MusterCallable(Fleet f, string rally, string? guard)
+    {
+        if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
+        if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
+        return f.At != null && Held(f.At) && (f.At == rally || f.At != guard);
+    }
+
+    /// <summary>A fleet's mean hull percent over its ships, as the fleet review's piles count it (100 for none).</summary>
+    private double HullPercent(Fleet f)
+    {
+        double sum = 0; int n = 0;
+        foreach (var id in f.Ships)
+        {
+            var o = _h.Economy.Find(id); var c = o == null ? null : _h.Fleets.ClassOf(o);
+            if (o == null || c == null) continue;
+            sum += c.Hull > 0 ? Math.Min(100.0, 100.0 * o.Hull / c.Hull) : 100; n++;
+        }
+        return n > 0 ? sum / n : 100;
+    }
+
+    private (string Rally, int Need)? _siegeMuster;
+    private bool _siegeMusterDone;
+
+    /// <summary>SiegeMusterPercent at the rally: the strike fleets there form one pile (no task forces), the siege pile.</summary>
+    private bool SiegeMusterAt(string system) => SiegeMuster() is { } sm && sm.Rally == system;
+
+    /// <summary>
+    /// SiegeMusterPercent in DecideOwn, once the pile has loaded: a pile at the rally too weak to siege waits there; an armed pile elsewhere too
+    /// weak to siege alone flies to the rally. True when it was held or sent.
+    /// </summary>
+    private bool SiegeMusterHolds(Pile p, string at)
+    {
+        if (SiegeMuster() is not { } sm || p.Strength <= 0 || ShellPower(p.Members) >= sm.Need) return false;
+        if (at == sm.Rally) return true;
+        return Move(p.Leader, sm.Rally);
+    }
+
+    /// <summary>
     /// WinSiege: the walls of the win target are believed down. An own shelling there that got hits (ShieldsHit, within ShieldsFeltDays) and
     /// is newer than the last look at its facilities met shields below the least that the assault gate's generators give (m3-assault check 4,
     /// m3-bombardment §2: S sums the completed generators), and no own landing there was refused for the shields since that shelling

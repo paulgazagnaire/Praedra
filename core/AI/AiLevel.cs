@@ -94,6 +94,8 @@ public static class AiLevels
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
+                SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
+                SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -264,6 +266,24 @@ public static class AiLevels
     /// Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int FoundYards = 8;
+
+    /// <summary>
+    /// SiegeMusterPercent at Hard (Rooster 2026-11-30; the Collective only, with WinSiege): once the fleets it can call shell 70% of what
+    /// Charter's seen walls need, the piles too weak alone gather at the rally and break them together (repairs and new ships bring the rest).
+    /// 288 seeds, MedE, 2,000 days, Collective / Hand / open, Hearth lost: Hard mirror (main 6dbb939) 72 / 8 / 208, 30 off; 120 / 7 / 161, 32 at 70;
+    /// 87 / 7 / 194 at 100; 78 / 8 / 202 at 130. (Counting every armed fleet instead, 130 gave 123 / 8 / 157, but a pile could then wait at the
+    /// rally for fleets that never come: Ponytail #473.) The Medium Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone
+    /// already breaks) lost 7 wins with the muster, so not at Medium. Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int HardSiegeMuster = 70;
+
+    /// <summary>
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays at Hard (#473 review): the muster holds piles at most 180 days of every 240, so a pile never
+    /// waits at the rally for good (a Collective fleet parked by Charter for 500 days would be a plan that makes no sense). Hard mirror, 288 seeds,
+    /// C / H / open, Hearth lost, against 120 / 7 / 161, 32 unbounded: 180 of 240 111 / 7 / 170, 28; 300 of 360 112 / 7 / 169, 29; 120 of 180
+    /// 106 / 8 / 174, 31 (also with a nearly whole pile kept through the release, 106). The bound costs about 9 wins; it is kept for plan sense.
+    /// </summary>
+    private const int HardSiegeMusterCycle = 240, HardSiegeMusterHold = 180;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

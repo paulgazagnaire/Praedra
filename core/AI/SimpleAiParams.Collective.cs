@@ -112,4 +112,25 @@ public sealed partial record SimpleAiParams
     /// still to take. Off = such sectors may be picked (DEFAULT).
     /// </summary>
     public bool CampaignSkipWon { get; init; }
+
+    /// <summary>
+    /// SiegeMusterPercent (Rooster 2026-11-30, needs <see cref="WinSiege"/>): with the win target walled as seen, once the side's armed fleets
+    /// it can call (not due for repair; idle on a held world other than the home guard's, or flying to the rally) together shell this percent of
+    /// what the siege needs (the shields seen there plus <see cref="WinSiegeMarginPower"/>), its piles too weak to
+    /// siege alone gather at the rally (the shipyard nearest the enemy's capital) and wait there as one pile until it can; then it picks the
+    /// walled win target (m3-bombardment §2 hits = max(0, P - S), so only a combined pile breaks the walls). Hard mirror games left open at
+    /// day 2000: the Collective's fleets out-shelled Charter's 160-200 shields together from about day 1250, but the best one system held
+    /// 8-60. 0 = no muster (DEFAULT).
+    /// </summary>
+    public int SiegeMusterPercent { get; init; }
+
+    /// <summary>
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays (Ponytail and Dev lead on #473): a stateless bound on the muster. It holds piles only while
+    /// day % SiegeMusterCycleDays &lt; SiegeMusterMaxDays; the rest of each cycle the piles act as without it (relief, targets, task forces), so a
+    /// pile never waits at the rally for good while the Hand's walls grow as fast as the Collective's fleets. Nothing new in the save.
+    /// CycleDays 0 = no bound (DEFAULT).
+    /// </summary>
+    public int SiegeMusterCycleDays { get; init; }
+    /// <summary>SiegeMusterCycleDays: the days of each cycle the muster may hold piles (ai tuning).</summary>
+    public int SiegeMusterMaxDays { get; init; }
 }
