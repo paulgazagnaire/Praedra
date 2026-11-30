@@ -490,13 +490,6 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int RoomFloor { get; init; }
     /// <summary>
-    /// PairFloor (AI trainer 2026-11-30, Dev lead's room split): while the side owns fewer mine and refinery pairs than this (finished and queued,
-    /// m2-maintenance §Capacity: capacity = 50 x min(mines, refineries)), a free construction yard builds the missing one before shields, batteries
-    /// or new yards. The Hard Hand started with 44 pairs, lost 9 by day 200 to Collective shelling and sabotage, and ordered 1.6 mines or refineries
-    /// in those 200 days while its yards built walls and yards. Not the advisor. 0 = off (DEFAULT).
-    /// </summary>
-    public int PairFloor { get; init; }
-    /// <summary>
     /// Yard systems (AI trainer 2026-11-27, QA-127: the Medium Hand had 2-3 yard systems at day 200, each building one thing at a time, so its
     /// bombarded mines and refineries never came back): while the side has fewer systems with a construction yard than this, it founds more
     /// (m2-construction §Founding a construction yard), up to FoundYardsAtOnce at once, from the upkeep margin, while refined is at least

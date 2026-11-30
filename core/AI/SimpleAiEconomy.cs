@@ -138,8 +138,7 @@ public sealed partial class SimpleAi
         int refined = eco.Refined(_side);
         int ships = CountYards(YardFamily.Shipyard), train = CountYards(YardFamily.Training), cons = CountYards(YardFamily.Construction);
         // rule: ai tuning, SimpleAiParams.RoomFloor (AI trainer 2026-11-26, QA-127): short of upkeep room, mines and refineries come first
-        // rule: ai tuning, SimpleAiParams.PairFloor (AI trainer 2026-11-30): short of pairs, the lost ones are rebuilt first
-        if ((LowRoom || PairsLow) && PairChoice(from) is { } pair) return pair;
+        if (LowRoom && PairChoice(from) is { } pair) return pair;
         // rule: m6-advisor-sibyl §Manage Production 1: the advisor's yards come from PlanAdvisorYards, so here only mines and refineries
         if (!_advisor && ships == 0) order.Add(ShipyardKind());
         if (!_advisor && train == 0) order.Add(FacilityKind.TrainingFacility);
@@ -336,19 +335,6 @@ public sealed partial class SimpleAi
     /// Not the advisor (Sibyl has her own rule, m6-advisor-sibyl §Manage Production 0).
     /// </summary>
     private bool LowRoom => !_advisor && _p.RoomFloor > 0 && FreeRoom() - _plannedLoad < _p.RoomFloor;
-
-    /// <summary>PairFloor: the side owns fewer pairs than the floor, queued ones counted (m2-maintenance §Capacity). Not the advisor.</summary>
-    private bool PairsLow
-    {
-        get
-        {
-            if (_advisor || _p.PairFloor <= 0) return false;
-            var eco = _h.Economy;
-            int mines = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Mine" && eco.OwnerOf(o) == _side);
-            int refs = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Refinery" && eco.OwnerOf(o) == _side);
-            return Math.Min(mines, refs) < _p.PairFloor;
-        }
-    }
 
     /// <summary>RoomFloor: a mine or a refinery, the one the side has fewer of first (capacity = 50 x min(mines, refineries), m2-maintenance §Capacity).</summary>
     private (FacilityKind, string)? PairChoice(string from)
