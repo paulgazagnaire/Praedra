@@ -89,7 +89,7 @@ public class CrisisSpareYardsTests
     public void P1_TransportsWaitForTheRefined()
     {
         var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
-        new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(685);
+        new AiMatch(host, AiLevels.For(AiLevel.Hard) with { DeepSitePenalty = 0 }, AiLevels.For(AiLevel.Hard)).RunTo(685); // the deep economy apart (2026-11-30)
         string save = host.SaveWithSettings();
         int Transports(bool on, int refined)
         {
