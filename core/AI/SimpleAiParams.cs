@@ -354,6 +354,15 @@ public sealed partial record SimpleAiParams
 
     /// <summary>Shipyards and training facilities each kept by CrisisScrapsSpareYards (busy ones first, then advanced ones, then lowest id). DEFAULT 2.</summary>
     public int CrisisKeepYards { get; init; } = 2;
+
+    /// <summary>
+    /// Deep economy (AI trainer 2026-11-30): a new mine or refinery site loses this much score per step it lies inside DeepSiteHops of the
+    /// nearest world the side sees enemy-held (Nearby graph), so the Hand builds its economy where the raiders reach last. By day 1000 the
+    /// Collective's shelling destroys about 76 Hand facilities per game (Hard mirror, MedE 601-632). Hand only. 0 = off (DEFAULT).
+    /// </summary>
+    public int DeepSitePenalty { get; init; }
+    /// <summary>Deep economy: steps from the enemy beyond which a site counts as safe (DeepSitePenalty). DEFAULT 4.</summary>
+    public int DeepSiteHops { get; init; } = 4;
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
     /// <summary>
