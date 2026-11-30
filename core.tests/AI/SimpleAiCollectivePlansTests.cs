@@ -454,6 +454,22 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(0, AiLevels.For(AiLevel.Easy).SiegeMusterPercent);
     }
 
+    // SiegeMusterCycleDays (#476, Ponytail): rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays. The release window starts at an offset from
+    // the game plan, so two games release on different days; every cycle still releases CycleDays - MaxDays days; a hold at or above the cycle
+    // is clamped so it still releases; any offset can come up (the plan number's low bit is always set, so it is shifted off).
+    [Fact]
+    public void SiegeMuster_ReleaseWindowMovesWithTheGamePlan()
+    {
+        static int[] Released(ulong plan, int cycle, int max) => Enumerable.Range(0, cycle).Where(d => SimpleAi.SiegeMusterReleasedOn(d, plan, cycle, max)).ToArray();
+        var a = Released(0x2A1, 240, 180); var b = Released(0x5F3, 240, 180);
+        Assert.Equal(60, a.Length); Assert.Equal(60, b.Length); // 60 days of every 240
+        Assert.NotEqual(a, b); // two games, two windows
+        Assert.Single(Released(0x2A1, 240, 240)); // a hold of the whole cycle is clamped: it still releases
+        Assert.Empty(Released(0x2A1, 0, 180)); // no bound: never released
+        var starts = Enumerable.Range(0, 8).Select(k => Enumerable.Range(0, 8).First(d => SimpleAi.SiegeMusterReleasedOn(d, ((ulong)k << 1) | 1, 8, 7))).ToHashSet();
+        Assert.Equal(8, starts.Count); // every offset comes up, even ones too
+    }
+
     // SiegeMusterPercent (Rooster 2026-11-30): rule: ai tuning, SimpleAiParams.SiegeMusterPercent; m3-bombardment §2 hits = max(0, P - S), so
     // only a combined pile breaks Charter's walls. Hard mirror seeds 41 and 110 (MedE, main e166e6b), left open at day 2000 by Charter's 160
     // shields (#467): off, the Collective's fleets out-shell the walls together but never gather (no held system ever hosts a pile above the
