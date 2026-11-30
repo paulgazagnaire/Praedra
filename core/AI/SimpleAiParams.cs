@@ -763,6 +763,12 @@ public sealed partial record SimpleAiParams
     public int DiplomacyValue { get; init; } = 400;
     public int NeutralDiplomacyPercent { get; init; } = 60;
     public int InciteValue { get; init; } = 300;
+    /// <summary>
+    /// InciteMinSupport (AI trainer 2026-11-30, Rooster's idea): the Collective sends no Incite Uprising to a world where its own support, as last
+    /// seen, is below this (m2-uprisings-and-garrison: an uprising starts and a world turns where the holder's support is low). Hard mirror, 16 games:
+    /// 888 of 1013 Incites went where the Collective's support was 40 or less. 0 = off (DEFAULT).
+    /// </summary>
+    public int InciteMinSupport { get; init; }
     /// <summary>Sabotage: per facility the picture shows at the target. DEFAULT.</summary>
     public int SabotageValuePerFacility { get; init; } = 60;
     public int ResearchValue { get; init; } = 250;
