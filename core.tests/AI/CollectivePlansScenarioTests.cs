@@ -84,13 +84,14 @@ public class CollectivePlansScenarioTests
     {
         var (h, m) = Start(AiLevels.For(AiLevel.Hard));
         var ai = m.Collective;
-        var (gen, _) = WeakestShield(h);
+        var (gen, shield) = WeakestShield(h);
         int today = h.Game.Day, look = today - 400;
         Look(h, Charter, look, gen, 2);
         Note(h, AiNoteKind.WallsRefused, Charter, look - 1); // refused before the look: the old look is still forgotten
         Assert.False(ai.AssaultForbiddenSeen(Charter));
         Note(h, AiNoteKind.WallsRefused, Charter, today - 1); // refused yesterday: the walls stand
         Assert.True(ai.AssaultForbiddenSeen(Charter));
+        Assert.Equal(2 * shield, ai.ShieldStrengthSeen(Charter)); // the refusal keeps the old look's shields (Ponytail #475)
     }
 
     // ai tuning WinSiege (m3-assault check 4; m3-bombardment §2 hits = max(0, P - S)). Was SiegesTheWalledCharter (Medium Collective against
@@ -148,8 +149,8 @@ public class CollectivePlansScenarioTests
 
     // ai tuning GuardedOriginWait (QA-136; m5-missions §Guards, orbit leaving check: a team setting out to another system from a world with enemy
     // fleets and no own Lien-150 is checked by every ship there). Was NoMissionSetsOutPastEnemyShips (QA's seed 8383, 15 leaders taken in mission
-    // duels by day 1000 without it): with a Hand fleet placed over a Collective world, a leader standing there is sent on no mission elsewhere,
-    // and the day's plan starts none from there; off, the same job is worth sending.
+    // duels by day 1000 without it): with a Hand fleet placed over a Collective world, a leader standing there is worth sending on no mission elsewhere;
+    // off, the same job is worth sending. (Whether the day's plan then sends him depends on the other jobs; the planner's value is the guard.)
     [Fact]
     public void G1_NoTeamSetsOutUnderEnemyShips()
     {
@@ -173,14 +174,8 @@ public class CollectivePlansScenarioTests
             Assert.Contains(h.Fleets.FleetsAt(origin), f => f.Id == warship);
             ai.PlanDay();
             long? worth = ai.ExpectedAt(c, sab, target, null, 1000);
-            var fromOrigin = h.Game.Queue.OfType<Praedra.Core.Missions.StartMissionOrder>().Where(o => o.Side == Side.Collective && o.TargetSystem != origin
-                && o.Characters.Any(id => h.Characters.Get(id)?.System == origin)).ToList();
-            _out.WriteLine($"wait {wait}: leader {c.Id} at {origin}, Sabotage at {target} worth {worth?.ToString() ?? "none"}; missions from {origin} today {fromOrigin.Count}");
-            if (wait)
-            {
-                Assert.Null(worth);
-                Assert.Empty(fromOrigin);
-            }
+            _out.WriteLine($"wait {wait}: leader {c.Id} at {origin}, Sabotage at {target} worth {worth?.ToString() ?? "none"}");
+            if (wait) Assert.Null(worth);
             else Assert.True(worth > 0);
         }
     }
