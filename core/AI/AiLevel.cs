@@ -95,6 +95,7 @@ public static class AiLevels
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
                 SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
+                SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
             },
             _ => p,
@@ -263,6 +264,14 @@ public static class AiLevels
     /// already breaks) lost 7 wins with the muster, so not at Medium. Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int HardSiegeMuster = 70;
+
+    /// <summary>
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays at Hard (#473 review): the muster holds piles at most 180 days of every 240, so a pile never
+    /// waits at the rally for good (a Collective fleet parked by Charter for 500 days would be a plan that makes no sense). Hard mirror, 288 seeds,
+    /// C / H / open, Hearth lost, against 120 / 7 / 161, 32 unbounded: 180 of 240 111 / 7 / 170, 28; 300 of 360 112 / 7 / 169, 29; 120 of 180
+    /// 106 / 8 / 174, 31 (also with a nearly whole pile kept through the release, 106). The bound costs about 9 wins; it is kept for plan sense.
+    /// </summary>
+    private const int HardSiegeMusterCycle = 240, HardSiegeMusterHold = 180;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

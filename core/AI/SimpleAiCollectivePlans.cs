@@ -311,6 +311,7 @@ public sealed partial class SimpleAi
         string? guard = GuardSystem();
         long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
         if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
+        if (_p.SiegeMusterCycleDays > 0 && Today % _p.SiegeMusterCycleDays >= _p.SiegeMusterMaxDays) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
         return _siegeMuster = (rally, need);
     }
     /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
