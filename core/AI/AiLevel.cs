@@ -200,6 +200,9 @@ public static class AiLevels
         ShieldsFeltDays = ShieldsFeltWindow, RaidShieldsSeen = true, WreckShields = true,
         FighterWaitMax = FightersWaiting, WinWallsForgetDays = WallsForgetDays, WinSiege = true,
         GuardedOriginWait = true, MissionRiskPercent = MissionRisk,
+        // CampaignSkipWon (Rooster 2026-11-30, plan sense; 288 seeds, Hard mirror, main ce7d57c: 93 / 5 / 190 -> 92 / 5 / 191, no cost):
+        // no front in a sector already won, so the fronts a player reads no longer flicker (seed 7: 86 one-day fronts -> 1)
+        CampaignSkipWon = true,
     };
 
     /// <summary>

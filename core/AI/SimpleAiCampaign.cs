@@ -171,10 +171,17 @@ public sealed partial class SimpleAi
         var apart = others.Count == 0 ? null : LanesFromSectors(others);
         int reach = Math.Max(_p.TargetHops, Math.Max(CellsOn ? _p.CellsHops : 0, GuerrillaOn ? _p.GuerrillaHops : 0));
         var score = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        var won = new Dictionary<string, bool>(StringComparer.Ordinal); // CampaignSkipWon; lookups only
+        bool Won(string sector)
+        {
+            if (!won.TryGetValue(sector, out bool w)) { var (_, held, pop, _, _) = SectorCounts(sector); won[sector] = w = pop > 0 && held * 100 >= pop * _p.CampaignHoldPercent; }
+            return w;
+        }
         foreach (var sys in g.Systems)
         {
             string s = sys.Name;
             if (sys.IsOutsideSectors || hops[sys.Index] == 0 || hops[sys.Index] > reach || Destroyed(s) || !IsEnemyHeld(s)) continue;
+            if (_p.CampaignSkipWon && Won(sys.Sector)) continue; // rule: ai tuning, SimpleAiParams.CampaignSkipWon: the review would end it the next day
             if (apart != null && (others.Contains(sys.Sector) || SectorLanes(apart, sys.Sector) < _p.CampaignApartHops)) continue; // CampaignsAtOnce: another angle
             var slots = SlotsSeen(s);
             if (!slots.Populated) continue;
