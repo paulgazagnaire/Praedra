@@ -364,6 +364,13 @@ public sealed partial record SimpleAiParams
     public int DeepSitePenalty { get; init; }
     /// <summary>Deep economy: a site more than this many lanes from the enemy counts as safe (DeepSitePenalty). DEFAULT 4.</summary>
     public int DeepSiteHops { get; init; } = 4;
+    /// <summary>
+    /// Deep economy (QA-141, AI trainer 2026-11-30): a site the enemy shelled within ShelledSiteDays counts as next to the enemy (the whole
+    /// DeepSitePenalty x DeepSiteHops), however deep it lies, so a deep world just shelled is no more attractive than the front. Needs
+    /// ShelledSitePenalty on (its notes). Without it, at Hard the deep penalty (up to 60) swamped the shelled one (10 per shelling) and the
+    /// share of new Hand mines and refineries on worlds shelled in the last 60 days rose from 1.0% to 1.8%. Off (DEFAULT).
+    /// </summary>
+    public bool DeepSiteShelledFront { get; init; }
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
     /// <summary>

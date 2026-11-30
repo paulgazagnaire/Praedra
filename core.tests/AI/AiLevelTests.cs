@@ -103,7 +103,7 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.CollectiveAbductionInfoDays), // the Hard Collective acts on sightings up to 5 days old, its own knowledge (AI trainer 2026-11-28, QA-135)
                                             nameof(SimpleAiParams.CharterShields), // the Hard Hand walls Charter thicker, built and paid as any shield (AI trainer 2026-11-29, CharterShieldsTests)
                                             nameof(SimpleAiParams.CrisisScrapsSpareYards), nameof(SimpleAiParams.OptionalBuildsPaid), // the Hard Hand's upkeep crisis: idle yards before warships, no unpaid troops (AI trainer 2026-11-30, QA-140, CrisisSpareYardsTests)
-                                            nameof(SimpleAiParams.DeepSitePenalty) }; // the Hard Hand builds its economy deeper, 15 against Medium 5 (AI trainer 2026-11-30, DeepSiteTests)
+                                            nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.DeepSiteShelledFront) }; // the Hard Hand builds its economy deeper, and a deep world shelled lately counts as the front (QA-141), 15 against Medium 5 (AI trainer 2026-11-30, DeepSiteTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
     }

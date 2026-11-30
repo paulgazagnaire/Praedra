@@ -401,7 +401,12 @@ public sealed partial class SimpleAi
             // rule: ai tuning, SimpleAiParams.ShelledSitePenalty: a mine or refinery is not rebuilt where the raiders keep coming
             if (shelled != null) score -= _p.ShelledSitePenalty * shelled.GetValueOrDefault(s);
             // rule: ai tuning, SimpleAiParams.DeepSitePenalty: mines and refineries away from the enemy's reach
-            if (!yard && _p.DeepSitePenalty > 0 && _side == Side.Hand && !_advisor) score -= _p.DeepSitePenalty * (_p.DeepSiteHops - DeepHops(s));
+            if (!yard && _p.DeepSitePenalty > 0 && _side == Side.Hand && !_advisor)
+            {
+                // rule: ai tuning, SimpleAiParams.DeepSiteShelledFront (QA-141): a world the raiders shelled lately is on the front, however deep
+                int depth = _p.DeepSiteShelledFront && shelled != null && shelled.ContainsKey(s) ? 0 : DeepHops(s);
+                score -= _p.DeepSitePenalty * (_p.DeepSiteHops - depth);
+            }
             if (score > bestScore) { bestScore = score; best = s; }
         }
         if (best != null && yard) { var fam = FamilyOfKind(kind); _reservedYards[(best, fam)] = _reservedYards.GetValueOrDefault((best, fam)) + 1; }

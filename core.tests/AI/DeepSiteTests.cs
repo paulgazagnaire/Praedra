@@ -81,5 +81,36 @@ public class DeepSiteTests
         Assert.Equal(0, AiLevels.For(AiLevel.Easy).DeepSitePenalty);
         Assert.Equal(5, AiLevels.For(AiLevel.Medium).DeepSitePenalty);
         Assert.Equal(15, AiLevels.For(AiLevel.Hard).DeepSitePenalty);
+        Assert.True(AiLevels.For(AiLevel.Hard).DeepSiteShelledFront); // QA-141, D4
+        Assert.False(AiLevels.For(AiLevel.Medium).DeepSiteShelledFront);
+    }
+
+    // ai tuning DeepSiteShelledFront D4 (QA-141): seed 1, MedA, Hard mirror to day 600, a deep-economy Hand; the test notes a Collective
+    // shelling today on each deepest mine site the Hand picks, until it picks one already shelled. Off, the deep penalty (1000 a lane here)
+    // swamps the shelled one (10), so the Hand builds on a world shelled today; on, a shelled world counts as next to the enemy and the Hand
+    // picks a world not shelled. Off by DEFAULT; on at Hard (D3).
+    [Fact]
+    public void D4_AJustShelledWorldIsOnTheFront()
+    {
+        Assert.False(new SimpleAiParams().DeepSiteShelledFront);
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
+        var eco = h.Economy;
+        string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)
+            .Select(o => o.System!).OrderBy(s => s, StringComparer.Ordinal).First();
+        var p = AiLevels.For(AiLevel.Hard) with { DeepSitePenalty = 1000, DeepSiteShelledFront = false };
+        Assert.True(p.ShelledSitePenalty > 0);
+        string Pick(SimpleAiParams q) { var ai = new SimpleAi(h, Side.Hand, q); ai.PlanDay(); return ai.PickSite(from, FacilityKind.Mine)!; }
+        int today = h.Game.Day;
+        var shelled = new SortedSet<string>(StringComparer.Ordinal);
+        for (string s = Pick(p); shelled.Add(s); s = Pick(p))
+        {
+            Assert.Equal(p.DeepSiteHops, Depth(h, s, p.DeepSiteHops));
+            h.AiMemoryFor(Side.Hand, true).Notes.Add(new AiNote { Kind = AiNoteKind.Bombardment, System = s, Day = today, Floor = today, Bomber = Side.Collective });
+        }
+        string off = Pick(p), on = Pick(p with { DeepSiteShelledFront = true });
+        _out.WriteLine($"shelled {string.Join(", ", shelled)}: off {off} (depth {Depth(h, off, p.DeepSiteHops)}), on {on} (depth {Depth(h, on, p.DeepSiteHops)})");
+        Assert.Contains(off, shelled);
+        Assert.DoesNotContain(on, shelled);
     }
 }
