@@ -157,6 +157,7 @@ public partial class GameScreen
     internal string ToastText => string.Join("\n", _toasts.SelectMany(t => AllNodes(t.Card).OfType<Label>()).Select(l => l.Text));
     internal string HqStatusText => _hqStatusLabel.GetParent<Control>().Visible ? _hqStatusLabel.Text : "";
     internal IReadOnlyList<string> AttentionTitles => _attention.Select(a => a.Title).ToList();
+    internal string AttentionWhy(string key) => _attention.FirstOrDefault(a => a.Key == key)?.Why ?? "";
     internal string OrderBarText => _orderBar.Visible ? _orderTitle.Text + "\n" + _orderBody.Text : "";
     /// <summary>The colour of the order bar's second line (amber when a leader heading alone may be caught on arrival).</summary>
     internal Color OrderBodyColor => _orderBody.GetThemeColor("font_color");

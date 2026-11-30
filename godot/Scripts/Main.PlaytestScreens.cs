@@ -105,6 +105,17 @@ public partial class Main
             Expect(!gs.AttentionTitles.Contains($"{s.NameOf(hurt)} is badly damaged"), "and leaves it once whole again");
         }
 
+        // over upkeep: the alert says the capital's defences go last (QA-138, #467); the extra ships are removed after
+        {
+            var eco = s.Host.Economy;
+            var extra = new System.Collections.Generic.List<int>();
+            while (eco.Load(me) <= eco.Capacity(me) && extra.Count < 200) extra.Add(eco.AddObject(me, me == Side.Hand ? "Mandate" : "Swift"));
+            gs.PlayRefresh();
+            Expect(gs.AttentionWhy("upkeep-over").Contains("your capital's defences last"), "the upkeep alert says the capital's defences go last: " + gs.AttentionWhy("upkeep-over"));
+            foreach (var id in extra) eco.RemoveObject(id);
+            gs.PlayRefresh();
+        }
+
         // ---------------------------------------------------------------- search
         gs.SetSearch("chart");
         Expect(gs.SearchHits.Count > 0 && gs.SearchHits[0].StartsWith("Charter", StringComparison.Ordinal), "search 'chart' finds Charter first: " + string.Join(" | ", gs.SearchHits));
