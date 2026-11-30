@@ -98,6 +98,9 @@ public static class AiLevels
                 SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
+                // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
+                // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
+                DeepSiteShelledFront = true,
             },
             _ => p,
         };
