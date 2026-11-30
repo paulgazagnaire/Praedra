@@ -263,7 +263,7 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>Two or more shield generators forbid an assault. No fog: the truth. Fog: from group C of the picture (unknown = not forbidden).</summary>
-    private bool AssaultForbiddenSeen(string system)
+    internal bool AssaultForbiddenSeen(string system)
     {
         if (_view == null) return _h.Defenses.AssaultForbidden(system);
         var fac = WallsSeen(system); // WinWallsForgetDays: SimpleAiCollectivePlans.cs
@@ -279,7 +279,7 @@ public sealed partial class SimpleAi
     /// power of the fleets that did nothing there, so the value then means "a power that failed here" (the batteries' return fire is in it,
     /// not only the shields): read it only as the power a pile must beat, never as the shield generators' strength (Ponytail #430).
     /// </summary>
-    private int ShieldStrengthSeen(string system)
+    internal int ShieldStrengthSeen(string system)
     {
         if (_view == null) return _h.Defenses.ShieldStrength(system);
         var fac = WallsSeen(system); // WinWallsForgetDays: SimpleAiCollectivePlans.cs

@@ -165,7 +165,7 @@ public sealed partial class SimpleAi
     /// those are on), scored by the worth of those worlds (slots and facilities, this game's liking) over their distance; one of the three best,
     /// drawn from the private generator (seeded by the game plan), and not the last one when another is there. Paul 2026-11-19: not predictable.
     /// </summary>
-    private string? PickCampaignSector(string? previous, IReadOnlyList<string> others)
+    internal string? PickCampaignSector(string? previous, IReadOnlyList<string> others)
     {
         var g = _h.Data.Galaxy; var hops = Hops();
         var apart = others.Count == 0 ? null : LanesFromSectors(others);
