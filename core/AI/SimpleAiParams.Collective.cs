@@ -125,12 +125,13 @@ public sealed partial record SimpleAiParams
     public int SiegeMusterPercent { get; init; }
 
     /// <summary>
-    /// SiegeMusterCycleDays / SiegeMusterMaxDays (Ponytail and Dev lead on #473): a stateless bound on the muster. It holds piles only while
-    /// day % SiegeMusterCycleDays &lt; SiegeMusterMaxDays; the rest of each cycle the piles act as without it (relief, targets, task forces), so a
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays (Ponytail and Dev lead on #473): a stateless bound on the muster. It holds piles only for
+    /// SiegeMusterMaxDays of every SiegeMusterCycleDays, from a per-game offset; the rest of each cycle the piles act as without it (relief, targets, task forces), so a
     /// pile never waits at the rally for good while the Hand's walls grow as fast as the Collective's fleets. Nothing new in the save.
     /// CycleDays 0 = no bound (DEFAULT).
     /// </summary>
     public int SiegeMusterCycleDays { get; init; }
-    /// <summary>SiegeMusterCycleDays: the days of each cycle the muster may hold piles (ai tuning).</summary>
+    /// <summary>SiegeMusterCycleDays: the days of each cycle the muster may hold piles (ai tuning); held below CycleDays. The cycle starts at a
+    /// per-game offset drawn from the game plan (AiMemory.Plan), so the release window falls on other days in every game.</summary>
     public int SiegeMusterMaxDays { get; init; }
 }

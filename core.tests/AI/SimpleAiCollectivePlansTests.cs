@@ -445,6 +445,11 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(70, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
         Assert.Equal(240, AiLevels.For(AiLevel.Hard).SiegeMusterCycleDays); // #473: the muster holds piles 180 days of every 240, never for good
         Assert.Equal(180, AiLevels.For(AiLevel.Hard).SiegeMusterMaxDays);
+        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard }) // a muster that never releases would hold for good (the code clamps it too)
+        {
+            var p = AiLevels.For(level);
+            Assert.True(p.SiegeMusterCycleDays == 0 || p.SiegeMusterMaxDays < p.SiegeMusterCycleDays, $"{level}: hold {p.SiegeMusterMaxDays} of {p.SiegeMusterCycleDays}");
+        }
         Assert.Equal(0, AiLevels.For(AiLevel.Medium).SiegeMusterPercent);
         Assert.Equal(0, AiLevels.For(AiLevel.Easy).SiegeMusterPercent);
     }
