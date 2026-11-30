@@ -597,6 +597,15 @@ public class SimpleAiCollectivePlansTests
         Assert.True(on <= 2, $"{on} one-day fronts with CampaignSkipWon");
     }
 
+    // SiegeMusterPercent at Hard only (Rooster 2026-11-30, rooster-log.md): the Medium Collective lost a little against the Grinder Hand.
+    [Fact]
+    public void SiegeMuster_IsOnAtHardOnly()
+    {
+        Assert.Equal(130, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
+        Assert.Equal(0, AiLevels.For(AiLevel.Medium).SiegeMusterPercent);
+        Assert.Equal(0, AiLevels.For(AiLevel.Easy).SiegeMusterPercent);
+    }
+
     // SiegeMusterPercent (Rooster 2026-11-30): rule: ai tuning, SimpleAiParams.SiegeMusterPercent; m3-bombardment §2 hits = max(0, P - S), so
     // only a combined pile breaks Charter's walls. Hard mirror seeds 28 and 40 (MedE, main f217d02), left open at day 2000 by Charter's 160 shields
     // (#467): off, the Collective's fleets out-shell the walls together but never gather (no held system ever hosts a pile above the shields
@@ -610,7 +619,7 @@ public class SimpleAiCollectivePlansTests
             (bool Gathered, int ShieldsAtEnd, Side? Winner) Run(int percent)
             {
                 var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
-                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { SiegeMusterPercent = percent });
+                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { SiegeMusterPercent = percent }); // off (0) is the Hard level without it
                 string charter = ControlModule.CapitalSystem; bool gathered = false;
                 int margin = AiLevels.For(AiLevel.Hard).WinSiegeMarginPower;
                 while (host.Game.Day < 2000 && host.Victory.Winner == null)

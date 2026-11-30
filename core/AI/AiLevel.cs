@@ -94,6 +94,7 @@ public static class AiLevels
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
+                SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
             },
             _ => p,
@@ -252,6 +253,15 @@ public static class AiLevels
     /// Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int FoundYards = 8;
+
+    /// <summary>
+    /// SiegeMusterPercent at Hard (Rooster 2026-11-30; the Collective only, with WinSiege): once its armed fleets together shell 130% of what
+    /// Charter's seen walls need, the piles too weak alone gather at the rally and break them together. 288 seeds, MedE, 2,000 days, Collective
+    /// / Hand / open: Hard mirror (main ce7d57c, CampaignSkipWon on) 92 / 5 / 191 off, 156 / 7 / 125 on (Hearth lost 21 -> 28); the Medium
+    /// Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone already breaks) 167 / 0 / 121 off, 160 / 1 / 127 on, so not at Medium.
+    /// Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int HardSiegeMuster = 130;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;
