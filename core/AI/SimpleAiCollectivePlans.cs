@@ -320,13 +320,18 @@ public sealed partial class SimpleAi
     /// time strikes to it (Paul: the enemy must not be predictable); stateless. MaxDays is held below CycleDays, so a data edit cannot bring
     /// back a muster that holds for good.
     /// </summary>
-    private bool SiegeMusterReleased()
+    private bool SiegeMusterReleased() => SiegeMusterReleasedOn(Today, PlanNumber(), _p.SiegeMusterCycleDays, _p.SiegeMusterMaxDays);
+
+    /// <summary>
+    /// SiegeMusterReleased on a given day for a given game plan number (0 with the game plan off: no offset). The plan number's low bit is
+    /// always set (SimpleAi.PlanNumber), so it is shifted off first and every offset in the cycle can come up, not only odd ones.
+    /// </summary>
+    internal static bool SiegeMusterReleasedOn(int day, ulong plan, int cycle, int maxDays)
     {
-        int cycle = _p.SiegeMusterCycleDays;
         if (cycle <= 0) return false;
-        int hold = Math.Clamp(_p.SiegeMusterMaxDays, 0, cycle - 1);
-        int offset = (int)(PlanNumber() % (ulong)cycle);
-        return (Today + offset) % cycle >= hold;
+        int hold = Math.Clamp(maxDays, 0, cycle - 1);
+        int offset = (int)((plan >> 1) % (ulong)cycle);
+        return (day + offset) % cycle >= hold;
     }
 
     /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
