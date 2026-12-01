@@ -373,11 +373,14 @@ public sealed partial class SimpleAi
     /// SiegeMusterPercent in DecideOwn, once the pile has loaded: a pile at the rally too weak to siege waits there; an armed pile elsewhere too
     /// weak to siege alone flies to the rally. True when it was held or sent.
     /// </summary>
-    private bool SiegeMusterHolds(Pile p, string at)
+    private bool SiegeMusterHolds(Pile p, string at) => SiegeMusterHolds(p.Leader, p.Members, p.Strength, at);
+
+    /// <summary>SiegeMusterHolds for a pile given by its leader, members and strength (the scenario tests call this one).</summary>
+    internal bool SiegeMusterHolds(Fleet leader, IReadOnlyCollection<Fleet> members, double strength, string at)
     {
-        if (SiegeMuster() is not { } sm || p.Strength <= 0 || ShellPower(p.Members) >= sm.Need) return false;
+        if (SiegeMuster() is not { } sm || strength <= 0 || ShellPower(members) >= sm.Need) return false;
         if (at == sm.Rally) return true;
-        return Move(p.Leader, sm.Rally);
+        return Move(leader, sm.Rally);
     }
 
     /// <summary>

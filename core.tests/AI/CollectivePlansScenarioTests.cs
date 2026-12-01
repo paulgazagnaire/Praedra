@@ -286,7 +286,9 @@ public class CollectivePlansScenarioTests
     }
 
     // ai tuning SiegeMusterCycleDays (#473, #476): at the Hard level the muster is off in the release window, so a pile never waits for good.
-    // Same scenario as M1 with the percent met: on held days it gathers, on released days it does not, and the window is the game's own.
+    // Same scenario as M1 with the percent met. Both arms are forced, whatever the day (Ponytail #480): a cycle of 1 clamps the hold to 0 days,
+    // so every day is released and the muster is off; a cycle of 0 is no bound, so it is on. SiegeMuster_ReleaseWindowMovesWithTheGamePlan
+    // pins the window's maths; this proves SiegeMuster consults it. The Hard window on this day is checked too, as a bonus.
     [Fact]
     public void M3_TheMusterReleasesItsPilesInTheWindow()
     {
@@ -297,13 +299,66 @@ public class CollectivePlansScenarioTests
         var (gen, shield) = WeakestShield(h0);
         int need = 2 * shield + hard.WinSiegeMarginPower + 1;
         var p = hard with { SiegeMusterPercent = (int)(power * 100 / need) };
-        var (h, m) = Start(p);
+        (string Rally, int Need)? Muster(SimpleAiParams q, out SimpleAi ai)
+        {
+            var (h, m) = Start(q); // same seed and day as h0: the same fleets, so power and need hold here too
+            Look(h, Charter, h.Game.Day - 1, gen, 2);
+            ai = m.Collective;
+            return ai.SiegeMuster(fresh: true);
+        }
+        Assert.Null(Muster(p with { SiegeMusterCycleDays = 1 }, out _)); // released every day: off
+        Assert.NotNull(Muster(p with { SiegeMusterCycleDays = 0 }, out _)); // no bound: on
+        var hardDay = Muster(p, out var ai3);
+        bool released = ai3.SiegeMusterReleased();
+        _out.WriteLine($"Hard window: released {released}, muster {(hardDay != null ? "on" : "off")}");
+        Assert.Equal(!released, hardDay != null);
+    }
+
+    // ai tuning SiegeMusterPercent, the piles (#473; was covered only by the seeded SiegeMuster_GathersAPileThatBreaksCharter, Ponytail #480).
+    // With the muster on (M1's percent, no release window): a pile at the rally too weak to break the walls alone waits there (held, no order);
+    // a weak armed pile on another held world is sent to the rally (a Move order there); a pile that shells the whole need on its own is not
+    // held and goes its own way; with the muster off nothing is held.
+    [Fact]
+    public void M4_WeakPilesWaitAtTheRallyStrongOnesGo()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (h0, m0) = Start(hard);
+        var ai0 = m0.Collective;
+        string rally = ai0.Rally()!;
+        long power = ai0.MusterCallablePower(rally);
+        var (gen, shield) = WeakestShield(h0);
+        int need = 2 * shield + hard.WinSiegeMarginPower + 1;
+        var p = hard with { SiegeMusterPercent = (int)(power * 100 / need), SiegeMusterCycleDays = 0 };
+
+        var (h, m) = Start(p); // same seed and day as h0: the same fleets
+        var ai = m.Collective;
         Look(h, Charter, h.Game.Day - 1, gen, 2);
-        bool released = m.Collective.SiegeMusterReleased();
-        _out.WriteLine($"day {h.Game.Day}: released {released}");
-        Assert.Equal(!released, m.Collective.SiegeMuster(fresh: true) != null);
-        var (h2, m2) = Start(p with { SiegeMusterCycleDays = 0 });
+        var here = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Transit == null && f.At == rally && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).First();
+        string? guard = ai.GuardSystem();
+        string elsewhere = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != rally && kv.Key != guard).Select(kv => kv.Key)
+            .OrderBy(x => x, StringComparer.Ordinal).First(s => h.Fleets.FindPath(s, rally, h.Fleets.SpeedOf(here)).Ok);
+        var classes = here.Ships.Select(id => h.Economy.Find(id)!.Class).ToList();
+        int copies = need / h.Bombardment.Power(here) + 1; // enough of the same ships to shell the whole need alone
+        var weak = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Collective, "Test weak pile", classes, elsewhere)];
+        var strong = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Collective, "Test strong pile", Enumerable.Repeat(classes, copies).SelectMany(c => c), elsewhere)];
+        Assert.True(h.Bombardment.Power(weak) < need && h.Bombardment.Power(strong) >= need, $"weak {h.Bombardment.Power(weak)}, strong {h.Bombardment.Power(strong)}, need {need}");
+        var sm = ai.SiegeMuster(fresh: true); // the new piles are callable too: still on, at the rally, for the need
+        Assert.Equal((rally, need), sm);
+
+        int orders = ai.Submitted.Count;
+        Assert.True(ai.SiegeMusterHolds(here, new[] { here }, 1, rally), "a weak pile at the rally was not held");
+        Assert.Equal(orders, ai.Submitted.Count); // held: no order
+        Assert.False(ai.SiegeMusterHolds(strong, new[] { strong }, 1, elsewhere), "a pile that breaks the walls alone was held");
+        Assert.Equal(orders, ai.Submitted.Count);
+        Assert.True(ai.SiegeMusterHolds(weak, new[] { weak }, 1, elsewhere), "a weak pile elsewhere was not sent to the rally");
+        var sent = ai.Submitted.Skip(orders).ToList();
+        _out.WriteLine($"rally {rally}, need {need}; weak pile at {elsewhere}: {string.Join("; ", sent.Select(o => o.Kind + " " + o.Detail))}");
+        Assert.Contains(sent, o => o.Kind == "Move" && o.Detail.StartsWith($"fleet {weak.Id} {elsewhere} -> ", StringComparison.Ordinal) && o.Detail.Contains(rally, StringComparison.Ordinal));
+        Assert.False(ai.SiegeMusterHolds(here, new[] { here }, 0, rally), "an unarmed pile was held");
+
+        var (h2, m2) = Start(p with { SiegeMusterPercent = 0 }); // the switch off: nothing waits
         Look(h2, Charter, h2.Game.Day - 1, gen, 2);
-        Assert.NotNull(m2.Collective.SiegeMuster(fresh: true)); // no bound: on
+        var here2 = h2.Game.State.Fleets[here.Id];
+        Assert.False(m2.Collective.SiegeMusterHolds(here2, new[] { here2 }, 1, rally));
     }
 }
