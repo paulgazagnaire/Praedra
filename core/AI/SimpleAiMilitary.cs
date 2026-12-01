@@ -149,7 +149,7 @@ public sealed partial class SimpleAi
     /// The home guard stands at the system whose loss ends the game for the side, when the side holds it. New warships are only sent there
     /// when it has a shipyard (so the guard can be topped up); otherwise the guard is whatever fleet already stands there.
     /// </summary>
-    private string? GuardSystem() { var c = CriticalSystem(); return c != null && Held(c) ? c : null; }
+    internal string? GuardSystem() { var c = CriticalSystem(); return c != null && Held(c) ? c : null; }
 
     private bool? _alarm;
     /// <summary>

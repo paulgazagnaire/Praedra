@@ -295,10 +295,12 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the armed
-    /// fleets the side can call together shell SiegeMusterPercent of the need), else null. Cached per day.
+    /// fleets the side can call together shell SiegeMusterPercent of the need), else null. Cached per day (<paramref name="fresh"/>: worked out
+    /// again, for a test that has changed the picture since the day's review).
     /// </summary>
-    private (string Rally, int Need)? SiegeMuster()
+    internal (string Rally, int Need)? SiegeMuster(bool fresh = false)
     {
+        if (fresh) _siegeMusterDone = _rallyDone = false;
         if (_siegeMusterDone) return _siegeMuster;
         _siegeMusterDone = true;
         _siegeMuster = null;
@@ -308,8 +310,7 @@ public sealed partial class SimpleAi
         // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world
         // (its home guard stays), or on the way to the rally; fleets out at targets, repairing or guarding home never come, so a total that
         // counted them could hold a pile at the rally for ever
-        string? guard = GuardSystem();
-        long total = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
+        long total = MusterCallablePower(rally);
         if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
         if (SiegeMusterReleased()) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
         return _siegeMuster = (rally, need);
@@ -320,7 +321,7 @@ public sealed partial class SimpleAi
     /// time strikes to it (Paul: the enemy must not be predictable); stateless. MaxDays is held below CycleDays, so a data edit cannot bring
     /// back a muster that holds for good.
     /// </summary>
-    private bool SiegeMusterReleased() => SiegeMusterReleasedOn(Today, PlanNumber(), _p.SiegeMusterCycleDays, _p.SiegeMusterMaxDays);
+    internal bool SiegeMusterReleased() => SiegeMusterReleasedOn(Today, PlanNumber(), _p.SiegeMusterCycleDays, _p.SiegeMusterMaxDays);
 
     /// <summary>
     /// SiegeMusterReleased on a given day for a given game plan number (0 with the game plan off: no offset). The plan number's low bit is
@@ -334,8 +335,15 @@ public sealed partial class SimpleAi
         return (day + offset) % cycle >= hold;
     }
 
-    /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster); the caller only sums, so order does not matter.</summary>
-    private bool MusterCallable(Fleet f, string rally, string? guard)
+    /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
+    internal long MusterCallablePower(string rally)
+    {
+        string? guard = GuardSystem();
+        return S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
+    }
+
+    /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster).</summary>
+    internal bool MusterCallable(Fleet f, string rally, string? guard)
     {
         if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
         if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
@@ -365,11 +373,14 @@ public sealed partial class SimpleAi
     /// SiegeMusterPercent in DecideOwn, once the pile has loaded: a pile at the rally too weak to siege waits there; an armed pile elsewhere too
     /// weak to siege alone flies to the rally. True when it was held or sent.
     /// </summary>
-    private bool SiegeMusterHolds(Pile p, string at)
+    private bool SiegeMusterHolds(Pile p, string at) => SiegeMusterHolds(p.Leader, p.Members, p.Strength, at);
+
+    /// <summary>SiegeMusterHolds for a pile given by its leader, members and strength (the scenario tests call this one).</summary>
+    internal bool SiegeMusterHolds(Fleet leader, IReadOnlyCollection<Fleet> members, double strength, string at)
     {
-        if (SiegeMuster() is not { } sm || p.Strength <= 0 || ShellPower(p.Members) >= sm.Need) return false;
+        if (SiegeMuster() is not { } sm || strength <= 0 || ShellPower(members) >= sm.Need) return false;
         if (at == sm.Rally) return true;
-        return Move(p.Leader, sm.Rally);
+        return Move(leader, sm.Rally);
     }
 
     /// <summary>
