@@ -70,7 +70,8 @@ public static class AiLevels
             // Medium Collective, 96 seeds, 14 / 50 / 32 (18) and 15 / 63 / 18 (21); Medium Hand walling 4 worlds with 2 batteries, 32 seeds,
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
-            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite },
+            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite,
+                InciteMinSupport = InciteFloor }, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -101,7 +102,7 @@ public static class AiLevels
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
                 // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
                 DeepSiteShelledFront = true,
-                InciteMinSupport = HardInciteMinSupport, // the Collective incites only where its support is 41 or more (2026-12-01)
+                InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more (2026-12-01)
             },
             _ => p,
         };
@@ -143,15 +144,18 @@ public static class AiLevels
     private const int MediumDeepSite = 5, HardDeepSite = 15;
 
     /// <summary>
-    /// The Hard Collective sends Incite Uprising only to worlds where its own support, as last seen, is at least this (AI trainer 2026-12-01,
+    /// The Medium and Hard Collective send Incite Uprising only to worlds where its own support, as last seen, is at least this (AI trainer 2026-12-01,
     /// floor from Rooster: the line Neutralise uses for a flip by support). Before, 888 of 1013 Incites went where its support was 40 or less;
     /// Incite took 36% of its mission member-days, and only 3.8 of the Hand's 97 uprisings per game started under one. Hard mirror, day 3000,
     /// fog, MedE 601-792 + MedA 601-696 (288 seeds), Hand / Collective / open, Charter lost: off 35 / 134 / 119, 192; 41 (this) 27 / 154 / 107,
     /// 220 (fresh 192 alone: 21 / 85 / 86 against 18 / 100 / 74). Per game: Incite member-days 9,885 -> 6,498, uprisings started under an Incite
     /// 3.8 -> 23.4, Sabotage successes 48 -> 76. Also measured: InciteValue 100 37 / 146 / 105 (Incite time barely moved); InciteValue 0 on 192
-    /// 16 / 110 / 66 (never shipped: Paul's doctrine "Collective incite"). Medium not measured yet. Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// 16 / 110 / 66 (never shipped: Paul's doctrine "Collective incite"). Medium mirror, same 288 seeds, main 19b645e: off 19 / 178 / 91, Charter
+    /// lost 259; 41 (this) 13 / 203 / 72, 265 (first 96: Sabotage successes 44 -> 97, uprisings under an Incite 2.8 -> 18.3). Starting the floor on
+    /// day 1000 was tested and cut (#481: early Hand wins 20 vs 20 on 576 fresh seeds). Easy incites anywhere. Notes:
+    /// specs/engine/ai-notes/2026-11-27-sparring-bots.md.
     /// </summary>
-    private const int HardInciteMinSupport = 41;
+    private const int InciteFloor = 41;
 
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>

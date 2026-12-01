@@ -45,7 +45,7 @@ public class AiLevelTests
     private static readonly string[] Commander = { nameof(SimpleAiParams.FortifyWorlds), nameof(SimpleAiParams.SiegeShields), nameof(SimpleAiParams.FrontPlans), nameof(SimpleAiParams.FrontMemory),
         nameof(SimpleAiParams.Neutralise), nameof(SimpleAiParams.NeutraliseElsewherePercent), nameof(SimpleAiParams.RefitAway),
         nameof(SimpleAiParams.ShieldsFeltDays), nameof(SimpleAiParams.RaidShieldsSeen), nameof(SimpleAiParams.WreckShields), nameof(SimpleAiParams.FighterWaitMax), nameof(SimpleAiParams.WinWallsForgetDays), nameof(SimpleAiParams.WinSiege), nameof(SimpleAiParams.GuardedOriginWait), nameof(SimpleAiParams.MissionRiskPercent),
-        nameof(SimpleAiParams.ShelledSitePenalty), nameof(SimpleAiParams.CampaignSkipWon), nameof(SimpleAiParams.DeepSitePenalty) }; // Rooster 2026-11-27, SimpleAiCollectivePlansTests; ShelledSiteTests (Maverick 2026-11-29); DeepSiteTests (Maverick 2026-11-30)
+        nameof(SimpleAiParams.ShelledSitePenalty), nameof(SimpleAiParams.CampaignSkipWon), nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.InciteMinSupport) }; // Rooster 2026-11-27, SimpleAiCollectivePlansTests; ShelledSiteTests (Maverick 2026-11-29); DeepSiteTests (Maverick 2026-11-30); InciteFloorTests (Maverick 2026-12-01)
     private static readonly string[] GamePlan = { nameof(SimpleAiParams.PlanSectorSpreadPercent), nameof(SimpleAiParams.PlanSystemSpreadPercent) };
     private static readonly string[] PlayToWin = { nameof(SimpleAiParams.WinRushDefenders), nameof(SimpleAiParams.InvasionRegimentTarget), nameof(SimpleAiParams.TroopCapacityTarget), nameof(SimpleAiParams.AfterCharterDiplomats) };
 
@@ -104,7 +104,6 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.CharterShields), // the Hard Hand walls Charter thicker, built and paid as any shield (AI trainer 2026-11-29, CharterShieldsTests)
                                             nameof(SimpleAiParams.CrisisScrapsSpareYards), nameof(SimpleAiParams.OptionalBuildsPaid), // the Hard Hand's upkeep crisis: idle yards before warships, no unpaid troops (AI trainer 2026-11-30, QA-140, CrisisSpareYardsTests)
                                             nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.DeepSiteShelledFront), // the Hard Hand builds its economy deeper, 15 against Medium 5, and a deep world shelled lately counts as the front (AI trainer 2026-11-30, DeepSiteTests, QA-141)
-                                            nameof(SimpleAiParams.InciteMinSupport), // the Hard Collective incites only where its support is 41 or more (AI trainer 2026-12-01, InciteFloorTests)
                                             nameof(SimpleAiParams.SiegeMusterPercent), nameof(SimpleAiParams.SiegeMusterCycleDays), nameof(SimpleAiParams.SiegeMusterMaxDays) }; // the Hard Collective gathers to break Charter's thick walls (Rooster 2026-11-30, SimpleAiCollectivePlansTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
@@ -131,7 +130,7 @@ public class AiLevelTests
             WorldsPerConstructionYard = 5, MaxConstructionYards = 30, YardsFromMargin = true, ShipyardsPerSystem = 5, AdvancedShipyards = true,
             RefitBelowPercent = 50, ShipResearchMissions = 3, ShipResearchValue = 600, DesiredShipyards = 15, HoldShipPercent = 10, GarrisonsFirstHoldsNavy = true, Campaign = true, StrandedAgentsHome = true,
             FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, Neutralise = true, NeutraliseElsewherePercent = 100, RefitAway = true,
-            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10, FoundYardSystems = 8, CampaignSkipWon = true, DeepSitePenalty = 5 }, AiLevels.For(AiLevel.Medium, b));
+            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10, FoundYardSystems = 8, CampaignSkipWon = true, DeepSitePenalty = 5, InciteMinSupport = 41 }, AiLevels.For(AiLevel.Medium, b));
     }
 
     [Theory]
