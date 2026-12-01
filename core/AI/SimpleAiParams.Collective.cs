@@ -144,4 +144,13 @@ public sealed partial record SimpleAiParams
     /// flying to the guard world does not (it joins the home guard there). Off = callable fleets only (DEFAULT).
     /// </summary>
     public bool SiegeMusterCountAll { get; init; }
+
+    /// <summary>
+    /// SiegeMusterStrike (Rooster 2026-12-01, rooster-log.md): with the muster on, a pile that shells its whole need and carries the regiments
+    /// Charter wants (WinTroopsWanted) goes to Charter. In 94 of 144 muster spells that ended in a release (MedE Hard, seeds 1-96) a pile at
+    /// the rally had reached the need; on seed 12 day 1455 Charter scored 24181 and a world next to it 23069, so the tie-break among targets
+    /// within 5% sent the pile there. Before the pile is ready the target choice is unchanged, so it still varies per game.
+    /// Off = the pile picks its target like any other (DEFAULT).
+    /// </summary>
+    public bool SiegeMusterStrike { get; init; }
 }

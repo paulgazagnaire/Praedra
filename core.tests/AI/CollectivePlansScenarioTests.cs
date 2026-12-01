@@ -390,4 +390,45 @@ public class CollectivePlansScenarioTests
         foreach (var id in flying.Ships) { var o = h.Economy.Find(id)!; o.Hull = o.Hull * (hard.RepairBelowPercent - 1) / 100; } // rule: ai tuning, RepairBelowPercent
         Assert.False(ai.MusterCallable(flying, elsewhere, guard), "a fleet due for repair was counted");
     }
+    // ai tuning SiegeMusterStrike (Rooster 2026-12-01, rooster-log.md). Same scenario as M4 with the muster on: a pile at the rally that shells
+    // the whole need and carries the regiments Charter wants goes to Charter (a Move order there). Short of the need, short of the regiments, or
+    // with the switch off, it does not (it picks its target like any other, PickTarget, whose tie-break keeps the choice varied per game).
+    [Fact]
+    public void M6_AReadyPileStrikesCharter()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (h0, m0) = Start(hard);
+        string rally = m0.Collective.Rally()!;
+        long power = m0.Collective.MusterCallablePower(rally);
+        var (gen, shield) = WeakestShield(h0);
+        int need = 2 * shield + hard.WinSiegeMarginPower + 1;
+        Assert.True(hard.SiegeMusterStrike);
+        var p = hard with { SiegeMusterPercent = (int)(power * 100 / need), SiegeMusterCycleDays = 0 };
+        foreach (var (strike, strong, troops, goes) in new[] { (true, true, true, true), (true, false, true, false), (true, true, false, false), (false, true, true, false) })
+        {
+            var (h, m) = Start(p with { SiegeMusterStrike = strike }); // same seed and day as h0: the same fleets
+            var ai = m.Collective;
+            Look(h, Charter, h.Game.Day - 1, gen, 2);
+            var here = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Transit == null && f.At == rally && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).First();
+            var classes = here.Ships.Select(id => h.Economy.Find(id)!.Class).ToList();
+            int copies = strong ? need / h.Bombardment.Power(here) + 1 : 1;
+            var pile = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Collective, "Test siege pile", Enumerable.Repeat(classes, copies).SelectMany(c => c), rally)];
+            int boarded = 0;
+            if (troops) // the test boards the Collective's regiments onto the pile's ships (the troops package loads them; set directly here)
+            {
+                var slots = pile.Ships.SelectMany(id => Enumerable.Repeat(id, h.Fleets.ClassOf(h.Economy.Find(id)!)!.TroopCapacity)).ToList();
+                foreach (var o in h.Economy.Objects.Where(o => o.Side == Side.Collective && o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.AboardShip == 0)
+                             .OrderBy(o => o.Id).Take(slots.Count).ToList())
+                { o.AboardShip = slots[boarded++]; o.System = null; }
+            }
+            Assert.Equal((rally, need), ai.SiegeMuster(fresh: true));
+            int orders = ai.Submitted.Count;
+            bool went = ai.SiegeMusterStrikes(pile, new List<Praedra.Core.Fleets.Fleet> { pile }, rally);
+            var sent = ai.Submitted.Skip(orders).ToList();
+            _out.WriteLine($"strike {strike}, shell {h.Bombardment.Power(pile)}/{need}, regiments aboard {boarded}: {(went ? string.Join("; ", sent.Select(o => o.Kind + " " + o.Detail)) : "stays")}");
+            Assert.Equal(goes, went);
+            if (goes) Assert.Contains(sent, o => o.Kind == "Move" && o.Detail.StartsWith($"fleet {pile.Id} {rally} -> ", StringComparison.Ordinal) && o.Detail.Contains(Charter, StringComparison.Ordinal));
+            else Assert.Equal(orders, ai.Submitted.Count);
+        }
+    }
 }

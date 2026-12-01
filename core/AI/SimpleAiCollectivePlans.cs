@@ -335,6 +335,18 @@ public sealed partial class SimpleAi
         return (day + offset) % cycle >= hold;
     }
 
+    /// <summary>
+    /// SiegeMusterStrike: a pile that shells the muster's whole need and carries the regiments Charter wants (WinTroopsWanted) goes to Charter.
+    /// The muster gathered it for that siege; PickTarget's tie-break among targets within 5% could send it to a campaign world next door instead.
+    /// </summary>
+    internal bool SiegeMusterStrikes(Fleet leader, List<Fleet> members, string at) { var p = MakePile(leader, members); return SiegeMusterStrikes(p, p.Aboard, at); }
+    private bool SiegeMusterStrikes(Pile p, int aboard, string at)
+    {
+        if (!_p.SiegeMusterStrike || SiegeMuster() is not { } sm || WinTarget() is not { } win || ShellPower(p.Members) < sm.Need) return false;
+        int want = WinTroopsWanted(p, at);
+        return want > 0 && aboard >= want && Move(p.Leader, win);
+    }
+
     /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
     internal long MusterCallablePower(string rally)
     {
