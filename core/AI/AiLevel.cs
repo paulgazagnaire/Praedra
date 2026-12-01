@@ -105,6 +105,7 @@ public static class AiLevels
                 SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
                 SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
                 SiegeMusterCountAll = HardSiegeMusterCountAll, // the gate counts the whole fit navy (Rooster 2026-12-01)
+                SiegeMusterStrike = HardSiegeMusterStrike, // a pile ready for Charter goes there (Rooster 2026-12-01)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -319,6 +320,14 @@ public static class AiLevels
     /// (the piles leave the Hearth's region more often). Charter taken in 192 games of 288 against 154.
     /// </summary>
     private const bool HardSiegeMusterCountAll = true;
+
+    /// <summary>
+    /// SiegeMusterStrike at Hard (Rooster 2026-12-01): with the muster on, a pile that shells the whole need and carries the regiments Charter
+    /// wants goes to Charter, not to a campaign world next door that PickTarget's tie-break may pick. Hard mirror, MedE, 2000 days, on SiegeMusterCountAll
+    /// (Ponytail's guard fix in), C / H / open, Hearth lost: seeds 1-288 86 / 12 / 190, 40 -> 93 / 10 / 185, 37; seeds 289-576 82 / 6 / 200, 37 ->
+    /// 98 / 5 / 185, 34. Both sets: +23 Collective wins (40 gained, 17 lost), -3 Hand wins, -6 Hearths lost; Charter taken in 432 games of 576 against 384.
+    /// </summary>
+    private const bool HardSiegeMusterStrike = true;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

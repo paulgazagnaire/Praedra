@@ -335,6 +335,18 @@ public sealed partial class SimpleAi
         return (day + offset) % cycle >= hold;
     }
 
+    /// <summary>
+    /// SiegeMusterStrike: a pile that shells the muster's whole need and carries the regiments Charter wants (WinTroopsWanted) goes to Charter.
+    /// The muster gathered it for that siege; PickTarget's tie-break among targets within 5% could send it to a campaign world next door instead.
+    /// </summary>
+    internal bool SiegeMusterStrikes(Fleet leader, List<Fleet> members, string at) { var p = MakePile(leader, members); return SiegeMusterStrikes(p, p.Aboard, at); }
+    private bool SiegeMusterStrikes(Pile p, int aboard, string at)
+    {
+        if (!_p.SiegeMusterStrike || SiegeMuster() is not { } sm || WinTarget() is not { } win || ShellPower(p.Members) < sm.Need) return false;
+        int want = WinTroopsWanted(p, at);
+        return want > 0 && aboard >= want && Move(p.Leader, win);
+    }
+
     /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
     internal long MusterCallablePower(string rally)
     {
@@ -346,7 +358,8 @@ public sealed partial class SimpleAi
     internal bool MusterCallable(Fleet f, string rally, string? guard)
     {
         if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
-        if (_p.SiegeMusterCountAll) return f.Transit != null || f.At == rally || f.At != guard; // rule: ai tuning, SimpleAiParams.SiegeMusterCountAll
+        // rule: ai tuning, SimpleAiParams.SiegeMusterCountAll: a fleet flying to the guard world joins the home guard there, so it never comes (Ponytail #484)
+        if (_p.SiegeMusterCountAll) return f.Transit is { } ct ? ct.Path.Count == 0 || ct.Path[^1] == rally || ct.Path[^1] != guard : f.At == rally || f.At != guard;
         if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
         return f.At != null && Held(f.At) && (f.At == rally || f.At != guard);
     }

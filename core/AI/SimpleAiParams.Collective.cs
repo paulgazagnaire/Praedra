@@ -140,7 +140,17 @@ public sealed partial record SimpleAiParams
     /// except the home guard, wherever it stands or flies, not only the fleets idle on held worlds or flying to the rally. In 8 MedE Hard games
     /// left open at day 2000 with 70%+ of the worlds and Charter walled (160 shields, need 201), the Collective's whole navy shelled 186-315 but
     /// the callable part averaged 14-32: every fleet that came home was sent out again at once, so the gate never opened and no pile gathered.
-    /// The release window (SiegeMusterCycleDays) still frees the piles. Off = callable fleets only (DEFAULT).
+    /// The release window (SiegeMusterCycleDays) still frees the piles. A fleet at an enemy or neutral world counts too (the whole fit navy); one
+    /// flying to the guard world does not (it joins the home guard there). Off = callable fleets only (DEFAULT).
     /// </summary>
     public bool SiegeMusterCountAll { get; init; }
+
+    /// <summary>
+    /// SiegeMusterStrike (Rooster 2026-12-01, rooster-log.md): with the muster on, a pile that shells its whole need and carries the regiments
+    /// Charter wants (WinTroopsWanted) goes to Charter. In 94 of 144 muster spells that ended in a release (MedE Hard, seeds 1-96) a pile at
+    /// the rally had reached the need; on seed 12 day 1455 Charter scored 24181 and a world next to it 23069, so the tie-break among targets
+    /// within 5% sent the pile there. Before the pile is ready the target choice is unchanged, so it still varies per game.
+    /// Off = the pile picks its target like any other (DEFAULT).
+    /// </summary>
+    public bool SiegeMusterStrike { get; init; }
 }

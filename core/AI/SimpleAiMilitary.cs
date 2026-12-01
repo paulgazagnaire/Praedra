@@ -575,6 +575,7 @@ public sealed partial class SimpleAi
             }
             // the system that wins the game, believed (nearly) undefended and within reach: load the regiments it needs first, then go for it
             if (aboard < WinTroopsWanted(p, at) && Fetch()) return;
+            if (SiegeMusterStrikes(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterStrike (SimpleAiCollectivePlans.cs)
             bool limited = _p.MaxOffensives != int.MaxValue;
             var t = !limited || Offensives() < _p.MaxOffensives ? PickTarget(p, aboard, at) : null;
             if (t != null && Move(f, t)) { if (limited) _offensives++; return; }
