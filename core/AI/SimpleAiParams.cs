@@ -769,6 +769,12 @@ public sealed partial record SimpleAiParams
     /// 888 of 1013 Incites went where the Collective's support was 40 or less. Hard sets 41 (AiLevels, 288-seed numbers there). 0 = off (DEFAULT).
     /// </summary>
     public int InciteMinSupport { get; init; }
+    /// <summary>
+    /// InciteFloorFromDay (AI trainer 2026-12-01, QA r282 watch on #479): InciteMinSupport applies only from this game day on; before it the
+    /// Collective incites anywhere, as without the floor. With the floor from day 0 the Hard Hand AI won before day 1000 in 8 of 288 games
+    /// against 3 without. Hard sets 1000 (AiLevels, numbers there). 0 = the floor from the start (DEFAULT).
+    /// </summary>
+    public int InciteFloorFromDay { get; init; }
     /// <summary>Sabotage: per facility the picture shows at the target. DEFAULT.</summary>
     public int SabotageValuePerFacility { get; init; } = 60;
     public int ResearchValue { get; init; } = 250;

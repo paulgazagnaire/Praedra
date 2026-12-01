@@ -102,6 +102,7 @@ public static class AiLevels
                 // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
                 DeepSiteShelledFront = true,
                 InciteMinSupport = HardInciteMinSupport, // the Collective incites only where its support is 41 or more (2026-12-01)
+                InciteFloorFromDay = HardInciteFloorFromDay, // ... from day 1000 on; anywhere before (QA r282 watch)
             },
             _ => p,
         };
@@ -152,6 +153,16 @@ public static class AiLevels
     /// 16 / 110 / 66 (never shipped: Paul's doctrine "Collective incite"). Medium not measured yet. Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
     /// </summary>
     private const int HardInciteMinSupport = 41;
+
+    /// <summary>
+    /// The Hard floor above applies from this day on; before it the Collective incites anywhere (AI trainer 2026-12-01, QA r282 watch on #479:
+    /// with the floor from day 0 the Hand AI won before day 1000 in 8 of 288 games, 3 without). Same 288 seeds, main 63433cb, Hand / Collective /
+    /// open, Hand wins before day 1000, Charter lost: no floor 34 / 126 / 128, 3, 197; floor from day 0 26 / 154 / 108, 8, 221; from day 1000
+    /// (this) 27 / 149 / 112, 3, 220. Before day 1000 the game is the no-floor game, so the early Hand wins are the same 3 games. A 1000-day trace
+    /// (MedA 601-632) found no early cost from the floor itself (uprisings 29.6 vs 27.8 per game, worlds taken by uprising 17.2 vs 18.2), so
+    /// the 5 extra early wins may be chance; the early MedA losses are Hearth losses (Rooster). Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// </summary>
+    private const int HardInciteFloorFromDay = 1000;
 
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>

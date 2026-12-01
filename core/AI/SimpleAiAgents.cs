@@ -76,7 +76,8 @@ public sealed partial class SimpleAi
     /// InciteMinSupport: an Incite Uprising may go to this world only when the side's own support there, as last seen, is at least the floor
     /// (unknown support allows it). rule: ai tuning, SimpleAiParams.InciteMinSupport (AI trainer 2026-11-30); m2-uprisings-and-garrison.
     /// </summary>
-    internal bool InciteAllowedAt(string system) => _p.InciteMinSupport <= 0 || SupportSeen(system) is not int sup || sup >= _p.InciteMinSupport;
+    internal bool InciteAllowedAt(string system) => _p.InciteMinSupport <= 0 || _h.Game.Day < _p.InciteFloorFromDay // InciteFloorFromDay: no floor before that day
+        || SupportSeen(system) is not int sup || sup >= _p.InciteMinSupport;
 
     /// <summary>Diplomacy is cancelled once its target's own support reaches DiplomacyStopSupport (the diplomat is wanted elsewhere). m5-missions §Orders (CancelMission).</summary>
     private void PlanMissionCancels()
