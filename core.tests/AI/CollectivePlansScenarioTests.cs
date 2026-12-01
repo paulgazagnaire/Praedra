@@ -364,8 +364,8 @@ public class CollectivePlansScenarioTests
 
     // ai tuning SiegeMusterCountAll (Rooster 2026-12-01, rooster-log.md): at the Hard level the gate counts every armed fleet fit to fight but
     // the home guard, wherever it stands or flies: in open games the callable part was about a tenth of the navy, so the gate never opened.
-    // Same scenario as M2: a fleet flying to another world now counts for this rally too; the home guard and a fleet due for repair still do
-    // not; and the Hard count is at least the callable one.
+    // Same scenario as M2: a fleet flying to another world now counts for this rally too; the home guard, a fleet flying to the guard world (it
+    // joins the home guard there, Ponytail #484) and a fleet due for repair still do not; and the Hard count is at least the callable one.
     [Fact]
     public void M5_TheHardGateCountsTheWholeFitNavy()
     {
@@ -382,6 +382,7 @@ public class CollectivePlansScenarioTests
         Assert.True(ai.MusterCallable(flying, elsewhere, guard), "a fleet flying to another world was not counted");
         Assert.True(ai.MusterCallable(here, elsewhere, guard: null));
         Assert.False(ai.MusterCallable(here, elsewhere, guard: here.At), "the home guard was counted");
+        Assert.False(ai.MusterCallable(flying, elsewhere, guard: flying.Transit!.Path[^1]), "a fleet flying to the guard world was counted"); // Ponytail #484
         var (h1, m1) = Start(hard with { SiegeMusterCountAll = false }); // same seed and day: the same fleets
         long all = ai.MusterCallablePower(elsewhere), callable = m1.Collective.MusterCallablePower(elsewhere);
         _out.WriteLine($"for {elsewhere}: whole fit navy {all}, callable {callable}");

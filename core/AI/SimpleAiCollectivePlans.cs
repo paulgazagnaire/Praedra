@@ -346,7 +346,8 @@ public sealed partial class SimpleAi
     internal bool MusterCallable(Fleet f, string rally, string? guard)
     {
         if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
-        if (_p.SiegeMusterCountAll) return f.Transit != null || f.At == rally || f.At != guard; // rule: ai tuning, SimpleAiParams.SiegeMusterCountAll
+        // rule: ai tuning, SimpleAiParams.SiegeMusterCountAll: a fleet flying to the guard world joins the home guard there, so it never comes (Ponytail #484)
+        if (_p.SiegeMusterCountAll) return f.Transit is { } ct ? ct.Path.Count == 0 || ct.Path[^1] == rally || ct.Path[^1] != guard : f.At == rally || f.At != guard;
         if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
         return f.At != null && Held(f.At) && (f.At == rally || f.At != guard);
     }
