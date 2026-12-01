@@ -37,6 +37,7 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.CampaignSkipWon);
         Assert.Equal(0, p.SiegeMusterPercent);
         Assert.Equal(0, p.SiegeMusterCycleDays); // no bound
+        Assert.False(p.SiegeMusterCountAll);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -445,6 +446,8 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(70, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
         Assert.Equal(240, AiLevels.For(AiLevel.Hard).SiegeMusterCycleDays); // #473: the muster holds piles 180 days of every 240, never for good
         Assert.Equal(180, AiLevels.For(AiLevel.Hard).SiegeMusterMaxDays);
+        Assert.True(AiLevels.For(AiLevel.Hard).SiegeMusterCountAll); // Rooster 2026-12-01: the gate counts the whole fit navy (rooster-log.md)
+        Assert.False(AiLevels.For(AiLevel.Medium).SiegeMusterCountAll);
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard }) // a muster that never releases would hold for good (the code clamps it too)
         {
             var p = AiLevels.For(level);

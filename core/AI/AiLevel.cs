@@ -104,6 +104,7 @@ public static class AiLevels
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
                 SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
                 SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
+                SiegeMusterCountAll = HardSiegeMusterCountAll, // the gate counts the whole fit navy (Rooster 2026-12-01)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -309,6 +310,15 @@ public static class AiLevels
     /// 43 / 15 / 230, 44 with fixed days (seeds +16 / -19, neutral).
     /// </summary>
     private const int HardSiegeMusterCycle = 240, HardSiegeMusterHold = 180;
+
+    /// <summary>
+    /// SiegeMusterCountAll at Hard (Rooster 2026-12-01): the muster's gate counts every fit armed fleet but the home guard, not only the idle
+    /// ones (the callable part was about a tenth of the navy, so the gate almost never opened). Hard mirror, MedE, 2000 days, main 63433cb,
+    /// C / H / open, Hearth lost: seeds 1-288 71 / 8 / 209, 34 -> 86 / 12 / 190, 39 (Collective wins 32 gained, 17 lost); seeds 289-576
+    /// 63 / 4 / 221, 30 -> 82 / 6 / 200, 37 (35 gained, 16 lost). Both sets: +34 Collective wins, +6 Hand wins, +12 Hearths lost of 576
+    /// (the piles leave the Hearth's region more often). Charter taken in 192 games of 288 against 154.
+    /// </summary>
+    private const bool HardSiegeMusterCountAll = true;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;
