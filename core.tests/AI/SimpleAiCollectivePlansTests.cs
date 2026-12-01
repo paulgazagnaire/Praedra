@@ -484,7 +484,8 @@ public class SimpleAiCollectivePlansTests
             (bool Gathered, int ShieldsAtEnd, Side? Winner) Run(int percent)
             {
                 var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
-                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { SiegeMusterPercent = percent }); // off (0) is the Hard level without it; on is the Hard level
+                var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { SiegeMusterPercent = percent, InciteMinSupport = 0 }); // off (0) is the Hard level without it; on is the Hard level
+                // InciteMinSupport pinned off (Maverick 2026-12-01): with it seed 41 still bares Charter (Sabotage), but with no siege pile, so the seed lost this scenario
                 string charter = ControlModule.CapitalSystem; bool gathered = false;
                 int margin = AiLevels.For(AiLevel.Hard).WinSiegeMarginPower;
                 while (host.Game.Day < 2000 && host.Victory.Winner == null)
