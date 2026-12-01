@@ -106,6 +106,7 @@ public static class AiLevels
                 SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
                 SiegeMusterCountAll = HardSiegeMusterCountAll, // the gate counts the whole fit navy (Rooster 2026-12-01)
                 SiegeMusterStrike = HardSiegeMusterStrike, // a pile ready for Charter goes there (Rooster 2026-12-01)
+                RefusedWallsFloor = HardRefusedWallsFloor, // a refused landing means two shield generators at least (Rooster 2026-12-01)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -328,6 +329,14 @@ public static class AiLevels
     /// 98 / 5 / 185, 34. Both sets: +23 Collective wins (40 gained, 17 lost), -3 Hand wins, -6 Hearths lost; Charter taken in 432 games of 576 against 384.
     /// </summary>
     private const bool HardSiegeMusterStrike = true;
+
+    /// <summary>
+    /// RefusedWallsFloor at Hard (Rooster 2026-12-01): a landing refused for the shields since the last look means the shields seen are at least
+    /// two of the weakest generator class, so the siege muster's need no longer falls to 41. Hard mirror, MedE, 2000 days, on #485's Hard,
+    /// C / H / open, Hearth lost: seeds 1-288 93 / 10 / 185, 37 -> 95 / 10 / 183, 37; seeds 289-576 98 / 5 / 185, 34 -> 101 / 5 / 182, 34.
+    /// Both sets: +5 Collective wins, none lost; Hand wins and Hearths unchanged; 566 of 576 games identical.
+    /// </summary>
+    private const bool HardRefusedWallsFloor = true;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

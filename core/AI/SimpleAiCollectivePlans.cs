@@ -271,6 +271,17 @@ public sealed partial class SimpleAi
     /// after <paramref name="lookStamp"/> (the day of the side's last look at its facilities; null = never looked) and within WinWallsForgetDays.
     /// A refused landing teaches the AI as a shelling does; without it a fleet would land, be refused and land again every day.
     /// </summary>
+    /// <summary>
+    /// RefusedWallsFloor: a landing refused for the shields since the last look (WallsRefused) proves two shield generators or more
+    /// (m3-assault check 4), so the shields seen are at least two of the weakest generator class; 0 without such a refusal or with the switch off.
+    /// </summary>
+    private int RefusedWallsFloor(string system, int? lookStamp)
+    {
+        if (!_p.RefusedWallsFloor || !WallsRefusedSince(system, lookStamp)) return 0;
+        int weakest = _h.Data.Defenses.Classes.Where(c => c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator && c.Shield > 0).Select(c => c.Shield).DefaultIfEmpty(0).Min();
+        return 2 * weakest; // rule: m3-assault check 4 (two or more shield generators forbid a landing), m3-bombardment §2 Shields
+    }
+
     private bool WallsRefusedSince(string system, int? lookStamp)
     {
         if (!WallsForgetOn) return false;
@@ -336,8 +347,9 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>
-    /// SiegeMusterStrike: a pile that shells the muster's whole need and carries the regiments Charter wants (WinTroopsWanted) goes to Charter.
-    /// The muster gathered it for that siege; PickTarget's tie-break among targets within 5% could send it to a campaign world next door instead.
+    /// SiegeMusterStrike: a pile that shells the muster's whole need and carries the regiments Charter wants (WinTroopsWanted) goes to Charter,
+    /// from any held world, not only the rally. The muster gathered it for that siege; PickTarget's tie-break among targets within 5% could send
+    /// it to a campaign world next door instead. The strike is not counted against MaxOffensives (only Easy sets one, and Easy has no muster).
     /// </summary>
     internal bool SiegeMusterStrikes(Fleet leader, List<Fleet> members, string at) { var p = MakePile(leader, members); return SiegeMusterStrikes(p, p.Aboard, at); }
     private bool SiegeMusterStrikes(Pile p, int aboard, string at)

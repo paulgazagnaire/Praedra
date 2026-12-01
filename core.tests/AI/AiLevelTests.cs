@@ -106,7 +106,8 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.DeepSiteShelledFront), // the Hard Hand builds its economy deeper, 15 against Medium 5, and a deep world shelled lately counts as the front (AI trainer 2026-11-30, DeepSiteTests, QA-141)
                                             nameof(SimpleAiParams.SiegeMusterPercent), nameof(SimpleAiParams.SiegeMusterCycleDays), nameof(SimpleAiParams.SiegeMusterMaxDays), // the Hard Collective gathers to break Charter's thick walls (Rooster 2026-11-30, SimpleAiCollectivePlansTests)
                                             nameof(SimpleAiParams.SiegeMusterCountAll), // its gate counts the whole fit navy (Rooster 2026-12-01, CollectivePlansScenarioTests M5)
-                                            nameof(SimpleAiParams.SiegeMusterStrike) }; // a pile ready for Charter goes there (Rooster 2026-12-01, CollectivePlansScenarioTests M6)
+                                            nameof(SimpleAiParams.SiegeMusterStrike), // a pile ready for Charter goes there (Rooster 2026-12-01, CollectivePlansScenarioTests M6)
+                                            nameof(SimpleAiParams.RefusedWallsFloor) }; // a refused landing means two shield generators at least (Rooster 2026-12-01, CollectivePlansScenarioTests W3)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
     }
