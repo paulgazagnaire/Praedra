@@ -13,10 +13,11 @@ public enum AiLevel
     Medium,
     /// <summary>
     /// Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs. What Hard adds (the
-    /// list AiLevelTests.Hard_IsSmarterNotRicher pins): both sides review the military every day and the Hand hunts the Hearth with 8 speculators;
-    /// the Collective keeps more agents and raids out (Cells counts, watch looks, raid strikes), reaches 6 lanes, runs two campaigns at once, acts
-    /// on leader sightings up to 5 days old and gathers to break Charter's walls (siege muster); the Hand walls Charter with 4 shields, scraps idle
-    /// yards before warships in an upkeep crisis and builds its economy deeper (DeepSitePenalty 15, Medium 5; a shelled deep world is the front).
+    /// fields AiLevelTests.Hard_IsSmarterNotRicher pins; the values live in AiLevels.For): both sides review the military more often and the Hand
+    /// hunts the Hearth with more speculators; the Collective keeps more agents and raids out (Cells counts, watch looks, raid strikes), reaches
+    /// farther, runs more campaigns at once, acts on older leader sightings and gathers to break Charter's walls (siege muster); the Hand walls
+    /// Charter thicker, scraps idle yards before warships in an upkeep crisis, never orders troops or transports it can't pay for, and builds its
+    /// economy deeper (a shelled deep world counts as the front).
     /// </summary>
     Hard,
 }
