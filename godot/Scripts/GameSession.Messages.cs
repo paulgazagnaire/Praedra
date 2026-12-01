@@ -331,9 +331,8 @@ public sealed partial class GameSession
             case SystemCaptured c:
             {
                 // (B5a) a world can now go neutral (To = null) or join a side by support
-                string who = c.To == Player ? "You captured" : (c.From == Player ? "You lost" : c.To is Side to ? $"The {NameOf(to)} captured" : "Neutral now:");
                 var kind = c.To == Player ? MsgKind.Good : (c.From == Player ? MsgKind.Bad : MsgKind.Info);
-                var m = new Message(d, $"{who} {c.System}.", c.System, kind);
+                var m = new Message(d, CaptureText(c), c.System, kind);
                 if (c.To == Player || c.From == Player) { o.PauseReason ??= "captured"; o.Popup ??= m with { Title = "System captured", Detail = m.Text }; }
                 yield return m;
                 break;
@@ -544,5 +543,13 @@ public sealed partial class GameSession
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail);
         if (o.PauseReason != "destroyed") { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
+    }
+
+    /// <summary>The log line for a capture, as the player reads it (the playtest matches hidden captures against it, m5-fog-and-hq §N8).</summary>
+    public string CaptureText(SystemCaptured c)
+    {
+        // (B5a) a world can now go neutral (To = null) or join a side by support
+        string who = c.To == Player ? "You captured" : (c.From == Player ? "You lost" : c.To is Side to ? $"The {NameOf(to)} captured" : "Neutral now:");
+        return $"{who} {c.System}.";
     }
 }

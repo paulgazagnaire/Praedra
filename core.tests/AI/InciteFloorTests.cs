@@ -30,19 +30,20 @@ public class InciteFloorTests
         return s;
     }
 
-    // ai tuning InciteMinSupport I1: the Hard Collective's floor is 41; below it no Incite, at it Incite is allowed; Medium (floor 0) incites anywhere.
+    // ai tuning InciteMinSupport I1: the Medium and Hard Collective's floor is 41; below it no Incite, at it Incite is allowed; Easy (floor 0) incites anywhere.
     [Fact]
-    public void I1_HardCollectiveIncitesOnlyWhereItsSupportReachesTheFloor()
+    public void I1_CollectiveIncitesOnlyWhereItsSupportReachesTheFloor()
     {
         var hard = AiLevels.For(AiLevel.Hard);
         Assert.Equal(41, hard.InciteMinSupport);
-        Assert.Equal(0, AiLevels.For(AiLevel.Medium).InciteMinSupport);
+        Assert.Equal(41, AiLevels.For(AiLevel.Medium).InciteMinSupport);
+        Assert.Equal(0, AiLevels.For(AiLevel.Easy).InciteMinSupport);
 
         var (h, m) = Start(hard);
         Assert.False(m.Collective.InciteAllowedAt(HandWorldSeenAt(h, 40)));
         Assert.True(m.Collective.InciteAllowedAt(HandWorldSeenAt(h, 41)));
 
-        var (hm, mm) = Start(AiLevels.For(AiLevel.Medium));
+        var (hm, mm) = Start(AiLevels.For(AiLevel.Easy));
         Assert.True(mm.Collective.InciteAllowedAt(HandWorldSeenAt(hm, 10)));
     }
 }
