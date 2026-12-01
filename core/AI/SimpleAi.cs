@@ -284,11 +284,11 @@ public sealed partial class SimpleAi
         if (_view == null) return _h.Defenses.ShieldStrength(system);
         var fac = WallsSeen(system); // WinWallsForgetDays: SimpleAiCollectivePlans.cs
         if (ShieldsFelt(system, fac?.Stamp) is int felt) return felt; // SimpleAiCollectivePlans.cs: an own shelling since the last look met them
-        if (fac == null) return 0;
         int s = 0;
-        foreach (var (cls, count) in fac.Value)
-            if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator) s += c.Shield * count;
-        return s;
+        if (fac != null)
+            foreach (var (cls, count) in fac.Value)
+                if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator) s += c.Shield * count;
+        return Math.Max(s, RefusedWallsFloor(system, fac?.Stamp)); // SimpleAiCollectivePlans.cs: a refused landing means two generators at least
     }
 
     /// <summary>The events the AI reads (its own losses, captures, bombardments). No fog: all. Fog: the side's filtered feed (§N8).</summary>

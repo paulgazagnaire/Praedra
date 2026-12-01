@@ -147,10 +147,19 @@ public sealed partial record SimpleAiParams
 
     /// <summary>
     /// SiegeMusterStrike (Rooster 2026-12-01, rooster-log.md): with the muster on, a pile that shells its whole need and carries the regiments
-    /// Charter wants (WinTroopsWanted) goes to Charter. In 94 of 144 muster spells that ended in a release (MedE Hard, seeds 1-96) a pile at
+    /// Charter wants (WinTroopsWanted) goes to Charter, from any held world (not only the rally), outside MaxOffensives (only Easy sets one). In 94 of 144 muster spells that ended in a release (MedE Hard, seeds 1-96) a pile at
     /// the rally had reached the need; on seed 12 day 1455 Charter scored 24181 and a world next to it 23069, so the tie-break among targets
     /// within 5% sent the pile there. Before the pile is ready the target choice is unchanged, so it still varies per game.
     /// Off = the pile picks its target like any other (DEFAULT).
     /// </summary>
     public bool SiegeMusterStrike { get; init; }
+
+    /// <summary>
+    /// RefusedWallsFloor (Rooster 2026-12-01, rooster-log.md): when a landing was refused for the shields since the last look (WallsRefused) and
+    /// the picture shows no shields or fewer (the look forgotten after WinWallsForgetDays, or older than the generators), the shields seen are at
+    /// least two of the weakest shield generator class, the fewest that forbid a landing (m3-assault check 4). Without it the siege muster's
+    /// need fell to WinSiegeMarginPower + 1 (41) and piles far too weak went to shell 160 shields. An own shelling since (ShieldsFelt) still
+    /// overrides. Off = a refusal forbids the landing but adds no shields (DEFAULT).
+    /// </summary>
+    public bool RefusedWallsFloor { get; init; }
 }

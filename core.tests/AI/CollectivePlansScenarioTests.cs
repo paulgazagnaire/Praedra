@@ -94,6 +94,31 @@ public class CollectivePlansScenarioTests
         Assert.Equal(2 * shield, ai.ShieldStrengthSeen(Charter)); // the refusal keeps the old look's shields (Ponytail #475)
     }
 
+    // ai tuning RefusedWallsFloor (Rooster 2026-12-01; m3-assault check 4: two or more shield generators forbid a landing). A look at Charter
+    // that showed no shields, then a landing refused for the shields: the walls stand, and the shields seen are at least two of the weakest
+    // generator class, not 0 (the siege muster's need was WinSiegeMarginPower + 1). A refusal from before the look adds nothing; off, 0.
+    [Fact]
+    public void W3_ARefusedLandingMeansTwoGeneratorsAtLeast()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        Assert.True(hard.RefusedWallsFloor);
+        foreach (var floor in new[] { true, false })
+        {
+            var (h, m) = Start(hard with { RefusedWallsFloor = floor });
+            var ai = m.Collective;
+            var (_, shield) = WeakestShield(h);
+            int today = h.Game.Day;
+            Look(h, Charter, today - 10, null, 0);
+            Note(h, AiNoteKind.WallsRefused, Charter, today - 11); // refused before the look: nothing new
+            Assert.False(ai.AssaultForbiddenSeen(Charter));
+            Assert.Equal(0, ai.ShieldStrengthSeen(Charter));
+            Note(h, AiNoteKind.WallsRefused, Charter, today - 1); // refused since the look
+            Assert.True(ai.AssaultForbiddenSeen(Charter));
+            _out.WriteLine($"floor {floor}: shields seen {ai.ShieldStrengthSeen(Charter)} (weakest generator {shield})");
+            Assert.Equal(floor ? 2 * shield : 0, ai.ShieldStrengthSeen(Charter));
+        }
+    }
+
     // ai tuning WinSiege (m3-assault check 4; m3-bombardment §2 hits = max(0, P - S)). Was SiegesTheWalledCharter (Medium Collective against
     // the Grinder, seed 11): the strike picker never chose a walled Charter. A pile whose shelling beats the shields seen at Charter by
     // WinSiegeMarginPower may pick it; a weaker pile may not, nor any pile another walled world, nor any with the switch off.
@@ -429,6 +454,38 @@ public class CollectivePlansScenarioTests
             Assert.Equal(goes, went);
             if (goes) Assert.Contains(sent, o => o.Kind == "Move" && o.Detail.StartsWith($"fleet {pile.Id} {rally} -> ", StringComparison.Ordinal) && o.Detail.Contains(Charter, StringComparison.Ordinal));
             else Assert.Equal(orders, ai.Submitted.Count);
+        }
+    }
+    // ai tuning SiegeMusterStrike through the day's plan (Dev lead on #485: M6 calls the check directly). Same scenario as M6's first case: on
+    // the day's plan (PlanDay, DecideOwn) the pile at the rally that shells the need with regiments aboard is sent toward Charter; with the
+    // switch off it is not sent there on this day.
+    [Fact]
+    public void M7_TheDaysPlanSendsTheReadyPileToCharter()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (h0, m0) = Start(hard);
+        string rally = m0.Collective.Rally()!;
+        long power = m0.Collective.MusterCallablePower(rally);
+        var (gen, shield) = WeakestShield(h0);
+        int need = 2 * shield + hard.WinSiegeMarginPower + 1;
+        var p = hard with { SiegeMusterPercent = (int)(power * 100 / need), SiegeMusterCycleDays = 0 };
+        foreach (var strike in new[] { true, false })
+        {
+            var (h, m) = Start(p with { SiegeMusterStrike = strike }); // same seed and day as h0: the same fleets
+            var ai = m.Collective;
+            Look(h, Charter, h.Game.Day - 1, gen, 2);
+            var here = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Transit == null && f.At == rally && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).First();
+            var classes = here.Ships.Select(id => h.Economy.Find(id)!.Class).ToList();
+            var pile = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Collective, "Test siege pile", Enumerable.Repeat(classes, need / h.Bombardment.Power(here) + 1).SelectMany(c => c), rally)];
+            var slots = pile.Ships.SelectMany(id => Enumerable.Repeat(id, h.Fleets.ClassOf(h.Economy.Find(id)!)!.TroopCapacity)).ToList();
+            int boarded = 0;
+            foreach (var o in h.Economy.Objects.Where(o => o.Side == Side.Collective && o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.AboardShip == 0)
+                         .OrderBy(o => o.Id).Take(slots.Count).ToList())
+            { o.AboardShip = slots[boarded++]; o.System = null; }
+            ai.PlanDay();
+            var toCharter = ai.Submitted.Where(o => o.Kind == "Move" && o.Detail.Contains($" {rally} -> ", StringComparison.Ordinal) && o.Detail.Contains(Charter, StringComparison.Ordinal)).ToList();
+            _out.WriteLine($"strike {strike}: {(toCharter.Count > 0 ? string.Join("; ", toCharter.Select(o => o.Detail)) : "no move toward Charter")}");
+            Assert.Equal(strike, toCharter.Count > 0);
         }
     }
 }
