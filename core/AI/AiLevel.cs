@@ -101,6 +101,7 @@ public static class AiLevels
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
                 // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
                 DeepSiteShelledFront = true,
+                InciteMinSupport = HardInciteMinSupport, // the Collective incites only where its support is 41 or more (2026-12-01)
             },
             _ => p,
         };
@@ -140,6 +141,17 @@ public static class AiLevels
     /// 11 / 155 / 26; 5 (this): 15 / 117 / 60; 15: 8 / 108 / 76 (fewer Hand wins). Numbers: SimpleAiParams.DeepSitePenalty. Easy builds where it likes.
     /// </summary>
     private const int MediumDeepSite = 5, HardDeepSite = 15;
+
+    /// <summary>
+    /// The Hard Collective sends Incite Uprising only to worlds where its own support, as last seen, is at least this (AI trainer 2026-12-01,
+    /// floor from Rooster: the line Neutralise uses for a flip by support). Before, 888 of 1013 Incites went where its support was 40 or less;
+    /// Incite took 36% of its mission member-days, and only 3.8 of the Hand's 97 uprisings per game started under one. Hard mirror, day 3000,
+    /// fog, MedE 601-792 + MedA 601-696 (288 seeds), Hand / Collective / open, Charter lost: off 35 / 134 / 119, 192; 41 (this) 27 / 154 / 107,
+    /// 220 (fresh 192 alone: 21 / 85 / 86 against 18 / 100 / 74). Per game: Incite member-days 9,885 -> 6,498, uprisings started under an Incite
+    /// 3.8 -> 23.4, Sabotage successes 48 -> 76. Also measured: InciteValue 100 37 / 146 / 105 (Incite time barely moved); InciteValue 0 on 192
+    /// 16 / 110 / 66 (never shipped: Paul's doctrine "Collective incite"). Medium not measured yet. Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// </summary>
+    private const int HardInciteMinSupport = 41;
 
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>
