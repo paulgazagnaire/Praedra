@@ -134,4 +134,13 @@ public sealed partial record SimpleAiParams
     /// <summary>SiegeMusterCycleDays: the days of each cycle the muster may hold piles (ai tuning); held below CycleDays. The cycle starts at a
     /// per-game offset drawn from the game plan (AiMemory.Plan), so the release window falls on other days in every game.</summary>
     public int SiegeMusterMaxDays { get; init; }
+
+    /// <summary>
+    /// SiegeMusterCountAll (Rooster 2026-12-01): the muster's gate counts every armed fleet fit to fight (hull at RepairBelowPercent or more)
+    /// except the home guard, wherever it stands or flies, not only the fleets idle on held worlds or flying to the rally. In 8 MedE Hard games
+    /// left open at day 2000 with 70%+ of the worlds and Charter walled (160 shields, need 201), the Collective's whole navy shelled 186-315 but
+    /// the callable part averaged 14-32: every fleet that came home was sent out again at once, so the gate never opened and no pile gathered.
+    /// The release window (SiegeMusterCycleDays) still frees the piles. Off = callable fleets only (DEFAULT).
+    /// </summary>
+    public bool SiegeMusterCountAll { get; init; }
 }
