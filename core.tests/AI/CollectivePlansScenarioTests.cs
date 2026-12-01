@@ -215,4 +215,95 @@ public class CollectivePlansScenarioTests
         Assert.DoesNotContain(sector, on);
         Assert.NotEmpty(on);
     }
+    // ai tuning SiegeMusterPercent (Rooster 2026-11-30; m3-bombardment §2 hits = max(0, P - S), so only a combined pile breaks the walls).
+    // Was SiegeMuster_GathersAPileThatBreaksCharter (Hard mirror seeds 41 and 110, pinned three times in a week). On seed 1 at day 3 the Hard
+    // Collective holds its rally, one armed fleet stands there and one flies there. The muster is on only while the win target is walled as
+    // seen and the fleets it can call shell SiegeMusterPercent of the siege's need (the shields seen + WinSiegeMarginPower + 1); off with no
+    // walls seen, with the switch off, or one percent short.
+    [Fact]
+    public void M1_TheMusterGathersOnlyWhenTheCallableFleetsCanBreakTheWalls()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        Assert.Equal(70, hard.SiegeMusterPercent);
+        var (h, m) = Start(hard);
+        var ai = m.Collective;
+        var (gen, shield) = WeakestShield(h);
+        string rally = ai.Rally()!;
+        Assert.Equal(Side.Collective, h.Game.State.SystemOwners[rally]);
+        long power = ai.MusterCallablePower(rally);
+        Assert.True(power > 0, "no callable shelling power on day 3");
+
+        Look(h, Charter, h.Game.Day - 1, null, 0); // no walls seen: nothing to gather for
+        Assert.Null(ai.SiegeMuster(fresh: true));
+
+        Look(h, Charter, h.Game.Day - 1, gen, 2);
+        int need = ai.ShieldStrengthSeen(Charter) + hard.WinSiegeMarginPower + 1;
+        Assert.Equal(2 * shield + hard.WinSiegeMarginPower + 1, need);
+        // the real Hard level: 70% of the need is far beyond two small fleets on day 3
+        Assert.True(power * 100 < (long)need * hard.SiegeMusterPercent);
+        Assert.Null(ai.SiegeMuster(fresh: true));
+
+        int fits = (int)(power * 100 / need); // the largest percent the callable fleets meet
+        Assert.True(fits >= 1, $"power {power} against need {need}");
+        foreach (var (percent, on) in new[] { (fits, true), (fits + 1, false), (0, false) })
+        {
+            var (h2, m2) = Start(hard with { SiegeMusterPercent = percent, SiegeMusterCycleDays = 0 }); // the release window apart (M3)
+            Look(h2, Charter, h2.Game.Day - 1, gen, 2);
+            var sm = m2.Collective.SiegeMuster(fresh: true);
+            _out.WriteLine($"percent {percent}: power {power}, need {need}, muster {(sm is { } x ? $"at {x.Rally} for {x.Need}" : "off")}");
+            Assert.Equal(on, sm != null);
+            if (sm is { } y) { Assert.Equal(rally, y.Rally); Assert.Equal(need, y.Need); }
+        }
+    }
+
+    // ai tuning SiegeMusterPercent, the callable fleets (Ponytail #473): a fleet counts only while it can come. On seed 1 at day 3 a fleet stands
+    // at the rally and one flies to it. A fleet whose hull is below RepairBelowPercent goes to repair, a fleet guarding the home world stays, and
+    // a fleet flying elsewhere is out on its own errand: none of them counts, so a pile never waits at the rally for them.
+    [Fact]
+    public void M2_OnlyFleetsThatCanComeCount()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (h, m) = Start(hard);
+        var ai = m.Collective;
+        string rally = ai.Rally()!;
+        var fleets = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Ships.Count > 0 && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).ToList();
+        var here = fleets.First(f => f.Transit == null && f.At == rally);
+        var flying = fleets.First(f => f.Transit != null && f.Transit.Path[^1] == rally);
+        string? guard = ai.GuardSystem();
+        Assert.NotEqual(rally, guard);
+        Assert.True(ai.MusterCallable(here, rally, guard));
+        Assert.True(ai.MusterCallable(flying, rally, guard));
+        string elsewhere = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != rally).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
+        // seen from another rally: a fleet idle on a held world comes, unless that world is the guard world (its home guard stays)
+        Assert.True(ai.MusterCallable(here, elsewhere, guard: null));
+        Assert.False(ai.MusterCallable(here, elsewhere, guard: here.At), "a fleet on the guard world was called away");
+        Assert.True(ai.MusterCallable(here, rally, guard: here.At), "the rally is the guard world: its fleets are there already");
+        Assert.False(ai.MusterCallable(flying, elsewhere, guard), "a fleet flying to another world was counted");
+        long before = ai.MusterCallablePower(rally);
+        foreach (var id in here.Ships) { var o = h.Economy.Find(id)!; o.Hull = o.Hull * (hard.RepairBelowPercent - 1) / 100; } // rule: ai tuning, RepairBelowPercent
+        Assert.False(ai.MusterCallable(here, rally, guard), "a fleet due for repair was counted");
+        Assert.Equal(before - h.Bombardment.Power(here), ai.MusterCallablePower(rally));
+    }
+
+    // ai tuning SiegeMusterCycleDays (#473, #476): at the Hard level the muster is off in the release window, so a pile never waits for good.
+    // Same scenario as M1 with the percent met: on held days it gathers, on released days it does not, and the window is the game's own.
+    [Fact]
+    public void M3_TheMusterReleasesItsPilesInTheWindow()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (h0, m0) = Start(hard);
+        string rally = m0.Collective.Rally()!;
+        long power = m0.Collective.MusterCallablePower(rally);
+        var (gen, shield) = WeakestShield(h0);
+        int need = 2 * shield + hard.WinSiegeMarginPower + 1;
+        var p = hard with { SiegeMusterPercent = (int)(power * 100 / need) };
+        var (h, m) = Start(p);
+        Look(h, Charter, h.Game.Day - 1, gen, 2);
+        bool released = m.Collective.SiegeMusterReleased();
+        _out.WriteLine($"day {h.Game.Day}: released {released}");
+        Assert.Equal(!released, m.Collective.SiegeMuster(fresh: true) != null);
+        var (h2, m2) = Start(p with { SiegeMusterCycleDays = 0 });
+        Look(h2, Charter, h2.Game.Day - 1, gen, 2);
+        Assert.NotNull(m2.Collective.SiegeMuster(fresh: true)); // no bound: on
+    }
 }

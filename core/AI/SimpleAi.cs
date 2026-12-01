@@ -542,7 +542,7 @@ public sealed partial class SimpleAi
 
     /// <summary>The staging system: a held shipyard system (not the capital if another exists) nearest the enemy's core (the known HQ, else the
     /// campaign's sector, else the enemy system with the most facilities). New warships gather here.</summary>
-    private string? Rally()
+    internal string? Rally()
     {
         if (_rallyDone) return _rally;
         _rallyDone = true;
