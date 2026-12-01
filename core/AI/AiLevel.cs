@@ -11,7 +11,13 @@ public enum AiLevel
     Easy,
     /// <summary>The DEFAULT AI (<see cref="SimpleAiParams"/> defaults) playing to win, plus the Collective's guerrilla (SafeHearth, Cells, Guerrilla).</summary>
     Medium,
-    /// <summary>Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs.</summary>
+    /// <summary>
+    /// Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs. What Hard adds (the
+    /// list AiLevelTests.Hard_IsSmarterNotRicher pins): both sides review the military every day and the Hand hunts the Hearth with 8 speculators;
+    /// the Collective keeps more agents and raids out (Cells counts, watch looks, raid strikes), reaches 6 lanes, runs two campaigns at once, acts
+    /// on leader sightings up to 5 days old and gathers to break Charter's walls (siege muster); the Hand walls Charter with 4 shields, scraps idle
+    /// yards before warships in an upkeep crisis and builds its economy deeper (DeepSitePenalty 15, Medium 5; a shelled deep world is the front).
+    /// </summary>
     Hard,
 }
 
