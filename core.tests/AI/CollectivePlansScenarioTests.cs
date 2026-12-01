@@ -488,4 +488,46 @@ public class CollectivePlansScenarioTests
             Assert.Equal(strike, toCharter.Count > 0);
         }
     }
+    // ai tuning SiegeStrikeFirst (Rooster 2026-12-01, rooster-log.md). M7's ready pile at the rally, and an enemy fleet seen on another held
+    // world (m5-fog-and-hq §F3 group E) that the pile would relieve. On: the pile strikes Charter first. Off: it relieves that world first.
+    // On with the enemy at the guard world (the Hearth's): the Hearth comes first, the pile relieves it.
+    [Fact]
+    public void M8_AReadyPileStrikesBeforeItRelievesUnlessTheHearth()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        Assert.True(hard.SiegeStrikeFirst);
+        var (h0, m0) = Start(hard);
+        string rally = m0.Collective.Rally()!;
+        long power = m0.Collective.MusterCallablePower(rally);
+        var (gen, shield) = WeakestShield(h0);
+        int need = 2 * shield + hard.WinSiegeMarginPower + 1;
+        var p = hard with { SiegeMusterPercent = (int)(power * 100 / need), SiegeMusterCycleDays = 0 };
+        string handClass = h0.Game.State.Fleets.Values.Where(f => f.Side == Side.Hand && f.Ships.Count > 0).SelectMany(f => f.Ships)
+            .Select(id => h0.Economy.Find(id)!).OrderBy(o => h0.Fleets.ClassOf(o)!.Hull).ThenBy(o => o.Class, StringComparer.Ordinal).First().Class; // the lightest: the pile beats one
+        foreach (var (first, atGuard, toCharter) in new[] { (true, false, true), (false, false, false), (true, true, false) })
+        {
+            var (h, m) = Start(p with { SiegeStrikeFirst = first }); // same seed and day as h0: the same fleets
+            var ai = m.Collective;
+            Look(h, Charter, h.Game.Day - 1, gen, 2);
+            string guard = ai.GuardSystem()!;
+            var here = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Transit == null && f.At == rally && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).First();
+            var classes = here.Ships.Select(id => h.Economy.Find(id)!.Class).ToList();
+            var pile = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Collective, "Test siege pile", Enumerable.Repeat(classes, need / h.Bombardment.Power(here) + 1).SelectMany(c => c), rally)];
+            var slots = pile.Ships.SelectMany(id => Enumerable.Repeat(id, h.Fleets.ClassOf(h.Economy.Find(id)!)!.TroopCapacity)).ToList();
+            int boarded = 0;
+            foreach (var o in h.Economy.Objects.Where(o => o.Side == Side.Collective && o.Category == Praedra.Core.Economy.ObjectCategory.Regiment && o.Completed && o.AboardShip == 0)
+                         .OrderBy(o => o.Id).Take(slots.Count).ToList())
+            { o.AboardShip = slots[boarded++]; o.System = null; }
+            string threatened = atGuard ? guard : h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != rally && kv.Key != guard).Select(kv => kv.Key)
+                .OrderBy(x => x, StringComparer.Ordinal).First(sys => h.Fleets.FindPath(rally, sys, h.Fleets.SpeedOf(pile)).Ok && !h.Fleets.FleetsAt(sys).Any(f => f.Side == Side.Collective));
+            var pic = new Praedra.Core.Fog.FleetPicture { Side = Side.Hand };
+            pic.Ships[handClass] = 1;
+            h.Game.State.Fog.Of(Side.Collective).Systems[threatened].Fleets.Add(pic);
+            ai.PlanDay();
+            var moves = ai.Submitted.Where(o => o.Kind == "Move" && o.Detail.Contains($" {rally} -> ", StringComparison.Ordinal)).Select(o => o.Detail).ToList();
+            _out.WriteLine($"first {first}, enemy at {threatened}{(atGuard ? " (guard)" : "")}: {string.Join("; ", moves)}");
+            Assert.Equal(toCharter, moves.Any(d => d.Contains(Charter, StringComparison.Ordinal)));
+            if (!toCharter) Assert.Contains(moves, d => d.Contains(threatened, StringComparison.Ordinal));
+        }
+    }
 }

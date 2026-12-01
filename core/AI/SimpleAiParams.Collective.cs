@@ -162,4 +162,11 @@ public sealed partial record SimpleAiParams
     /// overrides. Off = a refusal forbids the landing but adds no shields (DEFAULT).
     /// </summary>
     public bool RefusedWallsFloor { get; init; }
+
+    /// <summary>
+    /// SiegeStrikeFirst (Rooster 2026-12-01, rooster-log.md): a pile ready for Charter (SiegeMusterStrike) strikes before relieving a threatened
+    /// world, unless that world is the Hearth's. On MedE Hard seeds 1-96, of the days a pile at the rally was ready, 96 sent it to Charter and
+    /// 92 sent it elsewhere, mostly to relieve a world. Off = relief first (DEFAULT).
+    /// </summary>
+    public bool SiegeStrikeFirst { get; init; }
 }

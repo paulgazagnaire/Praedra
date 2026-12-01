@@ -548,6 +548,7 @@ public sealed partial class SimpleAi
         // rule: ai tuning, SimpleAiParams.CapitalAlarmDays: the capital in danger and its guard short, so the pile goes home (its yards repair it there too)
         if (CapitalAlarm() && GuardSystem() is { } home && home != at && Str(f) > 0 && GuardStrengthNow(home) < HomeWanted() && Move(f, home)) return;
         if (!damaged && SiegeMusterHolds(p, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterPercent (SimpleAiCollectivePlans.cs)
+        if (!damaged && SiegeStrikeBeforeRelief(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeStrikeFirst (SimpleAiCollectivePlans.cs)
         // defence first: a threatened system we can relieve beats repairs
         var relief = PickRelief(p, at);
         if (relief != null && Move(f, relief)) return;
