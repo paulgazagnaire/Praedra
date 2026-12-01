@@ -40,6 +40,7 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.SiegeMusterCountAll);
         Assert.False(p.SiegeMusterStrike);
         Assert.False(p.RefusedWallsFloor);
+        Assert.False(p.SiegeStrikeFirst);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -454,6 +455,8 @@ public class SimpleAiCollectivePlansTests
         Assert.False(AiLevels.For(AiLevel.Medium).SiegeMusterStrike);
         Assert.True(AiLevels.For(AiLevel.Hard).RefusedWallsFloor); // Rooster 2026-12-01: a refused landing means two generators at least
         Assert.False(AiLevels.For(AiLevel.Medium).RefusedWallsFloor);
+        Assert.True(AiLevels.For(AiLevel.Hard).SiegeStrikeFirst); // Rooster 2026-12-01: a ready pile strikes before it relieves, the Hearth apart
+        Assert.False(AiLevels.For(AiLevel.Medium).SiegeStrikeFirst);
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard }) // a muster that never releases would hold for good (the code clamps it too)
         {
             var p = AiLevels.For(level);

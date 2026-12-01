@@ -267,21 +267,21 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>
-    /// WinWallsForgetDays: an own assault at the system was refused because it is fully shielded (AiNoteKind.WallsRefused, m3-assault check 4)
-    /// after <paramref name="lookStamp"/> (the day of the side's last look at its facilities; null = never looked) and within WinWallsForgetDays.
-    /// A refused landing teaches the AI as a shelling does; without it a fleet would land, be refused and land again every day.
-    /// </summary>
-    /// <summary>
-    /// RefusedWallsFloor: a landing refused for the shields since the last look (WallsRefused) proves two shield generators or more
-    /// (m3-assault check 4), so the shields seen are at least two of the weakest generator class; 0 without such a refusal or with the switch off.
+    /// RefusedWallsFloor: a landing refused for the shields since the last look (WallsRefused) proves AssaultGateShields (2) shield generators or
+    /// more (m3-assault check 4), so the shields seen are at least that many of the weakest class (GateShieldsLeast); 0 without such a refusal
+    /// or with the switch off.
     /// </summary>
     private int RefusedWallsFloor(string system, int? lookStamp)
     {
         if (!_p.RefusedWallsFloor || !WallsRefusedSince(system, lookStamp)) return 0;
-        int weakest = _h.Data.Defenses.Classes.Where(c => c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator && c.Shield > 0).Select(c => c.Shield).DefaultIfEmpty(0).Min();
-        return 2 * weakest; // rule: m3-assault check 4 (two or more shield generators forbid a landing), m3-bombardment §2 Shields
+        return GateShieldsLeast(); // rule: m3-assault check 4 (AssaultGateShields generators forbid a landing), m3-bombardment §2 Shields
     }
 
+    /// <summary>
+    /// WinWallsForgetDays: an own assault at the system was refused because it is fully shielded (AiNoteKind.WallsRefused, m3-assault check 4)
+    /// after <paramref name="lookStamp"/> (the day of the side's last look at its facilities; null = never looked) and within WinWallsForgetDays.
+    /// A refused landing teaches the AI as a shelling does; without it a fleet would land, be refused and land again every day.
+    /// </summary>
     private bool WallsRefusedSince(string system, int? lookStamp)
     {
         if (!WallsForgetOn) return false;
@@ -358,6 +358,13 @@ public sealed partial class SimpleAi
         int want = WinTroopsWanted(p, at);
         return want > 0 && aboard >= want && Move(p.Leader, win);
     }
+
+    /// <summary>
+    /// SiegeStrikeFirst: a pile ready for Charter (SiegeMusterStrikes) strikes before it relieves a threatened world, unless the world to relieve
+    /// is the side's critical one (the Hearth's).
+    /// </summary>
+    private bool SiegeStrikeBeforeRelief(Pile p, int aboard, string at) =>
+        _p.SiegeStrikeFirst && p.Strength >= _p.LaunchStrength && PickRelief(p, at) != CriticalSystem() && SiegeMusterStrikes(p, aboard, at);
 
     /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
     internal long MusterCallablePower(string rally)

@@ -107,6 +107,7 @@ public static class AiLevels
                 SiegeMusterCountAll = HardSiegeMusterCountAll, // the gate counts the whole fit navy (Rooster 2026-12-01)
                 SiegeMusterStrike = HardSiegeMusterStrike, // a pile ready for Charter goes there (Rooster 2026-12-01)
                 RefusedWallsFloor = HardRefusedWallsFloor, // a refused landing means two shield generators at least (Rooster 2026-12-01)
+                SiegeStrikeFirst = HardSiegeStrikeFirst, // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -337,6 +338,14 @@ public static class AiLevels
     /// Both sets: +5 Collective wins, none lost; Hand wins and Hearths unchanged; 566 of 576 games identical.
     /// </summary>
     private const bool HardRefusedWallsFloor = true;
+
+    /// <summary>
+    /// SiegeStrikeFirst at Hard (Rooster 2026-12-01): a pile ready for Charter strikes before it relieves a threatened world, unless the world is
+    /// the Hearth's. Hard mirror, MedE, 2000 days, on #486's Hard, C / H / open, Hearth lost: seeds 1-288 95 / 10 / 183, 37 -> 99 / 10 / 179, 38;
+    /// seeds 289-576 101 / 5 / 182, 34 -> 107 / 5 / 176, 35. Both sets: +10 Collective wins (25 gained, 15 lost), Hand wins unchanged, +2 Hearths
+    /// lost (5 saved, 7 lost: noise); Charter taken in 453 games of 576 against 434.
+    /// </summary>
+    private const bool HardSiegeStrikeFirst = true;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;
