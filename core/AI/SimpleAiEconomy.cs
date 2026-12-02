@@ -775,6 +775,12 @@ public sealed partial class SimpleAi
     private string? SpecialSystem()
     {
         if (CriticalSystem() is { } c) return c;
+        return HearthBound();
+    }
+
+    /// <summary>The Collective's HQ destination while it travels (its own HQ: the side knows where it goes, m5-fog-and-hq §N5); else null.</summary>
+    private string? HearthBound()
+    {
         var hq = _h.Game.State.Scenario.Hq;
         return _side == Side.Collective && hq.Status == Praedra.Core.Fog.HqStatus.InTransit && hq.Path.Count > 0 ? hq.Path[^1] : null;
     }

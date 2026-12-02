@@ -43,7 +43,10 @@ public class DeepSiteTests
     public void D1_DeepSitesFirst()
     {
         var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
-        new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
+        // the Collective's Hearth moves at Hard (Rooster 2026-12-02: HearthRefugeStronger, HearthGuardInTransit, HearthBesiegedLeaves) are
+        // off here: they move this seed's map by day 600 (with them on, both picks are Stonebrake, depth 4), and the test checks the Hand's pick
+        var collective = AiLevels.For(AiLevel.Hard) with { HearthRefugeStronger = false, HearthGuardInTransit = false, HearthBesiegedLeaves = false };
+        new AiMatch(h, AiLevels.For(AiLevel.Hard), collective).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)
             .Select(o => o.System!).OrderBy(s => s, StringComparer.Ordinal).First();
