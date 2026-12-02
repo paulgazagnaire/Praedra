@@ -144,7 +144,8 @@ public sealed partial class SimpleAi
         return a * 100 / b;
     }
 
-    private string? CriticalSystem() => _side == Side.Hand ? Praedra.Core.Control.ControlModule.CapitalSystem : _h.HqSystem; // the system whose loss ends the game for the side
+    private string? CriticalSystem() => _side == Side.Hand ? Praedra.Core.Control.ControlModule.CapitalSystem
+        : _h.HqSystem ?? (_p.HearthGuardInTransit ? HearthBound() : null); // rule: ai tuning, SimpleAiParams.HearthGuardInTransit // the system whose loss ends the game for the side
     /// <summary>
     /// The home guard stands at the system whose loss ends the game for the side, when the side holds it. New warships are only sent there
     /// when it has a shipyard (so the guard can be topped up); otherwise the guard is whatever fleet already stands there.

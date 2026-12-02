@@ -496,7 +496,9 @@ public sealed partial class SimpleAi
         // SafeHearth: a Hearth on a world about to turn (HearthShortHere: HearthShortRegimentMargin, HearthShortSupportMargin) moves as if at risk (m2-control-and-capture: a world with no troops joins whoever its people support)
         bool unsafeHere = _p.SafeHearth && HearthShortHere(at);
         if (risk.GetValueOrDefault(at) < _p.HqMoveRisk && !unsafeHere) return;
-        if (NotesSince(AiNoteKind.HqMoved, Today - _p.HqMoveCooldownDays).Any()) return; // the HQ moved lately (own feed, kept in the AI memory)
+        // HearthBesiegedLeaves: enemy fleets on the Hearth's own world (the blockade and the pin are a day away) do not wait for the cooldown
+        bool besieged = _p.HearthBesiegedLeaves && Threats().TryGetValue(at, out var onHearth) && onHearth.Any(x => x.At == at); // rule: ai tuning, SimpleAiParams.HearthBesiegedLeaves
+        if (!besieged && NotesSince(AiNoteKind.HqMoved, Today - _p.HqMoveCooldownDays).Any()) return; // the HQ moved lately (own feed, kept in the AI memory)
         if (_h.Fog.IsPinned(at)) return; // its own system: the side sees the blockade there (§F6 departure refusal)
         var g = _h.Data.Galaxy; var room = HopsFromEnemy();
         int speed = _h.Fog.HqRules.Speed;
@@ -518,6 +520,8 @@ public sealed partial class SimpleAi
         // SafeHearth (QA-54): with Hand warships close (risk at HqMoveRisk; scouts weigh HearthScoutRiskPercent) and no world safe enough, the
         // Hearth takes the least-short refuge rather than stay to be shelled and assaulted
         bool toRefuge = best == null && _p.SafeHearth && risk.GetValueOrDefault(at) >= _p.HqMoveRisk;
+        // HearthRefugeStronger: a refuge on fewer regiments than the Hearth's own world is worse than staying, unless that world is short
+        if (toRefuge && _p.HearthRefugeStronger && !unsafeHere && refuge != null && GroundRegiments10(refuge) <= GroundRegiments10(at)) toRefuge = false; // rule: ai tuning, SimpleAiParams.HearthRefugeStronger
         if (toRefuge) best = refuge;
         if (best == null) return;
         _hqMoveTo = best; // no regiment leaves it today (SpareRegimentIds): the HQ leaves in this Step, before it is in transit

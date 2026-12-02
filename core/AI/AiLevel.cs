@@ -108,6 +108,7 @@ public static class AiLevels
                 SiegeMusterStrike = HardSiegeMusterStrike, // a pile ready for Charter goes there (Rooster 2026-12-01)
                 RefusedWallsFloor = HardRefusedWallsFloor, // a refused landing means two shield generators at least (Rooster 2026-12-01)
                 SiegeStrikeFirst = HardSiegeStrikeFirst, // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01)
+                HearthRefugeStronger = HardHearthSafety, HearthGuardInTransit = HardHearthSafety, HearthBesiegedLeaves = HardHearthSafety, // the Hearth's moves (Rooster 2026-12-02)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -346,6 +347,15 @@ public static class AiLevels
     /// lost (5 saved, 7 lost: noise); Charter taken in 453 games of 576 against 434.
     /// </summary>
     private const bool HardSiegeStrikeFirst = true;
+
+    /// <summary>
+    /// Hearth safety at Hard (Rooster 2026-12-02, rooster-log.md): HearthRefugeStronger, HearthGuardInTransit and HearthBesiegedLeaves. MedE,
+    /// 2000 days, on #487's Hard, C / H / open, Hearth lost: Hard mirror seeds 1-288 99 / 10 / 179, 38 -> 112 / 3 / 173, 30; seeds 289-576
+    /// 107 / 5 / 176, 35 -> 108 / 9 / 171, 26 (576: +14 Collective wins, 65 gained and 51 lost; -3 Hand wins; 17 fewer Hearths lost). Against
+    /// Maverick's evolved Hand e0042, seeds 1301-1492: 57 / 11 / 124, 21 -> 66 / 2 / 124, 12. Against his Pinner (#488, 14 ships parked on the
+    /// Hearth), seeds 1365-1492: 43 / 4 / 81, 33 -> 42 / 2 / 84, 22.
+    /// </summary>
+    private const bool HardHearthSafety = true;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;
