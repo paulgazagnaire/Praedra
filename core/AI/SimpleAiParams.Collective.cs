@@ -186,10 +186,13 @@ public sealed partial record SimpleAiParams
     public bool HearthGuardInTransit { get; init; }
 
     /// <summary>
-    /// HearthBesiegedLeaves (Rooster 2026-12-02, rooster-log.md): with enemy fleets on the Hearth's world the Hearth leaves without waiting out
-    /// HqMoveCooldownDays (m5-fog-and-hq §F6 MoveHq): one more day there may bring the shelling, the landing or, with 14 ships, the departure
-    /// refusal (100 - 5 x ships - 2 x fighters &lt; 31). It does not override HearthRefugeStronger: that override saved more Hearths (Hard
-    /// mirror seeds 1-288, 30 lost -> 21) but cost 14 Collective wins (112 -> 98), the Hearth landing on bare refuges. Off = as before (DEFAULT).
+    /// HearthBesiegedLeaves (Rooster 2026-12-02, rooster-log.md): with enemy fleets on the Hearth's world weighing HearthBesiegedPinPercent or more
+    /// of what pins it (m5-fog-and-hq §F6 departure refusal, 100 - 5 x ships - 2 x fighters &lt; 31: 14 ships pin it, so 50% is 7 ships) the
+    /// Hearth leaves without waiting out HqMoveCooldownDays (MoveHq): one more day there may bring the pin. A lighter visit does not skip the
+    /// cooldown, so a lone warship cannot make the Hearth flee again and again, each arrival costing its sector 10 support (Ponytail #490). It
+    /// does not override HearthRefugeStronger: that override saved more Hearths (Hard mirror seeds 1-288, 30 lost -> 21) but cost 14 Collective
+    /// wins (112 -> 98), the Hearth landing on bare refuges. Off = as before (DEFAULT).
     /// </summary>
     public bool HearthBesiegedLeaves { get; init; }
+    public int HearthBesiegedPinPercent { get; init; } = 50;
 }

@@ -33,12 +33,12 @@ public class HearthSafetyScenarioTests
 
     // A Hand warship in the Collective's picture at the Hearth's world puts its risk at HqMoveRisk (HqRiskHere); HearthMinRegiments 99 makes
     // every other world unsafe, so a move can only be a refuge (QA-54).
-    private static void Threaten(GameHost h, string hearth)
+    private static void Threaten(GameHost h, string hearth, int ships = 1)
     {
         string warship = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Hand && f.Ships.Count > 0).SelectMany(f => f.Ships)
             .Select(id => h.Economy.Find(id)!).Where(o => h.Fleets.ClassOf(o)!.Hull > 0).Select(o => o.Class).OrderBy(c => c, StringComparer.Ordinal).First();
         var pic = new FleetPicture { Side = Side.Hand };
-        pic.Ships[warship] = 1;
+        pic.Ships[warship] = ships;
         h.Game.State.Fog.Of(Side.Collective).Systems[hearth].Fleets.Add(pic);
     }
 
@@ -98,21 +98,23 @@ public class HearthSafetyScenarioTests
         }
     }
 
-    // Enemy fleets on the Hearth's world a day after it moved: off, the Hearth waits out HqMoveCooldownDays (90) and stays; on, it leaves
-    // (here for a refuge, HearthMinRegiments 99 leaving no safe world and HearthRefugeStronger off).
+    // Enemy fleets on the Hearth's world a day after it moved. Off: the Hearth waits out HqMoveCooldownDays (90) and stays. On: it leaves once
+    // the ships seen there weigh HearthBesiegedPinPercent (50) of what pins it (m5-fog-and-hq §F6: 5 a ship, 14 ships pin, so 7 ships), here
+    // for a refuge (HearthMinRegiments 99 leaves no safe world, HearthRefugeStronger off). A lone warship, or 6, does not make it leave inside
+    // the cooldown (Ponytail #490: else one light ship could make the Hearth flee again and again, each arrival costing its sector 10 support).
     [Fact]
-    public void HearthBesiegedLeaves_LeavesInsideTheCooldownWithEnemyFleetsOnItsWorld()
+    public void HearthBesiegedLeaves_LeavesInsideTheCooldownOnlyBeforeAPin()
     {
-        foreach (var on in new[] { false, true })
+        foreach (var (on, ships, moves) in new[] { (false, 7, false), (true, 1, false), (true, 6, false), (true, 7, true) })
         {
             var (h, m) = Start(AiLevels.For(AiLevel.Hard) with { HearthMinRegiments = 99, HearthRefugeStronger = false, HearthBesiegedLeaves = on });
             string hearth = h.HqSystem!;
             h.AiMemoryFor(Side.Collective, true).Notes.Add(new AiNote { Kind = AiNoteKind.HqMoved, System = hearth, Day = h.Game.Day - 1, Floor = h.Game.Day - 1 });
-            Threaten(h, hearth);
+            Threaten(h, hearth, ships);
             m.Collective.PlanDay();
             var move = m.Collective.Submitted.FirstOrDefault(o => o.Kind == "MoveHq");
-            _out.WriteLine($"on {on}: {move?.Detail ?? "stays"}");
-            Assert.Equal(on, move != null);
+            _out.WriteLine($"on {on}, {ships} ships: {move?.Detail ?? "stays"}");
+            Assert.Equal(moves, move != null);
         }
     }
 }

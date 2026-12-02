@@ -468,6 +468,22 @@ public sealed partial class SimpleAi
         return GroundRegiments10(at) < 10 * (_h.Support.RequiredGarrison(at) + _p.HearthShortRegimentMargin); // weighed as the rule does (QA-137)
     }
 
+    /// <summary>
+    /// HearthBesiegedLeaves: how near the enemy fleets seen on an own world come to pinning an HQ there (m5-fog-and-hq §F6 departure refusal:
+    /// Base - ShipWeight x ships - FighterWeight x fighters &lt; Limit), in percent of the weight that pins: 100 = pinned once the blockade
+    /// stands. The side's own world: its picture is live (the fleets there, ships and squadrons as seen).
+    /// </summary>
+    private int PinSharePercent(string system)
+    {
+        var hq = _h.Fog.HqRules;
+        int pinWeight = hq.DepartureBase - hq.DepartureLimit + 1; // rule: m5-fog-and-hq §F6 (the least weight that pins)
+        if (pinWeight <= 0) return 100;
+        int weight = 0;
+        foreach (var (sys, fp) in _view!.VisibleFleets())
+            if (sys == system && fp.Side == Enemy) weight += hq.DepartureShipWeight * fp.ShipCount + hq.DepartureFighterWeight * fp.SquadronCount;
+        return (int)Math.Min(100L * weight / pinWeight, int.MaxValue);
+    }
+
     /// <summary>Lanes from each system to the nearest system the picture shows Hand (int.MaxValue when none is known).</summary>
     private int[] HopsFromEnemy()
     {
@@ -496,8 +512,8 @@ public sealed partial class SimpleAi
         // SafeHearth: a Hearth on a world about to turn (HearthShortHere: HearthShortRegimentMargin, HearthShortSupportMargin) moves as if at risk (m2-control-and-capture: a world with no troops joins whoever its people support)
         bool unsafeHere = _p.SafeHearth && HearthShortHere(at);
         if (risk.GetValueOrDefault(at) < _p.HqMoveRisk && !unsafeHere) return;
-        // HearthBesiegedLeaves: enemy fleets on the Hearth's own world (the blockade and the pin are a day away) do not wait for the cooldown
-        bool besieged = _p.HearthBesiegedLeaves && Threats().TryGetValue(at, out var onHearth) && onHearth.Any(x => x.At == at); // rule: ai tuning, SimpleAiParams.HearthBesiegedLeaves
+        // HearthBesiegedLeaves: enemy fleets on the Hearth's own world near the departure refusal's count (§F6) do not wait for the cooldown
+        bool besieged = _p.HearthBesiegedLeaves && PinSharePercent(at) >= _p.HearthBesiegedPinPercent; // rule: ai tuning, SimpleAiParams.HearthBesiegedLeaves
         if (!besieged && NotesSince(AiNoteKind.HqMoved, Today - _p.HqMoveCooldownDays).Any()) return; // the HQ moved lately (own feed, kept in the AI memory)
         if (_h.Fog.IsPinned(at)) return; // its own system: the side sees the blockade there (§F6 departure refusal)
         var g = _h.Data.Galaxy; var room = HopsFromEnemy();

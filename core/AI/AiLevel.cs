@@ -349,11 +349,11 @@ public static class AiLevels
     private const bool HardSiegeStrikeFirst = true;
 
     /// <summary>
-    /// Hearth safety at Hard (Rooster 2026-12-02, rooster-log.md): HearthRefugeStronger, HearthGuardInTransit and HearthBesiegedLeaves. MedE,
-    /// 2000 days, on #487's Hard, C / H / open, Hearth lost: Hard mirror seeds 1-288 99 / 10 / 179, 38 -> 112 / 3 / 173, 30; seeds 289-576
-    /// 107 / 5 / 176, 35 -> 108 / 9 / 171, 26 (576: +14 Collective wins, 65 gained and 51 lost; -3 Hand wins; 17 fewer Hearths lost). Against
-    /// Maverick's evolved Hand e0042, seeds 1301-1492: 57 / 11 / 124, 21 -> 66 / 2 / 124, 12. Against his Pinner (#488, 14 ships parked on the
-    /// Hearth), seeds 1365-1492: 43 / 4 / 81, 33 -> 42 / 2 / 84, 22.
+    /// Hearth safety at Hard (Rooster 2026-12-02, rooster-log.md): HearthRefugeStronger, HearthGuardInTransit and HearthBesiegedLeaves (from 7
+    /// ships seen, Ponytail #490). MedE, 2000 days, on #487's Hard, C / H / open, Hearth lost: Hard mirror seeds 1-288 99 / 10 / 179, 38 ->
+    /// 113 / 4 / 171, 35; seeds 289-576 107 / 5 / 176, 35 -> 108 / 8 / 172, 27 (11 fewer Hearths lost of 576). Against Maverick's evolved Hand
+    /// e0042, seeds 1301-1492: 57 / 11 / 124, 21 -> 69 / 2 / 121, 16. Against his Pinner (14 ships parked on the Hearth), seeds 1365-1492:
+    /// 43 / 4 / 81, 33 -> 42 / 3 / 83, 22.
     /// </summary>
     private const bool HardHearthSafety = true;
 
