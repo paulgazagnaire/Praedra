@@ -110,6 +110,7 @@ public static class AiLevels
                 SiegeStrikeFirst = HardSiegeStrikeFirst, // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01)
                 HearthRefugeStronger = HardHearthSafety, HearthGuardInTransit = HardHearthSafety, HearthBesiegedLeaves = HardHearthSafety, // the Hearth's moves (Rooster 2026-12-02)
                 OpeningFrontDelayDays = HardOpeningFrontDelay, OpeningFrontChoices = HardOpeningFrontChoices, // the first blow is not foretold by the map (Rooster 2026-12-02)
+                CampaignIdleDays = HardCampaignIdle, // a front that does nothing in its sector ends (Rooster 2026-12-02)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -372,6 +373,16 @@ public static class AiLevels
 
     /// <summary>OpeningFrontChoices at Hard: the 8 best sectors in reach for the opening fronts (HardOpeningFrontDelay has the numbers).</summary>
     private const int HardOpeningFrontChoices = 8;
+
+    /// <summary>
+    /// CampaignIdleDays at Hard (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front with no shelling, raid,
+    /// landing, sabotage or incitement in its sector for 150 days ends. MedE, Hard mirror 1365-1492, 3000 days: fronts that ran 200+ days with
+    /// nothing done in their sector 132 of 2151 -> 57 of 2510 (a game's first front 25 -> 7), landings inside a front 54.8% -> 57.3%. Wins, H / C
+    /// / open, Hearths lost: that mirror 9 / 92 / 27, 24 -> 7 / 95 / 26, 19; Maverick's Pinner, same, 10 / 98 / 20, 36 -> 11 / 94 / 23, 31; Hard
+    /// mirror 1-288, 2000 days, 4 / 113 / 171, 27 -> 7 / 116 / 165, 27. Win-neutral (Hand +2, Collective +2 of 544 games), Hearths lost -10
+    /// (noise-sized). A 240-day bar did less (Collective -8 over the two 3000-day rows).
+    /// </summary>
+    private const int HardCampaignIdle = 150;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

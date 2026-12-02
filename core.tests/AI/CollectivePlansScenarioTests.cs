@@ -568,4 +568,93 @@ public class CollectivePlansScenarioTests
         Assert.Contains(m.Collective.CampaignsNow, c => c.Sector.Length > 0);
         Assert.All(m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0), c => Assert.True(c.Number <= 2));
     }
+
+    // ai tuning CampaignIdleDays I1 (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front with no hit and
+    // no visible mission in its sector for CampaignIdleDays ends and the next is picked; a front that acts there keeps running. Seed 1, MedE,
+    // fronts from day one, a 40-day bar: off, the day-3 fronts still run on day 60; on and left idle, they are replaced; on with an act in
+    // their sector every day (FrontActed, as a shelling there would), they still run.
+    [Fact]
+    public void I1_AnIdleFrontEndsAndAnActiveOneRuns()
+    {
+        var hard = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0 };
+        Assert.Equal(150, hard.CampaignIdleDays);
+        List<int> Numbers(int idle, bool act)
+        {
+            var (h, m) = Start(hard with { CampaignIdleDays = idle });
+            var first = m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).OrderBy(n => n).ToList();
+            Assert.NotEmpty(first);
+            while (h.Game.Day < 60)
+            {
+                m.Step();
+                if (act) foreach (var c in m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).ToList())
+                    m.Collective.FrontActed(h.Data.Galaxy.Systems.Where(s => s.Sector == c.Sector).Select(s => s.Name).OrderBy(n => n, StringComparer.Ordinal).First());
+            }
+            var now = m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).OrderBy(n => n).ToList();
+            _out.WriteLine($"idle {idle} act {act}: day 3 fronts {string.Join(",", first)}, day 60 fronts {string.Join(",", now)}");
+            return now.Except(first).ToList(); // fronts opened since day 3
+        }
+        Assert.Empty(Numbers(0, false));
+        Assert.NotEmpty(Numbers(40, false));
+        Assert.Empty(Numbers(40, true));
+    }
+
+    // ai tuning CampaignIdleDays I2 (Ponytail #493, Dev lead): a save made before AiCampaign.LastAct loads it as 0; the front then counts its
+    // idle bar from the load, so a live front past the bar is not dropped on the first day. Hard (bar 150), seed 1, MedE, fronts from day one
+    // kept acting to day 210, saved, LastAct cut from the save as an old one lacks it, loaded: the next day the same fronts run, 200+ days old.
+    [Fact]
+    public void I2_AnOldSavesFrontRunsOnAfterTheLoad()
+    {
+        var p = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0 };
+        Assert.Equal(150, p.CampaignIdleDays);
+        var (h, m) = Start(p);
+        while (h.Game.Day < 210)
+        {
+            m.Step();
+            foreach (var c in m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).ToList())
+                m.Collective.FrontActed(h.Data.Galaxy.Systems.Where(s => s.Sector == c.Sector).Select(s => s.Name).OrderBy(n => n, StringComparer.Ordinal).First());
+        }
+        AiCampaign[] Fronts(GameHost g) { var mem = g.AiMemoryFor(Side.Collective, p.UseFog); return new[] { mem.Campaign }.Concat(mem.MoreCampaigns ?? new()).Where(c => c is { Sector.Length: > 0 }).Select(c => c!).ToArray(); }
+        var old = Fronts(h).Where(c => h.Game.Day - c.Started >= 200).Select(c => c.Number).OrderBy(n => n).ToList();
+        Assert.NotEmpty(old); // fronts from the first days, still running
+        string save = h.SaveWithSettings();
+        Assert.Contains("\"LastAct\"", save);
+        string legacy = System.Text.RegularExpressions.Regex.Replace(save, ",\"LastAct\":\\d+", ""); // the last field of AiCampaign
+        Assert.DoesNotContain("\"LastAct\"", legacy);
+        var loaded = GameHost.Load(legacy);
+        Assert.All(Fronts(loaded), c => Assert.Equal(0, c.LastAct));
+        var lm = new AiMatch(loaded, AiLevels.For(AiLevel.Hard), p);
+        lm.Step();
+        var now = lm.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).ToList();
+        _out.WriteLine($"day {loaded.Game.Day}: old fronts {string.Join(",", old)}, after the load {string.Join(",", now)}");
+        Assert.Subset(now.ToHashSet(), old.ToHashSet());
+    }
+
+    // ai tuning CampaignIdleDays I3 (Dev lead #493): the real hits mark their front, not only FrontActed. Hard, seed 1, MedE, fronts from day
+    // one: every shelling, raid and landing the day's plan notes on a world of a running front's sector sets that front's LastAct to the day.
+    [Fact]
+    public void I3_AShellingInAFrontsSectorMarksTheFront()
+    {
+        var p = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0 };
+        var (h, m) = Start(p);
+        var rx = new System.Text.RegularExpressions.Regex(@"(?:shells (?:the garrison of |the shields of )?|raids |lands on )(.+?)(?: bare.*)?$");
+        int checkedHits = 0, military = 0; // military: the shellings, raids and landings of DecideAtTarget (not Neutralise's)
+        while (h.Game.Day < 1500 && (checkedHits < 5 || military == 0))
+        {
+            m.Step();
+            var mem = h.AiMemoryFor(Side.Collective, p.UseFog);
+            var fronts = new[] { mem.Campaign }.Concat(mem.MoreCampaigns ?? new()).Where(c => c is { Sector.Length: > 0 }).Select(c => c!).ToList();
+            foreach (var o in m.Collective.Submitted.Where(o => o.Kind is "Bombard" or "Raid" or "Assault"))
+            {
+                string at = rx.Match(o.Detail).Groups[1].Value;
+                Assert.True(h.Data.Galaxy.TryFindSystem(at, out int i), o.Detail);
+                var front = fronts.FirstOrDefault(c => c.Sector == h.Data.Galaxy.Systems[i].Sector);
+                if (front == null) continue;
+                _out.WriteLine($"day {h.Game.Day}: {o.Kind} {o.Detail}, front {front.Number} LastAct {front.LastAct}");
+                Assert.InRange(front.LastAct, h.Game.Day - 1, h.Game.Day);
+                checkedHits++;
+                if (!o.Detail.Contains("(Neutralise)", StringComparison.Ordinal)) military++;
+            }
+        }
+        Assert.True(checkedHits > 0 && military > 0, $"{checkedHits} hits checked, {military} military");
+    }
 }
