@@ -265,6 +265,17 @@ public sealed partial record SimpleAiParams
     /// <summary>Target value added to the enemy HQ the side knows (KnownEnemyHq), and to the game-winning system for a pile of WinStrikeStrength
     /// (the Hand's known HQ, the Collective's Charter). AI tuning, the values of before as DEFAULTs.</summary>
     public int KnownHqValue { get; init; } = 200;
+    /// <summary>
+    /// Pin the Hearth (adaptive commander plan 5, AI trainer "Maverick" 2026-12-01): a Hand strike pile of at least this many ships goes to the
+    /// Hearth world its own picture shows (KnownEnemyHq) and stays in orbit there, landing when it can, instead of leaving; its blockade keeps
+    /// the Hearth from leaving (m5-fog-and-hq §F6 departure refusal: 100 - 5 x ships - 2 x fighters below 31, so 14 ships alone pin it) while
+    /// the strike comes; while it is on, the Hand also reads its own shellings and refused landings there as the Collective does at Charter
+    /// (ShieldsFeltDays, WinWallsForgetDays: SimpleAiHandPlans.cs SiegeReadsOn), and strike piles fetch troops for the pinned Hearth whatever
+    /// garrison they believe there (WinRushDefenders). Hand only, a sparring tool (the Pinner bot). Measured with 14 against the Hard Collective,
+    /// main e11dffa, MedE 1365-1492: the Hearth fell in 40 of 128 games against 19, Hand wins 12 against 7, Collective wins 78 against 80.
+    /// 0 = off. DEFAULT 0 (no level sets it; Dev lead 2026-12-01: never in a default the human sees).
+    /// </summary>
+    public int PinHearthShips { get; init; }
     public int WinTargetValue { get; init; } = 400;
     /// <summary>
     /// A fleet that has shelled a target lands when it carries what PickTarget asked (Need of half the believed defenders), not the full Need again.
