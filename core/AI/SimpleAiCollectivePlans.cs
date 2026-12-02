@@ -441,7 +441,10 @@ public sealed partial class SimpleAi
         return true;
     }
 
-    /// <summary>The least shields the assault gate's number of shield generators can give (the weakest generator class, that many times; rule: m3-assault check 4).</summary>
+    /// <summary>
+    /// The least shields the assault gate's number of shield generators can give (the weakest generator class, that many times; rule: m3-assault
+    /// check 4). Today's data has two shield generator classes, Lode Escrow I (40) and Lode Escrow II (80), the same for both sides, so this is 80.
+    /// </summary>
     internal int GateShieldsLeast()
     {
         int least = int.MaxValue;

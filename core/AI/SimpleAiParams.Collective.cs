@@ -169,4 +169,30 @@ public sealed partial record SimpleAiParams
     /// 92 sent it elsewhere, mostly to relieve a world. Off = relief first (DEFAULT).
     /// </summary>
     public bool SiegeStrikeFirst { get; init; }
+
+    /// <summary>
+    /// HearthRefugeStronger (Rooster 2026-12-01, rooster-log.md): the Hearth takes a refuge (QA-54: risk at HqMoveRisk and no world safe
+    /// enough) only when its own world is short (HearthShortHere) or the refuge stands on more regiments than its own world. Against Maverick's
+    /// evolved Hand e0042 (MedE, seeds 1301-1396) 121 of 272 ordered moves were refuges, on 0 or 1 regiment, most from worlds of 8 to 15
+    /// regiments after a Hand agent was seen; 6 of the 8 Hearths lost fell on such a refuge. Off = any refuge (DEFAULT).
+    /// </summary>
+    public bool HearthRefugeStronger { get; init; }
+
+    /// <summary>
+    /// HearthGuardInTransit (Rooster 2026-12-01): while the Hearth is on its way (m5-fog-and-hq §F6), its destination is the Collective's
+    /// critical world (CriticalSystem): its CriticalGarrison regiments stay and are built toward, a relief call for it ranks as the Hearth's
+    /// (SiegeStrikeFirst, PickRelief), the home guard goes there. Off = no critical world while it travels (DEFAULT).
+    /// </summary>
+    public bool HearthGuardInTransit { get; init; }
+
+    /// <summary>
+    /// HearthBesiegedLeaves (Rooster 2026-12-02, rooster-log.md): with enemy fleets on the Hearth's world weighing HearthBesiegedPinPercent or more
+    /// of what pins it (m5-fog-and-hq §F6 departure refusal, 100 - 5 x ships - 2 x fighters &lt; 31: 14 ships pin it, so 50% is 7 ships) the
+    /// Hearth leaves without waiting out HqMoveCooldownDays (MoveHq): one more day there may bring the pin. A lighter visit does not skip the
+    /// cooldown, so a lone warship cannot make the Hearth flee again and again, each arrival costing its sector 10 support (Ponytail #490). It
+    /// does not override HearthRefugeStronger: that override saved more Hearths (Hard mirror seeds 1-288, 30 lost -> 21) but cost 14 Collective
+    /// wins (112 -> 98), the Hearth landing on bare refuges. Off = as before (DEFAULT).
+    /// </summary>
+    public bool HearthBesiegedLeaves { get; init; }
+    public int HearthBesiegedPinPercent { get; init; } = 50;
 }

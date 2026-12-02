@@ -41,6 +41,9 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.SiegeMusterStrike);
         Assert.False(p.RefusedWallsFloor);
         Assert.False(p.SiegeStrikeFirst);
+        Assert.False(p.HearthRefugeStronger);
+        Assert.False(p.HearthGuardInTransit);
+        Assert.False(p.HearthBesiegedLeaves);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -457,6 +460,13 @@ public class SimpleAiCollectivePlansTests
         Assert.False(AiLevels.For(AiLevel.Medium).RefusedWallsFloor);
         Assert.True(AiLevels.For(AiLevel.Hard).SiegeStrikeFirst); // Rooster 2026-12-01: a ready pile strikes before it relieves, the Hearth apart
         Assert.False(AiLevels.For(AiLevel.Medium).SiegeStrikeFirst);
+        foreach (var hard in new[] { true, false }) // Rooster 2026-12-02: the Hearth's moves at Hard only (rooster-log.md, HearthSafetyScenarioTests)
+        {
+            var q = AiLevels.For(hard ? AiLevel.Hard : AiLevel.Medium);
+            Assert.Equal(hard, q.HearthRefugeStronger);
+            Assert.Equal(hard, q.HearthGuardInTransit);
+            Assert.Equal(hard, q.HearthBesiegedLeaves);
+        }
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard }) // a muster that never releases would hold for good (the code clamps it too)
         {
             var p = AiLevels.For(level);
