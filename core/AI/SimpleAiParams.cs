@@ -269,13 +269,27 @@ public sealed partial record SimpleAiParams
     /// Pin the Hearth (adaptive commander plan 5, AI trainer "Maverick" 2026-12-01): a Hand strike pile of at least this many ships goes to the
     /// Hearth world its own picture shows (KnownEnemyHq) and stays in orbit there, landing when it can, instead of leaving; its blockade keeps
     /// the Hearth from leaving (m5-fog-and-hq §F6 departure refusal: 100 - 5 x ships - 2 x fighters below 31, so 14 ships alone pin it) while
-    /// the strike comes; while it is on, the Hand also reads its own shellings and refused landings there as the Collective does at Charter
-    /// (ShieldsFeltDays, WinWallsForgetDays: SimpleAiHandPlans.cs SiegeReadsOn), and strike piles fetch troops for the pinned Hearth whatever
-    /// garrison they believe there (WinRushDefenders). Hand only, a sparring tool (the Pinner bot). Measured with 14 against the Hard Collective,
-    /// main e11dffa, MedE 1365-1492: the Hearth fell in 40 of 128 games against 19, Hand wins 12 against 7, Collective wins 78 against 80.
+    /// the strike comes, and strike piles fetch troops for the pinned Hearth whatever garrison they believe there (WinRushDefenders). Hand only,
+    /// a sparring tool (the Pinner bot, with HandReadsShellings). Measured against the Hard Collective, main e11dffa, MedE 1365-1492, 128 games,
+    /// games where the Hearth fell: plain Hard 19, HandReadsShellings alone 30, both 40 (paired, pin over reads: 1 against 11, z 2.9).
     /// 0 = off. DEFAULT 0 (no level sets it; Dev lead 2026-12-01: never in a default the human sees).
     /// </summary>
     public int PinHearthShips { get; init; }
+    /// <summary>
+    /// Pin the Hearth: the pin holds only while the Hand's sighting of the Hearth (its picture's KnownHq stamp) is at most this many days old;
+    /// older, the ships return to their other work (Dev lead on #488: a Hearth that left under failed looks kept 14 ships on an empty world).
+    /// 0 = no limit. Measured with Pinner, Hard Collective, main a851328, MedE 1365-1492, 128 games: 180 days took 34 Hearths against 40 with no
+    /// limit (paired 4 against 10), with the same wins (12/77/39 against 12/78/38): a stale pin costs little and a capped one lets Hearths go.
+    /// DEFAULT 0 (Pinner keeps it).
+    /// </summary>
+    public int PinHearthMaxDays { get; init; }
+    /// <summary>
+    /// HandReadsShellings (AI trainer "Maverick" 2026-12-02, Dev lead on #488): the Hand reads its own shellings and refused landings as the
+    /// Collective does (ShieldsFeltDays, WinWallsForgetDays, WinWallsFeltDown at its win target, the Hearth its picture shows: SimpleAiHandPlans.cs
+    /// SiegeReadsOn). Hard Collective, main e11dffa, MedE 1365-1492, 128 games, Hand / Collective / open, Hearth lost: plain Hard 7/80/41, 19;
+    /// this alone 11/75/42, 30 (paired, Hearth 6 against 17, z 2.3). A sparring tool (Pinner). DEFAULT off (no level sets it).
+    /// </summary>
+    public bool HandReadsShellings { get; init; }
     public int WinTargetValue { get; init; } = 400;
     /// <summary>
     /// A fleet that has shelled a target lands when it carries what PickTarget asked (Need of half the believed defenders), not the full Need again.

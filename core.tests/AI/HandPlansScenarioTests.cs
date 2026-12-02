@@ -33,26 +33,33 @@ public class HandPlansScenarioTests
     public void P1_PinnerPinsWithTheFewestShipsTheRuleNeeds()
     {
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard })
+        {
             Assert.Equal(0, AiLevels.For(level).PinHearthShips);
+            Assert.False(AiLevels.For(level).HandReadsShellings);
+        }
         Assert.Equal(0, new SimpleAiParams().PinHearthShips);
-        Assert.Equal(SparringBots.PinnerShips, SparringBots.For("Pinner", AiLevel.Hard)!.PinHearthShips);
+        Assert.False(new SimpleAiParams().HandReadsShellings);
+        var pinner = SparringBots.For("Pinner", AiLevel.Hard)!;
+        Assert.Equal(SparringBots.PinnerShips, pinner.PinHearthShips);
+        Assert.True(pinner.HandReadsShellings);
         var hq = new HqParams();
         bool Pins(int ships) => hq.DepartureBase - hq.DepartureShipWeight * ships < hq.DepartureLimit;
         Assert.True(Pins(SparringBots.PinnerShips));
         Assert.False(Pins(SparringBots.PinnerShips - 1));
     }
 
-    // ai tuning PinHearthShips P2 with WinWallsForgetDays (m5-fog-and-hq §F2: a fleet in orbit sees no facilities; only Espionage writes them;
+    // ai tuning HandReadsShellings P2 with WinWallsForgetDays (m5-fog-and-hq §F2: a fleet in orbit sees no facilities; only Espionage writes them;
     // m3-assault check 4: two shield generators forbid a landing). Was seed 1386 of the 2026-12-01 Pinner runs: 14 Hand ships pinned the Hearth
-    // at Stormfen for 1,062 days, shelling walls a 177-day-old look still showed long after they fell, and never landed. With the pin on, the
-    // Hand forgets an old look at the Hearth world its picture shows, as the Collective does at Charter; off, the look stands; a fresh look stands.
+    // at Stormfen for 1,062 days, shelling walls a 177-day-old look still showed long after they fell, and never landed. With HandReadsShellings
+    // the Hand forgets an old look at the Hearth world its picture shows, as the Collective does at Charter; off, the look stands, even with the
+    // pin on; a fresh look stands.
     [Fact]
-    public void P2_APinningHandForgetsAnOldLookAtTheHearthsWalls()
+    public void P2_AHandReadingItsShellingsForgetsAnOldLookAtTheHearthsWalls()
     {
         var hard = AiLevels.For(AiLevel.Hard);
-        foreach (var pin in new[] { SparringBots.PinnerShips, 0 })
+        foreach (var reads in new[] { true, false })
         {
-            var (h, m) = Start(hard with { PinHearthShips = pin });
+            var (h, m) = Start(hard with { PinHearthShips = SparringBots.PinnerShips, HandReadsShellings = reads });
             var ai = m.Hand;
             string hearth = h.HqSystem!;
             var gen = h.Data.Defenses.Classes.Where(c => c.Job == DefenseJob.ShieldGenerator && c.Shield > 0).OrderBy(c => c.Shield)
@@ -63,10 +70,78 @@ public class HandPlansScenarioTests
             k.StampC = h.Game.Day - hard.WinWallsForgetDays - 35;
             k.Facilities = new SortedDictionary<string, int>(StringComparer.Ordinal) { [gen] = 2 };
             ai.KnownEnemyHq = hearth; // as if the picture showed it there (set after the last plan: PlanDay rereads it)
-            _out.WriteLine($"pin {pin}: {hearth} forbidden {ai.AssaultForbiddenSeen(hearth)}, shields seen {ai.ShieldStrengthSeen(hearth)}");
-            Assert.Equal(pin == 0, ai.AssaultForbiddenSeen(hearth));
+            _out.WriteLine($"reads {reads}: {hearth} forbidden {ai.AssaultForbiddenSeen(hearth)}, shields seen {ai.ShieldStrengthSeen(hearth)}");
+            Assert.Equal(!reads, ai.AssaultForbiddenSeen(hearth));
             k.StampC = h.Game.Day - 30; // a look within the window stands
             Assert.True(ai.AssaultForbiddenSeen(hearth));
+        }
+    }
+
+    // The test writes the Hand's picture of the Hearth at its true world, seen on the given day (m5-fog-and-hq §N5 KnownHq: the Hand learns it
+    // only from its own picture), and moves the Collective's fleets off that world (none seen or met there: the pile is not drawn into a battle).
+    private static string ShowHearth(GameHost h, int stamp)
+    {
+        string hearth = h.HqSystem!;
+        var sys = h.Game.State.Fog.Of(Side.Hand).Systems;
+        if (!sys.TryGetValue(hearth, out var k)) sys[hearth] = k = new SystemKnowledge();
+        k.Explored = true; k.HqHere = true; k.HqStamp = stamp;
+        string away = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != hearth).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
+        foreach (var f in h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.At == hearth)) f.At = away;
+        return hearth;
+    }
+
+    // A pile of PinnerShips copies of the Hand's lightest warship class, placed by the test at the given world.
+    private static Praedra.Core.Fleets.Fleet Pile(GameHost h, string at)
+    {
+        string cls = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Hand).SelectMany(f => f.Ships).Select(id => h.Economy.Find(id)!)
+            .Where(o => h.Bombardment.Power(h.Game.State.Fleets.Values.First(f => f.Ships.Contains(o.Id))) > 0)
+            .OrderBy(o => h.Fleets.ClassOf(o)!.Hull).ThenBy(o => o.Class, StringComparer.Ordinal).First().Class;
+        return h.Game.State.Fleets[h.Fleets.AddFleet(Side.Hand, "Test pin pile", Enumerable.Repeat(cls, SparringBots.PinnerShips), at)];
+    }
+
+    // ai tuning PinHearthShips P3 (m5-fog-and-hq §F6 departure refusal; m1-forced-stop-and-blockade §Rule (Classic)). On the day's plan a Hand
+    // pile of PinnerShips ships at home, with the Hand's picture showing the Hearth, is sent to the Hearth's world; off, it is not; on with a
+    // sighting older than PinHearthMaxDays, it is not either.
+    [Fact]
+    public void P3_ThePlanSendsAPileToPinTheHearth()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        foreach (var (pin, maxDays, staleBy, goes) in new[] { (SparringBots.PinnerShips, 0, 400, true), (0, 0, 1, false), (SparringBots.PinnerShips, 180, 181, false), (SparringBots.PinnerShips, 180, 1, true) })
+        {
+            var (h, m) = Start(hard with { PinHearthShips = pin, PinHearthMaxDays = maxDays });
+            var ai = m.Hand;
+            string hearth = ShowHearth(h, h.Game.Day - staleBy);
+            string home = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+                .First(x => h.Fleets.FindPath(x, hearth, h.Fleets.SpeedOf(h.Game.State.Fleets.Values.First(f => f.Side == Side.Hand && f.Ships.Count > 0))).Ok);
+            var pile = Pile(h, home);
+            ai.PlanDay();
+            var moves = ai.Submitted.Where(o => o.Kind == "Move" && o.Detail.StartsWith($"fleet {pile.Id} ", StringComparison.Ordinal)).Select(o => o.Detail).ToList();
+            _out.WriteLine($"pin {pin}, max {maxDays}, sighting {staleBy} days old: {(moves.Count > 0 ? string.Join("; ", moves) : "no move")} (Hearth {hearth})");
+            Assert.Equal(goes, moves.Any(d => d.EndsWith(hearth, StringComparison.Ordinal) || d.Contains($"-> {hearth}", StringComparison.Ordinal)));
+        }
+    }
+
+    // ai tuning PinHearthShips P4 (m3-assault check 4; m5-fog-and-hq §F6). The pile sits at the Hearth's world with no regiments aboard behind
+    // walls a fresh look shows (no landing, no shelling without troops): pinning, it stays (no order for it); off, it leaves.
+    [Fact]
+    public void P4_APinStaysInOrbitInsteadOfLeaving()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        foreach (var pin in new[] { SparringBots.PinnerShips, 0 })
+        {
+            var (h, m) = Start(hard with { PinHearthShips = pin });
+            var ai = m.Hand;
+            string hearth = ShowHearth(h, h.Game.Day - 1);
+            var gen = h.Data.Defenses.Classes.Where(c => c.Job == DefenseJob.ShieldGenerator && c.Shield > 0).OrderBy(c => c.Shield)
+                .ThenBy(c => c.Name, StringComparer.Ordinal).First().Name;
+            var k = h.Game.State.Fog.Of(Side.Hand).Systems[hearth];
+            k.StampC = h.Game.Day - 1;
+            k.Facilities = new SortedDictionary<string, int>(StringComparer.Ordinal) { [gen] = 2 };
+            var pile = Pile(h, hearth);
+            ai.PlanDay();
+            var orders = ai.Submitted.Where(o => o.Detail.StartsWith($"fleet {pile.Id} ", StringComparison.Ordinal)).Select(o => o.Kind + " " + o.Detail).ToList();
+            _out.WriteLine($"pin {pin}: {(orders.Count > 0 ? string.Join("; ", orders) : "no order: stays")}");
+            Assert.Equal(pin == 0, orders.Any(o => o.StartsWith("Move ", StringComparison.Ordinal)));
         }
     }
 }
