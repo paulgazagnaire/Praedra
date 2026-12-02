@@ -37,16 +37,14 @@ public class DeepSiteTests
         return cap;
     }
 
-    // ai tuning DeepSitePenalty D1: seed 1, MedA, Hard mirror to day 600, from the Hand's first construction yard: off, the best mine and
-    // refinery sites lie near the Collective; with a big penalty they are as deep as the switch counts (DeepSiteHops)
+    // ai tuning DeepSitePenalty D1: seed 3, MedA, the opening map (no AI plays a day, so no AI tuning on either side can move the fixture;
+    // Dev lead 2026-12-02, after Collective switches twice moved the old day-600 mirror), from the Hand's first construction yard: off, the
+    // best mine and refinery sites lie near the Collective (Skopia, depth 3); with a big penalty they are as deep as the switch counts
+    // (DeepSiteHops: Sigillum, depth 4)
     [Fact]
     public void D1_DeepSitesFirst()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
-        // the Collective's Hearth moves at Hard (Rooster 2026-12-02: HearthRefugeStronger, HearthGuardInTransit, HearthBesiegedLeaves) are
-        // off here: they move this seed's map by day 600 (with them on, both picks are Stonebrake, depth 4), and the test checks the Hand's pick
-        var collective = AiLevels.For(AiLevel.Hard) with { HearthRefugeStronger = false, HearthGuardInTransit = false, HearthBesiegedLeaves = false };
-        new AiMatch(h, AiLevels.For(AiLevel.Hard), collective).RunTo(600);
+        var h = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)
             .Select(o => o.System!).OrderBy(s => s, StringComparer.Ordinal).First();

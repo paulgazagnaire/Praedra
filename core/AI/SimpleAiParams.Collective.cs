@@ -194,5 +194,6 @@ public sealed partial record SimpleAiParams
     /// wins (112 -> 98), the Hearth landing on bare refuges. Off = as before (DEFAULT).
     /// </summary>
     public bool HearthBesiegedLeaves { get; init; }
+    /// <summary>HearthBesiegedLeaves: the share of the §F6 pin, in percent, that enemy ships seen on the Hearth's world must weigh before it skips the move cooldown (Rooster 2026-12-02, DEFAULT 50: 7 ships).</summary>
     public int HearthBesiegedPinPercent { get; init; } = 50;
 }
