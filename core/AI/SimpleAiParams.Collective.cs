@@ -196,4 +196,19 @@ public sealed partial record SimpleAiParams
     public bool HearthBesiegedLeaves { get; init; }
     /// <summary>HearthBesiegedLeaves: the share of the §F6 pin, in percent, that enemy ships seen on the Hearth's world must weigh before it skips the move cooldown (Rooster 2026-12-02, DEFAULT 50: 7 ships).</summary>
     public int HearthBesiegedPinPercent { get; init; } = 50;
+
+    /// <summary>
+    /// OpeningFrontChoices (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md): the game's opening fronts (the first
+    /// CampaignsAtOnce) draw their sector from this many of the best-scoring sectors in reach instead of CampaignChoices, so the first blow is
+    /// not foretold by the map (Paul 2026-11-19: not predictable). The audit found the MedE first front in one of three sectors in 109 of 128
+    /// games (Excubia 42, Charter 34, Castra 33). 0 = CampaignChoices, as before (DEFAULT).
+    /// </summary>
+    public int OpeningFrontChoices { get; init; }
+
+    /// <summary>
+    /// OpeningFrontDelayDays (Rooster 2026-12-02, Dev lead's idea): the first front opens only on this day, after the Collective's first scouts
+    /// and spies have widened its picture of the Hand (m5-fog-and-hq), so OpeningFrontChoices can draw from more sectors than the 5 seen at the
+    /// start. 0 = from day one, as before (DEFAULT).
+    /// </summary>
+    public int OpeningFrontDelayDays { get; init; }
 }

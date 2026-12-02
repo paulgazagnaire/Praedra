@@ -109,7 +109,8 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.SiegeMusterStrike), // a pile ready for Charter goes there (Rooster 2026-12-01, CollectivePlansScenarioTests M6)
                                             nameof(SimpleAiParams.RefusedWallsFloor), // a refused landing means two shield generators at least (Rooster 2026-12-01, CollectivePlansScenarioTests W3)
                                             nameof(SimpleAiParams.SiegeStrikeFirst), // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01, CollectivePlansScenarioTests M8)
-                                            nameof(SimpleAiParams.HearthRefugeStronger), nameof(SimpleAiParams.HearthGuardInTransit), nameof(SimpleAiParams.HearthBesiegedLeaves) }; // the Hearth's moves (Rooster 2026-12-02, HearthSafetyScenarioTests)
+                                            nameof(SimpleAiParams.HearthRefugeStronger), nameof(SimpleAiParams.HearthGuardInTransit), nameof(SimpleAiParams.HearthBesiegedLeaves), // the Hearth's moves (Rooster 2026-12-02, HearthSafetyScenarioTests)
+                                            nameof(SimpleAiParams.OpeningFrontDelayDays), nameof(SimpleAiParams.OpeningFrontChoices) }; // the first blow is not foretold by the map (Rooster 2026-12-02, CollectivePlansScenarioTests O1, O2)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
     }
