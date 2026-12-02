@@ -208,7 +208,9 @@ public sealed partial record SimpleAiParams
     /// <summary>
     /// OpeningFrontDelayDays (Rooster 2026-12-02, Dev lead's idea): the first front opens only on this day, after the Collective's first scouts
     /// and spies have widened its picture of the Hand (m5-fog-and-hq), so OpeningFrontChoices can draw from more sectors than the 5 seen at the
-    /// start. 0 = from day one, as before (DEFAULT).
+    /// start. 0 = from day one, as before (DEFAULT). With no front, Charter's WinTargetValue could draw a strong pile early (Ponytail #492):
+    /// counted before day 60 on Hard, 1365-1492, Collective fleets arriving at Charter: MedE 1 with the 60-day wait vs 3 without, MedA 0 vs 3,
+    /// landings 0 vs 1 (MedA) - the wait draws fewer, not more.
     /// </summary>
     public int OpeningFrontDelayDays { get; init; }
 }

@@ -364,8 +364,9 @@ public static class AiLevels
     /// front, Hard mirror, seeds 1365-1492: in 5 sectors with Excubia, Charter and Castra 109 of 128 games before, in 35 sectors with the top
     /// three 55 of 128 after. Wins, H / C / open, Hearths lost: Hard mirror 1-288, 2000 days, 4 / 113 / 171, 35 -> 4 / 113 / 171, 27; Hard
     /// mirror 1365-1492, 3000 days, 4 / 93 / 31, 15 -> 9 / 92 / 27, 24; Maverick's Pinner (14 ships on the Hearth), same, 7 / 84 / 37, 35 ->
-    /// 10 / 98 / 20, 36. Across the 544 games: Collective +13, Hand +8, Hearths +2. The 5-choice draw alone (no wait) spread less (top three 98 of
-    /// 128) and cost more (Hand +12, Hearths +7).
+    /// 10 / 98 / 20, 36. Not a gain for the Collective: its extra wins are mostly the Pinner's open games ending (Ponytail #492). The cost is
+    /// Hand +8 and Hearths lost +2 of 544 games. The 5-choice draw alone (no wait) spread less (top three 98 of 128) and cost more (Hand +12,
+    /// Hearths +7).
     /// </summary>
     private const int HardOpeningFrontDelay = 60;
 
