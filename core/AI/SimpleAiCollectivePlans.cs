@@ -206,7 +206,7 @@ public sealed partial class SimpleAi
     /// <summary>ShieldsFelt: the bombardment power of these own fleets now (gone fleets count 0), read when a strike with no hits is noted.</summary>
     private int FleetsShellPower(IReadOnlyList<int> fleets) => fleets.Sum(id => S.Fleets.TryGetValue(id, out var f) && f.Side == _side ? _h.Bombardment.Power(f) : 0);
 
-    private bool ShieldsFeltOn => _p.ShieldsFeltDays > 0 && _view != null && _side == Side.Collective;
+    private bool ShieldsFeltOn => _p.ShieldsFeltDays > 0 && _view != null && SiegeReadsOn; // SiegeReadsOn: the Collective, or the Hand pinning the Hearth (SimpleAiHandPlans.cs)
 
     private int? ShieldsFelt(string system, int? pictureStamp)
     {
@@ -252,7 +252,7 @@ public sealed partial class SimpleAi
 
     // ================================================================== Forget Charter's walls
 
-    private bool WallsForgetOn => _p.WinWallsForgetDays > 0 && _side == Side.Collective && _view != null;
+    private bool WallsForgetOn => _p.WinWallsForgetDays > 0 && SiegeReadsOn && _view != null;
 
     /// <summary>
     /// The facilities picture (group C) the AI reads walls from: with WinWallsForgetDays (the Collective, fog), a look at the system that wins
@@ -425,7 +425,7 @@ public sealed partial class SimpleAi
     /// </summary>
     internal bool WinWallsFeltDown(string system, int? lookStamp)
     {
-        if (!WinSiegeOn || !WallsForgetOn || system != WinTarget()) return false;
+        if (!(WinSiegeOn || PinHearthOn) || !WallsForgetOn || system != WinTarget()) return false; // PinHearthOn: the Hand's pin reads it too (SimpleAiHandPlans.cs)
         int since = Today - _p.ShieldsFeltDays;
         AiNote? hit = null;
         foreach (var n in NotesSince(AiNoteKind.ShieldsHit, since))

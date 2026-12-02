@@ -8,7 +8,11 @@ namespace Praedra.Core.AI;
 public static class SparringBots
 {
     /// <summary>The bots by name, in the order the notes list them.</summary>
-    public static IReadOnlyList<string> Names { get; } = new[] { "Wall", "Grinder" };
+    public static IReadOnlyList<string> Names { get; } = new[] { "Wall", "Grinder", "Pinner" };
+
+    /// <summary>Pinner's pin: 100 - 5 x 14 = 30 is below 31, the fewest ships with no fighters that keep the Hearth from leaving (m5-fog-and-hq §F6
+    /// departure refusal, HqParams DEFAULT numbers).</summary>
+    public const int PinnerShips = 14;
 
     /// <summary>
     /// The bot's parameters on top of <paramref name="level"/>, or null for an unknown name.
@@ -24,6 +28,11 @@ public static class SparringBots
     /// 192 fresh games (MedE 1-64 and 133-196, MedA 1-64), Hand / Collective / open: plain Medium Hand 10/149/33, Grinder 14/138/40.
     /// Rechecked on main 24447f5 over 192 more fresh games (MedE 301-428, MedA 133-196): plain 11/154/27, Grinder 15/135/42. Over all 384
     /// games: plain 21/303/60, Grinder 29/273/82. Grinder mostly stalls the Collective (more open games); it rarely beats it.
+    /// Pinner (AI trainer 2026-12-01, adaptive commander plan 5): the level's Hand that pins the Hearth its picture shows with 14 ships
+    /// (PinHearthShips: the fewest the departure refusal needs, m5-fog-and-hq §F6) and reads its own shellings there. Measured against the Hard
+    /// Collective on main e11dffa, 128 games (MedE 1365-1492), Hand / Collective / open, games where the Hearth fell: plain Hard 7/80/41, 19;
+    /// Pinner 12/78/38, 40 (paired by seed, Hearth 5 games plain only against 26 Pinner only). The Hand a patient human plays against the
+    /// Hearth: a Collective change is checked against it so the Hearth does not only survive a Hand that never goes for it.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
     {
@@ -41,6 +50,7 @@ public static class SparringBots
                 AttackOddsPercent = 110, TaskForceMarginPercent = 200, RetreatOddsPercent = 100,
                 MaxBuildDays = 320, GarrisonBatch = 2, WinStrikeStrength = 20,
             },
+            "Pinner" => p with { PinHearthShips = PinnerShips },
             _ => null,
         };
     }
