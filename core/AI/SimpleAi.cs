@@ -145,7 +145,11 @@ public sealed partial class SimpleAi
         return sb.ToString();
     }
 
-    private void Note(long seq, string kind, string detail) => _submitted.Add(new SubmittedOrder(seq, kind, detail));
+    private void Note(long seq, string kind, string detail, string? actedOn = null)
+    {
+        _submitted.Add(new SubmittedOrder(seq, kind, detail));
+        if (actedOn != null) FrontActed(actedOn); // CampaignIdleDays (SimpleAiCampaign.cs): a hit or a mission in a front's sector
+    }
 
     // ================================================================== what the AI may see (fog goes here)
 

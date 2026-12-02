@@ -662,7 +662,7 @@ public sealed partial class SimpleAi
                 && mineHere.Sum(x => _h.Bombardment.Power(x)) > ShieldStrengthSeen(at))
             {
                 long sq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
-                Note(sq, "Bombard", $"fleet {f.Id} shells the shields of {at}");
+                Note(sq, "Bombard", $"fleet {f.Id} shells the shields of {at}", at);
                 return;
             }
             if (!pinned) Leave(f); return; // rule: m3-planetary-defenses (assault forbidden, 2+ shield generators)
@@ -678,13 +678,13 @@ public sealed partial class SimpleAi
         if (RaidTarget(at, canShell) && RaidShieldsOk(at, ShellPower(mineHere), false) && !(aboard >= 1 && aboard >= Need(d / 2)))
         {
             long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Civilian);
-            Note(seq, "Raid", $"fleet {f.Id} raids {at}");
+            Note(seq, "Raid", $"fleet {f.Id} raids {at}", at);
             return;
         }
         if (d > 0 && _h.Bombardment.Power(f) > 0 && RaidShieldsOk(at, ShellPower(mineHere), false) && ((win && _view == null) || RecentBombardments(at) < maxShell))
         {
             long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
-            Note(seq, "Bombard", $"fleet {f.Id} shells {at}");
+            Note(seq, "Bombard", $"fleet {f.Id} shells {at}", at);
             return;
         }
         // rule: ai tuning (m6 stall fix). PickTarget chose this system on Need(d / 2) (the shelling halves the defenders); the landing here asked for
@@ -694,7 +694,7 @@ public sealed partial class SimpleAi
         if (aboard >= 1 && aboard >= Need(shelled ? d / 2 : d))
         {
             long seq = _h.Assault.SubmitAssault(_side, f.Id, at);
-            Note(seq, "Assault", $"fleet {f.Id} lands on {at}");
+            Note(seq, "Assault", $"fleet {f.Id} lands on {at}", at);
             if (WallsForgetOn) _assaultAt[seq] = at; // WallsRefused: SimpleAiCollectivePlans.cs
             return;
         }
