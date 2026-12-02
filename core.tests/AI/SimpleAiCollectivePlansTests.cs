@@ -44,6 +44,8 @@ public class SimpleAiCollectivePlansTests
         Assert.False(p.HearthRefugeStronger);
         Assert.False(p.HearthGuardInTransit);
         Assert.False(p.HearthBesiegedLeaves);
+        Assert.Equal(0, p.OpeningFrontDelayDays);
+        Assert.Equal(0, p.OpeningFrontChoices);
     }
 
     // Rooster 2026-11-27 (specs/engine/ai-notes/rooster-log.md): Neutralise anywhere at Medium and Hard, not at Easy.
@@ -466,6 +468,8 @@ public class SimpleAiCollectivePlansTests
             Assert.Equal(hard, q.HearthRefugeStronger);
             Assert.Equal(hard, q.HearthGuardInTransit);
             Assert.Equal(hard, q.HearthBesiegedLeaves);
+            Assert.Equal(hard ? 60 : 0, q.OpeningFrontDelayDays); // Rooster 2026-12-02: the first front after the first looks, from 8 sectors (rooster-log.md)
+            Assert.Equal(hard ? 8 : 0, q.OpeningFrontChoices);
         }
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard }) // a muster that never releases would hold for good (the code clamps it too)
         {
