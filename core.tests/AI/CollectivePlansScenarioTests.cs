@@ -597,4 +597,26 @@ public class CollectivePlansScenarioTests
         Assert.NotEmpty(Numbers(40, false));
         Assert.Empty(Numbers(40, true));
     }
+
+    // ai tuning CampaignIdleDays I2 (Ponytail #493): a front loaded from a save made before LastAct (0) counts its idle bar from the load, not
+    // from its start. I1's acting fronts on day 100, then made to look like an old save's (LastAct 0, started day 3, far past the 40-day bar):
+    // the next day they still run, and their bar starts there.
+    [Fact]
+    public void I2_AnOldSavesFrontCountsFromTheLoad()
+    {
+        var p = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0, CampaignIdleDays = 40 };
+        var (h, m) = Start(p);
+        void Act() { foreach (var c in m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).ToList())
+            m.Collective.FrontActed(h.Data.Galaxy.Systems.Where(s => s.Sector == c.Sector).Select(s => s.Name).OrderBy(n => n, StringComparer.Ordinal).First()); }
+        while (h.Game.Day < 100) { m.Step(); Act(); }
+        var mem = h.AiMemoryFor(Side.Collective, p.UseFog);
+        var fronts = new[] { mem.Campaign }.Concat(mem.MoreCampaigns ?? new()).Where(c => c is { Sector.Length: > 0 }).Select(c => c!).ToList();
+        Assert.NotEmpty(fronts);
+        foreach (var c in fronts) { c.LastAct = 0; c.Started = 3; }
+        var numbers = fronts.Select(c => c.Number).OrderBy(n => n).ToList();
+        int loaded = h.Game.Day;
+        m.Step();
+        Assert.Equal(numbers, m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).OrderBy(n => n).ToList());
+        Assert.All(fronts, c => Assert.True(c.LastAct >= loaded, $"front {c.Number}: LastAct {c.LastAct}")); // the bar now counts from the load
+    }
 }
