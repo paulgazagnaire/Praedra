@@ -213,4 +213,12 @@ public sealed partial record SimpleAiParams
     /// landings 0 vs 1 (MedA) - the wait draws fewer, not more.
     /// </summary>
     public int OpeningFrontDelayDays { get; init; }
+
+    /// <summary>
+    /// CampaignIdleDays (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front ends when the side has not
+    /// shelled, raided, landed on, sabotaged or incited any world of its sector for this many days (from its start or its last such act), and the
+    /// next front is picked. The audit found 132 of 2151 MedE fronts ran their whole CampaignMaxDays with nothing done in their sector, 70 of
+    /// them a game's first or second front after #492. 0 = off, a front runs to CampaignMaxDays (DEFAULT).
+    /// </summary>
+    public int CampaignIdleDays { get; init; }
 }

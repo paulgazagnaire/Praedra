@@ -62,7 +62,7 @@ public sealed partial class SimpleAi
         if (CampaignAt(at) is not { Plan: AiFrontPlan.Neutralise } && _p.NeutraliseElsewherePercent <= 0) return false;
         if (mineHere.Any(x => x.Id < f.Id && _h.Bombardment.Power(x) > 0 && _h.Bombardment.HasPending(x.Id))) return true; // one shelling a day per world is enough
         long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, Praedra.Core.Defenses.BombardCategory.Military);
-        Note(seq, "Bombard", $"fleet {f.Id} shells the garrison of {at} bare (Neutralise)");
+        Note(seq, "Bombard", $"fleet {f.Id} shells the garrison of {at} bare (Neutralise)", at);
         return true;
     }
 
@@ -144,7 +144,7 @@ public sealed partial class SimpleAi
             var order = new Praedra.Core.Missions.StartMissionOrder(0, _side, Praedra.Core.Missions.MissionKind.Sabotage, new List<int>(), new List<int> { o.Id }, new List<int>(), at);
             if (mi.CheckStart(order).Reason != null) continue;
             long seq = _h.Game.Submit(sq => order with { Sequence = sq });
-            Note(seq, "MissionSabotage", $"{o.Class} {o.Id} from fleet {f.Id} over {at}, shields {sh} (wreck the shields)");
+            Note(seq, "MissionSabotage", $"{o.Class} {o.Id} from fleet {f.Id} over {at}, shields {sh} (wreck the shields)", at);
             _wreckAt.Add(at);
             return true;
         }

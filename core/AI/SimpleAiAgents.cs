@@ -429,7 +429,8 @@ public sealed partial class SimpleAi
             long seq = _h.Game.Submit(sq => new StartMissionOrder(sq, _side, job.Kind, chars, sfs, new List<int>(),
                 job.System, job.TargetCharacter));
             string who = c != null ? $"{_h.Characters.ClassOf(c).Name} from {c.System}" : $"{f!.Class} {f.Id} from {f.System}";
-            Note(seq, "Mission" + j.Kind, $"{who} to {j.System}{(j.TargetCharacter is int t ? $" (character {t})" : "")} ev {ev}");
+            Note(seq, "Mission" + j.Kind, $"{who} to {j.System}{(j.TargetCharacter is int t ? $" (character {t})" : "")} ev {ev}",
+                j.Kind is MissionKind.Sabotage or MissionKind.InciteUprising ? j.System : null); // CampaignIdleDays: the visible preparation
             if (c != null) usedChar.Add(c.Id); else usedSf.Add(f!.Id);
             usedGroup.Add(j.Group);
             if (j.Kind is MissionKind.Espionage or MissionKind.Reconnaissance) _looksToday.Add(j.System);

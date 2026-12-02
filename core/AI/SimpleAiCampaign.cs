@@ -26,8 +26,10 @@ public sealed class AiCampaign
     public int Conditions { get; set; }
     /// <summary>Enemy worlds the side saw in the sector when the front started (SimpleAiParams.FrontMemory).</summary>
     public int EnemyAtStart { get; set; }
+    /// <summary>The last day the side shelled, raided, landed on, sabotaged or incited a world of the sector; 0 = not yet (SimpleAiParams.CampaignIdleDays).</summary>
+    public int LastAct { get; set; }
 
-    internal AiCampaign Copy() => new() { Sector = Sector, Started = Started, Strike = Strike, Number = Number, Previous = Previous, Plan = Plan, Conditions = Conditions, EnemyAtStart = EnemyAtStart };
+    internal AiCampaign Copy() => new() { Sector = Sector, Started = Started, Strike = Strike, Number = Number, Previous = Previous, Plan = Plan, Conditions = Conditions, EnemyAtStart = EnemyAtStart, LastAct = LastAct };
 }
 
 /// <summary>
@@ -92,6 +94,12 @@ public sealed partial class SimpleAi
     private AiCampaign? CampaignAt(string system) =>
         _h.Data.Galaxy.TryFindSystem(system, out int i) ? CampaignIn(_h.Data.Galaxy.Systems[i].Sector) : null;
 
+    /// <summary>CampaignIdleDays: a hit or a visible mission on a world of a running front's sector marks the front as acting today.</summary>
+    internal void FrontActed(string system)
+    {
+        if (CampaignOn && CampaignAt(system) is { } c) c.LastAct = Today;
+    }
+
     /// <summary>The first running campaign's sector (null with none): the agents' sabotage weighting and its rally read every campaign through CampaignIn.</summary>
     private string? CampaignSector => Campaigns().FirstOrDefault()?.Sector;
 
@@ -118,6 +126,8 @@ public sealed partial class SimpleAi
             {
                 var (enemy, held, pop, defences, stale) = SectorCounts(c.Sector);
                 bool done = enemy == 0 || (pop > 0 && held * 100 >= pop * _p.CampaignHoldPercent) || Today - c.Started >= _p.CampaignMaxDays;
+                // CampaignIdleDays: a front with no hit and no visible mission in its sector for that long is a front in name only (an empty front)
+                if (_p.CampaignIdleDays > 0 && Today - Math.Max(c.Started, c.LastAct) >= _p.CampaignIdleDays) done = true; // rule: ai tuning, SimpleAiParams.CampaignIdleDays
                 if (!done)
                 {
                     int age = Today - c.Started;

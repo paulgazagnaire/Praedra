@@ -568,4 +568,33 @@ public class CollectivePlansScenarioTests
         Assert.Contains(m.Collective.CampaignsNow, c => c.Sector.Length > 0);
         Assert.All(m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0), c => Assert.True(c.Number <= 2));
     }
+
+    // ai tuning CampaignIdleDays I1 (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front with no hit and
+    // no visible mission in its sector for CampaignIdleDays ends and the next is picked; a front that acts there keeps running. Seed 1, MedE,
+    // fronts from day one, a 40-day bar: off, the day-3 fronts still run on day 60; on and left idle, they are replaced; on with an act in
+    // their sector every day (FrontActed, as a shelling there would), they still run.
+    [Fact]
+    public void I1_AnIdleFrontEndsAndAnActiveOneRuns()
+    {
+        var hard = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0 };
+        Assert.Equal(150, hard.CampaignIdleDays);
+        List<int> Numbers(int idle, bool act)
+        {
+            var (h, m) = Start(hard with { CampaignIdleDays = idle });
+            var first = m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).OrderBy(n => n).ToList();
+            Assert.NotEmpty(first);
+            while (h.Game.Day < 60)
+            {
+                m.Step();
+                if (act) foreach (var c in m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).ToList())
+                    m.Collective.FrontActed(h.Data.Galaxy.Systems.Where(s => s.Sector == c.Sector).Select(s => s.Name).OrderBy(n => n, StringComparer.Ordinal).First());
+            }
+            var now = m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0).Select(c => c.Number).OrderBy(n => n).ToList();
+            _out.WriteLine($"idle {idle} act {act}: day 3 fronts {string.Join(",", first)}, day 60 fronts {string.Join(",", now)}");
+            return now.Except(first).ToList(); // fronts opened since day 3
+        }
+        Assert.Empty(Numbers(0, false));
+        Assert.NotEmpty(Numbers(40, false));
+        Assert.Empty(Numbers(40, true));
+    }
 }
