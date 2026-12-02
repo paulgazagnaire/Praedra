@@ -425,7 +425,7 @@ public sealed partial class SimpleAi
     /// </summary>
     internal bool WinWallsFeltDown(string system, int? lookStamp)
     {
-        if (!(WinSiegeOn || PinHearthOn) || !WallsForgetOn || system != WinTarget()) return false; // PinHearthOn: the Hand's pin reads it too (SimpleAiHandPlans.cs)
+        if (!(WinSiegeOn || HandReadsOn) || !WallsForgetOn || system != WinTarget()) return false; // HandReadsOn: the Hand reads it too (SimpleAiHandPlans.cs)
         int since = Today - _p.ShieldsFeltDays;
         AiNote? hit = null;
         foreach (var n in NotesSince(AiNoteKind.ShieldsHit, since))

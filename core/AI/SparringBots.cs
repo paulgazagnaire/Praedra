@@ -31,7 +31,8 @@ public static class SparringBots
     /// Pinner (AI trainer 2026-12-01, adaptive commander plan 5): the level's Hand that pins the Hearth its picture shows with 14 ships
     /// (PinHearthShips: the fewest the departure refusal needs, m5-fog-and-hq §F6) and reads its own shellings there. Measured against the Hard
     /// Collective on main e11dffa, 128 games (MedE 1365-1492), Hand / Collective / open, games where the Hearth fell: plain Hard 7/80/41, 19;
-    /// Pinner 12/78/38, 40 (paired by seed, Hearth 5 games plain only against 26 Pinner only). The Hand a patient human plays against the
+    /// Pinner 12/78/38, 40 (paired by seed, Hearth 5 games plain only against 26 Pinner only). Split (Dev lead on #488): HandReadsShellings
+    /// alone 11/75/42, 30; the pin adds the rest of the Hearths (1 game against 11, z 2.9) and no Hand wins. The Hand a patient human plays against the
     /// Hearth: a Collective change is checked against it so the Hearth does not only survive a Hand that never goes for it.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
@@ -50,7 +51,7 @@ public static class SparringBots
                 AttackOddsPercent = 110, TaskForceMarginPercent = 200, RetreatOddsPercent = 100,
                 MaxBuildDays = 320, GarrisonBatch = 2, WinStrikeStrength = 20,
             },
-            "Pinner" => p with { PinHearthShips = PinnerShips },
+            "Pinner" => p with { PinHearthShips = PinnerShips, HandReadsShellings = true },
             _ => null,
         };
     }
