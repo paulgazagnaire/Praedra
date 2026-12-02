@@ -458,11 +458,12 @@ public class CollectivePlansScenarioTests
     }
     // ai tuning SiegeMusterStrike through the day's plan (Dev lead on #485: M6 calls the check directly). Same scenario as M6's first case: on
     // the day's plan (PlanDay, DecideOwn) the pile at the rally that shells the need with regiments aboard is sent toward Charter; with the
-    // switch off it is not sent there on this day.
+    // switch off it is not sent there on this day. The fronts open from day one here (OpeningFrontDelayDays 0): with no front yet the day's
+    // plan sends a pile toward Charter whatever the switch (Rooster 2026-12-02), so the contrast needs the fronts M7 was built with.
     [Fact]
     public void M7_TheDaysPlanSendsTheReadyPileToCharter()
     {
-        var hard = AiLevels.For(AiLevel.Hard);
+        var hard = AiLevels.For(AiLevel.Hard) with { OpeningFrontDelayDays = 0 };
         var (h0, m0) = Start(hard);
         string rally = m0.Collective.Rally()!;
         long power = m0.Collective.MusterCallablePower(rally);
@@ -529,5 +530,42 @@ public class CollectivePlansScenarioTests
             Assert.Equal(toCharter, moves.Any(d => d.Contains(Charter, StringComparison.Ordinal)));
             if (!toCharter) Assert.Contains(moves, d => d.Contains(threatened, StringComparison.Ordinal));
         }
+    }
+
+    // ai tuning OpeningFrontChoices O1 (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md: the MedE first front fell in one of
+    // three sectors in 109 of 128 games): the game's opening fronts draw from OpeningFrontChoices of the best sectors, later fronts still from
+    // CampaignChoices. Seed 1, MedE, day 3: the Collective's picture already shows more than three sectors in reach.
+    [Fact]
+    public void O1_OpeningFrontsDrawFromMoreSectors()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        SortedSet<string> Picks(int openingChoices, bool opening)
+        {
+            var (_, m) = Start(hard with { OpeningFrontChoices = openingChoices, CampaignChoices = 3 });
+            var picks = new SortedSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < 120; i++) if (m.Collective.PickCampaignSector(null, Array.Empty<string>(), opening) is { } s) picks.Add(s);
+            return picks;
+        }
+        var later = Picks(5, false); var off = Picks(0, true); var on = Picks(5, true);
+        _out.WriteLine($"later: {string.Join(", ", later)}; opening off: {string.Join(", ", off)}; opening 5: {string.Join(", ", on)}");
+        Assert.Equal(3, later.Count); // a later front: CampaignChoices
+        Assert.Equal(later, off); // 0 = CampaignChoices, as before
+        Assert.Equal(5, on.Count);
+        Assert.Subset(on, later); // the wider draw keeps the best three
+    }
+
+    // ai tuning OpeningFrontDelayDays O2 (Rooster 2026-12-02, Dev lead's idea: commit to the first front after the first looks): no front
+    // before the day; on it, the fronts open; off, they open on the first days.
+    [Fact]
+    public void O2_FirstFrontWaitsForTheDay()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        var (_, off) = Start(hard with { OpeningFrontDelayDays = 0 });
+        Assert.Contains(off.Collective.CampaignsNow, c => c.Sector.Length > 0);
+        var (_, m) = Start(hard with { OpeningFrontDelayDays = 30 }, days: 29);
+        Assert.DoesNotContain(m.Collective.CampaignsNow, c => c.Sector.Length > 0);
+        m.RunTo(32);
+        Assert.Contains(m.Collective.CampaignsNow, c => c.Sector.Length > 0);
+        Assert.All(m.Collective.CampaignsNow.Where(c => c.Sector.Length > 0), c => Assert.True(c.Number <= 2));
     }
 }

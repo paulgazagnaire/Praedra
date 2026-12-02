@@ -109,6 +109,7 @@ public static class AiLevels
                 RefusedWallsFloor = HardRefusedWallsFloor, // a refused landing means two shield generators at least (Rooster 2026-12-01)
                 SiegeStrikeFirst = HardSiegeStrikeFirst, // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01)
                 HearthRefugeStronger = HardHearthSafety, HearthGuardInTransit = HardHearthSafety, HearthBesiegedLeaves = HardHearthSafety, // the Hearth's moves (Rooster 2026-12-02)
+                OpeningFrontDelayDays = HardOpeningFrontDelay, OpeningFrontChoices = HardOpeningFrontChoices, // the first blow is not foretold by the map (Rooster 2026-12-02)
                 CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
                 DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
                 // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
@@ -356,6 +357,21 @@ public static class AiLevels
     /// 43 / 4 / 81, 33 -> 42 / 3 / 83, 22.
     /// </summary>
     private const bool HardHearthSafety = true;
+
+    /// <summary>
+    /// OpeningFrontDelayDays at Hard (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md): the first front opens on day 60, after the
+    /// Collective's first scouts and spies (the Dev lead's idea), and draws from the 8 best sectors in reach (HardOpeningFrontChoices). MedE first
+    /// front, Hard mirror, seeds 1365-1492: in 5 sectors with Excubia, Charter and Castra 109 of 128 games before, in 35 sectors with the top
+    /// three 55 of 128 after. Wins, H / C / open, Hearths lost: Hard mirror 1-288, 2000 days, 4 / 113 / 171, 35 -> 4 / 113 / 171, 27; Hard
+    /// mirror 1365-1492, 3000 days, 4 / 93 / 31, 15 -> 9 / 92 / 27, 24; Maverick's Pinner (14 ships on the Hearth), same, 7 / 84 / 37, 35 ->
+    /// 10 / 98 / 20, 36. Not a gain for the Collective: its extra wins are mostly the Pinner's open games ending (Ponytail #492). The cost is
+    /// Hand +8 and Hearths lost +2 of 544 games. The 5-choice draw alone (no wait) spread less (top three 98 of 128) and cost more (Hand +12,
+    /// Hearths +7).
+    /// </summary>
+    private const int HardOpeningFrontDelay = 60;
+
+    /// <summary>OpeningFrontChoices at Hard: the 8 best sectors in reach for the opening fronts (HardOpeningFrontDelay has the numbers).</summary>
+    private const int HardOpeningFrontChoices = 8;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;
