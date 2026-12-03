@@ -186,8 +186,9 @@ public partial class GalaxyView : Control
         // the galaxy picture behind the map, centred on Charter (the disc's centre in the galaxy data), else on the map's middle
         var centre = galaxy.TryFindSystem("Charter", out int capital) ? new Vector2(galaxy.Systems[capital].MapX, galaxy.Systems[capital].MapY) : (_min + _max) / 2f;
         _backdrop?.QueueFree();
-        _backdrop = new GalaxyBackdrop(this, centre, _pos);
+        _backdrop = new GalaxyBackdrop(this, centre, _pos) { Veil = BackdropVeil };
         AddChild(_backdrop);
+        InitTerritory();
         ResetView();
     }
 
@@ -441,8 +442,8 @@ public partial class GalaxyView : Control
     public override void _Draw()
     {
         if (Galaxy == null) return;
-        if (_backdrop == null) DrawRect(new Rect2(Vector2.Zero, Size), Ui.MapBg); // the backdrop paints the background itself
-        else DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, BackdropVeil)); // drawn after the picture (ShowBehindParent), under the map
+        // the backdrop paints the background itself, and its veil, so the sector colours (drawn after it, behind the map) sit over the veil
+        if (_backdrop == null) DrawRect(new Rect2(Vector2.Zero, Size), Ui.MapBg);
         int focus = Selected >= 0 ? Selected : Hovered;
         var screenRect = new Rect2(Vector2.Zero, Size).Grow(40);
         float radius = SystemRadius;
@@ -461,21 +462,24 @@ public partial class GalaxyView : Control
             if (!new Rect2(a, b - a).Grow(radius + SectorPadPx).Intersects(screenRect)) continue;
             var shape = SectorOutline(k, radius + SectorPadPx);
             if (shape == null) continue;
+            if (DrawHeldTile(k, shape)) continue;   // while sectors take their holder's colour (GalaxyView.Territory.cs)
             DrawColoredPolygon(shape, new Color(SectorColor, 0.025f));
             DrawPolyline(Closed(shape), new Color(SectorColor, 0.16f), SectorEdgeWidth);
         }
         Vector2[] markedShape = MarkedSector >= 0 && MarkedSector != hoverSector ? SectorOutline(MarkedSector, radius + SectorPadPx) : null;
         if (markedShape != null)
         {
-            DrawColoredPolygon(markedShape, new Color(SectorColor, 0.07f));
-            DrawPolyline(Closed(markedShape), new Color(SectorColor, 0.6f), SectorEdgeWidth);
+            var mc = HolderColour(MarkedSector) ?? SectorColor;   // a held sector lights up in its holder's colour
+            DrawColoredPolygon(markedShape, new Color(mc, 0.07f));
+            DrawPolyline(Closed(markedShape), new Color(mc, 0.6f), SectorEdgeWidth);
         }
         Vector2[] sectorShape = hoverSector >= 0 ? SectorOutline(hoverSector, radius + SectorPadPx) : null;
         if (hoverSector >= 0 && hoverSector == MarkedSector) lit = true;
         if (sectorShape != null)
         {
-            DrawColoredPolygon(sectorShape, new Color(SectorColor, lit ? (areaHover ? 0.12f : 0.08f) : 0.05f));
-            DrawPolyline(Closed(sectorShape), new Color(SectorColor, lit ? (areaHover ? 0.75f : 0.5f) : 0.3f), SectorEdgeWidth);
+            var hc = HolderColour(hoverSector) ?? SectorColor;
+            DrawColoredPolygon(sectorShape, new Color(hc, lit ? (areaHover ? 0.12f : 0.08f) : 0.05f));
+            DrawPolyline(Closed(sectorShape), new Color(hc, lit ? (areaHover ? 0.75f : 0.5f) : 0.3f), SectorEdgeWidth);
         }
 
         // lanes (planets/15, Paul 2026-10-16): ships fly anywhere, the drawn links are the fast stretches.
