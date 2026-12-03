@@ -173,6 +173,7 @@ public partial class GalaxyView : Control
         }
         // Each sector is drawn a little tighter around its own centre, so open space shows between sectors and every sector reads as one
         // group (Paul 2026-10-28). Drawing only: travel and distances use the galaxy's own coordinates.
+        _rawPos = (Vector2[])_pos.Clone();
         _sectorBox = new Rect2[_sectors.Count];
         for (int k = 0; k < _sectors.Count; k++)
         {
@@ -188,6 +189,7 @@ public partial class GalaxyView : Control
         _backdrop?.QueueFree();
         _backdrop = new GalaxyBackdrop(this, centre, _pos);
         AddChild(_backdrop);
+        InitTerritory();
         ResetView();
     }
 
@@ -461,6 +463,7 @@ public partial class GalaxyView : Control
             if (!new Rect2(a, b - a).Grow(radius + SectorPadPx).Intersects(screenRect)) continue;
             var shape = SectorOutline(k, radius + SectorPadPx);
             if (shape == null) continue;
+            if (DrawSectorTile(k, shape)) continue;
             DrawColoredPolygon(shape, new Color(SectorColor, 0.025f));
             DrawPolyline(Closed(shape), new Color(SectorColor, 0.16f), SectorEdgeWidth);
         }
