@@ -316,6 +316,24 @@ public class MaintenanceTests
         if (spareFirst) Assert.NotNull(w.Eco.Find(20));                      // the shipyard stays
     }
 
+    // m2-maintenance M29
+    [Theory]
+    [InlineData(false, new[] { 30 })]   // no enemy world one step away: a spare regiment goes
+    [InlineData(true, new[] { 20 })]    // the Collective holds a world one step away: Classis is the front, its regiments are never spare
+    public void M29_RegimentsOnTheFrontAreNeverSpare(bool front, int[] order)
+    {
+        var w = new EcoWorld();
+        w.Eco.SpareRegimentsFirst = true;
+        w.Eco.RequiredGarrisonOf = _ => 0;
+        w.Hold(Home, Side.Hand);
+        if (front) w.Hold(TestData.RealGalaxy.Systems[TestData.RealGalaxy.NearOf(EcoWorld.IndexOf(Home))[0]].Name, Side.Collective);
+        w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
+        w.Eco.AddFacility(Home, FacilityKind.OrbitalShipyard, id: 20);       // 13
+        for (int i = 30; i < 37; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", Home, id: i); // 7 x 6: load 55
+        w.Run(11 + 10 * 2);
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
+    }
+
     // m2-maintenance M16
     [Fact]
     public void M16_LoadEqualToCapacityDoesNothingAndDrawsNothing()

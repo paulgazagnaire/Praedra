@@ -56,7 +56,7 @@ public sealed class EconomyModule
     /// On by DEFAULT (Dev lead 2026-11-29); off = the 2026-11-15 order. rule: m2-maintenance §Rule (New) InfrastructureFirst step 2.</summary>
     public bool CapitalDefencesLast { get; set; } = true;
     /// <summary>InfrastructureFirst: a side's spare regiments (more on a world than its required garrison plus SpareRegimentBuffer; never on the
-    /// own capital nor in an uprising) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
+    /// own capital, in an uprising, with an enemy fleet in orbit or an enemy world one step away) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
     /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT off. rule: m2-maintenance §Rule (New) InfrastructureFirst (proposal).</summary>
     public bool SpareRegimentsFirst { get; set; }
     /// <summary>Regiments kept above the required garrison before a regiment counts as spare. DEFAULT 1.</summary>
@@ -842,11 +842,12 @@ public sealed class EconomyModule
         Scrap(ctx, t, pick, side, "Autoscrap");
     }
 
-    /// <summary>SpareRegimentsFirst: the cheapest regiment on the world with the most spare ones (then lowest system name, lowest id); null if none.</summary>
+    /// <summary>SpareRegimentsFirst: the regiment with the lowest refined cost (as in the unit groups) on the world with the most spare ones (then lowest system name, lowest id); null if none.</summary>
     private EconObject? SparePick(Side side, List<EconObject> eligible)
     {
         string? capital = OwnCapital(side);
-        var regs = eligible.Where(o => o.Category == ObjectCategory.Regiment && o.AboardShip == 0 && o.System != null && o.System != capital && !IsInUprising(o.System)).ToList();
+        var regs = eligible.Where(o => o.Category == ObjectCategory.Regiment && o.AboardShip == 0 && o.System != null && o.System != capital && !IsInUprising(o.System)
+                                       && !ExposedWorld(o.System, side)).ToList();
         EconObject? best = null; int bestSpare = 0;
         foreach (var g in regs.GroupBy(o => o.System!).OrderBy(g => g.Key, StringComparer.Ordinal))
         {
@@ -855,6 +856,17 @@ public sealed class EconomyModule
             bestSpare = spare; best = g.OrderBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First();
         }
         return best;
+    }
+
+    /// <summary>SpareRegimentsFirst: a world whose regiments are never spare: an enemy fleet in its orbit, or a world the enemy holds one step away (Nearby)
+    /// (the front, where they stand against a landing; Ponytail on #496).</summary>
+    private bool ExposedWorld(string system, Side side)
+    {
+        if (_fleets.FleetsAt(system).Any(f => f.Side != side)) return true;
+        if (!_galaxy.TryFindSystem(system, out int i)) return true;
+        foreach (int n in _galaxy.NearOf(i))
+            if (_fleets.OwnerOf(_galaxy.Systems[n].Name) is Side owner && owner != side) return true;
+        return false;
     }
 
     /// <summary>The InfrastructureFirst order. rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
