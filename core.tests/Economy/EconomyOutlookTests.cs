@@ -203,25 +203,29 @@ public class EconomyOutlookTests
     // E11: the next scrap the card names is the one the autoscrap takes, on the day it says, in each order that draws nothing (the default,
     // with spare regiments first, and Smart). rule: m2-maintenance §Overdraft and autoscrap; §Rule (New)
     [Theory]
-    [InlineData(AutoscrapMode.InfrastructureFirst, false)]
-    [InlineData(AutoscrapMode.InfrastructureFirst, true)]
-    [InlineData(AutoscrapMode.Smart, false)]
-    public void E11_NextScrapIsTheOneTaken(AutoscrapMode mode, bool spareFirst)
+    [InlineData(AutoscrapMode.InfrastructureFirst, false, false)]
+    [InlineData(AutoscrapMode.InfrastructureFirst, true, false)]
+    [InlineData(AutoscrapMode.InfrastructureFirst, true, true)]   // SpareRegimentsAtOnce: every regiment named is taken in the one firing
+    [InlineData(AutoscrapMode.Smart, false, false)]
+    public void E11_NextScrapIsTheOneTaken(AutoscrapMode mode, bool spareFirst, bool atOnce)
     {
         var h = NewHost();
         h.Economy.AutoscrapMode = mode;
         h.Economy.SpareRegimentsFirst = spareFirst;
+        h.Economy.SpareRegimentsAtOnce = atOnce;
         foreach (var r in Held(h, FacilityKind.Refinery).Take(Held(h, FacilityKind.Refinery).Count() / 2).ToList()) h.Economy.RemoveObject(r.Id);
         Assert.True(h.Economy.Load(Side.Hand) > h.Economy.Capacity(Side.Hand));
         int? days = h.Economy.DaysToNextAutoscrap(Side.Hand, h.Game.Day);
         var pick = h.Economy.NextAutoscrapPick(Side.Hand);
+        var picks = h.Economy.NextAutoscrapPicks(Side.Hand).Select(o => o.Id).ToArray();
         Assert.NotNull(days); Assert.NotNull(pick);
         int due = h.Game.Day + days!.Value;
         while (h.Game.Day < due) h.Game.Step();
         var scrapped = h.Game.Events.OfType<ObjectScrapped>().Where(e => e.Reason == "Autoscrap").ToList();
-        Assert.Single(scrapped);
         Assert.Equal(pick!.Id, scrapped[0].Object);
-        Assert.Equal(due, scrapped[0].Day);
+        Assert.Equal(picks, scrapped.Select(e => e.Object).ToArray());
+        Assert.All(scrapped, e => Assert.Equal(due, e.Day));
+        if (atOnce) Assert.True(scrapped.Count > 1); else Assert.Single(scrapped);
     }
 
     // E12: not over the limit, nothing is due

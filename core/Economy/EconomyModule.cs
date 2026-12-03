@@ -59,6 +59,9 @@ public sealed partial class EconomyModule
     /// own capital, in an uprising, with an enemy fleet in orbit or an enemy world one step away) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
     /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT off. rule: m2-maintenance §Rule (New) InfrastructureFirst (proposal).</summary>
     public bool SpareRegimentsFirst { get; set; }
+    /// <summary>SpareRegimentsFirst: one firing scraps spare regiments until the overdraft ends (or none is spare), not one. DEFAULT off: 24 MedE
+    /// do-nothing Hands, 600 days: overdrawn days 7027 one a firing, 5712 at once (6702 with SpareRegimentsFirst off); shipyards scrapped 99, 126 (140).</summary>
+    public bool SpareRegimentsAtOnce { get; set; }
     /// <summary>Regiments kept above the required garrison before a regiment counts as spare. DEFAULT 1.</summary>
     public int SpareRegimentBuffer { get; set; } = 1;
     /// <summary>Required garrison N of a system (wired to the support module by the host).</summary>
@@ -809,6 +812,13 @@ public sealed partial class EconomyModule
         {
             pick = eligible[ctx.Rng.NextInt(0, eligible.Count - 1)]; // one uniform pick, one object per firing
         }
+        else if (SpareSet(side, eligible) is { Count: > 0 } spares)
+        {
+            // SpareRegimentsFirst: the spare set of this firing (one regiment, or with SpareRegimentsAtOnce as many as end the overdraft). Landed
+            // regiments only, so none is in transit. rule: m2-maintenance §Rule (New) InfrastructureFirst 5
+            foreach (var r in spares) Scrap(ctx, t, r, side, "Autoscrap");
+            return;
+        }
         else
         {
             var (chosen, yardsOnly) = OrderedPick(side, eligible);
@@ -861,6 +871,40 @@ public sealed partial class EconomyModule
         if (AutoscrapMode == AutoscrapMode.Classic) return null;
         var eligible = AutoscrapEligible(side);
         return eligible.Count == 0 ? null : OrderedPick(side, eligible).Pick;
+    }
+
+    /// <summary>
+    /// SpareRegimentsFirst (InfrastructureFirst only): the spare regiments one firing takes, in order, worked out on a copy without changing
+    /// anything: one, or with SpareRegimentsAtOnce, SparePick again and again until the load less their upkeep is at most the capacity or none is
+    /// spare. Empty when the switch is off or no regiment is spare. The firing and the screen both read it (Dev lead and Ponytail on #498).
+    /// rule: m2-maintenance §Rule (New) InfrastructureFirst 5.
+    /// </summary>
+    private List<EconObject> SpareSet(Side side, List<EconObject> eligible)
+    {
+        var set = new List<EconObject>();
+        if (AutoscrapMode != AutoscrapMode.InfrastructureFirst || !SpareRegimentsFirst) return set;
+        var left = new List<EconObject>(eligible);
+        int load = Load(side), cap = Capacity(side), freed = 0;
+        while (SparePick(side, left) is { } r)
+        {
+            set.Add(r); left.Remove(r);
+            freed += Costs.Get(r.Class).Maintenance;
+            if (!SpareRegimentsAtOnce || load - freed <= cap) break;
+        }
+        return set;
+    }
+
+    /// <summary>
+    /// For the screen: everything the next autoscrap firing would take if it fired today (the spare set of SpareRegimentsAtOnce, else the one pick);
+    /// empty under Classic's random pick or when nothing is eligible. Reads only. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New).
+    /// </summary>
+    public IReadOnlyList<EconObject> NextAutoscrapPicks(Side side)
+    {
+        if (AutoscrapMode == AutoscrapMode.Classic) return Array.Empty<EconObject>();
+        var eligible = AutoscrapEligible(side);
+        if (eligible.Count == 0) return Array.Empty<EconObject>();
+        var spares = SpareSet(side, eligible);
+        return spares.Count > 0 ? spares : new[] { OrderedPick(side, eligible).Pick };
     }
 
     /// <summary>

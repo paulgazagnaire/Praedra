@@ -298,12 +298,14 @@ public class MaintenanceTests
 
     // m2-maintenance M28
     [Theory]
-    [InlineData(true, new[] { 30, 31, 50 })]   // spare regiments first: the world with the most spare, then lowest name; Charter's never count
-    [InlineData(false, new[] { 20, 30 })]      // DEFAULT off: the shipyard first, then the cheapest unit
-    public void M28_SpareRegimentsGoBeforeAnyBuilding(bool spareFirst, int[] order)
+    [InlineData(true, false, new[] { 30, 31, 50 }, new[] { 11, 21, 31 })] // one a firing: the world with the most spare, then lowest name; Charter's never count
+    [InlineData(true, true, new[] { 30, 31, 50 }, new[] { 11, 11, 11 })]  // SpareRegimentsAtOnce: one firing ends the overdraft (17 over: three regiments)
+    [InlineData(false, false, new[] { 20, 30 }, new[] { 11, 21 })]        // DEFAULT off: the shipyard first, then the cheapest unit
+    public void M28_SpareRegimentsGoBeforeAnyBuilding(bool spareFirst, bool atOnce, int[] order, int[] days)
     {
         var w = new EcoWorld();
         w.Eco.SpareRegimentsFirst = spareFirst;
+        w.Eco.SpareRegimentsAtOnce = atOnce;
         w.Eco.RequiredGarrisonOf = s => s == Home ? 1 : 0;                   // Classis needs 1 (+1 buffer): 2 spare; Sourwater 0 (+1): 1 spare
         w.Hold("Charter", Side.Hand); w.Hold(Home, Side.Hand); w.Hold("Sourwater", Side.Hand);
         w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
@@ -313,6 +315,7 @@ public class MaintenanceTests
         for (int i = 40; i < 43; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", "Charter", id: i);   // 3 x 6, the capital: load 67
         w.Run(11 + 10 * 3);
         Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
+        Assert.Equal(days, Scraps(w).Select(x => x.Day).ToArray());
         if (spareFirst) Assert.NotNull(w.Eco.Find(20));                      // the shipyard stays
     }
 

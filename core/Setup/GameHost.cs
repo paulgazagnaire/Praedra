@@ -150,6 +150,7 @@ public sealed class GameHost
 
         Support = SupportModule.Attach(game, data.Galaxy, Economy, Fleets, data.Weights, settings.Support);
         Economy.SpareRegimentsFirst = settings.SpareRegimentsFirst;
+        Economy.SpareRegimentsAtOnce = settings.SpareRegimentsAtOnce;
         Economy.RequiredGarrisonOf = Support.RequiredGarrison;
         Support.Ruleset = settings.SupportRuleset;
         Support.BlockadeSupportEffect = settings.BlockadeSupportEffect;

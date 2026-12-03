@@ -77,6 +77,8 @@ public sealed record GameSettings
     public bool CapitalDefencesLast { get; init; } = true;
     /// <summary>Spare regiments go before every building in the autoscrap (DEFAULT off, proposal). rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
     public bool SpareRegimentsFirst { get; init; }
+    /// <summary>With SpareRegimentsFirst: one firing scraps spare regiments until the overdraft ends (DEFAULT off). rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
+    public bool SpareRegimentsAtOnce { get; init; }
     /// <summary>rule: m2-slots-and-resources §Rule (New) SlotSource.</summary>
     public SlotSource SlotSource { get; init; } = SlotSource.Pinned;
     public EconomyParams? Economy { get; init; }

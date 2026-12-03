@@ -326,8 +326,11 @@ public partial class GameScreen
     internal string NextScrapWords(bool ifOver = true)
     {
         var eco = S.Host.Economy;
-        if (eco.NextAutoscrapPick(S.Player) is not EconObject o) return null;
-        string what = o.System != null ? $"{o.Class} at {o.System}" : o.Class;
+        var picks = eco.NextAutoscrapPicks(S.Player);
+        if (picks.Count == 0) return null;
+        static string One(EconObject o) => o.System != null ? $"{o.Class} at {o.System}" : o.Class;
+        // SpareRegimentsAtOnce: one firing takes every spare regiment it needs, so name them all (Dev lead on #498)
+        string what = picks.Count == 1 ? One(picks[0]) : $"{picks.Count} spare regiments ({string.Join(", ", picks.Select(One))})";
         if (!ifOver) return $"as things stand today, the game would scrap {what} first.";
         int? days = eco.DaysToNextAutoscrap(S.Player, S.Game.Day);
         string when = days is int d ? $"Next scrap in {Ui.Count(d, "day", "days")}" : "Next scrap";
