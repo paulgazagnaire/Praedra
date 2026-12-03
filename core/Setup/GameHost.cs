@@ -507,6 +507,13 @@ public sealed class GameHost
     private static readonly System.Text.RegularExpressions.Regex OldHearthTipSector =
         new("\"HearthTipSectorPermille\":" + OldHearthTipSectorPermille + "(?=[,}])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    /// <summary>
+    /// The scrap order a save pinned between #496 and #499 (2026-12-03: SpareRegimentsFirst false, the DEFAULT then; no screen sets it, so false
+    /// is never a player choice). Paul picked "One trooper at a time", so a pinned false loads as true (Dev lead and Ponytail on #499).
+    /// SpareRegimentsAtOnce is left as saved. rule: m2-maintenance §Rule (New) InfrastructureFirst 5.
+    /// </summary>
+    private const string OldSpareFirst = "\"SpareRegimentsFirst\":false", NewSpareFirst = "\"SpareRegimentsFirst\":true";
+
     private static string UpgradeSettingsJson(string json)
     {
         json = OldTrainingSpeed.Replace(json, m => "\"TalentTrainingGainPercent\":" + Praedra.Core.Characters.CharacterParams.ClassicTrainingGainPercent
@@ -517,6 +524,7 @@ public sealed class GameHost
         json = json.Replace(OldSabotagePick, NewSabotagePick, StringComparison.Ordinal);
         json = OldHearthTip.Replace(json, "\"HearthTipPermille\":" + NewHearthTipPermille);
         json = OldHearthTipSector.Replace(json, "\"HearthTipSectorPermille\":" + NewHearthTipSectorPermille);
+        json = json.Replace(OldSpareFirst, NewSpareFirst, StringComparison.Ordinal);
         return json;
     }
 

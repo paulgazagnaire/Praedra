@@ -226,6 +226,22 @@ public class EconomyOutlookTests
         if (atOnce) Assert.True(scrapped.Count > 1); else Assert.Single(scrapped);
     }
 
+    // m2-maintenance §Rule (New) InfrastructureFirst 5 (Dev lead and Ponytail on #499): a save made while SpareRegimentsFirst was off by DEFAULT
+    // (#496 to #499) wrote false; it loads as true (Paul's pick), SpareRegimentsAtOnce stays as saved, and the state is unchanged
+    [Fact]
+    public void E13_ASaveThatPinnedSpareFirstOffLoadsWithItOn()
+    {
+        var h = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA,
+            Settings = new GameSettings { SpareRegimentsFirst = false, SpareRegimentsAtOnce = false } });
+        h.Game.Step();
+        string save = h.SaveWithSettings();
+        Assert.Contains("\"SpareRegimentsFirst\":false", save);
+        var l = GameHost.Load(save);
+        Assert.True(l.Economy.SpareRegimentsFirst);
+        Assert.False(l.Economy.SpareRegimentsAtOnce);
+        Assert.Equal(h.StateHash(), l.StateHash());
+    }
+
     // E12: not over the limit, nothing is due
     [Fact]
     public void E12_NoScrapDueUnderTheLimit()
