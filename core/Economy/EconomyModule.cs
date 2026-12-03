@@ -55,6 +55,14 @@ public sealed class EconomyModule
     /// for the Collective) go after every other building, not first (QA-138: an overdraft stripped Charter's walls and the Collective walked in).
     /// On by DEFAULT (Dev lead 2026-11-29); off = the 2026-11-15 order. rule: m2-maintenance §Rule (New) InfrastructureFirst step 2.</summary>
     public bool CapitalDefencesLast { get; set; } = true;
+    /// <summary>InfrastructureFirst: a side's spare regiments (more on a world than its required garrison plus SpareRegimentBuffer; never on the
+    /// own capital nor in an uprising) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
+    /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT off. rule: m2-maintenance §Rule (New) InfrastructureFirst (proposal).</summary>
+    public bool SpareRegimentsFirst { get; set; }
+    /// <summary>Regiments kept above the required garrison before a regiment counts as spare. DEFAULT 1.</summary>
+    public int SpareRegimentBuffer { get; set; } = 1;
+    /// <summary>Required garrison N of a system (wired to the support module by the host).</summary>
+    public Func<string, int> RequiredGarrisonOf { get; set; } = _ => int.MaxValue;
     public SlotSource SlotSource { get; set; } = SlotSource.Pinned;
     /// <summary>
     /// Is the system in a harvester sector (Hand regiments count double for smuggling)? The flag belongs to the support
@@ -816,7 +824,8 @@ public sealed class EconomyModule
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
             // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
             string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
-            pick = eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
+            pick = (SpareRegimentsFirst ? SparePick(side, eligible) : null)
+                   ?? eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
         }
         else
         {
@@ -831,6 +840,21 @@ public sealed class EconomyModule
         // rule: B5b §6: destroyed at once only if usable; a victim in transit is marked and scrapped on arrival (with the FreeRunning rule: at once, as before)
         if (AutoscrapTimer == AutoscrapTimer.Armed && InTransit(pick)) { pick.ScrapPending = true; return; }
         Scrap(ctx, t, pick, side, "Autoscrap");
+    }
+
+    /// <summary>SpareRegimentsFirst: the cheapest regiment on the world with the most spare ones (then lowest system name, lowest id); null if none.</summary>
+    private EconObject? SparePick(Side side, List<EconObject> eligible)
+    {
+        string? capital = OwnCapital(side);
+        var regs = eligible.Where(o => o.Category == ObjectCategory.Regiment && o.AboardShip == 0 && o.System != null && o.System != capital && !IsInUprising(o.System)).ToList();
+        EconObject? best = null; int bestSpare = 0;
+        foreach (var g in regs.GroupBy(o => o.System!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            int spare = g.Count() - RequiredGarrisonOf(g.Key) - SpareRegimentBuffer;
+            if (spare <= bestSpare) continue;
+            bestSpare = spare; best = g.OrderBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First();
+        }
+        return best;
     }
 
     /// <summary>The InfrastructureFirst order. rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
