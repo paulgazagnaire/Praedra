@@ -59,6 +59,9 @@ public sealed class EconomyModule
     /// own capital, in an uprising, with an enemy fleet in orbit or an enemy world one step away) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
     /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT off. rule: m2-maintenance §Rule (New) InfrastructureFirst (proposal).</summary>
     public bool SpareRegimentsFirst { get; set; }
+    /// <summary>SpareRegimentsFirst: one firing scraps spare regiments until the overdraft ends (or none is spare), not one. DEFAULT off: 24 MedE
+    /// do-nothing Hands, 600 days: overdrawn days 7027 one a firing, 5712 at once (6702 with SpareRegimentsFirst off); shipyards scrapped 99, 126 (140).</summary>
+    public bool SpareRegimentsAtOnce { get; set; }
     /// <summary>Regiments kept above the required garrison before a regiment counts as spare. DEFAULT 1.</summary>
     public int SpareRegimentBuffer { get; set; } = 1;
     /// <summary>Required garrison N of a system (wired to the support module by the host).</summary>
@@ -824,8 +827,18 @@ public sealed class EconomyModule
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
             // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
             string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
-            pick = (SpareRegimentsFirst ? SparePick(side, eligible) : null)
-                   ?? eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
+            // SpareRegimentsFirst: one spare regiment a firing; with SpareRegimentsAtOnce, spare regiments until the overdraft ends or none is
+            // spare (Dev lead and QA on #496: one regiment frees far less upkeep than one building, so the overdraft lasts longer).
+            if (SpareRegimentsFirst && SparePick(side, eligible) is { } spare)
+            {
+                for (var r = spare; r != null && Load(side) > Capacity(side); r = SpareRegimentsAtOnce ? SparePick(side, eligible) : null)
+                {
+                    Scrap(ctx, t, r, side, "Autoscrap");
+                    eligible.Remove(r);
+                }
+                return;
+            }
+            pick = eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
         }
         else
         {
