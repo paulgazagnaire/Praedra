@@ -87,7 +87,8 @@ public static class NewGame
         string? collectiveBase = null;
         foreach (var side in new[] { Side.Hand, Side.Collective })
         {
-            string? b = DealSide(host, forces, side, settings.MinGarrison, settings.BigHandStart && side == Side.Hand, settings.CollectiveBaseDraw && side == Side.Collective);
+            string? b = DealSide(host, forces, side, settings.MinGarrison, settings.BigHandStart && side == Side.Hand, settings.CollectiveBaseDraw && side == Side.Collective,
+                settings.BiggerHandStart && side == Side.Hand);
             if (side == Side.Collective) collectiveBase = b;
         }
 
@@ -132,10 +133,26 @@ public static class NewGame
 
     // ------------------------------------------------------------------ one side
 
+    /// <summary>
+    /// <paramref name="count"/> regiments of <c>spread_regiment_class</c> on the held system with the most free energy in each sector the side holds
+    /// (sectors and ties in ordinal order; never the base or the HQ). No draw. rule: m5-setup-and-victory §Starting forces.
+    /// </summary>
+    private static void SpreadRegiments(GameHost host, ForcesTable forces, Side side, List<string> held, string baseSys, string? hqSys, int count)
+    {
+        if (count <= 0) return;
+        string sClass = forces.Str(side, "spread_regiment_class");
+        var galaxy = host.Data.Galaxy;
+        var bySector = held.Where(h => h != baseSys && h != hqSys && galaxy.TryFindSystem(h, out int ix) && !galaxy.Systems[ix].IsOutsideSectors)
+            .GroupBy(h => { galaxy.TryFindSystem(h, out int ix); return galaxy.Systems[ix].Sector; }).OrderBy(g => g.Key, StringComparer.Ordinal);
+        foreach (var g in bySector)
+            if (BestEnergy(host, g.ToList(), null) is { } at)
+                for (int i = 0; i < count; i++) host.Economy.AddObject(side, sClass, at);
+    }
+
     private static List<string> Held(GameHost host, Side side) =>
         host.Game.State.SystemOwners.Where(kv => kv.Value == side).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
-    private static string? DealSide(GameHost host, ForcesTable forces, Side side, int? minGarrison, bool big, bool drawBase)
+    private static string? DealSide(GameHost host, ForcesTable forces, Side side, int? minGarrison, bool big, bool drawBase, bool more = false)
     {
         var eco = host.Economy;
         var held = Held(host, side);
@@ -191,23 +208,22 @@ public static class NewGame
         // (sectors and ties in ordinal order; never the base or the HQ). No draw. DEFAULT (Paul 2026-11-19: the Hand starts with a decent
         // number of troops spread across its systems; with BigHandStart only, DEFAULT off).
         int spread = forces.Int(side, "spread_regiments", big);
-        if (spread > 0)
-        {
-            string sClass = forces.Str(side, "spread_regiment_class");
-            var galaxy = host.Data.Galaxy;
-            var bySector = held.Where(h => h != baseSys && h != hqSys && galaxy.TryFindSystem(h, out int ix) && !galaxy.Systems[ix].IsOutsideSectors)
-                .GroupBy(h => { galaxy.TryFindSystem(h, out int ix); return galaxy.Systems[ix].Sector; }).OrderBy(g => g.Key, StringComparer.Ordinal);
-            foreach (var g in bySector)
-                if (BestEnergy(host, g.ToList(), null) is { } at)
-                    for (int i = 0; i < spread; i++) eco.AddObject(side, sClass, at);
-        }
+        SpreadRegiments(host, forces, side, held, baseSys, hqSys, spread);
+        // BiggerHandStart (Paul 2026-12-03, "Fleet and troops only"): more_spread_regiments more in each sector; their upkeep is kept out of the
+        // fill_percent check below, so the side's usual fleets are placed as without the switch
+        int moreLoad = eco.Load(side);
+        SpreadRegiments(host, forces, side, held, baseSys, hqSys, forces.More(side, "spread_regiments", more));
+        moreLoad = eco.Load(side) - moreLoad;
 
         // fleets: in file order while the maintenance load stays within fill_percent of the capacity
-        int budget = eco.Capacity(side) * forces.Int(side, "fill_percent") / 100;
+        int budget = Math.Min(eco.Capacity(side), eco.Capacity(side) * forces.Int(side, "fill_percent") / 100 + moreLoad);
         int load = eco.Load(side);
         string siteSys = sites.Count > 0 ? sites[0] : baseSys;
-        foreach (var f in forces.FleetsOf(side, big))
+        var moreFleets = more ? forces.MoreFleets.Where(m => m.Side == side).ToList() : new List<ForceFleet>(); // BiggerHandStart: more_fleet rows
+        foreach (var f in forces.FleetsOf(side, big).Concat(moreFleets))
         {
+            // BiggerHandStart: the second fleet may fill the whole room (placed only when it fits)
+            if (moreFleets.Contains(f)) budget = eco.Capacity(side);
             int shipCost = f.Ships.Sum(c => eco.Costs.Get(c).Maintenance);
             if (load + shipCost > budget) continue;
             int berths = f.Ships.Sum(c => host.Data.Ships[c].FighterCapacity);

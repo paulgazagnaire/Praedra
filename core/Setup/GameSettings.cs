@@ -40,6 +40,14 @@ public sealed record GameSettings
     /// </summary>
     public bool BigHandStart { get; init; } = true;
     /// <summary>
+    /// The Hand's bigger start (Paul 2026-12-02, via the coordinator: "a bigger Hand starting military, a big fleet and scattered troops";
+    /// Paul 2026-12-03 card "Which bigger Hand start should new games use?": "Fleet and troops only"), on top of <see cref="BigHandStart"/>:
+    /// the <c>more_fleet</c> rows of new-game-forces.csv join the Hand's fleets (placed against the whole room, not fill_percent) and
+    /// <c>more_spread_regiments</c> adds to the regiments spread in each sector it holds. No extra mines or refineries (his pick). DEFAULT on;
+    /// off = the start before. rule: m5-setup-and-victory §Starting forces.
+    /// </summary>
+    public bool BiggerHandStart { get; init; } = true;
+    /// <summary>
     /// The Collective's base drawn per game (Paul 2026-11-19, card "Draw the Collective's home base per game, instead of always The Shoal?":
     /// "Per game"). Its yards, starting fleets and base regiments go to one Collective world drawn with the game generator among The Shoal and
     /// the Collective's worlds of the <c>base_draw_group</c> with at least <c>base_draw_free_energy</c> free energy (never the HQ), sorted by

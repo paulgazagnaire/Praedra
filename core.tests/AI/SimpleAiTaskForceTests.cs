@@ -38,7 +38,7 @@ public class SimpleAiTaskForceTests
             // the old start pinned (AI trainer 2026-11-20, #344): the big Hand start's second construction yard makes the TaskForces-off Hand
             // faster too (2 of 12 seeds still going on day 1250, floor 4), so the floors no longer separate the switch; they were measured on the
             // old start, like the other AI behaviour tests (DealSettings.FileOldVictory); DefaultStartPlayTests watches the default start
-            BigHandStart = false, CollectiveBaseDraw = false,
+            BigHandStart = false, BiggerHandStart = false, CollectiveBaseDraw = false,
             // fleets catching lone leaders pinned off (Dev lead 2026-11-28, m5-characters-and-talent §Caught on arrival, #440): the Hand's fleets
             // take the passive Collective's travelling leaders, which ends the TaskForces-off games sooner (3 of 12 seeds still going on day
             // 1250, floor 4; on 1240, 956, 1273, 1315, 1306, 978, 1135, 1177, 1234, 1219, 1330, 1174; off 1456, 1210, 1221, 1218, 1329, 1210,

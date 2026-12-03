@@ -100,6 +100,12 @@ public sealed class ForcesTable
     /// <summary>The big start's fleets (kind <c>big_fleet</c>): with <see cref="GameSettings.BigHandStart"/> one replaces the side's fleet of the
     /// same name. Paul 2026-11-19 (the Hand starts with a big military).</summary>
     public List<ForceFleet> BigFleets { get; } = new();
+    /// <summary>The bigger start's added fleets (kind <c>more_fleet</c>): with <see cref="GameSettings.BiggerHandStart"/> they join the side's fleets.
+    /// Paul 2026-12-02 (a bigger Hand starting military).</summary>
+    public List<ForceFleet> MoreFleets { get; } = new();
+
+    /// <summary>The <c>more_</c> row of <paramref name="key"/> when <paramref name="more"/> and the side has one, else 0 (the bigger start's additions).</summary>
+    public int More(Side s, string key, bool more) => more && _params.ContainsKey((s, "more_" + key)) ? Int(s, "more_" + key) : 0;
 
     /// <summary><paramref name="key"/>, or its <c>big_</c> row when <paramref name="big"/> and the side has one (the big start).</summary>
     public int Int(Side s, string key, bool big) => big && _params.ContainsKey((s, "big_" + key)) ? Int(s, "big_" + key) : Int(s, key);
@@ -129,11 +135,11 @@ public sealed class ForcesTable
                     case "site_facility": f.SiteFacilities.Add((side, key, int.Parse(value))); break;
                     case "big_site_facility": f.BigSiteFacilities.Add((side, key, int.Parse(value))); break;
                     case "hq_unit": f.HqUnits.Add((side, key, int.Parse(value))); break;
-                    case "fleet" or "big_fleet":
+                    case "fleet" or "big_fleet" or "more_fleet":
                         {
                             var at = key.Split('@');
                             var parts = value.Split('/');
-                            (kind == "fleet" ? f.Fleets : f.BigFleets).Add(new ForceFleet(side, at[0], at.Length < 2 || at[1] == "base", Expand(parts[0]), parts.Length > 1 ? Expand(parts[1]) : Array.Empty<string>()));
+                            (kind == "fleet" ? f.Fleets : kind == "big_fleet" ? f.BigFleets : f.MoreFleets).Add(new ForceFleet(side, at[0], at.Length < 2 || at[1] == "base", Expand(parts[0]), parts.Length > 1 ? Expand(parts[1]) : Array.Empty<string>()));
                             break;
                         }
                     default: throw new DataLoadException($"{t.Where(r)}: unknown kind '{kind}'.");
