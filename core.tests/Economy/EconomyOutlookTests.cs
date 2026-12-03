@@ -68,7 +68,7 @@ public class EconomyOutlookTests
             EconomyForecast.Run(other, Side.Hand);
             EconomyForecast.Run(other, Side.Hand, extra: new BuildPreview(world, YardFamily.Training, "Tranches", 3));   // the build card's preview path too
             other.Economy.RefinedBreakdownPer30Days(Side.Hand); other.Economy.LoadBreakdown(Side.Hand);
-            other.Economy.NextAutoscrapPick(Side.Hand); other.Economy.DaysToNextAutoscrap(Side.Hand, other.Game.Day);
+            other.Economy.NextAutoscrapPicks(Side.Hand); other.Economy.DaysToNextAutoscrap(Side.Hand, other.Game.Day);
             other.Game.Step();
         }
         Assert.Equal(hash, other.StateHash());
@@ -216,13 +216,11 @@ public class EconomyOutlookTests
         foreach (var r in Held(h, FacilityKind.Refinery).Take(Held(h, FacilityKind.Refinery).Count() / 2).ToList()) h.Economy.RemoveObject(r.Id);
         Assert.True(h.Economy.Load(Side.Hand) > h.Economy.Capacity(Side.Hand));
         int? days = h.Economy.DaysToNextAutoscrap(Side.Hand, h.Game.Day);
-        var pick = h.Economy.NextAutoscrapPick(Side.Hand);
         var picks = h.Economy.NextAutoscrapPicks(Side.Hand).Select(o => o.Id).ToArray();
-        Assert.NotNull(days); Assert.NotNull(pick);
+        Assert.NotNull(days); Assert.NotEmpty(picks);
         int due = h.Game.Day + days!.Value;
         while (h.Game.Day < due) h.Game.Step();
         var scrapped = h.Game.Events.OfType<ObjectScrapped>().Where(e => e.Reason == "Autoscrap").ToList();
-        Assert.Equal(pick!.Id, scrapped[0].Object);
         Assert.Equal(picks, scrapped.Select(e => e.Object).ToArray());
         Assert.All(scrapped, e => Assert.Equal(due, e.Day));
         if (atOnce) Assert.True(scrapped.Count > 1); else Assert.Single(scrapped);

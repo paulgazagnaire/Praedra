@@ -57,8 +57,8 @@ public sealed partial class EconomyModule
     public bool CapitalDefencesLast { get; set; } = true;
     /// <summary>InfrastructureFirst: a side's spare regiments (more on a world than its required garrison plus SpareRegimentBuffer; never on the
     /// own capital, in an uprising, with an enemy fleet in orbit or an enemy world one step away) go before every building, most spare world first, then cheapest (Maverick 2026-12-03: an overdrawn Hand held
-    /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT off. rule: m2-maintenance §Rule (New) InfrastructureFirst (proposal).</summary>
-    public bool SpareRegimentsFirst { get; set; }
+    /// about 100 spare regiments while the scrapper took its shipyards). DEFAULT on (Paul 2026-12-03, card "One trooper at a time"). rule: m2-maintenance §Rule (New) InfrastructureFirst 5.</summary>
+    public bool SpareRegimentsFirst { get; set; } = true;
     /// <summary>SpareRegimentsFirst: one firing scraps spare regiments until the overdraft ends (or none is spare), not one. DEFAULT off: 24 MedE
     /// do-nothing Hands, 600 days: overdrawn days 7027 one a firing, 5712 at once (6702 with SpareRegimentsFirst off); shipyards scrapped 99, 126 (140).</summary>
     public bool SpareRegimentsAtOnce { get; set; }
@@ -851,8 +851,8 @@ public sealed partial class EconomyModule
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
             // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
             string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
-            return ((SpareRegimentsFirst ? SparePick(side, eligible) : null)
-                    ?? eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First(), false);
+            // SpareRegimentsFirst is not here: the firing and the screen take the spare set (SpareSet) before this order (Ponytail on #498)
+            return (eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First(), false);
         }
         // Smart (Proposal, no draw): not yards; if nothing else, the yards after a warning. Groups: regiments and special
         // forces, fighters, capital ships, other facilities; inside a group lowest refined cost, then lowest id.
@@ -860,17 +860,6 @@ public sealed partial class EconomyModule
         bool yardsOnly = cands.Count == 0;
         if (yardsOnly) cands = eligible;
         return (cands.OrderBy(o => yardsOnly ? 0 : SmartGroup(o)).ThenBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First(), yardsOnly);
-    }
-
-    /// <summary>
-    /// For the screen: what the next autoscrap firing would take if the side were over its limit when it fires, read without a draw; null when the
-    /// order draws (Classic) or nothing is eligible. Reads only. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New).
-    /// </summary>
-    public EconObject? NextAutoscrapPick(Side side)
-    {
-        if (AutoscrapMode == AutoscrapMode.Classic) return null;
-        var eligible = AutoscrapEligible(side);
-        return eligible.Count == 0 ? null : OrderedPick(side, eligible).Pick;
     }
 
     /// <summary>
