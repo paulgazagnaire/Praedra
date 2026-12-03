@@ -18,6 +18,33 @@ public partial class GameScreen
 {
     enum Level { Danger, Warn, Info }
 
+    /// <summary>
+    /// A raider on one of your paying toll stops (rule: m6-lane-tolls §T-7): "Raider at X: tolls cut in N days" while the timer runs, naming the links
+    /// it will cut; "Raider at X: tolls cut" once it does, naming the links that stopped. Your own stops and tolls only; the timer is the core's.
+    /// <paramref name="blockaded"/>: the same fleet blockades the stop, so the card says that too and the blockade card is left out.
+    /// </summary>
+    Item RaiderItem(Praedra.Core.Economy.RaidTimerView r, bool blockaded)
+    {
+        var tolls = S.Host.Tolls;
+        string enemy = S.NameOf(S.Enemy);
+        List<(string, Action, string)> GoThere() => new() { ("Go there", () => GoTo(r.Stop, true), null) };
+        string block = blockaded ? $"An armed {enemy} fleet blockades {r.Stop}: its mines and yards stop. " : $"An armed {enemy} fleet sits at {r.Stop}. ";
+        if (!r.Cutting)
+        {
+            var links = tolls.WouldCut(r.Stop, Me).Select(l => $"{l.A} to {l.B}").ToList();
+            string what = links.Count == 1 ? $"{links[0]} stops paying" : $"{LinkList(links)} stop paying";
+            return new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut {Ui.InDays(tolls.Params.RaidCutDelay - r.Days)}",
+                block + $"If it stays, {what}. Drive it off; a planetary defence there stops toll raids.", r.Stop, GoThere());
+        }
+        var names = r.CutLinks.Select(k => tolls.LinkOf(k) is { } l ? $"{l.A} to {l.B}" : k).ToList();
+        return new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut",
+            block + $"Stopped paying: {LinkList(names)}. {(names.Count == 1 ? "It pays" : "They pay")} again the day no armed {enemy} fleet is there.", r.Stop, GoThere());
+    }
+
+    /// <summary>Link names for a card: up to three by name, then "and N more" (a junction raid can cut 8).</summary>
+    static string LinkList(List<string> names) =>
+        names.Count <= 3 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(3))} and {names.Count - 3} more";
+
     sealed record Item(string Key, Level Level, string Title, string Why, string System, List<(string Label, Action Do, string Variation)> Actions)
     {
         /// <summary>Optional list rows under the text (one per system for grouped items), each a click target.</summary>
@@ -63,6 +90,10 @@ public partial class GameScreen
         CapitalThreat(list);
         DamagedFleets(list);
 
+        // raiders on your toll stops (rule: m6-lane-tolls §T-7), read before your systems: a raided stop that is also blockaded gets one card
+        var raids = S.Host.Tolls.RaidTimers(Me).OrderBy(r => r.Stop, StringComparer.Ordinal).ToList();
+        var raidCarded = new HashSet<string>(StringComparer.Ordinal);
+
         // ---- your systems
         foreach (var n in mine)
         {
@@ -76,7 +107,11 @@ public partial class GameScreen
             else if (sup.GarrisonShort(n)) // fighters back the regiments (rule: m2-uprisings-and-garrison §Fighters back the garrison)
                 list.Add(new Item($"short-{n}", Level.Warn, $"{n} is short of troops: {HoldWords(n)} of {need}", $"At {eco.SupportOf(n, Me)}% support it needs {need}. With fewer, its people may revolt and its yards and mines stop.", n, FixTroops(n, sup.RegimentsShort(n))));
             if (S.Game.State.Blockades.TryGetValue(n, out var b) && b != Me)
-                list.Add(new Item($"blockade-{n}", Level.Warn, $"{n} is blockaded", "Its mines and yards stop until the enemy fleet is driven off.", n, GoThere(n)));
+            {
+                // one fleet, one fix: when it also raids your tolls here, the raider card says both (UI review of #503)
+                if (raids.FirstOrDefault(r => r.Stop == n) is { } raid) { list.Add(RaiderItem(raid, true)); raidCarded.Add(n); }
+                else list.Add(new Item($"blockade-{n}", Level.Warn, $"{n} is blockaded", "Its mines and yards stop until the enemy fleet is driven off.", n, GoThere(n)));
+            }
         }
 
         // ---- sensor warnings still ahead (rule: m5-fog-and-hq §N4)
@@ -103,21 +138,9 @@ public partial class GameScreen
         else if (cap > 0 && load * 10 >= cap * 9)
             list.Add(new Item("upkeep-near", Level.Warn, $"Upkeep near the limit: {load} of {cap}", "A build order that would pass the limit is refused. Build a mine and a refinery to raise it.", null, new()));
 
-        // ---- raiders on your toll stops (rule: m6-lane-tolls §T-7): a countdown while the timer runs, then the links that stopped paying. Your own
-        // stops and your own tolls only; the timer is the core's.
-        int delay = S.Host.Tolls.Params.RaidCutDelay;
-        foreach (var r in S.Host.Tolls.RaidTimers(Me))
-        {
-            if (!r.Cutting)
-                list.Add(new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut {Ui.InDays(delay - r.Days)}",
-                    $"An armed {S.NameOf(S.Enemy)} fleet sits at {r.Stop}. If it stays, the great-route links one stop around it stop paying ({S.Host.Tolls.WouldCut(r.Stop, Me).Count} of yours). Drive it off; a planetary defence there stops raids.", r.Stop, GoThere(r.Stop)));
-            else
-            {
-                var names = r.CutLinks.Select(k => S.Host.Tolls.LinkOf(k) is { } l ? $"{l.A} to {l.B}" : k).ToList();
-                list.Add(new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut",
-                    $"Stopped paying: {string.Join(", ", names)}. They pay again the day no armed {S.NameOf(S.Enemy)} fleet is there.", r.Stop, GoThere(r.Stop)));
-            }
-        }
+        // ---- raiders on your toll stops not carded with a blockade above
+        foreach (var r in raids)
+            if (!raidCarded.Contains(r.Stop)) list.Add(RaiderItem(r, false));
 
         // ---- yards stopped for lack of refined: they wait in line and resume as refined comes in (rule: m2-mines-refineries-pools, slot 6.6.b)
         int waitingYards = S.Host.Construction.RefinedLine(Me).Count;

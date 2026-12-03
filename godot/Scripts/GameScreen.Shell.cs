@@ -346,12 +346,15 @@ public partial class GameScreen
         _refinedLabel.Text = Short(refined);
         _upkeepLabel.Text = $"{load}/{cap}";
         bool over = load > cap, near = !over && cap > 0 && load * 10 >= cap * 9;
-        // near or over the limit, the number and its name turn amber or red; the frame has no bar under it, so the colour is the warning
-        _upkeepLabel.AddThemeColorOverride("font_color", over ? Ui.Danger : near ? Ui.Warn : BarValue);
-        _upkeepCaption.AddThemeColorOverride("font_color", over ? Ui.Danger : near ? Ui.Warn : BarLabel);
+        bool tollsOnly = over && load <= eco.ScrapCapacity(S.Player);   // over only because toll room fell: nothing is scrapped (rule: m6-lane-tolls §T-6)
+        // near or over the limit, the number and its name turn amber or red; the frame has no bar under it, so the colour is the warning. Red
+        // means units get scrapped, so a toll-only overdraft stays amber.
+        var upCol = over && !tollsOnly ? Ui.Danger : near || tollsOnly ? Ui.Warn : (Color?)null;
+        _upkeepLabel.AddThemeColorOverride("font_color", upCol ?? BarValue);
+        _upkeepCaption.AddThemeColorOverride("font_color", upCol ?? BarLabel);
         string upTip = $"Upkeep: {load} used of a limit of {cap}. Everything you own costs upkeep every day. The limit comes from your mines and refineries (50 for each mine-and-refinery pair). "
             + (S.Host.Tolls.LaneTolls && eco.TollRoom(S.Player) > 0 ? $"Your great-route tolls add {eco.TollRoom(S.Player)} to the limit. " : "")
-            + (over && load <= eco.ScrapCapacity(S.Player) ? "You are over the limit because raiders cut your tolls: new builds wait, nothing is scrapped for lost tolls. "
+            + (tollsOnly ? "You are over the limit only because your toll room fell (a raider cut links, or you lost a stop on a great route): new builds wait, nothing is scrapped for lost tolls. "
                : over ? "You are OVER the limit: units get scrapped until you are back under it. Build mines and refineries, or scrap ships. " : near ? "You are close to the limit: a build order that would pass it is refused. " : "")
             + SlowdownWords(load, cap);
         SetStockTip(_upkeepCell, _upkeepLabel, upTip);
