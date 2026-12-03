@@ -5,7 +5,7 @@ using Praedra.Core.Setup;
 
 namespace Praedra.Core.Tests.Economy;
 
-// Economy cards (specs/ui/economy-hover-2026-11-29/proposal.md, Paul 2026-11-30 "All A"), tests E1 to E12: the daily history, the "not made"
+// Economy cards (specs/ui/economy-hover-2026-11-29/proposal.md, Paul 2026-11-30 "All A"), tests E1 to E15: the daily history, the "not made"
 // split, the forecast, the build preview and the next scrap. Display only: none of it may change the game (E3). On a Medium start (seed 3),
 // nobody else plays.
 public class EconomyOutlookTests
@@ -62,7 +62,15 @@ public class EconomyOutlookTests
         Assert.Equal(hash, plain.StateHash());
         // and the same game played with or without anyone reading the cards stays the same game
         var other = NewHost();
-        for (int d = 0; d < 5; d++) { EconomyForecast.Run(other, Side.Hand); other.Economy.RefinedBreakdownPer30Days(Side.Hand); other.Game.Step(); }
+        string world = TrainingWorld(other);
+        for (int d = 0; d < 5; d++)
+        {
+            EconomyForecast.Run(other, Side.Hand);
+            EconomyForecast.Run(other, Side.Hand, extra: new BuildPreview(world, YardFamily.Training, "Tranches", 3));   // the build card's preview path too
+            other.Economy.RefinedBreakdownPer30Days(Side.Hand); other.Economy.LoadBreakdown(Side.Hand);
+            other.Economy.NextAutoscrapPick(Side.Hand); other.Economy.DaysToNextAutoscrap(Side.Hand, other.Game.Day);
+            other.Game.Step();
+        }
         Assert.Equal(hash, other.StateHash());
     }
 
@@ -192,11 +200,17 @@ public class EconomyOutlookTests
         Assert.Contains(lone.Arrivals, a => a.Kind == FacilityKind.Refinery && a.System == dest);
     }
 
-    // E11: the next scrap the card names is the one the autoscrap takes, on the day it says. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New)
-    [Fact]
-    public void E11_NextScrapIsTheOneTaken()
+    // E11: the next scrap the card names is the one the autoscrap takes, on the day it says, in each order that draws nothing (the default,
+    // with spare regiments first, and Smart). rule: m2-maintenance §Overdraft and autoscrap; §Rule (New)
+    [Theory]
+    [InlineData(AutoscrapMode.InfrastructureFirst, false)]
+    [InlineData(AutoscrapMode.InfrastructureFirst, true)]
+    [InlineData(AutoscrapMode.Smart, false)]
+    public void E11_NextScrapIsTheOneTaken(AutoscrapMode mode, bool spareFirst)
     {
         var h = NewHost();
+        h.Economy.AutoscrapMode = mode;
+        h.Economy.SpareRegimentsFirst = spareFirst;
         foreach (var r in Held(h, FacilityKind.Refinery).Take(Held(h, FacilityKind.Refinery).Count() / 2).ToList()) h.Economy.RemoveObject(r.Id);
         Assert.True(h.Economy.Load(Side.Hand) > h.Economy.Capacity(Side.Hand));
         int? days = h.Economy.DaysToNextAutoscrap(Side.Hand, h.Game.Day);
@@ -244,5 +258,27 @@ public class EconomyOutlookTests
         var (troops, ships, buildings, ordered) = h.Economy.LoadBreakdown(Side.Hand);
         Assert.Equal(h.Economy.Load(Side.Hand), troops + ships + buildings + ordered);
         Assert.True(ordered > 0 && troops > 0 && ships > 0 && buildings > 0);
+    }
+
+    // E15: a save from before the history (header, settings, AI memory, core: no ECONOMY-HISTORY line) loads, with an empty history, the same
+    // state and the same AI memory. rule: m1-clock-and-orders K12, K16
+    [Fact]
+    public void E15_SaveWithAiMemoryButNoHistoryLoads()
+    {
+        var h = NewHost();
+        var ai = new Praedra.Core.AI.SimpleAiParams { UseFog = true };
+        new Praedra.Core.AI.AiMatch(h, ai, ai).RunTo(30);   // an AI has played, so the save carries its memory line
+        string save = h.SaveWithSettings();
+        var lines = save.Split('\n').ToList();
+        Assert.Contains(lines, l => l.StartsWith("AI-MEMORY ", StringComparison.Ordinal));
+        Assert.Equal(1, lines.RemoveAll(l => l.StartsWith("ECONOMY-HISTORY ", StringComparison.Ordinal)));
+        var old = GameHost.Load(string.Join("\n", lines));
+        Assert.Equal(h.StateHash(), old.StateHash());
+        Assert.Empty(old.History.Of(Side.Hand));
+        Assert.Empty(old.History.Of(Side.Collective));
+        // everything else saves back the same, the AI memory line included
+        Assert.Equal(lines, old.SaveWithSettings().Split('\n').Where(l => !l.StartsWith("ECONOMY-HISTORY ", StringComparison.Ordinal)));
+        old.Game.Step();   // and it plays on, writing its first day
+        Assert.Single(old.History.Of(Side.Hand));
     }
 }
