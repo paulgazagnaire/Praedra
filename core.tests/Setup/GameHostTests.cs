@@ -60,6 +60,13 @@ public class GameHostTests
         var trp = Praedra.Core.Troops.TroopModule.Attach(g, fleets, data.Troops);
         Assert.Equal(trp.UnloadOnlyAtHeldSystem, s.UnloadOnlyAtHeldSystem);
         Assert.Null(s.Economy); Assert.Null(s.Support); Assert.Null(s.Construction);
+        // m6-lane-tolls §Switch: LaneTolls DEFAULT on, the attach default; the switches of the sheet keep the module's defaults
+        var tolls = TollModule.Attach(g, data.Galaxy, fleets, eco, Praedra.Core.Defenses.DefenseModule.Attach(eco, fleets, data.Defenses), data.Tolls);
+        Assert.Equal(tolls.LaneTolls, s.LaneTolls); Assert.True(s.LaneTolls);
+        Assert.Equal(tolls.TollNeedsBothStops, s.TollNeedsBothStops);
+        Assert.Equal(tolls.GuardStopsCut, s.GuardStopsCut);
+        Assert.Equal(tolls.DefendedStopsImmune, s.DefendedStopsImmune);
+        Assert.Equal(tolls.EnemyTollsHidden, s.EnemyTollsHidden);
 
         var h = GameHost.New(1);
         // the number tables are records holding lists, so compare them with the list fields set equal
@@ -86,6 +93,7 @@ public class GameHostTests
             Economy = new EconomyParams { ScrapPeriod = 7 }, Support = new SupportParams { ErosionPeriod = 11 },
             Construction = new ConstructionParams { StandardCycleDays = 3 },
             Research = new Praedra.Core.Research.ResearchParams { FacilityResearch = false, ResearchCostScale = Praedra.Core.Research.ResearchScale.Fixed },
+            LaneTolls = false, TollNeedsBothStops = false, GuardStopsCut = false, DefendedStopsImmune = false, EnemyTollsHidden = false,
         };
         void Check(GameHost h)
         {
@@ -101,6 +109,8 @@ public class GameHostTests
             Assert.False(h.Troops.UnloadOnlyAtHeldSystem); Assert.False(h.Construction.LoneRegimentsDie);
             Assert.True(h.Economy.SuspendedLeaveCapacity); Assert.Equal(StopMode.Abandon, h.Economy.MineStopMode); Assert.Equal(StopMode.Abandon, h.Construction.YardStopMode);
             Assert.Equal(7, h.Economy.Params.ScrapPeriod); Assert.Equal(11, h.Support.Params.ErosionPeriod); Assert.Equal(3, h.Construction.Params.StandardCycleDays);
+            Assert.False(h.Tolls.LaneTolls); Assert.False(h.Economy.LaneTolls); Assert.False(h.Tolls.TollNeedsBothStops); Assert.False(h.Tolls.GuardStopsCut);
+            Assert.False(h.Tolls.DefendedStopsImmune); Assert.False(h.Tolls.EnemyTollsHidden); // m6-lane-tolls §Switch
         }
         var made = GameHost.New(5, s);
         Check(made);

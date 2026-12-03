@@ -77,6 +77,7 @@ public partial class GameScreen : Control
         _view.IsHq = i => HqSideAt(i) != null;
         _view.IsUprising = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Host.Support.IsUprising(n); };
         _view.IsBlockaded = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Game.State.Blockades.ContainsKey(n); };
+        _view.IsPayingLane = IsPayingLane; // the player's own paying toll links only (rule: m6-lane-tolls §T-7)
         _view.Mark = LayerMarkOf;
         _view.StateChanged += OnViewChanged;
         _view.SystemPicked += OnSystemPicked;

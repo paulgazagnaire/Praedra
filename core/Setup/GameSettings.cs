@@ -83,6 +83,19 @@ public sealed record GameSettings
     public SlotSource SlotSource { get; init; } = SlotSource.Pinned;
     public EconomyParams? Economy { get; init; }
 
+    // ---- lane tolls. rule: m6-lane-tolls §Switch, §Numbers (the numbers are data: data/design/lane-tolls.csv)
+    /// <summary>Great-route links held at both ends add upkeep room; raiders cut them. DEFAULT on in New; off = Classic (no tolls, no timers, no events).
+    /// rule: m6-lane-tolls §Switch.</summary>
+    public bool LaneTolls { get; init; } = true;
+    /// <summary>A link is held when its side holds both stops (DEFAULT on); off = either stop. rule: m6-lane-tolls §T-2.</summary>
+    public bool TollNeedsBothStops { get; init; } = true;
+    /// <summary>An armed fleet of the victim at a raided stop resets the timer (DEFAULT on). rule: m6-lane-tolls §T-5 Guard.</summary>
+    public bool GuardStopsCut { get; init; } = true;
+    /// <summary>A raider at a stop with a completed defence facility of the victim cuts nothing (DEFAULT on; immunity Decided). rule: m6-lane-tolls §T-5 Defended stop.</summary>
+    public bool DefendedStopsImmune { get; init; } = true;
+    /// <summary>The enemy's toll income is never shown (DEFAULT on). rule: m6-lane-tolls §T-7.</summary>
+    public bool EnemyTollsHidden { get; init; } = true;
+
     // ---- support. rule: m2-uprisings-and-garrison, m2-popular-support
     /// <summary>Classic = flat regiment count, New = weighted (the ruleset switch).</summary>
     public GarrisonRuleset SupportRuleset { get; init; } = GarrisonRuleset.Classic;

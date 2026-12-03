@@ -275,11 +275,32 @@ public sealed partial class EconomyModule
     public Side? OwnerOf(EconObject o) => o.Side ?? (o.Category == ObjectCategory.Facility && o.System != null ? _fleets.OwnerOf(o.System) : null);
 
     /// <summary>
-    /// capacity = min(50 x mines, 50 x refineries) over the completed ones on systems the side controls that are not suspended (a blockade, or an
-    /// uprising with <see cref="UprisingStopsMining"/>): with <see cref="SuspendedLeaveCapacity"/> on (Classic) they leave the sums at once.
-    /// rule: m2-maintenance §Capacity (B5b §3, [EXE-own] 0x52fff0).
+    /// The side's upkeep room: <see cref="BaseCapacity"/> plus its toll room (0 with LaneTolls off). Build orders, the AI and the screens read this.
+    /// rule: m2-maintenance §Capacity; m6-lane-tolls §T-6 (build capacity = capacity + tollRoom).
     /// </summary>
-    public int Capacity(Side side)
+    public int Capacity(Side side) => BaseCapacity(side) + TollRoom(side);
+
+    /// <summary>LaneTolls is on in this game (set by <see cref="TollModule.Attach"/>; off when no toll module is attached). rule: m6-lane-tolls §Switch.</summary>
+    public bool LaneTolls { get; set; }
+
+    /// <summary>The side's toll room from the last slot 6.65 (0 with LaneTolls off or before the first one). rule: m6-lane-tolls §T-3.</summary>
+    public int TollRoom(Side side) => LaneTolls && E.Tolls is { } t ? t.Of(side).Room : 0;
+
+    /// <summary>The side's toll high-water mark H (0 with LaneTolls off). rule: m6-lane-tolls §T-6.</summary>
+    public int TollMark(Side side) => LaneTolls && E.Tolls is { } t ? t.Of(side).Mark : 0;
+
+    /// <summary>
+    /// The room the autoscrap tests the load against: <see cref="BaseCapacity"/> plus the toll high-water mark H, so losing tolls never sets off
+    /// autoscrap while a real overdraft still does. Equals <see cref="BaseCapacity"/> with LaneTolls off. rule: m6-lane-tolls §T-6; m2-maintenance §Overdraft.
+    /// </summary>
+    public int ScrapCapacity(Side side) => BaseCapacity(side) + TollMark(side);
+
+    /// <summary>
+    /// capacity = min(50 x mines, 50 x refineries) over the completed ones on systems the side controls that are not suspended (a blockade, or an
+    /// uprising with <see cref="UprisingStopsMining"/>): with <see cref="SuspendedLeaveCapacity"/> on (Classic) they leave the sums at once. The room
+    /// before tolls. rule: m2-maintenance §Capacity (B5b §3, [EXE-own] 0x52fff0).
+    /// </summary>
+    public int BaseCapacity(Side side)
     {
         int mines = 0, refs = 0;
         var memo = new Dictionary<string, bool>(StringComparer.Ordinal); // lookup only
@@ -783,7 +804,7 @@ public sealed partial class EconomyModule
                 pool.ScrapDue = t + Params.ScrapPeriod;
                 continue;
             }
-            bool over = Load(side) > Capacity(side);
+            bool over = Load(side) > ScrapCapacity(side); // rule: m6-lane-tolls §T-6 (load > capacity + H)
             if (!over) { pool.ScrapDue = 0; continue; }                          // the pending firing is dropped
             if (pool.ScrapDue == 0) { pool.ScrapDue = t + Params.ScrapPeriod; continue; } // the overdraft starts: armed
             if (pool.ScrapDue != t) continue;
@@ -803,7 +824,7 @@ public sealed partial class EconomyModule
 
     private void AutoscrapFiring(StepContext ctx, int t, Side side)
     {
-        if (Load(side) <= Capacity(side)) return; // nothing happens, no draw
+        if (Load(side) <= ScrapCapacity(side)) return; // nothing happens, no draw (rule: m6-lane-tolls §T-6: capacity + H)
         var eligible = AutoscrapEligible(side);
         if (eligible.Count == 0) return;
 
@@ -873,7 +894,7 @@ public sealed partial class EconomyModule
         var set = new List<EconObject>();
         if (AutoscrapMode != AutoscrapMode.InfrastructureFirst || !SpareRegimentsFirst) return set;
         var left = new List<EconObject>(eligible);
-        int load = Load(side), cap = Capacity(side), freed = 0;
+        int load = Load(side), cap = ScrapCapacity(side), freed = 0; // rule: m6-lane-tolls §T-6 (the autoscrap's room: capacity + H)
         while (SparePick(side, left) is { } r)
         {
             set.Add(r); left.Remove(r);
@@ -902,7 +923,7 @@ public sealed partial class EconomyModule
     /// </summary>
     public int? DaysToNextAutoscrap(Side side, int today)
     {
-        if (Load(side) <= Capacity(side)) return null;
+        if (Load(side) <= ScrapCapacity(side)) return null; // rule: m6-lane-tolls §T-6: lost tolls alone never fire it
         int due = E.Pool(side).ScrapDue;
         if (due == 0) due = AutoscrapTimer == AutoscrapTimer.Armed ? today + 1 + Params.ScrapPeriod : Params.ScrapPeriod;
         return Math.Max(1, due - today);

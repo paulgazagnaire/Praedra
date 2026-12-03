@@ -93,11 +93,31 @@ public partial class GameScreen
 
         // ---- upkeep (E6)
         int load = eco.Load(Me), cap = eco.Capacity(Me);
-        if (load > cap)
+        if (load > cap && load <= eco.ScrapCapacity(Me))
+            // over only because tolls were lost (a raid or a lost stop): builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
+            list.Add(new Item("upkeep-over-tolls", Level.Warn, $"Upkeep over the limit: {load} of {cap}", "Your toll room fell (a raider cut links, or you lost a stop on a great route). A build order that would pass the limit is refused until you are back under it, but nothing is scrapped for lost tolls. Drive raiders off or win the stops back to get the tolls back.", null,
+                new() { ("Fleets", () => ShowTab(DrawerTab.Fleets), null) }));
+        else if (load > cap)
             list.Add(new Item("upkeep-over", Level.Danger, $"Upkeep over the limit: {load} of {cap}", $"Every {eco.Params.ScrapPeriod} days the game scraps one of your {eco.AutoscrapMode switch { Praedra.Core.Economy.AutoscrapMode.Classic => "units at random", Praedra.Core.Economy.AutoscrapMode.Smart => "units (cheapest troops first)", _ => $"{(eco.SpareRegimentsFirst ? "spare regiments first (one each time; never at your capital, in an uprising or next to the enemy), then " : "")}buildings (never a mine or refinery; defences first, then construction yards{(eco.CapitalDefencesLast ? ", your capital's defences last" : " last")}), then units once no such building is left" }} until you are back under it. Build mines and refineries (each pair adds {eco.Params.CapacityPerFacility}), or choose what goes yourself: Scrap in a fleet's window or a system's Forces and Overview." + (NextScrapWords() is string nx ? " " + nx : ""), null,
                 new() { ("Fleets", () => ShowTab(DrawerTab.Fleets), null) }));
         else if (cap > 0 && load * 10 >= cap * 9)
             list.Add(new Item("upkeep-near", Level.Warn, $"Upkeep near the limit: {load} of {cap}", "A build order that would pass the limit is refused. Build a mine and a refinery to raise it.", null, new()));
+
+        // ---- raiders on your toll stops (rule: m6-lane-tolls §T-7): a countdown while the timer runs, then the links that stopped paying. Your own
+        // stops and your own tolls only; the timer is the core's.
+        int delay = S.Host.Tolls.Params.RaidCutDelay;
+        foreach (var r in S.Host.Tolls.RaidTimers(Me))
+        {
+            if (!r.Cutting)
+                list.Add(new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut {Ui.InDays(delay - r.Days)}",
+                    $"An armed {S.NameOf(S.Enemy)} fleet sits at {r.Stop}. If it stays, the great-route links one stop around it stop paying ({S.Host.Tolls.WouldCut(r.Stop, Me).Count} of yours). Drive it off; a planetary defence there stops raids.", r.Stop, GoThere(r.Stop)));
+            else
+            {
+                var names = r.CutLinks.Select(k => S.Host.Tolls.LinkOf(k) is { } l ? $"{l.A} to {l.B}" : k).ToList();
+                list.Add(new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut",
+                    $"Stopped paying: {string.Join(", ", names)}. They pay again the day no armed {S.NameOf(S.Enemy)} fleet is there.", r.Stop, GoThere(r.Stop)));
+            }
+        }
 
         // ---- yards stopped for lack of refined: they wait in line and resume as refined comes in (rule: m2-mines-refineries-pools, slot 6.6.b)
         int waitingYards = S.Host.Construction.RefinedLine(Me).Count;

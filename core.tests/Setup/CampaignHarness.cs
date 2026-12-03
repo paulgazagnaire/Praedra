@@ -113,7 +113,11 @@ internal static class CampaignInvariants
                 }
             }
             Assert.True(load == eco.Load(side), $"{where}: {side} load {eco.Load(side)} but objects add up to {load}");
-            Assert.True(eco.Capacity(side) == eco.Params.CapacityPerFacility * Math.Min(mines, refs), $"{where}: {side} capacity {eco.Capacity(side)}");
+            Assert.True(eco.BaseCapacity(side) == eco.Params.CapacityPerFacility * Math.Min(mines, refs), $"{where}: {side} capacity {eco.BaseCapacity(side)}");
+            // m6-lane-tolls §T-6: the room is the mines-and-refineries room plus the toll room of the last slot 6.65 (0 to the cap; 0 with LaneTolls off)
+            Assert.True(eco.Capacity(side) == eco.BaseCapacity(side) + eco.TollRoom(side), $"{where}: {side} capacity {eco.Capacity(side)}, base {eco.BaseCapacity(side)}, tolls {eco.TollRoom(side)}");
+            Assert.InRange(eco.TollRoom(side), 0, host.Tolls.Params.TollCap);
+            Assert.True(eco.TollMark(side) >= 0 && (eco.LaneTolls || eco.TollRoom(side) == 0), $"{where}: {side} toll mark {eco.TollMark(side)}");
             Assert.Equal(eco.Capacity(side) - eco.Load(side), eco.Free(side));
         }
         int neutralFacilities = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.System != null && !state.SystemOwners.ContainsKey(o.System) && eco.OwnerOf(o) == null); // m5: the neutral starting shipyards serve nobody; a facility still on its way to a system its side has lost is its side's until it lands (LostDestination), so it is counted once, as owned

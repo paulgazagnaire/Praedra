@@ -1,0 +1,8 @@
+key,value,source
+toll_per_link,15,"Decided (Paul 2026-12-03, lane-tolls page): upkeep room per paying great-route link. m6-lane-tolls §T-3 TollPerLink"
+toll_cap,500,"Decided (Paul 2026-12-03, lane-tolls page; was 400): most toll room per side, after the capital bonus. m6-lane-tolls §T-3 TollCap"
+capital_bonus_hand_percent,10,"Decided (Paul 2026-12-03, lane-tolls page): +10% on each paying link of a stretch joined to Charter (16.5 room). m6-lane-tolls §T-3 CapitalBonusHand"
+capital_bonus_collective_percent,20,"Decided (Paul 2026-12-03, lane-tolls page, contraband, a starting value to test): +20% on each paying link of a stretch joined to the Hearth (18 room). m6-lane-tolls §T-3 CapitalBonusColl"
+capital_join_hops,1,"DEFAULT (m6-lane-tolls §T-4 CapitalJoinHops, open question 1; lane-tolls page 'Default: one lane hop'): lanes between the capital and a stop of a stretch; 0 = the capital must be a stop"
+raid_cut_delay_days,10,"Decided (Paul 2026-12-03, lane-tolls page): days an armed raider must stay at a stop before it cuts. m6-lane-tolls §T-5 RaidCutDelay"
+raid_cut_reach_links,2,"Decided (Paul 2026-12-03, lane-tolls page: 'the links one stop around it'): links cut along each great route in each direction from the raided stop (the link at the stop and the next one beyond the neighbour); no cap at a junction is DEFAULT, open question 2. m6-lane-tolls §T-5 Cut"

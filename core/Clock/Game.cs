@@ -122,7 +122,9 @@ public sealed class Game
         "5.3", // Mission resolution (M5). rule: m5-missions §Where it runs in the day Step (Lead notes: after assault 5.2, before the fog refresh 5.4)
         "5.4", // Live refresh of each side's picture (M5 fog; 5.3 is mission resolution, m5-missions). rule: m5-fog-and-hq §F8, Lead notes
         "5.6", // harvester sector flag, once per day after battles and missions, before support at 6.1. rule: m5-harvester §3
-        "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", "6.7", "6.8", // Day-end hooks (empty in M1)
+        "6.1", "6.2", "6.3", "6.4", "6.5", "6.6", // Day-end hooks (empty in M1)
+        "6.65", // Lane tolls: raid timers and cuts, toll room, the high-water mark; after the yards (6.6), before autoscrap (6.7). rule: m6-lane-tolls §Where it runs
+        "6.7", "6.8",
         "6.9", // Research tick, after strategic repair (6.8). rule: m5-research §Where it runs in the day Step
         "6.10", // Character day-end: injuries heal, escape rolls. rule: m5-characters-and-talent §Where it runs in the day Step
         "6.11", // Victory check: MUST stay the last day-end slot. rule: m5-setup-and-victory §Game over
