@@ -98,7 +98,7 @@ public class DeepSiteTests
     public void D4_AJustShelledWorldIsOnTheFront()
     {
         Assert.False(new SimpleAiParams().DeepSiteShelledFront);
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { LaneTolls = false } });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty with { LaneTolls = false } }); // the seed was picked with leader loyalty on and before lane tolls
         new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)

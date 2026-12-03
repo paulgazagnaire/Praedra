@@ -524,6 +524,14 @@ public sealed class GameHost
     /// </summary>
     private const string OldSpareFirst = "\"SpareRegimentsFirst\":false", NewSpareFirst = "\"SpareRegimentsFirst\":true";
 
+    /// <summary>
+    /// Leader loyalty, set aside (Paul 2026-12-03: "Let's remove the loyalty from the game for now"): a save pinned with betrayal or the
+    /// loyalty triggers on (the DEFAULTs until then; no screen sets them) loads with both off. Loyalty values already drifted stay as saved and
+    /// no longer matter while betrayal is off. rule: m5-missions §3 Betrayal; m5-characters-and-talent §Loyalty and betrayal.
+    /// </summary>
+    private static readonly (string Old, string New)[] LoyaltySetAside =
+        { ("\"Betrayal\":true", "\"Betrayal\":false"), ("\"LoyaltyTriggers\":true", "\"LoyaltyTriggers\":false") };
+
     private static string UpgradeSettingsJson(string json)
     {
         json = OldTrainingSpeed.Replace(json, m => "\"TalentTrainingGainPercent\":" + Praedra.Core.Characters.CharacterParams.ClassicTrainingGainPercent
@@ -535,6 +543,7 @@ public sealed class GameHost
         json = OldHearthTip.Replace(json, "\"HearthTipPermille\":" + NewHearthTipPermille);
         json = OldHearthTipSector.Replace(json, "\"HearthTipSectorPermille\":" + NewHearthTipSectorPermille);
         json = json.Replace(OldSpareFirst, NewSpareFirst, StringComparison.Ordinal);
+        foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
         return json;
     }
 

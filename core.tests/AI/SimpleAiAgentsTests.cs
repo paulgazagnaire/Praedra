@@ -126,10 +126,13 @@ public class SimpleAiAgentsTests
         // AutorouteToGuarded DEFAULT on): a leader whose world falls now walks to the nearest held world with an armed fleet of his side, a core
         // rule this old AI cannot switch off. With AutorouteToGuarded = false the hash is exactly the previous pin 762dab27...4879 (checked when
         // re-pinned).
+        // Loyalty set-aside re-pin 2026-12-03 (Paul: "Let's remove the loyalty from the game for now"; Betrayal and LoyaltyTriggers DEFAULT off):
+        // captures and battles no longer move leader loyalty, a core rule this old AI cannot switch off. With both on the hash is exactly the
+        // previous pin 0d9652b3...a42b (checked when re-pinned).
         // Lane tolls re-pin 2026-12-03 (Dev lead; Paul's lane tolls build, m6-lane-tolls, LaneTolls DEFAULT on): great-route links held at both ends
         // add upkeep room (the Hand ends this game with the 500 cap), a core rule this old AI cannot switch off, so it builds more and the game
-        // changes. With LaneTolls = false the hash is exactly the previous pin 0d9652b3...a42b (checked when re-pinned, and by the test below).
-        Assert.Equal("26202822cc8e431252bac581c4e79b32f5e197f634349a233a898b6342562a02", h.StateHash());
+        // changes. With LaneTolls = false the hash is exactly the previous pin 62717f17...21ed, the loyalty set-aside pin (checked when re-pinned, and by the test below).
+        Assert.Equal("dabe7812fd5e1c6de64b3dece7d06ae19aac9d2fec3c26566c475c0f5acd5d8d", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -142,7 +145,7 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
-        Assert.Equal("0d9652b397ffc8bec9aba9e364cad81ee165d12703cdefd87adbf5519d58a42b", h.StateHash());
+        Assert.Equal("62717f17fa627ef56df6ba979b59efa33547f2b87f916764677cbf0facc021ed", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"

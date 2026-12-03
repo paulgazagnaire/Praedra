@@ -108,8 +108,9 @@ public class SimpleAiCommanderTests
         }
         var walled = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
-            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            // seeds picked with leader loyalty on
+            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
+            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
             new AiMatch(on, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1, ShellHoles = 2 }).RunTo(700);
             new AiMatch(off, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1 }).RunTo(700);
             return (on: Walled(on), off: Walled(off));
