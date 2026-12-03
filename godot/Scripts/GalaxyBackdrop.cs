@@ -27,6 +27,9 @@ public partial class GalaxyBackdrop : Control
     readonly GalaxyLook _look;
     const float FrameSeconds = 1f / 30f; // with movement on, the picture is redrawn at most 30 times a second, as in the Galaxy Maker
     float _time, _sinceFrame;
+    /// <summary>A black veil over the picture (0 to 1), drawn by the picture itself so what draws after it (the sector colours) is not
+    /// darkened (the game map: 0.4; GalaxyView.BackdropVeil).</summary>
+    public float Veil { get; set; }
 
     public GalaxyBackdrop(GalaxyView view, Vector2 centre, ReadOnlySpan<Vector2> systems)
     {
@@ -158,5 +161,6 @@ public partial class GalaxyBackdrop : Control
         _material.SetShaderParameter("time", _time);
         _buffer.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
         DrawTextureRect(_buffer.GetTexture(), new Rect2(Vector2.Zero, Size), false);
+        if (Veil > 0f) DrawRect(new Rect2(Vector2.Zero, Size), new Color(0, 0, 0, Veil));
     }
 }

@@ -578,6 +578,31 @@ public partial class Main
             Expect(gs.PanelText().Contains("Unexplored") && !gs.PanelText().Contains("Owner:"), "its panel shows no owner, only 'Unexplored'");
         }
 
+        // sector colours (Paul 2026-12-03, GalaxyView.Territory.cs): counted from what your side knows, so an unexplored enemy world never
+        // colours its sector (UI review 1's fog check; on the Hand's seed-3 day 0, Fallout's 5 hidden Collective worlds leave it neutral)
+        {
+            var view = gs.View;
+            var foe = me == Side.Hand ? Side.Collective : Side.Hand;
+            var overCounted = new List<string>();
+            var leaked = new List<string>();
+            int fogCases = 0, yours = 0;
+            for (int k = 0; k < view.SectorCount; k++)
+            {
+                var h = view.HoldOf(k);
+                var names = view.SectorWorlds(k).Select(i => gs.G.Systems[i].Name).ToList();
+                if (h.Yours + h.Theirs > names.Count(n => !gs.DrawnUnknown(n))) overCounted.Add(view.SectorName(k));
+                if (names.Any(n => s.OwnerOf(n) == foe && !s.Explored(n)) && names.All(n => s.OwnerOf(n) != foe || !s.Explored(n)))
+                {
+                    fogCases++;
+                    if (h.Theirs > 0) leaked.Add(view.SectorName(k));
+                }
+                if (h.Side == me) yours++;
+            }
+            Expect(overCounted.Count == 0, "every sector's colour counts only worlds your side has seen: " + string.Join(", ", overCounted));
+            Expect(leaked.Count == 0, $"no sector takes the enemy's colour from enemy worlds you have not explored ({fogCases} sectors hide enemy worlds): " + string.Join(", ", leaked));
+            Expect(yours > 0, $"your side's colour is on the sectors you lead ({yours}): " + view.HoldSummary());
+        }
+
         // lanes (Paul 2026-10-16, planets/15): shown by default, L hides them; hovering a system not yours names the routes (on
         // yours the one-line card gives support and troops instead, map declutter 2026-11-18); the move preview says how it travels
         Expect(gs.RoutesShown, "the lanes are drawn by default");
