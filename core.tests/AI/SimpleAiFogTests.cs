@@ -17,7 +17,7 @@ public class SimpleAiFogTests
 
     private static (AiMatch M, GameHost H) Match(int seed, Side? passive = null, Action<GameHost>? setup = null)
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         setup?.Invoke(h);
         return (new AiMatch(h, Fog, Fog, passive), h);
     }

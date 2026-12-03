@@ -10,7 +10,7 @@ namespace Praedra.Core.Tests.AI;
 public class SibylTests
 {
     private static GameHost NewHost() =>
-        NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
+        NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
 
     private static IEnumerable<EconObject> HandFacilities(GameHost h, FacilityKind k) =>
         h.Economy.Objects.Where(o => o.Completed && o.Class == FacilityKinds.ClassName(k) && o.System != null

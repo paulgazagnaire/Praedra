@@ -11,7 +11,7 @@ public class RefinedFlowTests
 {
     private static (GameHost Host, string Yard, int Yards) HandShipyard()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var s = h.Game.State;
         var yards = s.Economy.Objects.Values
             .Where(o => o.Completed && o.System != null && o.Class == "Orbital Shipyard" && s.SystemOwners.TryGetValue(o.System, out var w) && w == Side.Hand)
@@ -74,7 +74,7 @@ public class RefinedFlowTests
     [Fact]
     public void RF4_ThePaceMatchesWhatTheRefineriesMake()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         for (int d = 0; d < 30; d++) h.Game.Step(); // past the startup cycles
         foreach (var side in new[] { Side.Hand, Side.Collective })
         {
@@ -93,7 +93,7 @@ public class RefinedFlowTests
     [Fact]
     public void RF5_ASuspendedRefineryLeavesThePaceAtOnce()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         for (int d = 0; d < 10; d++) h.Game.Step();
         var s = h.Game.State;
         string world = s.Economy.Objects.Values.Where(o => o.Completed && o.Class == "Refinery" && o.System != null && s.SystemOwners.TryGetValue(o.System, out var w) && w == Side.Hand)
@@ -111,7 +111,7 @@ public class RefinedFlowTests
     [Fact]
     public void RF6_NoRawNoRefined()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         for (int d = 0; d < 10; d++) h.Game.Step();
         var s = h.Game.State;
         string hash = h.StateHash();
@@ -129,7 +129,7 @@ public class RefinedFlowTests
     [Fact]
     public void RF7_PartlyRawLimited()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         for (int d = 0; d < 30; d++) h.Game.Step();
         var s = h.Game.State;
         int refineries = s.Economy.Objects.Values.Count(o => o.Completed && o.Class == "Refinery" && h.Economy.OwnerOf(o) == Side.Hand);

@@ -449,7 +449,7 @@ public class SimpleAiAgentsTests
 
     private static (int Seed, int Looks, int OffTarget, int? KeySeenDay, int Abductions) Hunt(int seed, SimpleAiParams p)
     {
-        var (m, h) = Match(seed, p, passive: Side.Hand, settings: new GameSettings()); // standard victory: Charter alone does not win
+        var (m, h) = Match(seed, p, passive: Side.Hand, settings: Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203); // standard victory (and the Hand's start before 2026-12-03): Charter alone does not win
         var cp = h.Characters.Params; var keys = new[] { cp.Chair, cp.Ravilla };
         bool done = false;
         h.Game.RegisterHook("5.2", ctx => { if (!done) { done = true; h.Control.DebugApplyTroops(ctx, "Charter", Side.Collective, "Militia", 10); } });
@@ -665,7 +665,7 @@ public class SimpleAiAgentsTests
     {
         int Wanted(Side side, int after, bool collectiveHoldsCharter)
         {
-            var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+            var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             if (collectiveHoldsCharter) h.Fleets.SetOwner(Praedra.Core.Control.ControlModule.CapitalSystem, Side.Collective);
             return new SimpleAi(h, side, AiLevels.For(AiLevel.Medium) with { AfterCharterDiplomats = after }).DiplomatsWanted();
         }
@@ -757,7 +757,7 @@ public class SimpleAiAgentsTests
     {
         int FromEnemy(bool on)
         {
-            var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+            var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             var p = AiLevels.For(AiLevel.Medium) with { StrandedAgentsHome = on };
             var m = new AiMatch(h, p, p);
             int n = 0;

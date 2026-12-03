@@ -61,8 +61,8 @@ public class SimpleAiCommanderTests
     [Fact]
     public void TheHandFortifiesCharterFirst()
     {
-        var off = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
-        var on = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var off = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
+        var on = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         string charter = Praedra.Core.Control.ControlModule.CapitalSystem;
         var start = DefencesAt(on, charter, Side.Hand);
         var mOff = new AiMatch(off, AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 0 }, AiLevels.For(AiLevel.Medium));
@@ -80,7 +80,7 @@ public class SimpleAiCommanderTests
     {
         var hit = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1 });
             m.RunTo(120);
             var hq = host.Fog.ViewFor(Side.Collective).KnownHq?.System;
@@ -108,8 +108,8 @@ public class SimpleAiCommanderTests
         }
         var walled = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
-            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
+            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             new AiMatch(on, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1, ShellHoles = 2 }).RunTo(700);
             new AiMatch(off, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1 }).RunTo(700);
             return (on: Walled(on), off: Walled(off));
@@ -130,7 +130,7 @@ public class SimpleAiCommanderTests
     public void TheHandShieldsItsShelledMineWorlds(int guardDays, Side bomber, bool shields)
     {
         Assert.Equal(0, new SimpleAiParams().GuardRaidedDays);
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var eco = host.Economy;
         int ShieldsAt(string w) => eco.ObjectsAt(w).Count(o => o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == Side.Hand
             && host.Data.Defenses.TryGetClass(o.Class, out var c) && c.Job == DefenseJob.ShieldGenerator);
@@ -154,7 +154,7 @@ public class SimpleAiCommanderTests
     {
         var plans = MultiSeed.Play(MultiSeed.OneToEight, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { CampaignsAtOnce = 2, FrontPlans = true });
             var used = new HashSet<AiFrontPlan>();
             int both = 0, same = 0;
@@ -177,7 +177,7 @@ public class SimpleAiCommanderTests
     public void FrontPlansAreSavedWithTheGame()
     {
         var c = AiLevels.For(AiLevel.Medium) with { CampaignsAtOnce = 2, FrontPlans = true };
-        var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), c);
         m.RunTo(150);
         var before = m.Collective.FrontsNow;

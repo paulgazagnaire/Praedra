@@ -22,7 +22,7 @@ public class CrisisSpareYardsTests
     // the Hand AI scrapped by order on that day, and the Hand's free upkeep after.
     private (List<(string Class, int Id)> Scrapped, int Free, HashSet<int> Added) Crisis(bool on)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var eco = host.Economy;
         var added = new HashSet<int>();
         var worlds = host.Data.Galaxy.Systems.Select(s => s.Name).Where(s => host.Fleets.OwnerOf(s) == Side.Hand && eco.FreeEnergy(s) >= 1)
@@ -91,7 +91,7 @@ public class CrisisSpareYardsTests
     {
         int Transports(bool on, int refined)
         {
-            var c = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+            var c = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             var p = AiLevels.For(AiLevel.Hard) with { OptionalBuildsPaid = on };
             string transport = p.Transport(Side.Hand);
             foreach (var id in c.Economy.Objects.Where(o => o.Class == transport && c.Economy.OwnerOf(o) == Side.Hand).Select(o => o.Id).OrderBy(i => i).ToList())

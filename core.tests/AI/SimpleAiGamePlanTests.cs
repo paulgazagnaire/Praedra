@@ -19,7 +19,7 @@ public class SimpleAiGamePlanTests
         var plans = new List<ulong>();
         foreach (int seed in MultiSeed.OneToEight)
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
             long draws = host.Game.Rng.Draws;
             var ai = new SimpleAi(host, Side.Collective, Medium());
             ai.PlanDay();
@@ -34,7 +34,7 @@ public class SimpleAiGamePlanTests
         Assert.Equal(plans.Count, plans.Distinct().Count());
 
         // the plan is the Collective's only: the Hand AI stays a straightforward machine (Paul 2026-11-19)
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         new SimpleAi(h, Side.Hand, Medium()).PlanDay();
         Assert.Equal(0UL, h.AiMemoryFor(Side.Hand, true).Plan);
     }
@@ -43,7 +43,7 @@ public class SimpleAiGamePlanTests
     [Fact]
     public void PlanOffDrawsNoPlan()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         new SimpleAi(host, Side.Collective, new SimpleAiParams { UseFog = true }).PlanDay();
         Assert.Equal(0UL, host.AiMemoryFor(Side.Collective, true).Plan);
     }
@@ -53,7 +53,7 @@ public class SimpleAiGamePlanTests
     [Fact]
     public void K12_ALoadedGameKeepsItsPlan()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 5, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 5, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         new AiMatch(host, Medium(), Medium()).RunTo(250);
         ulong plan = host.AiMemoryFor(Side.Collective, true).Plan;
         Assert.NotEqual(0UL, plan);

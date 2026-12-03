@@ -120,7 +120,7 @@ public class AiLevelTests
     [Fact]
     public void HardCollective_ActsOnOlderSightingsThanTheHand()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var hard = AiLevels.For(AiLevel.Hard);
         Assert.Equal(5, new SimpleAi(host, Side.Collective, hard).Params.AbductionInfoDays);
         Assert.Equal(2, new SimpleAi(host, Side.Hand, hard).Params.AbductionInfoDays);
@@ -157,7 +157,7 @@ public class AiLevelTests
     [Fact]
     public void Easy_RunsAtMostOneOffensiveAtATime()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.HandStartBefore1203 });
         var easy = AiLevels.For(AiLevel.Easy);
         var m = new AiMatch(h, easy, easy);
         int worst = 0, launches = 0;

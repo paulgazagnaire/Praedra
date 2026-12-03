@@ -40,6 +40,7 @@ internal static class MultiSeed
     {
         Characters = new Praedra.Core.Characters.CharacterParams { AutorouteToGuarded = false },
         Fog = new Praedra.Core.Fog.FogParams { InboundMissionGroupPercent = 100 },
+        BiggerHandStart = false, // and the Hand's start before 2026-12-03 (DealSettings.HandStartBefore1203)
     };
 
     public static T[] Play<T>(IReadOnlyList<int> seeds, Func<int, T> game)
