@@ -743,7 +743,11 @@ public partial class GameScreen
         var grid = PixelIcons.Unit(kind, hand, SizeOfClass(r.Name), r.Name) ?? PixelIcons.Building(kind) ?? PixelIcons.Building(UnitIcon.Kind.Building);
         var stats = ClassStats(r, b.Days, out string extra);
         string hoverFoot = string.Join("\n", new[] { extra, b.Why != null ? $"{char.ToUpperInvariant(b.Why[0])}{b.Why[1..]}." : null, b.Usable ? (founds ? "Builds itself here, no construction yard needed. Click to order 1." : $"Click to order {qty}.") : null }.Where(x => x != null));
-        var btn = new InfoButton { Make = () => UnitInfo.Card(r.Name, KeepNumeral(r.Name), grid, b.Usable ? Ui.You : Look.Text, stats, hoverFoot) };
+        // the preview line (Paul's pick 7 A, 2026-11-30): upkeep after the order, refined it adds, whether the yards would wait; worked out
+        // when the card shows, as if the order were given now
+        string fromYard = yardAt ?? n, sendTo = yardAt != null ? n : null;
+        var btn = new InfoButton { Make = () => UnitInfo.Card(r.Name, KeepNumeral(r.Name), grid, b.Usable ? Ui.You : Look.Text, stats,
+            b.Usable && BuildPreviewWords(fromYard, b.Family, r.Name, qty, sendTo) is string pv ? pv + "\n" + hoverFoot : hoverFoot) };
         btn.FocusMode = FocusModeEnum.None;
         btn.Disabled = !b.Usable;
         btn.MouseDefaultCursorShape = b.Usable ? CursorShape.PointingHand : CursorShape.Arrow;

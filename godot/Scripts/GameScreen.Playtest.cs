@@ -144,7 +144,7 @@ public partial class GameScreen
             }
         return given;
     }
-    internal string[] TopTips => new[] { _rawLabel.TooltipText, _refinedLabel.TooltipText, _upkeepLabel.TooltipText, _dayLabel.TooltipText };
+    internal string[] TopTips => new[] { _rawLabel.TooltipText, _refinedCell.TooltipText, _upkeepCell.TooltipText, _dayLabel.TooltipText };   // Refined and Upkeep: the cell's words (the number shows the card)
     internal string PanelText() => LabelsIn(_pv);
     static string LabelsIn(Node n) => string.Join("\n", AllNodes(n).OfType<Label>().Where(l => l.IsVisibleInTree() || !l.IsInsideTree()).Select(l => l.Text));
     internal void PickSystem(string name) { if (G.TryFindSystem(name, out int i)) OnSystemPicked(i); }

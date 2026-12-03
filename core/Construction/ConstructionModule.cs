@@ -20,7 +20,7 @@ public enum UnitAppearance { Completed, Delivered }
 /// Attach after <see cref="FleetModule.Attach"/> and <see cref="EconomyModule.Attach"/>: the hooks of steps 3 and 4 must run after the
 /// fleets' (registration order), and the refined line is served from the economy's <see cref="EconomyModule.RefinedPoolGrew"/>.
 /// </summary>
-public sealed class ConstructionModule
+public sealed partial class ConstructionModule
 {
     private readonly Game _game;
     private readonly FleetModule _fleets;
@@ -652,6 +652,7 @@ public sealed class ConstructionModule
                 if (p.FoundDue == 0 && !IsSuspendedAt(p.System) && C.Of(p.Side).RefinedLine.Count == 0 && pool.Refined >= Params.RefinedPerCycle)
                 {
                     pool.Refined -= Params.RefinedPerCycle;
+                    NoteTaken(t, p.Side, Params.RefinedPerCycle);
                     p.FoundDue = t + Params.StandardCycleDays;
                 }
                 continue;
@@ -702,6 +703,7 @@ public sealed class ConstructionModule
             line.RemoveAt(i);
             y.InLine = false;
             pool.Refined -= Params.RefinedPerCycle;
+            NoteTaken(t, side, Params.RefinedPerCycle);
             y.Due = t + RateOf(y);
         }
     }

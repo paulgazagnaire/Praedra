@@ -370,6 +370,7 @@ public partial class GameScreen
         RefreshOrderBar();
         RefreshPill();
         RefreshSelectionCard();
+        if (_ecoPinned != EcoCard.None) RefreshEcoPin();   // the card kept open follows the days
     }
 
     /// <summary>The pill's note before the first day. While a yard at your headquarters stands idle it says that first: giving the yards

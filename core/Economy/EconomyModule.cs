@@ -11,7 +11,7 @@ namespace Praedra.Core.Economy;
 /// <see cref="GameState.Economy"/>). After <see cref="GameSave.Load"/>, attach again to the loaded game.
 /// rule: m2-slots-and-resources, m2-mines-refineries-pools, m2-maintenance.
 /// </summary>
-public sealed class EconomyModule
+public sealed partial class EconomyModule
 {
     /// <summary>Ship class of the harvester (name in the costs file; used for the smuggling exception).</summary>
     public const string HarvesterClass = "harvester";
@@ -804,12 +804,7 @@ public sealed class EconomyModule
     private void AutoscrapFiring(StepContext ctx, int t, Side side)
     {
         if (Load(side) <= Capacity(side)) return; // nothing happens, no draw
-        // eligible: completed (in transit included), maintenance not 0, never a mine or refinery, sorted by object id (Objects is id-sorted).
-        // A victim already pending can be picked again (a wasted firing, B5b §6).
-        var eligible = E.Objects.Values
-            .Where(o => o.Completed && OwnerOf(o) == side && Costs.Get(o.Class).Maintenance != 0
-                        && !IsClass(o, FacilityKind.Mine) && !IsClass(o, FacilityKind.Refinery))
-            .ToList();
+        var eligible = AutoscrapEligible(side);
         if (eligible.Count == 0) return;
 
         EconObject pick;
@@ -817,7 +812,36 @@ public sealed class EconomyModule
         {
             pick = eligible[ctx.Rng.NextInt(0, eligible.Count - 1)]; // one uniform pick, one object per firing
         }
-        else if (AutoscrapMode == AutoscrapMode.InfrastructureFirst)
+        else if (SpareSet(side, eligible) is { Count: > 0 } spares)
+        {
+            // SpareRegimentsFirst: the spare set of this firing (one regiment, or with SpareRegimentsAtOnce as many as end the overdraft). Landed
+            // regiments only, so none is in transit. rule: m2-maintenance §Rule (New) InfrastructureFirst 5
+            foreach (var r in spares) Scrap(ctx, t, r, side, "Autoscrap");
+            return;
+        }
+        else
+        {
+            var (chosen, yardsOnly) = OrderedPick(side, eligible);
+            pick = chosen;
+            if (yardsOnly) { int id = pick.Id; ctx.Emit((i, _) => new AutoscrapWarning(i, t, side, id)); }
+        }
+        // rule: B5b §6: destroyed at once only if usable; a victim in transit is marked and scrapped on arrival (with the FreeRunning rule: at once, as before)
+        if (AutoscrapTimer == AutoscrapTimer.Armed && InTransit(pick)) { pick.ScrapPending = true; return; }
+        Scrap(ctx, t, pick, side, "Autoscrap");
+    }
+
+    // eligible: completed (in transit included), maintenance not 0, never a mine or refinery, sorted by object id (Objects is id-sorted).
+    // A victim already pending can be picked again (a wasted firing, B5b §6). rule: m2-maintenance §Overdraft and autoscrap step 2.
+    private List<EconObject> AutoscrapEligible(Side side) => E.Objects.Values
+        .Where(o => o.Completed && OwnerOf(o) == side && Costs.Get(o.Class).Maintenance != 0
+                    && !IsClass(o, FacilityKind.Mine) && !IsClass(o, FacilityKind.Refinery))
+        .ToList();
+
+    /// <summary>The pick of the two orders that draw nothing (InfrastructureFirst, Smart), and whether Smart fell back on the yards. One place, so
+    /// the firing and the screen's "next to go" line cannot disagree (Economy hover 2026-11-29). rule: m2-maintenance §Rule (New).</summary>
+    private (EconObject Pick, bool YardsOnly) OrderedPick(Side side, List<EconObject> eligible)
+    {
+        if (AutoscrapMode == AutoscrapMode.InfrastructureFirst)
         {
             // rule: m2-maintenance §Rule (New) InfrastructureFirst (Decided, Paul 2026-11-15; order DEFAULT, Dev lead): buildings first (the eligible list
             // already leaves out mines and refineries, whose loss lowers capacity), then units; no draw. Groups: defences and sensor stations,
@@ -827,32 +851,72 @@ public sealed class EconomyModule
             // go to end the overdraft; inside a unit group: lowest refined cost first, so the biggest ship goes last. Then lowest id.
             // CapitalDefencesLast (DEFAULT on): the defences on the side's own capital form a group after the construction yards.
             string? capital = CapitalDefencesLast ? OwnCapital(side) : null;
-            // SpareRegimentsFirst: one spare regiment a firing; with SpareRegimentsAtOnce, spare regiments until the overdraft ends or none is
-            // spare (Dev lead and QA on #496: one regiment frees far less upkeep than one building, so the overdraft lasts longer).
-            if (SpareRegimentsFirst && SparePick(side, eligible) is { } spare)
-            {
-                for (var r = spare; r != null && Load(side) > Capacity(side); r = SpareRegimentsAtOnce ? SparePick(side, eligible) : null)
-                {
-                    Scrap(ctx, t, r, side, "Autoscrap");
-                    eligible.Remove(r);
-                }
-                return;
-            }
-            pick = eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First();
+            return ((SpareRegimentsFirst ? SparePick(side, eligible) : null)
+                    ?? eligible.OrderBy(o => InfrastructureFirstGroup(o, capital)).ThenBy(InfrastructureFirstRank).ThenBy(o => o.Id).First(), false);
         }
-        else
+        // Smart (Proposal, no draw): not yards; if nothing else, the yards after a warning. Groups: regiments and special
+        // forces, fighters, capital ships, other facilities; inside a group lowest refined cost, then lowest id.
+        var cands = eligible.Where(o => !(o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k))).ToList();
+        bool yardsOnly = cands.Count == 0;
+        if (yardsOnly) cands = eligible;
+        return (cands.OrderBy(o => yardsOnly ? 0 : SmartGroup(o)).ThenBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First(), yardsOnly);
+    }
+
+    /// <summary>
+    /// For the screen: what the next autoscrap firing would take if the side were over its limit when it fires, read without a draw; null when the
+    /// order draws (Classic) or nothing is eligible. Reads only. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New).
+    /// </summary>
+    public EconObject? NextAutoscrapPick(Side side)
+    {
+        if (AutoscrapMode == AutoscrapMode.Classic) return null;
+        var eligible = AutoscrapEligible(side);
+        return eligible.Count == 0 ? null : OrderedPick(side, eligible).Pick;
+    }
+
+    /// <summary>
+    /// SpareRegimentsFirst (InfrastructureFirst only): the spare regiments one firing takes, in order, worked out on a copy without changing
+    /// anything: one, or with SpareRegimentsAtOnce, SparePick again and again until the load less their upkeep is at most the capacity or none is
+    /// spare. Empty when the switch is off or no regiment is spare. The firing and the screen both read it (Dev lead and Ponytail on #498).
+    /// rule: m2-maintenance §Rule (New) InfrastructureFirst 5.
+    /// </summary>
+    private List<EconObject> SpareSet(Side side, List<EconObject> eligible)
+    {
+        var set = new List<EconObject>();
+        if (AutoscrapMode != AutoscrapMode.InfrastructureFirst || !SpareRegimentsFirst) return set;
+        var left = new List<EconObject>(eligible);
+        int load = Load(side), cap = Capacity(side), freed = 0;
+        while (SparePick(side, left) is { } r)
         {
-            // Smart (Proposal, no draw): not yards; if nothing else, the yards after a warning. Groups: regiments and special
-            // forces, fighters, capital ships, other facilities; inside a group lowest refined cost, then lowest id.
-            var cands = eligible.Where(o => !(o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k))).ToList();
-            bool yardsOnly = cands.Count == 0;
-            if (yardsOnly) cands = eligible;
-            pick = cands.OrderBy(o => yardsOnly ? 0 : SmartGroup(o)).ThenBy(o => Costs.Get(o.Class).Cost).ThenBy(o => o.Id).First();
-            if (yardsOnly) { int id = pick.Id; ctx.Emit((i, _) => new AutoscrapWarning(i, t, side, id)); }
+            set.Add(r); left.Remove(r);
+            freed += Costs.Get(r.Class).Maintenance;
+            if (!SpareRegimentsAtOnce || load - freed <= cap) break;
         }
-        // rule: B5b §6: destroyed at once only if usable; a victim in transit is marked and scrapped on arrival (with the FreeRunning rule: at once, as before)
-        if (AutoscrapTimer == AutoscrapTimer.Armed && InTransit(pick)) { pick.ScrapPending = true; return; }
-        Scrap(ctx, t, pick, side, "Autoscrap");
+        return set;
+    }
+
+    /// <summary>
+    /// For the screen: everything the next autoscrap firing would take if it fired today (the spare set of SpareRegimentsAtOnce, else the one pick);
+    /// empty under Classic's random pick or when nothing is eligible. Reads only. rule: m2-maintenance §Overdraft and autoscrap; §Rule (New).
+    /// </summary>
+    public IReadOnlyList<EconObject> NextAutoscrapPicks(Side side)
+    {
+        if (AutoscrapMode == AutoscrapMode.Classic) return Array.Empty<EconObject>();
+        var eligible = AutoscrapEligible(side);
+        if (eligible.Count == 0) return Array.Empty<EconObject>();
+        var spares = SpareSet(side, eligible);
+        return spares.Count > 0 ? spares : new[] { OrderedPick(side, eligible).Pick };
+    }
+
+    /// <summary>
+    /// For the screen: days from <paramref name="today"/> until the next autoscrap firing while the side is over its limit; null when it is not over.
+    /// Armed (DEFAULT): a timer not yet armed arms at the next day-end and fires a period later. rule: m2-maintenance §Overdraft and autoscrap (B5b §6).
+    /// </summary>
+    public int? DaysToNextAutoscrap(Side side, int today)
+    {
+        if (Load(side) <= Capacity(side)) return null;
+        int due = E.Pool(side).ScrapDue;
+        if (due == 0) due = AutoscrapTimer == AutoscrapTimer.Armed ? today + 1 + Params.ScrapPeriod : Params.ScrapPeriod;
+        return Math.Max(1, due - today);
     }
 
     /// <summary>SpareRegimentsFirst: the regiment with the lowest refined cost (as in the unit groups) on the world with the most spare ones (then lowest system name, lowest id); null if none.</summary>
