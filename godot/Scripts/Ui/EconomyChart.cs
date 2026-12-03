@@ -107,9 +107,12 @@ public partial class EconomyChart : Control
 
         // the axis words: the first day kept, today, the last day ahead
         int first = Past.Count > 0 ? Past[0].D : Today;
-        DrawString(font, new Vector2(Math.Max(0, X(first)), AxisY), $"day {first}", HorizontalAlignment.Left, -1, fs, Look.Soft);
-        string today = "today";
+        string today = "today", firstWords = $"day {first}";
         float tdw = font.GetStringSize(today, HorizontalAlignment.Left, -1, fs).X;
+        float fx = Math.Max(0, X(first)), fw = font.GetStringSize(firstWords, HorizontalAlignment.Left, -1, fs).X;
+        // early in a game the first day sits next to today: its words would print over "today", so only "today" is written
+        if (fx + fw + 6 <= tx - tdw / 2)
+            DrawString(font, new Vector2(fx, AxisY), firstWords, HorizontalAlignment.Left, -1, fs, Look.Soft);
         DrawString(font, new Vector2(tx - tdw / 2, AxisY), today, HorizontalAlignment.Left, -1, fs, Look.Soft);
         string last = $"day {Today + Forward}";
         float lw = font.GetStringSize(last, HorizontalAlignment.Left, -1, fs).X;

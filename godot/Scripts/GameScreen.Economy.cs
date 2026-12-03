@@ -252,13 +252,14 @@ public partial class GameScreen
         int load = eco.Load(side), cap = eco.Capacity(side), today = S.Game.Day, free = cap - load;
         var v = EcoBox("Upkeep card");
         bool over = load > cap, near = !over && cap > 0 && load * 10 >= cap * 9;
+        bool tollsOnly = over && load <= eco.ScrapCapacity(side);   // red means units get scrapped; a toll-only overdraft never scraps (rule: m6-lane-tolls §T-6)
         int pct = cap <= 0 ? 100 : load * 100 / cap;
-        v.AddChild(EcoHead("UPKEEP", $"{load} / {cap}", over ? "Over" : near ? "Near the limit" : "", over ? Ui.Danger : Ui.Warn));
+        v.AddChild(EcoHead("UPKEEP", $"{load} / {cap}", over ? "Over" : near ? "Near the limit" : "", over && !tollsOnly ? Ui.Danger : Ui.Warn));
 
-        if (over && load <= eco.ScrapCapacity(side))
+        if (tollsOnly)
         {
-            // over only because raiders cut tolls: new builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
-            v.AddChild(EcoWords($"Over the limit by {load - cap}: raiders cut your tolls. New builds wait until you are back under it; nothing is scrapped for lost tolls.", Ui.Warn));
+            // over only because toll room fell (a raid or a lost stop): new builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
+            v.AddChild(EcoWords($"Over the limit by {load - cap}: your toll room fell. New builds wait until you are back under it; nothing is scrapped for lost tolls.", Ui.Warn));
         }
         else if (over)
         {
@@ -309,8 +310,9 @@ public partial class GameScreen
         if (S.Host.Tolls.LaneTolls)
         {
             int toll = eco.TollRoom(side), paying = S.Host.Tolls.PayingLinks(side).Count, cutLinks = S.Host.Tolls.CutLinks(side).Count;
-            EcoRow(limit, $"Tolls +{toll} room", toll.ToString(),
-                $"{Ui.Count(paying, "great-route link pays", "great-route links pay")}" + (cutLinks > 0 ? $"; {Ui.Count(cutLinks, "link", "links")} cut by raiders" : ""));
+            // the note column is narrow (about 24 letters): the cut count must fit, it is what you need during a raid
+            EcoRow(limit, "Great-route tolls", toll.ToString(),
+                cutLinks > 0 ? $"{paying} pay, {cutLinks} cut by raiders" : Ui.Count(paying, "link pays", "links pay"), cutLinks > 0 ? Ui.Warn : null);
         }
         int comingM = f.Arrivals.Count(a => a.Kind == FacilityKind.Mine), comingR = f.Arrivals.Count(a => a.Kind == FacilityKind.Refinery);
         if (comingM + comingR > 0)
