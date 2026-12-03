@@ -319,16 +319,19 @@ public partial class GameScreen
         return v;
     }
 
-    /// <summary>What the game scraps next while you are over the limit, and when: the core's own pick (InfrastructureFirst, with the
-    /// capital's defences last), never a guess; null under Classic's random pick. rule: m2-maintenance §Autoscrap.</summary>
+    /// <summary>What the game would scrap if it fired today, and when it next fires: the core's own pick (InfrastructureFirst, with the capital's
+    /// defences last, or whichever order is on), never a guess; null under Classic's random pick. Worded as today's pick, since the victim can
+    /// change before the day: what you build, scrap or move counts, and a unit in transit is scrapped only on arrival (Dev lead on #470).
+    /// rule: m2-maintenance §Overdraft and autoscrap.</summary>
     internal string NextScrapWords(bool ifOver = true)
     {
         var eco = S.Host.Economy;
         if (eco.NextAutoscrapPick(S.Player) is not EconObject o) return null;
         string what = o.System != null ? $"{o.Class} at {o.System}" : o.Class;
-        if (!ifOver) return $"the game scraps {what} first.";
+        if (!ifOver) return $"as things stand today, the game would scrap {what} first.";
         int? days = eco.DaysToNextAutoscrap(S.Player, S.Game.Day);
-        return days is int d ? $"Next scrap: {what}, in {Ui.Count(d, "day", "days")}." : $"Next scrap: {what}.";
+        string when = days is int d ? $"Next scrap in {Ui.Count(d, "day", "days")}" : "Next scrap";
+        return $"{when}: if it fired today, it would take {what}.";
     }
 
     static string EcoFoot(bool pinned, string name) => pinned ? $"Click {name} again to close." : $"Click {name} to keep this open.";
