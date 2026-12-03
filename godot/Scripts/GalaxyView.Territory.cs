@@ -86,6 +86,10 @@ public partial class GalaxyView
         return hull.Length >= 4 ? hull[..^1] : null;
     }
 
+    /// <summary>A hovered or opened sector nobody colours: the map's neutral grey while sectors take their holder's colour (UI review 1
+    /// on #500: the old blue-grey flashed pale blue under the mouse), else the old blue-grey.</summary>
+    Color QuietSectorColour => Look == SectorLook.Off ? SectorColor : NeutralColor;
+
     /// <summary>The colour a held sector is drawn in, or null for neutral and contested ones.</summary>
     Color? HolderColour(int k) => Look != SectorLook.Off && HoldOf(k) is { Side: Side s } h && Tinted(h) ? SideColor(s) : null;
 
@@ -163,11 +167,12 @@ public partial class GalaxyView
             var player = _v.Player ?? Side.Hand;
             _mat.SetShaderParameter("you_col", _v.SideColor(player));
             _mat.SetShaderParameter("enemy_col", _v.SideColor(player == Side.Hand ? Side.Collective : Side.Hand));
-            _paint.QueueRedraw();
+            _paint.Refresh();
         }
 
         /// <summary>Draws the pieces, opaque: red = your territory, green = the enemy's.
-        /// The pieces are worked out in map units when the zoom or the holders change, and drawn with the view's transform as it pans.</summary>
+        /// The pieces are worked out in map units, and drawn again, only when the zoom or the holders change; as the map pans or zooms, only
+        /// this node's position and scale follow the view (UI review 1 on #500: no redraw every frame).</summary>
         sealed partial class Paint : Node2D
         {
             readonly GalaxyView _v;
@@ -175,28 +180,36 @@ public partial class GalaxyView
             readonly List<(Vector2[] poly, Color ink)> _pieces = new();
             string _key;
 
-            public override void _Draw()
+            public void Refresh()
             {
                 var v = _v;
-                if (v.Galaxy == null || Look == SectorLook.Off) return;
+                if (v.Galaxy == null) return;
                 int n = v._sectors.Count;
                 var holds = new SectorHold[n];
                 for (int k = 0; k < n; k++) holds[k] = v.HoldOf(k);
                 float ppu = v.PxPerUnit;
-                string key = $"{Look}|{ppu:F4}|" + string.Concat(holds.Select(h => Tinted(h) ? (h.Side == (v.Player ?? Side.Hand) ? 'Y' : 'E') : '.'));
-                if (key != _key) { _key = key; Build(holds); }
+                // the shapes are rebuilt on the CPU only when the zoom moves a step of 5% (Ponytail on #500): a smooth zoom would
+                // otherwise rebuild them every frame; within a step the pad and the waists are at most 5% off, under a pixel
+                float step = Mathf.Pow(ZoomStep, Mathf.Round(Mathf.Log(ppu) / Mathf.Log(ZoomStep)));
+                string key = $"{Look}|{step:F5}|" + string.Concat(holds.Select(h => Tinted(h) ? (h.Side == (v.Player ?? Side.Hand) ? 'Y' : 'E') : '.'));
+                if (key != _key) { _key = key; Build(holds, step); QueueRedraw(); }
                 // pieces are in map units: the view's transform puts them on screen
-                DrawSetTransform(v.Size / 2f - v.ViewCenter * ppu, 0f, new Vector2(ppu, ppu));
-                foreach (var (poly, ink) in _pieces) DrawColoredPolygon(poly, ink);
-                DrawSetTransform(Vector2.Zero, 0f, Vector2.One);
+                Position = v.Size / 2f - v.ViewCenter * ppu;
+                Scale = new Vector2(ppu, ppu);
             }
 
-            void Build(SectorHold[] holds)
+            public override void _Draw()
+            {
+                foreach (var (poly, ink) in _pieces) DrawColoredPolygon(poly, ink);
+            }
+
+            const float ZoomStep = 1.05f;
+
+            void Build(SectorHold[] holds, float ppu)
             {
                 var v = _v;
                 _pieces.Clear();
                 int n = holds.Length;
-                float ppu = v.PxPerUnit;
                 float pad = (v.SystemRadius + SectorPadPx) / ppu;   // the sector shape's pad, in map units at this zoom
                 var player = v.Player ?? Side.Hand;
                 bool Held(int k) => Tinted(holds[k]);
@@ -204,19 +217,45 @@ public partial class GalaxyView
                 var shapes = new Vector2[n][];
                 for (int k = 0; k < n; k++) if (Held(k)) shapes[k] = v.WorldOutline(k, pad);
                 var pairs = v._near.Where(p => shapes[p.a] != null && shapes[p.b] != null && holds[p.a].Side == holds[p.b].Side).ToList();
+                // a waist never paints over a sector that is not this side's (grey, or the other side's) lying in the gap (Ponytail on
+                // #500): it is cut back to that sector's edge, and dropped if the sector lies wholly inside it
+                var others = new Vector2[n][];
+                void AddWaist(List<Vector2[]> polys, int a)
+                {
+                    foreach (var poly in polys)
+                    {
+                        var box = new Rect2(poly[0], Vector2.Zero);
+                        foreach (var q in poly) box = box.Expand(q);
+                        var cut = new List<Vector2[]> { poly };
+                        for (int k = 0; k < n && cut.Count > 0; k++)
+                        {
+                            if (holds[k].Side == holds[a].Side && Held(k)) continue;
+                            if (!v._sectorBox[k].Grow(pad).Intersects(box)) continue;
+                            var other = others[k] ??= v.WorldOutline(k, pad);
+                            if (other == null) continue;
+                            var next = new List<Vector2[]>();
+                            foreach (var c in cut)
+                            {
+                                var left = Geometry2D.ClipPolygons(c, other);
+                                if (left.Any(Geometry2D.IsPolygonClockwise)) continue;   // the sector lies inside the waist: no waist here
+                                next.AddRange(left);
+                            }
+                            cut = next;
+                        }
+                        foreach (var c in cut) _pieces.Add((c, Ink(a)));
+                    }
+                }
                 // neighbours of one side flow into one shape: each pair (and each three that touch) is "closed" (grown, joined, shrunk
                 // back), which fills the gap between them with a smooth waist and leaves their outer sides as they were
                 foreach (var (a, b) in pairs)
-                    foreach (var poly in Closing(new[] { shapes[a], shapes[b] }, GapOf(shapes[a], shapes[b]) * 0.5f + 12f / ppu))
-                        _pieces.Add((poly, Ink(a)));
+                    AddWaist(Closing(new[] { shapes[a], shapes[b] }, GapOf(shapes[a], shapes[b]) * 0.5f + 12f / ppu), a);
                 var near = new HashSet<(int, int)>(pairs);
                 foreach (var (a, b) in pairs)
                     foreach (var (c, d) in pairs)
                     {
                         if (c != b || !near.Contains((a, d))) continue;   // a < b < d, all three neighbours
                         float r = Mathf.Max(GapOf(shapes[a], shapes[b]), Mathf.Max(GapOf(shapes[b], shapes[d]), GapOf(shapes[a], shapes[d]))) * 0.5f + 12f / ppu;
-                        foreach (var poly in Closing(new[] { shapes[a], shapes[b], shapes[d] }, r))
-                            _pieces.Add((poly, Ink(a)));
+                        AddWaist(Closing(new[] { shapes[a], shapes[b], shapes[d] }, r), a);
                     }
                 FillPockets(holds, shapes, player);
                 // the tinted sectors themselves on top
