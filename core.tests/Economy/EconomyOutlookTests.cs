@@ -68,7 +68,7 @@ public class EconomyOutlookTests
             EconomyForecast.Run(other, Side.Hand);
             EconomyForecast.Run(other, Side.Hand, extra: new BuildPreview(world, YardFamily.Training, "Tranches", 3));   // the build card's preview path too
             other.Economy.RefinedBreakdownPer30Days(Side.Hand); other.Economy.LoadBreakdown(Side.Hand);
-            other.Economy.NextAutoscrapPick(Side.Hand); other.Economy.DaysToNextAutoscrap(Side.Hand, other.Game.Day);
+            other.Economy.NextAutoscrapPicks(Side.Hand); other.Economy.DaysToNextAutoscrap(Side.Hand, other.Game.Day);
             other.Game.Step();
         }
         Assert.Equal(hash, other.StateHash());
@@ -216,16 +216,30 @@ public class EconomyOutlookTests
         foreach (var r in Held(h, FacilityKind.Refinery).Take(Held(h, FacilityKind.Refinery).Count() / 2).ToList()) h.Economy.RemoveObject(r.Id);
         Assert.True(h.Economy.Load(Side.Hand) > h.Economy.Capacity(Side.Hand));
         int? days = h.Economy.DaysToNextAutoscrap(Side.Hand, h.Game.Day);
-        var pick = h.Economy.NextAutoscrapPick(Side.Hand);
         var picks = h.Economy.NextAutoscrapPicks(Side.Hand).Select(o => o.Id).ToArray();
-        Assert.NotNull(days); Assert.NotNull(pick);
+        Assert.NotNull(days); Assert.NotEmpty(picks);
         int due = h.Game.Day + days!.Value;
         while (h.Game.Day < due) h.Game.Step();
         var scrapped = h.Game.Events.OfType<ObjectScrapped>().Where(e => e.Reason == "Autoscrap").ToList();
-        Assert.Equal(pick!.Id, scrapped[0].Object);
         Assert.Equal(picks, scrapped.Select(e => e.Object).ToArray());
         Assert.All(scrapped, e => Assert.Equal(due, e.Day));
         if (atOnce) Assert.True(scrapped.Count > 1); else Assert.Single(scrapped);
+    }
+
+    // m2-maintenance §Rule (New) InfrastructureFirst 5 (Dev lead and Ponytail on #499): a save made while SpareRegimentsFirst was off by DEFAULT
+    // (#496 to #499) wrote false; it loads as true (Paul's pick), SpareRegimentsAtOnce stays as saved, and the state is unchanged
+    [Fact]
+    public void E13_ASaveThatPinnedSpareFirstOffLoadsWithItOn()
+    {
+        var h = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA,
+            Settings = new GameSettings { SpareRegimentsFirst = false, SpareRegimentsAtOnce = false } });
+        h.Game.Step();
+        string save = h.SaveWithSettings();
+        Assert.Contains("\"SpareRegimentsFirst\":false", save);
+        var l = GameHost.Load(save);
+        Assert.True(l.Economy.SpareRegimentsFirst);
+        Assert.False(l.Economy.SpareRegimentsAtOnce);
+        Assert.Equal(h.StateHash(), l.StateHash());
     }
 
     // E12: not over the limit, nothing is due

@@ -75,8 +75,8 @@ public sealed record GameSettings
     public AutoscrapMode AutoscrapMode { get; init; } = AutoscrapMode.InfrastructureFirst;
     /// <summary>The own capital's defences are scrapped after every other building (DEFAULT on, Dev lead 2026-11-29, QA-138). rule: m2-maintenance §Rule (New) InfrastructureFirst step 2.</summary>
     public bool CapitalDefencesLast { get; init; } = true;
-    /// <summary>Spare regiments go before every building in the autoscrap (DEFAULT off, proposal). rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
-    public bool SpareRegimentsFirst { get; init; }
+    /// <summary>Spare regiments go before every building in the autoscrap, one a firing (DEFAULT on, Paul 2026-12-03 "One trooper at a time"). rule: m2-maintenance §Rule (New) InfrastructureFirst 5.</summary>
+    public bool SpareRegimentsFirst { get; init; } = true;
     /// <summary>With SpareRegimentsFirst: one firing scraps spare regiments until the overdraft ends (DEFAULT off). rule: m2-maintenance §Rule (New) InfrastructureFirst.</summary>
     public bool SpareRegimentsAtOnce { get; init; }
     /// <summary>rule: m2-slots-and-resources §Rule (New) SlotSource.</summary>
