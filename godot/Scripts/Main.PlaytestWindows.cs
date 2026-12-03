@@ -524,7 +524,8 @@ public partial class Main
             for (int k = 0; k < 80 && s.Game.State.Fleets.TryGetValue(jFly, out var fl) && fl.Transit != null; k++) gs.PlayDay();
             gs.PlayDay();
             if (!s.Game.State.Fleets.ContainsKey(jFly) && jDst.Ships.Contains(jOne))   // QA-86: told as a join, not as a strange fleet arriving
-                Expect(s.Messages.Any(m => m.Text.Contains($"joined {jDst.Name} at {jDst.At}")) && !s.Messages.Any(m => m.Text == $"Fleet {jFly} arrived at {jDst.At}."),
+                // where it joined, not where the fleet is now: the fleet may have fought and retreated since (as with lane tolls on, day 420)
+                Expect(s.Messages.Any(m => m.Text.Contains($"joined {jDst.Name} at ")) && !s.Messages.Any(m => m.Text.StartsWith($"Fleet {jFly} arrived at ", StringComparison.Ordinal)),
                     $"the log says the ship joined {jDst.Name}, not that Fleet {jFly} arrived");
         }
         PlaytestFleets(gs);

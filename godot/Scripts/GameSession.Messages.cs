@@ -466,6 +466,16 @@ public sealed partial class GameSession
                     yield return report;
                 }
                 break;
+            // ---- lane tolls (rule: m6-lane-tolls §T-7): the victim hears of the cut and its end, the raider of its own cut only
+            case Praedra.Core.Economy.TollsCut t when Mine(t.Side):
+                yield return new Message(d, $"A raider at {t.Stop} cut your tolls: {TollLinks(t.Links)} stopped paying.", t.Stop, MsgKind.Bad);
+                break;
+            case Praedra.Core.Economy.TollsRestored t when Mine(t.Side):
+                yield return new Message(d, $"Tolls around {t.Stop} pay again: {TollLinks(t.Links)}.", t.Stop, MsgKind.Good);
+                break;
+            case Praedra.Core.Economy.TollsCutByYou t when Mine(t.Side):
+                yield return new Message(d, $"Your fleet at {t.Stop} cut {t.Links.Items.Count} toll links of the {NameOf(t.Victim)}.", t.Stop, MsgKind.Good);
+                break;
             case Praedra.Core.Harvester.IHarvesterEvent or Praedra.Core.Harvester.DestroySystemCancelled:
                 foreach (var m in DescribeHarvester(e)) yield return m;
                 break;
@@ -476,6 +486,10 @@ public sealed partial class GameSession
                 break;
         }
     }
+
+    /// <summary>Toll link keys as "A to B" names (rule: m6-lane-tolls §T-7).</summary>
+    string TollLinks(Praedra.Core.Clock.ValueList<string> keys) =>
+        string.Join(", ", keys.Items.Select(k => Host.Tolls.LinkOf(k) is { } l ? $"{l.A} to {l.B}" : k));
 
     bool ObjectIsMine(int objectId) => Host.Economy.Find(objectId)?.Side == Player;
 

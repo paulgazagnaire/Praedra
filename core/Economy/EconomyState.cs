@@ -168,5 +168,6 @@ public sealed class EconomyState
         ResourceDue = o.ResourceDue;
         DisasterDue = o.DisasterDue;
         if (o.Tolls != null) { Tolls = new TollState(); Tolls.CopyFrom(o.Tolls); } // ordinal timers again after a load
+        else Tolls = null; // a state from before the first toll day has none (Ponytail on #503)
     }
 }

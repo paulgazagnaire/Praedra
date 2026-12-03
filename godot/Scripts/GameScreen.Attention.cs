@@ -94,8 +94,8 @@ public partial class GameScreen
         // ---- upkeep (E6)
         int load = eco.Load(Me), cap = eco.Capacity(Me);
         if (load > cap && load <= eco.ScrapCapacity(Me))
-            // over only because raiders cut tolls: builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
-            list.Add(new Item("upkeep-over-tolls", Level.Warn, $"Upkeep over the limit: {load} of {cap}", "Raiders cut your tolls. A build order that would pass the limit is refused until you are back under it, but nothing is scrapped for lost tolls. Drive the raiders off to get the tolls back.", null,
+            // over only because tolls were lost (a raid or a lost stop): builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
+            list.Add(new Item("upkeep-over-tolls", Level.Warn, $"Upkeep over the limit: {load} of {cap}", "Your toll room fell (a raider cut links, or you lost a stop on a great route). A build order that would pass the limit is refused until you are back under it, but nothing is scrapped for lost tolls. Drive raiders off or win the stops back to get the tolls back.", null,
                 new() { ("Fleets", () => ShowTab(DrawerTab.Fleets), null) }));
         else if (load > cap)
             list.Add(new Item("upkeep-over", Level.Danger, $"Upkeep over the limit: {load} of {cap}", $"Every {eco.Params.ScrapPeriod} days the game scraps one of your {eco.AutoscrapMode switch { Praedra.Core.Economy.AutoscrapMode.Classic => "units at random", Praedra.Core.Economy.AutoscrapMode.Smart => "units (cheapest troops first)", _ => $"{(eco.SpareRegimentsFirst ? "spare regiments first (one each time; never at your capital, in an uprising or next to the enemy), then " : "")}buildings (never a mine or refinery; defences first, then construction yards{(eco.CapitalDefencesLast ? ", your capital's defences last" : " last")}), then units once no such building is left" }} until you are back under it. Build mines and refineries (each pair adds {eco.Params.CapacityPerFacility}), or choose what goes yourself: Scrap in a fleet's window or a system's Forces and Overview." + (NextScrapWords() is string nx ? " " + nx : ""), null,
