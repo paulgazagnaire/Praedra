@@ -285,7 +285,9 @@ public sealed class FogModule
             list.Add(new InboundLeader { Character = id, System = system, ReachDay = reachDay, Day = stamp, InGroup = true });
         }
         list.Sort((a, b) => a.Character.CompareTo(b.Character)); // rule: §N9 canonical order
-        know.LeadersInbound = list;
+        // rule: §N9 no sightings are kept as none, never an empty list, so a save and load hashes the same (QA-143: a team of special forces
+        // only is still reported below, §N6e, but has no leader to remember)
+        know.LeadersInbound = list.Count > 0 ? list : null;
         var chars = new ValueList<int>(ids);
         ctx.Emit((i, _) => new TeamInboundSpotted(i, stamp, defender, system, reachDay, chars));
     }
