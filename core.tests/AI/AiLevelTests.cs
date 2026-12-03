@@ -157,7 +157,7 @@ public class AiLevelTests
     [Fact]
     public void Easy_RunsAtMostOneOffensiveAtATime()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty }); // the seed was picked with leader loyalty on
         var easy = AiLevels.For(AiLevel.Easy);
         var m = new AiMatch(h, easy, easy);
         int worst = 0, launches = 0;

@@ -234,10 +234,11 @@ public sealed record CharacterParams
     /// <summary>ESCAPETB points (input, percent), ascending input. Null: the game data's ESCAPETB (mission-tables.csv); tests may pass their own. rule: §Escape.</summary>
     public IReadOnlyList<(int Input, int Percent)>? EscapeTable { get; init; }
     /// <summary>
-    /// The four loyalty triggers (a system changes hands, the Collective HQ destroyed, a battle won, a blockade ended). DEFAULT true (Traced, B2c);
-    /// false turns all four off together (comparison runs). Was <c>LoyaltyEnabled</c> (refused) before B2c. rule: §Loyalty and betrayal.
+    /// The four loyalty triggers (a system changes hands, the Collective HQ destroyed, a battle won, a blockade ended). Traced B2c, Classic = true;
+    /// false turns all four off together. DEFAULT false: Paul 2026-12-03 "Let's remove the loyalty from the game for now. Put the entire feature
+    /// aside" (with MissionParams.Betrayal). Was <c>LoyaltyEnabled</c> (refused) before B2c. rule: §Loyalty and betrayal.
     /// </summary>
-    public bool LoyaltyTriggers { get; init; } = true;
+    public bool LoyaltyTriggers { get; init; }
     /// <summary>Divisor of the loss shift <c>(enemy - own) / d + enemy / d</c>. SDPRTB 2560 = 50 (both side columns). Traced B2c, 0x53ec10.</summary>
     public int LossShiftDivisor { get; init; } = 50;
     /// <summary>Capture shift <c>rand(0..spread) + base</c> for the new owner. SDPRTB 2561 = 5. Traced B2c, 0x53ec90.</summary>

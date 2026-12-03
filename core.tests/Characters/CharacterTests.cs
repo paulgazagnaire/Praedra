@@ -959,7 +959,7 @@ public class CharacterTests
         Assert.False(p.BlockadeEscapeRisk); Assert.False(p.AssaultHarmsCharacters);
         Assert.False(p.MajorsCanDie); Assert.True(p.MinorsCanDie);
         Assert.True(p.HarvesterHitsOwnCharacters); Assert.True(p.CaptiveEscape); // B2e: escape is Traced, DEFAULT on
-        Assert.True(p.LoyaltyTriggers); Assert.True(p.SeatOfPower); // B2e: Seat of Power Traced, DEFAULT on
+        Assert.False(p.LoyaltyTriggers); Assert.True(p.SeatOfPower); // loyalty set aside, DEFAULT off (Paul 2026-12-03); // B2e: Seat of Power Traced, DEFAULT on
         Assert.Equal(TalentDiscoveryMode.Trainer, p.TalentDiscovery); Assert.False(p.TalentGrowth); Assert.False(p.SkillGrowth); // B2e: trainers awaken talented characters
         Assert.False(p.TrainerNeedsAnomaly); Assert.Equal(1, p.TalentDeviationMin); Assert.Equal(80, p.TalentAnomalyMin); Assert.Equal(100, p.TalentUnforecastableMin);
         Assert.False(p.NavigatorBonus); Assert.Equal(25, p.NavigatorFloor); Assert.Equal(50, p.HarvesterHitPercent); Assert.Equal(50, p.TalentTrainingGainPercent);

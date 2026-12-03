@@ -412,7 +412,8 @@ public class SimpleAiCollectivePlansTests
     public void FoundYardSystems_NoFoundingWhileAWorldIsShortOfItsGarrison()
     {
         var p = AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 8, ExtraYardRefinedReserve = 0, GarrisonsFirst = false };
-        AiMatch Start(out GameHost host) { host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE }); return new AiMatch(host, AiLevels.For(AiLevel.Hard), p); }
+        // the seed was picked with leader loyalty on
+        AiMatch Start(out GameHost host) { host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty }); return new AiMatch(host, AiLevels.For(AiLevel.Hard), p); }
         int Foundings(GameHost h) => h.Data.Galaxy.Systems.Count(s => h.Fleets.OwnerOf(s.Name) == Side.Collective
             && h.Construction.ProjectAt(s.Name, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
         int Yards(GameHost h) => h.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed && o.Class == "Construction Yard"

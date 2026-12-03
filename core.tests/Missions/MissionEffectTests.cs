@@ -188,6 +188,24 @@ public class MissionEffectTests
     // shields), then yards and mines equally"): a mine, a cannon, a refinery and a shield; the one pick draw rand(0..1) = 1 takes the second
     // defence (the shield). RandomFacility (the Classic pick) draws over all four: rand(0..3) = 1 takes the cannon, as the second by id.
     // m5-missions §6 Sabotage (Ponytail on #398): a save that pinned the old DEFAULT, RandomFacility, loads with defences first; the state is unchanged
+    // m5-missions §3 Betrayal, m5-characters-and-talent §Loyalty and betrayal (Paul 2026-12-03, loyalty set aside): a save that pinned betrayal
+    // and the loyalty triggers on (the old DEFAULTs) loads with both off; the state is unchanged
+    [Fact]
+    public void ASaveThatPinnedLoyaltyOnLoadsWithItSetAside()
+    {
+        var h = NewGame.Create(GameData.Default, new NewGameOptions { Seed = 1, Preset = StartPreset.MedA,
+            Settings = new GameSettings { DealMode = DealMode.File, Missions = new MissionParams { Betrayal = true },
+                Characters = new Praedra.Core.Characters.CharacterParams { LoyaltyTriggers = true } } });
+        h.Game.Step();
+        string save = h.SaveWithSettings();
+        Assert.Contains("\"Betrayal\":true", save);
+        Assert.Contains("\"LoyaltyTriggers\":true", save);
+        var l = GameHost.Load(save);
+        Assert.False(l.Missions.Params.Betrayal);
+        Assert.False(l.Characters.Params.LoyaltyTriggers);
+        Assert.Equal(h.StateHash(), l.StateHash());
+    }
+
     [Fact]
     public void ASaveThatPinnedTheRandomSabotagePickLoadsWithDefencesFirst()
     {

@@ -126,7 +126,10 @@ public class SimpleAiAgentsTests
         // AutorouteToGuarded DEFAULT on): a leader whose world falls now walks to the nearest held world with an armed fleet of his side, a core
         // rule this old AI cannot switch off. With AutorouteToGuarded = false the hash is exactly the previous pin 762dab27...4879 (checked when
         // re-pinned).
-        Assert.Equal("0d9652b397ffc8bec9aba9e364cad81ee165d12703cdefd87adbf5519d58a42b", h.StateHash());
+        // Loyalty set-aside re-pin 2026-12-03 (Paul: "Let's remove the loyalty from the game for now"; Betrayal and LoyaltyTriggers DEFAULT off):
+        // captures and battles no longer move leader loyalty, a core rule this old AI cannot switch off. With both on the hash is exactly the
+        // previous pin 0d9652b3...a42b (checked when re-pinned).
+        Assert.Equal("62717f17fa627ef56df6ba979b59efa33547f2b87f916764677cbf0facc021ed", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
