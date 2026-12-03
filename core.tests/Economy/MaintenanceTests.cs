@@ -296,6 +296,44 @@ public class MaintenanceTests
         Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
     }
 
+    // m2-maintenance M28
+    [Theory]
+    [InlineData(true, new[] { 30, 31, 50 })]   // spare regiments first: the world with the most spare, then lowest name; Charter's never count
+    [InlineData(false, new[] { 20, 30 })]      // DEFAULT off: the shipyard first, then the cheapest unit
+    public void M28_SpareRegimentsGoBeforeAnyBuilding(bool spareFirst, int[] order)
+    {
+        var w = new EcoWorld();
+        w.Eco.SpareRegimentsFirst = spareFirst;
+        w.Eco.RequiredGarrisonOf = s => s == Home ? 1 : 0;                   // Classis needs 1 (+1 buffer): 2 spare; Sourwater 0 (+1): 1 spare
+        w.Hold("Charter", Side.Hand); w.Hold(Home, Side.Hand); w.Hold("Sourwater", Side.Hand);
+        w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
+        w.Eco.AddFacility(Home, FacilityKind.OrbitalShipyard, id: 20);       // 13
+        for (int i = 30; i < 34; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", Home, id: i);        // 4 x 6
+        for (int i = 50; i < 52; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", "Sourwater", id: i); // 2 x 6
+        for (int i = 40; i < 43; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", "Charter", id: i);   // 3 x 6, the capital: load 67
+        w.Run(11 + 10 * 3);
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
+        if (spareFirst) Assert.NotNull(w.Eco.Find(20));                      // the shipyard stays
+    }
+
+    // m2-maintenance M29
+    [Theory]
+    [InlineData(false, new[] { 30 })]   // no enemy world one step away: a spare regiment goes
+    [InlineData(true, new[] { 20 })]    // the Collective holds a world one step away: Classis is the front, its regiments are never spare
+    public void M29_RegimentsOnTheFrontAreNeverSpare(bool front, int[] order)
+    {
+        var w = new EcoWorld();
+        w.Eco.SpareRegimentsFirst = true;
+        w.Eco.RequiredGarrisonOf = _ => 0;
+        w.Hold(Home, Side.Hand);
+        if (front) w.Hold(TestData.RealGalaxy.Systems[TestData.RealGalaxy.NearOf(EcoWorld.IndexOf(Home))[0]].Name, Side.Collective);
+        w.Mine(Home, id: 1); w.Refinery(Home, id: 2);                        // capacity 50
+        w.Eco.AddFacility(Home, FacilityKind.OrbitalShipyard, id: 20);       // 13
+        for (int i = 30; i < 37; i++) w.Eco.AddObject(Side.Hand, "Pacifiers", Home, id: i); // 7 x 6: load 55
+        w.Run(11 + 10 * 2);
+        Assert.Equal(order, Scraps(w).Select(x => x.Object).ToArray());
+    }
+
     // m2-maintenance M16
     [Fact]
     public void M16_LoadEqualToCapacityDoesNothingAndDrawsNothing()

@@ -280,7 +280,9 @@ public sealed partial record SimpleAiParams
     /// older, the ships return to their other work (Dev lead on #488: a Hearth that left under failed looks kept 14 ships on an empty world).
     /// 0 = no limit. Measured with Pinner, Hard Collective, main a851328, MedE 1365-1492, 128 games: 180 days took 34 Hearths against 40 with no
     /// limit (paired 4 against 10), with the same wins (12/77/39 against 12/78/38): a stale pin costs little and a capped one lets Hearths go.
-    /// DEFAULT 0 (Pinner keeps it).
+    /// The cap reads the sighting's age, not how long the pin has failed: ships in orbit do not refresh that sighting (m5-fog-and-hq §N5/§N6:
+    /// only a recon look, a full copy or a tip writes it; a fleet's presence writes it only with PresenceRevealsHq, off by default), so the
+    /// cap also lifts pins that still hold the Hearth, which likely explains most of the 6 Hearths it let go. DEFAULT 0 (Pinner keeps it).
     /// </summary>
     public int PinHearthMaxDays { get; init; }
     /// <summary>
