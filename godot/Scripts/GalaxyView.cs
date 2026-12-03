@@ -469,7 +469,7 @@ public partial class GalaxyView : Control
         Vector2[] markedShape = MarkedSector >= 0 && MarkedSector != hoverSector ? SectorOutline(MarkedSector, radius + SectorPadPx) : null;
         if (markedShape != null)
         {
-            var mc = HolderColour(MarkedSector) ?? SectorColor;   // a held sector lights up in its holder's colour
+            var mc = HolderColour(MarkedSector) ?? QuietSectorColour;   // a held sector lights up in its holder's colour
             DrawColoredPolygon(markedShape, new Color(mc, 0.07f));
             DrawPolyline(Closed(markedShape), new Color(mc, 0.6f), SectorEdgeWidth);
         }
@@ -477,7 +477,7 @@ public partial class GalaxyView : Control
         if (hoverSector >= 0 && hoverSector == MarkedSector) lit = true;
         if (sectorShape != null)
         {
-            var hc = HolderColour(hoverSector) ?? SectorColor;
+            var hc = HolderColour(hoverSector) ?? QuietSectorColour;
             DrawColoredPolygon(sectorShape, new Color(hc, lit ? (areaHover ? 0.12f : 0.08f) : 0.05f));
             DrawPolyline(Closed(sectorShape), new Color(hc, lit ? (areaHover ? 0.75f : 0.5f) : 0.3f), SectorEdgeWidth);
         }
