@@ -229,6 +229,7 @@ public sealed class GameHost
         Harvester.FogNotice = Fog.OnSystemDestroyed;
         Missions.HasHarvester = Harvester.IsSpikeTarget; // a finished harvester, or one in the yards (m5-harvester §5 SpikeInYard)
         Missions.DestroyHarvester = Harvester.Destroy;
+        History.Attach(game, Economy, Construction); // slot 6.10: each side's day for the economy cards' charts (display only, outside the state)
         Victory = Praedra.Core.Victory.VictoryModule.Attach(game, settings.Victory); // slot 6.11, the last day-end slot; must stay last
         Victory.Keys = data.Characters.VictoryKeys;
         Victory.IsCaptured = Characters.IsCaptured;
@@ -293,13 +294,15 @@ public sealed class GameHost
         settings ??= saved ?? new GameSettings();
         if (ruleset != null && settings.Battle == null)
             settings = settings with { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = ruleset.Value } };
-        var (memories, core) = ReadAiMemory(body, data.Names);
+        var (memories, afterMemory) = ReadAiMemory(body, data.Names);
+        var (history, core) = ReadHistory(afterMemory);
         var host = new GameHost(GameSave.Load(data.Names.Apply(core)), data, settings); // a save from before the Praedra names loads renamed
         // a save from before a cut (data/design/cut-classes.csv: Classic's planet-killer shield) loses those objects, silently
         var cut = host.Economy.Objects.Where(o => data.Names.Cut.Contains(o.Class)).Select(o => o.Id).OrderBy(i => i).ToList();
         if (cut.Count > 0) DropCutUnits(host.Game.State.Construction, cut.ToHashSet()); // QA-46: one still being built or delivered goes too
         foreach (int id in cut) host.Economy.RemoveObject(id);
         host._aiMemory.AddRange(memories);
+        if (history != null) { host.History.Hand = history.Hand; host.History.Collective = history.Collective; }
         // rule: m5-characters-and-talent §Rule (New) 4b: a save pinned to Random was upgraded to Pair (UpgradeSettingsJson): set up its trainer pairs
         if (upgradedTrainers && host.Characters.Params.TrainerPick == Praedra.Core.Characters.TrainerPick.Pair) host.Characters.SetUpTrainers();
         // rule: m5-characters-and-talent §Posts (Commander merged into Admiral, Paul 2026-11-27): an older save's Commanders become passengers
@@ -351,6 +354,26 @@ public sealed class GameHost
 
     public string Save() => GameSave.Save(Game);
 
+    // ------------------------------------------------------------------ the economy history (Refined and Upkeep cards, 2026-11-30)
+
+    /// <summary>Each side's last days, for the economy cards' charts (<see cref="EconomyHistory"/>). Display only: outside the state and its hash.</summary>
+    public EconomyHistory History { get; } = new();
+
+    private const string HistoryTag = "ECONOMY-HISTORY ";
+
+    // The history line: "ECONOMY-HISTORY {json}" after the AI memory line and before the core save, once a day has been recorded. A save without it
+    // (older saves) loads with an empty history.
+    private string HistoryLine() =>
+        History.Hand.Count == 0 && History.Collective.Count == 0 ? "" : HistoryTag + System.Text.Json.JsonSerializer.Serialize(History) + "\n";
+
+    private static (EconomyHistory? History, string Core) ReadHistory(string body)
+    {
+        if (!body.StartsWith(HistoryTag, StringComparison.Ordinal)) return (null, body);
+        int nl = body.IndexOf('\n');
+        if (nl < 0) throw new InvalidDataException("economy history line without a game");
+        return (System.Text.Json.JsonSerializer.Deserialize<EconomyHistory>(body[HistoryTag.Length..nl]) ?? new EconomyHistory(), body[(nl + 1)..]);
+    }
+
     private const string HeaderTag = "PRAEDRA-CORE 1 battle=";
     private const string OldHeaderTag = "REBELLION-CORE 1 battle="; // saves written before the Praedra rename (2026-10-19) still load
 
@@ -362,7 +385,7 @@ public sealed class GameHost
     /// </summary>
     public string SaveWithSettings() =>
         HeaderTag + (Settings.Battle ?? new Praedra.Core.Battle.BattleParams()).Ruleset + "\n"
-        + SettingsTag + System.Text.Json.JsonSerializer.Serialize(Pinned(Settings), SettingsJson) + "\n" + AiMemoryLine() + Save();
+        + SettingsTag + System.Text.Json.JsonSerializer.Serialize(Pinned(Settings), SettingsJson) + "\n" + AiMemoryLine() + HistoryLine() + Save();
 
     // ------------------------------------------------------------------ the settings line (QA-17)
 

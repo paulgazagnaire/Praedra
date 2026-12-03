@@ -153,6 +153,8 @@ public partial class GameScreen
         _refinedMark = WayMark();
         _refinedCell.AddChild(_refinedMark);
         (_upkeepCell, _upkeepCaption, _upkeepLabel) = StockItem(stocks, UpkeepIcon, "Upkeep", "");
+        WireEcoCell(_refinedCell, EcoCard.Refined);   // hover: the Refined card; click keeps it open (Paul 2026-11-30, pick 1 A)
+        WireEcoCell(_upkeepCell, EcoCard.Upkeep);
         BarLine(_barRight);
 
         _dayWords = Ui.HBox(4);
@@ -383,7 +385,8 @@ public partial class GameScreen
     /// <summary>One of your stocks in the stocks' cell: its pixel icon, its name and its number. The tooltip says what it is.</summary>
     static (Control Item, Label Caption, Label Value) StockItem(HBoxContainer stocks, string[] icon, string caption, string tip)
     {
-        var h = Ui.HBox(4);
+        var h = new TipBox();   // Refined and Upkeep build their hover card when it shows (GameScreen.Economy)
+        h.AddThemeConstantOverride("separation", 4);
         h.MouseFilter = MouseFilterEnum.Stop;
         h.TooltipText = Ui.Wrap(tip);
         h.AddChild(PixelIcon(icon, BarIcon));
@@ -399,7 +402,9 @@ public partial class GameScreen
     static void SetStockTip(Control item, Label value, string tip)
     {
         item.TooltipText = Ui.Wrap(tip);
-        value.TooltipText = item.TooltipText;
+        // a cell with a card: the number shows the cell's card, not words of its own
+        if (item is TipBox { Make: not null }) { value.TooltipText = ""; value.MouseFilter = MouseFilterEnum.Ignore; }
+        else value.TooltipText = item.TooltipText;
     }
 
     // ---- the top bar's 16 px pixel icons (tone grids from PixelIconData, Paul 2026-11-18: code only)

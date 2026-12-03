@@ -46,13 +46,15 @@ public class SimpleAiSaveLoadTests
         var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
         new AiMatch(host, Fog(), Fog()).RunTo(120);
         string save = host.SaveWithSettings();
-        string[] lines = save.Split('\n', 4);
+        // the economy history (display only, 2026-11-30) rides on a line of its own after the AI memory
+        string[] lines = save.Split('\n', 5);
         Assert.StartsWith("PRAEDRA-CORE 1 battle=", lines[0]);
         Assert.StartsWith("SETTINGS ", lines[1]);
         Assert.StartsWith("AI-MEMORY ", lines[2]);
-        Assert.Equal(host.Save(), lines[3]);
+        Assert.StartsWith("ECONOMY-HISTORY ", lines[3]);
+        Assert.Equal(host.Save(), lines[4]);
 
-        var old = GameHost.Load(lines[0] + "\n" + lines[3]); // an older save: header and core only
+        var old = GameHost.Load(lines[0] + "\n" + lines[4]); // an older save: header and core only
         Assert.Equal(host.StateHash(), old.StateHash());
         Assert.Empty(old.AiMemoryFor(Side.Hand, true).Notes);
     }
