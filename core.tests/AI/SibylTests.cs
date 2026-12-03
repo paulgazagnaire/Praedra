@@ -23,6 +23,11 @@ public class SibylTests
                 && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k)));
 
     /// <summary>Puts the world in an uprising: one Tranches standing, Hand support 45 (need 2, doubled to 4 once the uprising starts).</summary>
+    /// <summary>The Hand's free room once the next Step's slot 6.65 has added its lane tolls (m6-lane-tolls §T-3; a new host has none before its first
+    /// Step), so "about N room left" holds on the day Sibyl plans.</summary>
+    private static int FreeAfterTolls(GameHost h) =>
+        h.Economy.Free(Side.Hand) - h.Economy.TollRoom(Side.Hand) + h.Tolls.RoomOf(Side.Hand, h.Tolls.PayingLinks(Side.Hand));
+
     private static void Riot(GameHost h, string world)
     {
         h.Control.DebugOrdersEnabled = true;
@@ -166,7 +171,7 @@ public class SibylTests
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
             h.Construction.SubmitBuild(Side.Hand, t, YardFamily.Training, "Tranches", 1, t);
-        int free = h.Economy.Free(Side.Hand), standing = h.Support.RegimentCount(other);
+        int free = FreeAfterTolls(h), standing = h.Support.RegimentCount(other);
         s.Submit(SibylJob.ManageGarrisons, true);
         s.Submit(SibylJob.ManageProduction, true);
         h.Control.DebugOrdersEnabled = true;
@@ -207,7 +212,7 @@ public class SibylTests
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
             h.Construction.SubmitBuild(Side.Hand, t, YardFamily.Training, "Tranches", 1, t);
-        int free = h.Economy.Free(Side.Hand), standing = h.Support.RegimentCount(other);
+        int free = FreeAfterTolls(h), standing = h.Support.RegimentCount(other);
         s.Submit(SibylJob.ManageGarrisons, true);
         s.Submit(SibylJob.ManageProduction, true);
         h.Control.DebugOrdersEnabled = true;
@@ -270,7 +275,7 @@ public class SibylTests
         var s = new Sibyl(h, Side.Hand);
         string world = QuietWorld(h);
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
-        int free = h.Economy.Free(Side.Hand), standing = h.Support.RegimentCount(other);
+        int free = FreeAfterTolls(h), standing = h.Support.RegimentCount(other);
         s.Submit(SibylJob.ManageGarrisons, true);
         h.Control.DebugOrdersEnabled = true;
         h.Control.SubmitDebugSetTroops(Side.Hand, other, Side.Hand, "Tranches", standing + (free - 60) / 3); // about 60 room left

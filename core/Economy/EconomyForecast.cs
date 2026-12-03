@@ -118,7 +118,7 @@ public static class EconomyForecast
         var arrivals = cons.FacilitiesOnTheWay(side, today).Select(f => new ForecastArrival(today + f.DaysLeft, f.Kind, f.To)).ToList();
         var extraMines = new List<string>(); var extraRefineries = new List<string>();
         var (mines0, refineries0) = eco.CapacityCounts(side);
-        int capNow = eco.Capacity(side);
+        int capNow = eco.Capacity(side), tolls = eco.TollRoom(side); // today's toll room, held flat over the forecast (rule: m6-lane-tolls §T-6)
         FacilityPace pace = eco.PaceAt(side, load);
         int capacity = capNow;
 
@@ -139,7 +139,7 @@ public static class EconomyForecast
             if (changed)
             {
                 pace = eco.PaceAt(side, load, extraMines, extraRefineries);
-                capacity = eco.Params.CapacityPerFacility * Math.Min(mines0 + extraMines.Count, refineries0 + extraRefineries.Count);
+                capacity = eco.Params.CapacityPerFacility * Math.Min(mines0 + extraMines.Count, refineries0 + extraRefineries.Count) + tolls;
             }
 
             // mines, then refineries: one raw per cycle (rule: m2-mines-refineries-pools §Pools)
@@ -180,7 +180,7 @@ public static class EconomyForecast
         var allRefineries = arrivals.Where(a => a.Kind == FacilityKind.Refinery).Select(a => a.System).ToList();
         var later = eco.PaceAt(side, load, allMines, allRefineries);
         long laterKept = later.Cycles > later.RawKept && later.Cycles > 0 ? later.Kept * later.RawKept / later.Cycles : later.Kept;
-        int capLater = eco.Params.CapacityPerFacility * Math.Min(mines0 + allMines.Count, refineries0 + allRefineries.Count);
+        int capLater = eco.Params.CapacityPerFacility * Math.Min(mines0 + allMines.Count, refineries0 + allRefineries.Count) + tolls;
 
         var sets = sims.Where(s => s.Units.Count > 0 || s.KeptBusy)
             .Select(s => new ForecastSet(s.Set.System, s.Set.Family,

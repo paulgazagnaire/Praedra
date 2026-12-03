@@ -147,6 +147,13 @@ public sealed class EconomyState
     /// <summary>Hook time the disaster timer fires; 0 = not armed.</summary>
     public int DisasterDue { get; set; }
 
+    /// <summary>
+    /// Lane tolls: toll room, high-water mark and raid timers per side. Null until slot 6.65 first runs with LaneTolls on, and left out of the save
+    /// while null, so a game without tolls (Classic, an old save) saves and hashes as before. rule: m6-lane-tolls §T-5, §T-6.
+    /// </summary>
+    [global::System.Text.Json.Serialization.JsonIgnore(Condition = global::System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TollState? Tolls { get; set; }
+
     public SidePool Pool(Side s) => s == Side.Hand ? Hand : Collective;
 
     internal void CopyFrom(EconomyState o)
@@ -160,5 +167,6 @@ public sealed class EconomyState
         Collective.CopyFrom(o.Collective);
         ResourceDue = o.ResourceDue;
         DisasterDue = o.DisasterDue;
+        if (o.Tolls != null) { Tolls = new TollState(); Tolls.CopyFrom(o.Tolls); } // ordinal timers again after a load
     }
 }

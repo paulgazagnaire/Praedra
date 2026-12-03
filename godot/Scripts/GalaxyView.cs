@@ -58,6 +58,8 @@ public partial class GalaxyView : Control
     public readonly record struct MapMark(Color Color, float Size, bool Ring = false);
     /// <summary>The halo of a system under the current map layer, or null for none. Set by the owner.</summary>
     public Func<int, MapMark?> Mark;
+    /// <summary>True for a great-route link that pays the player's side a toll today: drawn a bit brighter. Set by the owner. rule: m6-lane-tolls §T-7.</summary>
+    public Func<Lane, bool> IsPayingLane;
     /// <summary>Owner of a system by index (null = neutral).</summary>
     public Func<int, Side?> OwnerOf;
     /// <summary>True for a headquarters / capital system.</summary>
@@ -426,6 +428,8 @@ public partial class GalaxyView : Control
     // Route widths and brightness (Paul 2026-11-18, pick 4 "a bit too big": great 1.8 -> 1.0 px, others 1.0 -> 0.6 px, the pointed
     // system's links 2.6 / 1.8 -> 1.6 / 1.0 px). In layout px: the window scale multiplies them (x1.11 at 1600x1000, about x2.1 on Retina).
     const float GreatRouteWidth = 1.0f, GreatRouteAlpha = 0.40f;
+    // a great-route link that pays the player a toll: the same colour and width, brighter (m6-lane-tolls §T-7; UI choice, for the UI designer's review)
+    const float PayingRouteAlpha = 0.80f;
     const float RouteWidth = 0.6f, RouteAlpha = 0.22f;
     const float FocusGreatWidth = 1.6f, FocusRouteWidth = 1.0f;
     // the move preview: solid legs on a route, dashes for a free jump (one dashed style per meaning, map declutter 2026-11-18)
@@ -485,7 +489,7 @@ public partial class GalaxyView : Control
             var lane = Galaxy.Lanes[_drawOrder[k]];
             var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
             if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
-            if (lane.Tier == 1) DrawLine(a, b, new Color(MajorRouteColor, GreatRouteAlpha), GreatRouteWidth, true);
+            if (lane.Tier == 1) DrawLine(a, b, new Color(MajorRouteColor, IsPayingLane?.Invoke(lane) == true ? PayingRouteAlpha : GreatRouteAlpha), GreatRouteWidth, true);
             else DrawLine(a, b, new Color(LaneColor, RouteAlpha), RouteWidth, true);
         }
         // route links of the focused system, drawn on top

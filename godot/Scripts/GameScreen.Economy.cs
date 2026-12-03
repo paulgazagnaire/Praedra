@@ -255,7 +255,12 @@ public partial class GameScreen
         int pct = cap <= 0 ? 100 : load * 100 / cap;
         v.AddChild(EcoHead("UPKEEP", $"{load} / {cap}", over ? "Over" : near ? "Near the limit" : "", over ? Ui.Danger : Ui.Warn));
 
-        if (over)
+        if (over && load <= eco.ScrapCapacity(side))
+        {
+            // over only because raiders cut tolls: new builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
+            v.AddChild(EcoWords($"Over the limit by {load - cap}: raiders cut your tolls. New builds wait until you are back under it; nothing is scrapped for lost tolls.", Ui.Warn));
+        }
+        else if (over)
         {
             string next = NextScrapWords();
             v.AddChild(EcoWords($"Over the limit by {load - cap}." + (next != null ? " " + next : ""), Ui.Danger));
@@ -300,6 +305,13 @@ public partial class GameScreen
         EcoRow(limit, $"{Ui.Count(m, "mine", "mines")}, {Ui.Count(r, "refinery", "refineries")}", (pairs * per).ToString(),
             m != r ? $"{Ui.Count(pairs, "pair", "pairs")}; {Ui.Count(Math.Abs(m - r), m > r ? "mine" : "refinery", m > r ? "mines" : "refineries")} unpaired: +0"
                 : Ui.Count(pairs, "pair", "pairs"));
+        // lane tolls: the player's own toll room only; the enemy's is never shown (rule: m6-lane-tolls §T-7)
+        if (S.Host.Tolls.LaneTolls)
+        {
+            int toll = eco.TollRoom(side), paying = S.Host.Tolls.PayingLinks(side).Count, cutLinks = S.Host.Tolls.CutLinks(side).Count;
+            EcoRow(limit, $"Tolls +{toll} room", toll.ToString(),
+                $"{Ui.Count(paying, "great-route link pays", "great-route links pay")}" + (cutLinks > 0 ? $"; {Ui.Count(cutLinks, "link", "links")} cut by raiders" : ""));
+        }
         int comingM = f.Arrivals.Count(a => a.Kind == FacilityKind.Mine), comingR = f.Arrivals.Count(a => a.Kind == FacilityKind.Refinery);
         if (comingM + comingR > 0)
             EcoRow(limit, "Coming: " + string.Join(", ", new[] { comingM > 0 ? Ui.Count(comingM, "mine", "mines") : null, comingR > 0 ? Ui.Count(comingR, "refinery", "refineries") : null }.Where(x => x != null)),
@@ -335,6 +347,23 @@ public partial class GameScreen
         int? days = eco.DaysToNextAutoscrap(S.Player, S.Game.Day);
         string when = days is int d ? $"Next scrap in {Ui.Count(d, "day", "days")}" : "Next scrap";
         return $"{when}: if it fired today, it would take {what}.";
+    }
+
+    // ---- lane tolls on the map: the player's paying links, worked out once per day (rule: m6-lane-tolls §T-7)
+
+    HashSet<Praedra.Core.Map.Lane> _payingLanes;
+    (Praedra.Core.Setup.GameHost, int) _payingKey;
+
+    bool IsPayingLane(Praedra.Core.Map.Lane lane)
+    {
+        if (S?.Host == null) return false;
+        var key = (S.Host, S.Game.Day);
+        if (_payingLanes == null || key != _payingKey)
+        {
+            _payingKey = key;
+            _payingLanes = S.Host.Tolls.PayingLinks(S.Player).Select(l => G.FindLane(l.A, l.B)).Where(l => l != null).ToHashSet();
+        }
+        return _payingLanes.Contains(lane);
     }
 
     static string EcoFoot(bool pinned, string name) => pinned ? $"Click {name} again to close." : $"Click {name} to keep this open.";

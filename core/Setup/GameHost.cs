@@ -25,6 +25,8 @@ namespace Praedra.Core.Setup;
 ///   6. ControlModule    (derived control: recomputed after every support change and every change in the regiments standing on a system; the flip
 ///      and its sector step; calls support and construction; B5a)
 ///   7. DefenseModule, BombardmentModule (defense queries; the Bombard order and slot 5.1; reads fleets, economy and support, calls support's ChangeSupport)
+///   7a. TollModule (lane tolls, slot 6.65 when LaneTolls is on; reads fleets, owners, the defence facilities and the economy's load; the economy's
+///      Capacity adds its toll room and the autoscrap reads its high-water mark). rule: m6-lane-tolls
 ///   7b. HarvesterModule (the Destroy System order and slot 5.1 after the bombardment's hook, the sector flag at 5.6, the one-per-system build cap, the
 ///      HarvesterDeployed notice; reads fleets, economy, support, control, construction and defenses; its character, mission and fog hooks are wired
 ///      once those modules exist). rule: m5-harvester
@@ -58,6 +60,8 @@ public sealed class GameHost
     public ControlModule Control { get; }
     /// <summary>The defense queries the assault and bombardment call. rule: m3-planetary-defenses §Queries.</summary>
     public DefenseModule Defenses { get; }
+    /// <summary>Lane tolls: toll room per side, raid timers and cuts (slot 6.65), the read API for the AI and the screens. rule: m6-lane-tolls.</summary>
+    public TollModule Tolls { get; }
     public BombardmentModule Bombardment { get; }
     /// <summary>The harvester: Destroy System (slot 5.1), the sector flag (5.6), the build cap. rule: m5-harvester.</summary>
     public Praedra.Core.Harvester.HarvesterModule Harvester { get; }
@@ -186,6 +190,12 @@ public sealed class GameHost
         Fleets.DebugOrdersEnabled = settings.DebugOrdersEnabled;
 
         Defenses = DefenseModule.Attach(Economy, Fleets, data.Defenses, settings.Defense);
+        // Lane tolls: slot 6.65 (after the yards, before autoscrap); reads fleets, owners, the defences and the economy's load. rule: m6-lane-tolls
+        Tolls = TollModule.Attach(game, data.Galaxy, Fleets, Economy, Defenses, data.Tolls, settings.LaneTolls);
+        Tolls.TollNeedsBothStops = settings.TollNeedsBothStops;
+        Tolls.GuardStopsCut = settings.GuardStopsCut;
+        Tolls.DefendedStopsImmune = settings.DefendedStopsImmune;
+        Tolls.EnemyTollsHidden = settings.EnemyTollsHidden;
         Bombardment = BombardmentModule.Attach(game, Economy, Fleets, Support, Defenses, settings.Bombard);
         // After the bombardment (its slot 5.1 hook runs first) and before the assault. rule: m5-harvester §2 ("resolved in slot 5.1 after the bombardment hook")
         Harvester = Praedra.Core.Harvester.HarvesterModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, Construction, settings.Harvester, data.Population);

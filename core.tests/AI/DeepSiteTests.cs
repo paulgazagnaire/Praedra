@@ -90,11 +90,15 @@ public class DeepSiteTests
     // shelling today on each deepest mine site the Hand picks, until it picks one already shelled. Off, the deep penalty (1000 a lane here)
     // swamps the shelled one (10), so the Hand builds on a world shelled today; on, a shelled world counts as next to the enemy and the Hand
     // picks a world not shelled. Off by DEFAULT; on at Hard (D3).
+    // The fixture game is played with LaneTolls off (Dev lead's m6/lane-tolls, 2026-12-03): tolls give the Hand more room, so the day-600 mirror
+    // is another game, and in it (and at days 400 and 500, seeds 1 to 3, checked) the Hand's fogged picture lets it pick a mine site the truth
+    // puts 1 or 2 lanes from the enemy, so the fixture's own depth check fails; the switch under test is not about tolls. With LaneTolls off
+    // this is exactly the game the test was written on; every assertion below is unchanged.
     [Fact]
     public void D4_AJustShelledWorldIsOnTheFront()
     {
         Assert.False(new SimpleAiParams().DeepSiteShelledFront);
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { LaneTolls = false } });
         new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)

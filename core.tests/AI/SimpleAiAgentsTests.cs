@@ -126,6 +126,22 @@ public class SimpleAiAgentsTests
         // AutorouteToGuarded DEFAULT on): a leader whose world falls now walks to the nearest held world with an armed fleet of his side, a core
         // rule this old AI cannot switch off. With AutorouteToGuarded = false the hash is exactly the previous pin 762dab27...4879 (checked when
         // re-pinned).
+        // Lane tolls re-pin 2026-12-03 (Dev lead; Paul's lane tolls build, m6-lane-tolls, LaneTolls DEFAULT on): great-route links held at both ends
+        // add upkeep room (the Hand ends this game with the 500 cap), a core rule this old AI cannot switch off, so it builds more and the game
+        // changes. With LaneTolls = false the hash is exactly the previous pin 0d9652b3...a42b (checked when re-pinned, and by the test below).
+        Assert.Equal("26202822cc8e431252bac581c4e79b32f5e197f634349a233a898b6342562a02", h.StateHash());
+    }
+
+    // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
+    [Fact]
+    public void LaneTollsOff_IsThePinBeforeTheTolls()
+    {
+        var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
+            RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
+            FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false });
+        m.RunTo(1000);
+        Assert.Null(h.Game.State.Economy.Tolls);
         Assert.Equal("0d9652b397ffc8bec9aba9e364cad81ee165d12703cdefd87adbf5519d58a42b", h.StateHash());
     }
 

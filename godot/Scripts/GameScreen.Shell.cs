@@ -350,7 +350,9 @@ public partial class GameScreen
         _upkeepLabel.AddThemeColorOverride("font_color", over ? Ui.Danger : near ? Ui.Warn : BarValue);
         _upkeepCaption.AddThemeColorOverride("font_color", over ? Ui.Danger : near ? Ui.Warn : BarLabel);
         string upTip = $"Upkeep: {load} used of a limit of {cap}. Everything you own costs upkeep every day. The limit comes from your mines and refineries (50 for each mine-and-refinery pair). "
-            + (over ? "You are OVER the limit: units get scrapped until you are back under it. Build mines and refineries, or scrap ships. " : near ? "You are close to the limit: a build order that would pass it is refused. " : "")
+            + (S.Host.Tolls.LaneTolls && eco.TollRoom(S.Player) > 0 ? $"Your great-route tolls add {eco.TollRoom(S.Player)} to the limit. " : "")
+            + (over && load <= eco.ScrapCapacity(S.Player) ? "You are over the limit because raiders cut your tolls: new builds wait, nothing is scrapped for lost tolls. "
+               : over ? "You are OVER the limit: units get scrapped until you are back under it. Build mines and refineries, or scrap ships. " : near ? "You are close to the limit: a build order that would pass it is refused. " : "")
             + SlowdownWords(load, cap);
         SetStockTip(_upkeepCell, _upkeepLabel, upTip);
         SetStockTip(_rawCell, _rawLabel, RawTip + (raw >= 10_000 ? $" ({raw})" : ""));
