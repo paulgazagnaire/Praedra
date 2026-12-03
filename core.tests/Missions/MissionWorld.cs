@@ -60,8 +60,11 @@ internal sealed class MissionWorld
         CharacterParams? characters = null, Praedra.Core.Control.ControlRule rule = Praedra.Core.Control.ControlRule.AssaultOnly,
         Praedra.Core.Harvester.HarvesterParams? harvester = null, GameData? data = null, Praedra.Core.Fog.FogParams? fog = null)
     {
-        _settings = new GameSettings { IncidentsEnabled = false, DebugOrdersEnabled = true, Economy = new EconomyParams { ScrapPeriod = 1_000_000 }, Missions = p,
-            Characters = characters, ControlRule = rule, Harvester = harvester, Fog = fog }; // rule: B5a tests set Derived explicitly (DEFAULT AssaultOnly, 2026-10-18)
+        _settings = new GameSettings { IncidentsEnabled = false, DebugOrdersEnabled = true, Economy = new EconomyParams { ScrapPeriod = 1_000_000 },
+            // this rig checks the traced Classic missions and loyalty (B2b, B2c), so betrayal and the loyalty triggers stay on here although the game's
+            // DEFAULT is off since Paul set leader loyalty aside (2026-12-03); a test that passes its own CharacterParams keeps what it set
+            Missions = (p ?? new MissionParams()) with { Betrayal = true },
+            Characters = characters ?? new CharacterParams { LoyaltyTriggers = true }, ControlRule = rule, Harvester = harvester, Fog = fog }; // rule: B5a tests set Derived explicitly (DEFAULT AssaultOnly, 2026-10-18)
         _gd = data != null ? data : decoyTable != null ? Data with { Missions = Data.Missions.WithDecoyTable(decoyTable) } : decoys ? DecoyData : Data;
         if (seed is ulong s) Host = GameHost.New(s, _settings, _gd);
         else { Stub = new StubRng(); Host = GameHost.New(Stub, _settings, _gd); }

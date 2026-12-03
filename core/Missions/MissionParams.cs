@@ -241,8 +241,9 @@ public sealed record MissionParams
     // ---- Talent sensing and betrayal (B2b). rule: m5-missions §3 Talent sensing, Betrayal.
     /// <summary>Enemy talented characters at the target can sense the group (0x589e40). DEFAULT true (Traced B2b).</summary>
     public bool TalentSensing { get; init; } = true;
-    /// <summary>Every member may betray on each check (0x589f10). DEFAULT true (Traced B2b).</summary>
-    public bool Betrayal { get; init; } = true;
+    /// <summary>Every member may betray on each check (0x589f10; Traced B2b, Classic = true). DEFAULT false: Paul 2026-12-03 "Let's remove the loyalty
+    /// from the game for now. Put the entire feature aside" (with Classic's loyalty drain, traitors caused about 90% of the Hand's foiled missions).</summary>
+    public bool Betrayal { get; init; }
     /// <summary>
     /// The most a mission can be betrayed in one check, in percent: when the members' chances (100 - loyalty) add up to more than this, each
     /// is scaled to chance x this / that sum (rounded down), so a whole team never passes this. The draws are made as before.
