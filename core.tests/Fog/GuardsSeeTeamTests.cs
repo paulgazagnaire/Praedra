@@ -79,4 +79,25 @@ public class GuardsSeeTeamTests
         Assert.Empty(off.Events<TeamInboundSpotted>());
         Assert.Empty(off.Host.Fog.LeadersInbound(Side.Hand));
     }
+
+    // FE12 + QA-143 (§N6e, §N9): a team of special forces only is still reported (one TeamInboundSpotted with no characters), but it leaves no
+    // inbound leader to remember, so the Hand's sightings stay "none" and the game hashes the same after a save and load.
+    [Fact]
+    public void FE12_ATeamWithNoLeadersIsReportedAndSavesTheSame()
+    {
+        var sure = new FogParams { GuardRegimentPercent = 100, GuardRegimentCapPercent = 100 };
+        var w = World(sure);
+        w.Unit(Side.Hand, ImpArmy, T);
+        int sf = w.Unit(Side.Collective, Listeners, H);
+        long seq = w.Start(Side.Collective, MissionKind.Espionage, Array.Empty<int>(), T, sfs: new[] { sf });
+        w.Game.Step();
+        Assert.Null(w.Reason(seq));
+        var seen = Assert.Single(w.Events<TeamInboundSpotted>());
+        Assert.Equal(Side.Hand, seen.Viewer);
+        Assert.Empty(seen.Characters.Items);
+        Assert.Empty(w.Host.Fog.LeadersInbound(Side.Hand));
+        string before = w.Host.StateHash();
+        w.Reload();
+        Assert.Equal(before, w.Host.StateHash());
+    }
 }

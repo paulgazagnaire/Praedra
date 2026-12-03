@@ -149,6 +149,8 @@ public sealed class GameHost
         Economy.SlotSource = settings.SlotSource;
 
         Support = SupportModule.Attach(game, data.Galaxy, Economy, Fleets, data.Weights, settings.Support);
+        Economy.SpareRegimentsFirst = settings.SpareRegimentsFirst;
+        Economy.RequiredGarrisonOf = Support.RequiredGarrison;
         Support.Ruleset = settings.SupportRuleset;
         Support.BlockadeSupportEffect = settings.BlockadeSupportEffect;
         Economy.IsInUprising = Support.IsUprising; // an uprising stops mines and refineries (B5b §3)

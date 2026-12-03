@@ -36,10 +36,20 @@ public sealed partial class SimpleAi
     {
         // Sibyl (Manage Production 0a, QA-116): only when the player's side has no construction yard, with her upkeep margin
         int below = _advisor ? _p.AdvisorFoundYardsBelow : _p.FoundYardsBelow;
-        if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
-        if (HeldSystems().Any(s => _h.Construction.ProjectAt(s, YardFamily.Construction) is { Founding: true })) return;
+        int founding = HeldSystems().Count(s => _h.Construction.ProjectAt(s, YardFamily.Construction) is { Founding: true });
+        // rule: ai tuning, SimpleAiParams.FoundYardSystems (AI trainer 2026-11-27, QA-127; Collective only, Rooster 2026-11-29 after Paul's "AI must SPEND"): with fewer yard systems than that, more are founded at once, from the upkeep margin
+        // (each system runs one project at a time, m2-construction §Build time, so the side builds only as many things at once as it has yard systems).
+        // Garrisons first (Ponytail #466): never while any held world is below the rule's required garrison, regiments in training counted (m2-uprisings-and-garrison
+        // §Required garrison N), read from the worlds today, since PlanGarrison runs later and only keeps its shortfall when GarrisonsFirst is on.
+        bool spread = !_advisor && _side == Side.Collective && _p.FoundYardSystems > 0 && YardSystems(YardFamily.Construction).Count + founding < _p.FoundYardSystems
+            && _h.Economy.Refined(_side) >= _p.ExtraYardRefinedReserve && founding < _p.FoundYardsAtOnce && !RuleGarrisonShort();
+        if (!spread)
+        {
+            if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
+            if (founding > 0) return;
+        }
         string cls = FacilityKinds.ClassName(FacilityKind.ConstructionYard);
-        if (!Available(cls) || Budget - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
+        if (!Available(cls) || Budget + (spread ? _p.MaintenanceMargin : 0) - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
         var eco = _h.Economy;
         // the AI: the world farthest from the enemy it knows first; Sibyl reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
         string? site = HeldSystems().Where(s => eco.SlotsOf(s).Populated && !_h.Support.IsUprising(s) && eco.FreeEnergy(s) - _reservedEnergy.GetValueOrDefault(s) >= 1
@@ -390,10 +400,24 @@ public sealed partial class SimpleAi
             else score -= YardsAnyAt(s) * 3; // keep room on the yard systems for more yards
             // rule: ai tuning, SimpleAiParams.ShelledSitePenalty: a mine or refinery is not rebuilt where the raiders keep coming
             if (shelled != null) score -= _p.ShelledSitePenalty * shelled.GetValueOrDefault(s);
+            // rule: ai tuning, SimpleAiParams.DeepSitePenalty: mines and refineries away from the enemy's reach
+            if (!yard && _p.DeepSitePenalty > 0 && _side == Side.Hand && !_advisor)
+            {
+                // rule: ai tuning, SimpleAiParams.DeepSiteShelledFront (QA-141): a world the raiders shelled lately is on the front, however deep
+                int depth = _p.DeepSiteShelledFront && shelled != null && shelled.ContainsKey(s) ? 0 : DeepHops(s);
+                score -= _p.DeepSitePenalty * (_p.DeepSiteHops - depth);
+            }
             if (score > bestScore) { bestScore = score; best = s; }
         }
         if (best != null && yard) { var fam = FamilyOfKind(kind); _reservedYards[(best, fam)] = _reservedYards.GetValueOrDefault((best, fam)) + 1; }
         return best;
+    }
+
+    private readonly Dictionary<string, int> _deepHops = new(StringComparer.Ordinal); // lookup only, cleared every day
+    private int DeepHops(string system)
+    {
+        if (!_deepHops.TryGetValue(system, out int h)) _deepHops[system] = h = HopsFromEnemy(system, _p.DeepSiteHops);
+        return h;
     }
 
     private int YardsAnyAt(string system) => _h.Economy.ObjectsAt(system).Count(o => o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k));
@@ -457,6 +481,12 @@ public sealed partial class SimpleAi
         PlanHarvesterBuild(); // before the ships: it takes its yard and its budget first (m5-harvester §6.1)
         PlanShips();
     }
+
+    /// <summary>OptionalBuildsPaid while it applies: the Hand, not the advisor (measured on the Hand only).</summary>
+    private bool OptionalBuildsPaidOn => _p.OptionalBuildsPaid && _side == Side.Hand && !_advisor;
+
+    /// <summary>OptionalBuildsPaid: the refined pool less what today's optional orders already claimed (two orders never pass on one pool).</summary>
+    private int OptionalRefinedLeft => _h.Economy.Refined(_side) - _optionalRefined;
 
     private string? TrainingYardNear(string dest)
     {
@@ -586,9 +616,23 @@ public sealed partial class SimpleAi
     private int TrainingFacilitiesWanted()
     {
         if (!_p.GarrisonsFirst || !Finishing()) return _p.DesiredTrainingFacilities;
-        var pending = PendingRegiments();
-        int shortBy = HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
+        int shortBy = GarrisonShortNow();
         return Math.Min(Math.Max(_p.DesiredTrainingFacilities, _p.MaxTrainingFacilities), _p.DesiredTrainingFacilities + shortBy / Math.Max(1, _p.GarrisonShortPerTrainingFacility));
+    }
+
+    /// <summary>Any held world below the rule's required garrison (G &lt; N), regiments in training for it counted; the AI's own wishes and floors are not.
+    /// rule: m2-uprisings-and-garrison §Required garrison N.</summary>
+    private bool RuleGarrisonShort()
+    {
+        var pending = PendingRegiments();
+        return HeldSystems().Any(s => _h.Support.Garrison10(s) + pending.GetValueOrDefault(s).W10 < 10 * _h.Support.RequiredGarrison(s));
+    }
+
+    /// <summary>Regiments the side's held worlds still need for their required garrison, beyond those in training. rule: m2-uprisings-and-garrison §Required garrison N.</summary>
+    private int GarrisonShortNow()
+    {
+        var pending = PendingRegiments();
+        return HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
     }
 
     private void PlanInvasionRegiments()
@@ -605,8 +649,12 @@ public sealed partial class SimpleAi
         if (have >= _p.InvasionRegimentTarget) return;
         int count = Math.Min(_p.InvasionRegimentTarget - have, _p.GarrisonBatch);
         if (Budget < count * Maint(cls)) return;
+        int paid = count * _h.Economy.Costs.Get(cls).Cost;
+        if (OptionalBuildsPaidOn && OptionalRefinedLeft < paid) return; // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
         var yard = TrainingYardNear(rally);
-        if (yard != null) OrderRegiments(yard, cls, count, rally);
+        if (yard == null) return;
+        OrderRegiments(yard, cls, count, rally);
+        if (OptionalBuildsPaidOn) _optionalRefined += paid;
     }
 
     /// <summary>Landed regiments of the side on a system above what its garrison needs.</summary>
@@ -727,6 +775,12 @@ public sealed partial class SimpleAi
     private string? SpecialSystem()
     {
         if (CriticalSystem() is { } c) return c;
+        return HearthBound();
+    }
+
+    /// <summary>The Collective's HQ destination while it travels (its own HQ: the side knows where it goes, m5-fog-and-hq §N5); else null.</summary>
+    private string? HearthBound()
+    {
         var hq = _h.Game.State.Scenario.Hq;
         return _side == Side.Collective && hq.Status == Praedra.Core.Fog.HqStatus.InTransit && hq.Path.Count > 0 ? hq.Path[^1] : null;
     }
@@ -878,11 +932,18 @@ public sealed partial class SimpleAi
 
             string? cls = null; int count = 1;
             string transport = _p.Transport(_side);
-            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered)
+            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered
+                && !(OptionalBuildsPaidOn && OptionalRefinedLeft < eco.Costs.Get(transport).Cost)) // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
             {
                 cls = transport;
                 int per = Math.Max(1, _h.Fleets.ShipClasses[transport].TroopCapacity);
                 count = Math.Min(2, (_p.TroopCapacityTarget - troopCap + per - 1) / per);
+                if (OptionalBuildsPaidOn) // only as many as the refined pays, and that refined is claimed for today
+                {
+                    int cost = eco.Costs.Get(transport).Cost;
+                    count = Math.Min(count, OptionalRefinedLeft / Math.Max(1, cost));
+                    _optionalRefined += count * cost;
+                }
                 transportOrdered = true;
             }
             else if (fighter != null && fighters * 100 < berths * _p.FighterFillPercent && berths - fighters >= 1 && FightersMayWait()) // FighterWaitMax: SimpleAiCollectivePlans.cs
@@ -1036,12 +1097,41 @@ public sealed partial class SimpleAi
             }
             cands.Add((use, o.Id, m));
         }
+        if (_p.CrisisScrapsSpareYards && _side == Side.Hand && !_advisor) cands.AddRange(SpareYardsInCrisis()); // Hand only: measured on the Hand
         foreach (var c in cands.OrderBy(c => c.Use).ThenBy(c => c.Id))
         {
             if (over <= 0) break;
             long seq = _h.Game.Submit(sq => new ScrapObjectOrder(sq, _side, c.Id));
             Note(seq, "Scrap", $"object {c.Id} (upkeep over capacity)");
             over -= c.Maint;
+            // CrisisScrapsSpareYards: a yard scrapped today takes no order today (the scrap lands in the day's Step, after the plans)
+            if (_h.Economy.Find(c.Id) is { Category: ObjectCategory.Facility, System: { } ys } yo && FacilityKinds.TryParse(yo.Class, out var yk) && FacilityKinds.IsYard(yk))
+                _busy.Add((ys, Yards.FamilyOf(yk)));
+        }
+    }
+
+    /// <summary>
+    /// rule: ai tuning, SimpleAiParams.CrisisScrapsSpareYards (AI trainer 2026-11-30, QA-140): the idle shipyards and training facilities beyond
+    /// CrisisKeepYards per family, as upkeep-crisis candidates ahead of every unit (use -2 minus the upkeep, so the costliest yard goes first).
+    /// Kept per family: the busy ones first, then the advanced ones, then the lowest ids. An idle yard is one whose (system, family) has no project.
+    /// Construction yards never (m2-maintenance §Overdraft and autoscrap: they build the mines and refineries that end it).
+    /// </summary>
+    private IEnumerable<(double Use, int Id, int Maint)> SpareYardsInCrisis()
+    {
+        var eco = _h.Economy;
+        foreach (var fam in new[] { YardFamily.Shipyard, YardFamily.Training })
+        {
+            var yards = eco.Objects
+                .Where(o => o.Completed && o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == _side && o.System != null
+                            && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k) && Yards.FamilyOf(k) == fam)
+                .Select(o => (Obj: o, Busy: _h.Construction.ProjectAt(o.System!, fam) != null, Adv: FacilityKinds.TryParse(o.Class, out var k2) && Yards.IsAdvanced(k2)))
+                .OrderByDescending(y => y.Busy).ThenByDescending(y => y.Adv).ThenBy(y => y.Obj.Id).ToList();
+            foreach (var y in yards.Skip(Math.Max(0, _p.CrisisKeepYards)))
+            {
+                if (y.Busy) continue;
+                int m = Maint(y.Obj.Class);
+                if (m > 0) yield return (-2 - m, y.Obj.Id, m);
+            }
         }
     }
 }

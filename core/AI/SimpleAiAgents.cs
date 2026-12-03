@@ -72,6 +72,12 @@ public sealed partial class SimpleAi
 
     // ================================================================== cancels and riders
 
+    /// <summary>
+    /// InciteMinSupport: an Incite Uprising may go to this world only when the side's own support there, as last seen, is at least the floor
+    /// (unknown support allows it). rule: ai tuning, SimpleAiParams.InciteMinSupport (AI trainer 2026-11-30); m2-uprisings-and-garrison.
+    /// </summary>
+    internal bool InciteAllowedAt(string system) => _p.InciteMinSupport <= 0 || SupportSeen(system) is not int sup || sup >= _p.InciteMinSupport;
+
     /// <summary>Diplomacy is cancelled once its target's own support reaches DiplomacyStopSupport (the diplomat is wanted elsewhere). m5-missions §Orders (CancelMission).</summary>
     private void PlanMissionCancels()
     {
@@ -423,7 +429,8 @@ public sealed partial class SimpleAi
             long seq = _h.Game.Submit(sq => new StartMissionOrder(sq, _side, job.Kind, chars, sfs, new List<int>(),
                 job.System, job.TargetCharacter));
             string who = c != null ? $"{_h.Characters.ClassOf(c).Name} from {c.System}" : $"{f!.Class} {f.Id} from {f.System}";
-            Note(seq, "Mission" + j.Kind, $"{who} to {j.System}{(j.TargetCharacter is int t ? $" (character {t})" : "")} ev {ev}");
+            Note(seq, "Mission" + j.Kind, $"{who} to {j.System}{(j.TargetCharacter is int t ? $" (character {t})" : "")} ev {ev}",
+                j.Kind is MissionKind.Sabotage or MissionKind.InciteUprising ? j.System : null); // CampaignIdleDays: the visible preparation
             if (c != null) usedChar.Add(c.Id); else usedSf.Add(f!.Id);
             usedGroup.Add(j.Group);
             if (j.Kind is MissionKind.Espionage or MissionKind.Reconnaissance) _looksToday.Add(j.System);
@@ -670,7 +677,7 @@ public sealed partial class SimpleAi
                 if (!CellsOn && MissionDefendersAt(s).Count > 0) continue;
                 // rule: ai tuning, SimpleAiParams.Campaign: worth more in the campaign's sector, its defences most of all
                 bool inCampaign = CampaignIn(sys.Sector) != null;
-                if (SlotsSeen(s).Populated && Free(MissionKind.InciteUprising, s)) jobs.Add(new Job(MissionKind.InciteUprising, s, null, CampaignAgentValue(s, _p.InciteValue, MissionKind.InciteUprising), "subvert " + s));
+                if (InciteAllowedAt(s) && SlotsSeen(s).Populated && Free(MissionKind.InciteUprising, s)) jobs.Add(new Job(MissionKind.InciteUprising, s, null, CampaignAgentValue(s, _p.InciteValue, MissionKind.InciteUprising), "subvert " + s));
                 int fac = FacilitiesAt(s);
                 int sab = _p.SabotageValuePerFacility * fac + (inCampaign ? _p.CampaignDefenceValue * DefencesSeenAt(s) : 0);
                 if (fac > 0 && Free(MissionKind.Sabotage, s)) jobs.Add(new Job(MissionKind.Sabotage, s, null, CampaignAgentValue(s, sab, MissionKind.Sabotage), "subvert " + s));

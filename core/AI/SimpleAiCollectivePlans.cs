@@ -62,7 +62,7 @@ public sealed partial class SimpleAi
         if (CampaignAt(at) is not { Plan: AiFrontPlan.Neutralise } && _p.NeutraliseElsewherePercent <= 0) return false;
         if (mineHere.Any(x => x.Id < f.Id && _h.Bombardment.Power(x) > 0 && _h.Bombardment.HasPending(x.Id))) return true; // one shelling a day per world is enough
         long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, Praedra.Core.Defenses.BombardCategory.Military);
-        Note(seq, "Bombard", $"fleet {f.Id} shells the garrison of {at} bare (Neutralise)");
+        Note(seq, "Bombard", $"fleet {f.Id} shells the garrison of {at} bare (Neutralise)", at);
         return true;
     }
 
@@ -107,7 +107,7 @@ public sealed partial class SimpleAi
     /// RaidShieldsSeen: a raid (Civilian shelling) is worth it only where the pile's power gets through the shields seen, or the pile carries
     /// Wreckers (WreckShields). Off = raids ignore the shields (DEFAULT, the AI before 2026-11-27: a pile under the shields shelled for no hits).
     /// </summary>
-    private bool RaidShieldsOk(string system, int power, bool wreck) => !RaidShieldsOn || ShieldsBeaten(system, power, wreck);
+    internal bool RaidShieldsOk(string system, int power, bool wreck) => !RaidShieldsOn || ShieldsBeaten(system, power, wreck);
 
     /// <summary>A free special force of a class that can sabotage (its mission bit in Sabotage's special-force mask, m5-missions §Special forces).</summary>
     private bool IsWrecker(EconObject o) => _h.Troops.Data.SpecialForce(o.Class) is { } k && (k.MissionBit & _h.Missions.Data.Get(Praedra.Core.Missions.MissionKind.Sabotage).SpecialForceMask) != 0;
@@ -144,7 +144,7 @@ public sealed partial class SimpleAi
             var order = new Praedra.Core.Missions.StartMissionOrder(0, _side, Praedra.Core.Missions.MissionKind.Sabotage, new List<int>(), new List<int> { o.Id }, new List<int>(), at);
             if (mi.CheckStart(order).Reason != null) continue;
             long seq = _h.Game.Submit(sq => order with { Sequence = sq });
-            Note(seq, "MissionSabotage", $"{o.Class} {o.Id} from fleet {f.Id} over {at}, shields {sh} (wreck the shields)");
+            Note(seq, "MissionSabotage", $"{o.Class} {o.Id} from fleet {f.Id} over {at}, shields {sh} (wreck the shields)", at);
             _wreckAt.Add(at);
             return true;
         }
@@ -206,7 +206,7 @@ public sealed partial class SimpleAi
     /// <summary>ShieldsFelt: the bombardment power of these own fleets now (gone fleets count 0), read when a strike with no hits is noted.</summary>
     private int FleetsShellPower(IReadOnlyList<int> fleets) => fleets.Sum(id => S.Fleets.TryGetValue(id, out var f) && f.Side == _side ? _h.Bombardment.Power(f) : 0);
 
-    private bool ShieldsFeltOn => _p.ShieldsFeltDays > 0 && _view != null && _side == Side.Collective;
+    private bool ShieldsFeltOn => _p.ShieldsFeltDays > 0 && _view != null && SiegeReadsOn; // SiegeReadsOn: the Collective, or the Hand pinning the Hearth (SimpleAiHandPlans.cs)
 
     private int? ShieldsFelt(string system, int? pictureStamp)
     {
@@ -252,7 +252,7 @@ public sealed partial class SimpleAi
 
     // ================================================================== Forget Charter's walls
 
-    private bool WallsForgetOn => _p.WinWallsForgetDays > 0 && _side == Side.Collective && _view != null;
+    private bool WallsForgetOn => _p.WinWallsForgetDays > 0 && SiegeReadsOn && _view != null;
 
     /// <summary>
     /// The facilities picture (group C) the AI reads walls from: with WinWallsForgetDays (the Collective, fog), a look at the system that wins
@@ -264,6 +264,17 @@ public sealed partial class SimpleAi
         var fac = _view!.Picture(system)?.Facilities;
         if (fac != null && WallsForgetOn && system == WinTarget() && AgeOf(fac) > _p.WinWallsForgetDays && !WallsRefusedSince(system, fac.Stamp)) return null;
         return fac;
+    }
+
+    /// <summary>
+    /// RefusedWallsFloor: a landing refused for the shields since the last look (WallsRefused) proves AssaultGateShields (2) shield generators or
+    /// more (m3-assault check 4), so the shields seen are at least that many of the weakest class (GateShieldsLeast); 0 without such a refusal
+    /// or with the switch off.
+    /// </summary>
+    private int RefusedWallsFloor(string system, int? lookStamp)
+    {
+        if (!_p.RefusedWallsFloor || !WallsRefusedSince(system, lookStamp)) return 0;
+        return GateShieldsLeast(); // rule: m3-assault check 4 (AssaultGateShields generators forbid a landing), m3-bombardment §2 Shields
     }
 
     /// <summary>
@@ -290,8 +301,120 @@ public sealed partial class SimpleAi
     private bool WinSiegeOn => _p.WinSiege && _p.SiegeShields && _view != null && _side == Side.Collective;
 
     /// <summary>WinSiege in PickTarget: the walled win target may be picked by a pile whose shelling beats the shields seen there by the margin.</summary>
-    private bool WinSiegeFits(string system, int shellPower) =>
+    internal bool WinSiegeFits(string system, int shellPower) =>
         WinSiegeOn && system == WinTarget() && shellPower > ShieldStrengthSeen(system) + _p.WinSiegeMarginPower;
+
+    /// <summary>
+    /// SiegeMusterPercent: the rally and the shelling power the siege needs while the muster is on (the win target walled as seen, the armed
+    /// fleets the side can call together shell SiegeMusterPercent of the need), else null. Cached per day (<paramref name="fresh"/>: worked out
+    /// again, for a test that has changed the picture since the day's review).
+    /// </summary>
+    internal (string Rally, int Need)? SiegeMuster(bool fresh = false)
+    {
+        if (fresh) _siegeMusterDone = _rallyDone = false;
+        if (_siegeMusterDone) return _siegeMuster;
+        _siegeMusterDone = true;
+        _siegeMuster = null;
+        if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
+        if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
+        int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
+        // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world
+        // (its home guard stays), or on the way to the rally; fleets out at targets, repairing or guarding home never come, so a total that
+        // counted them could hold a pile at the rally for ever
+        long total = MusterCallablePower(rally);
+        if (total * 100 < (long)need * _p.SiegeMusterPercent) return null;
+        if (SiegeMusterReleased()) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterCycleDays: the release window
+        return _siegeMuster = (rally, need);
+    }
+    /// <summary>
+    /// SiegeMusterCycleDays: today falls in the release window, the last CycleDays - MaxDays days of each cycle. The cycle starts at an offset
+    /// drawn from the side's game plan number (AiMemory.Plan), so the window falls on other days in every game and a player cannot learn to
+    /// time strikes to it (Paul: the enemy must not be predictable); stateless. MaxDays is held below CycleDays, so a data edit cannot bring
+    /// back a muster that holds for good.
+    /// </summary>
+    internal bool SiegeMusterReleased() => SiegeMusterReleasedOn(Today, PlanNumber(), _p.SiegeMusterCycleDays, _p.SiegeMusterMaxDays);
+
+    /// <summary>
+    /// SiegeMusterReleased on a given day for a given game plan number (0 with the game plan off: no offset). The plan number's low bit is
+    /// always set (SimpleAi.PlanNumber), so it is shifted off first and every offset in the cycle can come up, not only odd ones.
+    /// </summary>
+    internal static bool SiegeMusterReleasedOn(int day, ulong plan, int cycle, int maxDays)
+    {
+        if (cycle <= 0) return false;
+        int hold = Math.Clamp(maxDays, 0, cycle - 1);
+        int offset = (int)((plan >> 1) % (ulong)cycle);
+        return (day + offset) % cycle >= hold;
+    }
+
+    /// <summary>
+    /// SiegeMusterStrike: a pile that shells the muster's whole need and carries the regiments Charter wants (WinTroopsWanted) goes to Charter,
+    /// from any held world, not only the rally. The muster gathered it for that siege; PickTarget's tie-break among targets within 5% could send
+    /// it to a campaign world next door instead. The strike is not counted against MaxOffensives (only Easy sets one, and Easy has no muster).
+    /// </summary>
+    internal bool SiegeMusterStrikes(Fleet leader, List<Fleet> members, string at) { var p = MakePile(leader, members); return SiegeMusterStrikes(p, p.Aboard, at); }
+    private bool SiegeMusterStrikes(Pile p, int aboard, string at)
+    {
+        if (!_p.SiegeMusterStrike || SiegeMuster() is not { } sm || WinTarget() is not { } win || ShellPower(p.Members) < sm.Need) return false;
+        int want = WinTroopsWanted(p, at);
+        return want > 0 && aboard >= want && Move(p.Leader, win);
+    }
+
+    /// <summary>
+    /// SiegeStrikeFirst: a pile ready for Charter (SiegeMusterStrikes) strikes before it relieves a threatened world, unless the world to relieve
+    /// is the side's critical one (the Hearth's).
+    /// </summary>
+    private bool SiegeStrikeBeforeRelief(Pile p, int aboard, string at) =>
+        _p.SiegeStrikeFirst && p.Strength >= _p.LaunchStrength && PickRelief(p, at) != CriticalSystem() && SiegeMusterStrikes(p, aboard, at);
+
+    /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
+    internal long MusterCallablePower(string rally)
+    {
+        string? guard = GuardSystem();
+        return S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && Str(f) > 0 && MusterCallable(f, rally, guard)).Sum(f => (long)_h.Bombardment.Power(f));
+    }
+
+    /// <summary>SiegeMusterPercent: a fleet the muster can call (see SiegeMuster).</summary>
+    internal bool MusterCallable(Fleet f, string rally, string? guard)
+    {
+        if (_h.Bombardment.Power(f) <= 0 || HullPercent(f) < _p.RepairBelowPercent) return false;
+        // rule: ai tuning, SimpleAiParams.SiegeMusterCountAll: a fleet flying to the guard world joins the home guard there, so it never comes (Ponytail #484)
+        if (_p.SiegeMusterCountAll) return f.Transit is { } ct ? ct.Path.Count == 0 || ct.Path[^1] == rally || ct.Path[^1] != guard : f.At == rally || f.At != guard;
+        if (f.Transit is { } t) return t.Path.Count > 0 && t.Path[^1] == rally;
+        return f.At != null && Held(f.At) && (f.At == rally || f.At != guard);
+    }
+
+    /// <summary>A fleet's mean hull percent over its ships, as the fleet review's piles count it (100 for none).</summary>
+    private double HullPercent(Fleet f)
+    {
+        double sum = 0; int n = 0;
+        foreach (var id in f.Ships)
+        {
+            var o = _h.Economy.Find(id); var c = o == null ? null : _h.Fleets.ClassOf(o);
+            if (o == null || c == null) continue;
+            sum += c.Hull > 0 ? Math.Min(100.0, 100.0 * o.Hull / c.Hull) : 100; n++;
+        }
+        return n > 0 ? sum / n : 100;
+    }
+
+    private (string Rally, int Need)? _siegeMuster;
+    private bool _siegeMusterDone;
+
+    /// <summary>SiegeMusterPercent at the rally: the strike fleets there form one pile (no task forces), the siege pile.</summary>
+    private bool SiegeMusterAt(string system) => SiegeMuster() is { } sm && sm.Rally == system;
+
+    /// <summary>
+    /// SiegeMusterPercent in DecideOwn, once the pile has loaded: a pile at the rally too weak to siege waits there; an armed pile elsewhere too
+    /// weak to siege alone flies to the rally. True when it was held or sent.
+    /// </summary>
+    private bool SiegeMusterHolds(Pile p, string at) => SiegeMusterHolds(p.Leader, p.Members, p.Strength, at);
+
+    /// <summary>SiegeMusterHolds for a pile given by its leader, members and strength (the scenario tests call this one).</summary>
+    internal bool SiegeMusterHolds(Fleet leader, IReadOnlyCollection<Fleet> members, double strength, string at)
+    {
+        if (SiegeMuster() is not { } sm || strength <= 0 || ShellPower(members) >= sm.Need) return false;
+        if (at == sm.Rally) return true;
+        return Move(leader, sm.Rally);
+    }
 
     /// <summary>
     /// WinSiege: the walls of the win target are believed down. An own shelling there that got hits (ShieldsHit, within ShieldsFeltDays) and
@@ -302,7 +425,7 @@ public sealed partial class SimpleAi
     /// </summary>
     internal bool WinWallsFeltDown(string system, int? lookStamp)
     {
-        if (!WinSiegeOn || !WallsForgetOn || system != WinTarget()) return false;
+        if (!(WinSiegeOn || HandReadsOn) || !WallsForgetOn || system != WinTarget()) return false; // HandReadsOn: the Hand reads it too (SimpleAiHandPlans.cs)
         int since = Today - _p.ShieldsFeltDays;
         AiNote? hit = null;
         foreach (var n in NotesSince(AiNoteKind.ShieldsHit, since))
@@ -318,7 +441,10 @@ public sealed partial class SimpleAi
         return true;
     }
 
-    /// <summary>The least shields the assault gate's number of shield generators can give (the weakest generator class, that many times; rule: m3-assault check 4).</summary>
+    /// <summary>
+    /// The least shields the assault gate's number of shield generators can give (the weakest generator class, that many times; rule: m3-assault
+    /// check 4). Today's data has two shield generator classes, Lode Escrow I (40) and Lode Escrow II (80), the same for both sides, so this is 80.
+    /// </summary>
     internal int GateShieldsLeast()
     {
         int least = int.MaxValue;

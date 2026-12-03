@@ -11,7 +11,14 @@ public enum AiLevel
     Easy,
     /// <summary>The DEFAULT AI (<see cref="SimpleAiParams"/> defaults) playing to win, plus the Collective's guerrilla (SafeHearth, Cells, Guerrilla).</summary>
     Medium,
-    /// <summary>Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs.</summary>
+    /// <summary>
+    /// Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs. What Hard adds (the
+    /// fields AiLevelTests.Hard_IsSmarterNotRicher pins; the values live in AiLevels.For): both sides review the military more often and the Hand
+    /// hunts the Hearth with more speculators; the Collective keeps more agents and raids out (Cells counts, watch looks, raid strikes), reaches
+    /// farther, runs more campaigns at once, acts on older leader sightings and gathers to break Charter's walls (siege muster); the Hand walls
+    /// Charter thicker, scraps idle yards before warships in an upkeep crisis, never orders troops or transports it can't pay for, and builds its
+    /// economy deeper (a shelled deep world counts as the front).
+    /// </summary>
     Hard,
 }
 
@@ -70,7 +77,8 @@ public static class AiLevels
             // Medium Collective, 96 seeds, 14 / 50 / 32 (18) and 15 / 63 / 18 (21); Medium Hand walling 4 worlds with 2 batteries, 32 seeds,
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
-            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite },
+            AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite,
+                InciteMinSupport = InciteFloor }, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -89,11 +97,26 @@ public static class AiLevels
                 MilitaryEvery = 1, HuntSpeculators = 8, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true,
                 CellsForcesWanted = 20, CellsSubversion = 10, WatchLooks = 4, RaidStrikes = 3, HarvesterYardValue = HarvesterYardHunt,
                 InvasionReadyAtRally = true, BooksTalentWindow = true, CellsHops = HardReach, GuerrillaHops = HardReach,
-                FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2,
+                FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2, FoundYardSystems = FoundYards,
                 FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, // the adaptive commander, as Medium (2026-11-27)
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
+                SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
+                SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold, // never for good (#473)
+                SiegeMusterCountAll = HardSiegeMusterCountAll, // the gate counts the whole fit navy (Rooster 2026-12-01)
+                SiegeMusterStrike = HardSiegeMusterStrike, // a pile ready for Charter goes there (Rooster 2026-12-01)
+                RefusedWallsFloor = HardRefusedWallsFloor, // a refused landing means two shield generators at least (Rooster 2026-12-01)
+                SiegeStrikeFirst = HardSiegeStrikeFirst, // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01)
+                HearthRefugeStronger = HardHearthSafety, HearthGuardInTransit = HardHearthSafety, HearthBesiegedLeaves = HardHearthSafety, // the Hearth's moves (Rooster 2026-12-02)
+                OpeningFrontDelayDays = HardOpeningFrontDelay, OpeningFrontChoices = HardOpeningFrontChoices, // the first blow is not foretold by the map (Rooster 2026-12-02)
+                CampaignIdleDays = HardCampaignIdle, // a front that does nothing in its sector ends (Rooster 2026-12-02)
+                CrisisScrapsSpareYards = true, OptionalBuildsPaid = true, // the Hand's upkeep crisis, measured together (2026-11-30, QA-140)
+                DeepSitePenalty = HardDeepSite, // the Hand's mines and refineries away from the raiders (2026-11-30)
+                // QA-141: a deep world shelled lately counts as the front. Hard mirror, 96 seeds (MedE 601-664, MedA 601-632), day 3000, Hand /
+                // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
+                DeepSiteShelledFront = true,
+                InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more (2026-12-01)
             },
             _ => p,
         };
@@ -125,6 +148,28 @@ public static class AiLevels
     /// last 60 days, ShelledSiteDays (10 and 30 gave the same games at Medium). Numbers: SimpleAiParams.ShelledSitePenalty. Easy keeps rebuilding where it is shelled.
     /// </summary>
     private const int ShelledSite = 10;
+
+    /// <summary>
+    /// The Hand's deep economy at Medium and Hard (AI trainer 2026-11-30): a new mine or refinery site loses this for each lane it lies short
+    /// of being more than DeepSiteHops (4) lanes from the nearest enemy-held world. Hard mirror, day 3000, fog, MedE 601-856 + MedA 601-728 (384 seeds), Hand / Collective /
+    /// open: off 34 / 216 / 134; 5: 49 / 145 / 190; 15 (this): 49 / 108 / 227. Medium mirror, MedE 601-728 + MedA 601-664 (192 seeds): off
+    /// 11 / 155 / 26; 5 (this): 15 / 117 / 60; 15: 8 / 108 / 76 (fewer Hand wins). Numbers: SimpleAiParams.DeepSitePenalty. Easy builds where it likes.
+    /// </summary>
+    private const int MediumDeepSite = 5, HardDeepSite = 15;
+
+    /// <summary>
+    /// The Medium and Hard Collective send Incite Uprising only to worlds where its own support, as last seen, is at least this (AI trainer 2026-12-01,
+    /// floor from Rooster: the line Neutralise uses for a flip by support). Before, 888 of 1013 Incites went where its support was 40 or less;
+    /// Incite took 36% of its mission member-days, and only 3.8 of the Hand's 97 uprisings per game started under one. Hard mirror, day 3000,
+    /// fog, MedE 601-792 + MedA 601-696 (288 seeds), Hand / Collective / open, Charter lost: off 35 / 134 / 119, 192; 41 (this) 27 / 154 / 107,
+    /// 220 (fresh 192 alone: 21 / 85 / 86 against 18 / 100 / 74). Per game: Incite member-days 9,885 -> 6,498, uprisings started under an Incite
+    /// 3.8 -> 23.4, Sabotage successes 48 -> 76. Also measured: InciteValue 100 37 / 146 / 105 (Incite time barely moved); InciteValue 0 on 192
+    /// 16 / 110 / 66 (never shipped: Paul's doctrine "Collective incite"). Medium mirror, same 288 seeds, main 19b645e: off 19 / 178 / 91, Charter
+    /// lost 259; 41 (this) 13 / 203 / 72, 265 (first 96: Sabotage successes 44 -> 97, uprisings under an Incite 2.8 -> 18.3). Starting the floor on
+    /// day 1000 was tested and cut (#481: early Hand wins 20 vs 20 on 576 fresh seeds). Easy incites anywhere. Notes:
+    /// specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// </summary>
+    private const int InciteFloor = 41;
 
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>
@@ -199,6 +244,9 @@ public static class AiLevels
         ShieldsFeltDays = ShieldsFeltWindow, RaidShieldsSeen = true, WreckShields = true,
         FighterWaitMax = FightersWaiting, WinWallsForgetDays = WallsForgetDays, WinSiege = true,
         GuardedOriginWait = true, MissionRiskPercent = MissionRisk,
+        // CampaignSkipWon (Rooster 2026-11-30, plan sense; 288 seeds, Hard mirror, main ce7d57c: 93 / 5 / 190 -> 92 / 5 / 191, no cost):
+        // no front in a sector already won, so the fronts a player reads no longer flicker (seed 7: 86 one-day fronts -> 1)
+        CampaignSkipWon = true,
     };
 
     /// <summary>
@@ -239,6 +287,102 @@ public static class AiLevels
     /// Collective vs Grinder (96) 4 / 79 / 13 -> 3 / 85 / 8. Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int MissionRisk = 50;
+
+    /// <summary>
+    /// FoundYardSystems at Medium and Hard, the Collective only (Rooster 2026-11-29; Paul: "ai must SPEND! What would be the point is hoarding
+    /// resources?"): the Collective sat on 1,200 to 1,950 refined from day 250 to 750 with 2 to 12 construction yards, so it founds more at once
+    /// (m2-construction §Founding a construction yard) until 8 of its worlds have one. MedE, fog, 2000 days, main b3d1c6c, 288 seeds, Collective
+    /// / Hand / open: Hard mirror 132 / 16 / 140 off, 160 / 6 / 122 on; Medium Collective vs the Grinder Hand 143 / 7 / 138 off, 160 / 1 / 127 on; refined unspent (8 seeds) day 500 1947 -> 441, day 750 1724 -> 100.
+    /// Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int FoundYards = 8;
+
+    /// <summary>
+    /// SiegeMusterPercent at Hard (Rooster 2026-11-30; the Collective only, with WinSiege): once the fleets it can call shell 70% of what
+    /// Charter's seen walls need, the piles too weak alone gather at the rally and break them together (repairs and new ships bring the rest).
+    /// 288 seeds, MedE, 2,000 days, Collective / Hand / open, Hearth lost: Hard mirror (main 6dbb939) 72 / 8 / 208, 30 off; 120 / 7 / 161, 32 at 70;
+    /// 87 / 7 / 194 at 100; 78 / 8 / 202 at 130. (Counting every armed fleet instead, 130 gave 123 / 8 / 157, but a pile could then wait at the
+    /// rally for fleets that never come: Ponytail #473.) The Medium Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone
+    /// already breaks) lost 7 wins with the muster, so not at Medium. Notes: specs/engine/ai-notes/rooster-log.md.
+    /// </summary>
+    private const int HardSiegeMuster = 70;
+
+    /// <summary>
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays at Hard (#473 review): the muster holds piles at most 180 days of every 240, so a pile never
+    /// waits at the rally for good (a Collective fleet parked by Charter for 500 days would be a plan that makes no sense). Hard mirror, 288 seeds,
+    /// C / H / open, Hearth lost, against 120 / 7 / 161, 32 unbounded: 180 of 240 111 / 7 / 170, 28; 300 of 360 112 / 7 / 169, 29; 120 of 180
+    /// 106 / 8 / 174, 31 (also with a nearly whole pile kept through the release, 106). The bound costs about 9 wins; it is kept for plan sense.
+    /// The window starts at a per-game offset (the game plan), so a player cannot time strikes to it: on main e166e6b 40 / 18 / 230, 40 against
+    /// 43 / 15 / 230, 44 with fixed days (seeds +16 / -19, neutral).
+    /// </summary>
+    private const int HardSiegeMusterCycle = 240, HardSiegeMusterHold = 180;
+
+    /// <summary>
+    /// SiegeMusterCountAll at Hard (Rooster 2026-12-01): the muster's gate counts every fit armed fleet but the home guard, not only the idle
+    /// ones (the callable part was about a tenth of the navy, so the gate almost never opened). Hard mirror, MedE, 2000 days, main 63433cb,
+    /// C / H / open, Hearth lost: seeds 1-288 71 / 8 / 209, 34 -> 86 / 12 / 190, 39 (Collective wins 32 gained, 17 lost); seeds 289-576
+    /// 63 / 4 / 221, 30 -> 82 / 6 / 200, 37 (35 gained, 16 lost). Both sets: +34 Collective wins, +6 Hand wins, +12 Hearths lost of 576
+    /// (the piles leave the Hearth's region more often). Charter taken in 192 games of 288 against 154.
+    /// </summary>
+    private const bool HardSiegeMusterCountAll = true;
+
+    /// <summary>
+    /// SiegeMusterStrike at Hard (Rooster 2026-12-01): with the muster on, a pile that shells the whole need and carries the regiments Charter
+    /// wants goes to Charter, not to a campaign world next door that PickTarget's tie-break may pick. Hard mirror, MedE, 2000 days, on SiegeMusterCountAll
+    /// (Ponytail's guard fix in), C / H / open, Hearth lost: seeds 1-288 86 / 12 / 190, 40 -> 93 / 10 / 185, 37; seeds 289-576 82 / 6 / 200, 37 ->
+    /// 98 / 5 / 185, 34. Both sets: +23 Collective wins (40 gained, 17 lost), -3 Hand wins, -6 Hearths lost; Charter taken in 432 games of 576 against 384.
+    /// </summary>
+    private const bool HardSiegeMusterStrike = true;
+
+    /// <summary>
+    /// RefusedWallsFloor at Hard (Rooster 2026-12-01): a landing refused for the shields since the last look means the shields seen are at least
+    /// two of the weakest generator class, so the siege muster's need no longer falls to 41. Hard mirror, MedE, 2000 days, on #485's Hard,
+    /// C / H / open, Hearth lost: seeds 1-288 93 / 10 / 185, 37 -> 95 / 10 / 183, 37; seeds 289-576 98 / 5 / 185, 34 -> 101 / 5 / 182, 34.
+    /// Both sets: +5 Collective wins, none lost; Hand wins and Hearths unchanged; 566 of 576 games identical.
+    /// </summary>
+    private const bool HardRefusedWallsFloor = true;
+
+    /// <summary>
+    /// SiegeStrikeFirst at Hard (Rooster 2026-12-01): a pile ready for Charter strikes before it relieves a threatened world, unless the world is
+    /// the Hearth's. Hard mirror, MedE, 2000 days, on #486's Hard, C / H / open, Hearth lost: seeds 1-288 95 / 10 / 183, 37 -> 99 / 10 / 179, 38;
+    /// seeds 289-576 101 / 5 / 182, 34 -> 107 / 5 / 176, 35. Both sets: +10 Collective wins (25 gained, 15 lost), Hand wins unchanged, +2 Hearths
+    /// lost (5 saved, 7 lost: noise); Charter taken in 453 games of 576 against 434.
+    /// </summary>
+    private const bool HardSiegeStrikeFirst = true;
+
+    /// <summary>
+    /// Hearth safety at Hard (Rooster 2026-12-02, rooster-log.md): HearthRefugeStronger, HearthGuardInTransit and HearthBesiegedLeaves (from 7
+    /// ships seen, Ponytail #490). MedE, 2000 days, on #487's Hard, C / H / open, Hearth lost: Hard mirror seeds 1-288 99 / 10 / 179, 38 ->
+    /// 113 / 4 / 171, 35; seeds 289-576 107 / 5 / 176, 35 -> 108 / 8 / 172, 27 (11 fewer Hearths lost of 576). Against Maverick's evolved Hand
+    /// e0042, seeds 1301-1492: 57 / 11 / 124, 21 -> 69 / 2 / 121, 16. Against his Pinner (14 ships parked on the Hearth), seeds 1365-1492:
+    /// 43 / 4 / 81, 33 -> 42 / 3 / 83, 22.
+    /// </summary>
+    private const bool HardHearthSafety = true;
+
+    /// <summary>
+    /// OpeningFrontDelayDays at Hard (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md): the first front opens on day 60, after the
+    /// Collective's first scouts and spies (the Dev lead's idea), and draws from the 8 best sectors in reach (HardOpeningFrontChoices). MedE first
+    /// front, Hard mirror, seeds 1365-1492: in 5 sectors with Excubia, Charter and Castra 109 of 128 games before, in 35 sectors with the top
+    /// three 55 of 128 after. Wins, H / C / open, Hearths lost: Hard mirror 1-288, 2000 days, 4 / 113 / 171, 35 -> 4 / 113 / 171, 27; Hard
+    /// mirror 1365-1492, 3000 days, 4 / 93 / 31, 15 -> 9 / 92 / 27, 24; Maverick's Pinner (14 ships on the Hearth), same, 7 / 84 / 37, 35 ->
+    /// 10 / 98 / 20, 36. Not a gain for the Collective: its extra wins are mostly the Pinner's open games ending (Ponytail #492). The cost is
+    /// Hand +8 and Hearths lost +2 of 544 games. The 5-choice draw alone (no wait) spread less (top three 98 of 128) and cost more (Hand +12,
+    /// Hearths +7).
+    /// </summary>
+    private const int HardOpeningFrontDelay = 60;
+
+    /// <summary>OpeningFrontChoices at Hard: the 8 best sectors in reach for the opening fronts (HardOpeningFrontDelay has the numbers).</summary>
+    private const int HardOpeningFrontChoices = 8;
+
+    /// <summary>
+    /// CampaignIdleDays at Hard (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front with no shelling, raid,
+    /// landing, sabotage or incitement in its sector for 150 days ends. MedE, Hard mirror 1365-1492, 3000 days: fronts that ran 200+ days with
+    /// nothing done in their sector 132 of 2151 -> 57 of 2510 (a game's first front 25 -> 7), landings inside a front 54.8% -> 57.3%. Wins, H / C
+    /// / open, Hearths lost: that mirror 9 / 92 / 27, 24 -> 7 / 95 / 26, 19; Maverick's Pinner, same, 10 / 98 / 20, 36 -> 11 / 94 / 23, 31; Hard
+    /// mirror 1-288, 2000 days, 4 / 113 / 171, 27 -> 7 / 116 / 165, 27. Win-neutral (Hand +2, Collective +2 of 544 games), Hearths lost -10
+    /// (noise-sized). A 240-day bar did less (Collective -8 over the two 3000-day rows).
+    /// </summary>
+    private const int HardCampaignIdle = 150;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

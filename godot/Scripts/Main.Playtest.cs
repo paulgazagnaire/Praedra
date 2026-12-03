@@ -508,7 +508,9 @@ public partial class Main
         int myBit = Praedra.Core.Victory.ScenarioState.Bit(me);
         var hiddenCaptures = runEvents.Where(x => x.Ev is Praedra.Core.Control.SystemCaptured && (x.Aud & myBit) == 0).Select(x => (Praedra.Core.Control.SystemCaptured)x.Ev).ToList();
         var newMsgs = s.Messages.Skip(msgStart).ToList();
-        Expect(!hiddenCaptures.Any(c => newMsgs.Any(m => m.Day == c.Day && m.Text.Contains("captured " + c.System))),
+        // match the event's own line, not day and system: a world can change hands twice in a day, once out of sight (Collective to
+        // neutral as its troops leave) and once in sight (the player's landing), and the visible capture's line names the same world
+        Expect(!hiddenCaptures.Any(c => newMsgs.Any(m => m.Day == c.Day && m.Text == s.CaptureText(c))),
             $"no message about the {hiddenCaptures.Count} captures the player's side could not see");
         var sensorReports = runEvents.Where(x => x.Ev is Praedra.Core.Fog.SensorReport r && (x.Aud & myBit) != 0).Select(x => (Praedra.Core.Fog.SensorReport)x.Ev).ToList();
         Expect(sensorReports.All(r => r.Viewer == me), "the core gave Sensor reports only to the station owner");

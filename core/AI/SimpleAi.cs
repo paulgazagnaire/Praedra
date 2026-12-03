@@ -37,6 +37,7 @@ public sealed partial class SimpleAi
 
     // per-day scratch (rebuilt every PlanDay)
     private int _plannedLoad;
+    private int _optionalRefined; // OptionalBuildsPaid: refined today's optional orders already claim (SimpleAiEconomy.cs)
     private readonly HashSet<(string, YardFamily)> _busy = new();
     private readonly Dictionary<string, int> _reservedEnergy = new(StringComparer.Ordinal); // lookup only
     private readonly Dictionary<string, int> _reservedRaw = new(StringComparer.Ordinal);    // lookup only
@@ -86,8 +87,8 @@ public sealed partial class SimpleAi
 
     private void PlanDayPass()
     {
-        _submitted.Clear(); _plannedLoad = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear();
-        _capitalDone = _rallyDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
+        _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
+        _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
         int day = Today, phase = (int)_side;
         _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null;
         Remember();
@@ -115,7 +116,7 @@ public sealed partial class SimpleAi
     /// </summary>
     internal void PlanAdvisor(bool garrisons, bool production)
     {
-        _submitted.Clear(); _plannedLoad = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear();
+        _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
         _hops = null; _finishing = null;
         _rng = new GameRng((ulong)Today * 2 + (ulong)_side + 0x5B1B, 0xA1);
         _advisorNotes.Clear();
@@ -144,7 +145,11 @@ public sealed partial class SimpleAi
         return sb.ToString();
     }
 
-    private void Note(long seq, string kind, string detail) => _submitted.Add(new SubmittedOrder(seq, kind, detail));
+    private void Note(long seq, string kind, string detail, string? actedOn = null)
+    {
+        _submitted.Add(new SubmittedOrder(seq, kind, detail));
+        if (actedOn != null) FrontActed(actedOn); // CampaignIdleDays (SimpleAiCampaign.cs): a hit or a mission in a front's sector
+    }
 
     // ================================================================== what the AI may see (fog goes here)
 
@@ -262,7 +267,7 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>Two or more shield generators forbid an assault. No fog: the truth. Fog: from group C of the picture (unknown = not forbidden).</summary>
-    private bool AssaultForbiddenSeen(string system)
+    internal bool AssaultForbiddenSeen(string system)
     {
         if (_view == null) return _h.Defenses.AssaultForbidden(system);
         var fac = WallsSeen(system); // WinWallsForgetDays: SimpleAiCollectivePlans.cs
@@ -278,16 +283,16 @@ public sealed partial class SimpleAi
     /// power of the fleets that did nothing there, so the value then means "a power that failed here" (the batteries' return fire is in it,
     /// not only the shields): read it only as the power a pile must beat, never as the shield generators' strength (Ponytail #430).
     /// </summary>
-    private int ShieldStrengthSeen(string system)
+    internal int ShieldStrengthSeen(string system)
     {
         if (_view == null) return _h.Defenses.ShieldStrength(system);
         var fac = WallsSeen(system); // WinWallsForgetDays: SimpleAiCollectivePlans.cs
         if (ShieldsFelt(system, fac?.Stamp) is int felt) return felt; // SimpleAiCollectivePlans.cs: an own shelling since the last look met them
-        if (fac == null) return 0;
         int s = 0;
-        foreach (var (cls, count) in fac.Value)
-            if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator) s += c.Shield * count;
-        return s;
+        if (fac != null)
+            foreach (var (cls, count) in fac.Value)
+                if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Job == Praedra.Core.Defenses.DefenseJob.ShieldGenerator) s += c.Shield * count;
+        return Math.Max(s, RefusedWallsFloor(system, fac?.Stamp)); // SimpleAiCollectivePlans.cs: a refused landing means two generators at least
     }
 
     /// <summary>The events the AI reads (its own losses, captures, bombardments). No fog: all. Fog: the side's filtered feed (§N8).</summary>
@@ -308,10 +313,10 @@ public sealed partial class SimpleAi
             lookFoiled: Math.Max(_p.SpyFoilMemoryDays, _p.HqRecheckFoilDays), hqMoved: _p.HqMoveCooldownDays,
             character: _p.BooksTalentWindow && _side == Side.Collective ? Math.Max(_p.AbductionInfoDays, _p.BooksSenserInfoDays) : _p.AbductionInfoDays,
             harvesterYardGone: _p.HarvesterYardValue > 0 ? _p.HarvesterBuildSeenDays : 0, booksFailed: _p.BurnTheBooks ? _p.BooksRetryDays : 0,
-            shieldsFelt: _p.UseFog && _side == Side.Collective ? _p.ShieldsFeltDays : 0, // SimpleAiCollectivePlans.cs
+            shieldsFelt: _p.UseFog && SiegeReadsOn ? _p.ShieldsFeltDays : 0, // SimpleAiCollectivePlans.cs
             fighterGrounded: FighterWaitCap > 0 ? FighterWaitDays : 0,
             wallsRefused: WallsForgetOn ? _p.WinWallsForgetDays : 0, // SimpleAiCollectivePlans.cs
-            shieldsHit: WinSiegeOn && WallsForgetOn ? _p.ShieldsFeltDays : 0); // WinSiege: SimpleAiCollectivePlans.cs
+            shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0); // WinSiege: SimpleAiCollectivePlans.cs
         _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt);
         _assaultAt.Clear(); // every refusal of the orders it holds is in the feed by now (orders are checked in step 1 of the day they go in)
         var mem = _mem;
@@ -541,7 +546,7 @@ public sealed partial class SimpleAi
 
     /// <summary>The staging system: a held shipyard system (not the capital if another exists) nearest the enemy's core (the known HQ, else the
     /// campaign's sector, else the enemy system with the most facilities). New warships gather here.</summary>
-    private string? Rally()
+    internal string? Rally()
     {
         if (_rallyDone) return _rally;
         _rallyDone = true;

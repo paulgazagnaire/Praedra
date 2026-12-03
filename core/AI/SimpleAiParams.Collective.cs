@@ -104,4 +104,121 @@ public sealed partial record SimpleAiParams
     public int MissionRiskPercent { get; init; }
     /// <summary>MissionRiskPercent: the percent of the leaders seen coming by the target's guards that the planner counts as lost (ai tuning).</summary>
     public int MissionSeenLossPercent { get; init; } = 50;
+
+    /// <summary>
+    /// CampaignSkipWon (Rooster 2026-11-30, plan-sense review of a Hard game): a new front never goes to a sector the side already holds
+    /// <see cref="CampaignHoldPercent"/> of (the review would end it the next day). Without it, from about day 1300 of seed 7 two slots picked
+    /// and dropped two such sectors every day for 50 days, so the fronts a player could read flickered and no front went where worlds were
+    /// still to take. Off = such sectors may be picked (DEFAULT).
+    /// </summary>
+    public bool CampaignSkipWon { get; init; }
+
+    /// <summary>
+    /// SiegeMusterPercent (Rooster 2026-11-30, needs <see cref="WinSiege"/>): with the win target walled as seen, once the side's armed fleets
+    /// it can call (not due for repair; idle on a held world other than the home guard's, or flying to the rally) together shell this percent of
+    /// what the siege needs (the shields seen there plus <see cref="WinSiegeMarginPower"/>), its piles too weak to
+    /// siege alone gather at the rally (the shipyard nearest the enemy's capital) and wait there as one pile until it can; then it picks the
+    /// walled win target (m3-bombardment §2 hits = max(0, P - S), so only a combined pile breaks the walls). Hard mirror games left open at
+    /// day 2000: the Collective's fleets out-shelled Charter's 160-200 shields together from about day 1250, but the best one system held
+    /// 8-60. 0 = no muster (DEFAULT).
+    /// </summary>
+    public int SiegeMusterPercent { get; init; }
+
+    /// <summary>
+    /// SiegeMusterCycleDays / SiegeMusterMaxDays (Ponytail and Dev lead on #473): a stateless bound on the muster. It holds piles only for
+    /// SiegeMusterMaxDays of every SiegeMusterCycleDays, from a per-game offset; the rest of each cycle the piles act as without it (relief, targets, task forces), so a
+    /// pile never waits at the rally for good while the Hand's walls grow as fast as the Collective's fleets. Nothing new in the save.
+    /// CycleDays 0 = no bound (DEFAULT).
+    /// </summary>
+    public int SiegeMusterCycleDays { get; init; }
+    /// <summary>SiegeMusterCycleDays: the days of each cycle the muster may hold piles (ai tuning); held below CycleDays. The cycle starts at a
+    /// per-game offset drawn from the game plan (AiMemory.Plan), so the release window falls on other days in every game.</summary>
+    public int SiegeMusterMaxDays { get; init; }
+
+    /// <summary>
+    /// SiegeMusterCountAll (Rooster 2026-12-01): the muster's gate counts every armed fleet fit to fight (hull at RepairBelowPercent or more)
+    /// except the home guard, wherever it stands or flies, not only the fleets idle on held worlds or flying to the rally. In 8 MedE Hard games
+    /// left open at day 2000 with 70%+ of the worlds and Charter walled (160 shields, need 201), the Collective's whole navy shelled 186-315 but
+    /// the callable part averaged 14-32: every fleet that came home was sent out again at once, so the gate never opened and no pile gathered.
+    /// The release window (SiegeMusterCycleDays) still frees the piles. A fleet at an enemy or neutral world counts too (the whole fit navy); one
+    /// flying to the guard world does not (it joins the home guard there). Off = callable fleets only (DEFAULT).
+    /// </summary>
+    public bool SiegeMusterCountAll { get; init; }
+
+    /// <summary>
+    /// SiegeMusterStrike (Rooster 2026-12-01, rooster-log.md): with the muster on, a pile that shells its whole need and carries the regiments
+    /// Charter wants (WinTroopsWanted) goes to Charter, from any held world (not only the rally), outside MaxOffensives (only Easy sets one). In 94 of 144 muster spells that ended in a release (MedE Hard, seeds 1-96) a pile at
+    /// the rally had reached the need; on seed 12 day 1455 Charter scored 24181 and a world next to it 23069, so the tie-break among targets
+    /// within 5% sent the pile there. Before the pile is ready the target choice is unchanged, so it still varies per game.
+    /// Off = the pile picks its target like any other (DEFAULT).
+    /// </summary>
+    public bool SiegeMusterStrike { get; init; }
+
+    /// <summary>
+    /// RefusedWallsFloor (Rooster 2026-12-01, rooster-log.md): when a landing was refused for the shields since the last look (WallsRefused) and
+    /// the picture shows no shields or fewer (the look forgotten after WinWallsForgetDays, or older than the generators), the shields seen are at
+    /// least two of the weakest shield generator class, the fewest that forbid a landing (m3-assault check 4). Without it the siege muster's
+    /// need fell to WinSiegeMarginPower + 1 (41) and piles far too weak went to shell 160 shields. An own shelling since (ShieldsFelt) still
+    /// overrides. Off = a refusal forbids the landing but adds no shields (DEFAULT).
+    /// </summary>
+    public bool RefusedWallsFloor { get; init; }
+
+    /// <summary>
+    /// SiegeStrikeFirst (Rooster 2026-12-01, rooster-log.md): a pile ready for Charter (SiegeMusterStrike) strikes before relieving a threatened
+    /// world, unless that world is the Hearth's. On MedE Hard seeds 1-96, of the days a pile at the rally was ready, 96 sent it to Charter and
+    /// 92 sent it elsewhere, mostly to relieve a world. Off = relief first (DEFAULT).
+    /// </summary>
+    public bool SiegeStrikeFirst { get; init; }
+
+    /// <summary>
+    /// HearthRefugeStronger (Rooster 2026-12-01, rooster-log.md): the Hearth takes a refuge (QA-54: risk at HqMoveRisk and no world safe
+    /// enough) only when its own world is short (HearthShortHere) or the refuge stands on more regiments than its own world. Against Maverick's
+    /// evolved Hand e0042 (MedE, seeds 1301-1396) 121 of 272 ordered moves were refuges, on 0 or 1 regiment, most from worlds of 8 to 15
+    /// regiments after a Hand agent was seen; 6 of the 8 Hearths lost fell on such a refuge. Off = any refuge (DEFAULT).
+    /// </summary>
+    public bool HearthRefugeStronger { get; init; }
+
+    /// <summary>
+    /// HearthGuardInTransit (Rooster 2026-12-01): while the Hearth is on its way (m5-fog-and-hq §F6), its destination is the Collective's
+    /// critical world (CriticalSystem): its CriticalGarrison regiments stay and are built toward, a relief call for it ranks as the Hearth's
+    /// (SiegeStrikeFirst, PickRelief), the home guard goes there. Off = no critical world while it travels (DEFAULT).
+    /// </summary>
+    public bool HearthGuardInTransit { get; init; }
+
+    /// <summary>
+    /// HearthBesiegedLeaves (Rooster 2026-12-02, rooster-log.md): with enemy fleets on the Hearth's world weighing HearthBesiegedPinPercent or more
+    /// of what pins it (m5-fog-and-hq §F6 departure refusal, 100 - 5 x ships - 2 x fighters &lt; 31: 14 ships pin it, so 50% is 7 ships) the
+    /// Hearth leaves without waiting out HqMoveCooldownDays (MoveHq): one more day there may bring the pin. A lighter visit does not skip the
+    /// cooldown, so a lone warship cannot make the Hearth flee again and again, each arrival costing its sector 10 support (Ponytail #490). It
+    /// does not override HearthRefugeStronger: that override saved more Hearths (Hard mirror seeds 1-288, 30 lost -> 21) but cost 14 Collective
+    /// wins (112 -> 98), the Hearth landing on bare refuges. Off = as before (DEFAULT).
+    /// </summary>
+    public bool HearthBesiegedLeaves { get; init; }
+    /// <summary>HearthBesiegedLeaves: the share of the §F6 pin, in percent, that enemy ships seen on the Hearth's world must weigh before it skips the move cooldown (Rooster 2026-12-02, DEFAULT 50: 7 ships).</summary>
+    public int HearthBesiegedPinPercent { get; init; } = 50;
+
+    /// <summary>
+    /// OpeningFrontChoices (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md): the game's opening fronts (the first
+    /// CampaignsAtOnce) draw their sector from this many of the best-scoring sectors in reach instead of CampaignChoices, so the first blow is
+    /// not foretold by the map (Paul 2026-11-19: not predictable). The audit found the MedE first front in one of three sectors in 109 of 128
+    /// games (Excubia 42, Charter 34, Castra 33). 0 = CampaignChoices, as before (DEFAULT).
+    /// </summary>
+    public int OpeningFrontChoices { get; init; }
+
+    /// <summary>
+    /// OpeningFrontDelayDays (Rooster 2026-12-02, Dev lead's idea): the first front opens only on this day, after the Collective's first scouts
+    /// and spies have widened its picture of the Hand (m5-fog-and-hq), so OpeningFrontChoices can draw from more sectors than the 5 seen at the
+    /// start. 0 = from day one, as before (DEFAULT). With no front, Charter's WinTargetValue could draw a strong pile early (Ponytail #492):
+    /// counted before day 60 on Hard, 1365-1492, Collective fleets arriving at Charter: MedE 1 with the 60-day wait vs 3 without, MedA 0 vs 3,
+    /// landings 0 vs 1 (MedA) - the wait draws fewer, not more.
+    /// </summary>
+    public int OpeningFrontDelayDays { get; init; }
+
+    /// <summary>
+    /// CampaignIdleDays (Rooster 2026-12-02, ai-notes/2026-12-02-collective-plan-audit.md, empty fronts): a front ends when the side has not
+    /// shelled, raided, landed on, sabotaged or incited any world of its sector for this many days (from its start or its last such act), and the
+    /// next front is picked. The audit found 132 of 2151 MedE fronts ran their whole CampaignMaxDays with nothing done in their sector, 70 of
+    /// them a game's first or second front after #492. 0 = off, a front runs to CampaignMaxDays (DEFAULT).
+    /// </summary>
+    public int CampaignIdleDays { get; init; }
 }

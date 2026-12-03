@@ -44,7 +44,7 @@ public enum AiNoteKind
     ShieldsFelt,
     /// <summary>
     /// FighterGrounded (SimpleAiParams.FighterWaitMax): own squadron Value was set on the ground at System, built there (UnitCompleted), delivered
-    /// there from another yard (DeliveryArrived: the note is dated the day it lands) or unloaded (SquadronsUnloaded). Noted only while kept (off: none). Not saved before 2026-11-28: an older save loads with none.
+    /// there from another yard (DeliveryArrived: the note is dated the day it lands), unloaded (SquadronsUnloaded) or based (SquadronsBased: its carrier scrapped, or a squadron-only fleet landed). Noted only while kept (off: none). Not saved before 2026-11-28: an older save loads with none.
     /// </summary>
     FighterGrounded,
     /// <summary>
@@ -211,13 +211,18 @@ public sealed class AiMemory
                     n = new AiNote { Kind = AiNoteKind.FighterGrounded, System = uc.Destination, Value = uc.Object };
                 else if (e is DeliveryArrived da && ownFighter(da.Object)) // a squadron sent to another yard is set down there on arrival
                     n = new AiNote { Kind = AiNoteKind.FighterGrounded, System = da.System, Value = da.Object };
-                else if (e is SquadronsUnloaded su)
-                    foreach (int q in su.Squadrons.Items)
+                else if (e is SquadronsUnloaded or SquadronsBased)
+                {
+                    // unloaded, or based when their carrier was scrapped or a squadron-only fleet landed (SquadronsBased, Rooster 2026-11-29: a scrapped
+                    // carrier's squadrons wait on the ground like any other, m3-fleets §Carrying rules)
+                    var (squadrons, at) = e is SquadronsUnloaded su ? (su.Squadrons, su.System) : (((SquadronsBased)e).Squadrons, ((SquadronsBased)e).System);
+                    foreach (int q in squadrons.Items)
                     {
                         if (!ownFighter(q)) continue;
                         if (n != null) { n.Day = n.Floor = e.Day; Notes.Add(n); sources.Add(i); }
-                        n = new AiNote { Kind = AiNoteKind.FighterGrounded, System = su.System, Value = q };
+                        n = new AiNote { Kind = AiNoteKind.FighterGrounded, System = at, Value = q };
                     }
+                }
             }
             if (Keep.ShieldsHit > 0 && e is BombardmentStarted hit && hit.Side == Side && hit.Hits > 0)
             {

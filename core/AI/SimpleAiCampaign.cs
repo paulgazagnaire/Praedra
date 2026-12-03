@@ -26,8 +26,11 @@ public sealed class AiCampaign
     public int Conditions { get; set; }
     /// <summary>Enemy worlds the side saw in the sector when the front started (SimpleAiParams.FrontMemory).</summary>
     public int EnemyAtStart { get; set; }
+    /// <summary>The last day the side shelled, raided, landed on, sabotaged or incited a world of the sector, the front's start until then; 0 = a save
+    /// made before 2026-12-02, set to the day of the next review (SimpleAiParams.CampaignIdleDays).</summary>
+    public int LastAct { get; set; }
 
-    internal AiCampaign Copy() => new() { Sector = Sector, Started = Started, Strike = Strike, Number = Number, Previous = Previous, Plan = Plan, Conditions = Conditions, EnemyAtStart = EnemyAtStart };
+    internal AiCampaign Copy() => new() { Sector = Sector, Started = Started, Strike = Strike, Number = Number, Previous = Previous, Plan = Plan, Conditions = Conditions, EnemyAtStart = EnemyAtStart, LastAct = LastAct };
 }
 
 /// <summary>
@@ -92,6 +95,12 @@ public sealed partial class SimpleAi
     private AiCampaign? CampaignAt(string system) =>
         _h.Data.Galaxy.TryFindSystem(system, out int i) ? CampaignIn(_h.Data.Galaxy.Systems[i].Sector) : null;
 
+    /// <summary>CampaignIdleDays: a hit or a visible mission on a world of a running front's sector marks the front as acting today.</summary>
+    internal void FrontActed(string system)
+    {
+        if (CampaignOn && CampaignAt(system) is { } c) c.LastAct = Today;
+    }
+
     /// <summary>The first running campaign's sector (null with none): the agents' sabotage weighting and its rally read every campaign through CampaignIn.</summary>
     private string? CampaignSector => Campaigns().FirstOrDefault()?.Sector;
 
@@ -104,6 +113,8 @@ public sealed partial class SimpleAi
     private void PlanCampaign()
     {
         if (!CampaignOn) return;
+        // OpeningFrontDelayDays: no front before the first looks (scouts, espionage) have widened the picture
+        if (Today < _p.OpeningFrontDelayDays && (_mem.Campaign?.Number ?? 0) == 0) return; // rule: ai tuning, SimpleAiParams.OpeningFrontDelayDays
         int slots = Math.Max(1, _p.CampaignsAtOnce);
         if (slots > 1) { _mem.MoreCampaigns ??= new(); while (_mem.MoreCampaigns.Count < slots - 1) _mem.MoreCampaigns.Add(new AiCampaign { Started = Today }); }
         // a save made at a level with more slots (Hard, then played at Medium): drop the extra campaigns, which this review would never end (Ponytail on #398)
@@ -116,6 +127,12 @@ public sealed partial class SimpleAi
             {
                 var (enemy, held, pop, defences, stale) = SectorCounts(c.Sector);
                 bool done = enemy == 0 || (pop > 0 && held * 100 >= pop * _p.CampaignHoldPercent) || Today - c.Started >= _p.CampaignMaxDays;
+                // CampaignIdleDays: a front with no hit and no visible mission in its sector for that long is a front in name only (an empty front)
+                if (_p.CampaignIdleDays > 0)
+                {
+                    if (c.LastAct == 0) c.LastAct = Today; // a front from a save made before LastAct: its bar counts from the load, not from its start (Ponytail #493)
+                    if (Today - c.LastAct >= _p.CampaignIdleDays) done = true; // rule: ai tuning, SimpleAiParams.CampaignIdleDays
+                }
                 if (!done)
                 {
                     int age = Today - c.Started;
@@ -126,10 +143,10 @@ public sealed partial class SimpleAi
             if (_p.FrontMemory && c is { Sector.Length: > 0 }) RecordVerdict(c);
             int number = Math.Max(_mem.Campaign?.Number ?? 0, (_mem.MoreCampaigns is { Count: > 0 } mc ? mc.Max(x => x.Number) : 0)); // the game's count, every slot
             var others = Campaigns().Where(x => !ReferenceEquals(x, c)).Select(x => x.Sector).ToList();
-            string? pick = PickCampaignSector(c?.Sector, others);
+            string? pick = PickCampaignSector(c?.Sector, others, opening: number < Math.Max(1, _p.CampaignsAtOnce));
             var next = pick == null
                 ? new AiCampaign { Sector = "", Started = Today, Number = c?.Number ?? 0, Previous = c?.Sector }
-                : new AiCampaign { Sector = pick, Started = Today, Number = number + 1, Previous = c?.Sector,
+                : new AiCampaign { Sector = pick, Started = Today, LastAct = Today, Number = number + 1, Previous = c?.Sector,
                     Plan = _p.FrontPlans ? PickFrontPlan(pick, Campaigns().Where(x => !ReferenceEquals(x, c)).Select(x => x.Plan).ToList()) : AiFrontPlan.Campaign };
             if (pick != null && _p.FrontMemory) { var (cond, _, en) = FrontConditions(pick); next.Conditions = cond; next.EnemyAtStart = en; }
             if (k == 0) _mem.Campaign = next; else _mem.MoreCampaigns![k - 1] = next;
@@ -162,19 +179,27 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// The next campaign's sector: a sector with an enemy world the side sees within its reach (TargetHops, or CellsHops / GuerrillaHops when
-    /// those are on), scored by the worth of those worlds (slots and facilities, this game's liking) over their distance; one of the three best,
-    /// drawn from the private generator (seeded by the game plan), and not the last one when another is there. Paul 2026-11-19: not predictable.
+    /// those are on), scored by the worth of those worlds (slots and facilities, this game's liking) over their distance; one of the
+    /// CampaignChoices best (OpeningFrontChoices for the game's opening fronts), drawn from the private generator (seeded by the game plan), and
+    /// not the last one when another is there. Paul 2026-11-19: not predictable.
     /// </summary>
-    private string? PickCampaignSector(string? previous, IReadOnlyList<string> others)
+    internal string? PickCampaignSector(string? previous, IReadOnlyList<string> others, bool opening = false)
     {
         var g = _h.Data.Galaxy; var hops = Hops();
         var apart = others.Count == 0 ? null : LanesFromSectors(others);
         int reach = Math.Max(_p.TargetHops, Math.Max(CellsOn ? _p.CellsHops : 0, GuerrillaOn ? _p.GuerrillaHops : 0));
         var score = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        var won = new Dictionary<string, bool>(StringComparer.Ordinal); // CampaignSkipWon; lookups only
+        bool Won(string sector)
+        {
+            if (!won.TryGetValue(sector, out bool w)) { var (_, held, pop, _, _) = SectorCounts(sector); won[sector] = w = pop > 0 && held * 100 >= pop * _p.CampaignHoldPercent; }
+            return w;
+        }
         foreach (var sys in g.Systems)
         {
             string s = sys.Name;
             if (sys.IsOutsideSectors || hops[sys.Index] == 0 || hops[sys.Index] > reach || Destroyed(s) || !IsEnemyHeld(s)) continue;
+            if (_p.CampaignSkipWon && Won(sys.Sector)) continue; // rule: ai tuning, SimpleAiParams.CampaignSkipWon: the review would end it the next day
             if (apart != null && (others.Contains(sys.Sector) || SectorLanes(apart, sys.Sector) < _p.CampaignApartHops)) continue; // CampaignsAtOnce: another angle
             var slots = SlotsSeen(s);
             if (!slots.Populated) continue;
@@ -183,7 +208,7 @@ public sealed partial class SimpleAi
         }
         if (score.Count == 0) return null;
         var ranked = score.Where(kv => kv.Key != previous || score.Count == 1).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
-            .Take(Math.Max(1, _p.CampaignChoices)).ToList();
+            .Take(Math.Max(1, opening && _p.OpeningFrontChoices > 0 ? _p.OpeningFrontChoices : _p.CampaignChoices)).ToList(); // rule: ai tuning, SimpleAiParams.OpeningFrontChoices
         return ranked[_rng.NextInt(0, ranked.Count - 1)].Key;
     }
 

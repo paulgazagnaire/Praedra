@@ -265,6 +265,33 @@ public sealed partial record SimpleAiParams
     /// <summary>Target value added to the enemy HQ the side knows (KnownEnemyHq), and to the game-winning system for a pile of WinStrikeStrength
     /// (the Hand's known HQ, the Collective's Charter). AI tuning, the values of before as DEFAULTs.</summary>
     public int KnownHqValue { get; init; } = 200;
+    /// <summary>
+    /// Pin the Hearth (adaptive commander plan 5, AI trainer "Maverick" 2026-12-01): a Hand strike pile of at least this many ships goes to the
+    /// Hearth world its own picture shows (KnownEnemyHq) and stays in orbit there, landing when it can, instead of leaving; its blockade keeps
+    /// the Hearth from leaving (m5-fog-and-hq §F6 departure refusal: 100 - 5 x ships - 2 x fighters below 31, so 14 ships alone pin it) while
+    /// the strike comes, and strike piles fetch troops for the pinned Hearth whatever garrison they believe there (WinRushDefenders). Hand only,
+    /// a sparring tool (the Pinner bot, with HandReadsShellings). Measured against the Hard Collective, main e11dffa, MedE 1365-1492, 128 games,
+    /// games where the Hearth fell: plain Hard 19, HandReadsShellings alone 30, both 40 (paired, pin over reads: 1 against 11, z 2.9).
+    /// 0 = off. DEFAULT 0 (no level sets it; Dev lead 2026-12-01: never in a default the human sees).
+    /// </summary>
+    public int PinHearthShips { get; init; }
+    /// <summary>
+    /// Pin the Hearth: the pin holds only while the Hand's sighting of the Hearth (its picture's KnownHq stamp) is at most this many days old;
+    /// older, the ships return to their other work (Dev lead on #488: a Hearth that left under failed looks kept 14 ships on an empty world).
+    /// 0 = no limit. Measured with Pinner, Hard Collective, main a851328, MedE 1365-1492, 128 games: 180 days took 34 Hearths against 40 with no
+    /// limit (paired 4 against 10), with the same wins (12/77/39 against 12/78/38): a stale pin costs little and a capped one lets Hearths go.
+    /// The cap reads the sighting's age, not how long the pin has failed: ships in orbit do not refresh that sighting (m5-fog-and-hq §N5/§N6:
+    /// only a recon look, a full copy or a tip writes it; a fleet's presence writes it only with PresenceRevealsHq, off by default), so the
+    /// cap also lifts pins that still hold the Hearth, which likely explains most of the 6 Hearths it let go. DEFAULT 0 (Pinner keeps it).
+    /// </summary>
+    public int PinHearthMaxDays { get; init; }
+    /// <summary>
+    /// HandReadsShellings (AI trainer "Maverick" 2026-12-02, Dev lead on #488): the Hand reads its own shellings and refused landings as the
+    /// Collective does (ShieldsFeltDays, WinWallsForgetDays, WinWallsFeltDown at its win target, the Hearth its picture shows: SimpleAiHandPlans.cs
+    /// SiegeReadsOn). Hard Collective, main e11dffa, MedE 1365-1492, 128 games, Hand / Collective / open, Hearth lost: plain Hard 7/80/41, 19;
+    /// this alone 11/75/42, 30 (paired, Hearth 6 against 17, z 2.3). A sparring tool (Pinner). DEFAULT off (no level sets it).
+    /// </summary>
+    public bool HandReadsShellings { get; init; }
     public int WinTargetValue { get; init; } = 400;
     /// <summary>
     /// A fleet that has shelled a target lands when it carries what PickTarget asked (Need of half the believed defenders), not the full Need again.
@@ -326,8 +353,51 @@ public sealed partial record SimpleAiParams
     /// Collective walling its Hearth's world the same took the Hand's gain away). 0 = <see cref="FortifyShields"/> (DEFAULT); AiLevels sets 4 at
     /// Hard. Hard mirror, fog, day 3000, Hand / Collective / open, 384 games (MedE 601-856, MedA 601-728), main f010918: off 58/249/77 with
     /// Charter lost in 306 games, 4 shields 70/225/89 with Charter lost in 255; on the 288 games not used to pick it, 42/185/61 against 52/175/61.
+    /// Notes (Ponytail on #465): Charter's walls take 5 of its energy slots (4 shields and the Fortify battery), the battery comes after the 4 shields,
+    /// 2 builds later than with 2, and a stand-in capital after Charter falls gets FortifyShields (2), as the switch names Charter itself.
     /// </summary>
     public int CharterShields { get; init; }
+    /// <summary>
+    /// Optional stock paid now (AI trainer 2026-11-29, QA r272: seed 755 Hard mirror, the Hand ordered a Bond and 4 Pacifiers with 0 refined, and
+    /// its own upkeep-crisis scraps took them 20 to 70 days later): invasion regiments and troop transports are ordered only when the refined
+    /// pool already pays for them (m2-construction: a yard waits for refined, so an unpaid order sits while the upkeep room it booked can vanish).
+    /// Garrison regiments and warships keep their usual rules. Hand only. false = off (DEFAULT); Hard sets it with <see cref="CrisisScrapsSpareYards"/>
+    /// (measured together, see there).
+    /// </summary>
+    public bool OptionalBuildsPaid { get; init; }
+
+    /// <summary>
+    /// Spare yards before warships in an upkeep crisis (AI trainer 2026-11-30, QA-140: seeds 752 and 755 Hard mirror, MedA, the Hand lost mines,
+    /// scrapped 500+ upkeep of its warships by order, kept 9 advanced shipyards and 6 training facilities idle, then lost its worlds and, last,
+    /// its construction yards). When on, PlanUpkeepCrisis offers the side's idle shipyards and training facilities beyond
+    /// <see cref="CrisisKeepYards"/> per family first, highest upkeep first. Construction yards are never offered (they build the mines and
+    /// refineries that end the overdraft). Hand only. false = off (DEFAULT). Hard sets it, with <see cref="OptionalBuildsPaid"/>: Hard mirror, fog, day 3000, main
+    /// ce7d57c, 384 games (MedE 601-856, MedA 601-728), Hand / Collective / open 26/255/103 off, 37/217/130 both on; on the 288 games not
+    /// used before, 18/200/70 against 29/164/95. Medium (192 games) gained nothing: 11/155/26 off, 7/152/33 both, 8/155/29 this alone,
+    /// 10/155/27 OptionalBuildsPaid alone, so Medium keeps both off. The construction yards the Hand loses to autoscrap did not drop (1693
+    /// against 1751 at Hard): they go when the mine worlds are lost, below what any order can save.
+    /// </summary>
+    public bool CrisisScrapsSpareYards { get; init; }
+
+    /// <summary>Shipyards and training facilities each kept by CrisisScrapsSpareYards (busy ones first, then advanced ones, then lowest id). DEFAULT 2.</summary>
+    public int CrisisKeepYards { get; init; } = 2;
+
+    /// <summary>
+    /// Deep economy (AI trainer 2026-11-30): a new mine or refinery site loses this much score for each lane it lies short of being more than
+    /// DeepSiteHops lanes from the nearest world the side sees enemy-held (Nearby graph): next to one it loses DeepSiteHops times this,
+    /// DeepSiteHops + 1 lanes away or more nothing. So the Hand builds its economy where the raiders reach last. By day 1000 the
+    /// Collective's shelling destroys about 76 Hand facilities per game (Hard mirror, MedE 601-632). Hand only. 0 = off (DEFAULT).
+    /// </summary>
+    public int DeepSitePenalty { get; init; }
+    /// <summary>Deep economy: a site more than this many lanes from the enemy counts as safe (DeepSitePenalty). DEFAULT 4.</summary>
+    public int DeepSiteHops { get; init; } = 4;
+    /// <summary>
+    /// Deep economy (QA-141, AI trainer 2026-11-30): a site the enemy shelled within ShelledSiteDays counts as next to the enemy (the whole
+    /// DeepSitePenalty x DeepSiteHops), however deep it lies, so a deep world just shelled is no more attractive than the front. Needs
+    /// ShelledSitePenalty on (its notes). Without it, at Hard the deep penalty (up to 60) swamped the shelled one (10 per shelling) and the
+    /// share of new Hand mines and refineries on worlds shelled in the last 60 days rose from 1.0% to 1.8%. Off (DEFAULT).
+    /// </summary>
+    public bool DeepSiteShelledFront { get; init; }
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
     /// <summary>
@@ -446,6 +516,16 @@ public sealed partial record SimpleAiParams
     /// refineries before anything else and found no construction yard from the margin (YardsFromMargin). 0 = off (DEFAULT).
     /// </summary>
     public int RoomFloor { get; init; }
+    /// <summary>
+    /// Yard systems (AI trainer 2026-11-27, QA-127: the Medium Hand had 2-3 yard systems at day 200, each building one thing at a time, so its
+    /// bombarded mines and refineries never came back): while the side has fewer systems with a construction yard than this, it founds more
+    /// (m2-construction §Founding a construction yard), up to FoundYardsAtOnce at once, from the upkeep margin, while refined is at least
+    /// ExtraYardRefinedReserve. The Collective only (Rooster 2026-11-29, Paul "AI must SPEND": at day 250 the Hard Collective held 1,237 refined
+    /// and 1,435 upkeep room unspent with 2 construction yards and 1 shipyard; the Hand version measured flat on 2026-11-27). 0 = off (DEFAULT).
+    /// </summary>
+    public int FoundYardSystems { get; init; }
+    /// <summary>Yard systems: foundings at once (FoundYardSystems).</summary>
+    public int FoundYardsAtOnce { get; init; } = 2;
     /// <summary>
     /// Shell game (AI trainer 2026-11-26; the adaptive commander's Collective plan 2): with fog and SafeHearth, the Collective walls this many
     /// bolt-holes besides the Hearth's world (FortifyShields shields and FortifyBatteries batteries each, as Fortify; quiet held worlds far from
@@ -710,6 +790,12 @@ public sealed partial record SimpleAiParams
     public int DiplomacyValue { get; init; } = 400;
     public int NeutralDiplomacyPercent { get; init; } = 60;
     public int InciteValue { get; init; } = 300;
+    /// <summary>
+    /// InciteMinSupport (AI trainer 2026-11-30, Rooster's idea): the Collective sends no Incite Uprising to a world where its own support, as last
+    /// seen, is below this (m2-uprisings-and-garrison: an uprising starts and a world turns where the holder's support is low). Hard mirror, 16 games:
+    /// 888 of 1013 Incites went where the Collective's support was 40 or less. Medium and Hard set 41 (AiLevels, 288-seed numbers there). 0 = off (DEFAULT).
+    /// </summary>
+    public int InciteMinSupport { get; init; }
     /// <summary>Sabotage: per facility the picture shows at the target. DEFAULT.</summary>
     public int SabotageValuePerFacility { get; init; } = 60;
     public int ResearchValue { get; init; } = 250;

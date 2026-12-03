@@ -144,12 +144,13 @@ public sealed partial class SimpleAi
         return a * 100 / b;
     }
 
-    private string? CriticalSystem() => _side == Side.Hand ? Praedra.Core.Control.ControlModule.CapitalSystem : _h.HqSystem; // the system whose loss ends the game for the side
+    private string? CriticalSystem() => _side == Side.Hand ? Praedra.Core.Control.ControlModule.CapitalSystem
+        : _h.HqSystem ?? (_p.HearthGuardInTransit ? HearthBound() : null); // rule: ai tuning, SimpleAiParams.HearthGuardInTransit // the system whose loss ends the game for the side
     /// <summary>
     /// The home guard stands at the system whose loss ends the game for the side, when the side holds it. New warships are only sent there
     /// when it has a shipyard (so the guard can be topped up); otherwise the guard is whatever fleet already stands there.
     /// </summary>
-    private string? GuardSystem() { var c = CriticalSystem(); return c != null && Held(c) ? c : null; }
+    internal string? GuardSystem() { var c = CriticalSystem(); return c != null && Held(c) ? c : null; }
 
     private bool? _alarm;
     /// <summary>
@@ -356,7 +357,7 @@ public sealed partial class SimpleAi
             if (dsHere.Count > 0) { strike = HarvesterHome(dsHere, strike); }
             else strike = HarvesterCall(g.Key, strike);
             if (strike.Count == 0) continue;
-            var forces = TaskForces(strike);
+            var forces = SiegeMusterAt(g.Key) ? new List<List<Fleet>> { strike } : TaskForces(strike); // SiegeMusterPercent: SimpleAiCollectivePlans.cs
             _tfClaims = forces.Count > 1 ? Claims() : null;
             foreach (var tf in forces)
             {
@@ -547,6 +548,9 @@ public sealed partial class SimpleAi
         bool damaged = p.HullPct < _p.RepairBelowPercent;
         // rule: ai tuning, SimpleAiParams.CapitalAlarmDays: the capital in danger and its guard short, so the pile goes home (its yards repair it there too)
         if (CapitalAlarm() && GuardSystem() is { } home && home != at && Str(f) > 0 && GuardStrengthNow(home) < HomeWanted() && Move(f, home)) return;
+        if (!damaged && PinHearthTarget(p, at) is { } pin && Move(f, pin)) return; // rule: ai tuning, SimpleAiParams.PinHearthShips (SimpleAiHandPlans.cs)
+        if (!damaged && SiegeMusterHolds(p, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterPercent (SimpleAiCollectivePlans.cs)
+        if (!damaged && SiegeStrikeBeforeRelief(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeStrikeFirst (SimpleAiCollectivePlans.cs)
         // defence first: a threatened system we can relieve beats repairs
         var relief = PickRelief(p, at);
         if (relief != null && Move(f, relief)) return;
@@ -574,6 +578,7 @@ public sealed partial class SimpleAi
             }
             // the system that wins the game, believed (nearly) undefended and within reach: load the regiments it needs first, then go for it
             if (aboard < WinTroopsWanted(p, at) && Fetch()) return;
+            if (SiegeMusterStrikes(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterStrike (SimpleAiCollectivePlans.cs)
             bool limited = _p.MaxOffensives != int.MaxValue;
             var t = !limited || Offensives() < _p.MaxOffensives ? PickTarget(p, aboard, at) : null;
             if (t != null && Move(f, t)) { if (limited) _offensives++; return; }
@@ -600,7 +605,7 @@ public sealed partial class SimpleAi
         var enemies = TargetFleetsAt(win);
         if (enemies.Count > 0 && Duel(p.Members, enemies) < TargetOdds(win)) return 0;
         int d = DefendersAt(win);
-        if (d > _p.WinRushDefenders) return 0;
+        if (d > _p.WinRushDefenders && !PinOn(win)) return 0; // rule: ai tuning, SimpleAiParams.PinHearthShips: a pinned Hearth waits, so the troops come whatever its garrison
         int need = Need(_h.Bombardment.Power(p.Leader) > 0 ? d / 2 : d);
         return need <= p.Aboard + p.FreeSlots ? need : 0;
     }
@@ -645,6 +650,7 @@ public sealed partial class SimpleAi
         }
         int aboard = _h.Troops.RegimentsAboard(f).Count;
         int d = DefendersAt(at);
+        bool pinned = PinHolds(at, mineHere); // rule: ai tuning, SimpleAiParams.PinHearthShips: the pin stays in orbit instead of leaving (SimpleAiHandPlans.cs)
         bool canShell = _h.Bombardment.Power(f) > 0;
         if (WreckHere(f, at, mineHere, aboard)) return; // WreckShields (SimpleAiCollectivePlans.cs): Wreckers sabotage the shields from orbit first
         if (AssaultForbiddenSeen(at))
@@ -656,12 +662,12 @@ public sealed partial class SimpleAi
                 && mineHere.Sum(x => _h.Bombardment.Power(x)) > ShieldStrengthSeen(at))
             {
                 long sq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
-                Note(sq, "Bombard", $"fleet {f.Id} shells the shields of {at}");
+                Note(sq, "Bombard", $"fleet {f.Id} shells the shields of {at}", at);
                 return;
             }
-            Leave(f); return; // rule: m3-planetary-defenses (assault forbidden, 2+ shield generators)
+            if (!pinned) Leave(f); return; // rule: m3-planetary-defenses (assault forbidden, 2+ shield generators)
         }
-        if (_view != null && !SlotsSeen(at).Populated) { Leave(f); return; } // fog: the target was picked unseen; an empty world cannot be assaulted
+        if (_view != null && !SlotsSeen(at).Populated) { if (!pinned) Leave(f); return; } // fog: the target was picked unseen; an empty world cannot be assaulted
         // rule: m3-assault §Order and preconditions: a fleet has one order at a time, so shell one day and land the next.
         bool win = at == WinTarget();
         // fog: the shelling cannot be seen to work, so even the winning system is shelled a bounded number of times
@@ -672,13 +678,13 @@ public sealed partial class SimpleAi
         if (RaidTarget(at, canShell) && RaidShieldsOk(at, ShellPower(mineHere), false) && !(aboard >= 1 && aboard >= Need(d / 2)))
         {
             long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Civilian);
-            Note(seq, "Raid", $"fleet {f.Id} raids {at}");
+            Note(seq, "Raid", $"fleet {f.Id} raids {at}", at);
             return;
         }
         if (d > 0 && _h.Bombardment.Power(f) > 0 && RaidShieldsOk(at, ShellPower(mineHere), false) && ((win && _view == null) || RecentBombardments(at) < maxShell))
         {
             long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
-            Note(seq, "Bombard", $"fleet {f.Id} shells {at}");
+            Note(seq, "Bombard", $"fleet {f.Id} shells {at}", at);
             return;
         }
         // rule: ai tuning (m6 stall fix). PickTarget chose this system on Need(d / 2) (the shelling halves the defenders); the landing here asked for
@@ -688,11 +694,11 @@ public sealed partial class SimpleAi
         if (aboard >= 1 && aboard >= Need(shelled ? d / 2 : d))
         {
             long seq = _h.Assault.SubmitAssault(_side, f.Id, at);
-            Note(seq, "Assault", $"fleet {f.Id} lands on {at}");
+            Note(seq, "Assault", $"fleet {f.Id} lands on {at}", at);
             if (WallsForgetOn) _assaultAt[seq] = at; // WallsRefused: SimpleAiCollectivePlans.cs
             return;
         }
-        Leave(f);
+        if (!pinned) Leave(f);
     }
 
     private void Leave(Fleet f)
