@@ -1,3 +1,4 @@
+using Praedra.Core.Clock;
 using Praedra.Core.Map;
 
 namespace Praedra.Core.AI;
@@ -91,5 +92,43 @@ public sealed partial class SimpleAi
         }
         if (ranked.Count == 0) return null;
         return AreaKeyPrefix + ranked[_rng.NextInt(0, ranked.Count - 1)].Name;
+    }
+
+    // ================================================================== zone play (Rooster 2026-12-04)
+
+    private bool ZonePlayOn => _p.ZoneNeutralPercent > 0 && _h.Influence.On && _side == Side.Collective;
+    private Praedra.Core.Influence.InfluenceMap? _zoneMap; // per day pass
+
+    /// <summary>
+    /// The influence map as the side sees it (m6-influence-zones §Z8 Fog): its own worlds with their true support, the worlds its picture shows
+    /// enemy-held with the support the picture shows (100 less the side's own support seen; 75 when unknown), no others.
+    /// </summary>
+    private Praedra.Core.Influence.InfluenceMap ZoneMapSeen()
+    {
+        if (_zoneMap != null) return _zoneMap;
+        var g = _h.Data.Galaxy;
+        if (_view == null) return _zoneMap = _h.Influence.Map();
+        return _zoneMap = _h.Influence.Compute(_h.Influence.Params, i =>
+        {
+            string n = g.Systems[i].Name;
+            if (Destroyed(n)) return null;
+            if (Held(n)) return _h.Economy.SlotsOf(n).Populated ? _side : null;
+            return IsEnemyHeld(n) && SlotsSeen(n).Populated ? Enemy : null;
+        }, (i, side) =>
+        {
+            string n = g.Systems[i].Name;
+            if (side == _side) return _h.Economy.SupportOf(n, _side);
+            return SupportSeen(n) is int own ? 100 - own : 75;
+        });
+    }
+
+    /// <summary>
+    /// ZoneNeutralPercent: a neutral world the side sees inside the enemy's zone drifts to the enemy (§Z5), so taking it or winning its people
+    /// first is worth this much more. 0 = off.
+    /// </summary>
+    private long ZoneNeutralValue(StarSystem sys, long value)
+    {
+        if (!ZonePlayOn || IsEnemyHeld(sys.Name) || Held(sys.Name)) return value;
+        return ZoneMapSeen().Zone[sys.Index] == Enemy ? value * (100 + _p.ZoneNeutralPercent) / 100 : value;
     }
 }

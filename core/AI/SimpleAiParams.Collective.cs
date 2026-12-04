@@ -229,4 +229,9 @@ public sealed partial record SimpleAiParams
     /// DEFAULT 60 (the rules' area).
     /// </summary>
     public int FrontAreaRadius { get; init; } = 60;
+    /// <summary>
+    /// Zone play (Rooster 2026-12-04, influence zones): a neutral world the Collective sees inside the Hand's zone (it drifts to the Hand,
+    /// m6-influence-zones §Z5) is worth this percent more as an invasion target and for Diplomacy. Read only with InfluenceZones on. 0 = off (DEFAULT).
+    /// </summary>
+    public int ZoneNeutralPercent { get; init; }
 }
