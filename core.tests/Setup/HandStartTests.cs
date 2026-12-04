@@ -18,7 +18,7 @@ public class HandStartTests
     [InlineData(StartPreset.MedE, 2)]
     public void TheHandStartsWithABigFleetAndSpreadTroops(StartPreset preset, int seed)
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = preset, Settings = new GameSettings { BigHandStart = true } });
+        var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = preset, Settings = new GameSettings { BigHandStart = true, InfluenceZones = false } }); // spread by sector (zones on: AreaSpread below)
         var forces = NewGameData.Default.Forces;
         var eco = h.Economy; var galaxy = h.Data.Galaxy;
 
@@ -48,6 +48,23 @@ public class HandStartTests
         // the Collective spreads none, and the Hand keeps room to build: upkeep load under 80% of capacity on day one
         Assert.Equal(0, forces.Int(Side.Collective, "spread_regiments"));
         Assert.True(eco.Load(Side.Hand) * 100 < eco.Capacity(Side.Hand) * 80, $"Hand load {eco.Load(Side.Hand)} of {eco.Capacity(Side.Hand)}");
+    }
+
+    // m6-influence-zones §Areas S7: with zones on, every held world (but Charter and the HQ) lies within AreaRadius of a spread stack, and the
+    // stacks stand more than AreaRadius apart
+    [Theory]
+    [InlineData(StartPreset.MedA, 1)]
+    [InlineData(StartPreset.MedE, 2)]
+    public void AreaSpread_OneStackPerArea(StartPreset preset, int seed)
+    {
+        var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = preset, Settings = new GameSettings { BigHandStart = true, InfluenceZones = true } });
+        var g = h.Data.Galaxy; var eco = h.Economy; int r = h.Influence.Params.AreaRadius;
+        int per = NewGameData.Default.Forces.Int(Side.Hand, "spread_regiments", true);
+        var held = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).Where(n => n != "Charter" && n != h.HqSystem).ToList();
+        var stacks = held.Where(n => eco.Objects.Count(o => o.Category == ObjectCategory.Regiment && o.Side == Side.Hand && o.Class == "Pacifiers" && o.System == n) >= per).ToList();
+        Assert.NotEmpty(stacks);
+        foreach (var n in held) Assert.Contains(stacks, s => g.Within(g.Get(s).Index, r).Contains(g.Get(n).Index));
+        foreach (var a in stacks) foreach (var b in stacks) if (a != b) Assert.DoesNotContain(g.Get(b).Index, g.Within(g.Get(a).Index, r));
     }
 
     // m5-setup-and-victory §Starting forces (Hand big military), QA-114: the other presets keep the Hand under its upkeep capacity on day one.

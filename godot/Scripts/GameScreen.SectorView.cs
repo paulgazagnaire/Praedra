@@ -256,6 +256,7 @@ public partial class GameScreen
     void ToggleSectorView()
     {
         if (SectorViewOpen) { CloseSectorView(); return; }
+        if (ZonesOn) return;   // no sectors to open with influence zones
         string at = _view.Selected >= 0 ? G.Systems[_view.Selected].Name : S.MyHqSystem ?? GameBoot.HandCapital;
         OpenSector(SectorOf(at) ?? _secOrder.FirstOrDefault());
     }

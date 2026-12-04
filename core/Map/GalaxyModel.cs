@@ -106,6 +106,37 @@ public sealed class Galaxy
     /// </summary>
     public IReadOnlyList<int> NearOf(int system) => _near[system];
 
+    /// <summary>
+    /// Every system within <paramref name="radius"/> map units of <paramref name="system"/> (itself included), in index order (= ordinal names).
+    /// Integer test dx*dx + dy*dy &lt;= r*r. rule: m6-influence-zones §Areas (the area that replaces a sector).
+    /// </summary>
+    public IReadOnlyList<int> Within(int system, int radius)
+    {
+        var list = new List<int>();
+        long r2 = (long)radius * radius;
+        var c = Systems[system];
+        foreach (var s in Systems)
+        {
+            long dx = s.MapX - c.MapX, dy = s.MapY - c.MapY;
+            if (dx * dx + dy * dy <= r2) list.Add(s.Index);
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// The scope a "sector" rule walks around a system: with <paramref name="areaRadius"/> above 0 the systems within that radius (influence
+    /// zones on); else the system's sector members, or nothing for a system outside every sector. Index order either way.
+    /// rule: m6-influence-zones §Areas.
+    /// </summary>
+    public IReadOnlyList<int> AreaOf(int system, int areaRadius)
+    {
+        if (areaRadius > 0) return Within(system, areaRadius);
+        var star = Systems[system];
+        if (star.IsOutsideSectors) return Array.Empty<int>();
+        foreach (var sec in Sectors) if (sec.Name == star.Sector) return sec.Members;
+        return Array.Empty<int>();
+    }
+
     /// <summary>True when the system lies on a lane (has at least one route link). rule: m1-travel §Rule, m5-fog-and-hq N4 (Sensor Stations).</summary>
     public bool OnRoute(int system) => _neighbours[system].Length > 0;
 

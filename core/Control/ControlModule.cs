@@ -378,6 +378,10 @@ public sealed class ControlModule
 
     // rule: m2-control-and-capture §After the flip. Every system of the world's sector (name order, the world itself included) that is populated,
     // was ever held and whose losing side's support is below the threshold gets ChangeSupport toward the gaining side (through the normal damping).
+    /// <summary>0 = the sector step walks the sector (Classic); above 0 = the systems within this many map units (influence zones on).
+    /// rule: m6-influence-zones §Areas S1.</summary>
+    public int AreaRadius { get; set; }
+
     private void SectorStep(StepContext ctx, CaptureInfo info, int prevMil, int newMil)
     {
         Side? old = info.Old, holder = info.New;
@@ -399,10 +403,9 @@ public sealed class ControlModule
         else if (newMil == 0) { amount = SectorStepTroopsLeft; threshold = SectorStepAlwaysThreshold; }
         else { amount = SectorStepAssault; threshold = SectorStepAlwaysThreshold; }
         if (amount == 0) return; // the applier skips the amount 0 cases
-        var star = _galaxy.Get(info.System);
-        if (star.IsOutsideSectors) return; // no sector, nothing to walk (DEFAULT)
-        var sector = _galaxy.Sectors.First(s => s.Name == star.Sector);
-        foreach (var idx in sector.Members) // name order
+        if (!_galaxy.TryFindSystem(info.System, out int at)) return; // an unknown world walks nothing (never system 0: Ponytail #511)
+        // no sector, nothing to walk (DEFAULT); with influence zones on, the area around the world (rule: m6-influence-zones §Areas S1)
+        foreach (var idx in _galaxy.AreaOf(at, AreaRadius)) // name order
         {
             string name = _galaxy.Systems[idx].Name;
             if (_eco.IsDestroyed(name) || !_eco.SlotsOf(name).Populated || !EverHeld(name)) continue;

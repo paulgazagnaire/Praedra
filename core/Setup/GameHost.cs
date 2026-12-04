@@ -62,6 +62,8 @@ public sealed class GameHost
     public DefenseModule Defenses { get; }
     /// <summary>Lane tolls: toll room per side, raid timers and cuts (slot 6.65), the read API for the AI and the screens. rule: m6-lane-tolls.</summary>
     public TollModule Tolls { get; }
+    /// <summary>Influence zones (slot 6.2 after the support timers when InfluenceZones is on). rule: m6-influence-zones.</summary>
+    public Praedra.Core.Influence.InfluenceModule Influence { get; }
     public BombardmentModule Bombardment { get; }
     /// <summary>The harvester: Destroy System (slot 5.1), the sector flag (5.6), the build cap. rule: m5-harvester.</summary>
     public Praedra.Core.Harvester.HarvesterModule Harvester { get; }
@@ -197,9 +199,14 @@ public sealed class GameHost
         Tolls.RaidCutRamp = settings.RaidCutRamp;
         Tolls.DefendedStopsImmune = settings.DefendedStopsImmune;
         Tolls.EnemyTollsHidden = settings.EnemyTollsHidden;
+        Influence = Praedra.Core.Influence.InfluenceModule.Attach(game, data.Galaxy, Fleets, Economy, Support, settings.Influence, settings.InfluenceZones);
+        // rule: m6-influence-zones §Areas (Paul 2026-12-04, 8B): with zones on, every rule that walked a sector walks the area around the world
+        int area = settings.InfluenceZones ? Influence.Params.AreaRadius : 0;
+        Control.AreaRadius = area;
         Bombardment = BombardmentModule.Attach(game, Economy, Fleets, Support, Defenses, settings.Bombard);
         // After the bombardment (its slot 5.1 hook runs first) and before the assault. rule: m5-harvester §2 ("resolved in slot 5.1 after the bombardment hook")
         Harvester = Praedra.Core.Harvester.HarvesterModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, Construction, settings.Harvester, data.Population);
+        Harvester.AreaRadius = area;
         Construction.UnitAppeared += Harvester.OnUnitAppeared; // after the fleet module's handler (the ship has joined its fleet): HarvesterDeployed
         Assault = AssaultModule.Attach(game, Economy, Fleets, Troops, Control, Defenses, Bombardment, settings.Assault);
         // Slot 5: registered after the fleet module's contact hook, so it runs after it, and (slot 5 precedes 5.1 and 5.2) before bombardment and assault.
@@ -207,6 +214,7 @@ public sealed class GameHost
         Repair = Praedra.Core.Repair.RepairModule.Attach(game, Fleets, data.Repair); // slot 6.8
         Repair.YardSuspended = Construction.IsSuspendedAt; // a blockade or an uprising drops FastRepair. rule: m4-retreat-damage-repair §5
         Fog = Praedra.Core.Fog.FogModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, settings.Fog, settings.Hq); // after repair (shares 6.8)
+        Fog.AreaRadius = area;
         Research = Praedra.Core.Research.ResearchModule.Attach(game, Economy, Fleets, data.Research, settings.Research); // slot 6.9, after repair
         Construction.ResearchOrderReached = Research.OrderReached; // the research gate reads the side's levels. rule: m5-research §Availability test
         // Characters: slots 2 and 3 after the fleets, 6.10 after research. The three M3 leadership hooks, the Navigator speed, the system General

@@ -59,6 +59,7 @@ internal sealed class DerivedWorld
     public static GameSettings Settings(ControlRule rule = ControlRule.Derived, HarvesterParams? ds = null) => new()
     {
         IncidentsEnabled = false, DebugOrdersEnabled = true, ControlRule = rule, Economy = new EconomyParams { ScrapPeriod = 1_000_000 }, Harvester = ds,
+        InfluenceZones = false, // the sector step by sectors (m6-influence-zones §Areas has its own tests)
     };
 
     /// <summary>Owner (null = neutral) and Collective support, set up between Steps.</summary>

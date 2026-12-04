@@ -25,7 +25,7 @@ public partial class GameScreen
         var (ownerKnown, owner) = S.KnownOwnerOf(name);
         var pic = S.Picture(name);
         bool sees = S.Sees(name);
-        string sector = sys.IsOutsideSectors ? "Outside the sectors" : sys.Sector;
+        string sector = ZonesOn ? ZoneWords(idx) : sys.IsOutsideSectors ? "Outside the sectors" : sys.Sector;
 
         var tags = new List<(string, Color)>();
         if (name == S.MyHqSystem) tags.Add((Me == Side.Hand ? "YOUR CAPITAL" : "YOUR HQ", Ui.Gold));

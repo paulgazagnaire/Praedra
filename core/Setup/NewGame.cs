@@ -195,11 +195,27 @@ public static class NewGame
         {
             string sClass = forces.Str(side, "spread_regiment_class");
             var galaxy = host.Data.Galaxy;
+            if (host.Settings.InfluenceZones)
+            {
+                // rule: m6-influence-zones §Areas S7: one stack on the held world with the most free energy, then the same among the held worlds
+                // farther than AreaRadius from every stack so far, until none is left (candidates in ordinal order, ties as BestEnergy breaks them)
+                int area = host.Influence.Params.AreaRadius;
+                var left = held.Where(h => h != baseSys && h != hqSys && galaxy.TryFindSystem(h, out _)).OrderBy(h => h, StringComparer.Ordinal).ToList();
+                while (left.Count > 0 && BestEnergy(host, left, null) is { } at)
+                {
+                    for (int i = 0; i < spread; i++) eco.AddObject(side, sClass, at);
+                    var near = new HashSet<int>(galaxy.Within(galaxy.Get(at).Index, area));
+                    left = left.Where(h => h != at && !near.Contains(galaxy.Get(h).Index)).ToList();
+                }
+            }
+            else
+            {
             var bySector = held.Where(h => h != baseSys && h != hqSys && galaxy.TryFindSystem(h, out int ix) && !galaxy.Systems[ix].IsOutsideSectors)
                 .GroupBy(h => { galaxy.TryFindSystem(h, out int ix); return galaxy.Systems[ix].Sector; }).OrderBy(g => g.Key, StringComparer.Ordinal);
             foreach (var g in bySector)
                 if (BestEnergy(host, g.ToList(), null) is { } at)
                     for (int i = 0; i < spread; i++) eco.AddObject(side, sClass, at);
+            }
         }
 
         // fleets: in file order while the maintenance load stays within fill_percent of the capacity

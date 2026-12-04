@@ -162,7 +162,7 @@ public partial class GalaxyView
         public override void _Process(double delta)
         {
             var look = Look;
-            Visible = look != SectorLook.Off;
+            Visible = look != SectorLook.Off && !_v.ZonesOn;   // influence zones replace sectors
             if (!Visible) return;
             var player = _v.Player ?? Side.Hand;
             _mat.SetShaderParameter("you_col", _v.SideColor(player));

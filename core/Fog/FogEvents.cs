@@ -38,7 +38,7 @@ public sealed record FleetSighted(int Index, int Day, Side Viewer, string System
 public sealed record SensorReport(int Index, int Day, Side Viewer, string System, Side FleetSide, SensorSize Size, int ReachDay) : GameEvent(Index, Day, nameof(SensorReport));
 
 /// <summary>A side received an "HQ is in this sector" clue. Audience: that side. rule: §N6 (SectorSuspicion).</summary>
-public sealed record HqSectorClueGiven(int Index, int Day, Side Viewer, string Sector) : GameEvent(Index, Day, nameof(HqSectorClueGiven));
+public sealed record HqSectorClueGiven(int Index, int Day, Side Viewer, string Sector, int Radius = 0) : GameEvent(Index, Day, nameof(HqSectorClueGiven));
 
 /// <summary>A spy's success also told the side where the Hearth stands (the Hearth tip). Audience: that side only. rule: §N6a.</summary>
 public sealed record HearthTipGiven(int Index, int Day, Side Viewer, string System) : GameEvent(Index, Day, nameof(HearthTipGiven));
