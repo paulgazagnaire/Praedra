@@ -286,6 +286,13 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int PinHearthMaxDays { get; init; }
     /// <summary>
+    /// Pin the Hearth: while the pin holds, the Hearth world's picture is re-checked by a look when this many days old, and this many days after a
+    /// foiled look (instead of HqRecheckDays and HqRecheckFoilDays), so a pin on a world the Hearth left before the ships came is lifted sooner (a
+    /// look that finds no Hearth clears the picture: m5-fog-and-hq §N5 KnownHq). Dev lead 2026-12-04 after #509: no timer cap; MedA probe on
+    /// 1365-1428 had 21 of 40 pins on an empty world (2680 pin-days against 1831 real), looks there 44 (28 landed). 0 = off. DEFAULT 0.
+    /// </summary>
+    public int PinRecheckDays { get; init; }
+    /// <summary>
     /// HandReadsShellings (AI trainer "Maverick" 2026-12-02, Dev lead on #488): the Hand reads its own shellings and refused landings as the
     /// Collective does (ShieldsFeltDays, WinWallsForgetDays, WinWallsFeltDown at its win target, the Hearth its picture shows: SimpleAiHandPlans.cs
     /// SiegeReadsOn). Hard Collective, main e11dffa, MedE 1365-1492, 128 games, Hand / Collective / open, Hearth lost: plain Hard 7/80/41, 19;
