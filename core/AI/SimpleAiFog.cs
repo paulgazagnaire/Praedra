@@ -110,7 +110,7 @@ public sealed partial class SimpleAi
 
     // ================================================================== the Hand's belief map of the Hearth (ai/07 §7)
 
-    private bool HqSearchOn => _view != null && _side == Side.Hand && KnownEnemyHq == null;
+    private bool HqSearchOn => _view != null && _side == Side.Hand && KnownEnemyHq == null && !HearthGoneFinish; // FinishAfterHearth: no search for a Hearth that is gone
 
     /// <summary>HQ belief weight of a system (0 = cannot hold it as far as the Hand knows). Hand with fog only.</summary>
     private int Belief(string system) => Beliefs().TryGetValue(system, out var w) ? w : 0;

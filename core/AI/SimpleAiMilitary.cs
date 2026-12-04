@@ -713,11 +713,16 @@ public sealed partial class SimpleAi
     /// <summary>FinishWhenAheadRatio: the side holds at least that many times the systems it knows the enemy to hold (cached per day).</summary>
     private bool Finishing()
     {
-        if (_p.FinishWhenAheadRatio <= 0) return false;
+        bool after = HearthGoneFinish;
+        if (_p.FinishWhenAheadRatio <= 0 && !after) return false;
         if (_finishing is bool b) return b;
-        int enemy = EnemySystems().Count();
-        return (bool)(_finishing = enemy > 0 && HeldSystems().Count() >= _p.FinishWhenAheadRatio * enemy);
+        int enemy = EnemySystems().Count(), held = HeldSystems().Count();
+        // rule: ai tuning, SimpleAiParams.FinishAfterHearth (the Hearth is gone: any lead is worth finishing, m5-setup-and-victory §Capital and control)
+        return (bool)(_finishing = enemy > 0 && ((_p.FinishWhenAheadRatio > 0 && held >= _p.FinishWhenAheadRatio * enemy) || (after && held > enemy)));
     }
+
+    /// <summary>FinishAfterHearth applies: the Hand, and the Hearth destroyed (HqDestroyed goes to both sides, m5-fog-and-hq §F7).</summary>
+    private bool HearthGoneFinish => _p.FinishAfterHearth && _side == Side.Hand && S.Scenario.Hq.Status == Praedra.Core.Fog.HqStatus.Destroyed;
     private bool? _finishing;
 
     private int[] Hops()
