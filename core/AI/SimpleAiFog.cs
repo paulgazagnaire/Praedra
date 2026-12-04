@@ -138,7 +138,12 @@ public sealed partial class SimpleAi
         var sightings = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var s in _view.Sightings(Today - _view.ObservedWindowDays))
             if (s.Side == Side.Collective) sightings[s.System] = sightings.GetValueOrDefault(s.System) + 1;
-        var clues = new HashSet<string>(_view.HqSectorClues.Select(c => c.Sector), StringComparer.Ordinal);
+        var clues = new HashSet<string>(_view.HqSectorClues.Where(c => c.Radius == 0).Select(c => c.Sector), StringComparer.Ordinal);
+        // area clues (influence zones on): the Hearth is within Radius of a world (rule: m6-influence-zones §Areas S5); by world index
+        var areaClues = _view.HqSectorClues.Where(c => c.Radius > 0 && _h.Data.Galaxy.TryFindSystem(c.Sector, out _))
+            .Select(c => (Centre: _h.Data.Galaxy.Get(c.Sector), c.Radius)).ToList();
+        bool InAreaClue(Praedra.Core.Map.StarSystem s) => areaClues.Any(a =>
+            (long)(s.MapX - a.Centre.MapX) * (s.MapX - a.Centre.MapX) + (long)(s.MapY - a.Centre.MapY) * (s.MapY - a.Centre.MapY) <= (long)a.Radius * a.Radius);
         var allies = new Dictionary<string, int>(StringComparer.Ordinal); // Collective-held systems per sector, as the picture shows them
         foreach (var sys in _h.Data.Galaxy.Systems)
             if (_view.Picture(sys.Name)?.Owner?.Value.Owner == Side.Collective) allies[sys.Sector] = allies.GetValueOrDefault(sys.Sector) + 1;
@@ -171,7 +176,7 @@ public sealed partial class SimpleAi
                         w = (int)((long)w * Math.Clamp(AgeOf(cc), 0, _p.BeliefClearedDays) / Math.Max(1, _p.BeliefClearedDays));
                 }
             }
-            if (w > 0 && clues.Contains(sys.Sector)) w *= _p.BeliefSectorClueFactor; // §N6 sector clue (only when that rule is on)
+            if (w > 0 && (clues.Contains(sys.Sector) || InAreaClue(sys))) w *= _p.BeliefSectorClueFactor; // §N6 sector clue (only when that rule is on)
             if (w <= 0) continue;
             d[s] = w;
             if (w > _beliefMax) _beliefMax = w;

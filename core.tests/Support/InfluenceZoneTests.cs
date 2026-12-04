@@ -27,7 +27,7 @@ public class InfluenceZoneTests
         var p = new InfluenceParams();
         Assert.Equal(0, InfluenceModule.BaseRadius(p, 50));
         Assert.Equal(p.MinRadius, InfluenceModule.BaseRadius(p, 51));
-        Assert.Equal(20, InfluenceModule.BaseRadius(p, 75));
+        Assert.Equal(p.FullRadius / 2, InfluenceModule.BaseRadius(p, 75));
         Assert.Equal(p.FullRadius, InfluenceModule.BaseRadius(p, 100));
     }
 
@@ -53,10 +53,10 @@ public class InfluenceZoneTests
         Assert.Equal(0, h.Influence.Map().Radius[c]);
         h.Economy.SetCollectiveSupport("Charter", 0); // Hand support 100
         var map = h.Influence.Map();
-        Assert.Equal(40, map.Radius[c]);
+        Assert.Equal(h.Influence.Params.FullRadius, map.Radius[c]);
         Assert.Equal(Side.Hand, map.Zone[c]);
         foreach (var i in Nearest(h, c).Take(20))
-            Assert.Equal(h.Influence.Distance(c, i) <= 40 ? Side.Hand : null, map.Zone[i]);
+            Assert.Equal(h.Influence.Distance(c, i) <= h.Influence.Params.FullRadius ? Side.Hand : null, map.Zone[i]);
     }
 
     // m6-influence-zones Z4: equal pressure from both sides is contested (no zone); more pressure wins
@@ -88,7 +88,7 @@ public class InfluenceZoneTests
         var map = h.Influence.Map();
         var cl = Assert.Single(map.Clusters);
         Assert.Equal(new[] { Math.Min(c, n), Math.Max(c, n) }, cl.Members);
-        Assert.Equal(46, map.Radius[c]);
+        Assert.Equal(h.Influence.Params.FullRadius + h.Influence.Params.GrowthStep, map.Radius[c]);
     }
 
     // m6-influence-zones Z5: a neutral world inside the Hand's zone gains 1 Hand support every 30 days and joins the Hand at 60 (Derived control)
@@ -134,5 +134,48 @@ public class InfluenceZoneTests
         h.Fleets.SetOwner("Charter", Side.Hand); h.Economy.SetCollectiveSupport("Charter", 0);
         Days(h, 90);
         Assert.Equal(50, h.Economy.SupportOf(near, Side.Hand));
+    }
+
+    // m6-influence-zones Areas: the area of a world is every world within AreaRadius (itself included, index order); off, it is the sector
+    [Fact]
+    public void Areas_WithinRadiusOrSector()
+    {
+        var h = Host(false);
+        var g = h.Data.Galaxy;
+        int c = Idx(h, "Charter");
+        var area = g.AreaOf(c, 60);
+        Assert.Contains(c, area);
+        Assert.Equal(area.OrderBy(i => i), area);
+        for (int i = 0; i < g.Systems.Count; i++) Assert.Equal(h.Influence.Distance(c, i) <= 60 || IsqrtEdge(g, c, i), area.Contains(i));
+        Assert.Equal(g.Sectors.First(s => s.Name == g.Systems[c].Sector).Members, g.AreaOf(c, 0));
+    }
+
+    // the exact test is dx*dx + dy*dy <= r*r; the rounded-down distance can be 60 a little beyond it
+    private static bool IsqrtEdge(Praedra.Core.Map.Galaxy g, int a, int b)
+    {
+        long dx = g.Systems[a].MapX - g.Systems[b].MapX, dy = g.Systems[a].MapY - g.Systems[b].MapY;
+        return dx * dx + dy * dy <= 3600;
+    }
+
+    // m6-influence-zones Areas: with zones on, the hosts' sector rules walk the area (AreaRadius set on every module), off they walk sectors
+    [Fact]
+    public void Areas_SwitchSetsEveryModule()
+    {
+        var on = Host(true); var off = Host(false);
+        Assert.Equal(on.Influence.Params.AreaRadius, on.Control.AreaRadius);
+        Assert.Equal(on.Influence.Params.AreaRadius, on.Harvester.AreaRadius);
+        Assert.Equal(on.Influence.Params.AreaRadius, on.Fog.AreaRadius);
+        Assert.Equal(0, off.Control.AreaRadius); Assert.Equal(0, off.Harvester.AreaRadius); Assert.Equal(0, off.Fog.AreaRadius);
+    }
+
+    // m6-influence-zones Z5 in a real game: Hard AIs from the MedA deal, 330 days; worlds join by influence and the game runs
+    [Fact]
+    public void Z5_RealGameWorldsJoin()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA, Settings = new GameSettings { InfluenceZones = true } });
+        var match = new Praedra.Core.AI.AiMatch(host, Praedra.Core.AI.AiLevels.For(Praedra.Core.AI.AiLevel.Hard), Praedra.Core.AI.AiLevels.For(Praedra.Core.AI.AiLevel.Hard));
+        while (host.Game.Day < 330) match.Step();
+        Assert.Contains(host.Game.Events.OfType<SupportChanged>(), e => e.Cause == SupportCause.Influence);
+        Assert.Contains(host.Game.Events.OfType<SystemCaptured>(), e => e.From == null && e.To != null);
     }
 }

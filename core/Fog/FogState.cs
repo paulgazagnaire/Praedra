@@ -225,7 +225,9 @@ public sealed class Sighting
 }
 
 /// <summary>"The HQ is in this sector", given by an espionage success when <see cref="FogParams.SectorSuspicion"/> is on. rule: §N6.</summary>
-public sealed record HqSectorClue(string Sector, int Day);
+/// With influence zones on (<paramref name="Radius"/> above 0) <paramref name="Sector"/> is a world's name and the clue means "the HQ is within
+/// Radius map units of that world". rule: m6-influence-zones §Areas S5.
+public sealed record HqSectorClue(string Sector, int Day, int Radius = 0);
 
 /// <summary>Where the Hearth is. None = the game has no HQ (a bare host or the test campaign). rule: m5-fog-and-hq §F5.</summary>
 public enum HqStatus { None, AtRest, InTransit, Destroyed }
