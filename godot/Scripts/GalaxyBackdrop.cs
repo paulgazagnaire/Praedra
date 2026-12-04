@@ -25,8 +25,6 @@ public partial class GalaxyBackdrop : Control
     readonly ColorRect _canvas;
     readonly SubViewport _buffer;
     readonly GalaxyLook _look;
-    /// <summary>One dot of the dither in screen pixels (null with the dither off): the influence zones draw in the same dots.</summary>
-    public float? DotPx => _look.DitherOn ? _look.Dot : null;
     const float FrameSeconds = 1f / 30f; // with movement on, the picture is redrawn at most 30 times a second, as in the Galaxy Maker
     float _time, _sinceFrame;
     /// <summary>A black veil over the picture (0 to 1), drawn by the picture itself so what draws after it (the sector colours) is not
