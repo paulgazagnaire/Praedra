@@ -91,6 +91,9 @@ public sealed record GameSettings
     public bool TollNeedsBothStops { get; init; } = true;
     /// <summary>An armed fleet of the victim at a raided stop resets the timer (DEFAULT on). rule: m6-lane-tolls §T-5 Guard.</summary>
     public bool GuardStopsCut { get; init; } = true;
+    /// <summary>A raid cuts its links a few at a time, nearest first (2/4/6/8 on days 4/7/10/12 with the data's ramp numbers) (DEFAULT on, Decided
+    /// Paul 2026-12-04); off = the 2026-12-03 rule: nothing until RaidCutDelay days, then the whole reach. rule: m6-lane-tolls §T-5 Ramp.</summary>
+    public bool RaidCutRamp { get; init; } = true;
     /// <summary>A raider at a stop with a completed defence facility of the victim cuts nothing (DEFAULT on; immunity Decided). rule: m6-lane-tolls §T-5 Defended stop.</summary>
     public bool DefendedStopsImmune { get; init; } = true;
     /// <summary>The enemy's toll income is never shown (DEFAULT on). rule: m6-lane-tolls §T-7.</summary>

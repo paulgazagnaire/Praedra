@@ -18,13 +18,15 @@ public sealed record TollLink(int Order, string Route, string A, string B)
     public string Other(string stop) => A == stop ? B : A;
 }
 
-/// <summary>A raid timer as the AI and the screens read it: the stop, the victim side, the days counted, and the victim's links it cuts (keys,
-/// link order; empty before the cut starts). rule: m6-lane-tolls §T-5.</summary>
+/// <summary>A raid timer as the AI and the screens read it: the stop, the victim side, the days counted, and the victim's links it cuts so far
+/// (keys, link order; empty before the first cut). How many more and when: <see cref="TollModule.CutCount"/>, <see cref="TollModule.DaysToMoreCut"/>.
+/// rule: m6-lane-tolls §T-5.</summary>
 public sealed record RaidTimerView(string Stop, Side Victim, int Days, bool Cutting, IReadOnlyList<string> CutLinks);
 
 /// <summary>
 /// Lane tolls: every great-route link a side holds at both ends adds upkeep room (15 each, +10% / +20% on stretches joined to the capital, capped
-/// at 500); an armed enemy fleet that stays 10 days at a held stop cuts the links one stop around it; a drop in tolls never sets off autoscrap
+/// at 500); an armed enemy fleet that stays at a held stop cuts the links one stop around it, nearest first, 2 more on each ramp day (4, 7, 10, 12;
+/// RaidCutRamp; off: all of them after 10 days); a drop in tolls never sets off autoscrap
 /// (the high-water mark H). Runs in slot 6.65 (after the yards at 6.6, before autoscrap at 6.7). Holds data and settings only; the state lives in
 /// <see cref="EconomyState.Tolls"/>. No random draws. rule: m6-lane-tolls.
 /// </summary>
@@ -51,6 +53,9 @@ public sealed class TollModule
     public bool TollNeedsBothStops { get; set; } = true;
     /// <summary>An armed fleet of the victim at the stop resets its timer and stops the cut (DEFAULT on). rule: m6-lane-tolls §T-5 Guard.</summary>
     public bool GuardStopsCut { get; set; } = true;
+    /// <summary>The cut grows a few links at a time, nearest first (DEFAULT on, Decided Paul 2026-12-04); off = nothing until RaidCutDelay, then the
+    /// whole reach at once (the 2026-12-03 rule). rule: m6-lane-tolls §T-5 Ramp, Ramp off.</summary>
+    public bool RaidCutRamp { get; set; } = true;
     /// <summary>A raider at a stop with a completed defence facility of the victim cuts nothing and starts no timer (DEFAULT on). rule: m6-lane-tolls §T-5 Defended stop.</summary>
     public bool DefendedStopsImmune { get; set; } = true;
     /// <summary>The enemy's toll income is never shown (DEFAULT on): <see cref="TollRoomSeenBy"/> answers null for it. rule: m6-lane-tolls §T-7.</summary>
@@ -156,10 +161,20 @@ public sealed class TollModule
     /// links within <see cref="TollParams.RaidCutReach"/> of it (2: the link at the stop and the next one beyond the neighbour), so 4 on an ordinary
     /// stop, fewer at a route end, up to 8 where two routes cross (no cap, DEFAULT). Pure; link order. rule: m6-lane-tolls §T-5 Cut.
     /// </summary>
-    public IReadOnlyList<TollLink> CutReach(string stop)
+    public IReadOnlyList<TollLink> CutReach(string stop) => Rings(stop).Keys.Select(i => Links[i]).ToList();
+
+    /// <summary>
+    /// The same links in the order a ramping raid cuts them, nearest first: ring 1 (the links at the stop) before ring 2 (the next link beyond each
+    /// neighbour), and so on; inside a ring by route name (ordinal), then stop order (that is link order). Pure. rule: m6-lane-tolls §T-5 Ramp.
+    /// </summary>
+    public IReadOnlyList<TollLink> CutOrder(string stop) =>
+        Rings(stop).OrderBy(kv => kv.Value).ThenBy(kv => kv.Key).Select(kv => Links[kv.Key]).ToList();
+
+    /// <summary>The ring of each link within reach (1 = at the stop), by link order; a link met from both ends keeps its nearer ring.</summary>
+    private SortedDictionary<int, int> Rings(string stop)
     {
-        if (!_linksAt.ContainsKey(stop)) return Array.Empty<TollLink>();
-        var cut = new SortedSet<int>();
+        var cut = new SortedDictionary<int, int>(); // link order -> ring
+        if (!_linksAt.ContainsKey(stop)) return cut;
         foreach (var route in LinksAt(stop).Select(l => l.Route).Distinct().OrderBy(r => r, StringComparer.Ordinal))
         {
             // breadth first along this route only: the links met from the stops less than RaidCutReach steps from the raided stop
@@ -173,14 +188,14 @@ public sealed class TollModule
                     {
                         var l = Links[i];
                         if (l.Route != route) continue;
-                        cut.Add(i);
+                        cut.TryAdd(i, d + 1);                                                // breadth first: the first ring met is the nearest
                         string o = l.Other(s);
                         if (dist.TryAdd(o, d + 1)) next.Add(o);
                     }
                 frontier = next;
             }
         }
-        return cut.Select(i => Links[i]).ToList();
+        return cut;
     }
 
     // ================================================================== held, defended, armed (the truth)
@@ -256,8 +271,35 @@ public sealed class TollModule
             kv.Value.Cut == null ? Array.Empty<string>() : kv.Value.Cut.ToArray())).ToList();
     }
 
-    /// <summary>The links of <paramref name="victim"/> a raider at <paramref name="stop"/> would cut today (<see cref="CutReach"/> less the links it does not hold).</summary>
+    /// <summary>The links of <paramref name="victim"/> a raider at <paramref name="stop"/> would cut once fully effective (<see cref="CutReach"/> less
+    /// the links it does not hold), link order.</summary>
     public IReadOnlyList<TollLink> WouldCut(string stop, Side victim) => CutReach(stop).Where(l => IsHeld(l, victim)).ToList();
+
+    /// <summary>
+    /// How many of <paramref name="reach"/> links (the victim's links in reach) a raid with counter <paramref name="days"/> cuts. Ramp on:
+    /// min(reach, RampLinksPerStep x the number of RampStepDays at most <paramref name="days"/>): with 4;7;10;12 and 2, that is 0 on days 1 to 3,
+    /// 2 on 4 to 6, 4 on 7 to 9, 6 on 10 and 11, 8 from 12. Ramp off: the whole reach once days &gt;= RaidCutDelay, else 0. Integer arithmetic.
+    /// rule: m6-lane-tolls §T-5 Ramp, Ramp off.
+    /// </summary>
+    public int CutCount(int days, int reach)
+    {
+        if (!RaidCutRamp) return days >= Params.RaidCutDelay ? reach : 0;
+        int steps = Params.RampStepDays.Items.Count(d => d <= days);
+        return (int)Math.Min(reach, (long)Params.RampLinksPerStep * steps);
+    }
+
+    /// <summary>
+    /// Days from counter <paramref name="days"/> until the raid cuts more of <paramref name="reach"/> links (the alert's K), or null once no more
+    /// will be cut (the whole reach is cut, or no ramp day is left). Ramp on: to the next listed RampStepDays day; ramp off: RaidCutDelay - days.
+    /// rule: m6-lane-tolls §T-7 Alerts.
+    /// </summary>
+    public int? DaysToMoreCut(int days, int reach)
+    {
+        if (reach <= 0 || CutCount(days, reach) >= reach) return null;
+        if (!RaidCutRamp) return Params.RaidCutDelay - days;
+        foreach (int d in Params.RampStepDays.Items) if (d > days) return d - days; // the list is ascending (checked on load)
+        return null;
+    }
 
     /// <summary>The side's toll room (0 with LaneTolls off). rule: m6-lane-tolls §T-3.</summary>
     public int TollRoom(Side side) => _eco.TollRoom(side);
@@ -405,6 +447,26 @@ public sealed class TollModule
                 timer ??= new RaidTimer();
                 timer.Days++;
                 ts.Raids[stop] = timer;
+                var raiderSide = Other(side);
+                if (RaidCutRamp)
+                {
+                    // the ramp: the nearest CutCount(days) of the victim's links in reach are cut; refreshed daily while the raider stays.
+                    // rule: m6-lane-tolls §T-5 Ramp
+                    var order = CutOrder(stop).Where(l => held[side][l.Order]).ToList();
+                    int n = CutCount(timer.Days, order.Count);
+                    if (n == 0) continue;
+                    var now = order.Take(n).ToList();
+                    var before = new HashSet<string>(timer.Cut ?? new List<string>(), StringComparer.Ordinal); // membership only
+                    timer.Cut = now.OrderBy(l => l.Order).Select(l => l.Key).ToList();                       // saved in link order
+                    var added = now.Where(l => !before.Contains(l.Key)).Select(l => l.Key).ToList();          // nearest first
+                    if (added.Count == 0) continue;
+                    // each time the cut grows: the newly cut links only. rule: m6-lane-tolls §T-7 Alerts and events
+                    var grown = new ValueList<string>(added);
+                    ctx.Emit((i, _) => new TollsCut(i, t, side, stop, grown));
+                    ctx.Emit((i, _) => new TollsCutByYou(i, t, raiderSide, stop, side, grown)); // DEFAULT: the raider's side is told (no skim)
+                    continue;
+                }
+                // ramp off (the 2026-12-03 rule): nothing until RaidCutDelay, then the whole reach. rule: m6-lane-tolls §T-5 Ramp off
                 if (timer.Days < Params.RaidCutDelay) continue;
                 // raided: the victim's links within reach are cut (only links it holds); refreshed daily while the raider stays
                 var cut = CutReach(stop).Where(l => held[side][l.Order]).Select(l => l.Key).ToList();
@@ -413,7 +475,6 @@ public sealed class TollModule
                 if (starts)
                 {
                     var links = new ValueList<string>(cut.ToList());
-                    var raiderSide = Other(side);
                     ctx.Emit((i, _) => new TollsCut(i, t, side, stop, links));
                     ctx.Emit((i, _) => new TollsCutByYou(i, t, raiderSide, stop, side, links)); // DEFAULT: the raider's side is told (no skim)
                 }
