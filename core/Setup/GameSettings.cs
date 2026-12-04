@@ -106,7 +106,7 @@ public sealed record GameSettings
     public bool BlockadeSupportEffect { get; init; } = true;
     public SupportParams? Support { get; init; }
 
-    // ---- influence zones. rule: m6-influence-zones §Switch (on, Paul 2026-12-04; Classic value off)
+    // ---- influence zones. rule: m6-influence-zones §Switch (Paul 2026-12-04 numbers; default off until the Collective keeps its floor)
     public bool InfluenceZones { get; init; } // off until the Collective keeps its floor with zones on (Paul card 2026-12-04); Classic value off
     public Praedra.Core.Influence.InfluenceParams? Influence { get; init; }
 

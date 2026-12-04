@@ -893,24 +893,27 @@ public class LaneTollTests
         Assert.Equal(Events<TollsCut>(h, hFrom).Single().Links, Events<TollsCut>(l, lFrom).Single().Links);
     }
 
+    /// <summary>A save of a ramp-off game with RaidCutRamp taken out of its settings line (as main wrote it before the ramp), loaded with the
+    /// ramp on (DEFAULT); same state hash.</summary>
+    private static GameHost OldSave(GameHost h)
+    {
+        string text = h.SaveWithSettings();
+        Assert.Contains("\"RaidCutRamp\":false", text);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "\"RaidCutRamp\":false,?", "");
+        Assert.DoesNotContain("RaidCutRamp", text);
+        var l = GameHost.Load(text, null, h.Data);
+        Assert.True(l.Settings.RaidCutRamp);
+        Assert.True(l.Tolls.RaidCutRamp);
+        Assert.Equal(h.StateHash(), l.StateHash());
+        return l;
+    }
+
     // m6-lane-tolls T22 (ramp): a save from before the ramp (its settings line has no RaidCutRamp) loads with the ramp on (DEFAULT) and its running
     // timers go on: a counter of 5 with nothing cut cuts ring 1 on its next day (6 is past the ramp day 4) and ring 2 on day 7; a full cut from
     // the old rule (counter 12) stays whole with no new event
     [Fact]
     public void T22_OldSaveWithARunningTimer()
     {
-        static GameHost OldSave(GameHost h)
-        {
-            string text = h.SaveWithSettings();
-            Assert.Contains("\"RaidCutRamp\":false", text);
-            text = System.Text.RegularExpressions.Regex.Replace(text, "\"RaidCutRamp\":false,?", "");
-            Assert.DoesNotContain("RaidCutRamp", text);
-            var l = GameHost.Load(text, null, h.Data);
-            Assert.True(l.Settings.RaidCutRamp);
-            Assert.True(l.Tolls.RaidCutRamp);
-            Assert.Equal(h.StateHash(), l.StateHash());
-            return l;
-        }
         var (running, _) = RoadWithRaider(RampOff);
         Days(running, 5);
         Assert.Equal(5, running.Tolls.RaidDays("Charter", Side.Hand));
@@ -933,5 +936,71 @@ public class LaneTollTests
         Assert.Empty(Events<TollsCut>(b, from));
         Assert.Equal(4, b.Tolls.CutLinks(Side.Hand).Count);
         Assert.Equal(30, b.Economy.TollRoom(Side.Hand));
+    }
+
+    // m6-lane-tolls T31: ramp on, raider at the Nutrix junction, 4 cut on day 7 (ring 1); the Collective takes the far end of one cut link before
+    // day 8: that link (and the ring 2 link beyond it) leaves the count, and on day 8 the next nearest held link in reach is cut with its own
+    // TollsCut, still 4 cut. The Hand takes the stop back before day 9: the link rejoins the count, is cut again with its own TollsCut, and the
+    // ring 2 link it displaces pays again with no event.
+    [Fact]
+    public void T31_RampCountsHeldLinks()
+    {
+        var h = JunctionRaid("Nutrix");
+        Days(h, 7);
+        var ring1 = h.Tolls.CutOrder("Nutrix").Take(4).ToList();
+        Assert.Equal(ring1.Select(l => l.Key).OrderBy(k => h.Tolls.LinkOf(k)!.Order), h.Tolls.CutLinks(Side.Hand).Select(l => l.Key));
+        var lost = ring1[0];
+        string far = lost.Other("Nutrix");
+        int from = h.Game.Events.Count;
+        Hold(h, Side.Collective, far);
+        Assert.False(h.Tolls.IsHeld(lost, Side.Hand));
+        var heldOrder = h.Tolls.CutOrder("Nutrix").Where(l => h.Tolls.IsHeld(l, Side.Hand)).ToList();
+        Days(h, 1);                                                    // day 8
+        Assert.Equal(8, h.Tolls.RaidDays("Nutrix", Side.Hand));
+        var cut8 = h.Tolls.CutLinks(Side.Hand);
+        Assert.Equal(4, cut8.Count);
+        Assert.DoesNotContain(lost, cut8);
+        Assert.Equal(heldOrder.Take(4).OrderBy(l => l.Order), cut8);   // the 4 nearest still held
+        var next = Assert.Single(heldOrder.Take(4), l => !ring1.Contains(l));
+        var e8 = Assert.Single(Events<TollsCut>(h, from));
+        Assert.Equal(8, e8.Day);
+        Assert.Equal(new[] { next.Key }, e8.Links.Items);
+        Assert.Equal(new[] { next.Key }, Assert.Single(Events<TollsCutByYou>(h, from)).Links.Items);
+        Assert.Empty(Events<TollsRestored>(h, from));
+
+        from = h.Game.Events.Count;
+        Hold(h, Side.Hand, far);
+        Days(h, 1);                                                    // day 9: retaken, it rejoins the count
+        Assert.Equal(ring1.OrderBy(l => l.Order), h.Tolls.CutLinks(Side.Hand));
+        var e9 = Assert.Single(Events<TollsCut>(h, from));
+        Assert.Equal(9, e9.Day);
+        Assert.Equal(new[] { lost.Key }, e9.Links.Items);
+        Assert.Empty(Events<TollsRestored>(h, from));                   // the displaced ring 2 link pays again with no event
+    }
+
+    // m6-lane-tolls T32: a save from before the ramp with a raider at the Nutrix junction on counter 10, all 8 links cut (the old rule), loads with
+    // the ramp on: its next day (counter 11) has the ramp count, 6 cut, with no event; on day 12 the 2 nearest missing links are cut again, 8
+    [Fact]
+    public void T32_OldSaveAtAJunctionMidRaid()
+    {
+        var old = Host(RampOff);
+        Hold(old, Side.Hand, old.Tolls.CutReach("Nutrix").SelectMany(l => new[] { l.A, l.B }).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        old.Fleets.AddFleet(Side.Collective, "Raider", new[] { "Dodger" }, "Nutrix");
+        Days(old, 10);
+        Assert.Equal(10, old.Tolls.RaidDays("Nutrix", Side.Hand));
+        Assert.Equal(8, old.Tolls.CutLinks(Side.Hand).Count);
+        var l = OldSave(old);
+        Assert.Equal(8, l.Tolls.CutLinks(Side.Hand).Count);           // as saved, until its next slot 6.65
+        int from = l.Game.Events.Count;
+        Days(l, 1);                                                    // counter 11
+        Assert.Equal(11, l.Tolls.RaidDays("Nutrix", Side.Hand));
+        Assert.Equal(l.Tolls.CutOrder("Nutrix").Take(6).OrderBy(x => x.Order), l.Tolls.CutLinks(Side.Hand));
+        Assert.Empty(Events<TollsCut>(l, from));
+        Assert.Empty(Events<TollsRestored>(l, from));                  // the 2 far links pay again silently
+        Assert.Empty(Events<TollsCutByYou>(l, from));
+        Days(l, 1);                                                    // counter 12
+        Assert.Equal(8, l.Tolls.CutLinks(Side.Hand).Count);
+        Assert.Equal(l.Tolls.CutOrder("Nutrix").Skip(6).Select(x => x.Key), Assert.Single(Events<TollsCut>(l, from)).Links.Items);
+        Assert.Equal(0, l.Economy.TollRoom(Side.Hand));
     }
 }

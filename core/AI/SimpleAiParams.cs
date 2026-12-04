@@ -272,7 +272,7 @@ public sealed partial record SimpleAiParams
     /// the strike comes, and strike piles fetch troops for the pinned Hearth whatever garrison they believe there (WinRushDefenders). Hand only,
     /// a sparring tool (the Pinner bot, with HandReadsShellings). Measured against the Hard Collective, main e11dffa, MedE 1365-1492, 128 games,
     /// games where the Hearth fell: plain Hard 19, HandReadsShellings alone 30, both 40 (paired, pin over reads: 1 against 11, z 2.9).
-    /// 0 = off. DEFAULT 0 (no level sets it; Dev lead 2026-12-01: never in a default the human sees).
+    /// 0 = off. DEFAULT 0; the Hard level sets 14 (Paul 2026-12-04 card "Yes, Hard only", AiLevels.HardPinHearthShips).
     /// </summary>
     public int PinHearthShips { get; init; }
     /// <summary>
@@ -289,7 +289,7 @@ public sealed partial record SimpleAiParams
     /// HandReadsShellings (AI trainer "Maverick" 2026-12-02, Dev lead on #488): the Hand reads its own shellings and refused landings as the
     /// Collective does (ShieldsFeltDays, WinWallsForgetDays, WinWallsFeltDown at its win target, the Hearth its picture shows: SimpleAiHandPlans.cs
     /// SiegeReadsOn). Hard Collective, main e11dffa, MedE 1365-1492, 128 games, Hand / Collective / open, Hearth lost: plain Hard 7/80/41, 19;
-    /// this alone 11/75/42, 30 (paired, Hearth 6 against 17, z 2.3). A sparring tool (Pinner). DEFAULT off (no level sets it).
+    /// this alone 11/75/42, 30 (paired, Hearth 6 against 17, z 2.3). DEFAULT off; the Hard level turns it on (Paul 2026-12-04 card "Yes, Hard only").
     /// </summary>
     public bool HandReadsShellings { get; init; }
     public int WinTargetValue { get; init; } = 400;

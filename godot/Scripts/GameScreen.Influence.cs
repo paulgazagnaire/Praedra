@@ -58,8 +58,7 @@ public partial class GameScreen
         .Replace("Click a sector for its window (S); ", "Tinted areas are zones: they grow out of loyal worlds, and a neutral world inside one slowly comes over to that side. ")
         .Replace(" · S sector", "");
 
-    /// <summary>A zone in the map legend, as the map draws it: a one-pixel edge, a denser band of dots inside it, then the even fill
-    /// (InfluenceZones.gdshader, one art pixel per layout pixel as the spheres).</summary>
+    /// <summary>A zone in the map legend, as the map draws it (InfluenceZones.gdshader): a one-pixel edge and the one-pixel checker fill.</summary>
     static Control ZoneSwatch(Color c)
     {
         const int W = 18, H = 14;
@@ -67,9 +66,8 @@ public partial class GameScreen
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++)
             {
-                int d = System.Math.Min(System.Math.Min(x, W - 1 - x), System.Math.Min(y, H - 1 - y));   // dots in from the edge
-                bool lit = d == 0 || (d == 1 ? (x + y) % 2 == 0 : x % 2 == 0 && y % 2 == 0);
-                if (lit) img.SetPixel(x, y, new Color(c, d == 0 ? 0.8f : 0.4f));
+                bool edge = x == 0 || y == 0 || x == W - 1 || y == H - 1;
+                img.SetPixel(x, y, new Color(c, edge ? 0.85f : (x + y) % 2 == 0 ? 0.18f : 0.03f));
             }
         return new TextureRect { Texture = ImageTexture.CreateFromImage(img), TextureFilter = CanvasItem.TextureFilterEnum.Nearest, MouseFilter = Control.MouseFilterEnum.Ignore,
             StretchMode = TextureRect.StretchModeEnum.KeepCentered };

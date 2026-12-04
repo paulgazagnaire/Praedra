@@ -12,7 +12,7 @@ public readonly record struct ZoneSource(int System, Side Side, int Radius);
 // Influence zones on the map (Paul 2026-12-04: zones that grow out of held systems replace sectors; look B "Pixel", his card the same day).
 // Display of the core's zones (rule: m6-influence-zones §Z8): each projecting world is a circle of its radius around its own map position;
 // circles of one side merge; where both sides reach, the higher pressure (radius minus distance) wins. As your side knows the map: the owner
-// passes the sources it knows, never the enemy's live state. The look is drawn in the galaxy's own dots (InfluenceZones.gdshader).
+// passes the sources it knows, never the enemy's live state. The look: InfluenceZones.gdshader.
 public partial class GalaxyView
 {
     /// <summary>Zones replace sectors (switch InfluenceZones). Set before <see cref="Init"/>: worlds are then drawn at their own map_x / map_y
@@ -35,8 +35,8 @@ public partial class GalaxyView
     const double Merge = 0.3;
     const float FieldLow = -32f;   // pressure floor far from every zone, map units
     const float FieldPad = 100f;   // map units around the worlds (the largest reach is MaxRadius 80)
-    /// <summary>One art pixel of the zones, in dots of the galaxy's dither (1: the very dots of the galaxy picture under them).</summary>
-    const int ZoneDots = 1;
+    /// <summary>One step of a zone's edge, in layout pixels (Paul's card B, 2026-12-04).</summary>
+    const int StepPx = 4;
 
     void InitZones()
     {
@@ -50,8 +50,8 @@ public partial class GalaxyView
 
     /// <summary>
     /// The zones over the galaxy picture and under the map's lanes and worlds. A child draws the field (each side's pressure per cell) through
-    /// a mask shader into this group: red = your zone, green = the enemy's, blue = depth inside it; the group's shader lays that on the map in
-    /// the side's colour, in the galaxy's dots. The field is worked out again only when the sources change; panning and zooming only move it.
+    /// a mask shader into this group: red = your zone, green = the enemy's; the group's shader lays that on the map in
+    /// the side's colour, stepped on a grid tied to the map. The field is worked out again only when the sources change; panning and zooming only move it.
     /// </summary>
     sealed partial class ZoneGroup : CanvasGroup
     {
@@ -76,14 +76,15 @@ public partial class GalaxyView
             var player = _v.Player ?? Side.Hand;
             _mat.SetShaderParameter("you_col", _v.SideColor(player));
             _mat.SetShaderParameter("enemy_col", _v.SideColor(player == Side.Hand ? Side.Collective : Side.Hand));
-            // one art pixel = one dot of the galaxy's dither, on the backdrop's grid, so the zones are drawn in the same pixels as the galaxy
-            // under them (screen pixels per layout pixel as the backdrop counts them: the window's real pixels, Retina included)
+            // sizes in layout pixels, drawn in whole screen pixels (screen pixels per layout pixel as the backdrop counts them: the window's
+            // real pixels, so a Retina screen shows the same proportions); the step grid is anchored to the map so it does not crawl as it pans
             float screenPx = _v.GetWindow().Size.X / Mathf.Max(1f, _v.GetViewportRect().Size.X) * _v.GetGlobalTransformWithCanvas().Scale.X;
-            float dot = (_v._backdrop?.DotPx ?? Mathf.Max(1f, Mathf.Round(screenPx))) * ZoneDots;
-            _mat.SetShaderParameter("dot_px", dot);
-            var o = (_v._backdrop ?? (CanvasItem)_v).GetGlobalTransformWithCanvas().Origin * screenPx;
-            _mat.SetShaderParameter("grid_origin", new Vector2(Mathf.PosMod(o.X, dot), Mathf.PosMod(o.Y, dot)));
-            _field.Refresh(_v.PxPerUnit * screenPx / dot);
+            float unit = Mathf.Max(1f, Mathf.Round(screenPx)), cell = Mathf.Max(2f, Mathf.Round(StepPx * screenPx));
+            _mat.SetShaderParameter("unit_px", unit);
+            _mat.SetShaderParameter("cell_px", cell);
+            var o = _v.GetGlobalTransformWithCanvas() * _v.WorldToScreen(Vector2.Zero) * screenPx;
+            _mat.SetShaderParameter("grid_origin", new Vector2(Mathf.PosMod(o.X, cell), Mathf.PosMod(o.Y, cell)));
+            _field.Refresh();
         }
 
         sealed partial class FieldSprite : Node2D
@@ -103,15 +104,13 @@ public partial class GalaxyView
                 TextureFilter = TextureFilterEnum.Linear;
             }
 
-            /// <param name="unitsToDots">map units to the look's dots at the current zoom</param>
-            public void Refresh(float unitsToDots)
+            public void Refresh()
             {
                 var v = _v;
                 if (v.Galaxy == null || v.ZoneSources == null) return;
                 var src = v.ZoneSources();
                 // the owner hands the same list until the sources change (once a day at most)
                 if (!ReferenceEquals(src, _src)) { _src = src; Build(src, v.Player ?? Side.Hand); QueueRedraw(); }
-                _mask.SetShaderParameter("units_to_dots", unitsToDots);
                 float ppu = v.PxPerUnit;
                 Position = v.Size / 2f - v.ViewCenter * ppu;
                 Scale = new Vector2(ppu, ppu);
