@@ -234,4 +234,12 @@ public sealed partial record SimpleAiParams
     /// m6-influence-zones §Z5) is worth this percent more as an invasion target and for Diplomacy. Read only with InfluenceZones on. 0 = off (DEFAULT).
     /// </summary>
     public int ZoneNeutralPercent { get; init; }
+    /// <summary>
+    /// Zone play (Rooster 2026-12-04): Incite on a Hand world is worth this much more for each neutral world (up to ZonePushCap) that lies in the
+    /// Hand's zone within that world's own circle, as the Collective sees it: unrest drops its support, which shrinks the circle (§Z1) and stops
+    /// the drift. Read only with InfluenceZones on. 0 = off (DEFAULT).
+    /// </summary>
+    public int ZonePushValue { get; init; }
+    /// <summary>ZonePushValue counts at most this many neutral worlds per Hand world. DEFAULT 4.</summary>
+    public int ZonePushCap { get; init; } = 4;
 }
