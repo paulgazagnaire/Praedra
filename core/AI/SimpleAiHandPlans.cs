@@ -57,7 +57,7 @@ public sealed partial class SimpleAi
 
     // ================================================================== Read the tells (the Reader sparring bot, Rooster 2026-12-04)
 
-    private bool ReadTellsOn => _side == Side.Hand && (_p.ReadTellsGarrison > 0 || _p.ReadTellsWatch);
+    private bool ReadTellsOn => _side == Side.Hand && _p.ReadTellsGarrison > 0;
 
     /// <summary>
     /// The told worlds (ReadTellsGarrison), most told first (ties by name), at most ReadTellsWorlds, cached per day: held worlds with at least
@@ -94,23 +94,4 @@ public sealed partial class SimpleAi
 
     /// <summary>The world is one of the told worlds (ReadTellsGarrison).</summary>
     private bool Told(string system) => ToldWorlds().Contains(system);
-
-    /// <summary>ReadTellsWatch: the most told world, unless it is the guarded capital (the home guard is there already); else null.</summary>
-    private string? WatchWorld() => _p.ReadTellsWatch && ReadTellsOn && ToldWorlds() is { Count: > 0 } t && t[0] != GuardSystem() ? t[0] : null;
-
-    /// <summary>ReadTellsWatch: the watch's wanted strength, the task-force strength (the strongest enemy fleet known, with its margin).</summary>
-    private double WatchWanted() => TaskForceStrength();
-
-    /// <summary>
-    /// ReadTellsWatch: the watch world, when this pile should go there: the Hand's fleets there and on the way are short of WatchWanted and the
-    /// pile can reach it. rule: ai tuning, SimpleAiParams.ReadTellsWatch.
-    /// </summary>
-    private string? WatchTarget(Pile p, string from)
-    {
-        if (WatchWorld() is not { } w || w == from || Threats().ContainsKey(w)) return null; // a threatened watch world is PickRelief's
-        int speed = _h.Fleets.SpeedOf(p.Leader);
-        if (speed <= 0 || Ticks(from, w, speed) == int.MaxValue) return null;
-        double have = S.Fleets.Values.Where(f => f.Side == _side && (f.At == w || (f.Transit != null && f.Transit.Path.Count > 0 && f.Transit.Path[^1] == w))).Sum(Str);
-        return have >= WatchWanted() ? null : w;
-    }
 }

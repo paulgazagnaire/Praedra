@@ -299,12 +299,13 @@ public sealed partial record SimpleAiParams
     /// detected, an own facility sabotaged) and the enemy's shellings of its worlds over the last ReadTellsDays; a held world with at least
     /// ReadTellsMin of them within ReadTellsRadius map units is told, the ReadTellsWorlds most told kept. Fog only, no cheats: nothing the
     /// Hand's feed did not show. A told world keeps at least ReadTellsGarrison regiments (the garrison builder sends them; never loaded off).
-    /// 0 = off (DEFAULT). Hand only.
+    /// Hard mirror, MedE 1365-1492, 3000 days, Hand / Collective / open, Hearths lost, plain Hard against 4 here: zones off 9/71/48, 40 against
+    /// 20/65/43, 43 (paired Hand wins 18 against 7); zones on 9/85/34, 34 against 12/90/26, 29; MedA 1365-1428 25/14/25, 36 against 24/10/30, 36.
+    /// One gain in three: not for a level yet. A watch fleet at the most told world as well (the first Reader) lost the war: zones off 0/113/15,
+    /// 60 Hearths, watch alone 2/106/20; cut. The tells never pointed at the Hearth: in 36 of 37 Hearths the Reader took that plain Hard did
+    /// not, the Hand had seen no tell within 60 map units of it in the 90 days before. 0 = off (DEFAULT). Hand only.
     /// </summary>
     public int ReadTellsGarrison { get; init; }
-    /// <summary>Read the tells: the most told world gets a watch fleet: strike piles go there until the Hand's fleets at it reach the task-force
-    /// strength, and that guard stays while the world is told (as the home guard does at the capital). Off = no watch (DEFAULT). Hand only.</summary>
-    public bool ReadTellsWatch { get; init; }
     /// <summary>Read the tells: days a tell counts (Rooster's 90: the landing follows the preparation by 30 to 90 days). DEFAULT 90.</summary>
     public int ReadTellsDays { get; init; } = 90;
     /// <summary>Read the tells: map units around a held world in which its tells count (FrontAreaRadius's 60). DEFAULT 60.</summary>

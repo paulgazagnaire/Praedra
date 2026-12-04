@@ -41,8 +41,8 @@ public static class SparringBots
     /// at Easy and Medium it still adds both.
     /// Reader (AI trainer 2026-12-04, asked by Rooster): a Hand that reads the Collective's tells as a human would. The enemy missions its feed
     /// shows (foiled, seen inbound, detected, a sabotaged facility) and the enemy's shellings of its worlds, two or more within 60 map units over
-    /// 90 days, mark a world as told: up to 3 told worlds keep 4 regiments, and the most told gets a watch fleet of task-force strength.
-    /// Numbers: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// 90 days, mark a world as told: up to 3 told worlds keep 4 regiments (numbers at SimpleAiParams.ReadTellsGarrison). A Hand that reinforces
+    /// where it sees the preparation, so the Collective's tells are checked against a reader as well.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
     {
@@ -61,7 +61,7 @@ public static class SparringBots
                 MaxBuildDays = 320, GarrisonBatch = 2, WinStrikeStrength = 20,
             },
             "Pinner" => p with { PinHearthShips = PinnerShips, HandReadsShellings = true },
-            "Reader" => p with { ReadTellsGarrison = ReaderGarrison, ReadTellsWatch = true },
+            "Reader" => p with { ReadTellsGarrison = ReaderGarrison },
             _ => null,
         };
     }

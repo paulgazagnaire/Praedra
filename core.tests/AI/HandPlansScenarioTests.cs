@@ -181,9 +181,8 @@ public class HandPlansScenarioTests
     {
         var reader = SparringBots.For("Reader", AiLevel.Hard)!;
         Assert.Equal(0, new SimpleAiParams().ReadTellsGarrison);
-        Assert.False(new SimpleAiParams().ReadTellsWatch);
         foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard })
-            Assert.True(AiLevels.For(level).ReadTellsGarrison == 0 && !AiLevels.For(level).ReadTellsWatch);
+            Assert.Equal(0, AiLevels.For(level).ReadTellsGarrison);
         foreach (var (p, tells, far, raised) in new[] { (reader, 2, false, true), (AiLevels.For(AiLevel.Hard), 2, false, false), (reader, 1, false, false), (reader, 2, true, false) })
         {
             var (h, m) = Start(p);
