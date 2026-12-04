@@ -23,7 +23,7 @@ public class CollectivePlansScenarioTests
     // A Hard mirror on seed 1, MedE, a few days in (the AI has planned and remembered once), with the Collective's parameters given.
     private static (GameHost Host, AiMatch M) Start(SimpleAiParams collective, int days = 3)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, AiLevels.For(AiLevel.Hard), collective);
         m.RunTo(days);
         return (host, m);
