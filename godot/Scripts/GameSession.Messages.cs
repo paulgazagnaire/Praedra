@@ -145,7 +145,7 @@ public sealed partial class GameSession
                 break;
             case HqSectorClueGiven x: // the spy's side only (rule: m5-fog-and-hq §N6, §N6a)
                 yield return x.Radius > 0 // influence zones on: an area around a world (rule: m6-influence-zones §Areas S5)
-                    ? new Message(d, $"A spy heard the Collective headquarters is within {x.Radius} of {x.Sector}.", x.Sector, MsgKind.Good)
+                    ? new Message(d, $"A spy heard the Collective headquarters is in the vicinity of {x.Sector}." /* Paul 2026-12-04 wording */, x.Sector, MsgKind.Good)
                     : new Message(d, $"A spy heard the Collective headquarters is somewhere in sector {x.Sector}.", null, MsgKind.Good);
                 break;
             case HqDestroyed h:

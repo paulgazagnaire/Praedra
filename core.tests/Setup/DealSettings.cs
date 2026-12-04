@@ -18,7 +18,7 @@ internal static class DealSettings
     /// tests whose seeded games were picked under it: they check an AI behaviour, not loyalty, and the scenario needs the same game.</summary>
     public static GameSettings ClassicLoyalty => new() { Characters = new Praedra.Core.Characters.CharacterParams { LoyaltyTriggers = true },
         Missions = new Praedra.Core.Missions.MissionParams { Betrayal = true } };
-    public static GameSettings FileOldVictory => new() { DealMode = DealMode.File, Victory = OldVictory.Rules, Research = OldResearch, BigHandStart = false, CollectiveBaseDraw = false };
+    public static GameSettings FileOldVictory => new() { DealMode = DealMode.File, Victory = OldVictory.Rules, Research = OldResearch, BigHandStart = false, CollectiveBaseDraw = false, InfluenceZones = false };
     /// <summary>Research as before 2026-10-16: no galaxy-size scaling, blockade does not stop yards (m5-research §Defaults).</summary>
     public static Praedra.Core.Research.ResearchParams OldResearch => new() { ResearchCostScale = Praedra.Core.Research.ResearchScale.None, MissionPointsScale = Praedra.Core.Research.ResearchScale.None, BlockadeStopsResearch = false };
 }

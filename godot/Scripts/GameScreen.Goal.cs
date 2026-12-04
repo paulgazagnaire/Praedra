@@ -204,7 +204,7 @@ public partial class GameScreen
         string odds = $"Send Espionage missions to worlds you don't hold: each success has a {fp.HearthTipPermille / 10}% chance to show where it is, or else {fp.HearthTipSectorPermille / 10}% to {(areas || S.Host.Settings.InfluenceZones ? "name a nearby world" : "name its sector")}.";
         if (areas)
         {
-            var near = clues.Where(c => c.Radius > 0).Select(c => $"within {c.Radius} of {c.Sector}").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            var near = clues.Where(c => c.Radius > 0).Select(c => $"in the vicinity of {c.Sector}").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             return $"Your spies place it {string.Join(", or ", near)} (it can move). Spy on worlds there. " + odds;
         }
         var sectors = clues.Select(c => c.Sector).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
