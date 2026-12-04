@@ -230,11 +230,6 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int FrontAreaRadius { get; init; } = 60;
     /// <summary>
-    /// Zone play (Rooster 2026-12-04, influence zones): a neutral world the Collective sees inside the Hand's zone (it drifts to the Hand,
-    /// m6-influence-zones §Z5) is worth this percent more as an invasion target and for Diplomacy. Read only with InfluenceZones on. 0 = off (DEFAULT).
-    /// </summary>
-    public int ZoneNeutralPercent { get; init; }
-    /// <summary>
     /// Leader hunt (Rooster 2026-12-04, Paul: the Collective "can still kidnap enemy leaders" late in the game), the Collective with fog only:
     /// spies (Espionage, up to this many at once among those aimed at Hand worlds within LeaderHuntHops lanes) look at the Hand's worlds near
     /// its own, so their pictures (group D, the leaders there) feed its Abductions. First where a picture showed a free Hand leader within

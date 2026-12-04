@@ -668,7 +668,7 @@ public sealed partial class SimpleAi
                 if (hops[sys.Index] == 0 || hops[sys.Index] > _p.DiplomacyHops || !Free(MissionKind.Diplomacy, s) || Destroyed(s)) continue;
                 if (!OwnerSeen(s, out var owner, out int age) || owner != null || age > _p.MissionOwnerTrustDays) continue;
                 if (!SlotsSeen(s).Populated || SupportSeen(s) is not int sup || sup >= stop) continue;
-                jobs.Add(new Job(MissionKind.Diplomacy, s, null, (int)ZoneNeutralValue(sys, _p.DiplomacyValue * (stop - sup) / stop * _p.NeutralDiplomacyPercent / 100), "diplomacy " + s)); // ZoneNeutralPercent
+                jobs.Add(new Job(MissionKind.Diplomacy, s, null, _p.DiplomacyValue * (stop - sup) / stop * _p.NeutralDiplomacyPercent / 100, "diplomacy " + s));
             }
         }
         // 7. Collective subversion: Incite and Sabotage on enemy systems near the border where no defender is believed; Cells: farther,

@@ -802,7 +802,6 @@ public sealed partial class SimpleAi
                         // rule: ai tuning, SimpleAiParams.PlanSectorSpreadPercent (this game's liking for the system; the HQ, win, search and blind values below stay as they are)
                         value = value * PlanLike(sys) / 100;
                         value = CampaignTargetValue(sys, value, raid: false, retake: lost.Contains(s)); // rule: ai tuning, SimpleAiParams.Campaign (the strike)
-                        value = ZoneNeutralValue(sys, value); // ZoneNeutralPercent (SimpleAiZoneFronts.cs)
                         if (s == KnownEnemyHq) value += _p.KnownHqValue;
                         if (isWin) value += _p.WinTargetValue;
                         if (isSearch) value += _p.SearchValue * belief / Math.Max(1, BeliefMax);
