@@ -46,14 +46,14 @@ public partial class Main
             var kinds = gs.ButtonTexts().ToList();
             Expect(kinds.Any(x => x.StartsWith("Outreach", StringComparison.Ordinal)) && !kinds.Any(x => x.StartsWith("Diplomacy", StringComparison.Ordinal)),
                 "the Hand's planner offers Outreach, not Diplomacy: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Outreach") || x.StartsWith("Diplomacy"))));
-            // one uprising mission, "Propaganda campaign", in place of Incite and Subdue (Paul 2026-12-04; m5-missions §Merged uprising mission)
-            Expect(s.MergedUprising && kinds.Count(x => x.StartsWith("Propaganda campaign", StringComparison.Ordinal)) == 1
+            // one uprising mission, "Awareness campaign", in place of Incite and Subdue (Paul 2026-12-04; m5-missions §Merged uprising mission)
+            Expect(s.MergedUprising && kinds.Count(x => x.StartsWith("Awareness campaign", StringComparison.Ordinal)) == 1
                     && !kinds.Any(x => x.StartsWith("Incite", StringComparison.OrdinalIgnoreCase) || x.StartsWith("Subdue", StringComparison.OrdinalIgnoreCase)),
-                "the Hand's planner offers one Propaganda campaign, no Incite or Subdue: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Propaganda") || x.StartsWith("Incite") || x.StartsWith("Subdue"))));
+                "the Hand's planner offers one Awareness campaign, no Incite or Subdue: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Awareness") || x.StartsWith("Incite") || x.StartsWith("Subdue"))));
             gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
         }
         // the merged mission's name by side, and at an enemy world it is Incite (rule: m5-missions §Merged uprising mission)
-        Expect(GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising) == (me == Side.Hand ? "Propaganda campaign" : "Word of mouth")
+        Expect(GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising) == (me == Side.Hand ? "Awareness campaign" : "Word of mouth")
                 && GameSession.KindWords(MissionKind.SubdueUprising, me, s.MergedUprising) == GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising),
             $"the {me}'s uprising mission is called {GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising)}");
         if (s.Game.State.SystemOwners.Where(kv => kv.Value != me).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).FirstOrDefault(n => !s.Host.Economy.IsDestroyed(n)) is string enemyWorld)

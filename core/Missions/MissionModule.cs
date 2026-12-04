@@ -625,8 +625,9 @@ public sealed partial class MissionModule
 
     // ================================================================== the merged uprising mission (§Merged uprising mission)
 
-    /// <summary>The Hand's name of the merged uprising mission. Decided Paul 2026-12-04. rule: m5-missions §Merged uprising mission.</summary>
-    public const string HandUprisingMission = "Propaganda campaign";
+    /// <summary>The Hand's name of the merged uprising mission. Decided Paul 2026-12-04 (his pick on the Lore Master's card; first called
+    /// "Propaganda campaign"). rule: m5-missions §Merged uprising mission.</summary>
+    public const string HandUprisingMission = "Awareness campaign";
     /// <summary>The Collective's name of the merged uprising mission. Decided Paul 2026-12-04 (his pick on the card). rule: m5-missions §Merged uprising mission.</summary>
     public const string CollectiveUprisingMission = "Word of mouth";
 

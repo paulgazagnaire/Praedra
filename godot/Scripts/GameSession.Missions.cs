@@ -21,7 +21,7 @@ public sealed partial class GameSession
 {
     public MissionModule Missions => Host.Missions;
 
-    /// <summary>One uprising mission per side ("Propaganda campaign", "Word of mouth") instead of Incite and Subdue. rule: m5-missions §Merged uprising mission.</summary>
+    /// <summary>One uprising mission per side ("Awareness campaign", "Word of mouth") instead of Incite and Subdue. rule: m5-missions §Merged uprising mission.</summary>
     public bool MergedUprising => Missions.Params.MergedUprisingMission;
 
     // Queued StartMission / CancelMission orders: their refusals use WhyMission; the queued starts are listed as "waiting" in the Missions list.
@@ -90,7 +90,7 @@ public sealed partial class GameSession
     /// A mission kind in the words of the side that sends it. The Hand calls Diplomacy "Outreach", sponsored by Alma (Paul 2026-11-26, his pick on the
     /// Lore Master's card); the Collective keeps "Diplomacy". Only the words change: MissionKind.Diplomacy and the
     /// diplomacy skill stay as they are. With <paramref name="merged"/> (MergedUprisingMission) Incite and Subdue Uprising are one mission, the
-    /// Hand's "Propaganda campaign" and the Collective's "Word of mouth" (Paul 2026-12-04; rule: m5-missions §Merged uprising mission).
+    /// Hand's "Awareness campaign" and the Collective's "Word of mouth" (Paul 2026-12-04; rule: m5-missions §Merged uprising mission).
     /// </summary>
     public static string KindWords(MissionKind k, Side side, bool merged) => k switch
     {

@@ -184,10 +184,11 @@ public sealed record MissionParams
     public int AmbushWaitMaxDays { get; init; } = 90;
 
     /// <summary>
-    /// One uprising mission per side: the Hand's "Propaganda campaign", the Collective's "Word of mouth". Ordered at a world the other side holds it
+    /// One uprising mission per side: the Hand's "Awareness campaign", the Collective's "Word of mouth". Ordered at a world the other side holds it
     /// is Incite Uprising; at the side's own world in revolt it is Subdue Uprising; nowhere else (the two kinds' own target rules). Both kinds and
     /// all their rules stay; the switch merges what the player sees and orders. Off: the two missions as before. DEFAULT on (Decided Paul
-    /// 2026-12-04: "For the Hand, this is the same mission: Propaganda campaign. it works both ways."; "the collective should only have one also").
+    /// 2026-12-04: "For the Hand, this is the same mission: Propaganda campaign. it works both ways."; "the collective should only have one also"; the Hand's
+    /// name then Awareness campaign, Paul's pick on the Lore Master's card).
     /// rule: m5-missions §Merged uprising mission.
     /// </summary>
     public bool MergedUprisingMission { get; init; } = true;

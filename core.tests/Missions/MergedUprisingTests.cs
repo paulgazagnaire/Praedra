@@ -8,7 +8,7 @@ using static Praedra.Core.Tests.Missions.MissionWorld;
 namespace Praedra.Core.Tests.Missions;
 
 // m5-missions §Merged uprising mission (Paul 2026-12-04: "For the Hand, this is the same mission: Propaganda campaign. it works both ways.";
-// "the collective should only have one also", named "Word of mouth"; not on the side's own calm worlds: "agree"), tests MI80 to MI83; and
+// "the collective should only have one also", named "Word of mouth"; the Hand's renamed "Awareness campaign", Paul's pick on the Lore Master's card; not on the side's own calm worlds: "agree"), tests MI80 to MI83; and
 // §Targets (Lying in wait) AmbushWaitMaxDays 90 (Paul 2026-12-04), MI84.
 public class MergedUprisingTests
 {
@@ -73,11 +73,11 @@ public class MergedUprisingTests
         Assert.Equal(MissionKind.InciteUprising, started[X]);
     }
 
-    // m5-missions MI82: the names: the Hand's "Propaganda campaign", the Collective's "Word of mouth"; the switch is on by default and reaches the module
+    // m5-missions MI82: the names: the Hand's "Awareness campaign", the Collective's "Word of mouth"; the switch is on by default and reaches the module
     [Fact]
     public void MI82_NamesAndSwitch()
     {
-        Assert.Equal("Propaganda campaign", MissionModule.UprisingMissionName(Side.Hand));
+        Assert.Equal("Awareness campaign", MissionModule.UprisingMissionName(Side.Hand));
         Assert.Equal("Word of mouth", MissionModule.UprisingMissionName(Side.Collective));
         Assert.True(new MissionParams().MergedUprisingMission);
         Assert.True(GameHost.New(1).Missions.Params.MergedUprisingMission);
