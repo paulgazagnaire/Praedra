@@ -192,7 +192,8 @@ public sealed class FogModule
 
         // §N6 sector suspicion (Proposal, off by default): an espionage success on a Collective system in the sector that holds the HQ.
         if (Params.SectorSuspicion == SectorSuspicion.OnEspionage && side != Side.Collective && holder == Side.Collective
-            && Hq.Status == HqStatus.AtRest && Hq.System != null && _galaxy.AreaOf(ti, AreaRadius).Contains(_galaxy.Get(Hq.System).Index))
+            && Hq.Status == HqStatus.AtRest && Hq.System != null
+            && (AreaRadius > 0 ? _galaxy.Within(ti, AreaRadius).Contains(_galaxy.Get(Hq.System).Index) : _galaxy.Get(Hq.System).Sector == _galaxy.Systems[ti].Sector)) // sectors: the old test, the outsiders' label included (Ponytail #511)
         {
             if (AreaRadius > 0) GiveAreaClue(ctx, side, Hq.System, stamp);
             else GiveSectorClue(ctx, side, _galaxy.Systems[ti].Sector, stamp);

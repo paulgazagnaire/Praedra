@@ -403,7 +403,7 @@ public sealed class ControlModule
         else if (newMil == 0) { amount = SectorStepTroopsLeft; threshold = SectorStepAlwaysThreshold; }
         else { amount = SectorStepAssault; threshold = SectorStepAlwaysThreshold; }
         if (amount == 0) return; // the applier skips the amount 0 cases
-        _galaxy.TryFindSystem(info.System, out int at);
+        if (!_galaxy.TryFindSystem(info.System, out int at)) return; // an unknown world walks nothing (never system 0: Ponytail #511)
         // no sector, nothing to walk (DEFAULT); with influence zones on, the area around the world (rule: m6-influence-zones §Areas S1)
         foreach (var idx in _galaxy.AreaOf(at, AreaRadius)) // name order
         {
