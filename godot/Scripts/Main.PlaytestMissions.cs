@@ -34,9 +34,9 @@ public partial class Main
         Expect(!gs.MissionsOpen, "key M closes it");
 
         // the Hand calls Diplomacy "Outreach", sponsored by Alma (Paul 2026-11-26); the Collective keeps "Diplomacy"
-        string dw = GameSession.KindWords(MissionKind.Diplomacy, me);
-        Expect(dw == (me == Side.Hand ? "Outreach" : "Diplomacy") && GameSession.KindHelp(MissionKind.Diplomacy, me).Contains("Alma") == (me == Side.Hand),
-            $"the Diplomacy mission is called {dw} for the {me}: " + GameSession.KindHelp(MissionKind.Diplomacy, me));
+        string dw = GameSession.KindWords(MissionKind.Diplomacy, me, s.MergedUprising);
+        Expect(dw == (me == Side.Hand ? "Outreach" : "Diplomacy") && GameSession.KindHelp(MissionKind.Diplomacy, me, s.MergedUprising).Contains("Alma") == (me == Side.Hand),
+            $"the Diplomacy mission is called {dw} for the {me}: " + GameSession.KindHelp(MissionKind.Diplomacy, me, s.MergedUprising));
         if (me == Side.Hand && s.MyCharacters.Where(Free).OrderBy(c => c.Id).FirstOrDefault() is { } hc)
         {
             string open = $"Send {s.CharName(hc.Id)} on a mission...";
@@ -46,8 +46,18 @@ public partial class Main
             var kinds = gs.ButtonTexts().ToList();
             Expect(kinds.Any(x => x.StartsWith("Outreach", StringComparison.Ordinal)) && !kinds.Any(x => x.StartsWith("Diplomacy", StringComparison.Ordinal)),
                 "the Hand's planner offers Outreach, not Diplomacy: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Outreach") || x.StartsWith("Diplomacy"))));
+            // one uprising mission, "Awareness campaign", in place of Incite and Subdue (Paul 2026-12-04; m5-missions §Merged uprising mission)
+            Expect(s.MergedUprising && kinds.Count(x => x.StartsWith("Awareness campaign", StringComparison.Ordinal)) == 1
+                    && !kinds.Any(x => x.StartsWith("Incite", StringComparison.OrdinalIgnoreCase) || x.StartsWith("Subdue", StringComparison.OrdinalIgnoreCase)),
+                "the Hand's planner offers one Awareness campaign, no Incite or Subdue: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Awareness") || x.StartsWith("Incite") || x.StartsWith("Subdue"))));
             gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
         }
+        // the merged mission's name by side, and at an enemy world it is Incite (rule: m5-missions §Merged uprising mission)
+        Expect(GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising) == (me == Side.Hand ? "Awareness campaign" : "Word of mouth")
+                && GameSession.KindWords(MissionKind.SubdueUprising, me, s.MergedUprising) == GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising),
+            $"the {me}'s uprising mission is called {GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising)}");
+        if (s.Game.State.SystemOwners.Where(kv => kv.Value != me).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).FirstOrDefault(n => !s.Host.Economy.IsDestroyed(n)) is string enemyWorld)
+            Expect(s.Missions.UprisingKindFor(me, enemyWorld) == MissionKind.InciteUprising, $"the uprising mission at the enemy world {enemyWorld} is Incite");
 
         // Abduction goes after the enemy leaders your side has seen; so does Assassination, for the Hand only (m5-missions §Targets, Where a
         // leader target is sought; Paul 2026-11-27, card "Spies plus Abduction"; Paul 2026-11-28 "I want the hand to be able to assassinate a target", the Collective "No")
@@ -253,7 +263,7 @@ public partial class Main
         Expect(gs.SetTeam(uname, true), $"tick {uname} in the team");
         gs.PlayRefresh();
         var texts = gs.ButtonTexts().ToList();
-        string dw = GameSession.KindWords(MissionKind.Diplomacy, me);
+        string dw = GameSession.KindWords(MissionKind.Diplomacy, me, s.MergedUprising);
         Expect(gs.Enabled("Espionage") && texts.Any(t => t.StartsWith(dw + " - ", StringComparison.Ordinal) && t.Contains(uname) && t.Contains("cannot do")),
             $"{uname} can spy, and {dw} is greyed with the unit named: " + string.Join(" | ", texts.Where(t => t.StartsWith("Espionage") || t.StartsWith(dw))));
         Expect(gs.Click("Close without sending") && !gs.PlannerOpen, "close the planner");
@@ -343,7 +353,7 @@ public partial class Main
     int SendThroughPlanner(GameScreen gs, string open, string tick, MissionKind kind, string target, bool checkRefusedKind)
     {
         var s = gs.S; var mm = s.Missions;
-        string kw = GameSession.KindWords(kind, s.Player);
+        string kw = GameSession.KindWords(kind, s.Player, s.MergedUprising);
         if (!gs.Has(open)) { gs.ClickViaMenu("Leaders"); gs.PlayRefresh(); }
         Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'");
         gs.PlayRefresh();
@@ -410,7 +420,7 @@ public partial class Main
     void CancelThroughList(GameScreen gs, MissionGroup m)
     {
         var s = gs.S; var mm = s.Missions;
-        string kw = GameSession.KindWords(m.Kind, s.Player), target = m.Target; int id = m.Id;
+        string kw = GameSession.KindWords(m.Kind, s.Player, s.MergedUprising), target = m.Target; int id = m.Id;
         // the working mission may have just won its target over ("System captured" pop-up): close any pop-up so the list takes the clicks
         for (int i = 0; i < 5 && gs.AnyModal; i++) gs.PressKey(Key.Escape);
         gs.View.Select(-1);
