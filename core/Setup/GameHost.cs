@@ -541,6 +541,14 @@ public sealed class GameHost
     private static readonly (string Old, string New)[] LoyaltySetAside =
         { ("\"Betrayal\":true", "\"Betrayal\":false"), ("\"LoyaltyTriggers\":true", "\"LoyaltyTriggers\":false") };
 
+    /// <summary>
+    /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
+    /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
+    /// </summary>
+    internal const int OldAmbushWaitMaxDays = 30, NewAmbushWaitMaxDays = 90;
+    private static readonly System.Text.RegularExpressions.Regex OldAmbushWait =
+        new("\"AmbushWaitMaxDays\":" + OldAmbushWaitMaxDays + "(?=[,}])", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private static string UpgradeSettingsJson(string json)
     {
         json = OldTrainingSpeed.Replace(json, m => "\"TalentTrainingGainPercent\":" + Praedra.Core.Characters.CharacterParams.ClassicTrainingGainPercent
@@ -553,6 +561,7 @@ public sealed class GameHost
         json = OldHearthTipSector.Replace(json, "\"HearthTipSectorPermille\":" + NewHearthTipSectorPermille);
         json = json.Replace(OldSpareFirst, NewSpareFirst, StringComparison.Ordinal);
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
+        json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
         return json;
     }
 

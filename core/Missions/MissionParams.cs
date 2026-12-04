@@ -179,9 +179,19 @@ public sealed record MissionParams
     /// <summary>
     /// Lying in wait: a team that lands where its side's spies saw the target leader heading (an inbound sighting, m5-fog-and-hq §N6d) before he
     /// arrives waits for him when his reach day is at most this many days after the landing; the first timer then counts from the reach day.
-    /// 0 = off. DEFAULT 30 (Lead, Paul 2026-11-28). rule: m5-missions §Targets (Lying in wait).
+    /// 0 = off. DEFAULT 90 (Decided Paul 2026-12-04: "90"; was 30, Lead 2026-11-28). rule: m5-missions §Targets (Lying in wait).
     /// </summary>
-    public int AmbushWaitMaxDays { get; init; } = 30;
+    public int AmbushWaitMaxDays { get; init; } = 90;
+
+    /// <summary>
+    /// One uprising mission per side: the Hand's "Awareness campaign", the Collective's "Word of mouth". Ordered at a world the other side holds it
+    /// is Incite Uprising; at the side's own world in revolt it is Subdue Uprising; nowhere else (the two kinds' own target rules). Both kinds and
+    /// all their rules stay; the switch merges what the player sees and orders. Off: the two missions as before. DEFAULT on (Decided Paul
+    /// 2026-12-04: "For the Hand, this is the same mission: Propaganda campaign. it works both ways."; "the collective should only have one also"; the Hand's
+    /// name then Awareness campaign, Paul's pick on the Lore Master's card).
+    /// rule: m5-missions §Merged uprising mission.
+    /// </summary>
+    public bool MergedUprisingMission { get; init; } = true;
 
     /// <summary>Key targets of Assassination (the exposure gate, one capped roll, kidnap or kill). DEFAULT true (Decided Paul 2026-10-16). rule: m5-missions §6a.</summary>
     public bool KeyTargetRules { get; init; } = true;
