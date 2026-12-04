@@ -108,12 +108,15 @@ public class SimpleAiCollectivePlansTests
     // Sabotage over shielded Hand worlds (seeds 1-8, walled Medium Hand, day 1200). One seed was too thin: since the AI's leader missions aim at
     // the last sighting, seed 1 swung between 0 and 3 orbit launches (Rooster 2026-11-28). Four seeds were too few too: with MissionRiskPercent on (#450)
     // seeds 1-4 launched none while 5-8 launched 3 to 14 each, so 8 seeds; Wreckers must board in at least 4 and launch in at least 3 (Ponytail #450).
+    // AmbushWaitMaxDays 90 (Paul 2026-12-04, was 30) plays other games: launches in 2 of 8 (seeds 2 and 6, 13 orders) against 3 of 8 on main
+    // 6e9d082 (seeds 3, 4, 8, 10 orders), boarding in 5 and 6 of 8; the switch under test is not about the wait, so the fixture keeps 30.
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbit()
     {
         var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
+                Settings = new GameSettings { Missions = new Praedra.Core.Missions.MissionParams { AmbushWaitMaxDays = 30 } } });
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
             int loads = 0, launches = 0;
             while (host.Game.Day < 1200 && host.Victory.Winner == null)
