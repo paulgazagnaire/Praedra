@@ -77,7 +77,7 @@ public partial class GameScreen
         if (shortOf || uprising || blockaded || enemy.Count > 0 || sup < 40)
             using (Card(Look.Bg, shortOf && !uprising && enemy.Count == 0 && !blockaded ? new Color(Ui.Warn, 0.6f) : new Color(Ui.Danger, 0.7f), 8))
             {
-                if (uprising) Line("Uprising: the people are in revolt. Yards and mines stop until it ends. Station more regiments, or send a leader on Subdue Uprising.", Bad, 13);
+                if (uprising) Line($"Uprising: the people are in revolt. Yards and mines stop until it ends. Station more regiments, or send a leader on {(MergedUprising ? "a " : "")}{GameSession.KindWords(Praedra.Core.Missions.MissionKind.SubdueUprising, Me, MergedUprising)}.", Bad, 13);
                 if (blockaded) Line(blockader == Me ? "Blockaded by you: mines and yards here stop." : $"Blockaded by the {S.NameOf(blockader)}: mines and yards here stop until their fleet is driven off.", Bad, 13);
                 if (enemy.Count > 0) Line($"Enemy fleet here now: {string.Join("; ", enemy)}", Bad, 13);
                 if (sup < 40) Line($"Loyalty {sup}%: the people lean to the {S.NameOf(S.Enemy)}. Low loyalty needs more troops to keep order.", Bad, 13);

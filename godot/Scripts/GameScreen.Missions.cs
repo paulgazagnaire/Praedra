@@ -24,6 +24,20 @@ public partial class GameScreen
 
     MissionModule Mm => S.Missions;
 
+    /// <summary>Incite and Subdue are one mission in the planner (rule: m5-missions §Merged uprising mission, MergedUprisingMission).</summary>
+    bool MergedUprising => S.MergedUprising;
+
+    /// <summary>
+    /// The kind a planner entry sends at <paramref name="target"/>. The merged uprising mission is listed as Incite Uprising and resolves at the target
+    /// to Incite (a world the enemy holds) or Subdue (your own world in revolt); where it resolves to neither it stays Incite, whose refusal the
+    /// planner shows. rule: m5-missions §Merged uprising mission.
+    /// </summary>
+    MissionKind SendKind(MissionKind k, string target) =>
+        MergedUprising && MissionModule.IsUprisingKind(k) && target != null && Mm.UprisingKindFor(Me, target) is MissionKind r ? r : k;
+
+    /// <summary>Is this kind left out of the lists? With the merged uprising mission on, Subdue (its one entry is the Incite one).</summary>
+    bool FoldedKind(MissionKind k) => MergedUprising && k == MissionKind.SubdueUprising;
+
     /// <summary>The planner's choices. Home is where the team stands; the team members must all be there (rule: m5-missions §Orders NotTogether).</summary>
     sealed class MissionPlan
     {
@@ -37,7 +51,7 @@ public partial class GameScreen
     string MissionAdvice => $"Worth it now: Espionage (see what an enemy system holds) and {DiplomacyWord} (win a neutral system's support before you take it). Sabotage is very hard: the team is usually caught.";
 
     /// <summary>The Diplomacy mission in your side's words: "Outreach" for the Hand (Paul 2026-11-26), "Diplomacy" for the Collective.</summary>
-    string DiplomacyWord => GameSession.KindWords(MissionKind.Diplomacy, Me);
+    string DiplomacyWord => GameSession.KindWords(MissionKind.Diplomacy, Me, MergedUprising);
 
     /// <summary>The kinds the screens offer, in this order; story and travel records are never offered (rule: m5-missions §Mission records: hidden).</summary>
     static readonly MissionKind[] OfferedKinds =
@@ -64,7 +78,7 @@ public partial class GameScreen
         if (pending.Count == 0 && list.Count == 0) { Line("No mission under way.", Dim); Note(MissionAdvice); } // the empty list says what is worth trying
         foreach (var p in pending)
         {
-            Line($"{GameSession.KindWords(p.Kind, Me)} on {p.Target}", Pending, 16);
+            Line($"{GameSession.KindWords(p.Kind, Me, MergedUprising)} on {p.Target}", Pending, 16);
             Line($"Team: {S.TeamWords(p.Characters, p.SpecialForces)}", null, 13);
             OrderLine(p.Sequence, $"Leaves {p.Home} as soon as the clock moves, arrives day {p.ArrivalDay}.", 13);
         }
@@ -76,14 +90,14 @@ public partial class GameScreen
     {
         Add(new Control { CustomMinimumSize = new Vector2(0, 4) });
         string target = m.Target;
-        Act($"{GameSession.KindWords(m.Kind, Me)} on {target}", () => { if (G.TryFindSystem(target, out int i)) _view.Centre(i); }, "Centre the map on the target");
+        Act($"{GameSession.KindWords(m.Kind, Me, MergedUprising)} on {target}", () => { if (G.TryFindSystem(target, out int i)) _view.Centre(i); }, "Centre the map on the target");
         Line($"Team: {S.TeamOf(m)}", null, 13);
         Line(char.ToUpperInvariant(S.PhaseWords(m)[0]) + S.PhaseWords(m)[1..] + ".", m.Phase == MissionPhase.Working ? Good : null, 13);
         if (m.Phase is MissionPhase.ReturnPending or MissionPhase.Returning) return;
         long cancelSeq = S.CancelSeqOf(m);
         if (cancelSeq >= 0) { OrderLine(cancelSeq, "Ordered: cancel this mission.", 13); return; }
         var mm = m;
-        Act($"Cancel the {GameSession.KindWords(m.Kind, Me)} mission on {target}", () => CancelMission(mm),
+        Act($"Cancel the {GameSession.KindWords(m.Kind, Me, MergedUprising)} mission on {target}", () => CancelMission(mm),
             m.Phase == MissionPhase.Working ? "The team stops and comes home. Starts as soon as the clock moves." : "A mission can be cancelled once the team is at the target.",
             m.Phase != MissionPhase.Working);
     }
@@ -91,7 +105,7 @@ public partial class GameScreen
     void CancelMission(MissionGroup m)
     {
         S.SubmitCancelMission(m);
-        Sent($"cancel the {GameSession.KindWords(m.Kind, Me)} mission on {m.Target}", m.Target);
+        Sent($"cancel the {GameSession.KindWords(m.Kind, Me, MergedUprising)} mission on {m.Target}", m.Target);
     }
 
     // ================================================================== special forces at a system (own units only)
@@ -128,15 +142,15 @@ public partial class GameScreen
 
     string SpecialForceState(EconObject o) =>
         !o.Completed ? "in training"
-        : S.MissionOfSpecialForce(o.Id) is { } m ? $"on a {GameSession.KindWords(m.Kind, Me)} mission"
-        : S.PendingMissionOfSpecialForce(o.Id) is { } p ? $"leaves on a {GameSession.KindWords(p.Kind, Me)} mission"
+        : S.MissionOfSpecialForce(o.Id) is { } m ? $"on a {GameSession.KindWords(m.Kind, Me, MergedUprising)} mission"
+        : S.PendingMissionOfSpecialForce(o.Id) is { } p ? $"leaves on a {GameSession.KindWords(p.Kind, Me, MergedUprising)} mission"
         : "ready";
 
     string SpecialForceSkills(EconObject o)
     {
         var k = S.Host.Troops.Data.SpecialForce(o.Class);
         if (k == null) return "";
-        var kinds = OfferedKinds.Where(x => Mm.Data.TryGet(x, out var r) && r.AvailableTo(Me) && (k.MissionBit & r.SpecialForceMask) != 0).Select(x => GameSession.KindWords(x, Me)).ToList();
+        var kinds = OfferedKinds.Where(x => Mm.Data.TryGet(x, out var r) && r.AvailableTo(Me) && (k.MissionBit & r.SpecialForceMask) != 0).Select(x => GameSession.KindWords(x, Me, MergedUprising)).Distinct().ToList();
         return $"Espionage {k.Espionage}, combat {k.Combat}, leadership {k.Leadership}. Missions: {(kinds.Count == 0 ? "none" : string.Join(", ", kinds))}.";
     }
 
@@ -164,7 +178,7 @@ public partial class GameScreen
         if (home == null) return;
         // worked out at the click: no planner checks on every rebuild, and never stale under a held hover card
         RightClickMenu(card, () => MissionKindsFor(home, character, unit)
-            .Select(k => ($"{GameSession.KindWords(k, Me)}...", (Action)(() => QuickMission(home, character, unit, k)))).ToArray());
+            .Select(k => ($"{GameSession.KindWords(k, Me, MergedUprising)}...", (Action)(() => QuickMission(home, character, unit, k)))).ToArray());
     }
 
     /// <summary>The kinds the planner would open for a team of just this one at <paramref name="home"/> (same filter and checks as the planner).</summary>
@@ -176,7 +190,7 @@ public partial class GameScreen
         if (unit is int u) _plan.Sfs.Add(u);
         try
         {
-            return OfferedKinds.Where(k => Mm.Data.TryGet(k, out var rec) && !rec.Hidden && rec.AvailableTo(Me)
+            return OfferedKinds.Where(k => !FoldedKind(k) && Mm.Data.TryGet(k, out var rec) && !rec.Hidden && rec.AvailableTo(Me)
                 && (k != MissionKind.BurnTheBooks || S.BooksOffered) && (KindRefusal(k) == null || (k == MissionKind.TrainTalent && TrainPartners(home, character) != null))).ToList();
         }
         finally { _plan = keep; }
@@ -232,6 +246,13 @@ public partial class GameScreen
 
     /// <summary>Why this team cannot do the kind (plain words, naming the member), or null when it can (the target is picked next).</summary>
     string KindRefusal(MissionKind k)
+    {
+        // the merged uprising mission can go when either of its kinds can (rule: m5-missions §Merged uprising mission)
+        if (MergedUprising && k == MissionKind.InciteUprising && KindRefusalOf(MissionKind.SubdueUprising) == null) return null;
+        return KindRefusalOf(k);
+    }
+
+    string KindRefusalOf(MissionKind k)
     {
         if (S.KindBlockedReason(k) is string blocked) return blocked;
         if (_plan.Chars.Count + _plan.Sfs.Count == 0) return "pick at least one team member first";
@@ -304,11 +325,12 @@ public partial class GameScreen
         foreach (var k in OfferedKinds)
         {
             if (!Mm.Data.TryGet(k, out var rec) || rec.Hidden || !rec.AvailableTo(Me)) continue; // other side's kinds are not shown
+            if (FoldedKind(k)) continue; // rule: m5-missions §Merged uprising mission: one entry
             if (k == MissionKind.BurnTheBooks && !S.BooksOffered) continue; // rule: m5-missions §6b: once burned (or switched off) the planner hides it
             var kk = k;
             string why = KindRefusal(k);
             bool chosen = p.Kind == k;
-            var b = Act($"{(chosen ? "> " : "")}{GameSession.KindWords(k, Me)}{(why != null ? " - " + why : "")}", () => ChooseKind(kk), GameSession.KindHelp(k, Me, S.Fog.Params), why != null);
+            var b = Act($"{(chosen ? "> " : "")}{GameSession.KindWords(k, Me, MergedUprising)}{(why != null ? " - " + why : "")}", () => ChooseKind(kk), GameSession.KindHelp(k, Me, MergedUprising, S.Fog.Params), why != null);
             if (chosen) b.AddThemeColorOverride("font_color", Pending);
         }
         if (p.Kind is MissionKind kind && KindRefusal(kind) != null) { p.Kind = null; p.Target = null; p.TargetChar = null; }
@@ -317,7 +339,7 @@ public partial class GameScreen
         if (p.Kind is not MissionKind sel) { CloseRow(); return; }
         if (sel == MissionKind.TrainTalent) { TrainingStep(p); CloseRow(); return; } // no map pick: the team trains where it stands
         Heading("3. Target");
-        Line(GameSession.KindHelp(sel, Me, S.Fog.Params), Dim, 13);
+        Line(GameSession.KindHelp(sel, Me, MergedUprising, S.Fog.Params), Dim, 13);
         if (sel == MissionKind.SpikeTheHarvester) Line(S.EnemyHarvesterNote, Dim, 13); // rule: m5-harvester §5
         if (sel == MissionKind.BurnTheBooks) Line("The target is Charter.", Dim, 13); // rule: m5-missions §6b Target
         if (sel == MissionKind.Rescue)
@@ -336,8 +358,8 @@ public partial class GameScreen
 
         if (p.Target != null)
         {
-            var chk = Mm.CheckStart(PlanOrder(sel, p.Target, p.TargetChar));
-            var rec = Mm.Data.Get(sel);
+            var chk = Mm.CheckStart(PlanOrder(SendKind(sel, p.Target), p.Target, p.TargetChar));
+            var rec = Mm.Data.Get(SendKind(sel, p.Target));
             if (chk.Reason != null) Line($"{p.Target}: {GameSession.WhyMission(chk.Reason)}.", Bad);
             else
             {
@@ -363,7 +385,7 @@ public partial class GameScreen
                 else Line($"You last saw {S.CharName(tc)} there. If they have left by the time the team lands, it comes home empty-handed.", Dim, 13);
             }
             Add(new Control { CustomMinimumSize = new Vector2(0, 4) });
-            Act($"Send: {GameSession.KindWords(sel, Me)} on {p.Target}", ConfirmMission, "Starts as soon as the clock moves. The core judges the order then; a refusal comes back in Logs (E).", chk.Reason != null);
+            Act($"Send: {GameSession.KindWords(sel, Me, MergedUprising)} on {p.Target}", ConfirmMission, "Starts as soon as the clock moves. The core judges the order then; a refusal comes back in Logs (E).", chk.Reason != null);
         }
         CloseRow();
     }
@@ -439,7 +461,7 @@ public partial class GameScreen
         _pickMission = true; _moveFleet = -1; _moveHq = false; _moveChar = -1;
         _view.PickMode = true;
         _mgLayer.Visible = true;   // only a fleet's move sets the windows aside (Ponytail on #348)
-        _moveBanner = $"{GameSession.KindWords(_plan.Kind.Value, Me)}: click the target system (Esc cancels)";
+        _moveBanner = $"{GameSession.KindWords(_plan.Kind.Value, Me, MergedUprising)}: click the target system (Esc cancels)";
         _panelDirty = true; _panelTimer = 0;
         RefreshTop();
     }
@@ -448,10 +470,10 @@ public partial class GameScreen
     {
         if (_plan?.Kind is not MissionKind k) { CancelMove(); return; }
         int h = _view.Hovered;
-        string kw = GameSession.KindWords(k, Me);
+        string kw = GameSession.KindWords(k, Me, MergedUprising);
         if (h < 0) { _view.PathPreview = null; _moveBanner = $"{kw}: click the target system (Esc cancels)"; RefreshTop(); return; }
         string to = G.Systems[h].Name;
-        var chk = Mm.CheckStart(PlanOrder(k, to, null));
+        var chk = Mm.CheckStart(PlanOrder(SendKind(k, to), to, null));
         if (chk.Reason != null) { _view.PathPreview = null; _moveBanner = $"{kw} on {to}: {GameSession.WhyMission(chk.Reason)}."; }
         else
         {
@@ -466,8 +488,8 @@ public partial class GameScreen
     {
         if (_plan?.Kind is not MissionKind k) { CancelMove(); return; }
         string to = G.Systems[idx].Name;
-        var chk = Mm.CheckStart(PlanOrder(k, to, null));
-        if (chk.Reason != null) { Toast($"{GameSession.KindWords(k, Me)} on {to}: {GameSession.WhyMission(chk.Reason)}."); return; }
+        var chk = Mm.CheckStart(PlanOrder(SendKind(k, to), to, null));
+        if (chk.Reason != null) { Toast($"{GameSession.KindWords(k, Me, MergedUprising)} on {to}: {GameSession.WhyMission(chk.Reason)}."); return; }
         _plan.Target = to; _plan.TargetChar = null;
         CancelMove();
     }
@@ -476,12 +498,13 @@ public partial class GameScreen
     {
         var p = _plan;
         if (p?.Kind is not MissionKind k || p.Target == null) return;
+        k = SendKind(k, p.Target); // the merged uprising mission sends Incite or Subdue, as the target says
         var chk = Mm.CheckStart(PlanOrder(k, p.Target, p.TargetChar));
         if (chk.Reason != null) { Toast(GameSession.WhyMission(chk.Reason)); return; }
         S.SubmitMission(k, p.Chars.ToList(), p.Sfs.ToList(), chk.Target, p.TargetChar, p.Home, chk.ArrivalDay);
         string team = S.TeamWords(p.Chars, p.Sfs);
         _plan = null;
         ShowTab(DrawerTab.Missions);
-        Sent($"{GameSession.KindWords(k, Me)} on {chk.Target} by {team}, arrives day {chk.ArrivalDay}", chk.Target);
+        Sent($"{GameSession.KindWords(k, Me, MergedUprising)} on {chk.Target} by {team}, arrives day {chk.ArrivalDay}", chk.Target);
     }
 }

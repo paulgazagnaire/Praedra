@@ -94,11 +94,15 @@ public class DeepSiteTests
     // is another game, and in it (and at days 400 and 500, seeds 1 to 3, checked) the Hand's fogged picture lets it pick a mine site the truth
     // puts 1 or 2 lanes from the enemy, so the fixture's own depth check fails; the switch under test is not about tolls. With LaneTolls off
     // this is exactly the game the test was written on; every assertion below is unchanged.
+    // The same for AmbushWaitMaxDays (Paul 2026-12-04: 90, was 30; m5-missions §Targets, Lying in wait): with 90 the day-600 mirror is another
+    // game whose first pick fails the fixture's depth check (1 lane, not 4); the fixture keeps 30, the game the test was written on.
     [Fact]
     public void D4_AJustShelledWorldIsOnTheFront()
     {
         Assert.False(new SimpleAiParams().DeepSiteShelledFront);
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty with { LaneTolls = false, InfluenceZones = false } }); // the seed was picked with leader loyalty on and before lane tolls and influence zones
+        var loyalty = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty;
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = loyalty with { LaneTolls = false, InfluenceZones = false,
+            Missions = loyalty.Missions! with { AmbushWaitMaxDays = 30 } } }); // the seed was picked with leader loyalty on and before lane tolls, influence zones and the 90-day wait
         new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)
