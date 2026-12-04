@@ -19,6 +19,8 @@ public enum SupportCause
     Subdue,
     /// <summary>Burn the Books succeeded: +BooksSupportSwing Collective everywhere (new cause). rule: m5-missions §6b Effect 1.</summary>
     BooksBurned,
+    /// <summary>A neutral world inside a side's influence zone drifts toward it (new cause). rule: m6-influence-zones §Z5.</summary>
+    Influence,
 }
 
 /// <summary>

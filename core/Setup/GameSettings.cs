@@ -106,6 +106,10 @@ public sealed record GameSettings
     public bool BlockadeSupportEffect { get; init; } = true;
     public SupportParams? Support { get; init; }
 
+    // ---- influence zones. rule: m6-influence-zones §Switch (DRAFT: off until Paul picks the numbers)
+    public bool InfluenceZones { get; init; }
+    public Praedra.Core.Influence.InfluenceParams? Influence { get; init; }
+
     // ---- construction. rule: m2-construction
     /// <summary>Deliveries pause at an armed enemy fleet. rule: m2-construction §Completion and delivery.</summary>
     public bool DeliveryForcedStop { get; init; } = true;
