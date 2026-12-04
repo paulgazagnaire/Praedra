@@ -642,15 +642,6 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int FinishWhenAheadRatio { get; init; } = 5;
     public int FinishValuePercent { get; init; } = 400;
-    /// <summary>
-    /// Finish after the Hearth (AI trainer 2026-12-04), the Hand only: once the Hearth is destroyed (both sides are told, m5-fog-and-hq §F7
-    /// HqDestroyed), the Hand finishes the war (FinishValuePercent on enemy worlds, GarrisonsFirst, victory-key abductions) as soon as it holds
-    /// more systems than it knows the Collective to hold, not only at FinishWhenAheadRatio, and stops its HQ search (belief targets and looks) for a
-    /// Hearth that is gone. Why: the capital + 70% win (m5-setup-and-victory §Capital and control) needs 70% of the held worlds for 240 days,
-    /// 2.33 times the enemy, never 5; in the Hard mirror on main e8af457 (MedE 1365-1492, 3000 days) 15 of 61 open games had the Hearth destroyed
-    /// and most sat at 58-67% for years. DEFAULT off until measured.
-    /// </summary>
-    public bool FinishAfterHearth { get; init; }
 
     // ---- fog: the Hand's belief map of the Hearth (ai/07 §7 "Hand: belief-map search", ai/12 D1 Decided YES; m5-fog-and-hq §N7 clues).
     // Weight per system, from the Hand's picture only. A system the picture shows Collective-held (the HQ stands only on Collective systems,
