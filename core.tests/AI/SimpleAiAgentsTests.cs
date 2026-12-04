@@ -132,6 +132,9 @@ public class SimpleAiAgentsTests
         // Lane tolls re-pin 2026-12-03 (Dev lead; Paul's lane tolls build, m6-lane-tolls, LaneTolls DEFAULT on): great-route links held at both ends
         // add upkeep room (the Hand ends this game with the 500 cap), a core rule this old AI cannot switch off, so it builds more and the game
         // changes. With LaneTolls = false the hash is exactly the previous pin 62717f17...21ed, the loyalty set-aside pin (checked when re-pinned, and by the test below).
+        // Raid ramp 2026-12-04 (Paul; m6-lane-tolls §T-5 Ramp, RaidCutRamp DEFAULT on): no re-pin: this old-AI game gives the same hash with
+        // RaidCutRamp on and off (checked 2026-12-04), and the test below holds the ramp-off pin, so a later change that makes them differ shows
+        // which rule moved.
         Assert.Equal("dabe7812fd5e1c6de64b3dece7d06ae19aac9d2fec3c26566c475c0f5acd5d8d", h.StateHash());
     }
 
@@ -151,6 +154,19 @@ public class SimpleAiAgentsTests
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
     // block of SimpleAi.cs, which reads the side's KnowledgeView with fog on). The behavioural FN tests in SimpleAiFogPlayTests are the real
     // proof; this catches a careless edit early.
+    // m6-lane-tolls T29 (RaidCutRamp off is the 2026-12-03 rule): the same old-AI game with the ramp off gives exactly the pin from before the ramp
+    [Fact]
+    public void RaidCutRampOff_IsThePinBeforeTheRamp()
+    {
+        var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
+            RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
+            FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false });
+        m.RunTo(1000);
+        Assert.False(h.Tolls.RaidCutRamp);
+        Assert.Equal("dabe7812fd5e1c6de64b3dece7d06ae19aac9d2fec3c26566c475c0f5acd5d8d", h.StateHash());
+    }
+
     [Fact]
     public void FN3_AgentsCodeNamesNoTruthGetter()
     {

@@ -194,6 +194,7 @@ public sealed class GameHost
         Tolls = TollModule.Attach(game, data.Galaxy, Fleets, Economy, Defenses, data.Tolls, settings.LaneTolls);
         Tolls.TollNeedsBothStops = settings.TollNeedsBothStops;
         Tolls.GuardStopsCut = settings.GuardStopsCut;
+        Tolls.RaidCutRamp = settings.RaidCutRamp;
         Tolls.DefendedStopsImmune = settings.DefendedStopsImmune;
         Tolls.EnemyTollsHidden = settings.EnemyTollsHidden;
         Bombardment = BombardmentModule.Attach(game, Economy, Fleets, Support, Defenses, settings.Bombard);

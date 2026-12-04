@@ -19,9 +19,10 @@ public partial class GameScreen
     enum Level { Danger, Warn, Info }
 
     /// <summary>
-    /// A raider on one of your paying toll stops (rule: m6-lane-tolls §T-7): "Raider at X: tolls cut in N days" while the timer runs, naming the links
-    /// it will cut; "Raider at X: tolls cut" once it does, naming the links that stopped. Your own stops and tolls only; the timer is the core's.
-    /// <paramref name="blockaded"/>: the same fleet blockades the stop, so the card says that too and the blockade card is left out.
+    /// A raider on one of your paying toll stops (rule: m6-lane-tolls §T-7 Alerts): "Raider at X: tolls cut in K days" before its first cut, naming
+    /// the links it will cut; with the ramp (RaidCutRamp) "Raider at X: N links cut, more in K days" while the cut grows, naming the links that
+    /// stopped and the ones next; "Raider at X: N links cut" once the whole reach is cut. Your own stops and tolls only; the timer and the
+    /// count are the core's. <paramref name="blockaded"/>: the same fleet blockades the stop, so the card says that too and the blockade card is left out.
     /// </summary>
     Item RaiderItem(Praedra.Core.Economy.RaidTimerView r, bool blockaded)
     {
@@ -29,16 +30,31 @@ public partial class GameScreen
         string enemy = S.NameOf(S.Enemy);
         List<(string, Action, string)> GoThere() => new() { ("Go there", () => GoTo(r.Stop, true), null) };
         string block = blockaded ? $"An armed {enemy} fleet blockades {r.Stop}: its mines and yards stop. " : $"An armed {enemy} fleet sits at {r.Stop}. ";
+        static string Name(Praedra.Core.Economy.TollLink l) => $"{l.A} to {l.B}";
+        // the links it reaches, nearest first (the order a ramping raid cuts them); K = days to the next cut, null once nothing more will be cut
+        var reach = tolls.CutOrder(r.Stop).Where(l => tolls.IsHeld(l, Me)).ToList();
+        int? k = tolls.DaysToMoreCut(r.Days, reach.Count);
         if (!r.Cutting)
         {
-            var links = tolls.WouldCut(r.Stop, Me).Select(l => $"{l.A} to {l.B}").ToList();
+            var links = (tolls.RaidCutRamp ? reach : tolls.WouldCut(r.Stop, Me)).Select(Name).ToList();
             string what = links.Count == 1 ? $"{links[0]} stops paying" : $"{LinkList(links)} stop paying";
-            return new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut {Ui.InDays(tolls.Params.RaidCutDelay - r.Days)}",
-                block + $"If it stays, {what}. Drive it off; a planetary defence there stops toll raids.", r.Stop, GoThere());
+            string how = tolls.RaidCutRamp && links.Count > 1 ? ", a few more links every few days, nearest first" : "";
+            return new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut {Ui.InDays(k ?? 0)}",
+                block + $"If it stays, {what}{how}. Drive it off; a planetary defence there stops toll raids.", r.Stop, GoThere());
         }
-        var names = r.CutLinks.Select(k => tolls.LinkOf(k) is { } l ? $"{l.A} to {l.B}" : k).ToList();
-        return new Item($"raider-{r.Stop}", Level.Warn, $"Raider at {r.Stop}: tolls cut",
-            block + $"Stopped paying: {LinkList(names)}. {(names.Count == 1 ? "It pays" : "They pay")} again the day no armed {enemy} fleet is there.", r.Stop, GoThere());
+        var cut = r.CutLinks.ToHashSet(StringComparer.Ordinal); // membership only
+        var names = reach.Where(l => cut.Contains(l.Key)).Select(Name).ToList();
+        string back = $"{(names.Count == 1 ? "It pays" : "They pay")} again the day no armed {enemy} fleet is there.";
+        string title = $"Raider at {r.Stop}: {Ui.Count(r.CutLinks.Count, "link cut", "links cut")}";
+        if (k is int more)
+        {
+            // the ramp still grows: the next links to go, nearest first
+            int nextCount = tolls.CutCount(r.Days + more, reach.Count) - tolls.CutCount(r.Days, reach.Count);
+            var next = reach.Where(l => !cut.Contains(l.Key)).Take(Math.Max(0, nextCount)).Select(Name).ToList();
+            return new Item($"raider-{r.Stop}", Level.Warn, $"{title}, more {Ui.InDays(more)}",
+                block + $"Stopped paying: {LinkList(names)}. If it stays, {LinkList(next)} {(next.Count == 1 ? "stops" : "stop")} paying {Ui.InDays(more)}. {back}", r.Stop, GoThere());
+        }
+        return new Item($"raider-{r.Stop}", Level.Warn, title, block + $"Stopped paying: {LinkList(names)}. {back}", r.Stop, GoThere());
     }
 
     /// <summary>Link names for a card: up to three by name, then "and N more" (a junction raid can cut 8).</summary>

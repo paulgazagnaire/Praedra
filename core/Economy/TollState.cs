@@ -45,8 +45,9 @@ public sealed class RaidTimer
 {
     /// <summary>Days in a row a raider has been at the stop (slot 6.65 counts).</summary>
     public int Days { get; set; }
-    /// <summary>While the stop is raided (Days at least RaidCutDelay): the keys of the victim's links cut by it (<see cref="TollLink.Key"/>), in link
-    /// order. Null before the cut starts. Omitted from the save while null.</summary>
+    /// <summary>While the raid cuts (ramp on: from the first RampStepDays day, the links cut so far; ramp off: from RaidCutDelay, the whole reach):
+    /// the keys of the victim's links cut by it (<see cref="TollLink.Key"/>), in link order. Null before the first cut. Omitted from the save while
+    /// null. rule: m6-lane-tolls §T-5 Ramp, Ramp off.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? Cut { get; set; }
 }

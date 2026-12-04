@@ -67,6 +67,7 @@ public class GameHostTests
         Assert.Equal(tolls.GuardStopsCut, s.GuardStopsCut);
         Assert.Equal(tolls.DefendedStopsImmune, s.DefendedStopsImmune);
         Assert.Equal(tolls.EnemyTollsHidden, s.EnemyTollsHidden);
+        Assert.Equal(tolls.RaidCutRamp, s.RaidCutRamp); Assert.True(s.RaidCutRamp);
 
         var h = GameHost.New(1);
         // the number tables are records holding lists, so compare them with the list fields set equal
@@ -93,7 +94,7 @@ public class GameHostTests
             Economy = new EconomyParams { ScrapPeriod = 7 }, Support = new SupportParams { ErosionPeriod = 11 },
             Construction = new ConstructionParams { StandardCycleDays = 3 },
             Research = new Praedra.Core.Research.ResearchParams { FacilityResearch = false, ResearchCostScale = Praedra.Core.Research.ResearchScale.Fixed },
-            LaneTolls = false, TollNeedsBothStops = false, GuardStopsCut = false, DefendedStopsImmune = false, EnemyTollsHidden = false,
+            LaneTolls = false, TollNeedsBothStops = false, GuardStopsCut = false, DefendedStopsImmune = false, EnemyTollsHidden = false, RaidCutRamp = false,
         };
         void Check(GameHost h)
         {
@@ -110,7 +111,7 @@ public class GameHostTests
             Assert.True(h.Economy.SuspendedLeaveCapacity); Assert.Equal(StopMode.Abandon, h.Economy.MineStopMode); Assert.Equal(StopMode.Abandon, h.Construction.YardStopMode);
             Assert.Equal(7, h.Economy.Params.ScrapPeriod); Assert.Equal(11, h.Support.Params.ErosionPeriod); Assert.Equal(3, h.Construction.Params.StandardCycleDays);
             Assert.False(h.Tolls.LaneTolls); Assert.False(h.Economy.LaneTolls); Assert.False(h.Tolls.TollNeedsBothStops); Assert.False(h.Tolls.GuardStopsCut);
-            Assert.False(h.Tolls.DefendedStopsImmune); Assert.False(h.Tolls.EnemyTollsHidden); // m6-lane-tolls §Switch
+            Assert.False(h.Tolls.DefendedStopsImmune); Assert.False(h.Tolls.EnemyTollsHidden); Assert.False(h.Tolls.RaidCutRamp); // m6-lane-tolls §Switch, §T-5 Ramp
         }
         var made = GameHost.New(5, s);
         Check(made);
