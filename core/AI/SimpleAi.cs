@@ -362,7 +362,7 @@ public sealed partial class SimpleAi
         ulong plan = PlanNumber();
         int days = Math.Max(1, _p.PlanDays);
         ulong period = (ulong)((Today + (int)(plan % (ulong)days)) / days);
-        int sector = Draw(Hash(sys.Sector), _p.PlanSectorSpreadPercent), own = Draw(Hash(sys.Name), _p.PlanSystemSpreadPercent);
+        int sector = Draw(Hash(LikeKey(sys)), _p.PlanSectorSpreadPercent), own = Draw(Hash(sys.Name), _p.PlanSystemSpreadPercent);
         return _likes[sys.Index] = Math.Max(1, (100 + sector) * (100 + own) / 100);
 
         int Draw(ulong key, int spread) => spread <= 0 ? 0 : new GameRng(Mix(plan ^ key ^ Mix(period + 1)), 0xB7).NextInt(0, spread);

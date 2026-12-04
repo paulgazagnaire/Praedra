@@ -25,7 +25,7 @@ public sealed partial class SimpleAi
         foreach (var c in Campaigns())
         {
             string phase = c.Strike > 0 ? $"striking since day {c.Strike}" : $"preparing since day {c.Started}";
-            list.Add(new AiPlanNow(c.Plan.ToString(), $"front {c.Number} in {c.Sector}", phase));
+            list.Add(new AiPlanNow(c.Plan.ToString(), $"front {c.Number} in {FrontLabel(c.Sector)}", phase));
         }
         if (_p.SiegeShields) list.Add(new AiPlanNow("Siege", "shielded worlds are shelled before landing", ""));
         if (_side == Side.Hand && _view != null)
