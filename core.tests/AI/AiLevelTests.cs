@@ -101,7 +101,6 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.CellsHops), nameof(SimpleAiParams.GuerrillaHops), // reach 6, AI trainer 2026-11-20
                                             nameof(SimpleAiParams.CampaignsAtOnce), // two campaigns at once, AI trainer 2026-11-26 (Paul: more simultaneous attacks with difficulty)
                                             nameof(SimpleAiParams.CollectiveAbductionInfoDays), // the Hard Collective acts on sightings up to 5 days old, its own knowledge (AI trainer 2026-11-28, QA-135)
-                                            nameof(SimpleAiParams.LeaderHuntLooks), // the Hard Collective's spies look for Hand leaders to snatch, its own pictures only (Rooster 2026-12-04)
                                             nameof(SimpleAiParams.CharterShields), // the Hard Hand walls Charter thicker, built and paid as any shield (AI trainer 2026-11-29, CharterShieldsTests)
                                             nameof(SimpleAiParams.CrisisScrapsSpareYards), nameof(SimpleAiParams.OptionalBuildsPaid), // the Hard Hand's upkeep crisis: idle yards before warships, no unpaid troops (AI trainer 2026-11-30, QA-140, CrisisSpareYardsTests)
                                             nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.DeepSiteShelledFront), // the Hard Hand builds its economy deeper, 15 against Medium 5, and a deep world shelled lately counts as the front (AI trainer 2026-11-30, DeepSiteTests, QA-141)

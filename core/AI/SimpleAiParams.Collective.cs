@@ -236,7 +236,10 @@ public sealed partial record SimpleAiParams
     /// LeaderInfoDays but too long ago to aim at, then worlds whose ground it has not seen for LeaderLookDays, nearest first. Measured before it
     /// (MedE Hard mirror, 32 games after day 1000): about 8 Hand leaders sit idle 30 days or more on Hand worlds within 100 map units of a
     /// Collective world at any time, yet the Collective tries 4.5 Abductions a year and two in three find the leader gone (TargetInvalid),
-    /// because its only pictures of leaders are chance ones. It reads only its own pictures. 0 = off (DEFAULT).
+    /// because its only pictures of leaders are chance ones. It reads only its own pictures. Measured on (10 looks, worth 150), MedE Hard mirror
+    /// 1365-1492, 3000 days, per game-year after day 1000: Hand leaders taken 1.24 -> 1.83, but uprisings stirred 80 -> 66 (the spies are agents
+    /// that would incite) and Hand / Collective / open 9/71/48 -> 17/66/45 (zones off; paired, 14 Hand-only wins against 6; zones on 8/88/32 ->
+    /// 10/93/25). It costs the Collective more than it gives, so no level sets it. 0 = off (DEFAULT).
     /// </summary>
     public int LeaderHuntLooks { get; init; }
     /// <summary>Leader hunt: the Hand worlds looked at lie at most this many lanes from the Collective's own (short trips for the snatch). DEFAULT 3.</summary>

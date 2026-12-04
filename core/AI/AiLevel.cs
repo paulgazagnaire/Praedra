@@ -100,7 +100,6 @@ public static class AiLevels
                 FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2, FoundYardSystems = FoundYards,
                 FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, // the adaptive commander, as Medium (2026-11-27)
                 CollectiveAbductionInfoDays = HardCollectiveAbductionInfoDays,
-                LeaderHuntLooks = HardLeaderHuntLooks, // spies find Hand leaders to snatch (Rooster 2026-12-04)
                 ShelledSitePenalty = ShelledSite, // the Hand's safe economy sites, as Medium (2026-11-29)
                 CharterShields = HardCharterShields, // the Hand's thick walls on Charter (2026-11-29)
                 SiegeMusterPercent = HardSiegeMuster, // the Collective gathers to break those walls (Rooster 2026-11-30)
@@ -145,15 +144,6 @@ public static class AiLevels
     /// 230 / 60 / 19-55-22; Collective 5 and Hand 2 (this) 246 / 62 / 15-59-22. Medium mirrors went the other way (#433), so Medium keeps 2.
     /// </summary>
     private const int HardCollectiveAbductionInfoDays = 5;
-
-    /// <summary>
-    /// The Hard Collective's leader hunt (Rooster 2026-12-04; Paul 2026-12-04: the Collective "can still kidnap enemy leaders" late): up to 10
-    /// spies at once look at Hand worlds within 3 lanes, worth LeaderHuntValue 150 (below an Incite, so it takes spare agents first). MedE Hard
-    /// mirror 1365-1492, 3000 days, InfluenceZones on, per game-year after day 1000, off -> on: Hand leaders taken 1.45 -> 1.91, Abductions
-    /// started 4.9 -> 6.2, uprisings stirred (Incite succeeded) 62.8 -> 55.2, Hand / Collective / open 8/88/32 -> 10/93/25, Hearths lost 26 -> 28
-    /// (wins and Hearths within noise). The Hand side reads it never (Collective only).
-    /// </summary>
-    private const int HardLeaderHuntLooks = 10;
 
     /// <summary>
     /// The Hand's safe economy sites at Medium and Hard (AI trainer 2026-11-29): a mine or refinery site loses 10 per bombardment there in the
