@@ -35,4 +35,10 @@ public sealed record InfluenceParams
     public int ConversionStep { get; init; } = 1;
     /// <summary>Also push enemy-held worlds inside your zone (only where the enemy has no regiments). Off = neutral worlds only (Paul's words). rule: §Z6.</summary>
     public bool PushEnemyWorlds { get; init; }
+    /// <summary>Overstretch: a side's conversion tick comes every ConversionDays x (1 + worlds it holds / this), so a big realm wins neutrals
+    /// over more slowly than a small one. 0 = off (every side ticks every ConversionDays). rule: §Z7.</summary>
+    public int OverstretchWorlds { get; init; }
+    /// <summary>Whose zones win neutral worlds over (both by default; one side only is the asymmetric option). rule: §Z5.</summary>
+    public bool HandConverts { get; init; } = true;
+    public bool CollectiveConverts { get; init; } = true;
 }

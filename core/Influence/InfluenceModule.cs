@@ -72,17 +72,27 @@ public sealed class InfluenceModule
     public InfluenceMap Map() => Compute(Params);
 
     /// <summary>The map now with other numbers (the sim's what-if runs). rule: §Z1 to §Z4.</summary>
-    public InfluenceMap Compute(InfluenceParams p)
+    public InfluenceMap Compute(InfluenceParams p) => Compute(p, i =>
+    {
+        string name = _galaxy.Systems[i].Name;
+        return _eco.IsDestroyed(name) || !_eco.SlotsOf(name).Populated ? null : _fleets.OwnerOf(name);
+    }, (i, h) => _eco.SupportOf(_galaxy.Systems[i].Name, h));
+
+    /// <summary>
+    /// The map from a given picture: <paramref name="holderOf"/> gives the holder of a system index (null = neutral, unknown, destroyed or
+    /// unpopulated: projects nothing) and <paramref name="supportOf"/> the support of that holder there. The screens pass what the player knows
+    /// (fog: never the other side's live state); the rule passes the truth. rule: m6-influence-zones §Z1 to §Z4, §Z8 Fog.
+    /// </summary>
+    public InfluenceMap Compute(InfluenceParams p, Func<int, Side?> holderOf, Func<int, Side, int> supportOf)
     {
         int n = _galaxy.Systems.Count;
         var holder = new Side?[n];
         var baseR = new int[n];
         for (int i = 0; i < n; i++)
         {
-            string name = _galaxy.Systems[i].Name;
-            if (_fleets.OwnerOf(name) is not Side h || _eco.IsDestroyed(name) || !_eco.SlotsOf(name).Populated) continue;
+            if (holderOf(i) is not Side h) continue;
             holder[i] = h;
-            baseR[i] = BaseRadius(p, _eco.SupportOf(name, h)); // rule: §Z1
+            baseR[i] = BaseRadius(p, supportOf(i, h)); // rule: §Z1
         }
         // §Z2 clusters: union-find over projecting systems of one side whose base circles touch (index order, so no hash order anywhere)
         var parent = new int[n];
@@ -159,9 +169,19 @@ public sealed class InfluenceModule
         int day = ctx.Day + 1;
         if (day % Params.ConversionDays != 0) return;
         var map = Map();
+        int tick = day / Params.ConversionDays;
+        bool Ticks(Side side)
+        {
+            if (side == Side.Hand ? !Params.HandConverts : !Params.CollectiveConverts) return false;
+            if (Params.OverstretchWorlds <= 0) return true;
+            int held = 0; // rule: §Z7 overstretch, counted in index order before any change
+            foreach (var st in _galaxy.Systems) if (_fleets.OwnerOf(st.Name) == side) held++;
+            return tick % (1 + held / Params.OverstretchWorlds) == 0;
+        }
+        bool handTicks = Ticks(Side.Hand), collectiveTicks = Ticks(Side.Collective);
         for (int i = 0; i < _galaxy.Systems.Count; i++)
         {
-            if (map.Zone[i] is not Side z) continue;
+            if (map.Zone[i] is not Side z || !(z == Side.Hand ? handTicks : collectiveTicks)) continue;
             string name = _galaxy.Systems[i].Name;
             if (_eco.IsDestroyed(name) || !_eco.SlotsOf(name).Populated) continue;
             var h = _fleets.OwnerOf(name);
