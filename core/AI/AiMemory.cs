@@ -4,6 +4,7 @@ using Praedra.Core.Clock;
 using Praedra.Core.Construction;
 using Praedra.Core.Control;
 using Praedra.Core.Defenses;
+using Praedra.Core.Economy;
 using Praedra.Core.Fleets;
 using Praedra.Core.Fog;
 using Praedra.Core.Harvester;
@@ -59,6 +60,13 @@ public enum AiNoteKind
     /// Not saved before 2026-11-28: an older save loads with none.
     /// </summary>
     ShieldsHit,
+    /// <summary>
+    /// TellSeen (SimpleAiParams.ReadTellsDays, the Reader bot): the side saw an enemy mission at System: one foiled there (MissionFoiled,
+    /// Value 0), a team seen on its way there (TeamInboundSpotted, Value 1), an agent detected there (AgentDetected, Value 2), or one of its own
+    /// facilities there sabotaged (FacilityDestroyed Sabotage, Value 3). Only what the side's feed shows (m5-fog-and-hq §N8). Noted only while
+    /// kept (off: none). Not saved before 2026-12-04: an older save loads with none.
+    /// </summary>
+    TellSeen,
 }
 
 /// <summary>
@@ -98,11 +106,12 @@ public sealed class AiKeepDays
     public int FighterGrounded { get; set; }
     public int WallsRefused { get; set; }
     public int ShieldsHit { get; set; }
+    public int TellSeen { get; set; }
 
     public int For(AiNoteKind k) => k switch
     {
         AiNoteKind.Battle => Battle, AiNoteKind.SystemLost => SystemLost, AiNoteKind.Bombardment => Bombardment,
-        AiNoteKind.LookFoiled => LookFoiled, AiNoteKind.HqMoved => HqMoved, AiNoteKind.HarvesterYardGone => HarvesterYardGone, AiNoteKind.BooksFailed => BooksFailed, AiNoteKind.ShieldsFelt => ShieldsFelt, AiNoteKind.FighterGrounded => FighterGrounded, AiNoteKind.WallsRefused => WallsRefused, AiNoteKind.ShieldsHit => ShieldsHit, _ => Character,
+        AiNoteKind.LookFoiled => LookFoiled, AiNoteKind.HqMoved => HqMoved, AiNoteKind.HarvesterYardGone => HarvesterYardGone, AiNoteKind.BooksFailed => BooksFailed, AiNoteKind.ShieldsFelt => ShieldsFelt, AiNoteKind.FighterGrounded => FighterGrounded, AiNoteKind.WallsRefused => WallsRefused, AiNoteKind.ShieldsHit => ShieldsHit, AiNoteKind.TellSeen => TellSeen, _ => Character,
     };
 }
 
@@ -156,9 +165,10 @@ public sealed class AiMemory
     /// <summary>Copy the feed's new events into notes. <paramref name="armedCapital"/>: is this unit an armed capital ship now.
     /// <paramref name="shellPower"/>: the bombardment power of these own fleets now (ShieldsFelt; null = the strike's own P).
     /// <paramref name="ownFighter"/>: is this object one of the side's squadrons (FighterGrounded; null = none noted).
-    /// <paramref name="assaultAt"/>: the system of the side's own assault order of this sequence, or null (WallsRefused; null = none noted).</summary>
+    /// <paramref name="assaultAt"/>: the system of the side's own assault order of this sequence, or null (WallsRefused; null = none noted).
+    /// <paramref name="ownWorld"/>: does the side hold this system now (TellSeen: a sabotaged facility there was its own; null = none noted).</summary>
     public void Ingest(IReadOnlyList<GameEvent> feed, Func<int, bool> armedCapital, Func<IReadOnlyList<int>, int>? shellPower = null, Func<int, bool>? ownFighter = null,
-        Func<long, string?>? assaultAt = null)
+        Func<long, string?>? assaultAt = null, Func<string, bool>? ownWorld = null)
     {
         if (_feedSeen >= feed.Count) return;
         Side enemy = Side == Side.Hand ? Side.Collective : Side.Hand;
@@ -190,6 +200,11 @@ public sealed class AiMemory
                     => new AiNote { Kind = AiNoteKind.ShieldsFelt, System = ms.Target, Value = -1 },
                 OrderRejected rj when Keep.WallsRefused > 0 && rj.Reason == Praedra.Core.Assault.AssaultReject.FullyShielded && assaultAt?.Invoke(rj.Sequence) is { } ws
                     => new AiNote { Kind = AiNoteKind.WallsRefused, System = ws },
+                // TellSeen: the enemy's missions the side's feed shows (the Reader bot)
+                MissionFoiled mf when Keep.TellSeen > 0 && mf.Side == enemy => Tell(mf.System, 0),
+                TeamInboundSpotted ti when Keep.TellSeen > 0 && ti.Viewer == Side => Tell(ti.System, 1),
+                AgentDetected ad when Keep.TellSeen > 0 && ad.Viewer == Side && ad.AgentSide == enemy => Tell(ad.System, 2),
+                FacilityDestroyed fd when Keep.TellSeen > 0 && fd.Reason == DestroyReason.Sabotage && ownWorld?.Invoke(fd.System) == true => Tell(fd.System, 3),
                 HqArrived or HqDeparted => new AiNote { Kind = AiNoteKind.HqMoved },
                 CharacterArrived a when a.Side == enemy => At(a.Character, a.System),
                 CharacterDetached d when d.Side == enemy => At(d.Character, d.System),
@@ -261,11 +276,13 @@ public sealed class AiMemory
     }
 
     private static AiNote At(int character, string? system) => new() { Kind = AiNoteKind.EnemyCharacterAt, Value = character, System = system };
+    private static AiNote Tell(string system, int how) => new() { Kind = AiNoteKind.TellSeen, System = system, Value = how };
     private static AiNote Gone(int character) => new() { Kind = AiNoteKind.EnemyCharacterGone, Value = character };
 
     /// <summary>Keep each kind of note in a save for at least these days.</summary>
-    public void KeepAtLeast(int battle, int systemLost, int bombardment, int lookFoiled, int hqMoved, int character, int harvesterYardGone = 0, int booksFailed = 0, int shieldsFelt = 0, int fighterGrounded = 0, int wallsRefused = 0, int shieldsHit = 0)
+    public void KeepAtLeast(int battle, int systemLost, int bombardment, int lookFoiled, int hqMoved, int character, int harvesterYardGone = 0, int booksFailed = 0, int shieldsFelt = 0, int fighterGrounded = 0, int wallsRefused = 0, int shieldsHit = 0, int tellSeen = 0)
     {
+        Keep.TellSeen = Math.Max(Keep.TellSeen, tellSeen);
         Keep.ShieldsHit = Math.Max(Keep.ShieldsHit, shieldsHit);
         Keep.WallsRefused = Math.Max(Keep.WallsRefused, wallsRefused);
         Keep.FighterGrounded = Math.Max(Keep.FighterGrounded, fighterGrounded);

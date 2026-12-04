@@ -354,6 +354,16 @@ public sealed partial class SimpleAi
                 for (int i = 1; i < home.Count; i++) Merge(home[i], home[0]);
                 if (home.Count == 1 && _p.SplitHomeSurplus) SplitHomeSurplus(home[0], acc);
             }
+            else if (g.Key == WatchWorld())
+            {
+                // rule: ai tuning, SimpleAiParams.ReadTellsWatch (SimpleAiHandPlans.cs): the watch at the most told world, as the home guard
+                double acc = 0; var watch = new List<Fleet>(); strike = new List<Fleet>();
+                foreach (var f in list)
+                {
+                    if (acc < WatchWanted() && Str(f) > 0) { watch.Add(f); acc += Str(f); } else strike.Add(f);
+                }
+                for (int i = 1; i < watch.Count; i++) Merge(watch[i], watch[0]);
+            }
             if (dsHere.Count > 0) { strike = HarvesterHome(dsHere, strike); }
             else strike = HarvesterCall(g.Key, strike);
             if (strike.Count == 0) continue;
@@ -549,6 +559,7 @@ public sealed partial class SimpleAi
         // rule: ai tuning, SimpleAiParams.CapitalAlarmDays: the capital in danger and its guard short, so the pile goes home (its yards repair it there too)
         if (CapitalAlarm() && GuardSystem() is { } home && home != at && Str(f) > 0 && GuardStrengthNow(home) < HomeWanted() && Move(f, home)) return;
         if (!damaged && PinHearthTarget(p, at) is { } pin && Move(f, pin)) return; // rule: ai tuning, SimpleAiParams.PinHearthShips (SimpleAiHandPlans.cs)
+        if (!damaged && WatchTarget(p, at) is { } watchAt && Move(f, watchAt)) return; // rule: ai tuning, SimpleAiParams.ReadTellsWatch (SimpleAiHandPlans.cs)
         if (!damaged && SiegeMusterHolds(p, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterPercent (SimpleAiCollectivePlans.cs)
         if (!damaged && SiegeStrikeBeforeRelief(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeStrikeFirst (SimpleAiCollectivePlans.cs)
         // defence first: a threatened system we can relieve beats repairs

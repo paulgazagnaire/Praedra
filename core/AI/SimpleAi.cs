@@ -88,7 +88,7 @@ public sealed partial class SimpleAi
     private void PlanDayPass()
     {
         _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
-        _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
+        _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _told = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
         int day = Today, phase = (int)_side;
         _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null;
         Remember();
@@ -316,11 +316,12 @@ public sealed partial class SimpleAi
             shieldsFelt: _p.UseFog && SiegeReadsOn ? _p.ShieldsFeltDays : 0, // SimpleAiCollectivePlans.cs
             fighterGrounded: FighterWaitCap > 0 ? FighterWaitDays : 0,
             wallsRefused: WallsForgetOn ? _p.WinWallsForgetDays : 0, // SimpleAiCollectivePlans.cs
-            shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0); // WinSiege: SimpleAiCollectivePlans.cs
-        _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt);
+            shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0, // WinSiege: SimpleAiCollectivePlans.cs
+            tellSeen: ReadTellsOn ? _p.ReadTellsDays : 0); // SimpleAiHandPlans.cs
+        _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt, Held);
         _assaultAt.Clear(); // every refusal of the orders it holds is in the feed by now (orders are checked in step 1 of the day they go in)
         var mem = _mem;
-        mem.CatchUp = () => mem.Ingest(_p.UseFog ? _h.Fog.ViewFor(_side).Events : _h.Game.Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt); // a save between Steps (AiMemory.CatchUp)
+        mem.CatchUp = () => mem.Ingest(_p.UseFog ? _h.Fog.ViewFor(_side).Events : _h.Game.Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt, Held); // a save between Steps (AiMemory.CatchUp)
     }
 
     // ================================================================== game plan (AI trainer 2026-11-19)

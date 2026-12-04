@@ -54,4 +54,63 @@ public sealed partial class SimpleAi
 
     /// <summary>The Hand's fleets at the Hearth world its picture shows hold PinHearthShips ships or more: they stay in orbit (the pin) and do not leave.</summary>
     private bool PinHolds(string at, List<Fleet> mineHere) => PinTarget is { } hq && at == hq && ShipsIn(mineHere) >= _p.PinHearthShips;
+
+    // ================================================================== Read the tells (the Reader sparring bot, Rooster 2026-12-04)
+
+    private bool ReadTellsOn => _side == Side.Hand && (_p.ReadTellsGarrison > 0 || _p.ReadTellsWatch);
+
+    /// <summary>
+    /// The told worlds (ReadTellsGarrison), most told first (ties by name), at most ReadTellsWorlds, cached per day: held worlds with at least
+    /// ReadTellsMin tells within ReadTellsRadius map units over the last ReadTellsDays. A tell is a distinct system and day of an enemy mission
+    /// the side's feed showed (TellSeen notes) or an enemy shelling of its worlds (Bombardment notes): fog only, nothing the feed did not show.
+    /// rule: ai tuning, SimpleAiParams.ReadTellsGarrison; areas as m6-influence-zones measures them (dx * dx + dy * dy &lt;= r * r).
+    /// </summary>
+    private List<string> ToldWorlds()
+    {
+        if (_told is { } c && _toldDay == Today) return c;
+        _toldDay = Today;
+        var told = new List<string>();
+        _told = told;
+        if (!ReadTellsOn) return told;
+        int since = Today - _p.ReadTellsDays;
+        var g = _h.Data.Galaxy;
+        var tells = NotesSince(AiNoteKind.TellSeen, since).Concat(EnemyBombardmentsSince(since))
+            .Where(n => n.Day >= since && n.System != null && g.TryFindSystem(n.System, out _))
+            .Select(n => (n.System!, n.Day)).Distinct().Select(t => g.Get(t.Item1)).ToList();
+        if (tells.Count < _p.ReadTellsMin) return told;
+        long r2 = (long)_p.ReadTellsRadius * _p.ReadTellsRadius;
+        var scored = new List<(string Name, int N)>();
+        foreach (var name in HeldSystems().OrderBy(x => x, StringComparer.Ordinal))
+        {
+            var w = g.Get(name);
+            int n = tells.Count(t => (long)(t.MapX - w.MapX) * (t.MapX - w.MapX) + (long)(t.MapY - w.MapY) * (t.MapY - w.MapY) <= r2);
+            if (n >= _p.ReadTellsMin) scored.Add((name, n));
+        }
+        told.AddRange(scored.OrderByDescending(x => x.N).ThenBy(x => x.Name, StringComparer.Ordinal).Take(Math.Max(0, _p.ReadTellsWorlds)).Select(x => x.Name));
+        return told;
+    }
+    private List<string>? _told;
+    private int _toldDay = int.MinValue;
+
+    /// <summary>The world is one of the told worlds (ReadTellsGarrison).</summary>
+    private bool Told(string system) => ToldWorlds().Contains(system);
+
+    /// <summary>ReadTellsWatch: the most told world, unless it is the guarded capital (the home guard is there already); else null.</summary>
+    private string? WatchWorld() => _p.ReadTellsWatch && ReadTellsOn && ToldWorlds() is { Count: > 0 } t && t[0] != GuardSystem() ? t[0] : null;
+
+    /// <summary>ReadTellsWatch: the watch's wanted strength, the task-force strength (the strongest enemy fleet known, with its margin).</summary>
+    private double WatchWanted() => TaskForceStrength();
+
+    /// <summary>
+    /// ReadTellsWatch: the watch world, when this pile should go there: the Hand's fleets there and on the way are short of WatchWanted and the
+    /// pile can reach it. rule: ai tuning, SimpleAiParams.ReadTellsWatch.
+    /// </summary>
+    private string? WatchTarget(Pile p, string from)
+    {
+        if (WatchWorld() is not { } w || w == from || Threats().ContainsKey(w)) return null; // a threatened watch world is PickRelief's
+        int speed = _h.Fleets.SpeedOf(p.Leader);
+        if (speed <= 0 || Ticks(from, w, speed) == int.MaxValue) return null;
+        double have = S.Fleets.Values.Where(f => f.Side == _side && (f.At == w || (f.Transit != null && f.Transit.Path.Count > 0 && f.Transit.Path[^1] == w))).Sum(Str);
+        return have >= WatchWanted() ? null : w;
+    }
 }
