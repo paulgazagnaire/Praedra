@@ -45,7 +45,7 @@ public partial class GameScreen
         var cut = r.CutLinks.ToHashSet(StringComparer.Ordinal); // membership only
         var names = reach.Where(l => cut.Contains(l.Key)).Select(Name).ToList();
         string back = $"{(names.Count == 1 ? "It pays" : "They pay")} again the day no armed {enemy} fleet is there.";
-        string title = $"Raider at {r.Stop}: {Ui.Count(r.CutLinks.Count, "link cut", "links cut")}";
+        string title = $"Raider at {r.Stop}: {Ui.Count(names.Count, "link cut", "links cut")}"; // the links the card names (still yours)
         if (k is int more)
         {
             // the ramp still grows: the next links to go, nearest first
