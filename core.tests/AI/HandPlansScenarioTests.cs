@@ -27,16 +27,18 @@ public class HandPlansScenarioTests
     }
 
     // ai tuning PinHearthShips P1 (m5-fog-and-hq §F6 departure refusal: an HQ under a blockade of Base - ShipWeight x ships - FighterWeight x
-    // fighters below Limit cannot leave). The switch is off at every level (Dev lead 2026-12-01: a sparring tool, never a default the human
-    // sees); the Pinner bot sets the fewest ships that pin the Hearth alone with the rule's DEFAULT numbers, one ship fewer does not.
+    // fighters below Limit cannot leave). The switch is off at Easy and Medium and on at Hard (Paul 2026-12-04 card "Yes, Hard only"); the
+    // Pinner bot and the Hard level set the fewest ships that pin the Hearth alone with the rule's DEFAULT numbers, one ship fewer does not.
     [Fact]
     public void P1_PinnerPinsWithTheFewestShipsTheRuleNeeds()
     {
-        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard })
+        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium })
         {
             Assert.Equal(0, AiLevels.For(level).PinHearthShips);
             Assert.False(AiLevels.For(level).HandReadsShellings);
         }
+        Assert.Equal(SparringBots.PinnerShips, AiLevels.For(AiLevel.Hard).PinHearthShips);
+        Assert.True(AiLevels.For(AiLevel.Hard).HandReadsShellings);
         Assert.Equal(0, new SimpleAiParams().PinHearthShips);
         Assert.False(new SimpleAiParams().HandReadsShellings);
         var pinner = SparringBots.For("Pinner", AiLevel.Hard)!;

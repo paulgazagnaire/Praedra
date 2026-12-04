@@ -117,6 +117,8 @@ public static class AiLevels
                 // Collective / open: 12 / 29 / 55 off, 12 / 27 / 57 on; 9 of 96 games differ at all. A sane pick at no cost. Medium not measured yet.
                 DeepSiteShelledFront = true,
                 InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more (2026-12-01)
+                // Paul 2026-12-04 card "Yes, Hard only": the Hard Hand pins the Hearth it has seen and reads its own shellings (Pinner's switches).
+                PinHearthShips = HardPinHearthShips, HandReadsShellings = true,
             },
             _ => p,
         };
@@ -174,6 +176,15 @@ public static class AiLevels
     /// <summary>The Hand's shield generators on Charter at Hard (AI trainer 2026-11-29): 4, against 2 for every other Fortify world. Numbers:
     /// SimpleAiParams.CharterShields. 3 gave less (20 / 59 / 17 against 18 / 50 / 28 on MedE 601-664 + MedA 601-632).</summary>
     private const int HardCharterShields = 4;
+
+    /// <summary>
+    /// The Hard Hand pins the Hearth its picture shows with this many ships, and reads its own shellings there (HandReadsShellings): Paul
+    /// 2026-12-04 card "Yes, Hard only" (Easy and Medium unchanged). The fewest ships the departure refusal needs (SparringBots.PinnerShips,
+    /// m5-fog-and-hq §F6). Hard mirror, main e8af457, seeds 1365-1492, 3000 days, Hand / Collective / open (games where the Hand destroyed the
+    /// Hearth): MedA 33 / 26 / 69 (38) plain, 36 / 27 / 65 (53) reads only, 39 / 25 / 64 (63) both (paired Hearth 7 against 32); MedE
+    /// 4 / 63 / 61 (23) plain, 3 / 64 / 61 (33) both. Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
+    /// </summary>
+    private const int HardPinHearthShips = SparringBots.PinnerShips;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;
