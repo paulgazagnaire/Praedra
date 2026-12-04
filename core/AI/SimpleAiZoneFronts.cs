@@ -49,8 +49,8 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// Area fronts: the next front's anchor. Each enemy world the side sees within reach is scored as PickCampaignSector scores a world; an anchor
-    /// scores the worlds within FrontAreaRadius of it. Anchors in the previous front's area or in another running front's are left out, as are
-    /// anchors fewer than CampaignApartHops lanes from another front. The ranked list keeps anchors at least FrontAreaRadius apart, so the
+    /// scores the worlds within FrontAreaRadius of it. Anchors in another running front's area are left out, as are anchors fewer than
+    /// CampaignApartHops lanes from another front; anchors in the previous front's area only while another is left (the sector path's rule). The ranked list keeps anchors at least FrontAreaRadius apart, so the
     /// CampaignChoices to draw from are different places, not one cluster seen from its neighbours.
     /// </summary>
     private string? PickFrontArea(string? previous, IReadOnlyList<string> others, int[]? apart, int reach, int choices)
@@ -67,17 +67,21 @@ public sealed partial class SimpleAi
             cand.Add((sys, worth * 1000 / (20 + 10 * hops[sys.Index])));
         }
         var scored = new List<(StarSystem Sys, long Score)>();
+        var again = new List<(StarSystem Sys, long Score)>(); // anchors in the previous front's area: used only when nothing else is left
         foreach (var (a, _) in cand)
         {
             string key = AreaKeyPrefix + a.Name;
-            if (previous != null && InFront(a, previous) && cand.Count > 1) continue;
+            bool inPrevious = previous != null && InFront(a, previous);
             if (others.Any(o => InFront(a, o))) continue;
             if (apart != null && FrontLanes(apart, key) < _p.CampaignApartHops) continue; // CampaignsAtOnce: another angle
             if (_p.CampaignSkipWon) { var (_, held, pop, _, _) = SectorCounts(key); if (pop > 0 && held * 100 >= pop * _p.CampaignHoldPercent) continue; }
             long sum = 0;
             foreach (var (w, v) in cand) if (WithinArea(a, w)) sum += v;
-            scored.Add((a, sum));
+            (inPrevious ? again : scored).Add((a, sum));
         }
+        // the enemy's last pocket lies in the previous front's area: go on there, as a sector front keeps its sector when it is the only one
+        // (Ponytail #513: else the Collective went front-less exactly when the Hand was down to one pocket)
+        if (scored.Count == 0) scored = again;
         var ranked = new List<StarSystem>();
         foreach (var (a, _) in scored.OrderByDescending(t => t.Score).ThenBy(t => t.Sys.Name, StringComparer.Ordinal))
         {

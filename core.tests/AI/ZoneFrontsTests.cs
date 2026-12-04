@@ -82,4 +82,27 @@ public class ZoneFrontsTests
         Assert.NotEmpty(fronts);
         Assert.All(fronts, f => Assert.StartsWith("@", f.Sector));
     }
+
+    // F4 (Ponytail #513): when every enemy world in reach lies in the previous front's area, the pick stays there (as a sector front keeps its
+    // only sector) instead of leaving the Collective with no front. Here every Hand world outside one area is handed to the Collective.
+    [Fact]
+    public void F4_TheLastPocketKeepsItsFront()
+    {
+        var hard = AiLevels.For(AiLevel.Hard) with { CampaignChoices = 6, UseFog = false };
+        var (h, m) = Start(true, hard);
+        var g = h.Data.Galaxy;
+        string? first = m.Collective.PickCampaignSector(null, Array.Empty<string>());
+        Assert.NotNull(first);
+        g.TryFindSystem(first![1..], out int a);
+        long r2 = (long)hard.FrontAreaRadius * hard.FrontAreaRadius;
+        bool Inside(Praedra.Core.Map.StarSystem s) { long dx = s.MapX - g.Systems[a].MapX, dy = s.MapY - g.Systems[a].MapY; return dx * dx + dy * dy <= r2; }
+        foreach (var s in g.Systems.Where(s => h.Fleets.OwnerOf(s.Name) == Side.Hand && !Inside(s)).ToList()) h.Fleets.SetOwner(s.Name, Side.Collective);
+        Assert.Contains(g.Systems, s => h.Fleets.OwnerOf(s.Name) == Side.Hand); // the pocket
+        m.Collective.PlanDay(); // a new day pass: the caches see the new owners
+        string? again = m.Collective.PickCampaignSector(first, Array.Empty<string>());
+        _out.WriteLine($"first {first}, with only its pocket left: {again ?? "none"}");
+        Assert.NotNull(again);
+        g.TryFindSystem(again![1..], out int b);
+        Assert.True(Inside(g.Systems[b]));
+    }
 }
