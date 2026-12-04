@@ -258,6 +258,6 @@ public sealed partial record SimpleAiParams
     public int LeaderLookDays { get; init; } = 60;
     /// <summary>Leader hunt: a picture of a free Hand leader guides a look when at most this many days old (leaders sit for months). DEFAULT 120.</summary>
     public int LeaderInfoDays { get; init; } = 120;
-    /// <summary>Leader hunt: worth of one look (doubled where a leader was last seen), below an Abduction (AbductionValue 500). DEFAULT 300.</summary>
-    public int LeaderHuntValue { get; init; } = 300;
+    /// <summary>Leader hunt: worth of one look (doubled where a leader was last seen), below an Incite (InciteValue 300), so it takes spare agents first (at 300 it cost an eighth of the uprisings stirred for no more leaders taken). DEFAULT 150.</summary>
+    public int LeaderHuntValue { get; init; } = 150;
 }
