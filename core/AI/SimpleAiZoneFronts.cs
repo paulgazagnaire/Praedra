@@ -131,23 +131,4 @@ public sealed partial class SimpleAi
         if (!ZonePlayOn || IsEnemyHeld(sys.Name) || Held(sys.Name)) return value;
         return ZoneMapSeen().Zone[sys.Index] == Enemy ? value * (100 + _p.ZoneNeutralPercent) / 100 : value;
     }
-
-    /// <summary>
-    /// ZonePushValue: the extra Incite worth of an enemy world, by the neutral worlds the side sees in the enemy's zone inside that world's own
-    /// circle (radius from the seen map, distance as the rules measure it, m6-influence-zones §Z4). 0 when off.
-    /// </summary>
-    private int ZonePushBonus(StarSystem sys)
-    {
-        if (_p.ZonePushValue <= 0 || !_h.Influence.On || _side != Side.Collective) return 0;
-        var map = ZoneMapSeen(); int r = map.Radius[sys.Index];
-        if (r <= 0) return 0;
-        int n = 0;
-        foreach (var w in _h.Data.Galaxy.Systems)
-        {
-            if (n >= _p.ZonePushCap) break;
-            if (map.Zone[w.Index] != Enemy || Held(w.Name) || IsEnemyHeld(w.Name) || Destroyed(w.Name) || !SlotsSeen(w.Name).Populated) continue;
-            if (_h.Influence.Distance(sys.Index, w.Index) <= r) n++;
-        }
-        return _p.ZonePushValue * n;
-    }
 }
