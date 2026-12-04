@@ -619,6 +619,20 @@ public sealed partial class SimpleAi
                 want--;
             }
         }
+        // 5b2. leader hunt (LeaderHuntLooks, Rooster 2026-12-04): spies look at the Hand worlds near the Collective's own for leaders to snatch
+        if (LeaderHuntOn() && KindUsable(MissionKind.Espionage))
+        {
+            var hunt = LeaderHuntTargets();
+            var near = new HashSet<string>(hunt.Select(h => h.System), StringComparer.Ordinal); // membership only
+            int want = _p.LeaderHuntLooks - own.Count(m => m.Kind == MissionKind.Espionage && near.Contains(m.Target));
+            foreach (var (s, lastSeen) in hunt)
+            {
+                if (want <= 0) break;
+                if (taken.Contains((MissionKind.Espionage, s)) || jobs.Any(j => j.Kind == MissionKind.Espionage && j.System == s)) continue;
+                jobs.Add(new Job(MissionKind.Espionage, s, null, _p.LeaderHuntValue * (lastSeen ? 2 : 1), "look " + s)); // one look per world, whatever asked for it
+                want--;
+            }
+        }
         // 5c. blind hunt (QA-19): the picture shows no enemy system while the game goes on, so spies look where the side looked longest ago
         if (BlindOn() && KindUsable(MissionKind.Espionage))
         {

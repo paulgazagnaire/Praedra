@@ -694,6 +694,44 @@ public sealed partial class SimpleAi
         return list;
     }
 
+    // ================================================================== the leader hunt (LeaderHuntLooks, Rooster 2026-12-04)
+
+    /// <summary>Leader hunt: the Collective with fog and LeaderHuntLooks above 0.</summary>
+    private bool LeaderHuntOn() => _p.LeaderHuntLooks > 0 && _view != null && _side == Side.Collective;
+
+    /// <summary>
+    /// Leader hunt: the enemy worlds within LeaderHuntHops lanes to look at, best first. First where the side's pictures last showed a free enemy
+    /// leader within LeaderInfoDays but older than AbductionInfoDays (a fresher one is already an Abduction target), newest first; then every
+    /// world the picture shows enemy-held whose ground was not seen within LeaderLookDays and where no look was foiled within SpyFoilMemoryDays,
+    /// by hops from the side's systems, then ordinal name. Reads the side's pictures only (m5-fog-and-hq §N8; group D, §F1).
+    /// </summary>
+    internal List<(string System, bool LastSeen)> LeaderHuntTargetsNow() => LeaderHuntOn() ? LeaderHuntTargets() : new(); // tests
+
+    private List<(string System, bool LastSeen)> LeaderHuntTargets()
+    {
+        var hops = Hops(); var g = _h.Data.Galaxy;
+        bool InReach(string s) => g.TryFindSystem(s, out int i) && hops[i] > 0 && hops[i] <= _p.LeaderHuntHops;
+        var list = new List<(string, bool)>(); var have = new HashSet<string>(StringComparer.Ordinal); // membership only
+        var last = new SortedDictionary<int, (string System, int Stamp)>();
+        foreach (var (sys, c, stamp) in _view!.CharactersSeen()) // systems in ordinal order; the newest stamp per leader
+            if (c.Side == Enemy && c.Status == CharacterStatus.Free && (!last.TryGetValue(c.Id, out var had) || stamp > had.Stamp))
+                last[c.Id] = (sys, stamp);
+        foreach (var (_, (sys, _)) in last.Where(kv => kv.Value.Stamp >= Today - _p.LeaderInfoDays && kv.Value.Stamp < Today - _p.AbductionInfoDays)
+                     .OrderByDescending(kv => kv.Value.Stamp).ThenBy(kv => kv.Key))
+            if (IsEnemyHeld(sys) && !Destroyed(sys) && InReach(sys) && !FoiledWithin(sys, _p.SpyFoilMemoryDays) && have.Add(sys)) list.Add((sys, true));
+        var sweep = new List<(int Hops, string System)>();
+        foreach (var s in EnemySystems())
+        {
+            if (have.Contains(s) || Destroyed(s) || !InReach(s) || !g.TryFindSystem(s, out int i)) continue;
+            var ground = _view.Picture(s)?.Ground;
+            if (ground != null && AgeOf(ground) <= _p.LeaderLookDays) continue;
+            if (FoiledWithin(s, _p.SpyFoilMemoryDays)) continue;
+            sweep.Add((hops[i], s));
+        }
+        foreach (var (_, s) in sweep.OrderBy(x => x.Hops).ThenBy(x => x.System, StringComparer.Ordinal)) list.Add((s, false));
+        return list;
+    }
+
     // ================================================================== the blind hunt (BlindHunt, QA-19)
 
     /// <summary>BlindHunt: fog on and the side's picture shows no system held by the other side (cached per day).</summary>

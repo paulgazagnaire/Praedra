@@ -242,4 +242,22 @@ public sealed partial record SimpleAiParams
     public int ZonePushValue { get; init; }
     /// <summary>ZonePushValue counts at most this many neutral worlds per Hand world. DEFAULT 4.</summary>
     public int ZonePushCap { get; init; } = 4;
+    /// <summary>
+    /// Leader hunt (Rooster 2026-12-04, Paul: the Collective "can still kidnap enemy leaders" late in the game), the Collective with fog only:
+    /// spies (Espionage, up to this many at once among those aimed at Hand worlds within LeaderHuntHops lanes) look at the Hand's worlds near
+    /// its own, so their pictures (group D, the leaders there) feed its Abductions. First where a picture showed a free Hand leader within
+    /// LeaderInfoDays but too long ago to aim at, then worlds whose ground it has not seen for LeaderLookDays, nearest first. Measured before it
+    /// (MedE Hard mirror, 32 games after day 1000): about 8 Hand leaders sit idle 30 days or more on Hand worlds within 100 map units of a
+    /// Collective world at any time, yet the Collective tries 4.5 Abductions a year and two in three find the leader gone (TargetInvalid),
+    /// because its only pictures of leaders are chance ones. It reads only its own pictures. 0 = off (DEFAULT).
+    /// </summary>
+    public int LeaderHuntLooks { get; init; }
+    /// <summary>Leader hunt: the Hand worlds looked at lie at most this many lanes from the Collective's own (short trips for the snatch). DEFAULT 3.</summary>
+    public int LeaderHuntHops { get; init; } = 3;
+    /// <summary>Leader hunt: a world whose ground the side saw within this many days is not looked at again (unless a leader was seen there). DEFAULT 60.</summary>
+    public int LeaderLookDays { get; init; } = 60;
+    /// <summary>Leader hunt: a picture of a free Hand leader guides a look when at most this many days old (leaders sit for months). DEFAULT 120.</summary>
+    public int LeaderInfoDays { get; init; } = 120;
+    /// <summary>Leader hunt: worth of one look (doubled where a leader was last seen), below an Abduction (AbductionValue 500). DEFAULT 300.</summary>
+    public int LeaderHuntValue { get; init; } = 300;
 }
