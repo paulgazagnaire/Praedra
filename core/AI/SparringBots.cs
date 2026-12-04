@@ -34,6 +34,8 @@ public static class SparringBots
     /// Pinner 12/78/38, 40 (paired by seed, Hearth 5 games plain only against 26 Pinner only). Split (Dev lead on #488): HandReadsShellings
     /// alone 11/75/42, 30; the pin adds the rest of the Hearths (1 game against 11, z 2.9) and no Hand wins. The Hand a patient human plays against the
     /// Hearth: a Collective change is checked against it so the Hearth does not only survive a Hand that never goes for it.
+    /// Since 2026-12-04 (Paul's card "Yes, Hard only") the Hard level itself pins and reads its shellings, so at Hard Pinner is the plain Hand;
+    /// at Easy and Medium it still adds both.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
     {
