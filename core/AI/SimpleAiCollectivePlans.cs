@@ -41,7 +41,7 @@ public sealed partial class SimpleAi
     {
         string s = sys.Name;
         if (s == WinTarget() || !ShakeTarget(s, power, wreck)) return 0;
-        int pct = CampaignIn(sys.Sector) is { Plan: AiFrontPlan.Neutralise } ? _p.NeutraliseFrontPercent : _p.NeutraliseElsewherePercent;
+        int pct = CampaignOf(sys) is { Plan: AiFrontPlan.Neutralise } ? _p.NeutraliseFrontPercent : _p.NeutraliseElsewherePercent;
         if (pct <= 0) return 0;
         var slots = SlotsSeen(s);
         if (!slots.Populated) return 0;
@@ -75,7 +75,7 @@ public sealed partial class SimpleAi
         long n = 0;
         foreach (var sys in _h.Data.Galaxy.Systems)
         {
-            if (sys.Sector != sector || Destroyed(sys.Name) || !IsEnemyHeld(sys.Name) || !SlotsSeen(sys.Name).Populated) continue;
+            if (!InFront(sys, sector) || Destroyed(sys.Name) || !IsEnemyHeld(sys.Name) || !SlotsSeen(sys.Name).Populated) continue;
             if (ShieldStrengthSeen(sys.Name) > 0 || SupportSeen(sys.Name) is not int sup || sup < _p.NeutraliseMinSupport) continue;
             int d = DefendersAt(sys.Name);
             if (d >= 1 && d <= _p.NeutraliseMaxDefenders) n++;

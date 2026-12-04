@@ -221,4 +221,12 @@ public sealed partial record SimpleAiParams
     /// them a game's first or second front after #492. 0 = off, a front runs to CampaignMaxDays (DEFAULT).
     /// </summary>
     public int CampaignIdleDays { get; init; }
+
+    /// <summary>
+    /// Area fronts (Rooster 2026-12-04; Paul 2026-12-04, influence zones replace sectors, answer 8B: a sector's walk becomes the area within 60 map
+    /// units): with InfluenceZones on, a front is the area within this many map units of its anchor world (SimpleAiZoneFronts.cs), and the game
+    /// plan's likings use a hidden grid of this side. Read only with the switch on; 0 = sector fronts even then (kept to measure).
+    /// DEFAULT 60 (the rules' area).
+    /// </summary>
+    public int FrontAreaRadius { get; init; } = 60;
 }

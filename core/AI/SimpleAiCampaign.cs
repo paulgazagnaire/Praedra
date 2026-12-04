@@ -89,11 +89,8 @@ public sealed partial class SimpleAi
         if (_mem.MoreCampaigns != null) foreach (var m in _mem.MoreCampaigns) if (m.Sector.Length > 0) yield return m;
     }
 
-    /// <summary>The running campaign whose sector this is; null with none.</summary>
-    private AiCampaign? CampaignIn(string sector) => Campaigns().FirstOrDefault(c => c.Sector == sector);
-
     private AiCampaign? CampaignAt(string system) =>
-        _h.Data.Galaxy.TryFindSystem(system, out int i) ? CampaignIn(_h.Data.Galaxy.Systems[i].Sector) : null;
+        _h.Data.Galaxy.TryFindSystem(system, out int i) ? CampaignOf(_h.Data.Galaxy.Systems[i]) : null; // SimpleAiZoneFronts.cs
 
     /// <summary>CampaignIdleDays: a hit or a visible mission on a world of a running front's sector marks the front as acting today.</summary>
     internal void FrontActed(string system)
@@ -162,7 +159,7 @@ public sealed partial class SimpleAi
         int enemy = 0, held = 0, pop = 0, def = 0, stale = 0;
         foreach (var sys in _h.Data.Galaxy.Systems)
         {
-            if (sys.Sector != sector || Destroyed(sys.Name)) continue;
+            if (!InFront(sys, sector) || Destroyed(sys.Name)) continue; // a sector, or an area with InfluenceZones (SimpleAiZoneFronts.cs)
             string s = sys.Name;
             bool mine = Held(s);
             if (!(mine ? _h.Economy.SlotsOf(s).Populated : SlotsSeen(s).Populated)) continue;
@@ -188,6 +185,8 @@ public sealed partial class SimpleAi
         var g = _h.Data.Galaxy; var hops = Hops();
         var apart = others.Count == 0 ? null : LanesFromSectors(others);
         int reach = Math.Max(_p.TargetHops, Math.Max(CellsOn ? _p.CellsHops : 0, GuerrillaOn ? _p.GuerrillaHops : 0));
+        int choices = Math.Max(1, opening && _p.OpeningFrontChoices > 0 ? _p.OpeningFrontChoices : _p.CampaignChoices);
+        if (AreaFronts) return PickFrontArea(previous, others, apart, reach, choices); // InfluenceZones: no sectors (SimpleAiZoneFronts.cs)
         var score = new SortedDictionary<string, long>(StringComparer.Ordinal);
         var won = new Dictionary<string, bool>(StringComparer.Ordinal); // CampaignSkipWon; lookups only
         bool Won(string sector)
@@ -200,7 +199,7 @@ public sealed partial class SimpleAi
             string s = sys.Name;
             if (sys.IsOutsideSectors || hops[sys.Index] == 0 || hops[sys.Index] > reach || Destroyed(s) || !IsEnemyHeld(s)) continue;
             if (_p.CampaignSkipWon && Won(sys.Sector)) continue; // rule: ai tuning, SimpleAiParams.CampaignSkipWon: the review would end it the next day
-            if (apart != null && (others.Contains(sys.Sector) || SectorLanes(apart, sys.Sector) < _p.CampaignApartHops)) continue; // CampaignsAtOnce: another angle
+            if (apart != null && (others.Contains(sys.Sector) || FrontLanes(apart, sys.Sector) < _p.CampaignApartHops)) continue; // CampaignsAtOnce: another angle
             var slots = SlotsSeen(s);
             if (!slots.Populated) continue;
             long worth = (10 + slots.Energy + 2L * slots.Raw + 2L * FacilitiesAt(s)) * PlanLike(sys) / 100;
@@ -208,15 +207,15 @@ public sealed partial class SimpleAi
         }
         if (score.Count == 0) return null;
         var ranked = score.Where(kv => kv.Key != previous || score.Count == 1).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
-            .Take(Math.Max(1, opening && _p.OpeningFrontChoices > 0 ? _p.OpeningFrontChoices : _p.CampaignChoices)).ToList(); // rule: ai tuning, SimpleAiParams.OpeningFrontChoices
+            .Take(choices).ToList(); // rule: ai tuning, SimpleAiParams.OpeningFrontChoices
         return ranked[_rng.NextInt(0, ranked.Count - 1)].Key;
     }
 
-    /// <summary>The fewest lanes from any system of the sector to the given distances' sources (LanesFromSectors).</summary>
-    private int SectorLanes(int[] dist, string sector)
+    /// <summary>The fewest lanes from any system of the front (a sector or an area) to the given distances' sources (LanesFromSectors).</summary>
+    private int FrontLanes(int[] dist, string sector)
     {
         int min = int.MaxValue;
-        foreach (var sys in _h.Data.Galaxy.Systems) if (sys.Sector == sector) min = Math.Min(min, dist[sys.Index]);
+        foreach (var sys in _h.Data.Galaxy.Systems) if (InFront(sys, sector)) min = Math.Min(min, dist[sys.Index]);
         return min;
     }
 
@@ -225,7 +224,7 @@ public sealed partial class SimpleAi
     {
         var g = _h.Data.Galaxy; var dist = new int[g.Systems.Count]; Array.Fill(dist, int.MaxValue);
         var q = new Queue<int>();
-        foreach (var sys in g.Systems) if (sectors.Contains(sys.Sector)) { dist[sys.Index] = 0; q.Enqueue(sys.Index); }
+        foreach (var sys in g.Systems) if (sectors.Any(k => InFront(sys, k))) { dist[sys.Index] = 0; q.Enqueue(sys.Index); }
         while (q.Count > 0)
         {
             int c = q.Dequeue();
@@ -240,7 +239,7 @@ public sealed partial class SimpleAi
         // several at once: the one striking longest, else the first (one rally point; the other campaigns get their agents, raids and invasions)
         var lead = Campaigns().Where(c => c.Strike > 0).OrderBy(c => c.Strike).FirstOrDefault() ?? Campaigns().FirstOrDefault();
         if (lead is not { Sector: var sector }) return null;
-        return _h.Data.Galaxy.Systems.Where(x => x.Sector == sector && !Destroyed(x.Name) && IsEnemyHeld(x.Name)).Select(x => (s: x.Name, n: FacilitiesAt(x.Name)))
+        return _h.Data.Galaxy.Systems.Where(x => InFront(x, sector) && !Destroyed(x.Name) && IsEnemyHeld(x.Name)).Select(x => (s: x.Name, n: FacilitiesAt(x.Name)))
             .OrderByDescending(t => t.n).ThenBy(t => t.s, StringComparer.Ordinal).Select(t => t.s).FirstOrDefault();
     }
 
@@ -290,7 +289,7 @@ public sealed partial class SimpleAi
         long defences = 0, soft = 0, facilities = 0, fleets = 0; int enemy = 0;
         foreach (var sys in _h.Data.Galaxy.Systems)
         {
-            if (sys.Sector != sector || Destroyed(sys.Name) || !IsEnemyHeld(sys.Name)) continue;
+            if (!InFront(sys, sector) || Destroyed(sys.Name) || !IsEnemyHeld(sys.Name)) continue;
             string s = sys.Name;
             if (!SlotsSeen(s).Populated) continue;
             enemy++;
@@ -337,7 +336,7 @@ public sealed partial class SimpleAi
     /// </summary>
     private long CampaignTargetValue(Praedra.Core.Map.StarSystem sys, long value, bool raid, bool retake = false)
     {
-        var here = CampaignIn(sys.Sector);
+        var here = CampaignOf(sys);
         if (raid && here is { Plan: AiFrontPlan.Starve }) return value * _p.StarveRaidPercent / 100; // FrontPlans: a Starve front raids all along
         if (raid) return here is { Strike: 0 } ? value * _p.CampaignRaidPercent / 100 : value;
         if (here != null) return here.Strike > 0 ? value * _p.CampaignStrikePercent / 100 : value;
