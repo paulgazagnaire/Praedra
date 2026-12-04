@@ -9,7 +9,7 @@ namespace Praedra.Core.Tests.Missions;
 
 // m5-missions §Merged uprising mission (Paul 2026-12-04: "For the Hand, this is the same mission: Propaganda campaign. it works both ways.";
 // "the collective should only have one also", named "Word of mouth"; the Hand's renamed "Awareness campaign", Paul's pick on the Lore Master's card; not on the side's own calm worlds: "agree"), tests MI80 to MI83; and
-// §Targets (Lying in wait) AmbushWaitMaxDays 90 (Paul 2026-12-04), MI84.
+// §Targets (Lying in wait) AmbushWaitMaxDays 90 (Paul 2026-12-04), MI84, and old saves pinned at 30 load with 90, MI85.
 public class MergedUprisingTests
 {
     // T and X held by the Hand (X in revolt: Collective support 100, no garrison), H and Drift Harbour by the Collective (Drift Harbour in revolt),
@@ -135,5 +135,23 @@ public class MergedUprisingTests
         w.Run(10);
         if (w.Events<MissionEnded>().Any(e => e.Outcome == MissionOutcome.TargetInvalid)) return -1;
         return reach - w.Events<MissionLanded>().Single().Day;
+    }
+
+    // m5-missions MI85: a save pinned with AmbushWaitMaxDays 30 (the DEFAULT before 2026-12-04) loads with 90, as #377 did for the 240-day win;
+    // the state is the same; another value (here 45, and 0 = off) loads as saved
+    [Fact]
+    public void MI85_AnOldSaveWithThirtyDaysLoadsWithNinety()
+    {
+        foreach (var (pinned, loaded) in new[] { (30, 90), (45, 45), (0, 0) })
+        {
+            var h = NewGame.Create(GameData.Default, new NewGameOptions { Seed = 1, Preset = StartPreset.MedA,
+                Settings = new GameSettings { DealMode = DealMode.File, Missions = new MissionParams { AmbushWaitMaxDays = pinned } } });
+            h.Game.Step();
+            string save = h.SaveWithSettings();
+            Assert.Contains($"\"AmbushWaitMaxDays\":{pinned},", save);
+            var l = GameHost.Load(save);
+            Assert.Equal(loaded, l.Missions.Params.AmbushWaitMaxDays);
+            Assert.Equal(h.StateHash(), l.StateHash());
+        }
     }
 }
