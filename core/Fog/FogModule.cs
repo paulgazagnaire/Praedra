@@ -192,8 +192,11 @@ public sealed class FogModule
 
         // §N6 sector suspicion (Proposal, off by default): an espionage success on a Collective system in the sector that holds the HQ.
         if (Params.SectorSuspicion == SectorSuspicion.OnEspionage && side != Side.Collective && holder == Side.Collective
-            && Hq.Status == HqStatus.AtRest && Hq.System != null && _galaxy.Get(Hq.System).Sector == _galaxy.Systems[ti].Sector)
-            GiveSectorClue(ctx, side, _galaxy.Systems[ti].Sector, stamp);
+            && Hq.Status == HqStatus.AtRest && Hq.System != null && _galaxy.AreaOf(ti, AreaRadius).Contains(_galaxy.Get(Hq.System).Index))
+        {
+            if (AreaRadius > 0) GiveAreaClue(ctx, side, Hq.System, stamp);
+            else GiveSectorClue(ctx, side, _galaxy.Systems[ti].Sector, stamp);
+        }
 
         // §N6a Hearth tip (New, Decided Paul 2026-10-26): a small chance the spy also learns where the Hearth stands now (or, in the next
         // band of the same draw, its sector); only on a world the spy's side does not hold (else spying at home, never foiled, is a free
@@ -208,7 +211,11 @@ public sealed class FogModule
                 Write(ctx, truth, side, hs, RevealKind.HearthTip, stamp);
                 ctx.Emit((i, _) => new HearthTipGiven(i, stamp, side, hs));
             }
-            else if (r < Params.HearthTipPermille + Params.HearthTipSectorPermille) GiveSectorClue(ctx, side, _galaxy.Get(hs).Sector, stamp);
+            else if (r < Params.HearthTipPermille + Params.HearthTipSectorPermille)
+            {
+                if (AreaRadius > 0) GiveAreaClue(ctx, side, hs, stamp);
+                else GiveSectorClue(ctx, side, _galaxy.Get(hs).Sector, stamp);
+            }
         }
     }
 
@@ -308,6 +315,22 @@ public sealed class FogModule
     {
         F.Of(side).Clues.Add(new HqSectorClue(sector, stamp));
         ctx.Emit((i, _) => new HqSectorClueGiven(i, stamp, side, sector));
+    }
+
+    /// <summary>0 = sector clues and the Hearth's arrival drop use sectors; above 0 = areas of this many map units (influence zones on).
+    /// rule: m6-influence-zones §Areas S4, S5.</summary>
+    public int AreaRadius { get; set; }
+
+    // rule: m6-influence-zones §Areas S5: "the Hearth is within AreaRadius of world X", X one draw among the worlds within AreaRadius of the
+    // Hearth (itself included, index order), so the circle always holds the Hearth and its centre gives nothing more away
+    private void GiveAreaClue(StepContext ctx, Side side, string hq, int stamp)
+    {
+        _galaxy.TryFindSystem(hq, out int hi);
+        var near = _galaxy.Within(hi, AreaRadius);
+        string centre = _galaxy.Systems[near[ctx.Rng.NextInt(0, near.Count - 1)]].Name;
+        int r = AreaRadius;
+        F.Of(side).Clues.Add(new HqSectorClue(centre, stamp, r));
+        ctx.Emit((i, _) => new HqSectorClueGiven(i, stamp, side, centre, r));
     }
 
     /// <summary>
@@ -524,9 +547,8 @@ public sealed class FogModule
         // A flee's arrival skips it (FleeSkipsArrivalDrop, QA-53): the drop turned the world the Hearth ran to, and it fled again.
         if (HqRules.ArrivalSupportDelta != 0 && !(fled && HqRules.FleeSkipsArrivalDrop) && _galaxy.TryFindSystem(reached, out var ri))
         {
-            var sec = _galaxy.Sectors.FirstOrDefault(s => s.Name == sector);
-            if (sec != null && !_galaxy.Systems[ri].IsOutsideSectors)
-                foreach (var m in sec.Members) // index order = ordinal names
+            // with influence zones on, the area around the world (rule: m6-influence-zones §Areas S4)
+            foreach (var m in _galaxy.AreaOf(ri, AreaRadius)) // index order = ordinal names
                 {
                     string name = _galaxy.Systems[m].Name;
                     if (_eco.SlotsOf(name).Populated) _support.ChangeSupport(ctx, name, Side.Collective, HqRules.ArrivalSupportDelta, SupportCause.HqMove);

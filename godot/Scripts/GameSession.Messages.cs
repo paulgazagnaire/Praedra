@@ -144,7 +144,9 @@ public sealed partial class GameSession
                 yield return new Message(d, $"Intelligence reports a harvester under construction at {x.System}.", x.System, MsgKind.Bad);
                 break;
             case HqSectorClueGiven x: // the spy's side only (rule: m5-fog-and-hq §N6, §N6a)
-                yield return new Message(d, $"A spy heard the Collective headquarters is somewhere in sector {x.Sector}.", null, MsgKind.Good);
+                yield return x.Radius > 0 // influence zones on: an area around a world (rule: m6-influence-zones §Areas S5)
+                    ? new Message(d, $"A spy heard the Collective headquarters is within {x.Radius} of {x.Sector}.", x.Sector, MsgKind.Good)
+                    : new Message(d, $"A spy heard the Collective headquarters is somewhere in sector {x.Sector}.", null, MsgKind.Good);
                 break;
             case HqDestroyed h:
                 yield return new Message(d, $"The Collective headquarters was destroyed at {h.System} ({HqCauseWords(h.Cause)}).", h.System, Player == Side.Hand ? MsgKind.Good : MsgKind.Bad);

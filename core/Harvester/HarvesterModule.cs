@@ -81,6 +81,21 @@ public sealed class HarvesterModule
     public bool IsDestroyed(string system) => S.IsDestroyed(system);
 
     /// <summary>Strikes counted in a sector so far (0 if none). rule: m5-harvester §2 effect 7.</summary>
+    /// <summary>0 = the strike reaction and the harvester flag use sectors (Classic); above 0 = the systems within this many map units of the
+    /// struck world, or of a harvester's system (influence zones on). rule: m6-influence-zones §Areas S2, S3.</summary>
+    public int AreaRadius { get; set; }
+
+    // rule: m6-influence-zones §Areas S3: every system within AreaRadius of a system where a Hand fleet carries a harvester carries the flag
+    private void RefreshAreaFlag()
+    {
+        var want = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var f in State.Fleets.Values)
+            if (f.Side == Side.Hand && f.At is string at && HarvestersIn(f).Any() && _galaxy.TryFindSystem(at, out int ai))
+                foreach (var idx in _galaxy.AreaOf(ai, AreaRadius)) want.Add(_galaxy.Systems[idx].Name);
+        foreach (var s in State.Support.Harvester.Where(s => !want.Contains(s)).ToList()) _support.SetHarvesterSystem(s, false);
+        foreach (var s in want) _support.SetHarvesterSystem(s, true);
+    }
+
     public int StrikesIn(string sector) => S.StrikesInSector.TryGetValue(sector, out var n) ? n : 0;
 
     private bool IsHarvester(EconObject o) => o.Category == ObjectCategory.CapitalShip && o.Class == ShipClass;
@@ -376,12 +391,25 @@ public sealed class HarvesterModule
     {
         if (Params.Fallout == HarvesterFallout.Classic) { ClassicFallout(ctx, system); return; }
         var star = _galaxy.Get(system);
-        if (star.IsOutsideSectors) return;
-        int strike = StrikesIn(star.Sector) + 1;
-        S.StrikesInSector[star.Sector] = strike;
-        var sector = _galaxy.Sectors.First(s => s.Name == star.Sector);
+        int strike; string sec; IReadOnlyList<int> members;
+        if (AreaRadius > 0)
+        {
+            // rule: m6-influence-zones §Areas S2: the area around the struck world; its strike count is the destroyed worlds in it, this one
+            // included (it is already destroyed), so no count is saved
+            members = _galaxy.AreaOf(star.Index, AreaRadius);
+            strike = members.Count(m => S.IsDestroyed(_galaxy.Systems[m].Name));
+            sec = "area around " + system;
+        }
+        else
+        {
+            if (star.IsOutsideSectors) return;
+            strike = StrikesIn(star.Sector) + 1;
+            S.StrikesInSector[star.Sector] = strike;
+            members = _galaxy.AreaOf(star.Index, 0);
+            sec = star.Sector;
+        }
         var changed = new List<string>();
-        foreach (var idx in sector.Members) // name order
+        foreach (var idx in members) // name order
         {
             string name = _galaxy.Systems[idx].Name;
             if (name == system || S.IsDestroyed(name)) continue;
@@ -397,7 +425,7 @@ public sealed class HarvesterModule
             if (_control.Rule == ControlRule.AssaultOnly && _fleets.OwnerOf(name) == null) _control.SetHolder(ctx, name, Side.Collective, CaptureCause.HarvesterRevolt);
             if (_fleets.OwnerOf(name) == Side.Hand) _support.StartUprisingNow(ctx, name);
         }
-        string sec = star.Sector; var list = new ValueList<string>(changed);
+        var list = new ValueList<string>(changed);
         ctx.Emit((i, _) => new SectorStruck(i, day, sec, strike, list));
     }
 
@@ -425,6 +453,7 @@ public sealed class HarvesterModule
     // system of that sector) carries the flag; all others are cleared. Recomputed once per day, replacing setup-only SetHarvesterSector calls.
     private void RefreshSectorFlag(StepContext ctx)
     {
+        if (AreaRadius > 0) { RefreshAreaFlag(); return; }
         var sectors = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var f in State.Fleets.Values)
             if (f.Side == Side.Hand && f.At is string at && HarvestersIn(f).Any() && _galaxy.TryFindSystem(at, out _) && !_galaxy.Get(at).IsOutsideSectors)

@@ -39,7 +39,7 @@ public sealed class InfluenceModule
     private readonly FleetModule _fleets;
     private readonly EconomyModule _eco;
     private readonly SupportModule _support;
-    private readonly int[] _dist; // n x n, map units, isqrt of the squared distance
+    private int[]? _dist; // n x n, map units, isqrt of the squared distance; built on first use
 
     public InfluenceParams Params { get; }
     /// <summary>The switch, fixed when attached. rule: m6-influence-zones §Switch.</summary>
@@ -48,14 +48,31 @@ public sealed class InfluenceModule
     private InfluenceModule(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, SupportModule support, InfluenceParams p, bool on)
     {
         _game = game; _galaxy = galaxy; _fleets = fleets; _eco = eco; _support = support; Params = p; On = on;
-        int n = galaxy.Systems.Count;
-        _dist = new int[n * n];
+    }
+
+    // built on first use, so a game with the switch off never pays for it (Ponytail #507)
+    private int[] Dist()
+    {
+        if (_dist != null) return _dist;
+        var g = _galaxy; int n = g.Systems.Count;
+        var d = new int[n * n];
         for (int i = 0; i < n; i++)
             for (int j = i + 1; j < n; j++)
             {
-                long dx = galaxy.Systems[i].MapX - galaxy.Systems[j].MapX, dy = galaxy.Systems[i].MapY - galaxy.Systems[j].MapY;
-                _dist[i * n + j] = _dist[j * n + i] = (int)Math.Sqrt(dx * dx + dy * dy);
+                long dx = g.Systems[i].MapX - g.Systems[j].MapX, dy = g.Systems[i].MapY - g.Systems[j].MapY;
+                d[i * n + j] = d[j * n + i] = ISqrt(dx * dx + dy * dy);
             }
+        return _dist = d;
+    }
+
+    /// <summary>Integer square root, rounded down (hard rule 5: integer arithmetic).</summary>
+    public static int ISqrt(long v)
+    {
+        if (v <= 0) return 0;
+        long r = (long)Math.Sqrt(v); // a first guess only; corrected below so the answer never rests on floating point
+        while (r * r > v) r--;
+        while ((r + 1) * (r + 1) <= v) r++;
+        return (int)r;
     }
 
     /// <summary>Create the module; with <paramref name="on"/> register slot 6.2 (after the support module's timers). rule: §Switch.</summary>
@@ -66,7 +83,7 @@ public sealed class InfluenceModule
         return m;
     }
 
-    public int Distance(int a, int b) => _dist[a * _galaxy.Systems.Count + b];
+    public int Distance(int a, int b) => Dist()[a * _galaxy.Systems.Count + b];
 
     /// <summary>The map now, with the module's numbers.</summary>
     public InfluenceMap Map() => Compute(Params);

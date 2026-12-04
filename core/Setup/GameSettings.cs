@@ -106,8 +106,8 @@ public sealed record GameSettings
     public bool BlockadeSupportEffect { get; init; } = true;
     public SupportParams? Support { get; init; }
 
-    // ---- influence zones. rule: m6-influence-zones §Switch (DRAFT: off until Paul picks the numbers)
-    public bool InfluenceZones { get; init; }
+    // ---- influence zones. rule: m6-influence-zones §Switch (on, Paul 2026-12-04; Classic value off)
+    public bool InfluenceZones { get; init; } = true; // Paul 2026-12-04 answers; Classic value off
     public Praedra.Core.Influence.InfluenceParams? Influence { get; init; }
 
     // ---- construction. rule: m2-construction

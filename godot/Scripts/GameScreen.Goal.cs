@@ -199,8 +199,15 @@ public partial class GameScreen
     string HearthSearchWords()
     {
         var fp = S.Fog.Params;
-        string odds = $"Send Espionage missions to worlds you don't hold: each success has a {fp.HearthTipPermille / 10}% chance to show where it is, or else {fp.HearthTipSectorPermille / 10}% to name its sector.";
-        var sectors = S.Fog.Clues(Me).Select(c => c.Sector).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        var clues = S.Fog.Clues(Me);
+        bool areas = clues.Any(c => c.Radius > 0); // influence zones on: "within N of world X" (rule: m6-influence-zones §Areas S5)
+        string odds = $"Send Espionage missions to worlds you don't hold: each success has a {fp.HearthTipPermille / 10}% chance to show where it is, or else {fp.HearthTipSectorPermille / 10}% to {(areas || S.Host.Settings.InfluenceZones ? "name a nearby world" : "name its sector")}.";
+        if (areas)
+        {
+            var near = clues.Where(c => c.Radius > 0).Select(c => $"within {c.Radius} of {c.Sector}").Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            return $"Your spies place it {string.Join(", or ", near)} (it can move). Spy on worlds there. " + odds;
+        }
+        var sectors = clues.Select(c => c.Sector).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
         return sectors.Count == 0 ? "Where it is: unknown. " + odds
             : $"Your spies place it in {(sectors.Count == 1 ? "the sector " + sectors[0] : "one of the sectors " + string.Join(", ", sectors))} (it can move). Spy on worlds there. " + odds;
     }
