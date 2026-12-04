@@ -68,6 +68,7 @@ public partial class GameScreen : Control
         UiSettings.ApplyScale(GetTree().Root);
         BuildUi();
 
+        _view.ZonesOn = S.Host.Settings.InfluenceZones;   // influence zones replace sectors on the map (rule: m6-influence-zones §Z8)
         _view.Init(G);
         // Fog of war: owners and states of systems that are not yours come from your side's picture; unexplored systems are dim; uprisings
         // and blockades show only where you see live. rule: m5-fog-and-hq §F3, §N2, §N8
@@ -78,6 +79,7 @@ public partial class GameScreen : Control
         _view.IsUprising = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Host.Support.IsUprising(n); };
         _view.IsBlockaded = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Game.State.Blockades.ContainsKey(n); };
         _view.IsPayingLane = IsPayingLane; // the player's own paying toll links only (rule: m6-lane-tolls §T-7)
+        _view.ZoneSources = ZoneSources;   // influence zones as you know them (rule: m6-influence-zones)
         _view.Mark = LayerMarkOf;
         _view.StateChanged += OnViewChanged;
         _view.SystemPicked += OnSystemPicked;

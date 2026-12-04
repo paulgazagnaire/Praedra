@@ -173,7 +173,7 @@ public partial class GameScreen
     /// <summary>"yours", "enemy, seen day 40", "neutral", "unexplored", with the sector: what the player knows, nothing more.</summary>
     string SystemWords(string name)
     {
-        string sector = SectorOf(name) is string s ? $" - {s}" : "";
+        string sector = !ZonesOn && SectorOf(name) is string s ? $" - {s}" : "";
         if (S.IsDestroyed(name)) return "destroyed" + sector;
         if (!S.Explored(name)) return "unexplored" + sector;
         var (known, owner) = S.KnownOwnerOf(name);

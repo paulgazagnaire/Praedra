@@ -659,6 +659,11 @@ public partial class GameScreen
         Item(Sphere(Ui.Enemy, 12), "Enemy system (as last seen)");
         Item(Sphere(Ui.Neutral, 9), "Neutral system");
         Item(Sphere(GalaxyView.UnknownColor, 7), "Never explored");
+        if (ZonesOn)   // rule: m6-influence-zones §Z8 (the enemy's zone only from your pictures)
+        {
+            Item(ZoneSwatch(Ui.You), "Your zone");
+            Item(ZoneSwatch(Ui.Enemy), "Enemy zone (as last seen)");
+        }
         Item(new Glyph(Glyph.Kind.Cross, Ui.Danger, 11), "Destroyed by a harvester");
         Item(new Glyph(Glyph.Kind.DoubleRing, Colors.White, 14, Ui.You), "Headquarters: a white ring round the sphere");   // as the map draws it
         Item(new Glyph(Glyph.Kind.Ring, Ui.Danger, 14), "Uprising: yards and mines stop");
@@ -678,7 +683,8 @@ public partial class GameScreen
         Item(Map("mover-fighter", Ui.You), "Fighters");
         Item(new Glyph(Glyph.Kind.Bar, new Color(0.72f, 0.75f, 0.80f), 16), "Major lane: 3x speed");
         Item(new Glyph(Glyph.Kind.Bar, new Color(Ui.Text3, 0.7f), 16), "Minor lane: 1.5x speed");
-        v.AddChild(Ui.Label("Off the lanes, ships jump through the open deep at normal speed. A move preview is solid on a lane and dashed off it; red rings mark a known trap. Each sector is drawn a little tighter than it is, so the sectors stand apart: the arrival day in a move preview is the real distance.", "Hint", size: Ui.Tiny));
+        v.AddChild(Ui.Label("Off the lanes, ships jump through the open deep at normal speed. A move preview is solid on a lane and dashed off it; red rings mark a known trap."
+            + (ZonesOn ? "" : " Each sector is drawn a little tighter than it is, so the sectors stand apart: the arrival day in a move preview is the real distance."), "Hint", size: Ui.Tiny));
         v.GetChild<Label>(v.GetChildCount() - 1).CustomMinimumSize = new Vector2(250, 0);
         return card;
     }

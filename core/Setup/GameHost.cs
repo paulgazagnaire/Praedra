@@ -62,6 +62,8 @@ public sealed class GameHost
     public DefenseModule Defenses { get; }
     /// <summary>Lane tolls: toll room per side, raid timers and cuts (slot 6.65), the read API for the AI and the screens. rule: m6-lane-tolls.</summary>
     public TollModule Tolls { get; }
+    /// <summary>Influence zones (slot 6.2 after the support timers when InfluenceZones is on). rule: m6-influence-zones.</summary>
+    public Praedra.Core.Influence.InfluenceModule Influence { get; }
     public BombardmentModule Bombardment { get; }
     /// <summary>The harvester: Destroy System (slot 5.1), the sector flag (5.6), the build cap. rule: m5-harvester.</summary>
     public Praedra.Core.Harvester.HarvesterModule Harvester { get; }
@@ -197,6 +199,7 @@ public sealed class GameHost
         Tolls.RaidCutRamp = settings.RaidCutRamp;
         Tolls.DefendedStopsImmune = settings.DefendedStopsImmune;
         Tolls.EnemyTollsHidden = settings.EnemyTollsHidden;
+        Influence = Praedra.Core.Influence.InfluenceModule.Attach(game, data.Galaxy, Fleets, Economy, Support, settings.Influence, settings.InfluenceZones);
         Bombardment = BombardmentModule.Attach(game, Economy, Fleets, Support, Defenses, settings.Bombard);
         // After the bombardment (its slot 5.1 hook runs first) and before the assault. rule: m5-harvester §2 ("resolved in slot 5.1 after the bombardment hook")
         Harvester = Praedra.Core.Harvester.HarvesterModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, Construction, settings.Harvester, data.Population);

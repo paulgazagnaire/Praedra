@@ -81,7 +81,11 @@ public static class GameBoot
     /// rule: m4-battle-new §Rule (New) (ruleset switch, DEFAULT New, Paul 2026-10-18)
     /// </summary>
     public static GameSettings SettingsFor(Praedra.Core.Battle.BattleRuleset r) =>
-        new() { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = r } };
+        new() { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = r }, InfluenceZones = InfluenceZonesOn ?? false };
+
+    /// <summary>Switch InfluenceZones (DRAFT, off; rule: m6-influence-zones §Switch) for every game started or loaded, when set: `--zones on`
+    /// for screenshots and the playtest, until Paul picks the numbers and the default changes. Null = the setting's default, or the save's.</summary>
+    public static bool? InfluenceZonesOn;
 
     public static GameHost NewGame(GameData data, Side player, Preset preset, int seed = 1, Praedra.Core.Battle.BattleRuleset rules = Praedra.Core.Battle.BattleRuleset.New)
     {
@@ -89,7 +93,13 @@ public static class GameBoot
         return Praedra.Core.Setup.NewGame.Create(data, new NewGameOptions { Seed = seed, Preset = PresetFor(player, preset), Data = data, NewGameData = _newGameData, Settings = SettingsFor(rules) });
     }
 
-    public static GameHost LoadGame(GameData data, string saveJson) => GameHost.Load(saveJson, null, data);
+    public static GameHost LoadGame(GameData data, string saveJson)
+    {
+        var host = GameHost.Load(saveJson, null, data);
+        if (InfluenceZonesOn is not bool on || host.Settings.InfluenceZones == on) return host;
+        // loaded again with the save's own settings and the switch changed (given settings skip the old-save trainer upgrade: shots only)
+        return GameHost.Load(saveJson, host.Settings with { InfluenceZones = on }, data);
+    }
 
     // ------------------------------------------------------------------ opponent
 

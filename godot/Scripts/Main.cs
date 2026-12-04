@@ -36,6 +36,8 @@ public partial class Main : Control
         if (Arg("--planet-shots") is string shotDir) { PlanetShots(shotDir); return; }
         if (smoke) { Smoke(); GetTree().Quit(); return; }
 
+        // --zones on|off: switch InfluenceZones for the games started or loaded here (screenshots; rule: m6-influence-zones §Switch)
+        if (Arg("--zones") is "on" or "off") GameBoot.InfluenceZonesOn = Arg("--zones") == "on";
         string shot = null; int shotFrames = 30;
         for (int i = 0; i < _args.Length; i++)
             if (_args[i] == "--screenshot" && i + 1 < _args.Length)

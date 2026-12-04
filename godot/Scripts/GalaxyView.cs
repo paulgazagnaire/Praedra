@@ -180,7 +180,8 @@ public partial class GalaxyView : Control
         {
             var mem = _sectors[k].members;
             var c = mem.Aggregate(Vector2.Zero, (a, m) => a + _pos[m]) / Math.Max(1, mem.Length);
-            foreach (int m in mem) _pos[m] = c + (_pos[m] - c) * SectorPull;
+            // with influence zones there are no sectors on the map: worlds stay at their own map_x / map_y, the units the zones are measured in
+            if (!ZonesOn) foreach (int m in mem) _pos[m] = c + (_pos[m] - c) * SectorPull;
             var box = new Rect2(_pos[mem[0]], Vector2.Zero);
             foreach (int m in mem) box = box.Expand(_pos[m]);
             _sectorBox[k] = box;
@@ -191,6 +192,7 @@ public partial class GalaxyView : Control
         _backdrop = new GalaxyBackdrop(this, centre, _pos) { Veil = BackdropVeil };
         AddChild(_backdrop);
         InitTerritory();
+        InitZones();
         ResetView();
     }
 
@@ -402,7 +404,7 @@ public partial class GalaxyView : Control
     /// <summary>The sector whose shape holds a screen point (-1: open space).</summary>
     public int SectorAt(Vector2 screen)
     {
-        if (_sectorBox == null) return -1;
+        if (_sectorBox == null || ZonesOn) return -1;   // no sectors on the map with influence zones
         var w = ScreenToWorld(screen);
         float pad = (SectorPadPx + 10f) / PxPerUnit;
         int best = -1; float bestD = float.MaxValue;
@@ -458,7 +460,7 @@ public partial class GalaxyView : Control
         int hoverSector = areaHover ? HoveredSector : Hovered >= 0 ? _sectorOf[Hovered] : Selected >= 0 ? _sectorOf[Selected] : -1;
         bool lit = areaHover || Hovered >= 0;
         // every sector is a quiet tile of its own (a faint edge, no colour), so the groups read at a glance and the gaps between them show
-        for (int k = 0; k < _sectors.Count; k++)
+        for (int k = 0; k < _sectors.Count && !ZonesOn; k++)
         {
             if (k == hoverSector || k == MarkedSector) continue;
             var bw = _sectorBox[k];
@@ -470,14 +472,14 @@ public partial class GalaxyView : Control
             DrawColoredPolygon(shape, new Color(SectorColor, 0.025f));
             DrawPolyline(Closed(shape), new Color(SectorColor, 0.16f), SectorEdgeWidth);
         }
-        Vector2[] markedShape = MarkedSector >= 0 && MarkedSector != hoverSector ? SectorOutline(MarkedSector, radius + SectorPadPx) : null;
+        Vector2[] markedShape = !ZonesOn && MarkedSector >= 0 && MarkedSector != hoverSector ? SectorOutline(MarkedSector, radius + SectorPadPx) : null;
         if (markedShape != null)
         {
             var mc = HolderColour(MarkedSector) ?? QuietSectorColour;   // a held sector lights up in its holder's colour
             DrawColoredPolygon(markedShape, new Color(mc, 0.07f));
             DrawPolyline(Closed(markedShape), new Color(mc, 0.6f), SectorEdgeWidth);
         }
-        Vector2[] sectorShape = hoverSector >= 0 ? SectorOutline(hoverSector, radius + SectorPadPx) : null;
+        Vector2[] sectorShape = !ZonesOn && hoverSector >= 0 ? SectorOutline(hoverSector, radius + SectorPadPx) : null;
         if (hoverSector >= 0 && hoverSector == MarkedSector) lit = true;
         if (sectorShape != null)
         {
