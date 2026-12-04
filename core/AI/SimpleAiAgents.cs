@@ -156,16 +156,7 @@ public sealed partial class SimpleAi
 
     /// <summary>The Hand hunts the HQ (fog only) while it is unknown, or known with a picture older than HqRecheckDays.</summary>
     private bool HqHuntOn => _view != null && _side == Side.Hand && (KnownEnemyHq == null || HqRecheckDue);
-    private bool HqRecheckDue => _view?.KnownHq is { } k && (Today - k.Stamp >= RecheckDays || HqGroundDue);
-
-    /// <summary>
-    /// PinRecheckDays (AI trainer 2026-12-04): while the Hand's pin holds at the Hearth world its picture shows (PinOn), that picture is
-    /// re-checked when this many days old, and this many days after a foiled look, instead of HqRecheckDays and HqRecheckFoilDays: a pin on
-    /// a world the Hearth left idles its ships until a look lands there (m5-fog-and-hq §N5: ships in orbit never write HqHere).
-    /// </summary>
-    private bool PinRecheckOn => _p.PinRecheckDays > 0 && KnownEnemyHq is { } kh && PinOn(kh);
-    private int RecheckDays => PinRecheckOn ? _p.PinRecheckDays : _p.HqRecheckDays;
-    private int RecheckFoilDays => PinRecheckOn ? _p.PinRecheckDays : _p.HqRecheckFoilDays;
+    private bool HqRecheckDue => _view?.KnownHq is { } k && (Today - k.Stamp >= _p.HqRecheckDays || HqGroundDue);
     /// <summary>
     /// The known HQ's ground forces are unseen or older than HqRecheckDays: only Espionage writes them (group D, m5-fog-and-hq §F2), and
     /// without them the military assumes FogUnknownWinDefenders there.
@@ -176,7 +167,7 @@ public sealed partial class SimpleAi
         {
             if (_view == null || KnownEnemyHq == null) return false;
             var g = _view.Picture(KnownEnemyHq)?.Ground;
-            return g == null || AgeOf(g) >= RecheckDays;
+            return g == null || AgeOf(g) >= _p.HqRecheckDays;
         }
     }
 
@@ -236,7 +227,7 @@ public sealed partial class SimpleAi
     private List<(string System, long Score)> SearchTargets(int take)
     {
         var list = new List<(string, long)>();
-        if (KnownEnemyHq != null) { if (HqRecheckDue && !FoiledWithin(KnownEnemyHq, RecheckFoilDays)) list.Add((KnownEnemyHq, 1)); return list; }
+        if (KnownEnemyHq != null) { if (HqRecheckDue && !FoiledWithin(KnownEnemyHq, _p.HqRecheckFoilDays)) list.Add((KnownEnemyHq, 1)); return list; }
         var g = _h.Data.Galaxy; var hops = Hops();
         foreach (var (s, w) in HqBelief())
         {
@@ -586,7 +577,7 @@ public sealed partial class SimpleAi
                 var st = SpyTargets(); long max = st.Count > 0 ? st[0].Score : 0;
                 foreach (var (s, sc) in st) targets.Add((s, (int)(_p.HqSearchValue * sc / Math.Max(1, max))));
             }
-            else if (HqRecheckDue && !FoiledWithin(KnownEnemyHq, RecheckFoilDays)) targets.Add((KnownEnemyHq, _p.HqRecheckValue));
+            else if (HqRecheckDue && !FoiledWithin(KnownEnemyHq, _p.HqRecheckFoilDays)) targets.Add((KnownEnemyHq, _p.HqRecheckValue));
             foreach (var (s, v) in targets)
             {
                 if (taken.Contains((MissionKind.Espionage, s)) || taken.Contains((MissionKind.Reconnaissance, s))) continue;
