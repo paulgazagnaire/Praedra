@@ -53,6 +53,7 @@ public partial class GameScreen
             ("Sector", "S", ToggleSectorView, "Every system of a sector at a glance, with its planet, buildings, fleets and forces (or click a sector on the map)"),
         })
         {
+            if (key == "S" && ZonesOn) continue;   // no sector window with influence zones
             mv.AddChild(MenuButton(text, key, act, tip));
         }
         mv.AddChild(new HSeparator());
@@ -372,7 +373,7 @@ public partial class GameScreen
             lines.AddChild(Ui.Space(4));
             lines.AddChild(Ui.Section(h));
             foreach (var l in ls)
-                if ((l == ControlWin ? ControlWinWords : l) is string words) lines.AddChild(Ui.Label(words, null, Ui.Text2));
+                if ((l == ControlWin ? ControlWinWords : l) is string words) lines.AddChild(Ui.Label(ZonesOn ? NoSectorWords(words) : words, null, Ui.Text2));
         }
         var ok = Ui.Button("Got it", CloseHowTo, "Close (F1 opens it again)", "Primary");
         ok.CustomMinimumSize = new Vector2(160, 36);

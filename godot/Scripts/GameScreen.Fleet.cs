@@ -84,7 +84,8 @@ public partial class GameScreen
         }
 
         var move = Act(_moveFleet == f.Id ? "Cancel move" : "Move...", () => { if (_moveFleet == f.Id) CancelMove(); else StartMove(f); },
-            "Then click a destination system (or a row of a sector window). The route and arrival day show before anything is sent. A right-click on a system sends it there at once.", !atSystem, "Primary");
+            ZonesOn ? "Then click a destination system. The route and arrival day show before anything is sent. A right-click on a system sends it there at once."
+                : "Then click a destination system (or a row of a sector window). The route and arrival day show before anything is sent. A right-click on a system sends it there at once.", !atSystem, "Primary");
         move.Alignment = HorizontalAlignment.Center;
         if (!atSystem) Note("The fleet is travelling; give orders when it arrives.");
         // at a world it can strike, say where the two orders it came for are (QA playthrough 2026-11-27, item 8): they stay in the Fleet
