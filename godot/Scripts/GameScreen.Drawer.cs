@@ -678,7 +678,7 @@ public partial class GameScreen
             ("S", "sector window"), ("V", "next map layer"), ("L", "lanes on / off"), ("/", "search"), ("G", "goal"), ("Ctrl/Cmd + S", "quick save"),
             ("Wheel, + -", "zoom"), ("Drag, arrows", "pan"), ("Home", "whole map"), ("Esc", "cancel / deselect"),
         })
-            Stat(k, what);
+            if (k != "S" || !ZonesOn) Stat(k, what);   // no sector window with influence zones
     }
 
     // ================================================================== the Fleets tab (C5)

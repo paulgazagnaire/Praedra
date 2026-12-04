@@ -85,7 +85,7 @@ public partial class GameScreen
         _barLayer.AddChild(_barRight);
 
         // ---- left, each cell closed by a line: the menu, Layers, the goal, the search
-        _menuButton = BarButton("", ToggleMenu, "Menu: fleets, leaders, missions, goal, sectors, save, load, settings (Esc closes)", BarFont, BarTextSize, BarLabel, 0);
+        _menuButton = BarButton("", ToggleMenu, ZonesOn ? "Menu: fleets, leaders, missions, goal, save, load, settings (Esc closes)" : "Menu: fleets, leaders, missions, goal, sectors, save, load, settings (Esc closes)", BarFont, BarTextSize, BarLabel, 0);
         _menuButton.SetMeta(UiTest.FullName, "Menu");
         _menuButton.CustomMinimumSize = new Vector2(BarCellH, BarCellH);
         IconOnChip(_menuButton, MenuIcon, BarIconLight, BarClock);   // the frames' three bars, as the game's pixel icon
