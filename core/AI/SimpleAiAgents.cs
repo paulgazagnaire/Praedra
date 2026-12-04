@@ -676,7 +676,7 @@ public sealed partial class SimpleAi
                 if (!OwnerSeen(s, out var owner, out int age) || owner != Enemy || age > _p.MissionOwnerTrustDays) continue;
                 if (!CellsOn && MissionDefendersAt(s).Count > 0) continue;
                 // rule: ai tuning, SimpleAiParams.Campaign: worth more in the campaign's sector, its defences most of all
-                bool inCampaign = CampaignIn(sys.Sector) != null;
+                bool inCampaign = CampaignOf(sys) != null;
                 if (InciteAllowedAt(s) && SlotsSeen(s).Populated && Free(MissionKind.InciteUprising, s)) jobs.Add(new Job(MissionKind.InciteUprising, s, null, CampaignAgentValue(s, _p.InciteValue, MissionKind.InciteUprising), "subvert " + s));
                 int fac = FacilitiesAt(s);
                 int sab = _p.SabotageValuePerFacility * fac + (inCampaign ? _p.CampaignDefenceValue * DefencesSeenAt(s) : 0);
@@ -721,12 +721,12 @@ public sealed partial class SimpleAi
         foreach (var prep in Campaigns().Where(c => c.Strike == 0).Select(c => c.Sector).ToList())
         {
             if (!KindUsable(MissionKind.Espionage)) break;
-            int want = _p.CampaignLooks - own.Count(m => m.Kind == MissionKind.Espionage && _h.Data.Galaxy.TryFindSystem(m.Target, out int ti) && _h.Data.Galaxy.Systems[ti].Sector == prep);
+            int want = _p.CampaignLooks - own.Count(m => m.Kind == MissionKind.Espionage && _h.Data.Galaxy.TryFindSystem(m.Target, out int ti) && InFront(_h.Data.Galaxy.Systems[ti], prep));
             foreach (var sys in _h.Data.Galaxy.Systems)
             {
                 if (want <= 0) break;
                 string s = sys.Name;
-                if (sys.Sector != prep || Destroyed(s) || !Free(MissionKind.Espionage, s) || jobs.Any(j => j.Kind == MissionKind.Espionage && j.System == s)) continue;
+                if (!InFront(sys, prep) || Destroyed(s) || !Free(MissionKind.Espionage, s) || jobs.Any(j => j.Kind == MissionKind.Espionage && j.System == s)) continue;
                 if (!OwnerSeen(s, out var owner, out int age) || owner != Enemy || age <= _p.CampaignLookDays) continue;
                 jobs.Add(new Job(MissionKind.Espionage, s, null, _p.CampaignLookValue, "campaign look " + s));
                 want--;
