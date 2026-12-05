@@ -115,8 +115,8 @@ internal static class InfluenceReport
         if (ns.Count > 0)
             Console.WriteLine($"Day-0 neutral worlds: {ns.Count / seeds.Count} per game; Collective support p10 {ns[ns.Count / 10]}, p25 {ns[ns.Count / 4]}, median {ns[ns.Count / 2]}, p75 {ns[ns.Count * 3 / 4]}, p90 {ns[ns.Count * 9 / 10]}; " +
                               $"within 10 of joining the Hand (<=50) {100 * ns.Count(x => x <= 50) / ns.Count}%, the Collective (>=50) {100 * ns.Count(x => x >= 50) / ns.Count}%.");
-        Console.WriteLine($"Settings: {spec ?? "(defaults, conversion off)"}; levels {levels}; seeds {string.Join(",", seeds)}; {preset}; winners: Hand {winners.Count(w => w == Side.Hand)}, Collective {winners.Count(w => w == Side.Collective)}, none {winners.Count(w => w == null)}.");
-        if (settings?.InfluenceZones == true)
+        Console.WriteLine($"Settings: {spec ?? "(defaults: zones on, overstretch 50)"}; levels {levels}; seeds {string.Join(",", seeds)}; {preset}; winners: Hand {winners.Count(w => w == Side.Hand)}, Collective {winners.Count(w => w == Side.Collective)}, none {winners.Count(w => w == null)}.");
+        if ((settings ?? new Praedra.Core.Setup.GameSettings()).InfluenceZones)
             Console.WriteLine($"Neutral worlds joined on an influence tick, mean per game: Hand {joined.Where(j => j.Side == Side.Hand).Average(j => j.Count):0.0}, Collective {joined.Where(j => j.Side == Side.Collective).Average(j => j.Count):0.0}.");
         Hydra.Print(hydra.OrderBy(h => h.Seed).ToList());
         Console.WriteLine("set,day,side,held,projecting,in_zone,neutral_engulfed,contested,enemy_worlds_in_zone,clusters,biggest_cluster,radius_clusters_le4,radius_clusters_ge20,neutral_left");

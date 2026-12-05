@@ -178,4 +178,36 @@ public class InfluenceZoneTests
         Assert.Contains(host.Game.Events.OfType<SupportChanged>(), e => e.Cause == SupportCause.Influence);
         Assert.Contains(host.Game.Events.OfType<SystemCaptured>(), e => e.From == null && e.To != null);
     }
+
+    // m6-influence-zones §Switch: a save from before #507 (no InfluenceZones key) loads with zones off (sectors), never switched mid-game
+    [Fact]
+    public void Switch_OldSaveWithoutTheKeyStaysOnSectors()
+    {
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { InfluenceZones = false } });
+        Days(h, 40);
+        string text = h.SaveWithSettings();
+        Assert.Contains("\"InfluenceZones\":false", text);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "\"InfluenceZones\":false,?", "");
+        Assert.DoesNotContain("\"InfluenceZones\"", text);
+        var l = GameHost.Load(text, null, h.Data);
+        Assert.False(l.Settings.InfluenceZones);
+        Assert.Equal(0, l.Control.AreaRadius);
+        Assert.Equal(h.StateHash(), l.StateHash());
+        Days(h, 60); Days(l, 60);
+        Assert.Equal(h.StateHash(), l.StateHash());
+        Assert.DoesNotContain(l.Game.Events.OfType<SupportChanged>(), e => e.Cause == SupportCause.Influence);
+    }
+
+    // m6-influence-zones Z7: a zones game saved before #515 pinned its numbers ("Influence":null) keeps overstretch 0; a new save pins today's 50
+    [Fact]
+    public void Z7_OldZonesSaveKeepsItsOverstretch()
+    {
+        var h = Host(true);
+        string text = h.SaveWithSettings();
+        Assert.Contains("\"OverstretchWorlds\":50", text);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "\"Influence\":\\{[^}]*\\}", "\"Influence\":null");
+        var l = GameHost.Load(text, null, h.Data);
+        Assert.True(l.Settings.InfluenceZones);
+        Assert.Equal(0, l.Influence.Params.OverstretchWorlds);
+    }
 }

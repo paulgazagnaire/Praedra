@@ -451,6 +451,7 @@ public sealed class GameHost
         Victory = s.Victory ?? new Praedra.Core.Victory.VictoryRules(),
         Fog = s.Fog ?? new Praedra.Core.Fog.FogParams(),
         Hq = s.Hq ?? new Praedra.Core.Fog.HqParams(),
+        Influence = s.Influence ?? new Praedra.Core.Influence.InfluenceParams(),
     };
 
     private static (GameSettings? Settings, string Body) ReadSettings(string body, NameMigrations names)
@@ -541,6 +542,19 @@ public sealed class GameHost
     private static readonly (string Old, string New)[] LoyaltySetAside =
         { ("\"Betrayal\":true", "\"Betrayal\":false"), ("\"LoyaltyTriggers\":true", "\"LoyaltyTriggers\":false") };
 
+    /// <summary>
+    /// Influence zones went on by default with #515 (Paul 2026-12-04/05). A save from before that keeps the map it was played on: no
+    /// InfluenceZones key (saves before #507) = sectors, so it loads with zones off; a zones game saved with no numbers table ("Influence":null,
+    /// before #515 pinned it) keeps the overstretch it had then (0), not today's DEFAULT 50. A game is never switched to zones mid-game: the
+    /// Collective AI's sector fronts and the sector rules' state are not rebuilt for areas. rule: m6-influence-zones §Switch.
+    /// </summary>
+    private static string UpgradeInfluence(string json)
+    {
+        if (!json.Contains("\"InfluenceZones\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"InfluenceZones\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json.Replace("\"Influence\":null", "\"Influence\":{\"OverstretchWorlds\":0}", StringComparison.Ordinal);
+    }
+
     private static string UpgradeSettingsJson(string json)
     {
         json = OldTrainingSpeed.Replace(json, m => "\"TalentTrainingGainPercent\":" + Praedra.Core.Characters.CharacterParams.ClassicTrainingGainPercent
@@ -553,6 +567,7 @@ public sealed class GameHost
         json = OldHearthTipSector.Replace(json, "\"HearthTipSectorPermille\":" + NewHearthTipSectorPermille);
         json = json.Replace(OldSpareFirst, NewSpareFirst, StringComparison.Ordinal);
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
+        json = UpgradeInfluence(json);
         return json;
     }
 
