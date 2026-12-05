@@ -146,4 +146,63 @@ public class HandPlansScenarioTests
             Assert.Equal(pin == 0, orders.Any(o => o.StartsWith("Move ", StringComparison.Ordinal)));
         }
     }
+
+    // ai tuning ReadTellsGarrison R1 (m5-fog-and-hq §N8: the side reads only its own feed). The Hand notes the enemy missions its feed shows
+    // (foiled, seen inbound, detected, its own facility sabotaged) while TellSeen is kept, and nothing of its own missions, another viewer's
+    // sightings, a sabotage on a world it does not hold or a facility shelled; with TellSeen not kept, none.
+    [Fact]
+    public void R1_TheHandNotesTheTellsItsFeedShows()
+    {
+        foreach (var keep in new[] { 90, 0 })
+        {
+            var mem = new AiMemory { Side = Side.Hand, Fog = true };
+            mem.KeepAtLeast(0, 0, 0, 0, 0, 0, tellSeen: keep);
+            var chars = new ValueList<int>(new[] { 7 });
+            mem.Ingest(new GameEvent[]
+            {
+                new Praedra.Core.Missions.MissionFoiled(0, 5, 1, Side.Collective, "Alpha", 3, "Regiment"),
+                new Praedra.Core.Missions.MissionFoiled(1, 5, 2, Side.Hand, "Omega", 3, "Regiment"),
+                new TeamInboundSpotted(2, 6, Side.Hand, "Beta", 9, chars),
+                new TeamInboundSpotted(3, 6, Side.Collective, "Omega", 9, chars),
+                new AgentDetected(4, 7, Side.Hand, "Gamma", Side.Collective),
+                new Praedra.Core.Economy.FacilityDestroyed(5, 8, 11, "Delta", Praedra.Core.Economy.DestroyReason.Sabotage),
+                new Praedra.Core.Economy.FacilityDestroyed(6, 8, 12, "Omega", Praedra.Core.Economy.DestroyReason.Sabotage),
+                new Praedra.Core.Economy.FacilityDestroyed(7, 8, 13, "Delta", Praedra.Core.Economy.DestroyReason.Bombardment),
+            }, _ => false, ownWorld: s => s == "Delta");
+            var told = mem.Notes.Where(n => n.Kind == AiNoteKind.TellSeen).Select(n => $"{n.System}:{n.Value}").ToArray();
+            Assert.Equal(keep > 0 ? new[] { "Alpha:0", "Beta:1", "Gamma:2", "Delta:3" } : Array.Empty<string>(), told);
+        }
+    }
+
+    // ai tuning ReadTellsGarrison R2. Two tells on two days at a held world make it told: the Reader (and since 2026-12-05 the Hard level) keeps
+    // ReaderGarrison regiments there; a Hand with the switch off does not read them; one tell alone, or two far beyond ReadTellsRadius, tell nothing.
+    [Fact]
+    public void R2_TwoTellsNearAWorldRaiseItsGarrison()
+    {
+        var reader = SparringBots.For("Reader", AiLevel.Hard)!;
+        Assert.Equal(0, new SimpleAiParams().ReadTellsGarrison);
+        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium })
+            Assert.Equal(0, AiLevels.For(level).ReadTellsGarrison);
+        Assert.Equal(SparringBots.ReaderGarrison, AiLevels.For(AiLevel.Hard).ReadTellsGarrison); // 2026-12-05: the Hard Hand reads the tells
+        var off = AiLevels.For(AiLevel.Hard) with { ReadTellsGarrison = 0 };
+        foreach (var (p, tells, far, raised) in new[] { (reader, 2, false, true), (off, 2, false, false), (reader, 1, false, false), (reader, 2, true, false) })
+        {
+            var (h, m) = Start(p);
+            var g = h.Data.Galaxy;
+            string capital = Praedra.Core.Control.ControlModule.CapitalSystem;
+            var held = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != capital).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            string w = held.First(x => m.Hand.GarrisonTarget(x) < SparringBots.ReaderGarrison);
+            var ws = g.Get(w);
+            // far: the held world farthest from w, beyond the radius
+            string at = far ? g.Systems.OrderByDescending(s => (long)(s.MapX - ws.MapX) * (s.MapX - ws.MapX) + (long)(s.MapY - ws.MapY) * (s.MapY - ws.MapY)).ThenBy(s => s.Name, StringComparer.Ordinal).First().Name : w;
+            var mem = h.AiMemoryFor(Side.Hand, p.UseFog);
+            for (int i = 0; i < tells; i++)
+                mem.Notes.Add(new AiNote { Kind = AiNoteKind.TellSeen, System = at, Day = h.Game.Day - tells + i, Floor = h.Game.Day - tells + i, Value = 0 });
+            m.RunTo(h.Game.Day + 1);
+            int target = m.Hand.GarrisonTarget(w);
+            _out.WriteLine($"{(p == reader ? "Reader" : "off")}, {tells} tells {(far ? "far, at " + at : "at " + w)}: garrison target {target}");
+            Assert.Equal(raised, target >= SparringBots.ReaderGarrison);
+        }
+    }
 }
+

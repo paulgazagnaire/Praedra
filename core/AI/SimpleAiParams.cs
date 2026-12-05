@@ -292,6 +292,28 @@ public sealed partial record SimpleAiParams
     /// this alone 11/75/42, 30 (paired, Hearth 6 against 17, z 2.3). DEFAULT off; the Hard level turns it on (Paul 2026-12-04 card "Yes, Hard only").
     /// </summary>
     public bool HandReadsShellings { get; init; }
+    /// <summary>
+    /// Read the tells (the Reader sparring bot, AI trainer "Maverick" 2026-12-04, asked by Rooster): a Collective invasion is prepared by
+    /// sabotage and espionage on a world's defences, then incitement, then a landing 30 to 90 days later, and a human Hand that sees two
+    /// sabotages near one world reinforces it. The Hand counts the enemy missions its own feed showed it (TellSeen: foiled, seen inbound,
+    /// detected, an own facility sabotaged) and the enemy's shellings of its worlds over the last ReadTellsDays; a held world with at least
+    /// ReadTellsMin of them within ReadTellsRadius map units is told, the ReadTellsWorlds most told kept. Fog only, no cheats: nothing the
+    /// Hand's feed did not show. A told world keeps at least ReadTellsGarrison regiments (the garrison builder sends them; never loaded off).
+    /// Hard mirror, MedE 1365-1492, 3000 days, Hand / Collective / open, Hearths lost, plain Hard against 4 here: zones off 9/71/48, 40 against
+    /// 20/65/43, 43 (paired Hand wins 18 against 7); zones on 9/85/34, 34 against 12/90/26, 29; MedA 1365-1428 25/14/25, 36 against 24/10/30, 36.
+    /// Fresh MedE 1493-1620, zones off: 14/62/52, 42 against 18/59/51, 55. The Hard level sets 4 since 2026-12-05 (AiLevels.HardReadTellsGarrison). A watch fleet at the most told world as well (the first Reader) lost the war: zones off 0/113/15,
+    /// 60 Hearths, watch alone 2/106/20; cut. The tells never pointed at the Hearth: in 36 of 37 Hearths the Reader took that plain Hard did
+    /// not, the Hand had seen no tell within 60 map units of it in the 90 days before. 0 = off (DEFAULT; Easy and Medium). Hand only.
+    /// </summary>
+    public int ReadTellsGarrison { get; init; }
+    /// <summary>Read the tells: days a tell counts (Rooster's 90: the landing follows the preparation by 30 to 90 days). DEFAULT 90.</summary>
+    public int ReadTellsDays { get; init; } = 90;
+    /// <summary>Read the tells: map units around a held world in which its tells count (FrontAreaRadius's 60). DEFAULT 60.</summary>
+    public int ReadTellsRadius { get; init; } = 60;
+    /// <summary>Read the tells: tells (distinct system and day) a held world needs around it to be told ("two sabotages near one world"). DEFAULT 2.</summary>
+    public int ReadTellsMin { get; init; } = 2;
+    /// <summary>Read the tells: at most this many told worlds, the most told first (ties by name). DEFAULT 3.</summary>
+    public int ReadTellsWorlds { get; init; } = 3;
     public int WinTargetValue { get; init; } = 400;
     /// <summary>
     /// A fleet that has shelled a target lands when it carries what PickTarget asked (Need of half the believed defenders), not the full Need again.

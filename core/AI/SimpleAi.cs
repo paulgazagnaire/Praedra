@@ -88,7 +88,7 @@ public sealed partial class SimpleAi
     private void PlanDayPass()
     {
         _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
-        _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
+        _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _told = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
         int day = Today, phase = (int)_side;
         _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null;
         Remember();
@@ -307,20 +307,27 @@ public sealed partial class SimpleAi
     private void Remember()
     {
         _mem = _h.AiMemoryFor(_side, _p.UseFog);
+        // QA-144: every look-back below (NotesSince) must fit inside its kind's keep, or a loaded game reads fewer notes (AiKeepTests K1)
         _mem.KeepAtLeast(
-            battle: Math.Max(_p.LossMemoryDays, _p.RunnerMemoryDays), systemLost: _p.RetakeDays,
-            bombardment: Math.Max(_p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, ShelledSiteOn ? _p.ShelledSiteDays : 0), // and with fog back to the last ground look (AiMemory.ForSave)
+            battle: Math.Max(Math.Max(_p.LossMemoryDays, _p.RunnerMemoryDays), _p.CapitalAlarmDays), systemLost: _p.RetakeDays,
+            bombardment: new[]
+            {
+                _p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, // and with fog back to the last ground look (AiMemory.ForSave)
+                ShelledSiteOn ? _p.ShelledSiteDays : 0, _p.GuardRaidedDays, _p.ShelledGarrison > 0 ? _p.ShelledGarrisonDays : 0, _p.CapitalAlarmDays,
+                ReadTellsOn ? _p.ReadTellsDays : 0, // SimpleAiHandPlans.cs
+            }.Max(),
             lookFoiled: Math.Max(_p.SpyFoilMemoryDays, _p.HqRecheckFoilDays), hqMoved: _p.HqMoveCooldownDays,
             character: _p.BooksTalentWindow && _side == Side.Collective ? Math.Max(_p.AbductionInfoDays, _p.BooksSenserInfoDays) : _p.AbductionInfoDays,
             harvesterYardGone: _p.HarvesterYardValue > 0 ? _p.HarvesterBuildSeenDays : 0, booksFailed: _p.BurnTheBooks ? _p.BooksRetryDays : 0,
             shieldsFelt: _p.UseFog && SiegeReadsOn ? _p.ShieldsFeltDays : 0, // SimpleAiCollectivePlans.cs
             fighterGrounded: FighterWaitCap > 0 ? FighterWaitDays : 0,
-            wallsRefused: WallsForgetOn ? _p.WinWallsForgetDays : 0, // SimpleAiCollectivePlans.cs
-            shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0); // WinSiege: SimpleAiCollectivePlans.cs
-        _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt);
+            wallsRefused: WallsForgetOn ? Math.Max(_p.WinWallsForgetDays, WinSiegeOn || HandReadsOn ? _p.ShieldsFeltDays : 0) : 0, // SimpleAiCollectivePlans.cs (WinWallsFeltDown reads back to its hit)
+            shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0, // WinSiege: SimpleAiCollectivePlans.cs
+            tellSeen: ReadTellsOn ? _p.ReadTellsDays : 0); // SimpleAiHandPlans.cs
+        _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt, Held);
         _assaultAt.Clear(); // every refusal of the orders it holds is in the feed by now (orders are checked in step 1 of the day they go in)
         var mem = _mem;
-        mem.CatchUp = () => mem.Ingest(_p.UseFog ? _h.Fog.ViewFor(_side).Events : _h.Game.Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt); // a save between Steps (AiMemory.CatchUp)
+        mem.CatchUp = () => mem.Ingest(_p.UseFog ? _h.Fog.ViewFor(_side).Events : _h.Game.Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt, Held); // a save between Steps (AiMemory.CatchUp)
     }
 
     // ================================================================== game plan (AI trainer 2026-11-19)
@@ -388,9 +395,17 @@ public sealed partial class SimpleAi
         }
     }
 
-    /// <summary>The newest notes of a kind first, while a look-back from <paramref name="sinceDay"/> still reaches them (see <see cref="AiNote.Floor"/>).</summary>
-    private IEnumerable<AiNote> NotesSince(AiNoteKind kind, int sinceDay)
+    /// <summary>
+    /// Not saved, for tests (QA-144): when set, the longest look-back the AI has asked of each kind of note (today - sinceDay). Every such
+    /// window must fit inside the note kind's AiKeepDays, or a loaded game reads fewer notes than the uninterrupted one and plays differently.
+    /// </summary>
+    internal Dictionary<AiNoteKind, int>? WindowsRead { get; set; }
+
+    /// <summary>The newest notes of a kind first, while a look-back from <paramref name="sinceDay"/> still reaches them (see <see cref="AiNote.Floor"/>).
+    /// <paramref name="kept"/> false: a look-back the save keeps another way (fog bombardments back to the last ground look, AiMemory.ForSave).</summary>
+    private IEnumerable<AiNote> NotesSince(AiNoteKind kind, int sinceDay, bool kept = true)
     {
+        if (kept && WindowsRead is { } w) w[kind] = Math.Max(w.GetValueOrDefault(kind), Today - sinceDay);
         var notes = _mem.Notes;
         for (int i = notes.Count - 1; i >= 0 && notes[i].Floor >= sinceDay; i--)
             if (notes[i].Kind == kind) yield return notes[i];

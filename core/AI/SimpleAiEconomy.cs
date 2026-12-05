@@ -731,7 +731,7 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// The part of GarrisonTarget held in regiments counted one each, whatever their weight or the fighters: the special base, CriticalGarrison,
-    /// CapitalAlarmGarrison, ShelledGarrison (held against an assault, which never reads fighters or garrison weights: m3-assault) and, off
+    /// CapitalAlarmGarrison, ShelledGarrison, ReadTellsGarrison (held against an assault, which never reads fighters or garrison weights: m3-assault) and, off
     /// ClassicGarrisonFloor, the B5a last-regiment guard below JoinSupport.
     /// </summary>
     private int DefenceFloor(string system)
@@ -746,6 +746,7 @@ public sealed partial class SimpleAi
         }
         if (system == CriticalSystem() && CapitalAlarm()) t = Math.Max(t, _p.CapitalAlarmGarrison);
         if (_p.ShelledGarrison > 0 && ShelledLately(system)) t = Math.Max(t, _p.ShelledGarrison);
+        if (_p.ReadTellsGarrison > 0 && ReadTellsOn && Told(system)) t = Math.Max(t, _p.ReadTellsGarrison); // SimpleAiHandPlans.cs
         return t;
     }
 

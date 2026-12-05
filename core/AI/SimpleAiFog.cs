@@ -71,10 +71,10 @@ public sealed partial class SimpleAi
     }
 
     /// <summary>Regiments killed by bombardments at each system, by day (the side's own bombardment reports in its event feed).</summary>
-    private int KillsSince(string system, int sinceDay)
+    private int KillsSince(string system, int sinceDay, bool sinceLook = false)
     {
         int n = 0;
-        foreach (var b in NotesSince(AiNoteKind.Bombardment, sinceDay)) if (b.System == system) n += b.Value;
+        foreach (var b in NotesSince(AiNoteKind.Bombardment, sinceDay, kept: !sinceLook)) if (b.System == system) n += b.Value; // since a look: AiMemory.ForSave keeps it
         return n;
     }
 
@@ -92,7 +92,7 @@ public sealed partial class SimpleAi
         {
             int d = g.Value.Where(x => x.Side != _side).Sum(x => x.Total);
             d = (d * StalePercent(AgeOf(g)) + 99) / 100;
-            return Math.Max(0, d - KillsSince(system, g.Stamp + 1));
+            return Math.Max(0, d - KillsSince(system, g.Stamp + 1, sinceLook: true));
         }
         if (!IsEnemyHeld(system)) return 0;
         int guess = system == WinTarget() ? _p.FogUnknownWinDefenders : _p.FogUnknownDefenders;
