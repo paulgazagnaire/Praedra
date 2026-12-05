@@ -141,9 +141,9 @@ public partial class Main
         Expect(!gs.Playing && gs.Has("Play") && !gs.Has("Pause"), "paused, and the same button says Play again");
         // the economy cards (Paul 2026-11-30, "All A"): hover cards on Refined and Upkeep, a click keeps one open, a second closes it
         string refinedCard = gs.EcoCardText("Refined"), upkeepCard = gs.EcoCardText("Upkeep");
-        Expect(refinedCard.Contains("REFINED") && refinedCard.Contains("MADE") && refinedCard.Contains("USED") && refinedCard.Contains("NOT MADE"),
+        Expect(refinedCard.Contains("REFINED") && refinedCard.Contains("MADE") && refinedCard.Contains("USED") && refinedCard.Contains("at full pace"),
             "the Refined card has its parts: " + refinedCard.Replace("\n", " / "));
-        Expect(upkeepCard.Contains("UPKEEP") && upkeepCard.Contains("LIMIT") && upkeepCard.Contains("WHAT IT COSTS YOU"), "the Upkeep card has its parts: " + upkeepCard.Replace("\n", " / "));
+        Expect(upkeepCard.Contains("UPKEEP") && upkeepCard.Contains("USED") && upkeepCard.Contains("LIMIT") && upkeepCard.Contains("cycle"), "the Upkeep card has its parts: " + upkeepCard.Replace("\n", " / "));
         Expect(s.Host.History.Of(me).Count == 5, $"the economy history kept the five days played ({s.Host.History.Of(me).Count})");
         Expect(gs.ClickEcoCell("Refined") && !gs.ClickEcoCell("Refined"), "a click on Refined keeps its card open, a second click closes it");
         Expect(gs.Click("1x") && gs.SpeedValue == 1 && gs.Click("2x") && gs.SpeedValue == 2 && gs.Click("5x") && gs.SpeedValue == 5 && !gs.Has("10x"),
