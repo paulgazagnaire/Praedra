@@ -314,22 +314,6 @@ public sealed partial record SimpleAiParams
     public int ReadTellsMin { get; init; } = 2;
     /// <summary>Read the tells: at most this many told worlds, the most told first (ties by name). DEFAULT 3.</summary>
     public int ReadTellsWorlds { get; init; } = 3;
-    /// <summary>
-    /// Lane lock (adaptive commander plan 12, the Lock sparring bot, AI trainer "Maverick" 2026-12-05): the Hand keeps this many gravity-well
-    /// ships (the Subpoena) parked on the lock hubs, the systems not enemy-held that lie most often on the way from the nearest enemy world to
-    /// the Hand worlds the enemy shelled over the last LaneLockDays (Bombardment notes: fog only). A passing enemy fleet is pulled out of the
-    /// deep there and must fight (m1-forced-stop-and-blockade §Update 2026-10-16: pull-out). Builds them first while short (as HoldShipPercent)
-    /// and splits each from a bigger fleet with up to LaneLockEscort armed ships. Census (Hard mirror, MedE 1365-1396, to day 1500): the
-    /// Collective's armed fleets pass about 800 systems a game on their way to Hand worlds, 74% of them 3 ships or fewer, and the plain Hand
-    /// parks no gravity ship (2 pull-outs a game). 0 = off. DEFAULT 0.
-    /// </summary>
-    public int LaneLockShips { get; init; }
-    /// <summary>Lane lock: armed ships split off with each gravity-well ship (LaneLockShips). DEFAULT 3.</summary>
-    public int LaneLockEscort { get; init; } = 3;
-    /// <summary>Lane lock: days of the enemy's shellings read to pick the hubs (LaneLockShips). DEFAULT 180.</summary>
-    public int LaneLockDays { get; init; } = 180;
-    /// <summary>Lane lock: least ways through a system to make it a hub (LaneLockShips). DEFAULT 2.</summary>
-    public int LaneLockMin { get; init; } = 2;
     public int WinTargetValue { get; init; } = 400;
     /// <summary>
     /// A fleet that has shelled a target lands when it carries what PickTarget asked (Need of half the believed defenders), not the full Need again.
