@@ -848,16 +848,18 @@ public sealed partial class SimpleAi
         var eco = _h.Economy;
         int yards = Math.Max(1, YardsDoneAt(yardSystem, YardFamily.Shipyard));
         double fighterStr = fighter != null ? ClassStrength(fighter) : 0;
+        if (_lockGap > 0 && Pick(false, true) is { } locker) return locker; // LaneLockShips: SimpleAiHandPlans.cs
         if (_holdGap > 0 && Pick(true) is { } holder) return holder; // HoldShipPercent: a ship that pins a leaving enemy first
         return Pick(false);
 
-        string? Pick(bool holdersOnly)
+        string? Pick(bool holdersOnly, bool gravityOnly = false)
         {
         string? best = null; double bs = 0;
         foreach (var n in ShipClassNames(ObjectCategory.CapitalShip))
         {
             if (n == EconomyModule.HarvesterClass) continue;
             if (holdersOnly && !HoldsLeavingShips(n)) continue;
+            if (gravityOnly && _h.Fleets.ShipClasses[n].GravityWellProjector <= 0) continue;
             var sc = _h.Fleets.ShipClasses[n]; var r = eco.Costs.Get(n);
             // rule: m2-construction §Build time: ceil(cost / yards) x 4 days per unit (standard yards)
             if ((r.Cost + yards - 1) / yards * 4 > _p.MaxBuildDays) continue;
@@ -873,6 +875,8 @@ public sealed partial class SimpleAi
 
     /// <summary>HoldShipPercent: Hold-ship orders still wanted this review (set by PlanShips; 0 = none or off).</summary>
     private int _holdGap;
+    /// <summary>LaneLockShips: gravity-well ships still wanted this review (set by PlanShips; 0 = none or off).</summary>
+    private int _lockGap;
 
     /// <summary>
     /// Does a ship of this class hold a leaving enemy ship in battle? Only in the New battle with HoldBeamsHoldRetreat on, and only a Hold beam of
@@ -919,6 +923,7 @@ public sealed partial class SimpleAi
         string? fighter = BestFighter();
         bool transportOrdered = false;
         _holdGap = HoldShipGap();
+        _lockGap = LockShipGap();
         // GarrisonsFirst while far ahead: with garrisons short, no new warships and no refit, so the refined pool trains the regiments first
         // (AI trainer 2026-11-26: with the best navy the far-ahead Hand ordered 41 regiments in 500 days instead of 70 to 90)
         bool garrisonsShort = _p.GarrisonsFirstHoldsNavy && _garrisonShort > 0 && !_advisor; // rule: ai tuning, SimpleAiParams.GarrisonsFirstHoldsNavy
@@ -961,6 +966,7 @@ public sealed partial class SimpleAi
                     if (homeWeak && cap != null && ClassStrength(cls) > 0 && Ticks(y, cap, UnratedSpeed) != int.MaxValue) { dest = cap; destArg = cap == y ? null : cap; }
                     int cost = eco.Costs.Get(cls).Cost;
                     count = Math.Clamp(eco.Refined(_side) / Math.Max(1, cost * 3), 1, _p.MaxShipsPerOrder);
+                    if (_lockGap > 0 && _h.Fleets.ShipClasses[cls].GravityWellProjector > 0) count = Math.Min(count, _lockGap); // LaneLockShips
                 }
             }
             if (cls == null) continue;
@@ -978,6 +984,7 @@ public sealed partial class SimpleAi
             _plannedLoad += count * Maint(cls);
             var cr = eco.Costs.Get(cls);
             if (_holdGap > 0 && HoldsLeavingShips(cls)) _holdGap -= count;
+            if (_lockGap > 0 && _h.Fleets.ShipClasses.TryGetValue(cls, out var lc) && lc.GravityWellProjector > 0) _lockGap -= count;
             if (cr.Category == ObjectCategory.CapitalShip) { troopCap += count * _h.Fleets.ShipClasses[cls].TroopCapacity; berths += count * _h.Fleets.ShipClasses[cls].FighterCapacity; }
             else if (cr.Category == ObjectCategory.Fighter) fighters += count;
         }

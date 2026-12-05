@@ -94,4 +94,106 @@ public sealed partial class SimpleAi
 
     /// <summary>The world is one of the told worlds (ReadTellsGarrison).</summary>
     private bool Told(string system) => ToldWorlds().Contains(system);
+
+    // ================================================================== Lane lock (plan 12, the Lock sparring bot, Maverick 2026-12-05)
+
+    private bool LaneLockOn => _side == Side.Hand && _p.LaneLockShips > 0;
+
+    /// <summary>The fleet carries a gravity-well ship (it pulls passing enemy fleets out of the deep).</summary>
+    private bool HasGravity(Fleet f) => f.Ships.Any(IsGravityShip);
+    private bool IsGravityShip(int id) => _h.Economy.Find(id) is { } o && _h.Fleets.ShipClasses.TryGetValue(o.Class, out var c) && c.GravityWellProjector > 0;
+
+    /// <summary>
+    /// The lock hubs (LaneLockShips), most used first (ties by name), at most LaneLockShips, renewed every 10 days: for every own world the
+    /// enemy shelled over the last LaneLockDays (Bombardment notes, fog only), the way from the nearest world the side sees enemy-held (map
+    /// distance, ties by name); each system on the way (not its ends) that is not seen enemy-held counts one; hubs need LaneLockMin.
+    /// rule: ai tuning, SimpleAiParams.LaneLockShips; m1-forced-stop-and-blockade §Update 2026-10-16 (only systems on the path pull out).
+    /// </summary>
+    private List<string> LockHubs()
+    {
+        if (_lockHubs is { } c && Today / 10 == _lockHubsWhen) return c;
+        _lockHubsWhen = Today / 10;
+        var hubs = new List<string>();
+        _lockHubs = hubs;
+        if (!LaneLockOn) return hubs;
+        var g = _h.Data.Galaxy;
+        var hit = EnemyBombardmentsSince(Today - _p.LaneLockDays).Select(n => n.System).Where(x => x != null && g.TryFindSystem(x, out _) && Held(x!))
+            .Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+        if (hit.Count == 0) return hubs;
+        var foes = EnemySystems().OrderBy(x => x, StringComparer.Ordinal).Select(x => g.Get(x)).ToList();
+        if (foes.Count == 0) return hubs;
+        var count = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var t in hit)
+        {
+            var w = g.Get(t!);
+            var src = foes.OrderBy(f => (long)(f.MapX - w.MapX) * (f.MapX - w.MapX) + (long)(f.MapY - w.MapY) * (f.MapY - w.MapY)).ThenBy(f => f.Name, StringComparer.Ordinal).First();
+            var path = _h.Fleets.FindPath(src.Name, t!, UnratedSpeed);
+            if (!path.Ok) continue;
+            for (int k = 1; k < path.Systems.Count - 1; k++)
+            {
+                string n = g.Systems[path.Systems[k]].Name;
+                if (!IsEnemyHeld(n)) count[n] = count.GetValueOrDefault(n) + 1;
+            }
+        }
+        hubs.AddRange(count.Where(kv => kv.Value >= _p.LaneLockMin).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal)
+            .Take(_p.LaneLockShips).Select(kv => kv.Key));
+        return hubs;
+    }
+    private List<string>? _lockHubs;
+    private int _lockHubsWhen = int.MinValue;
+
+    /// <summary>
+    /// Lane lock: the idle fleets left for the other plans. A gravity fleet idle at a hub no lower fleet id holds stays (one per hub); one
+    /// elsewhere with at most LaneLockEscort + 1 ships flies to the nearest hub nobody holds or flies to; a bigger one splits off its
+    /// gravity-well ships and up to LaneLockEscort armed ships (highest ids), which go from the next review. rule: ai tuning, SimpleAiParams.LaneLockShips.
+    /// </summary>
+    private List<Fleet> LaneLock(List<Fleet> idle)
+    {
+        var hubs = LockHubs();
+        if (hubs.Count == 0) return idle;
+        var mine = S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0 && HasGravity(f)).OrderBy(f => f.Id).ToList();
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        var keep = new HashSet<int>();
+        var idleIds = idle.Select(f => f.Id).ToHashSet();
+        foreach (var f in mine)
+        {
+            string? at = f.Transit != null ? (f.Transit.Path.Count > 0 ? f.Transit.Path[^1] : null) : f.At;
+            if (at == null || !hubs.Contains(at) || held.Contains(at)) continue;
+            if (f.Transit == null && !idleIds.Contains(f.Id)) continue; // busy (an order pending): not counted
+            held.Add(at);
+            if (f.Transit == null) keep.Add(f.Id);
+        }
+        foreach (var f in mine.Where(f => f.Transit == null && idleIds.Contains(f.Id) && !keep.Contains(f.Id)))
+        {
+            var free = hubs.Where(h => !held.Contains(h)).ToList();
+            if (free.Count == 0) break;
+            if (f.Ships.Count > _p.LaneLockEscort + 1)
+            {
+                var grav = f.Ships.Where(IsGravityShip).OrderBy(id => id).ToList();
+                var esc = f.Ships.Where(id => !IsGravityShip(id) && ClassStrength(_h.Economy.Find(id)!.Class) > 0).OrderByDescending(id => id).Take(_p.LaneLockEscort);
+                var off = grav.Concat(esc).OrderBy(id => id).ToList();
+                if (off.Count == 0 || off.Count >= f.Ships.Count) continue;
+                long seq = _h.Fleets.SubmitSplitFleet(_side, f.Id, off);
+                Note(seq, "Split", $"{off.Count} ships off fleet {f.Id} at {f.At} (lane lock)");
+                keep.Add(f.Id); // the split lands at the next step: the fleet waits one day
+                continue;
+            }
+            int speed = _h.Fleets.SpeedOf(f);
+            var hub = free.Select(h => (h, t: Ticks(f.At!, h, speed))).Where(x => x.t != int.MaxValue).OrderBy(x => x.t).ThenBy(x => x.h, StringComparer.Ordinal).Select(x => x.h).FirstOrDefault();
+            if (hub == null) continue;
+            if (hub == f.At || Move(f, hub)) { held.Add(hub); keep.Add(f.Id); }
+        }
+        return keep.Count == 0 ? idle : idle.Where(f => !keep.Contains(f.Id)).ToList();
+    }
+
+    /// <summary>Lane lock: gravity-well ships wanted beyond those the side has built or ordered (LaneLockShips); built first while short.</summary>
+    private int LockShipGap()
+    {
+        if (!LaneLockOn || _advisor) return 0;
+        int have = 0;
+        foreach (var o in _h.Economy.Objects)
+            if (o.Category == Praedra.Core.Economy.ObjectCategory.CapitalShip && _h.Economy.OwnerOf(o) == _side
+                && _h.Fleets.ShipClasses.TryGetValue(o.Class, out var c) && c.GravityWellProjector > 0) have++;
+        return Math.Max(0, _p.LaneLockShips - have);
+    }
 }

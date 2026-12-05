@@ -329,6 +329,7 @@ public sealed partial class SimpleAi
     {
         var idle = S.Fleets.Values.Where(f => f.Side == _side && f.Transit == null && f.At != null && f.Ships.Count > 0 && !Pending(f)).ToList();
         if (_view != null) { var scouts = PlanScouts(idle); idle = idle.Where(f => !scouts.Contains(f.Id)).ToList(); } // fog: scouts go their own way
+        if (LaneLockOn) idle = LaneLock(idle); // plan 12: SimpleAiHandPlans.cs
         var cap = GuardSystem();
         var dsFleets = PrepareHarvester(idle);
         foreach (var g in idle.GroupBy(f => f.At!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
