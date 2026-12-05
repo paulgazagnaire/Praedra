@@ -113,9 +113,22 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.OpeningFrontDelayDays), nameof(SimpleAiParams.OpeningFrontChoices), // the first blow is not foretold by the map (Rooster 2026-12-02, CollectivePlansScenarioTests O1, O2)
                                             nameof(SimpleAiParams.CampaignIdleDays), // a front that does nothing in its sector ends (Rooster 2026-12-02, CollectivePlansScenarioTests I1)
                                             nameof(SimpleAiParams.PinHearthShips), nameof(SimpleAiParams.HandReadsShellings), // the Hard Hand pins the Hearth (Paul 2026-12-04 card, HandPlansScenarioTests P1)
-                                            nameof(SimpleAiParams.ReadTellsGarrison) }; // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
+                                            nameof(SimpleAiParams.ReadTellsGarrison), // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
+                                            nameof(SimpleAiParams.SabotageValuePerFacility) }; // the Hard Collective weighs Sabotage higher (Rooster 2026-12-05, below)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
+    }
+
+    // Rooster 2026-12-05: the Hard Collective's Sabotage is worth 120 per facility seen, twice the DEFAULT 60 that Easy and Medium keep
+    // (384 zone-era Hard mirror games: Hearths lost 69 -> 51, Hand wins 19 -> 10; AiLevels.HardSabotageValuePerFacility). Only the Collective
+    // reads it (SimpleAiAgents job 7), so the Hard Hand plays as before.
+    [Fact]
+    public void HardCollective_WeighsSabotageTwice()
+    {
+        Assert.Equal(60, new SimpleAiParams().SabotageValuePerFacility);
+        Assert.Equal(60, AiLevels.For(AiLevel.Easy).SabotageValuePerFacility);
+        Assert.Equal(60, AiLevels.For(AiLevel.Medium).SabotageValuePerFacility);
+        Assert.Equal(120, AiLevels.For(AiLevel.Hard).SabotageValuePerFacility);
     }
 
     // QA-135 follow-up (AI trainer 2026-11-28): the Hard Collective aims Abductions at sightings up to 5 days old, the Hard Hand at 2 (the DEFAULT).

@@ -120,6 +120,7 @@ public static class AiLevels
                 // Paul 2026-12-04 card "Yes, Hard only": the Hard Hand pins the Hearth it has seen and reads its own shellings (Pinner's switches).
                 PinHearthShips = HardPinHearthShips, HandReadsShellings = true,
                 ReadTellsGarrison = HardReadTellsGarrison, // the Hard Hand reinforces the worlds where it sees the Collective's preparation (2026-12-05)
+                SabotageValuePerFacility = HardSabotageValuePerFacility, // the Hard Collective's agents weigh Sabotage higher against Incite (Rooster 2026-12-05)
             },
             _ => p,
         };
@@ -195,6 +196,17 @@ public static class AiLevels
     /// (MedE 1365-1492) 9/85/34 against 12/90/26; MedA 1365-1428 25/14/25 against 24/10/30: no harm there either.
     /// </summary>
     private const int HardReadTellsGarrison = SparringBots.ReaderGarrison;
+
+    /// <summary>
+    /// The Hard Collective's Sabotage value per facility seen (SimpleAiParams.SabotageValuePerFacility, DEFAULT 60; Rooster 2026-12-05, after
+    /// Maverick's counter-intelligence finding). Hard mirror, MedE, 3000 days, influence zones on (main 55deb38), 384 games in three blocks of 128
+    /// (1365-1492, 1621-1748, 4001-4128), Hand / Collective / open, Hearths lost: 60 gives 19/290/75, 69; 120 gives 10/311/63, 51. Paired by seed:
+    /// Collective wins in 66 games only with 120 against 45 only with 60, Hand wins 10 against 19. Hearths lost fall in every zone block;
+    /// Collective wins rise in two of three (1365: 20 against 19). Zones off it was noise (256 games, sectors). Sabotage starts per year do not
+    /// rise with it (18.2 to 15.0, 21.7 to 20.0, 17.8 to 18.6) while leaders taken rise in every block (1.55 to 1.73, 1.38 to 1.79, 1.50 to 1.67).
+    /// The mechanism is not known. Medium not measured.
+    /// </summary>
+    private const int HardSabotageValuePerFacility = 120;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;

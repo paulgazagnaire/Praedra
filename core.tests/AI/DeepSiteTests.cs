@@ -103,7 +103,8 @@ public class DeepSiteTests
         var loyalty = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty;
         var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = loyalty with { LaneTolls = false, InfluenceZones = false,
             Missions = loyalty.Missions! with { AmbushWaitMaxDays = 30 } } }); // the seed was picked with leader loyalty on and before lane tolls, influence zones and the 90-day wait
-        new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
+        var before = AiLevels.For(AiLevel.Hard) with { SabotageValuePerFacility = 60 }; // the seed was picked before the Hard Collective's Sabotage 120 (2026-12-05)
+        new AiMatch(h, before, before).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)
             .Select(o => o.System!).OrderBy(s => s, StringComparer.Ordinal).First();
