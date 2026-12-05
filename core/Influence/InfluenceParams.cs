@@ -45,4 +45,9 @@ public sealed record InfluenceParams
     /// Hearth clue, starting troop spread), in map units around the world: 60 holds 9 worlds at the median, the size of a median sector.
     /// Used only with InfluenceZones on. rule: m6-influence-zones §Areas (Paul 2026-12-04, 8B: replace all the sector rules).</summary>
     public int AreaRadius { get; init; } = 60;
+    /// <summary>The capture ripple walks at most this many worlds of the area (the nearest; 0 = the whole area). An area of 60 holds 10 worlds at
+    /// the median but 30 around Charter, where a ripple three times a sector's size let the Collective win ~550 days sooner (2026-12-05: zones
+    /// with the ripple back on sectors gave Hand 15 / Collective 28 of 64, sectors 13 / 35, zones 3 / 51). 9 = a median sector. DEFAULT.
+    /// rule: m6-influence-zones §Areas S1.</summary>
+    public int RippleWorlds { get; init; } = 9;
 }
