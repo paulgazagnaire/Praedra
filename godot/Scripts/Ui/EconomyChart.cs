@@ -96,7 +96,8 @@ public partial class EconomyChart : Control
         Series(Ahead, d => d.Value, Look.Muted, true, Y, join: Past.Count > 0 ? Past[^1] : null);
         if (!Upkeep && (Past.Count > 0 || Ahead.Count > 0))
         {
-            float ys = Y((Past.Count > 0 ? Past[0] : Ahead[0]).Value);
+            // on the line, but never down into the bars' band, where "made" sits (a stock near 0 at the start)
+            float ys = Math.Min(Y((Past.Count > 0 ? Past[0] : Ahead[0]).Value), LineBottom - CapH / 2f - 2);
             Tag("stock", startX, ys - CapH / 2f - 2, ys + CapH / 2f + 2, Look.Text);
         }
 

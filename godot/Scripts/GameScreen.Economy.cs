@@ -188,6 +188,8 @@ public partial class GameScreen
             answerCol = Ui.Danger;
         }
         else if (f.YardsWaitFrom is int w) { answer = $"Your yards start to wait on day {w}, in {Ui.Count(w - today, "day", "days")}." + late; answerCol = Ui.Warn; }
+        // with no wait in the forecast every set gets all it asks for, so delay is 0 here today (EconomyForecast's walk); the late words stay
+        // in case the walk changes, so the sentence never hides a delay (Ponytail on #521)
         else if (f.Sets.Count > 0) { answer = $"Your yards won't wait for refined in the next {EconomyForecast.Horizon} days." + late; answerCol = delay > 0 ? Ui.Warn : Look.Text; }
         else if (refined >= IdleRefinedAlert) { answer = $"None of your yards is building: {refined} refined unused."; answerCol = Ui.Warn; }
         else { answer = "None of your yards is building."; answerCol = Look.Text; }
@@ -328,10 +330,17 @@ public partial class GameScreen
             EcoLine(v, "Great-route tolls", cutLinks > 0 ? $"{paying} pay, {cutLinks} cut by raiders" : Ui.Count(paying, "link pays", "links pay"),
                 toll.ToString(), cutLinks > 0 ? Ui.Warn : null);
         }
+        // the mines and refineries being built: a sentence, not a line of the column, since their room is not there yet (Ponytail on #521)
         int comingM = f.Arrivals.Count(a => a.Kind == FacilityKind.Mine), comingR = f.Arrivals.Count(a => a.Kind == FacilityKind.Refinery);
         if (comingM + comingR > 0)
-            EcoLine(v, "Coming: " + string.Join(", ", new[] { comingM > 0 ? Ui.Count(comingM, "mine", "mines") : null, comingR > 0 ? Ui.Count(comingR, "refinery", "refineries") : null }.Where(x => x != null)),
-                f.CapacityLater == f.CapacityNow ? $"needs {(comingM > comingR ? "refineries" : "mines")} to pair" : "", Signed(f.CapacityLater - f.CapacityNow));
+        {
+            string coming = string.Join(" and ", new[] { comingM > 0 ? Ui.Count(comingM, "mine", "mines") : null, comingR > 0 ? Ui.Count(comingR, "refinery", "refineries") : null }.Where(x => x != null));
+            int last = f.Arrivals.Max(a => a.Day);
+            EcoGap(v, 4);
+            v.AddChild(EcoWords(f.CapacityLater > f.CapacityNow ? $"{coming} coming: {Signed(f.CapacityLater - f.CapacityNow)} room once all stand, by day {last}."
+                : comingM + comingR == 1 ? $"{coming} coming by day {last}: no room until it has a {(comingM > 0 ? "refinery" : "mine")} to pair with."
+                : $"{coming} coming by day {last}: no room until they have {(comingM > comingR ? "refineries" : "mines")} to pair with.", Look.Muted));
+        }
 
         // the brake: what this load costs the mines and refineries, as the same number the Refined card takes off for it
         // (rule: m2-mines-refineries-pools §Cycle length)
