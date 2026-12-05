@@ -36,7 +36,7 @@ internal static class InfluenceReport
 
     public static int Run(string[] a)
     {
-        var seeds = Enumerable.Range(1, 8).ToList(); int days = 3000, jobs = Environment.ProcessorCount; string levels = "hh"; string? spec = null; var preset = StartPreset.MedA;
+        var seeds = Enumerable.Range(1, 8).ToList(); var sectorRules = new HashSet<string>(); int days = 3000, jobs = Environment.ProcessorCount; string levels = "hh"; string? spec = null; var preset = StartPreset.MedA;
         var at = new List<int> { 0, 360, 1000, 2000, 3000 };
         for (int i = 0; i < a.Length; i++)
         {
@@ -51,6 +51,7 @@ internal static class InfluenceReport
                 case "--at": at = Next().Split(',').Select(int.Parse).ToList(); break;
                 case "--settings": spec = Next(); break;
                 case "--preset": preset = StartPresets.Parse(Next()); break;
+                case "--sector-rules": sectorRules = Next().Split(',').ToHashSet(); break; // with zones on, put these area rules back on sectors (to measure)
                 default: throw new ArgumentException($"Unknown option '{key}'.");
             }
         }
@@ -66,7 +67,12 @@ internal static class InfluenceReport
         Parallel.ForEach(seeds, new ParallelOptions { MaxDegreeOfParallelism = jobs }, seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = preset, Settings = settings });
-            var match = new AiMatch(host, AiLevels.For(L(levels[0])), AiLevels.For(L(levels[1])));
+            if (sectorRules.Contains("control")) host.Control.AreaRadius = 0;
+            if (sectorRules.Contains("harvester")) host.Harvester.AreaRadius = 0;
+            if (sectorRules.Contains("fog")) host.Fog.AreaRadius = 0;
+            var collP = AiLevels.For(L(levels[1]));
+            if (sectorRules.Contains("fronts")) collP = collP with { FrontAreaRadius = 0 };
+            var match = new AiMatch(host, AiLevels.For(L(levels[0])), collP);
             var g = host.Data.Galaxy;
             foreach (var s in g.Systems) if (host.Fleets.OwnerOf(s.Name) == null && !host.Economy.IsDestroyed(s.Name)) neutralSupport.Add(host.Economy.SupportOf(s.Name, Side.Collective));
             void Measure()
