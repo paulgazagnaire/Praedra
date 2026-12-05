@@ -136,6 +136,33 @@ public class SimpleAiCollectivePlansTests
         Assert.True(r.Count(g => g.launches > 0 && g.orbit > 0) >= 3, "Sabotage was launched from orbit in fewer than 3 of 8 games");
     }
 
+    // m5-missions §Spying from orbit with influence zones on (the default game since #515; Dev lead 2026-12-05): the fixture above keeps the sector
+    // map it was tuned on, so this one checks the default map still launches Wreckers from orbit. Measured with RippleWorlds 9: boarding in 7 of 8,
+    // launches in 2 (seeds 3, 6). Floor: boarding in at least 4, at least 1 launch.
+    [Fact]
+    public void WreckersRideFleetsAndSabotageShieldsFromOrbitWithZones()
+    {
+        var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
+                Settings = new GameSettings { InfluenceZones = true, Missions = new Praedra.Core.Missions.MissionParams { AmbushWaitMaxDays = 30 } } });
+            var m = new AiMatch(host, WalledHand(), ShieldWise(true));
+            int loads = 0, launches = 0;
+            while (host.Game.Day < 1200 && host.Victory.Winner == null)
+            {
+                m.Step();
+                loads += m.Collective.Submitted.Count(o => o.Kind == "LoadSpecialForces" && o.Detail.Contains("(wreck the shields)", StringComparison.Ordinal));
+                launches += m.Collective.Submitted.Count(o => o.Kind == "MissionSabotage" && o.Detail.Contains("(wreck the shields)", StringComparison.Ordinal));
+            }
+            var orbit = host.Game.Events.OfType<Praedra.Core.Missions.MissionStarted>()
+                .Count(x => x.Side == Side.Collective && x.MissionKind == Praedra.Core.Missions.MissionKind.Sabotage && x.Home == x.Target);
+            return (seed, loads, launches, orbit);
+        });
+        foreach (var g in r) _out.WriteLine($"seed {g.seed}: Wrecker loads {g.loads}, orbit sabotage orders {g.launches}, started {g.orbit}");
+        Assert.True(r.Count(g => g.loads > 0) >= 4, "Wreckers boarded a fleet in fewer than 4 of 8 games with zones");
+        Assert.True(r.Count(g => g.launches > 0 && g.orbit > 0) >= 1, "Sabotage was never launched from orbit in 8 games with zones");
+    }
+
     // m1-clock-and-orders K12 with the shields felt: the notes ride in the AI memory of the save, so a loaded game decides as the uninterrupted one.
     [Trait("Category", "Play")]
     [Fact]
