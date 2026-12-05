@@ -42,7 +42,8 @@ public static class SparringBots
     /// Reader (AI trainer 2026-12-04, asked by Rooster): a Hand that reads the Collective's tells as a human would. The enemy missions its feed
     /// shows (foiled, seen inbound, detected, a sabotaged facility) and the enemy's shellings of its worlds, two or more within 60 map units over
     /// 90 days, mark a world as told: up to 3 told worlds keep 4 regiments (numbers at SimpleAiParams.ReadTellsGarrison). A Hand that reinforces
-    /// where it sees the preparation, so the Collective's tells are checked against a reader as well.
+    /// where it sees the preparation, so the Collective's tells are checked against a reader as well. Since 2026-12-05 the Hard level reads them
+    /// itself, so at Hard Reader is the plain Hand; at Easy and Medium it still adds them.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
     {

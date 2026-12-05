@@ -174,16 +174,18 @@ public class HandPlansScenarioTests
         }
     }
 
-    // ai tuning ReadTellsGarrison R2. Two tells on two days at a held world make it told: the Reader keeps ReaderGarrison regiments there; the
-    // plain Hard Hand does not read them; one tell alone, or two far beyond ReadTellsRadius, tell nothing.
+    // ai tuning ReadTellsGarrison R2. Two tells on two days at a held world make it told: the Reader (and since 2026-12-05 the Hard level) keeps
+    // ReaderGarrison regiments there; a Hand with the switch off does not read them; one tell alone, or two far beyond ReadTellsRadius, tell nothing.
     [Fact]
     public void R2_TwoTellsNearAWorldRaiseItsGarrison()
     {
         var reader = SparringBots.For("Reader", AiLevel.Hard)!;
         Assert.Equal(0, new SimpleAiParams().ReadTellsGarrison);
-        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium, AiLevel.Hard })
+        foreach (var level in new[] { AiLevel.Easy, AiLevel.Medium })
             Assert.Equal(0, AiLevels.For(level).ReadTellsGarrison);
-        foreach (var (p, tells, far, raised) in new[] { (reader, 2, false, true), (AiLevels.For(AiLevel.Hard), 2, false, false), (reader, 1, false, false), (reader, 2, true, false) })
+        Assert.Equal(SparringBots.ReaderGarrison, AiLevels.For(AiLevel.Hard).ReadTellsGarrison); // 2026-12-05: the Hard Hand reads the tells
+        var off = AiLevels.For(AiLevel.Hard) with { ReadTellsGarrison = 0 };
+        foreach (var (p, tells, far, raised) in new[] { (reader, 2, false, true), (off, 2, false, false), (reader, 1, false, false), (reader, 2, true, false) })
         {
             var (h, m) = Start(p);
             var g = h.Data.Galaxy;
@@ -198,7 +200,7 @@ public class HandPlansScenarioTests
                 mem.Notes.Add(new AiNote { Kind = AiNoteKind.TellSeen, System = at, Day = h.Game.Day - tells + i, Floor = h.Game.Day - tells + i, Value = 0 });
             m.RunTo(h.Game.Day + 1);
             int target = m.Hand.GarrisonTarget(w);
-            _out.WriteLine($"{(p == reader ? "Reader" : "Hard")}, {tells} tells {(far ? "far, at " + at : "at " + w)}: garrison target {target}");
+            _out.WriteLine($"{(p == reader ? "Reader" : "off")}, {tells} tells {(far ? "far, at " + at : "at " + w)}: garrison target {target}");
             Assert.Equal(raised, target >= SparringBots.ReaderGarrison);
         }
     }
