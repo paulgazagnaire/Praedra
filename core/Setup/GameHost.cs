@@ -451,6 +451,7 @@ public sealed class GameHost
         Victory = s.Victory ?? new Praedra.Core.Victory.VictoryRules(),
         Fog = s.Fog ?? new Praedra.Core.Fog.FogParams(),
         Hq = s.Hq ?? new Praedra.Core.Fog.HqParams(),
+        Influence = s.Influence ?? new Praedra.Core.Influence.InfluenceParams(),
     };
 
     private static (GameSettings? Settings, string Body) ReadSettings(string body, NameMigrations names)
@@ -542,6 +543,19 @@ public sealed class GameHost
         { ("\"Betrayal\":true", "\"Betrayal\":false"), ("\"LoyaltyTriggers\":true", "\"LoyaltyTriggers\":false") };
 
     /// <summary>
+    /// Influence zones went on by default with #515 (Paul 2026-12-04/05). A save from before that keeps the map it was played on: no
+    /// InfluenceZones key (saves before #507) = sectors, so it loads with zones off; a zones game saved with no numbers table ("Influence":null,
+    /// before #515 pinned it) keeps the overstretch it had then (0), not today's DEFAULT 50. A game is never switched to zones mid-game: the
+    /// Collective AI's sector fronts and the sector rules' state are not rebuilt for areas. rule: m6-influence-zones §Switch.
+    /// </summary>
+    private static string UpgradeInfluence(string json)
+    {
+        if (!json.Contains("\"InfluenceZones\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"InfluenceZones\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json.Replace("\"Influence\":null", "\"Influence\":{\"OverstretchWorlds\":0}", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
     /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
     /// </summary>
@@ -562,6 +576,7 @@ public sealed class GameHost
         json = json.Replace(OldSpareFirst, NewSpareFirst, StringComparison.Ordinal);
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
         json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
+        json = UpgradeInfluence(json);
         return json;
     }
 

@@ -37,7 +37,7 @@ public sealed record InfluenceParams
     public bool PushEnemyWorlds { get; init; }
     /// <summary>Overstretch: a side's conversion tick comes every ConversionDays x (1 + worlds it holds / this), so a big realm wins neutrals
     /// over more slowly than a small one. 0 = off (every side ticks every ConversionDays). rule: §Z7.</summary>
-    public int OverstretchWorlds { get; init; }
+    public int OverstretchWorlds { get; init; } = 50; // DEFAULT 2026-12-04: Paul "Both" (12:57Z); 64-game sweeps, m6-influence-zones §Hydra check
     /// <summary>Whose zones win neutral worlds over (both by default; one side only is the asymmetric option). rule: §Z5.</summary>
     public bool HandConverts { get; init; } = true;
     public bool CollectiveConverts { get; init; } = true;

@@ -61,8 +61,8 @@ public class SimpleAiCommanderTests
     [Fact]
     public void TheHandFortifiesCharterFirst()
     {
-        var off = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
-        var on = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var off = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
+        var on = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         string charter = Praedra.Core.Control.ControlModule.CapitalSystem;
         var start = DefencesAt(on, charter, Side.Hand);
         var mOff = new AiMatch(off, AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 0 }, AiLevels.For(AiLevel.Medium));
@@ -80,7 +80,7 @@ public class SimpleAiCommanderTests
     {
         var hit = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1 });
             m.RunTo(120);
             var hq = host.Fog.ViewFor(Side.Collective).KnownHq?.System;
@@ -131,7 +131,7 @@ public class SimpleAiCommanderTests
     public void TheHandShieldsItsShelledMineWorlds(int guardDays, Side bomber, bool shields)
     {
         Assert.Equal(0, new SimpleAiParams().GuardRaidedDays);
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { InfluenceZones = false } });
         var eco = host.Economy;
         int ShieldsAt(string w) => eco.ObjectsAt(w).Count(o => o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == Side.Hand
             && host.Data.Defenses.TryGetClass(o.Class, out var c) && c.Job == DefenseJob.ShieldGenerator);
@@ -155,7 +155,7 @@ public class SimpleAiCommanderTests
     {
         var plans = MultiSeed.Play(MultiSeed.OneToEight, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { CampaignsAtOnce = 2, FrontPlans = true });
             var used = new HashSet<AiFrontPlan>();
             int both = 0, same = 0;
@@ -178,7 +178,7 @@ public class SimpleAiCommanderTests
     public void FrontPlansAreSavedWithTheGame()
     {
         var c = AiLevels.For(AiLevel.Medium) with { CampaignsAtOnce = 2, FrontPlans = true };
-        var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), c);
         m.RunTo(150);
         var before = m.Collective.FrontsNow;
