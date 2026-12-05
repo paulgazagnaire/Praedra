@@ -107,7 +107,7 @@ public sealed record GameSettings
     public SupportParams? Support { get; init; }
 
     // ---- influence zones. rule: m6-influence-zones §Switch (Paul 2026-12-04 numbers; default off until the Collective keeps its floor)
-    public bool InfluenceZones { get; init; } // off until the Collective keeps its floor with zones on (Paul card 2026-12-04); Classic value off
+    public bool InfluenceZones { get; init; } = true; // on (Paul 2026-12-04, "After the Collective fix": both floors pass with zones on + overstretch 50); Classic value off. rule: m6-influence-zones §Switch
     public Praedra.Core.Influence.InfluenceParams? Influence { get; init; }
 
     // ---- construction. rule: m2-construction

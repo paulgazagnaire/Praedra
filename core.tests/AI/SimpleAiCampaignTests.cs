@@ -20,7 +20,7 @@ public class SimpleAiCampaignTests
     public void CampaignsAreOffByDefault()
     {
         Assert.False(new SimpleAiParams().Campaign);
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, Collective(false), Collective(false));
         m.RunTo(30);
         Assert.Null(m.Collective.CampaignNow);
@@ -31,7 +31,7 @@ public class SimpleAiCampaignTests
     [Fact]
     public void TheHandNeverCampaigns()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, Collective(true), Collective(true));
         m.RunTo(30);
         Assert.Null(m.Hand.CampaignNow);
@@ -45,7 +45,7 @@ public class SimpleAiCampaignTests
     [Fact]
     public void ACampaignPicksAnEnemySectorPreparesThenStrikes()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var p = Collective(true);
         var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), p);
         m.RunTo(2);
@@ -79,7 +79,7 @@ public class SimpleAiCampaignTests
     {
         var sectors = MultiSeed.Play(MultiSeed.OneToEight, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), Collective(true));
             m.RunTo(2);
             return m.Collective.CampaignNow?.Sector;
@@ -93,7 +93,7 @@ public class SimpleAiCampaignTests
     [Fact]
     public void TheCampaignIsSavedWithTheGame()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), Collective(true));
         m.RunTo(150);
         var before = m.Collective.CampaignNow;
@@ -125,7 +125,7 @@ public class SimpleAiCampaignTests
         Assert.Equal(1, AiLevels.For(AiLevel.Medium).CampaignsAtOnce);
         var res = MultiSeed.Play(MultiSeed.OneToEight, seed =>
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), hard);
             var now = m.Collective.CampaignsNow;
             int day = 0;
@@ -154,7 +154,7 @@ public class SimpleAiCampaignTests
     [InlineData(23)]
     public void AHardSavePlayedAtMediumDropsTheExtraCampaignAndGoesOn(int seed)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA });
+        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { InfluenceZones = false } });
         new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(300);
         var loaded = GameHost.Load(host.SaveWithSettings());
         var m = new AiMatch(loaded, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium));
@@ -175,7 +175,7 @@ public class SimpleAiCampaignTests
     [Fact]
     public void BothHardCampaignsAreSavedWithTheGame()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
         var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Hard));
         m.RunTo(150);
         var before = m.Collective.CampaignsNow;

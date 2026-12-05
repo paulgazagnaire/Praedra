@@ -48,6 +48,9 @@ public class GamesEndTests
         // 271/3); the Collective wins 4 (day 1806 to 2484), the Hand 1. Bar 3 still; over 96 seeds the open games fell from 42 to 33.
         // After-Charter diplomats 2026-10-27 (AI trainer): measured 3 of 8 open (seeds 1, 7, 8: 208/51, 145/138, 271/3); bar 3 still; over 96
         // seeds the open games fell from 33 to 24.
-        Assert.True(open <= 3, $"{open} of 8 Medium mirrors have no winner by day 3000");
+        // Influence zones on 2026-12-04 (PR #515; Paul chose "Yes, allow 4 and turn zones on" 2026-12-05): seeds 1 to 8 measure 4 of 8 open
+        // (seeds 2, 4, 6, 8), but over 48 seeds (sim influence --preset med_a --levels mm --seeds 1-48) zones with overstretch 50 end games MORE
+        // often: open 23 -> 17, Collective wins 18 -> 27, Hand 7 -> 4. Bar 4.
+        Assert.True(open <= 4, $"{open} of 8 Medium mirrors have no winner by day 3000");
     }
 }
