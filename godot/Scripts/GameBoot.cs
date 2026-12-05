@@ -81,10 +81,10 @@ public static class GameBoot
     /// rule: m4-battle-new §Rule (New) (ruleset switch, DEFAULT New, Paul 2026-10-18)
     /// </summary>
     public static GameSettings SettingsFor(Praedra.Core.Battle.BattleRuleset r) =>
-        new() { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = r }, InfluenceZones = InfluenceZonesOn ?? false };
+        new() { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = r }, InfluenceZones = InfluenceZonesOn ?? new GameSettings().InfluenceZones };
 
-    /// <summary>Switch InfluenceZones (DRAFT, off; rule: m6-influence-zones §Switch) for every game started or loaded, when set: `--zones on`
-    /// for screenshots and the playtest, until Paul picks the numbers and the default changes. Null = the setting's default, or the save's.</summary>
+    /// <summary>Override of switch InfluenceZones (rule: m6-influence-zones §Switch; core DEFAULT on since #515, Paul 2026-12-04) for every game
+    /// started or loaded, when set: `--zones on|off` for screenshots and the playtest. Null = the core default for a new game, or the save's.</summary>
     public static bool? InfluenceZonesOn;
 
     public static GameHost NewGame(GameData data, Side player, Preset preset, int seed = 1, Praedra.Core.Battle.BattleRuleset rules = Praedra.Core.Battle.BattleRuleset.New)
