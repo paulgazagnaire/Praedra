@@ -8,11 +8,14 @@ namespace Praedra.Core.AI;
 public static class SparringBots
 {
     /// <summary>The bots by name, in the order the notes list them.</summary>
-    public static IReadOnlyList<string> Names { get; } = new[] { "Wall", "Grinder", "Pinner" };
+    public static IReadOnlyList<string> Names { get; } = new[] { "Wall", "Grinder", "Pinner", "Reader" };
 
     /// <summary>Pinner's pin: 100 - 5 x 14 = 30 is below 31, the fewest ships with no fighters that keep the Hearth from leaving (m5-fog-and-hq §F6
     /// departure refusal, HqParams DEFAULT numbers).</summary>
     public const int PinnerShips = 14;
+
+    /// <summary>Reader's told-world garrison: the AI trainer's first pick (2026-12-04), to be measured, not a rule.</summary>
+    public const int ReaderGarrison = 4;
 
     /// <summary>
     /// The bot's parameters on top of <paramref name="level"/>, or null for an unknown name.
@@ -36,6 +39,11 @@ public static class SparringBots
     /// Hearth: a Collective change is checked against it so the Hearth does not only survive a Hand that never goes for it.
     /// Since 2026-12-04 (Paul's card "Yes, Hard only") the Hard level itself pins and reads its shellings, so at Hard Pinner is the plain Hand;
     /// at Easy and Medium it still adds both.
+    /// Reader (AI trainer 2026-12-04, asked by Rooster): a Hand that reads the Collective's tells as a human would. The enemy missions its feed
+    /// shows (foiled, seen inbound, detected, a sabotaged facility) and the enemy's shellings of its worlds, two or more within 60 map units over
+    /// 90 days, mark a world as told: up to 3 told worlds keep 4 regiments (numbers at SimpleAiParams.ReadTellsGarrison). A Hand that reinforces
+    /// where it sees the preparation, so the Collective's tells are checked against a reader as well. Since 2026-12-05 the Hard level reads them
+    /// itself, so at Hard Reader is the plain Hand; at Easy and Medium it still adds them.
     /// </summary>
     public static SimpleAiParams? For(string name, AiLevel level = AiLevel.Medium)
     {
@@ -54,6 +62,7 @@ public static class SparringBots
                 MaxBuildDays = 320, GarrisonBatch = 2, WinStrikeStrength = 20,
             },
             "Pinner" => p with { PinHearthShips = PinnerShips, HandReadsShellings = true },
+            "Reader" => p with { ReadTellsGarrison = ReaderGarrison },
             _ => null,
         };
     }

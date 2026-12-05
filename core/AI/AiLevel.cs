@@ -119,6 +119,7 @@ public static class AiLevels
                 InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more (2026-12-01)
                 // Paul 2026-12-04 card "Yes, Hard only": the Hard Hand pins the Hearth it has seen and reads its own shellings (Pinner's switches).
                 PinHearthShips = HardPinHearthShips, HandReadsShellings = true,
+                ReadTellsGarrison = HardReadTellsGarrison, // the Hard Hand reinforces the worlds where it sees the Collective's preparation (2026-12-05)
             },
             _ => p,
         };
@@ -185,6 +186,15 @@ public static class AiLevels
     /// 4 / 63 / 61 (23) plain, 3 / 64 / 61 (33) both. Notes: specs/engine/ai-notes/2026-11-27-sparring-bots.md.
     /// </summary>
     private const int HardPinHearthShips = SparringBots.PinnerShips;
+
+    /// <summary>
+    /// The Hard Hand reads the Collective's tells (SimpleAiParams.ReadTellsGarrison, the Reader bot): up to 3 held worlds with 2 or more seen
+    /// enemy missions or shellings within 60 map units over 90 days keep 4 regiments. Hard mirror, MedE, 3000 days, influence zones off,
+    /// 256 games (1365-1620, main 6e9d082 and c2010f8), Hand / Collective / open, Hearths lost: plain 23/133/100, 82; this 38/124/94, 98
+    /// (paired by seed: Hand wins 35 games only here against 20 only plain; Collective wins 45 against 54; Hearths 60 against 44). Zones on
+    /// (MedE 1365-1492) 9/85/34 against 12/90/26; MedA 1365-1428 25/14/25 against 24/10/30: no harm there either.
+    /// </summary>
+    private const int HardReadTellsGarrison = SparringBots.ReaderGarrison;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;

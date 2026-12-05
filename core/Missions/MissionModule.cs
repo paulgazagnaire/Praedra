@@ -623,6 +623,37 @@ public sealed partial class MissionModule
         }
     }
 
+    // ================================================================== the merged uprising mission (§Merged uprising mission)
+
+    /// <summary>The Hand's name of the merged uprising mission. Decided Paul 2026-12-04 (his pick on the Lore Master's card; first called
+    /// "Propaganda campaign"). rule: m5-missions §Merged uprising mission.</summary>
+    public const string HandUprisingMission = "Awareness campaign";
+    /// <summary>The Collective's name of the merged uprising mission. Decided Paul 2026-12-04 (his pick on the card). rule: m5-missions §Merged uprising mission.</summary>
+    public const string CollectiveUprisingMission = "Word of mouth";
+
+    /// <summary>The merged uprising mission's name for a side. rule: m5-missions §Merged uprising mission.</summary>
+    public static string UprisingMissionName(Side side) => side == Side.Hand ? HandUprisingMission : CollectiveUprisingMission;
+
+    /// <summary>The two kinds the merged uprising mission stands for. rule: m5-missions §Merged uprising mission.</summary>
+    public static bool IsUprisingKind(MissionKind k) => k is MissionKind.InciteUprising or MissionKind.SubdueUprising;
+
+    /// <summary>
+    /// The kind the merged uprising mission of <paramref name="side"/> resolves to at <paramref name="system"/>: Incite Uprising where Incite's target
+    /// rule holds (a world the other side holds), Subdue Uprising where Subdue's holds (the side's own world with the uprising flag on), else null
+    /// (the side's calm worlds, neutral worlds, a destroyed system; <see cref="UprisingTargetReason"/> says why). The truth at the moment of the
+    /// call; the order is then judged as that kind. rule: m5-missions §Merged uprising mission; §Targets, legality.
+    /// </summary>
+    public MissionKind? UprisingKindFor(Side side, string system)
+    {
+        if (TargetReason(MissionKind.InciteUprising, side, system, null, null) == null) return MissionKind.InciteUprising;
+        if (TargetReason(MissionKind.SubdueUprising, side, system, null, null) == null) return MissionKind.SubdueUprising;
+        return null;
+    }
+
+    /// <summary>Why the merged uprising mission cannot go to <paramref name="system"/> (BadTarget, SystemDestroyed), or null when it resolves to a kind.</summary>
+    public string? UprisingTargetReason(Side side, string system) =>
+        UprisingKindFor(side, system) != null ? null : TargetReason(MissionKind.InciteUprising, side, system, null, null);
+
     /// <summary>Is the character a key target of Assassination or Abduction now (switch on, in the data file)? rule: m5-missions §6a.</summary>
     public bool IsKeyTarget(MissionKind k, int? targetChar, out int cap)
     {
