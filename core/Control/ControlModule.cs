@@ -381,6 +381,9 @@ public sealed class ControlModule
     /// <summary>0 = the sector step walks the sector (Classic); above 0 = the systems within this many map units (influence zones on).
     /// rule: m6-influence-zones §Areas S1.</summary>
     public int AreaRadius { get; set; }
+    /// <summary>Above 0 (with AreaRadius): the capture ripple walks at most this many worlds, the nearest within AreaRadius, so a ripple in the
+    /// dense core (30 worlds within 60 of Charter) is no bigger than a sector's (9). rule: m6-influence-zones §Areas S1 (RippleWorlds).</summary>
+    public int AreaWorlds { get; set; }
 
     private void SectorStep(StepContext ctx, CaptureInfo info, int prevMil, int newMil)
     {
@@ -405,7 +408,8 @@ public sealed class ControlModule
         if (amount == 0) return; // the applier skips the amount 0 cases
         if (!_galaxy.TryFindSystem(info.System, out int at)) return; // an unknown world walks nothing (never system 0: Ponytail #511)
         // no sector, nothing to walk (DEFAULT); with influence zones on, the area around the world (rule: m6-influence-zones §Areas S1)
-        foreach (var idx in _galaxy.AreaOf(at, AreaRadius)) // name order
+        var area = AreaRadius > 0 && AreaWorlds > 0 ? _galaxy.NearestWithin(at, AreaRadius, AreaWorlds) : _galaxy.AreaOf(at, AreaRadius);
+        foreach (var idx in area) // name order
         {
             string name = _galaxy.Systems[idx].Name;
             if (_eco.IsDestroyed(name) || !_eco.SlotsOf(name).Populated || !EverHeld(name)) continue;

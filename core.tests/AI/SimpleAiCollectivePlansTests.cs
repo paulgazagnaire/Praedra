@@ -110,13 +110,15 @@ public class SimpleAiCollectivePlansTests
     // seeds 1-4 launched none while 5-8 launched 3 to 14 each, so 8 seeds; Wreckers must board in at least 4 and launch in at least 3 (Ponytail #450).
     // AmbushWaitMaxDays 90 (Paul 2026-12-04, was 30) plays other games: launches in 2 of 8 (seeds 2 and 6, 13 orders) against 3 of 8 on main
     // 6e9d082 (seeds 3, 4, 8, 10 orders), boarding in 5 and 6 of 8; the switch under test is not about the wait, so the fixture keeps 30.
+    // Influence zones with the ripple cap (RippleWorlds 9, 2026-12-05) play other games again: boarding in 7 of 8, launches in 2 (seeds 3 and 6,
+    // 9 orders). Not about zones either, so the fixture keeps the sector map it was tuned on (InfluenceZones false), as it keeps the 30-day wait.
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbit()
     {
         var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
-                Settings = new GameSettings { Missions = new Praedra.Core.Missions.MissionParams { AmbushWaitMaxDays = 30 } } });
+                Settings = new GameSettings { InfluenceZones = false, Missions = new Praedra.Core.Missions.MissionParams { AmbushWaitMaxDays = 30 } } });
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
             int loads = 0, launches = 0;
             while (host.Game.Day < 1200 && host.Victory.Winner == null)

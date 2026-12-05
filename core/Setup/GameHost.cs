@@ -203,6 +203,7 @@ public sealed class GameHost
         // rule: m6-influence-zones §Areas (Paul 2026-12-04, 8B): with zones on, every rule that walked a sector walks the area around the world
         int area = settings.InfluenceZones ? Influence.Params.AreaRadius : 0;
         Control.AreaRadius = area;
+        Control.AreaWorlds = settings.InfluenceZones ? Influence.Params.RippleWorlds : 0;
         Bombardment = BombardmentModule.Attach(game, Economy, Fleets, Support, Defenses, settings.Bombard);
         // After the bombardment (its slot 5.1 hook runs first) and before the assault. rule: m5-harvester §2 ("resolved in slot 5.1 after the bombardment hook")
         Harvester = Praedra.Core.Harvester.HarvesterModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, Construction, settings.Harvester, data.Population);

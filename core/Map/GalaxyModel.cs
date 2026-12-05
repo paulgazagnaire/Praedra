@@ -124,6 +124,18 @@ public sealed class Galaxy
     }
 
     /// <summary>
+    /// The <paramref name="count"/> systems nearest to <paramref name="system"/> (itself included) among those within <paramref name="radius"/>
+    /// map units, nearest first and ties by index, returned in index order. Integer distances (dx*dx + dy*dy). rule: m6-influence-zones §Areas
+    /// (RippleWorlds: an area never holds more worlds than a sector, wherever the map is dense).
+    /// </summary>
+    public IReadOnlyList<int> NearestWithin(int system, int radius, int count)
+    {
+        var c = Systems[system];
+        long D(int i) { long dx = Systems[i].MapX - c.MapX, dy = Systems[i].MapY - c.MapY; return dx * dx + dy * dy; }
+        return Within(system, radius).OrderBy(D).ThenBy(i => i).Take(count).OrderBy(i => i).ToList();
+    }
+
+    /// <summary>
     /// The scope a "sector" rule walks around a system: with <paramref name="areaRadius"/> above 0 the systems within that radius (influence
     /// zones on); else the system's sector members, or nothing for a system outside every sector. Index order either way.
     /// rule: m6-influence-zones §Areas.
