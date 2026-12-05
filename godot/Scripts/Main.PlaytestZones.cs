@@ -12,6 +12,11 @@ public partial class Main
     void PlaytestZones()
     {
         GD.Print("=== PLAYTEST zones (Hand) ===");
+        // QA-145: a game started from the screens with no --zones flag takes the core default (on since #515), not a screen-side false
+        GameBoot.InfluenceZonesOn = null;
+        var plain = GameBoot.SettingsFor(Praedra.Core.Battle.BattleRuleset.New);
+        Expect(plain.InfluenceZones == new Praedra.Core.Setup.GameSettings().InfluenceZones && plain.InfluenceZones,
+            "a new game from the start screen has influence zones on, the core default");
         GameBoot.InfluenceZonesOn = true;
         ShowMenu();
         Expect(UiTest.Click(_screen, "Hand") && UiTest.Click(_screen, "New Game"), "a new Hand game with influence zones");

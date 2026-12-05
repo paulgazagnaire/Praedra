@@ -39,6 +39,10 @@ public partial class Main
         GameBoot.HowToFlag = "user://playtest_howto.txt";
         UiSettings.Path = "user://playtest_settings.cfg"; // the defaults, whatever the player chose
         UiSettings.Load();
+        // The side, traps and screens sections were written for the sector map and check the sector window, strikes and menu.
+        // Sectors stay a live mode (every save made before #515 plays on them), so those sections pin zones off;
+        // PlaytestZones covers the zones map and the start screen's default (on since #515, QA-145).
+        GameBoot.InfluenceZonesOn = false;
         foreach (var side in new[] { Side.Collective, Side.Hand })
         {
             ForgetSaves();
