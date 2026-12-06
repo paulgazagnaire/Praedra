@@ -1,0 +1,171 @@
+[
+ {
+  "file": "b-refined.html",
+  "name": "Refined card / before",
+  "note": "As shipped 2026-11-30. Day 120, Hand, Sibyl on.",
+  "width": 436,
+  "height": 595,
+  "card": [
+   722,
+   86,
+   436,
+   595
+  ]
+ },
+ {
+  "file": "b-refined-waiting.html",
+  "name": "Refined card / before / yards waiting",
+  "note": "Before. Stock set to 0 for the shot, two days on.",
+  "width": 436,
+  "height": 621,
+  "card": [
+   722,
+   86,
+   436,
+   621
+  ]
+ },
+ {
+  "file": "a-refined.html",
+  "name": "Refined card / after",
+  "note": "After (PR #521). Day 120, Hand, Sibyl on. Kept open by a click.",
+  "width": 436,
+  "height": 489,
+  "card": [
+   722,
+   86,
+   436,
+   489
+  ]
+ },
+ {
+  "file": "a-refined-hover.html",
+  "name": "Refined card / after / hover",
+  "note": "The same card on hover: the hint line at the foot.",
+  "width": 436,
+  "height": 521,
+  "card": [
+   722,
+   86,
+   436,
+   521
+  ]
+ },
+ {
+  "file": "a-refined-soon.html",
+  "name": "Refined card / after / yards start to wait",
+  "note": "Amber. Stock set to 0 for the shot, before the day runs.",
+  "width": 436,
+  "height": 509,
+  "card": [
+   722,
+   86,
+   436,
+   509
+  ]
+ },
+ {
+  "file": "a-refined-waiting.html",
+  "name": "Refined card / after / yards waiting",
+  "note": "Red. Stock set to 0 for the shot, two days on.",
+  "width": 436,
+  "height": 509,
+  "card": [
+   722,
+   86,
+   436,
+   509
+  ]
+ },
+ {
+  "file": "a-refined-idle.html",
+  "name": "Refined card / after / idle, over 1000",
+  "note": "Amber. Collective, day 12, no yard building, stock set to 1500.",
+  "width": 436,
+  "height": 369,
+  "card": [
+   722,
+   86,
+   436,
+   369
+  ]
+ },
+ {
+  "file": "a-refined-none.html",
+  "name": "Refined card / after / no yard building",
+  "note": "Plain. Collective, day 12, no yard building.",
+  "width": 436,
+  "height": 369,
+  "card": [
+   722,
+   86,
+   436,
+   369
+  ]
+ },
+ {
+  "file": "b-upkeep.html",
+  "name": "Upkeep card / before",
+  "note": "As shipped 2026-11-30. Day 120, Hand, Sibyl on.",
+  "width": 436,
+  "height": 645,
+  "card": [
+   722,
+   86,
+   436,
+   645
+  ]
+ },
+ {
+  "file": "a-upkeep.html",
+  "name": "Upkeep card / after",
+  "note": "After (PR #521). Day 120, Hand, Sibyl on.",
+  "width": 436,
+  "height": 501,
+  "card": [
+   722,
+   86,
+   436,
+   501
+  ]
+ },
+ {
+  "file": "a-upkeep-near.html",
+  "name": "Upkeep card / after / near the limit",
+  "note": "Amber at 90%. 45 regiments ordered at Charter.",
+  "width": 436,
+  "height": 501,
+  "card": [
+   722,
+   86,
+   436,
+   501
+  ]
+ },
+ {
+  "file": "a-upkeep-over.html",
+  "name": "Upkeep card / after / over the limit",
+  "note": "Red. 45 regiments ordered, 6 mines taken away for the shot.",
+  "width": 436,
+  "height": 501,
+  "card": [
+   722,
+   86,
+   436,
+   501
+  ]
+ },
+ {
+  "file": "a-upkeep-coming.html",
+  "name": "Upkeep card / after / mine coming",
+  "note": "Day 40, a mine ordered at Charter: the sentence under LIMIT.",
+  "width": 436,
+  "height": 505,
+  "card": [
+   722,
+   86,
+   436,
+   505
+  ]
+ }
+]
