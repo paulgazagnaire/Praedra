@@ -1,0 +1,399 @@
+{
+ "board_name": "All game icons - calm colours - 2026-11-28",
+ "section": "Window buttons, seals and pixel arrows",
+ "after_cell": "cell-Arrow up-right",
+ "append_to_row": [
+  {
+   "label": "Stable trend",
+   "cell_name": "cell-Stable trend",
+   "icon_name": "icon-arrows-stable-words",
+   "w": 32,
+   "h": 32,
+   "runs": [
+    [
+     16,
+     4,
+     2,
+     2,
+     "#CAD0E3"
+    ],
+    [
+     18,
+     4,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     18,
+     6,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     20,
+     8,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     22,
+     10,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     24,
+     12,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     4,
+     14,
+     2,
+     2,
+     "#CAD0E3"
+    ],
+    [
+     6,
+     14,
+     22,
+     2,
+     "#B6BED8"
+    ],
+    [
+     4,
+     16,
+     24,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     24,
+     18,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     26,
+     18,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     22,
+     20,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     24,
+     20,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     20,
+     22,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     22,
+     22,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     18,
+     24,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     20,
+     24,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     16,
+     26,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     18,
+     26,
+     2,
+     2,
+     "#3F4E78"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:32px;height:32px;flex-shrink:0;overflow:visible\"><div style=\"width:2px;height:2px;background:#CAD0E3;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#CAD0E3;flex-shrink:0\"></div><div style=\"width:22px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:24px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#3F4E78;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Stable trend</div></div>",
+   "grid": [
+    "................",
+    "................",
+    "........43......",
+    ".........33.....",
+    "..........33....",
+    "...........33...",
+    "............33..",
+    "..433333333333..",
+    "..222222222222..",
+    "............32..",
+    "...........32...",
+    "..........32....",
+    ".........32.....",
+    "........21......",
+    "................",
+    "................"
+   ]
+  }
+ ],
+ "new_row": [
+  {
+   "label": "Arrow down-right, 16 px",
+   "cell_name": "cell-Arrow down-right, 16 px",
+   "icon_name": "icon-arrows-down-right-8-words",
+   "w": 16,
+   "h": 16,
+   "runs": [
+    [
+     2,
+     2,
+     2,
+     2,
+     "#CAD0E3"
+    ],
+    [
+     4,
+     4,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     4,
+     2,
+     6,
+     "#B6BED8"
+    ],
+    [
+     6,
+     6,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     8,
+     8,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     10,
+     10,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     4,
+     12,
+     8,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     12,
+     2,
+     2,
+     "#A1ADCE"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:16px;height:16px;flex-shrink:0;overflow:visible\"><div style=\"width:2px;height:2px;background:#CAD0E3;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:6px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:8px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Arrow down-right, 16 px</div></div>",
+   "grid": [
+    "........",
+    ".4......",
+    "..3...3.",
+    "...3..3.",
+    "....3.3.",
+    ".....33.",
+    "..33332.",
+    "........"
+   ]
+  },
+  {
+   "label": "Arrow up-right, 16 px",
+   "cell_name": "cell-Arrow up-right, 16 px",
+   "icon_name": "icon-arrows-up-right-8-words",
+   "w": 16,
+   "h": 16,
+   "runs": [
+    [
+     4,
+     2,
+     10,
+     2,
+     "#B6BED8"
+    ],
+    [
+     10,
+     4,
+     4,
+     2,
+     "#B6BED8"
+    ],
+    [
+     8,
+     6,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     6,
+     2,
+     4,
+     "#B6BED8"
+    ],
+    [
+     6,
+     8,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     4,
+     10,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     10,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     2,
+     12,
+     2,
+     2,
+     "#A1ADCE"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:16px;height:16px;flex-shrink:0;overflow:visible\"><div style=\"width:10px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:4px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Arrow up-right, 16 px</div></div>",
+   "grid": [
+    "........",
+    "..33333.",
+    ".....33.",
+    "....3.3.",
+    "...3..3.",
+    "..3...2.",
+    ".2......",
+    "........"
+   ]
+  },
+  {
+   "label": "Stable trend, 16 px",
+   "cell_name": "cell-Stable trend, 16 px",
+   "icon_name": "icon-arrows-stable-8-words",
+   "w": 16,
+   "h": 16,
+   "runs": [
+    [
+     8,
+     2,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     10,
+     4,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     6,
+     2,
+     2,
+     "#B6BED8"
+    ],
+    [
+     2,
+     8,
+     2,
+     2,
+     "#CAD0E3"
+    ],
+    [
+     4,
+     8,
+     10,
+     2,
+     "#B6BED8"
+    ],
+    [
+     12,
+     10,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     10,
+     12,
+     2,
+     2,
+     "#A1ADCE"
+    ],
+    [
+     8,
+     14,
+     2,
+     2,
+     "#A1ADCE"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:16px;height:16px;flex-shrink:0;overflow:visible\"><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#CAD0E3;flex-shrink:0\"></div><div style=\"width:10px;height:2px;background:#B6BED8;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#A1ADCE;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Stable trend, 16 px</div></div>",
+   "grid": [
+    "........",
+    "....3...",
+    ".....3..",
+    "......3.",
+    ".433333.",
+    "......2.",
+    ".....2..",
+    "....2..."
+   ]
+  }
+ ],
+ "row_html_open": "<div style=\"display:flex;gap:8px;align-items:flex-start\">"
+}
