@@ -94,4 +94,32 @@ public sealed partial class SimpleAi
 
     /// <summary>The world is one of the told worlds (ReadTellsGarrison).</summary>
     private bool Told(string system) => ToldWorlds().Contains(system);
+
+    // ================================================================== Brittle worlds (influence zones, 2026-12-06)
+
+    private bool BrittleOn => _side == Side.Hand && _p.BrittleMargin > 0;
+
+    /// <summary>
+    /// BrittleMargin: the held world's support is below 60 + BrittleMargin and a world the side's picture shows enemy-held lies within
+    /// BrittleRadius map units (the enemy worlds cached per day). rule: ai tuning, SimpleAiParams.BrittleMargin; m2-control-and-capture
+    /// (Derived: a world with no regiments stays held at 60 or more).
+    /// </summary>
+    private bool Brittle(string system)
+    {
+        if (_h.Economy.SupportOf(system, _side) >= Praedra.Core.Control.ControlModule.JoinSupport + _p.BrittleMargin) return false;
+        var g = _h.Data.Galaxy;
+        if (!g.TryFindSystem(system, out _)) return false;
+        if (_brittleDay != Today || _brittleEnemy == null)
+        {
+            _brittleDay = Today;
+            _brittleEnemy = EnemySystems().Where(n => g.TryFindSystem(n, out _)).Select(n => g.Get(n)).ToList();
+        }
+        var w = g.Get(system);
+        long r2 = (long)_p.BrittleRadius * _p.BrittleRadius;
+        foreach (var e in _brittleEnemy)
+            if ((long)(e.MapX - w.MapX) * (e.MapX - w.MapX) + (long)(e.MapY - w.MapY) * (e.MapY - w.MapY) <= r2) return true;
+        return false;
+    }
+    private List<Praedra.Core.Map.StarSystem>? _brittleEnemy;
+    private int _brittleDay = int.MinValue;
 }
