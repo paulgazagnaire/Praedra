@@ -14,8 +14,10 @@ namespace PraedraViewer;
 /// a second click closes it. The numbers are the core's (<see cref="EconomyForecast"/>, <see cref="EconomyHistory"/>,
 /// <see cref="EconomyModule.RefinedBreakdownPer30Days"/>): the screen only lays them out. The build card's preview line and the days left
 /// read the same forecast. Laid out as a ledger (Paul 2026-12-05: "Revamp the upkeep and refined cards using the unslop skill. It feels very
-/// vibe designed"): the answer under the head, then sections whose signed numbers stand in one column at the right and add up (could make,
-/// not made, made, used, the head's net); a note follows its name and wraps, never cut; colour only for trouble. Screens only.
+/// vibe designed"): sections whose signed numbers stand at the right and add up (could make, not made, made, used, the head's net); colour
+/// only for trouble. In Paul's look since 2026-12-06 (his Paper frame "Refined card - test paul", and the cards built on it there:
+/// specs/ui/paper/refined-on-paul-2026-12-06/, upkeep-on-paul-2026-12-06/): 400 wide, a 32 px head with the trend arrow, the chart between
+/// two lines, a plain note as an info mark, the thing to do in Watch yellow, and the answer only when it is amber or red. Screens only.
 /// </summary>
 public partial class GameScreen
 {
@@ -99,7 +101,7 @@ public partial class GameScreen
         _ecoPin.AddChild(EcoCardOf(_ecoPinned, pinned: true));
         var cell = _ecoPinned == EcoCard.Refined ? _refinedCell : _upkeepCell;
         float x = cell.GetGlobalRect().Position.X - 10;
-        float w = EcoW + 22, right = GetViewportRect().Size.X - 8;
+        float w = EcoCardW, right = GetViewportRect().Size.X - 8;
         float left = Math.Max(8, Math.Min(x, right - w)), top = BarBoxH + 4;
         // never over the Needs-you pill: below it when the two would meet
         if (_pill != null && _pill.IsVisibleInTree())
@@ -163,16 +165,17 @@ public partial class GameScreen
         var trend = RefinedTrendNow();
         var br = eco.RefinedBreakdownPer30Days(side);
         int refined = eco.Refined(side), today = S.Game.Day, w30 = RefinedFlow.WindowDays;
-        var v = EcoBox("Refined card");
+        var (card, v) = EcoBox("Refined card");
         // the yard sets as the forecast walks them, so USED is the sum of its own rows (an order given today counts at once, as its row does)
         var sets = f.Sets.OrderByDescending(s => s.UsePer30).ThenBy(s => s.System, StringComparer.Ordinal).ToList();
-        int use = sets.Sum(s => s.UsePer30);
+        int use = sets.Sum(s => s.UsePer30), net = trend.Made - use;
 
-        // the head: the stock, and the net of the ledger below (made minus used), so the head and the sections add up
-        v.AddChild(EcoHead("REFINED", refined.ToString(), "", trend.Made == 0 && use == 0 ? "" : $"{Signed(trend.Made - use)} every {w30} days"));
+        // the head: the stock, and at the right the net of the ledger below (made minus used) with its trend arrow, so head and sections add up
+        bool still = trend.Made == 0 && use == 0;
+        v.AddChild(EcoHead("REFINED", refined.ToString(), still ? "" : $"{Signed(net)} every {w30} days", still ? null : Math.Sign(net)));
 
-        // the answer: do the yards run short, and when; what it costs the builds. Colour only when there is something to do.
-        // The line holds yards; the card counts the builds (a world's yards of one family) that wait, as its USED rows show them.
+        // the answer: do the yards run short, and when; what it costs the builds. Shown only when there is something to do (Paul's frame,
+        // 2026-12-06, drops the calm sentence). The line holds yards; the card counts the builds (a world's yards of one family) that wait.
         var line = S.Host.Construction.RefinedLine(side);
         int waitingNow = line.Count;
         var waitingSets = new HashSet<(string, YardFamily)>();
@@ -181,51 +184,54 @@ public partial class GameScreen
                 waitingSets.Add((yard.System, Yards.FamilyOf(yk)));
         int delay = f.Units.Count == 0 ? 0 : f.Units.Max(u => u.Day - u.DayIfPlenty);
         string late = delay > 0 ? $" Builds finish up to {Ui.Count(delay, "day", "days")} late." : "";
-        string answer; Color answerCol;
+        string answer = null; Color answerCol = Ui.Warn;
         if (waitingNow > 0)
         {
             answer = (waitingSets.Count > 0 ? $"{Ui.Count(waitingSets.Count, "build is", "builds are")} waiting for refined now." : "Your yards are waiting for refined now.") + late;
             answerCol = Ui.Danger;
         }
-        else if (f.YardsWaitFrom is int w) { answer = $"Your yards start to wait on day {w}, in {Ui.Count(w - today, "day", "days")}." + late; answerCol = Ui.Warn; }
+        else if (f.YardsWaitFrom is int w) answer = $"Your yards start to wait on day {w}, in {Ui.Count(w - today, "day", "days")}." + late;
         // with no wait in the forecast every set gets all it asks for, so delay is 0 here today (EconomyForecast's walk); the late words stay
-        // in case the walk changes, so the sentence never hides a delay (Ponytail on #521)
-        else if (f.Sets.Count > 0) { answer = $"Your yards won't wait for refined in the next {EconomyForecast.Horizon} days." + late; answerCol = delay > 0 ? Ui.Warn : Look.Text; }
-        else if (refined >= IdleRefinedAlert) { answer = $"None of your yards is building: {refined} refined unused."; answerCol = Ui.Warn; }
-        else { answer = "None of your yards is building."; answerCol = Look.Text; }
-        v.AddChild(EcoWords(answer, answerCol));
+        // in case the walk changes, so the card never hides a delay (Ponytail on #521)
+        else if (f.Sets.Count > 0 && delay > 0) answer = $"Your yards won't wait for refined in the next {EconomyForecast.Horizon} days." + late;
+        else if (f.Sets.Count == 0 && refined >= IdleRefinedAlert) answer = $"None of your yards is building: {refined} refined unused.";
+        if (answer != null) v.AddChild(EcoWords(answer, answerCol));
 
-        EcoGap(v, 10);
         var hist = S.Host.History.Of(side);
+        v.AddChild(EcoDivider());
         v.AddChild(new EconomyChart
         {
             Today = today,
             Past = hist.Where(d => d.D > today - EconomyForecast.Horizon && d.D <= today).Select(d => new EconomyChart.Day(d.D, d.R, d.M * 100, d.U * 100, d.C)).ToList(),
             Ahead = f.Days.Select(d => new EconomyChart.Day(d.Day, d.Refined, d.MadeHundredths, d.UsedHundredths, d.Capacity)).ToList(),
-            WaitDay = waitingNow > 0 ? null : f.YardsWaitFrom,
-            Pins = f.Arrivals.Where(a => a.Kind == FacilityKind.Refinery).Select(a => (a.Day, "refinery")).ToList(),
         });
+        v.AddChild(EcoDivider());
+        var ledger = EcoLedger(v);
 
         // MADE as a ledger: what the refineries could make at full pace, less what each cause takes off it (the NOT MADE rows, pick 5 A), so
-        // the rows add up to the title's number and the titles to the head's net (neighbour test 2026-12-05: a NOT MADE total in the same
-        // column read as a third flow). The core's rows add up exactly (EconomyModule.RefinedBreakdownPer30Days).
-        var lost = new List<(int N, string What, string Why)>
+        // the rows add up to the title's number and the titles to the head's net. The core's rows add up exactly
+        // (EconomyModule.RefinedBreakdownPer30Days). A plain note is an info mark whose hover says it; the thing to do is in Watch yellow.
+        var low = br.LowSupport;
+        string lowSupport = low.Count == 0 ? "" : "Low support at " + (low.Count == 1 ? low[0]
+            : low.Count <= 8 ? string.Join(", ", low.Take(low.Count - 1)) + " and " + low[^1]
+            : string.Join(", ", low.Take(8)) + $" and {low.Count - 8} more") + ".";
+        var lost = new List<(int N, string What, EcoNote Note)>
         {
-            (br.Load, "Upkeep load", "slower cycles"),
-            (br.Support, "Low support", br.LowSupport.Count == 0 ? "" : br.LowSupport.Count == 1 ? br.LowSupport[0] : $"{br.LowSupport[0]} and {br.LowSupport.Count - 1} more"),
-            (br.Smuggled, "Smuggled away", ""),
-            (br.Suspended, "Blockade or uprising", "those refineries stopped"),
-            (br.Raw, "Waiting for raw", "build mines"),
+            (br.Load, "Upkeep load", EcoNote.Info("Slower cycles: your upkeep load slows your mines and refineries.")),
+            (br.Support, "Low support", EcoNote.Info(lowSupport)),
+            (br.Smuggled, "Smuggled away", default),
+            (br.Suspended, "Blockade or uprising", EcoNote.Info("Those refineries stopped.")),
+            (br.Raw, "Waiting for raw", EcoNote.Act("build more mines")),
         };
         lost.RemoveAll(x => x.N <= 0);
-        EcoTitle(v, "MADE", "", Signed(trend.Made));
+        var made = EcoSection(ledger, "MADE", Signed(trend.Made));
         string refineries = Ui.Count(br.Refineries, "refinery", "refineries") + " at full pace";
-        string rawNote = trend.RawShort && br.Raw <= 0 ? "short of raw: build mines" : "";
-        if (lost.Count == 0) EcoLine(v, refineries, rawNote, "");
+        var rawNotes = trend.RawShort && br.Raw <= 0 ? new[] { EcoNote.Act("build more mines"), EcoNote.Info("Short of raw.") } : Array.Empty<EcoNote>();
+        if (lost.Count == 0) EcoLine(made, refineries, "", rawNotes);
         else
         {
-            EcoLine(v, refineries, rawNote, br.Ideal.ToString());
-            foreach (var (n, what, why) in lost) EcoLine(v, what, why, Signed(-n));
+            EcoLine(made, refineries, br.Ideal.ToString(), rawNotes);
+            foreach (var (n, what, note) in lost) EcoLine(made, what, Signed(-n), note);
         }
         // the refineries and mines being built: a sentence, not a line of the column, since they are not made yet
         var refs = f.Arrivals.Where(a => a.Kind == FacilityKind.Refinery).ToList();
@@ -235,32 +241,31 @@ public partial class GameScreen
             int gain = f.MadeLaterPer30 - trend.Made;
             string name = refs.Count > 0 ? Ui.Count(refs.Count, "refinery", "refineries") + (mines.Count > 0 ? $" and {Ui.Count(mines.Count, "mine", "mines")}" : "") : Ui.Count(mines.Count, "mine", "mines");
             int last = f.Arrivals.Max(a => a.Day);
-            EcoGap(v, 4);
-            v.AddChild(EcoWords(gain > 0 ? $"{name} coming: {Signed(gain)} every {w30} days once all stand, by day {last}."
+            made.Box.AddChild(EcoWords(gain > 0 ? $"{name} coming: {Signed(gain)} every {w30} days once all stand, by day {last}."
                 : refs.Count > 0 ? $"{name} coming by day {last}, but raw is short: they add nothing until you build mines."
                 : $"{name} coming by day {last}.", Look.Muted));
         }
 
-        // USED, yard set by yard set; a set waiting in the refined line says so, in the answer's red
-        EcoTitle(v, "USED", "", Signed(-use));
-        string sibyl = AdvisorName ?? "your advisor";
+        // USED, yard set by yard set; a set waiting in the refined line says so in red, a late one in amber, the rest behind an info mark
+        var used = EcoSection(ledger, "USED", Signed(-use));
+        string sibyl = AdvisorName ?? "Your advisor";
         foreach (var s in sets.Take(6))
         {
             bool waiting = waitingSets.Contains((s.System, s.Family));
             // amber only on the words that say the delay: a set Sibyl keeps busy has no end day to be late on
             bool slowed = !s.KeptBusy && s.DoneDay != 0 && s.DoneDayIfPlenty > 0 && s.DoneDayIfPlenty < s.DoneDay;
-            string note = waiting ? "waiting for refined"
-                : s.KeptBusy ? $"{sibyl} keeps it busy"
-                : s.DoneDay == 0 ? $"busy past day {today + EconomyForecast.Horizon}"
-                : slowed ? $"done day {s.DoneDay}, not {s.DoneDayIfPlenty}"
-                : $"done day {s.DoneDay}";
-            EcoLine(v, $"{FamilyName(s.Family)} at {s.System}", note, Signed(-s.UsePer30), waiting ? Ui.Danger : slowed ? Ui.Warn : null);
+            var note = waiting ? EcoNote.Say("waiting for refined", Ui.Danger)
+                : s.KeptBusy ? EcoNote.Info($"{sibyl} keeps it busy.")
+                : s.DoneDay == 0 ? EcoNote.Info($"Busy past day {today + EconomyForecast.Horizon}.")
+                : slowed ? EcoNote.Say($"done day {s.DoneDay}, not {s.DoneDayIfPlenty}", Ui.Warn)
+                : EcoNote.Info($"Done day {s.DoneDay}.");
+            EcoLine(used, $"{FamilyName(s.Family)} at {s.System}", Signed(-s.UsePer30), note);
         }
-        if (sets.Count > 6) EcoLine(v, $"{sets.Count - 6} more", "", Signed(-sets.Skip(6).Sum(s => s.UsePer30)));
-        if (sets.Count == 0) EcoLine(v, "No yard is building", "", "");
+        if (sets.Count > 6) EcoLine(used, $"{sets.Count - 6} more", Signed(-sets.Skip(6).Sum(s => s.UsePer30)));
+        if (sets.Count == 0) EcoLine(used, "No yard is building", "");
 
         if (!pinned) EcoHint(v);
-        return v;
+        return card;
     }
 
     // ---- the Upkeep card
@@ -271,35 +276,25 @@ public partial class GameScreen
         var side = S.Player;
         var f = Forecast();
         int load = eco.Load(side), cap = eco.Capacity(side), today = S.Game.Day, free = cap - load;
-        var v = EcoBox("Upkeep card");
+        var (card, v) = EcoBox("Upkeep card");
         bool over = load > cap, near = !over && cap > 0 && load * 10 >= cap * 9;
         bool tollsOnly = over && load <= eco.ScrapCapacity(side);   // red means units get scrapped; a toll-only overdraft never scraps (rule: m6-lane-tolls §T-6)
         int pct = cap <= 0 ? 100 : load * 100 / cap;
-        v.AddChild(EcoHead("UPKEEP", load.ToString(), $"/ {cap}", over ? "Over" : near ? "Near the limit" : "", over && !tollsOnly ? Ui.Danger : Ui.Warn));
+        v.AddChild(EcoHead("UPKEEP", load.ToString(), over ? $"{load - cap} over {cap}" : $"{free} free of {cap}", null));
 
+        // the answer, only when there is something to do (as the Refined card)
         if (tollsOnly)
-        {
             // over only because toll room fell (a raid or a lost stop): new builds wait, nothing is scrapped (rule: m6-lane-tolls §T-6)
             v.AddChild(EcoWords($"Over the limit by {load - cap}: your toll room fell. New builds wait until you are back under it; nothing is scrapped for lost tolls.", Ui.Warn));
-        }
         else if (over)
         {
             string next = NextScrapWords();
             v.AddChild(EcoWords($"Over the limit by {load - cap}." + (next != null ? " " + next : ""), Ui.Danger));
         }
-        else
-        {
-            string more = "";
-            if (f.CapacityLater > f.CapacityNow)
-            {
-                var day = f.Days.FirstOrDefault(d => d.Capacity >= f.CapacityLater)?.Day;
-                more = $" +{f.CapacityLater - f.CapacityNow} room" + (day is int dd ? $" by day {dd}." : " once paired.");
-            }
-            v.AddChild(EcoWords($"{free} free, {pct}% full.{more}", near ? Ui.Warn : Look.Text));
-        }
+        else if (near) v.AddChild(EcoWords($"Near the limit: {pct}% full.", Ui.Warn));
 
-        EcoGap(v, 10);
         var hist = S.Host.History.Of(side);
+        v.AddChild(EcoDivider());
         v.AddChild(new EconomyChart
         {
             Upkeep = true,
@@ -307,28 +302,29 @@ public partial class GameScreen
             Past = hist.Where(d => d.D > today - EconomyForecast.Horizon && d.D <= today).Select(d => new EconomyChart.Day(d.D, d.L, 0, 0, d.C)).ToList(),
             Ahead = f.Days.Select(d => new EconomyChart.Day(d.Day, d.Load, 0, 0, d.Capacity)).ToList(),
         });
+        v.AddChild(EcoDivider());
+        var ledger = EcoLedger(v);
 
-        // USED by kind; the rows add up to the head's first number
+        // USED by kind; the rows add up to the head's number
         var (troops, ships, buildings, ordered) = eco.LoadBreakdown(side);
-        EcoTitle(v, "USED", "", load.ToString());
-        EcoLine(v, "Ships and squadrons", "", ships.ToString());
-        EcoLine(v, "Regiments, special forces", "", troops.ToString());
-        EcoLine(v, "Buildings", "", buildings.ToString());
-        if (ordered > 0) EcoLine(v, "Ordered, not built yet", "", ordered.ToString());
+        var used = EcoSection(ledger, "USED", load.ToString());
+        EcoLine(used, "Ships and squadrons", ships.ToString());
+        EcoLine(used, "Regiments, special forces", troops.ToString());
+        EcoLine(used, "Buildings", buildings.ToString());
+        if (ordered > 0) EcoLine(used, "Ordered, not built yet", ordered.ToString());
 
-        // LIMIT: what gives it, and what is coming; the rows add up to the head's second number
+        // LIMIT: what gives it, and what is coming; the rows add up to the limit
         var (m, r) = eco.CapacityCounts(side);
         int per = eco.Params.CapacityPerFacility, pairs = Math.Min(m, r);
-        EcoTitle(v, "LIMIT", "", cap.ToString());
-        EcoLine(v, $"{Ui.Count(m, "mine", "mines")}, {Ui.Count(r, "refinery", "refineries")}",
-            $"{Ui.Count(pairs, "pair", "pairs")}, {per} each" + (m != r ? $"; {Ui.Count(Math.Abs(m - r), m > r ? "mine" : "refinery", m > r ? "mines" : "refineries")} unpaired" : ""),
-            (pairs * per).ToString());
+        var limit = EcoSection(ledger, "LIMIT", cap.ToString());
+        EcoLine(limit, $"{Ui.Count(m, "mine", "mines")}, {Ui.Count(r, "refinery", "refineries")}", (pairs * per).ToString(),
+            EcoNote.Info($"{Ui.Count(pairs, "pair", "pairs")}, {per} each" + (m != r ? $"; {Ui.Count(Math.Abs(m - r), m > r ? "mine" : "refinery", m > r ? "mines" : "refineries")} unpaired." : ".")));
         // lane tolls: the player's own toll room only; the enemy's is never shown (rule: m6-lane-tolls §T-7)
         if (S.Host.Tolls.LaneTolls)
         {
             int toll = eco.TollRoom(side), paying = S.Host.Tolls.PayingLinks(side).Count, cutLinks = S.Host.Tolls.CutLinks(side).Count;
-            EcoLine(v, "Great-route tolls", cutLinks > 0 ? $"{paying} pay, {cutLinks} cut by raiders" : Ui.Count(paying, "link pays", "links pay"),
-                toll.ToString(), cutLinks > 0 ? Ui.Warn : null);
+            EcoLine(limit, "Great-route tolls", toll.ToString(), cutLinks > 0 ? EcoNote.Say($"{paying} pay, {cutLinks} cut by raiders", Ui.Warn)
+                : EcoNote.Info(Ui.Count(paying, "link pays", "links pay") + "."));
         }
         // the mines and refineries being built: a sentence, not a line of the column, since their room is not there yet (Ponytail on #521)
         int comingM = f.Arrivals.Count(a => a.Kind == FacilityKind.Mine), comingR = f.Arrivals.Count(a => a.Kind == FacilityKind.Refinery);
@@ -336,8 +332,7 @@ public partial class GameScreen
         {
             string coming = string.Join(" and ", new[] { comingM > 0 ? Ui.Count(comingM, "mine", "mines") : null, comingR > 0 ? Ui.Count(comingR, "refinery", "refineries") : null }.Where(x => x != null));
             int last = f.Arrivals.Max(a => a.Day);
-            EcoGap(v, 4);
-            v.AddChild(EcoWords(f.CapacityLater > f.CapacityNow ? $"{coming} coming: {Signed(f.CapacityLater - f.CapacityNow)} room once all stand, by day {last}."
+            limit.Box.AddChild(EcoWords(f.CapacityLater > f.CapacityNow ? $"{coming} coming: {Signed(f.CapacityLater - f.CapacityNow)} room once all stand, by day {last}."
                 : comingM + comingR == 1 ? $"{coming} coming by day {last}: no room until it has a {(comingM > 0 ? "refinery" : "mine")} to pair with."
                 : $"{coming} coming by day {last}: no room until they have {(comingM > comingR ? "refineries" : "mines")} to pair with.", Look.Muted));
         }
@@ -348,14 +343,13 @@ public partial class GameScreen
         int share = cap <= 0 ? p.CapacityPerFacility : Math.Min(p.CapacityPerFacility, load * p.CapacityPerFacility / cap);
         int freeCycle = EconomyModule.CycleDays(p, 100, 0), nowCycle = EconomyModule.CycleDays(p, 100, share);
         int brake = eco.RefinedBreakdownPer30Days(side).Load;
-        EcoGap(v, 12);
-        v.AddChild(EcoWords(nowCycle <= freeCycle ? $"This load does not slow your mines and refineries yet: a cycle takes {Ui.Count(nowCycle, "day", "days")}."
+        limit.Box.AddChild(EcoWords(nowCycle <= freeCycle ? $"This load does not slow your mines and refineries yet: a cycle takes {Ui.Count(nowCycle, "day", "days")}."
             : brake > 0 ? $"This load costs you {brake} refined every {RefinedFlow.WindowDays} days: mine and refinery cycles take {Ui.Count(nowCycle, "day", "days")}, not {freeCycle}."
-            : $"This load slows mine and refinery cycles to {Ui.Count(nowCycle, "day", "days")}, not {freeCycle}.", Look.Text));
+            : $"This load slows mine and refinery cycles to {Ui.Count(nowCycle, "day", "days")}, not {freeCycle}.", Look.Muted));
         if (!over && NextScrapWords(ifOver: false) is string pick)
-            v.AddChild(EcoWords(pick, Look.Muted));
+            limit.Box.AddChild(EcoWords(pick, Look.Muted));
         if (!pinned) EcoHint(v);
-        return v;
+        return card;
     }
 
     /// <summary>What the game would scrap if it fired today, and when it next fires: the core's own pick (InfrastructureFirst, with the capital's
@@ -428,117 +422,149 @@ public partial class GameScreen
         return u == null ? 0 : Math.Max(0, u.Day - u.DayIfPlenty);
     }
 
-    // ---- the card's parts: one column of numbers at the right edge; names and notes on the left, wrapped, never cut
+    // ---- the card's parts, in Paul's look (Paper "Refined card - test paul", 2026-12-06): 400 wide, 24 px at the sides, 16 between parts;
+    // a 32 px head, the chart between two lines, sections whose numbers stand at the right and add up; a plain note is an info mark
 
-    /// <summary>The width of the numbers' column at the card's right edge (room for "-1234").</summary>
-    const int EcoNumW = 52;
-    const int EcoNumGap = 8;
+    /// <summary>The card's inner width, and its padding inside the window edge: 16 at the top, 24 at the sides and the bottom (the hover
+    /// panel and the kept card both give 10 and 8 of it, <see cref="Ui.WindowBox"/>).</summary>
+    const int EcoPadX = 24, EcoPadTop = 16, EcoPadBottom = 24, EcoBoxPadX = 10, EcoBoxPadY = 8;
+    const int EcoCardW = EcoW + 2 * EcoPadX;   // the window edge lies inside the padding
 
     static string Signed(int n) => n > 0 ? $"+{n}" : n < 0 ? $"-{-n}" : "0";
 
-    static VBoxContainer EcoBox(string name)
+    /// <summary>What follows a ledger line's name: an info mark whose hover says it (a plain note), the thing to do in the Watch yellow, or
+    /// trouble in its own amber or red words.</summary>
+    readonly record struct EcoNote(string Text, Color? Words)
     {
-        var v = new VBoxContainer { CustomMinimumSize = new Vector2(EcoW, 0), MouseFilter = MouseFilterEnum.Ignore };
-        v.AddThemeConstantOverride("separation", 0);
-        v.SetMeta(UiTest.FullName, name);
-        return v;
+        public static EcoNote Info(string text) => new(text, null);
+        public static EcoNote Act(string text) => new(text, SibylLook.Watch);
+        public static EcoNote Say(string text, Color col) => new(text, col);
     }
 
-    static void EcoGap(VBoxContainer v, int px) =>
-        v.AddChild(new Control { CustomMinimumSize = new Vector2(0, px), MouseFilter = MouseFilterEnum.Ignore });
+    sealed class EcoSec
+    {
+        public VBoxContainer Box, Rows;
+    }
 
-    /// <summary>The head: the name, the number (and a quieter part after it, "/ 2125"), and at the right a word or the net.</summary>
-    static Control EcoHead(string name, string value, string valueAfter, string right, Color? rightCol = null)
+    static (Control Card, VBoxContainer V) EcoBox(string name)
+    {
+        var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        m.AddThemeConstantOverride("margin_left", EcoPadX - EcoBoxPadX);
+        m.AddThemeConstantOverride("margin_right", EcoPadX - EcoBoxPadX);
+        m.AddThemeConstantOverride("margin_top", EcoPadTop - EcoBoxPadY);
+        m.AddThemeConstantOverride("margin_bottom", EcoPadBottom - EcoBoxPadY);
+        m.SetMeta(UiTest.FullName, name);
+        var v = new VBoxContainer { CustomMinimumSize = new Vector2(EcoW, 0), MouseFilter = MouseFilterEnum.Ignore };
+        v.AddThemeConstantOverride("separation", 16);
+        m.AddChild(v);
+        return (m, v);
+    }
+
+    /// <summary>The head: the name and the number at 32 px; at the right the room or the net, after its trend arrow when it has one.</summary>
+    static Control EcoHead(string name, string value, string right, int? trend)
     {
         var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        h.AddThemeConstantOverride("separation", 10);
-        var n = Look.Words(name, 16, Look.Muted);
-        n.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        h.AddChild(n);
-        h.AddChild(Look.Words(value, 24, Look.Text));
-        if (valueAfter.Length > 0) h.AddChild(Look.Words(valueAfter, 24, Look.Muted));
-        h.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill, MouseFilter = MouseFilterEnum.Ignore });
-        var w = Look.Words(right, 16, rightCol ?? Look.Muted);
-        w.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-        h.AddChild(w);
+        h.AddThemeConstantOverride("separation", 8);
+        var left = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        left.AddThemeConstantOverride("separation", 8);
+        foreach (var t in new[] { name, value })
+        {
+            var l = Look.Words(t, 32, Look.Text);
+            l.CustomMinimumSize = new Vector2(0, 40);   // Paul's frame: 32 px on a 40 px line
+            l.VerticalAlignment = VerticalAlignment.Center;
+            left.AddChild(l);
+        }
+        h.AddChild(left);
+        if (right.Length > 0)
+        {
+            var r = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsVertical = SizeFlags.ShrinkCenter };
+            r.AddThemeConstantOverride("separation", 8);
+            if (trend is int t)
+            {
+                var hold = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+                hold.AddChild(IconPic.Of(PixelIconData.Bar[t < 0 ? "trend-down8" : t > 0 ? "trend-up8" : "trend-flat8"], 2, Ui.WinActive));
+                r.AddChild(hold);
+            }
+            r.AddChild(Look.Words(right, 16, Look.Text));
+            h.AddChild(r);
+        }
         return h;
     }
 
-    /// <summary>A section's title, a quiet word after it, and the section's total in the numbers' column.</summary>
-    static void EcoTitle(VBoxContainer v, string title, string note, string total)
-    {
-        EcoGap(v, 12);
-        var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        h.AddThemeConstantOverride("separation", EcoNumGap);
-        h.AddChild(Look.Words(title, 16, Look.Muted));
-        var no = Look.Words(note, 16, Look.Muted);
-        no.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        h.AddChild(no);
-        h.AddChild(EcoNum(total));
-        v.AddChild(h);
-        EcoGap(v, 2);
-    }
+    static Control EcoDivider() => new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1), MouseFilter = MouseFilterEnum.Ignore };
 
-    /// <summary>A ledger line: the name, its note after it in a quieter colour, and the signed number at the right. A note too long for the
-    /// line goes on its own line under the name; nothing is ever cut.</summary>
-    static void EcoLine(VBoxContainer v, string name, string note, string value, Color? noteCol = null)
+    static VBoxContainer EcoLedger(VBoxContainer v)
     {
-        int left = EcoW - EcoNumW - EcoNumGap;
-        var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-        h.AddThemeConstantOverride("separation", EcoNumGap);
-        float nameW = Look.Width(name, 16), noteW = note.Length == 0 ? 0 : Look.Width(note, 16);
-        Control words;
-        if (note.Length == 0) words = EcoWrap(name, Look.Text, left);
-        else if (nameW + EcoNumGap + noteW <= left)
-        {
-            var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-            row.AddThemeConstantOverride("separation", EcoNumGap);
-            row.AddChild(Look.Words(name, 16, Look.Text));
-            row.AddChild(Look.Words(note, 16, noteCol ?? Look.Muted));
-            words = row;
-        }
-        else
-        {
-            var col = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
-            col.AddThemeConstantOverride("separation", 0);
-            col.AddChild(EcoWrap(name, Look.Text, left));
-            var under = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
-            under.AddThemeConstantOverride("margin_left", 12);
-            under.AddChild(EcoWrap(note, noteCol ?? Look.Muted, left - 12));
-            col.AddChild(under);
-            words = col;
-        }
-        words.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        h.AddChild(words);
-        var num = EcoNum(value);
-        num.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        h.AddChild(num);
-        v.AddChild(h);
-    }
-
-    static Label EcoNum(string value)
-    {
-        var l = Look.Words(value, 16, Look.Text);
-        l.HorizontalAlignment = HorizontalAlignment.Right;
-        l.CustomMinimumSize = new Vector2(EcoNumW, 0);
+        var l = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        l.AddThemeConstantOverride("separation", 16);
+        v.AddChild(l);
         return l;
     }
 
-    static Label EcoWrap(string text, Color col, int width)
+    /// <summary>A section: its title and total, its lines (no gap between them), and room for its sentences under them.</summary>
+    static EcoSec EcoSection(VBoxContainer ledger, string title, string total)
+    {
+        var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        box.AddThemeConstantOverride("separation", 8);
+        var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        h.AddThemeConstantOverride("separation", 8);
+        var t = Look.Words(title, 16, Look.Text);
+        t.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        h.AddChild(t);
+        h.AddChild(Look.Words(total, 16, Look.Text));
+        box.AddChild(h);
+        var rows = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        rows.AddThemeConstantOverride("separation", 0);
+        box.AddChild(rows);
+        ledger.AddChild(box);
+        return new EcoSec { Box = box, Rows = rows };
+    }
+
+    /// <summary>A ledger line: the name, its notes after it (they wrap under it when the line is full) and the number at the right.</summary>
+    static void EcoLine(EcoSec sec, string name, string value, params EcoNote[] notes)
+    {
+        var h = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        h.AddThemeConstantOverride("separation", 8);
+        var words = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        words.AddThemeConstantOverride("h_separation", 6);
+        words.AddThemeConstantOverride("v_separation", 0);
+        words.AddChild(Look.Words(name, 16, Look.Text));
+        foreach (var n in notes)
+        {
+            if (string.IsNullOrEmpty(n.Text)) continue;
+            words.AddChild(n.Words is Color c ? Look.Words(n.Text, 16, c) : EcoInfo(n.Text));
+        }
+        h.AddChild(words);
+        if (value.Length > 0)
+        {
+            var num = Look.Words(value, 16, Look.Text);
+            num.HorizontalAlignment = HorizontalAlignment.Right;
+            num.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+            h.AddChild(num);
+        }
+        sec.Rows.AddChild(h);
+    }
+
+    /// <summary>Paul's 8 px info mark on the line's 20 px height; its hover says the note (on the kept card).</summary>
+    static Control EcoInfo(string tip)
+    {
+        var hold = new CenterContainer { MouseFilter = MouseFilterEnum.Pass, TooltipText = Ui.Wrap(tip), CustomMinimumSize = new Vector2(8, 20) };
+        var icon = IconPic.Of(PixelIconData.Bar["info8"], 1, Look.Soft, flat: true);
+        hold.AddChild(icon);
+        hold.MouseEntered += () => icon.Recolor(Look.Muted);
+        hold.MouseExited += () => icon.Recolor(Look.Soft);
+        return hold;
+    }
+
+    static Label EcoWords(string text, Color col)
     {
         var l = Look.Words(text, 16, col);
         l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
-        l.AddThemeConstantOverride("line_spacing", 0);   // a wrapped sentence keeps the ledger rows' 22 px step
-        l.CustomMinimumSize = new Vector2(width, 0);
+        l.AddThemeConstantOverride("line_spacing", 0);   // a wrapped sentence keeps the 20 px line
+        l.CustomMinimumSize = new Vector2(EcoW, 0);
         return l;
     }
 
-    static Label EcoWords(string text, Color col) => EcoWrap(text, col, EcoW);
-
     /// <summary>On the hover only: how to keep the card (the cell's own hover says how to close it once kept).</summary>
-    static void EcoHint(VBoxContainer v)
-    {
-        EcoGap(v, 12);
-        v.AddChild(EcoWords("Click to keep this open.", Look.Muted));
-    }
+    static void EcoHint(VBoxContainer v) => v.AddChild(EcoWords("Click to keep this open.", Look.Muted));
 }
