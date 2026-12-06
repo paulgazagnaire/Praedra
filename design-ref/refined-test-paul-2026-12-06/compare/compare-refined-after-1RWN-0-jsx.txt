@@ -1,0 +1,96 @@
+(
+    <div id="1RWN-0" style={{ backgroundColor: '#FFFFFF', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSynthesis: 'none', MozOsxFontSmoothing: 'grayscale', overflow: 'clip', overflowWrap: 'anywhere', position: 'relative', WebkitFontSmoothing: 'antialiased' }}>
+      <div id="1RWO-0" style={{ backgroundColor: '#10141E', borderColor: '#606060', borderStyle: 'solid', borderWidth: '1px', boxSizing: 'border-box', height: '489px', left: '0px', position: 'absolute', top: '0px', width: '436px' }} />
+      <div id="1RWP-0" style={{ boxSizing: 'border-box', height: '473px', left: '10px', position: 'absolute', top: '8px', width: '416px' }}>
+        <div id="1RWQ-0" style={{ boxSizing: 'border-box', height: '25px', left: '0px', position: 'absolute', top: '0px', width: '416px' }}>
+          <div id="1RWR-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8, left: -0.001, position: 'absolute', top: -1.75, width: 'max-content' }}>
+            <div id="1RWS-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '24px', lineHeight: '30px', whiteSpace: 'pre', width: 'max-content' }}>
+              REFINED
+            </div>
+            <div id="1RWT-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '24px', lineHeight: '30px', whiteSpace: 'pre', width: 'max-content' }}>
+              369
+            </div>
+          </div>
+          <div id="1RWU-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '307px', lineHeight: '23px', position: 'absolute', top: '0.5px', whiteSpace: 'pre', width: '111px' }}>
+            -16 every 30 days
+          </div>
+        </div>
+        <div id="1RWV-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '20px', left: 0, lineHeight: '20px', position: 'absolute', top: 65, whiteSpace: 'pre', width: '338px' }}>
+          Your yards won't wait for refined in the next 90 days.
+        </div>
+        <div id="1RZU-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '351px', width: '416px' }}>
+          <div id="1RZV-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '30px' }}>
+            USED
+          </div>
+          <div id="1RZW-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '394px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '22px' }}>
+            -80
+          </div>
+        </div>
+        <div id="1RZX-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '373px', width: '416px' }}>
+          <div id="1RZY-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '0px', width: '356px' }}>
+            <div id="1RZZ-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '183px' }}>
+              Construction yard at Charter
+            </div>
+            <div id="1S00-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '189px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '119px' }}>
+              Sibyl keeps it busy
+            </div>
+          </div>
+          <div id="1S01-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '394px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '22px' }}>
+            -22
+          </div>
+        </div>
+        <div id="1S02-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '393px', width: '416px' }}>
+          <div id="1S03-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '0px', width: '356px' }}>
+            <div id="1S04-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '180px' }}>
+              Construction yard at Classis
+            </div>
+            <div id="1S05-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '186px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '119px' }}>
+              Sibyl keeps it busy
+            </div>
+          </div>
+          <div id="1S06-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '394px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '22px' }}>
+            -22
+          </div>
+        </div>
+        <div id="1S07-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '413px', width: '416px' }}>
+          <div id="1S08-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '0px', width: '356px' }}>
+            <div id="1S09-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '180px' }}>
+              Construction yard at Navalia
+            </div>
+            <div id="1S0A-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '186px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '119px' }}>
+              Sibyl keeps it busy
+            </div>
+          </div>
+          <div id="1S0B-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '394px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '22px' }}>
+            -22
+          </div>
+        </div>
+        <div id="1S0C-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '433px', width: '416px' }}>
+          <div id="1S0D-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '0px', width: '356px' }}>
+            <div id="1S0E-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '175px' }}>
+              Training facility at Charter
+            </div>
+            <div id="1S0F-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '181px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '80px' }}>
+              done day 124
+            </div>
+          </div>
+          <div id="1S0G-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '401px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '15px' }}>
+            -7
+          </div>
+        </div>
+        <div id="1S0H-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '453px', width: '416px' }}>
+          <div id="1S0I-0" style={{ boxSizing: 'border-box', height: '20px', left: '0px', position: 'absolute', top: '0px', width: '356px' }}>
+            <div id="1S0J-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '0px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '172px' }}>
+              Training facility at Navalia
+            </div>
+            <div id="1S0K-0" style={{ boxSizing: 'border-box', color: '#7893C5', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '178px', lineHeight: '23px', position: 'absolute', top: '-1.5px', whiteSpace: 'pre', width: '80px' }}>
+              done day 124
+            </div>
+          </div>
+          <div id="1S0L-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', height: '23px', left: '401px', lineHeight: '23px', position: 'absolute', textAlign: 'right', top: '-1.5px', whiteSpace: 'pre', width: '15px' }}>
+            -7
+          </div>
+        </div>
+      </div>
+    </div>
+  )

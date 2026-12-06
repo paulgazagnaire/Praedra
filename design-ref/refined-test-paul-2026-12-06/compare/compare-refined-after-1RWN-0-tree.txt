@@ -1,0 +1,37 @@
+Frame "Refined card / after" (1RWN-0) 436×489
+  Rectangle "Background" (1RWO-0) 436×489
+  Frame "Refined card" (1RWP-0) 416×473
+    Frame "Group: REFINED" (1RWQ-0) 416×25
+      Frame "Frame" (1RWR-0) 111×30
+        Text "REFINED" (1RWS-0) 71×30 "REFINED"
+        Text "369" (1RWT-0) 32×30 "369"
+      Text "-16 every 30 days" (1RWU-0) 111×23 "-16 every 30 days"
+    Text "Your yards won't wait for refined in the next 90 d" (1RWV-0) 338×20 "Your yards won't wait for refined in the next 90 days."
+    Frame "Group: USED" (1RZU-0) 416×20
+      Text "USED" (1RZV-0) 30×23 "USED"
+      Text "-80" (1RZW-0) 22×23 "-80"
+    Frame "Group: Construction yard at Charter" (1RZX-0) 416×20
+      Frame "Group: Construction yard at Charter" (1RZY-0) 356×20
+        Text "Construction yard at Charter" (1RZZ-0) 183×23 "Construction yard at Charter"
+        Text "Sibyl keeps it busy" (1S00-0) 119×23 "Sibyl keeps it busy"
+      Text "-22" (1S01-0) 22×23 "-22"
+    Frame "Group: Construction yard at Classis" (1S02-0) 416×20
+      Frame "Group: Construction yard at Classis" (1S03-0) 356×20
+        Text "Construction yard at Classis" (1S04-0) 180×23 "Construction yard at Classis"
+        Text "Sibyl keeps it busy" (1S05-0) 119×23 "Sibyl keeps it busy"
+      Text "-22" (1S06-0) 22×23 "-22"
+    Frame "Group: Construction yard at Navalia" (1S07-0) 416×20
+      Frame "Group: Construction yard at Navalia" (1S08-0) 356×20
+        Text "Construction yard at Navalia" (1S09-0) 180×23 "Construction yard at Navalia"
+        Text "Sibyl keeps it busy" (1S0A-0) 119×23 "Sibyl keeps it busy"
+      Text "-22" (1S0B-0) 22×23 "-22"
+    Frame "Group: Training facility at Charter" (1S0C-0) 416×20
+      Frame "Group: Training facility at Charter" (1S0D-0) 356×20
+        Text "Training facility at Charter" (1S0E-0) 175×23 "Training facility at Charter"
+        Text "done day 124" (1S0F-0) 80×23 "done day 124"
+      Text "-7" (1S0G-0) 15×23 "-7"
+    Frame "Group: Training facility at Navalia" (1S0H-0) 416×20
+      Frame "Group: Training facility at Navalia" (1S0I-0) 356×20
+        Text "Training facility at Navalia" (1S0J-0) 172×23 "Training facility at Navalia"
+        Text "done day 124" (1S0K-0) 80×23 "done day 124"
+      Text "-7" (1S0L-0) 15×23 "-7"

@@ -1,0 +1,215 @@
+Frame "Refined card - test paul" (1S0M-0) 400×330
+  Frame "Frame" (1S0N-0) 352×40
+    Frame "Frame" (1S16-0) 144×40
+      Text "CHARTER" (1S0O-0) 94×40 "REFINED"
+      Text "CHARTER" (1S15-0) 42×40 "369"
+    Frame "Frame" (1SF8-0) 133×20
+      Frame "icon-arrows-down-right-8-words" (1SKW-0) 16×16
+        Rectangle "Rectangle" (1SKX-0) 2×2
+        Rectangle "Rectangle" (1SKY-0) 2×2
+        Rectangle "Rectangle" (1SKZ-0) 2×6
+        Rectangle "Rectangle" (1SL0-0) 2×2
+        Rectangle "Rectangle" (1SL1-0) 2×2
+        Rectangle "Rectangle" (1SL2-0) 4×2
+        Rectangle "Rectangle" (1SL3-0) 8×2
+        Rectangle "Rectangle" (1SL4-0) 2×2
+      Text "CHARTER" (1SFS-0) 109×20 "-16 every 30 days"
+  Rectangle "Base line" (1SDD-0) 352×1
+  Frame "Frame" (1SFT-0) 350×56
+    Frame "Frame" (1SJ1-0) 350×40
+      Frame "Frame" (1S9Q-0) 215×40
+        Frame "Frame" (1SC2-0) 8×29
+          Rectangle "Bar" (1S9R-0) 8×6
+          Rectangle "Bar" (1SC3-0) 8×22
+        Frame "Frame" (1SC4-0) 8×23
+          Rectangle "Bar" (1SC6-0) 8×10
+          Rectangle "Bar" (1SC5-0) 8×12
+        Frame "Frame" (1SC7-0) 8×32
+          Rectangle "Bar" (1SC9-0) 8×16
+          Rectangle "Bar" (1SC8-0) 8×15
+        Frame "Frame" (1SCA-0) 8×29
+          Rectangle "Bar" (1SCC-0) 8×8
+          Rectangle "Bar" (1SCB-0) 8×20
+        Frame "Frame" (1SCD-0) 8×33
+          Rectangle "Bar" (1SCF-0) 8×9
+          Rectangle "Bar" (1SCE-0) 8×23
+        Frame "Frame" (1SCG-0) 8×34
+          Rectangle "Bar" (1SCI-0) 8×8
+          Rectangle "Bar" (1SCH-0) 8×25
+        Frame "Frame" (1SCJ-0) 8×30
+          Rectangle "Bar" (1SCL-0) 8×10
+          Rectangle "Bar" (1SCK-0) 8×19
+        Frame "Frame" (1SCM-0) 8×29
+          Rectangle "Bar" (1SCO-0) 8×6
+          Rectangle "Bar" (1SCN-0) 8×22
+        Frame "Frame" (1SCP-0) 8×38
+          Rectangle "Bar" (1SCR-0) 8×9
+          Rectangle "Bar" (1SCQ-0) 8×28
+        Frame "Frame" (1SJ5-0) 8×29
+          Rectangle "Bar" (1SJ7-0) 8×6
+          Rectangle "Bar" (1SJ6-0) 8×22
+        Frame "Frame" (1SJ2-0) 8×40
+          Rectangle "Bar" (1SJ4-0) 8×16
+          Rectangle "Bar" (1SJ3-0) 8×23
+        Frame "Frame" (1SJN-0) 8×38
+          Rectangle "Bar" (1SJP-0) 8×9
+          Rectangle "Bar" (1SJO-0) 8×28
+        Frame "Frame" (1SCS-0) 8×39
+          Rectangle "Bar" (1SCU-0) 8×6
+          Rectangle "Bar" (1SCT-0) 8×32
+        Frame "Frame" (1SCV-0) 8×40
+          Rectangle "Bar" (1SCX-0) 8×16
+          Rectangle "Bar" (1SCW-0) 8×23
+        Frame "Frame" (1SCY-0) 8×35
+          Rectangle "Bar" (1SD0-0) 8×24
+          Rectangle "Bar" (1SCZ-0) 8×10
+        Frame "Frame" (1SJ8-0) 8×40
+          Rectangle "Bar" (1SJA-0) 8×16
+          Rectangle "Bar" (1SJ9-0) 8×23
+        Frame "Frame" (1SD1-0) 8×37
+          Rectangle "Bar" (1SD3-0) 8×28
+          Rectangle "Bar" (1SD2-0) 8×8
+        Frame "Frame" (1SD4-0) 8×21
+          Rectangle "Bar" (1SD6-0) 8×8
+          Rectangle "Bar" (1SD5-0) 8×12
+        Frame "Frame" (1SJK-0) 8×40
+          Rectangle "Bar" (1SJM-0) 8×16
+          Rectangle "Bar" (1SJL-0) 8×23
+        Frame "Frame" (1SJB-0) 8×21
+          Rectangle "Bar" (1SJD-0) 8×8
+          Rectangle "Bar" (1SJC-0) 8×12
+        Frame "Frame" (1SD7-0) 8×30
+          Rectangle "Bar" (1SD9-0) 8×10
+          Rectangle "Bar" (1SD8-0) 8×19
+        Frame "Frame" (1SJE-0) 8×37
+          Rectangle "Bar" (1SJG-0) 8×28
+          Rectangle "Bar" (1SJF-0) 8×8
+        Frame "Frame" (1SDA-0) 8×29
+          Rectangle "Bar" (1SDC-0) 8×6
+          Rectangle "Bar" (1SDB-0) 8×22
+        Frame "Frame" (1SJH-0) 8×35
+          Frame "Frame" (1SJQ-0) 3×5
+            Rectangle "Rectangle" (1SJR-0) 1×1
+            Rectangle "Rectangle" (1SJS-0) 1×1
+            Rectangle "Rectangle" (1SJT-0) 1×1
+            Rectangle "Rectangle" (1SJU-0) 1×1
+            Rectangle "Rectangle" (1SJV-0) 1×1
+            Rectangle "Rectangle" (1SJW-0) 1×1
+            Rectangle "Rectangle" (1SJX-0) 1×1
+            Rectangle "Rectangle" (1SJY-0) 1×1
+            Rectangle "Rectangle" (1SJZ-0) 1×1
+          Rectangle "Bar" (1SJJ-0) 8×6
+          Rectangle "Bar" (1SJI-0) 8×22
+      Frame "Frame" (1SHO-0) 134×40
+        Frame "Frame" (1SIY-0) 8×22
+          Rectangle "Bar" (1SIZ-0) 8×22
+        Frame "Frame" (1SIV-0) 8×23
+          Rectangle "Bar" (1SIW-0) 8×23
+        Frame "Frame" (1SIS-0) 8×24
+          Rectangle "Bar" (1SIT-0) 8×24
+        Frame "Frame" (1SIP-0) 8×24
+          Rectangle "Bar" (1SIQ-0) 8×24
+        Frame "Frame" (1SIM-0) 8×24
+          Rectangle "Bar" (1SIN-0) 8×24
+        Frame "Frame" (1SIJ-0) 8×25
+          Rectangle "Bar" (1SIK-0) 8×25
+        Frame "Frame" (1SIG-0) 8×25
+          Rectangle "Bar" (1SIH-0) 8×25
+        Frame "Frame" (1SID-0) 8×26
+          Rectangle "Bar" (1SIE-0) 8×26
+        Frame "Frame" (1SIA-0) 8×27
+          Rectangle "Bar" (1SIB-0) 8×27
+        Frame "Frame" (1SI7-0) 8×27
+          Rectangle "Bar" (1SI8-0) 8×27
+        Frame "Frame" (1SI4-0) 8×26
+          Rectangle "Bar" (1SI5-0) 8×26
+        Frame "Frame" (1SI1-0) 8×26
+          Rectangle "Bar" (1SI2-0) 8×26
+        Frame "Frame" (1SHY-0) 8×26
+          Rectangle "Bar" (1SHZ-0) 8×26
+        Frame "Frame" (1SHV-0) 8×25
+          Rectangle "Bar" (1SHW-0) 8×25
+        Frame "Frame" (1SHS-0) 8×25
+          Rectangle "Bar" (1SHT-0) 8×25
+    Text "today" (1SFU-0) 34×20 "today"
+    Text "today" (1SK1-0) 32×20 "day N"
+    Text "today" (1SK0-0) 32×20 "day N"
+  Rectangle "Base line" (1SDE-0) 352×1
+  Frame "Frame" (1SLN-0) 352×128
+    Frame "Frame" (1SLL-0) 352×20
+      Text "1x" (1SL7-0) 30×20 "Made"
+      Text "1x" (1SLM-0) 21×20 "+64"
+    Frame "Frame" (1SL8-0) 352×100
+      Frame "Frame" (1SKT-0) 352×20
+        Text "42 refineries at full pace" (1SKU-0) 159×20 "42 refineries at full pace"
+        Text "252" (1SKV-0) 21×20 "252"
+      Frame "Frame" (1SL9-0) 352×20
+        Text "42 refineries at full pace" (1SLB-0) 72×20 "Upkeep load"
+        Text "252" (1SLA-0) 27×20 "-113"
+      Frame "Frame" (1SLC-0) 352×20
+        Frame "Frame" (1SM6-0) 87×20
+          Text "42 refineries at full pace" (1SLE-0) 75×20 "Low support"
+          Frame "game-icon-bar-info-8" (1SLO-0) 8×8
+            Rectangle "Rectangle" (1SLP-0) 4×1
+            Rectangle "Rectangle" (1SLQ-0) 1×1
+            Rectangle "Rectangle" (1SLR-0) 1×1
+            Rectangle "Rectangle" (1SLS-0) 1×1
+            Rectangle "Rectangle" (1SLT-0) 2×1
+            Rectangle "Rectangle" (1SLU-0) 1×1
+            Rectangle "Rectangle" (1SLV-0) 1×1
+            Rectangle "Rectangle" (1SLW-0) 1×1
+            Rectangle "Rectangle" (1SLX-0) 1×1
+            Rectangle "Rectangle" (1SLY-0) 2×1
+            Rectangle "Rectangle" (1SLZ-0) 1×1
+            Rectangle "Rectangle" (1SM0-0) 1×1
+            Rectangle "Rectangle" (1SM1-0) 2×1
+            Rectangle "Rectangle" (1SM2-0) 1×1
+            Rectangle "Rectangle" (1SM3-0) 1×1
+            Rectangle "Rectangle" (1SM4-0) 1×1
+            Rectangle "Rectangle" (1SM5-0) 4×1
+        Text "252" (1SLD-0) 20×20 "-59"
+      Frame "Frame" (1SLF-0) 352×20
+        Frame "Frame" (1SMP-0) 102×20
+          Text "42 refineries at full pace" (1SLH-0) 90×20 "Smuggled away"
+          Frame "game-icon-bar-info-8" (1SM7-0) 8×8
+            Rectangle "Rectangle" (1SM8-0) 4×1
+            Rectangle "Rectangle" (1SM9-0) 1×1
+            Rectangle "Rectangle" (1SMA-0) 1×1
+            Rectangle "Rectangle" (1SMB-0) 1×1
+            Rectangle "Rectangle" (1SMC-0) 2×1
+            Rectangle "Rectangle" (1SMD-0) 1×1
+            Rectangle "Rectangle" (1SME-0) 1×1
+            Rectangle "Rectangle" (1SMF-0) 1×1
+            Rectangle "Rectangle" (1SMG-0) 1×1
+            Rectangle "Rectangle" (1SMH-0) 2×1
+            Rectangle "Rectangle" (1SMI-0) 1×1
+            Rectangle "Rectangle" (1SMJ-0) 1×1
+            Rectangle "Rectangle" (1SMK-0) 2×1
+            Rectangle "Rectangle" (1SML-0) 1×1
+            Rectangle "Rectangle" (1SMM-0) 1×1
+            Rectangle "Rectangle" (1SMN-0) 1×1
+            Rectangle "Rectangle" (1SMO-0) 4×1
+        Text "252" (1SLG-0) 13×20 "-4"
+      Frame "Frame" (1SLI-0) 352×20
+        Frame "Frame" (1SNR-0) 227×20
+          Text "42 refineries at full pace" (1SLK-0) 97×20 "Waiting for raw"
+          Text "42 refineries at full pace" (1SNS-0) 114×20 "- build more mines"
+          Frame "game-icon-bar-info-8" (1SN9-0) 8×8
+            Rectangle "Rectangle" (1SNA-0) 4×1
+            Rectangle "Rectangle" (1SNB-0) 1×1
+            Rectangle "Rectangle" (1SNC-0) 1×1
+            Rectangle "Rectangle" (1SND-0) 1×1
+            Rectangle "Rectangle" (1SNE-0) 2×1
+            Rectangle "Rectangle" (1SNF-0) 1×1
+            Rectangle "Rectangle" (1SNG-0) 1×1
+            Rectangle "Rectangle" (1SNH-0) 1×1
+            Rectangle "Rectangle" (1SNI-0) 1×1
+            Rectangle "Rectangle" (1SNJ-0) 2×1
+            Rectangle "Rectangle" (1SNK-0) 1×1
+            Rectangle "Rectangle" (1SNL-0) 1×1
+            Rectangle "Rectangle" (1SNM-0) 2×1
+            Rectangle "Rectangle" (1SNN-0) 1×1
+            Rectangle "Rectangle" (1SNO-0) 1×1
+            Rectangle "Rectangle" (1SNP-0) 1×1
+            Rectangle "Rectangle" (1SNQ-0) 4×1
+        Text "252" (1SLJ-0) 20×20 "-12"
