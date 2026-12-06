@@ -41,12 +41,13 @@ public class DefaultStartPlayTests
 
     // Ponytail on #404: the floor above mixes two changes (the Hand AI's walled Charter and the Collective's own plans), so this one pins the
     // Collective alone: against a Medium Hand that does not wall Charter (FortifyWorlds 0, the Hand AI before 2026-11-27) the Medium Collective
-    // keeps the old floor, at least 5 of 8 won by day 3000.
+    // keeps the old floor, at least 5 of 8 won by day 3000. Paul 2026-12-06 ("run 24 rounds", after ripple 6 gave 4 of 8 on seeds 1-8): seeds 1 to
+    // 24, same ratio, at least 15 of 24.
     [Trait("Category", "Play")]
     [Fact]
     public void DefaultStart_MediumCollectiveBeatsAnUnwalledHand()
     {
-        var games = MultiSeed.Play(MultiSeed.OneToEight, seed =>
+        var games = MultiSeed.Play(Enumerable.Range(1, 24).ToArray(), seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE });
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 0 }, AiLevels.For(AiLevel.Medium));
@@ -55,6 +56,6 @@ public class DefaultStartPlayTests
         });
         foreach (var g in games) _out.WriteLine($"seed {g.Seed}: winner {g.Winner?.ToString() ?? "none"} day {g.Day}");
         int collective = games.Count(g => g.Winner == Side.Collective);
-        Assert.True(collective >= 5, $"the Collective won {collective} of 8 Medium games against an unwalled Hand by day 3000");
+        Assert.True(collective >= 15, $"the Collective won {collective} of 24 Medium games against an unwalled Hand by day 3000");
     }
 }
