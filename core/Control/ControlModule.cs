@@ -382,7 +382,7 @@ public sealed class ControlModule
     /// rule: m6-influence-zones §Areas S1.</summary>
     public int AreaRadius { get; set; }
     /// <summary>Above 0 (with AreaRadius): the capture ripple walks at most this many worlds, the nearest within AreaRadius, so a ripple in the
-    /// dense core (30 worlds within 60 of Charter) is no bigger than a sector's (9). rule: m6-influence-zones §Areas S1 (RippleWorlds).</summary>
+    /// dense core (30 worlds within 60 of Charter) is about a sector's size (12 DEFAULT). rule: m6-influence-zones §Areas S1 (RippleWorlds).</summary>
     public int AreaWorlds { get; set; }
 
     private void SectorStep(StepContext ctx, CaptureInfo info, int prevMil, int newMil)

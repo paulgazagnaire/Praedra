@@ -51,6 +51,8 @@ public class GamesEndTests
         // Influence zones on 2026-12-04 (PR #515; Paul chose "Yes, allow 4 and turn zones on" 2026-12-05): seeds 1 to 8 measure 4 of 8 open
         // (seeds 2, 4, 6, 8), but over 48 seeds (sim influence --preset med_a --levels mm --seeds 1-48) zones with overstretch 50 end games MORE
         // often: open 23 -> 17, Collective wins 18 -> 27, Hand 7 -> 4. Bar 4.
-        Assert.True(open <= 4, $"{open} of 8 Medium mirrors have no winner by day 3000");
+        // Capture ripple 12 worlds (RippleWorlds, Paul chose "Yes, 12 worlds" 2026-12-06): seeds 1 to 8 give 5 of 8 open (seeds 2, 4, 5, 6, 8), but
+        // over 48 seeds (sim influence --preset med_a --levels mm --seeds 1-48) ripple 9 and 12 leave the same 23 open. Bar 5.
+        Assert.True(open <= 5, $"{open} of 8 Medium mirrors have no winner by day 3000");
     }
 }
