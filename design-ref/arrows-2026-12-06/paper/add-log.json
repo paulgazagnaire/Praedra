@@ -1,0 +1,20 @@
+{
+ "board": "1HKL-1",
+ "backup_png": "ok",
+ "row": "1K2H-1",
+ "cells_before": 11,
+ "cell-Arrow down-right": {
+  "cell": "1S17-0",
+  "pixels": 18,
+  "absolute": 18
+ },
+ "cell-Arrow up-right": {
+  "cell": "1S1U-0",
+  "pixels": 27,
+  "absolute": 27
+ },
+ "cells_after": 13,
+ "first_cells_same": true,
+ "after_section_png": "ok",
+ "after_sheet_png": "ok"
+}
