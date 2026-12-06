@@ -46,8 +46,8 @@ public sealed record InfluenceParams
     /// Used only with InfluenceZones on. rule: m6-influence-zones §Areas (Paul 2026-12-04, 8B: replace all the sector rules).</summary>
     public int AreaRadius { get; init; } = 60;
     /// <summary>The capture ripple walks at most this many worlds of the area (the nearest; 0 = the whole area). An area of 60 holds 10 worlds at
-    /// the median but 30 around Charter; uncapped, the Collective won 100 of 128 Hard games (2026-12-05). Pooled 128 MedE Hard games (Hand /
-    /// Collective / open, Hearths lost): sectors 21 / 68 / 39, 42; cap 9 13 / 55 / 60, 49; cap 12 8 / 69 / 51, 39. 12 matches the sector
-    /// Collective and Hearth numbers with fewer stalls than 9. DEFAULT. rule: m6-influence-zones §Areas S1.</summary>
-    public int RippleWorlds { get; init; } = 12;
+    /// the median but 30 around Charter; uncapped, the Collective won 100 of 128 Hard games (2026-12-05). Fresh MedE Hard seeds 1813-1940 (Hand /
+    /// Collective / open, Hearths lost): sectors 8 / 69 / 51, 42; cap 12 9 / 83 / 36, 29; cap 9 10 / 63 / 55, 43; cap 6 17 / 54 / 57, 54.
+    /// 6: Paul's pick 2026-12-06 (card "Go to 6"), the Collective a little easier to beat than with sectors. rule: m6-influence-zones §Areas S1.</summary>
+    public int RippleWorlds { get; init; } = 6;
 }
