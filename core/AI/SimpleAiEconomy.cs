@@ -747,7 +747,6 @@ public sealed partial class SimpleAi
         if (system == CriticalSystem() && CapitalAlarm()) t = Math.Max(t, _p.CapitalAlarmGarrison);
         if (_p.ShelledGarrison > 0 && ShelledLately(system)) t = Math.Max(t, _p.ShelledGarrison);
         if (_p.ReadTellsGarrison > 0 && ReadTellsOn && Told(system)) t = Math.Max(t, _p.ReadTellsGarrison); // SimpleAiHandPlans.cs
-        if (BrittleOn && Brittle(system)) t = Math.Max(t, 1); // SimpleAiHandPlans.cs
         return t;
     }
 

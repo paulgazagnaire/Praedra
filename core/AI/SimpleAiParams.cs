@@ -306,16 +306,6 @@ public sealed partial record SimpleAiParams
     /// not, the Hand had seen no tell within 60 map units of it in the 90 days before. 0 = off (DEFAULT; Easy and Medium). Hand only.
     /// </summary>
     public int ReadTellsGarrison { get; init; }
-    /// <summary>
-    /// Brittle worlds (AI trainer "Maverick" 2026-12-06, Paul's "Yes, look" at the Hand AI winning less with influence zones): a held world
-    /// with no regiments stays the side's only while its support is 60 or more (m2-control-and-capture, Derived), and a world won over by a
-    /// zone joins at exactly 60, so the first capture ripple nearby (m6-influence-zones §Areas S1) drops it to neutral. A held world whose
-    /// support is below 60 + BrittleMargin and that lies within BrittleRadius map units of a world the side's picture shows enemy-held keeps
-    /// at least one regiment (the garrison builder sends it; never loaded off). Fog only. 0 = off (DEFAULT). Hand only.
-    /// </summary>
-    public int BrittleMargin { get; init; }
-    /// <summary>Brittle worlds: map units around a held world in which an enemy-held world makes it a front world (the ripple's area, 60). DEFAULT 60.</summary>
-    public int BrittleRadius { get; init; } = 60;
     /// <summary>Read the tells: days a tell counts (Rooster's 90: the landing follows the preparation by 30 to 90 days). DEFAULT 90.</summary>
     public int ReadTellsDays { get; init; } = 90;
     /// <summary>Read the tells: map units around a held world in which its tells count (FrontAreaRadius's 60). DEFAULT 60.</summary>
