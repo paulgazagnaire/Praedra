@@ -43,7 +43,7 @@ public class ObjectIndexTests
     [Fact]
     public void IndexMatchesAFullScanAfterEverySlotOfALongGame()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 6, Preset = StartPreset.MedA });
+        var host = NewGame.Create(new NewGameOptions { Seed = 7, Preset = StartPreset.MedA });
         var state = host.Game.State;
         long version = -1; string placement = "";
         int checks = 0;
@@ -57,7 +57,7 @@ public class ObjectIndexTests
         }
         host.Game.RegisterSettle(Check, Check);
         new AiMatch(host, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(900);
-        Assert.True(host.Game.Day >= 600, "the game should run long"); // seed 6 runs to the limit (bench: day 1500)
+        Assert.True(host.Game.Day >= 600, "the game should run long"); // seed 7 runs to the limit (seed 6, the bench seed, ends on day 461 with ripple 12, Paul 2026-12-06)
         Assert.True(checks > 1000);
         AssertMatchesScan(state, "end");
     }
