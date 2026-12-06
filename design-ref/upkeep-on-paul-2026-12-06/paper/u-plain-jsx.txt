@@ -1,0 +1,356 @@
+(
+    <div id="1TCJ-0" style={{ backgroundColor: '#10141E', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSynthesis: 'none', gap: '16px', height: 'fit-content', MozOsxFontSmoothing: 'grayscale', overflow: 'clip', overflowWrap: 'anywhere', paddingBottom: '24px', paddingInline: '24px', paddingTop: '16px', WebkitFontSmoothing: 'antialiased', width: '400px' }}>
+      <div id="1TCK-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between' }}>
+        <div id="1TCL-0" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', gap: '8px' }}>
+          <div id="1TCM-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '32px', lineHeight: '40px', whiteSpace: 'pre' }}>
+            UPKEEP
+          </div>
+          <div id="1TCN-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '32px', lineHeight: '40px', whiteSpace: 'pre' }}>
+            1669
+          </div>
+        </div>
+        <div id="1TCO-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+          456 free of 2125
+        </div>
+      </div>
+      <div id="1TCP-0" style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: '0', height: '1px' }} />
+      <div id="1TCQ-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        <div id="1TCR-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <div id="1TCS-0" style={{ boxSizing: 'border-box', display: 'flex' }}>
+            <div id="1TCT-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              3000
+            </div>
+          </div>
+          <div id="1TCU-0" style={{ alignItems: 'end', borderTopColor: '#182139', borderTopStyle: 'solid', borderTopWidth: '1px', boxSizing: 'border-box', display: 'flex', flexShrink: 0, gap: '1px', height: '41px' }}>
+            <div id="1TCV-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TCW-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TCX-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TCY-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TCZ-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TD0-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TD1-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TD2-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TD3-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TD4-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TD5-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TD6-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TD7-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TD8-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TD9-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDA-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDB-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDC-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDD-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDE-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDF-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDG-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDH-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDI-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDJ-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDK-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDL-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDM-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDN-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDO-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDP-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDQ-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '9px' }} />
+              <div id="1TDR-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '21px' }} />
+            </div>
+            <div id="1TDS-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDT-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TDU-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TDV-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDW-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TDX-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TDY-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TDZ-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TE0-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TE1-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TE2-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TE3-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TE4-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TE5-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TE6-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TE7-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TE8-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TE9-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TEA-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEB-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TEC-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TED-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEE-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TEF-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TEG-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEH-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px' }} />
+              <div id="1TEI-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TEJ-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEK-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TEL-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TEM-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '2px', width: '8px' }}>
+              <div id="1TEN-0" style={{ boxSizing: 'border-box', flexShrink: '0', height: '3px', position: 'relative', width: '5px' }}>
+                <div id="1TEO-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '0px', width: '5px' }} />
+                <div id="1TEP-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', height: '1px', left: '1px', position: 'absolute', top: '1px', width: '3px' }} />
+                <div id="1TEQ-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', height: '1px', left: '2px', position: 'absolute', top: '2px', width: '1px' }} />
+              </div>
+              <div id="1TER-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+                <div id="1TES-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+                <div id="1TET-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+              </div>
+            </div>
+            <div id="1TEU-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEV-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TEW-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TEX-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TEY-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TEZ-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TF0-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TF1-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TF2-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TF3-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TF4-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TF5-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TF6-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TF7-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TF8-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TF9-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFA-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFB-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFC-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFD-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFE-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFF-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFG-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFH-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFI-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFJ-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFK-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFL-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFM-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFN-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFO-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFP-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFQ-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFR-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFS-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFT-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFU-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFV-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFW-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TFX-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TFY-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TFZ-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TG0-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TG1-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TG2-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TG3-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TG4-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TG5-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+            <div id="1TG6-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', width: '8px' }}>
+              <div id="1TG7-0" style={{ backgroundColor: '#1D2231', boxSizing: 'border-box', flexShrink: '0', height: '6px' }} />
+              <div id="1TG8-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '22px' }} />
+            </div>
+          </div>
+        </div>
+        <div id="1TG9-0" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', width: '350px' }}>
+          <div id="1TGA-0" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', flexShrink: '0', width: '213px' }}>
+            <div id="1TGB-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexBasis: '0px', flexGrow: '1', flexShrink: '1', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              day 33
+            </div>
+            <div id="1TGC-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'center', whiteSpace: 'pre', width: '40px' }}>
+              today
+            </div>
+          </div>
+          <div id="1TGD-0" style={{ boxSizing: 'border-box', color: '#54638A', flexBasis: '0px', flexGrow: '1', flexShrink: '1', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+            day 188
+          </div>
+        </div>
+        <div id="1TGE-0" style={{ alignItems: 'center', boxSizing: 'border-box', columnGap: '14px', display: 'flex', flexWrap: 'wrap', rowGap: '4px' }}>
+          <div id="1TGF-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexShrink: '0', gap: '6px' }}>
+            <div id="1TGG-0" style={{ backgroundColor: '#909EBD', boxSizing: 'border-box', flexShrink: '0', height: '8px', width: '8px' }} />
+            <div id="1TGH-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              used
+            </div>
+          </div>
+          <div id="1TGI-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexShrink: '0', gap: '6px' }}>
+            <div id="1TGJ-0" style={{ backgroundColor: '#4A5878', boxSizing: 'border-box', flexShrink: '0', height: '8px', width: '8px' }} />
+            <div id="1TGK-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              free
+            </div>
+          </div>
+          <div id="1TGL-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexShrink: '0', gap: '6px' }}>
+            <div id="1TGM-0" style={{ backgroundColor: '#2A303E', boxSizing: 'border-box', flexShrink: '0', height: '8px', width: '8px' }} />
+            <div id="1TGN-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              forecast
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="1TGO-0" style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: '0', height: '1px' }} />
+      <div id="1TGP-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div id="1TGQ-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div id="1TGR-0" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between' }}>
+            <div id="1TGS-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              USED
+            </div>
+            <div id="1TGT-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              1669
+            </div>
+          </div>
+          <div id="1TGU-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+            <div id="1TGV-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1TGW-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1TGX-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  Ships and squadrons
+                </div>
+              </div>
+              <div id="1TGY-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                437
+              </div>
+            </div>
+            <div id="1TGZ-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1TH0-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1TH1-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  Regiments, special forces
+                </div>
+              </div>
+              <div id="1TH2-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                969
+              </div>
+            </div>
+            <div id="1TH3-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1TH4-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1TH5-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  Buildings
+                </div>
+              </div>
+              <div id="1TH6-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                201
+              </div>
+            </div>
+            <div id="1TH7-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1TH8-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1TH9-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  Ordered, not built yet
+                </div>
+              </div>
+              <div id="1THA-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                62
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="1THB-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div id="1THC-0" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', justifyContent: 'space-between' }}>
+            <div id="1THD-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              LIMIT
+            </div>
+            <div id="1THE-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+              2125
+            </div>
+          </div>
+          <div id="1THF-0" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+            <div id="1THG-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1THH-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1THI-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  41 mines, 42 refineries
+                </div>
+                <div id="1THJ-0" style={{ boxSizing: 'border-box', flexShrink: '0', height: '8px', position: 'relative', width: '8px' }}>
+                  <div id="1THK-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '2px', position: 'absolute', top: '0px', width: '4px' }} />
+                  <div id="1THL-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '1px', position: 'absolute', top: '1px', width: '1px' }} />
+                  <div id="1THM-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '6px', position: 'absolute', top: '1px', width: '1px' }} />
+                  <div id="1THN-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '2px', width: '1px' }} />
+                  <div id="1THO-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '2px', width: '2px' }} />
+                  <div id="1THP-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '2px', width: '1px' }} />
+                  <div id="1THQ-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '3px', width: '1px' }} />
+                  <div id="1THR-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '3px', width: '1px' }} />
+                  <div id="1THS-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '4px', width: '1px' }} />
+                  <div id="1THT-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '4px', width: '2px' }} />
+                  <div id="1THU-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '4px', width: '1px' }} />
+                  <div id="1THV-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '5px', width: '1px' }} />
+                  <div id="1THW-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '5px', width: '2px' }} />
+                  <div id="1THX-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '5px', width: '1px' }} />
+                  <div id="1THY-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '1px', position: 'absolute', top: '6px', width: '1px' }} />
+                  <div id="1THZ-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '6px', position: 'absolute', top: '6px', width: '1px' }} />
+                  <div id="1TI0-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '2px', position: 'absolute', top: '7px', width: '4px' }} />
+                </div>
+              </div>
+              <div id="1TI1-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                2050
+              </div>
+            </div>
+            <div id="1TI2-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
+              <div id="1TI3-0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexBasis: '0px', flexGrow: '1', flexShrink: '1', flexWrap: 'wrap', gap: '6px', minWidth: '0px' }}>
+                <div id="1TI4-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre' }}>
+                  Great-route tolls
+                </div>
+                <div id="1TI5-0" style={{ boxSizing: 'border-box', flexShrink: '0', height: '8px', position: 'relative', width: '8px' }}>
+                  <div id="1TI6-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '2px', position: 'absolute', top: '0px', width: '4px' }} />
+                  <div id="1TI7-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '1px', position: 'absolute', top: '1px', width: '1px' }} />
+                  <div id="1TI8-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '6px', position: 'absolute', top: '1px', width: '1px' }} />
+                  <div id="1TI9-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '2px', width: '1px' }} />
+                  <div id="1TIA-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '2px', width: '2px' }} />
+                  <div id="1TIB-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '2px', width: '1px' }} />
+                  <div id="1TIC-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '3px', width: '1px' }} />
+                  <div id="1TID-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '3px', width: '1px' }} />
+                  <div id="1TIE-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '4px', width: '1px' }} />
+                  <div id="1TIF-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '4px', width: '2px' }} />
+                  <div id="1TIG-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '4px', width: '1px' }} />
+                  <div id="1TIH-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '0px', position: 'absolute', top: '5px', width: '1px' }} />
+                  <div id="1TII-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '3px', position: 'absolute', top: '5px', width: '2px' }} />
+                  <div id="1TIJ-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '7px', position: 'absolute', top: '5px', width: '1px' }} />
+                  <div id="1TIK-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '1px', position: 'absolute', top: '6px', width: '1px' }} />
+                  <div id="1TIL-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '6px', position: 'absolute', top: '6px', width: '1px' }} />
+                  <div id="1TIM-0" style={{ backgroundColor: '#54638A', boxSizing: 'border-box', height: '1px', left: '2px', position: 'absolute', top: '7px', width: '4px' }} />
+                </div>
+              </div>
+              <div id="1TIN-0" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px', textAlign: 'right', whiteSpace: 'pre' }}>
+                75
+              </div>
+            </div>
+          </div>
+          <div id="1TIO-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px' }}>
+            This load costs you 113 refined every 30 days: mine and refinery cycles take 9 days, not 5.
+          </div>
+          <div id="1TIP-0" style={{ boxSizing: 'border-box', color: '#7893C5', flexShrink: '0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui, sans-serif', fontSize: '16px', lineHeight: '20px' }}>
+            If you went over today, you would lose Tranches at Akousma first.
+          </div>
+        </div>
+      </div>
+    </div>
+  )
