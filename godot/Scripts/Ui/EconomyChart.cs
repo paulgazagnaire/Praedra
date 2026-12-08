@@ -6,182 +6,224 @@ using System.Linq;
 namespace PraedraViewer;
 
 /// <summary>
-/// The chart on the Refined and Upkeep cards (Paul 2026-11-30, "All A"): the days behind as a solid line, the forecast ahead as a dashed one,
-/// a thin line at today. Refined: the stock, with refined made (up) and used by the yards (down) as bars of six days under it, the ones ahead
-/// fainter, and an amber mark on the day the yards start to wait. Upkeep: the load and the limit as two lines, the room between them faintly
-/// filled, red where the load is over. The marks name themselves where they start ("stock", "made", "used", "limit"): no key under
-/// the chart (Paul 2026-12-05: "very vibe designed"; unslop pass). Colour only where it means something: amber and red for trouble, the rest in
-/// the window's blue-greys. Lines and marks are vector, over the window's flat colours (rule A1). Screens only: it draws what it is given.
+/// The chart on the Refined and Upkeep cards, in Paul's look (Paper "Refined card - test paul", 2026-12-06, and the cards built on it:
+/// specs/ui/paper/refined-on-paul-2026-12-06/ and upkeep-on-paul-2026-12-06/). Pixel bars of four days, 8 px wide and 1 px apart, 40 px
+/// tall: 22 behind (the last one ends today, marked by a small triangle) and the forecast ahead in a dim tone. Refined: the stock, an amber
+/// floor where it is empty, and under it what was made (up) and used (down) on their own scale, the days behind only. Upkeep: the load and
+/// the room left, stacked up to the limit (Paul's merged bar, which fits here: both are levels), red above the limit. The top of the scale,
+/// the days under the bars and a legend. Colour only for trouble (amber, red); the rest in the window's blue-greys. Screens only: it draws
+/// what it is given.
 /// </summary>
-public partial class EconomyChart : Control
+public partial class EconomyChart : VBoxContainer
 {
-    /// <summary>One day: the line's value (refined in stock, or upkeep load), what was made and used that day (whole refined, Refined only)
-    /// and the upkeep limit (Upkeep only).</summary>
+    /// <summary>One day: the bar's value (refined in stock, or upkeep load), what was made and used that day (hundredths of refined,
+    /// Refined only) and the upkeep limit (Upkeep only).</summary>
     public readonly record struct Day(int D, int Value, int Up, int Down, int Limit);
 
     public IReadOnlyList<Day> Past = Array.Empty<Day>(), Ahead = Array.Empty<Day>();
-    public int Today, Back = 90, Forward = 90;
+    public int Today;
     public bool Upkeep;
-    /// <summary>Refined: the day the yards start to wait (amber mark), or null.</summary>
-    public int? WaitDay;
-    /// <summary>Small pins on the axis: a day and its word (a refinery standing, room added).</summary>
-    public IReadOnlyList<(int Day, string Text)> Pins = Array.Empty<(int, string)>();
 
-    public const int W = 416, H = 150;
-    const int LineTop = 14, LineBottom = 96, BarsTop = 102, BarsBottom = 130, AxisY = 146;
-    const int BarDays = 6;
+    /// <summary>The card's inner width (Paul's frame: 400 wide, 24 px each side).</summary>
+    public const int W = 352;
+    public const int BarDays = 4, BarW = 8, Gap = 1, BarH = 40, FlowH = 12, PastBars = 22, Slots = 39;
+    const int Pitch = BarW + Gap;
+
+    /// <summary>The forecast bars (Paul's frame), and the room ahead one step under them.</summary>
+    public static readonly Color Forecast = new("2a303e"), ForecastFree = new("1d2231");
+
+    /// <summary>A bar: the days it covers, its value and limit on its last day, and what was made and used over it (whole refined).</summary>
+    internal readonly record struct Bar(int From, int To, int Value, int Limit, double Made, double Used, bool Ahead);
+
+    internal List<Bar> PastBarsOf() => Bars(Past, fromEnd: true, ahead: false).TakeLast(PastBars).ToList();
+    internal List<Bar> AheadBarsOf(int pastCount) => Bars(Ahead, fromEnd: false, ahead: true).Take(Math.Max(0, Slots - pastCount)).ToList();
 
     public EconomyChart()
     {
-        CustomMinimumSize = new Vector2(W, H);
         MouseFilter = MouseFilterEnum.Ignore;
+        AddThemeConstantOverride("separation", 4);
     }
 
-    float X(int day) => (day - (Today - Back)) * (W - 1f) / Math.Max(1, Back + Forward);
+    public override void _Ready() => Build();
 
-    public override void _Draw()
+    void Build()
     {
-        var font = Ui.WinFace;
-        const int fs = 16;
-        int bottom = Upkeep ? BarsBottom : LineBottom;
-        int max = 1;
-        foreach (var d in Past.Concat(Ahead)) max = Math.Max(max, Math.Max(d.Value, Upkeep ? d.Limit : 0));
-        max = Nice(max * 11 / 10);
-        float Y(int v) => bottom - (bottom - LineTop) * Math.Clamp(v, 0, max) / (float)max;
-        int first = Past.Count > 0 ? Past[0].D : Today;
-        float startX = Math.Max(0, X(first));
+        var past = PastBarsOf();
+        var ahead = AheadBarsOf(past.Count);
+        var all = past.Concat(ahead).ToList();
+        int top = Nice(Math.Max(1, all.Count == 0 ? 1 : all.Max(b => Upkeep ? Math.Max(b.Value, b.Limit) : b.Value)) * 11 / 10);
+        double flowTop = Math.Max(1, all.Count == 0 ? 1 : all.Max(b => Math.Max(b.Made, b.Used)));
 
-        // the frame: the base line and the top value, today's line
-        DrawLine(new Vector2(0, bottom + 0.5f), new Vector2(W, bottom + 0.5f), Look.Line, 1);
-        DrawString(font, new Vector2(0, LineTop - 2), max.ToString(), HorizontalAlignment.Left, -1, fs, Look.Muted);
-        float tx = Mathf.Round(X(Today)) + 0.5f;
-        DrawLine(new Vector2(tx, LineTop - 12), new Vector2(tx, Upkeep ? bottom : BarsBottom), Look.Soft, 1);
+        // the top of the scale, the bars on a 1 px line
+        var stock = Column(2);
+        stock.AddChild(Look.Words(top.ToString(), 16, Look.Muted));
+        stock.AddChild(new BarBand { Chart = this, List = all, PastCount = past.Count, Top = top, CustomMinimumSize = new Vector2(W, BarH + 1) });
+        if (Upkeep) AddChild(stock);
+        else
+        {
+            var both = Column(6);
+            both.AddChild(stock);
+            both.AddChild(new FlowBand { List = past, Top = flowTop, CustomMinimumSize = new Vector2(W, 2 * FlowH + 1) });
+            AddChild(both);
+        }
 
+        // the days: the first one kept, today under its bar, the last one ahead (dim, as the forecast); on the Upkeep card the last day sits
+        // at the end of the bars, as in Paper
+        int width = Upkeep ? all.Count * Pitch - Gap : W;
+        var axis = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(width, 0), SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
+        axis.AddThemeConstantOverride("separation", 0);
+        if (past.Count > 0)
+        {
+            int centre = (past.Count - 1) * Pitch + BarW / 2;
+            var behind = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(centre + 20, 0) };
+            behind.AddThemeConstantOverride("separation", 0);
+            var first = Look.Words($"day {past[0].From}", 16, Look.Text);
+            first.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            behind.AddChild(first);
+            var today = Look.Words("today", 16, Look.Text);
+            today.CustomMinimumSize = new Vector2(40, 0);
+            today.HorizontalAlignment = HorizontalAlignment.Center;
+            behind.AddChild(today);
+            axis.AddChild(behind);
+        }
+        if (ahead.Count > 0)
+        {
+            var last = Look.Words($"day {ahead[^1].To}", 16, Look.Soft);
+            last.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            last.HorizontalAlignment = HorizontalAlignment.Right;
+            axis.AddChild(last);
+        }
+        AddChild(axis);
+
+        // the legend: what each tone is; amber and red only when the chart shows them
+        var legend = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };
+        legend.AddThemeConstantOverride("h_separation", 14);
+        legend.AddThemeConstantOverride("v_separation", 4);
         if (Upkeep)
         {
-            // the room between load and limit, faintly (it is room, not good news); red where the load is over the limit
-            foreach (var d in Past.Concat(Ahead))
-            {
-                float x0 = Math.Max(0, X(d.D - 1)), x1 = X(d.D);
-                if (d.Limit > d.Value) DrawRect(new Rect2(x0, Y(d.Limit), x1 - x0, Y(d.Value) - Y(d.Limit)), Look.Line);
-                else if (d.Value > d.Limit) DrawRect(new Rect2(x0, Y(d.Value), x1 - x0, Y(d.Limit) - Y(d.Value)), new Color(Ui.Danger, 0.25f));
-            }
-            Series(Past, d => d.Limit, Look.Accent, false, Y, steps: true);
-            Series(Ahead, d => d.Limit, Look.Accent, true, Y, steps: true);
+            Key(legend, Look.Accent, "used");
+            Key(legend, Look.AccentDeep, "free");
+            Key(legend, Forecast, "forecast");
+            if (all.Any(b => b.Value > b.Limit)) Key(legend, Ui.Danger, "over");
         }
         else
         {
-            // made up, used down, six days to a bar, the ones ahead fainter; up and down tell them apart, so no colour is needed for it
-            int mid = (BarsTop + BarsBottom) / 2, half = (BarsBottom - BarsTop) / 2;
-            var groups = Groups(Past, false).Concat(Groups(Ahead, true)).ToList();
-            int top = Math.Max(1, groups.Count == 0 ? 1 : groups.Max(g => Math.Max(g.Up, g.Down)));
-            DrawLine(new Vector2(0, mid + 0.5f), new Vector2(W, mid + 0.5f), Look.Line, 1);
-            foreach (var g in groups)
+            Key(legend, Look.Accent, "stock");
+            Key(legend, Look.Muted, "made");
+            Key(legend, Look.AccentDeep, "used");
+            Key(legend, Forecast, "forecast");
+            if (all.Any(b => b.Value <= 0)) Key(legend, Ui.Warn, "empty", 2);
+        }
+        AddChild(legend);
+    }
+
+    static VBoxContainer Column(int gap)
+    {
+        var v = new VBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        v.AddThemeConstantOverride("separation", gap);
+        return v;
+    }
+
+    static void Key(Container legend, Color col, string words, int h = 8)
+    {
+        var k = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore };
+        k.AddThemeConstantOverride("separation", 6);
+        var hold = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        hold.AddChild(new ColorRect { Color = col, CustomMinimumSize = new Vector2(8, h), MouseFilter = MouseFilterEnum.Ignore });
+        k.AddChild(hold);
+        k.AddChild(Look.Words(words, 16, Look.Muted));
+        legend.AddChild(k);
+    }
+
+    /// <summary>The bars of a list of days: from the end (the days behind, so the last bar ends today) or from the start (the forecast).</summary>
+    static IEnumerable<Bar> Bars(IReadOnlyList<Day> days, bool fromEnd, bool ahead)
+    {
+        int n = days.Count / BarDays;
+        int start = fromEnd ? days.Count - n * BarDays : 0;
+        for (int i = 0; i < n; i++)
+        {
+            int a = start + i * BarDays;
+            var last = days[a + BarDays - 1];
+            double made = 0, used = 0;
+            for (int k = a; k < a + BarDays; k++) { made += days[k].Up / 100.0; used += days[k].Down / 100.0; }
+            yield return new Bar(days[a].D, last.D, last.Value, last.Limit, made, used, ahead);
+        }
+    }
+
+    static int Px(double v, double top, int h) => (int)Math.Round(v * h / top);   // to even, as the Paper builders round
+
+    /// <summary>The bars, bottom-aligned on a 41 px band under a 1 px line, the today mark over the last bar behind.</summary>
+    partial class BarBand : Control
+    {
+        public EconomyChart Chart;
+        public List<Bar> List;
+        public int PastCount, Top;
+
+        public BarBand() => MouseFilter = MouseFilterEnum.Ignore;
+
+        public override void _Draw()
+        {
+            DrawRect(new Rect2(0, 0, W, 1), Look.Line);
+            const float bottom = BarH + 1;
+            for (int i = 0; i < List.Count; i++)
             {
-                float x0 = Math.Max(0, Mathf.Round(X(g.From - 1)) + 1), x1 = Mathf.Round(X(g.To)) - 1;
-                if (x1 <= x0) x1 = x0 + 1;
-                float a = g.Ahead ? 0.45f : 1f;
-                int up = g.Up * half / top, down = g.Down * half / top;
-                if (up > 0) DrawRect(new Rect2(x0, mid - up, x1 - x0, up), new Color(Look.Accent, a));
-                if (down > 0) DrawRect(new Rect2(x0, mid + 1, x1 - x0, down), new Color(Look.Soft, a));
+                var b = List[i];
+                float x = i * Pitch, y = bottom;
+                if (Chart.Upkeep)
+                {
+                    int used = Px(b.Value, Top, BarH), limit = Px(b.Limit, Top, BarH);
+                    Color u = b.Ahead ? Forecast : Look.Accent, f = b.Ahead ? ForecastFree : Look.AccentDeep;
+                    if (b.Value > b.Limit)
+                    {
+                        y = Piece(x, y, limit, u);
+                        y = Piece(x, y, Math.Max(1, used - limit), Ui.Danger);
+                    }
+                    else
+                    {
+                        y = Piece(x, y, used, u);
+                        y = Piece(x, y, limit - used, f);
+                    }
+                }
+                else if (b.Value <= 0) y = Piece(x, y, 2, Ui.Warn);
+                else y = Piece(x, y, Math.Max(2, Px(b.Value, Top, BarH)), b.Ahead ? Forecast : Look.Accent);
+                if (!b.Ahead && i == PastCount - 1) Mark(x + (BarW - 5) / 2f, y - 2 - 3);
             }
-            if (groups.Count > 0)
+        }
+
+        float Piece(float x, float bottom, int h, Color c)
+        {
+            if (h > 0) DrawRect(new Rect2(x, bottom - h, BarW, h), c);
+            return bottom - h;
+        }
+
+        /// <summary>Today: Paul's 5x3 triangle, pointing down.</summary>
+        void Mark(float x, float y)
+        {
+            DrawRect(new Rect2(x, y, 5, 1), Look.Accent);
+            DrawRect(new Rect2(x + 1, y + 1, 3, 1), Look.Accent);
+            DrawRect(new Rect2(x + 2, y + 2, 1, 1), Look.Accent);
+        }
+    }
+
+    /// <summary>Refined only: made (up) and used (down) per bar behind, on their own scale, either side of a 1 px base line.</summary>
+    partial class FlowBand : Control
+    {
+        public List<Bar> List;
+        public double Top;
+
+        public FlowBand() => MouseFilter = MouseFilterEnum.Ignore;
+
+        public override void _Draw()
+        {
+            if (List.Count == 0) return;
+            DrawRect(new Rect2(0, FlowH, List.Count * Pitch - Gap, 1), Look.Line);
+            for (int i = 0; i < List.Count; i++)
             {
-                Tag("made", startX, mid - half, mid, Look.Accent);
-                Tag("used", startX, mid + 1, mid + 1 + half, Look.Muted);
+                float x = i * Pitch;
+                int up = Px(List[i].Made, Top, FlowH), down = Px(List[i].Used, Top, FlowH);
+                if (up > 0) DrawRect(new Rect2(x, FlowH - up, BarW, up), Look.Muted);
+                if (down > 0) DrawRect(new Rect2(x, FlowH + 1, BarW, down), Look.AccentDeep);
             }
-        }
-
-        Series(Past, d => d.Value, Look.Text, false, Y);
-        Series(Ahead, d => d.Value, Look.Muted, true, Y, join: Past.Count > 0 ? Past[^1] : null);
-        if (!Upkeep && (Past.Count > 0 || Ahead.Count > 0))
-        {
-            // on the line, but never down into the bars' band, where "made" sits (a stock near 0 at the start)
-            float ys = Math.Min(Y((Past.Count > 0 ? Past[0] : Ahead[0]).Value), LineBottom - CapH / 2f - 2);
-            Tag("stock", startX, ys - CapH / 2f - 2, ys + CapH / 2f + 2, Look.Text);
-        }
-
-        // the two upkeep lines name themselves where they start, on the line; the second moves along when the two lie close
-        if (Upkeep && (Past.Count > 0 || Ahead.Count > 0))
-        {
-            var d0 = Past.Count > 0 ? Past[0] : Ahead[0];
-            float yl = Y(d0.Limit), yu = Y(d0.Value), lx = startX;
-            Tag("limit", lx, yl - CapH / 2f - 2, yl + CapH / 2f + 2, Look.Accent);
-            float ux = Math.Abs(yl - yu) < CapH + 6 ? lx + font.GetStringSize("limit", HorizontalAlignment.Left, -1, fs).X + 12 : lx;
-            Tag("used", ux, yu - CapH / 2f - 2, yu + CapH / 2f + 2, Look.Text);
-        }
-
-        // the day the yards start to wait
-        if (WaitDay is int w && w > Today && w <= Today + Forward)
-        {
-            float wx = Mathf.Round(X(w)) + 0.5f;
-            DrawDashedLine(new Vector2(wx, LineTop - 12), new Vector2(wx, bottom), Ui.Warn, 1, 3);
-            string t = $"yards wait, day {w}";
-            float tw = font.GetStringSize(t, HorizontalAlignment.Left, -1, fs).X;
-            float lx = wx + 4 + tw > W ? wx - 4 - tw : wx + 4;
-            DrawString(font, new Vector2(lx, LineTop - 2), t, HorizontalAlignment.Left, -1, fs, Ui.Warn);
-        }
-        // pins: a refinery that will stand, as a small tick on the base line (the words are on the card)
-        foreach (var (day, _) in Pins)
-        {
-            if (day <= Today || day > Today + Forward) continue;
-            float px = Mathf.Round(X(day)) + 0.5f;
-            DrawLine(new Vector2(px, bottom - 4), new Vector2(px, bottom + 4), Look.Text, 1);
-        }
-
-        // the axis words: the first day kept, today, the last day ahead
-        string today = "today", firstWords = $"day {first}";
-        float tdw = font.GetStringSize(today, HorizontalAlignment.Left, -1, fs).X;
-        float fw = font.GetStringSize(firstWords, HorizontalAlignment.Left, -1, fs).X;
-        // early in a game the first day sits next to today: its words would print over "today", so only "today" is written
-        if (startX + fw + 6 <= tx - tdw / 2)
-            DrawString(font, new Vector2(startX, AxisY), firstWords, HorizontalAlignment.Left, -1, fs, Look.Muted);
-        DrawString(font, new Vector2(tx - tdw / 2, AxisY), today, HorizontalAlignment.Left, -1, fs, Look.Muted);
-        string last = $"day {Today + Forward}";
-        float lw = font.GetStringSize(last, HorizontalAlignment.Left, -1, fs).X;
-        DrawString(font, new Vector2(W - lw, AxisY), last, HorizontalAlignment.Left, -1, fs, Look.Muted);
-    }
-
-    /// <summary>The height of a capital in the window face at 16 px, for setting a word on a mark.</summary>
-    const int CapH = 10;
-
-    /// <summary>A mark's name set over its start (<paramref name="x"/>), on a cut-out of the window's colour between <paramref name="top"/> and
-    /// <paramref name="bottom"/>: the mark shows from just after the word on.</summary>
-    void Tag(string text, float x, float top, float bottom, Color col)
-    {
-        var font = Ui.WinFace;
-        float tw = font.GetStringSize(text, HorizontalAlignment.Left, -1, 16).X;
-        top = Math.Max(0, top);
-        bottom = Math.Min(H, bottom);
-        float left = Math.Max(0, x - 3);
-        DrawRect(new Rect2(left, top, x + tw + 4 - left, bottom - top), Look.Bg);
-        float baseline = Mathf.Round((top + bottom + CapH) / 2f);
-        DrawString(font, new Vector2(x, baseline), text, HorizontalAlignment.Left, -1, 16, col);
-    }
-
-    void Series(IReadOnlyList<Day> days, Func<Day, int> v, Color col, bool dashed, Func<int, float> y, Day? join = null, bool steps = false)
-    {
-        var pts = new List<Vector2>();
-        if (join is Day j) pts.Add(new Vector2(X(j.D), y(v(j))));
-        foreach (var d in days)
-        {
-            var p = new Vector2(X(d.D), y(v(d)));
-            if (steps && pts.Count > 0 && pts[^1].Y != p.Y) pts.Add(new Vector2(p.X, pts[^1].Y));
-            pts.Add(p);
-        }
-        for (int i = 1; i < pts.Count; i++)
-        {
-            if (dashed) DrawDashedLine(pts[i - 1], pts[i], col, 1.5f, 4);
-            else DrawLine(pts[i - 1], pts[i], col, 1.5f, true);
-        }
-    }
-
-    static IEnumerable<(int From, int To, int Up, int Down, bool Ahead)> Groups(IReadOnlyList<Day> days, bool ahead)
-    {
-        for (int i = 0; i < days.Count; i += BarDays)
-        {
-            var g = days.Skip(i).Take(BarDays).ToList();
-            yield return (g[0].D, g[^1].D, g.Sum(d => d.Up), g.Sum(d => d.Down), ahead);
         }
     }
 

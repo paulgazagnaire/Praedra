@@ -137,15 +137,15 @@ public class SimpleAiCollectivePlansTests
     }
 
     // m5-missions §Spying from orbit with influence zones on (the default game since #515; Dev lead 2026-12-05): the fixture above keeps the sector
-    // map it was tuned on, so this one checks the default map still launches Wreckers from orbit. Measured with RippleWorlds 9: boarding in 7 of 8,
-    // launches in 2 (seeds 3, 6). Floor: boarding in at least 4, at least 1 launch.
+    // map it was tuned on, so this one checks the default game (zones, RippleWorlds 12, AmbushWaitMaxDays 90) still launches Wreckers from orbit.
+    // Measured 2026-12-06 (main 3c18df0): boarding in 8 of 8, launches in 6 (seeds 1, 4-8, 35 orders). Floor: boarding in at least 4, at least 1 launch.
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbitWithZones()
     {
         var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
-                Settings = new GameSettings { InfluenceZones = true, Missions = new Praedra.Core.Missions.MissionParams { AmbushWaitMaxDays = 30 } } });
+                Settings = new GameSettings { InfluenceZones = true } });
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
             int loads = 0, launches = 0;
             while (host.Game.Day < 1200 && host.Victory.Winner == null)

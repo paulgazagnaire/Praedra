@@ -856,6 +856,41 @@ public static partial class PixelIconData
             ".2....2.",
             "..2222..",
         },
+        // the trend beside a rate (Paul's Paper icon sheet, 2026-12-06: "Arrow down-right, 16 px", "Arrow up-right, 16 px",
+        // "Stable trend, 16 px"): 8 x 8, drawn at 2 px, 1 px strokes, in the words ramp
+        ["trend-down8"] = new[]
+        {
+            "........",
+            ".4......",
+            "..3...3.",
+            "...3..3.",
+            "....3.3.",
+            ".....33.",
+            "..33332.",
+            "........",
+        },
+        ["trend-up8"] = new[]
+        {
+            "........",
+            "..33333.",
+            ".....33.",
+            "....3.3.",
+            "...3..3.",
+            "..3...2.",
+            ".2......",
+            "........",
+        },
+        ["trend-flat8"] = new[]
+        {
+            "........",
+            "....3...",
+            ".....3..",
+            "......3.",
+            ".433333.",
+            "......2.",
+            ".....2..",
+            "....2...",
+        },
     };
 
     /// <summary>Set "map". Tone of each pixel, row 0 at the top: '.' empty, '1' dark, '2' mid, '3' light, '4' shine.
