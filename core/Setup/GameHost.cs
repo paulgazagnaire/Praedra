@@ -567,6 +567,13 @@ public sealed class GameHost
     /// before #515 pinned it) keeps the overstretch it had then (0), not today's DEFAULT 50. A game is never switched to zones mid-game: the
     /// Collective AI's sector fronts and the sector rules' state are not rebuilt for areas. rule: m6-influence-zones §Switch.
     /// </summary>
+    private static string UpgradeInfluence(string json)
+    {
+        if (!json.Contains("\"InfluenceZones\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"InfluenceZones\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json.Replace("\"Influence\":null", "\"Influence\":{\"OverstretchWorlds\":0}", StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The Indenture's room went from Classic's 1 to 2 with #532 (Paul 2026-12-08). A save from before that has no IndentureTroopRoom key, so it
     /// loads with null (Classic's 1), the room it was played with: a DEFAULT changed after the save does not change the loaded game (QA-146).
@@ -577,13 +584,6 @@ public sealed class GameHost
         if (!json.Contains("\"IndentureTroopRoom\":", StringComparison.Ordinal) && json.StartsWith('{'))
             json = "{\"IndentureTroopRoom\":null" + (json.Length > 2 ? "," : "") + json[1..];
         return json;
-    }
-
-    private static string UpgradeInfluence(string json)
-    {
-        if (!json.Contains("\"InfluenceZones\":", StringComparison.Ordinal) && json.StartsWith('{'))
-            json = "{\"InfluenceZones\":false" + (json.Length > 2 ? "," : "") + json[1..];
-        return json.Replace("\"Influence\":null", "\"Influence\":{\"OverstretchWorlds\":0}", StringComparison.Ordinal);
     }
 
     /// <summary>
