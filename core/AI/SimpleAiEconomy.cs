@@ -649,8 +649,6 @@ public sealed partial class SimpleAi
         return HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
     }
 
-    private const string LictorClass = "Lictors"; // the Hand's elite regiment (unit-and-facility-costs.csv)
-
     private void PlanInvasionRegiments()
     {
         var rally = Rally();
@@ -734,8 +732,11 @@ public sealed partial class SimpleAi
         return k;
     }
 
-    /// <summary>RegimentRoles is the Collective's (the Hand has its own troop switches, Maverick's LictorInvasions); never the advisor's.</summary>
-    private bool RegimentRolesOn => _p.RegimentRoles && _side == Side.Collective && !_advisor;
+    /// <summary>RegimentRoles is the Collective's, and the Hand's with HandRegimentRoles; never the advisor's.</summary>
+    private bool RegimentRolesOn => RegimentRolesFor(_p, _side) && !_advisor;
+
+    /// <summary>RegimentRoles applies to this side's params: the Collective's, the Hand's only with HandRegimentRoles (also the AI memory keep).</summary>
+    internal static bool RegimentRolesFor(SimpleAiParams p, Side side) => p.RegimentRoles && (side == Side.Collective || p.HandRegimentRoles);
 
     /// <summary>The side's researched regiment classes it may train, in ordinal order (RegimentRoles).</summary>
     private IEnumerable<Praedra.Core.Troops.RegimentClass> TrainableRegiments() =>
@@ -767,7 +768,6 @@ public sealed partial class SimpleAi
     /// <summary>The class invasion regiments are trained as: the fixed InvasionRegiment, or with RegimentRoles the most attack per regiment (ties: cheaper). rule: ai tuning, SimpleAiParams.RegimentRoles.</summary>
     internal string InvasionClass()
     {
-        if (_p.LictorInvasions && _side == Side.Hand && !_advisor && Available(LictorClass)) return LictorClass; // rule: ai tuning, SimpleAiParams.LictorInvasions
         string fixedCls = _p.InvasionRegiment(_side);
         if (!RegimentRolesOn) return fixedCls;
         string? best = null; int ba = int.MinValue, bc = int.MaxValue;

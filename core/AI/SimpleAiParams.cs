@@ -446,11 +446,6 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public bool CovenantBatteries { get; init; }
     /// <summary>
-    /// Use every tech (Paul 2026-12-08): the invasion regiment is Lictors once researched (attack 8, defence 8, detection 30 for 8 upkeep),
-    /// else <see cref="InvasionRegiment"/>. The Hand AI researched Lictors in every game and trained none. Hand only. DEFAULT false.
-    /// </summary>
-    public bool LictorInvasions { get; init; }
-    /// <summary>
     /// Guard raided worlds (AI trainer 2026-11-27, the economy guard under every plan; Paul 2026-11-27: "a management layer under each of them,
     /// ensuring the basic requirements for managing resources"): a held world with the side's mines or refineries that was shelled in the last
     /// GuardRaidedDays gets GuardRaidedShields shield generators, up to GuardRaidedWorlds worlds, the most shelled first, right after the key worlds
@@ -1137,8 +1132,8 @@ public sealed partial record SimpleAiParams
     public string GarrisonRegiment(Side side) => side == Side.Hand ? "Tranches" : "Militia";
     public string InvasionRegiment(Side side) => side == Side.Hand ? "Pacifiers" : "Deckhands";
     /// <summary>
-    /// RegimentRoles (Rooster 2026-12-08; Paul 2026-12-08: the AI researches and uses all the tech it has; the Collective only, the Hand has
-    /// Maverick's troop switches): the regiment class follows the job instead of the two fixed classes above. Among the side's researched regiment classes (data/classic/troop-regiments.csv, ties:
+    /// RegimentRoles (Rooster 2026-12-08; Paul 2026-12-08: the AI researches and uses all the tech it has; the Collective, and the Hand
+    /// with HandRegimentRoles): the regiment class follows the job instead of the two fixed classes above. Among the side's researched regiment classes (data/classic/troop-regiments.csv, ties:
     /// cheaper, then ordinal name): a garrison on an exposed world (the critical world, the Hearth's next world, a world shelled within
     /// ShelledGarrisonDays) takes the toughest, the most defense plus bombardment_defense (a duel and a shell hit); any other garrison takes the
     /// most weight in G (data/design/garrison-weights.csv) per refined cost plus UpkeepWeight x upkeep; an invasion takes the most attack per
@@ -1146,6 +1141,13 @@ public sealed partial record SimpleAiParams
     /// B7-bombardment §5.4, m3-ground-combat duels. DEFAULT false (the fixed classes).
     /// </summary>
     public bool RegimentRoles { get; init; }
+    /// <summary>
+    /// HandRegimentRoles (Maverick 2026-12-08, Paul: the AI uses all the tech it has): RegimentRoles for the Hand too, so it trains Lictors and
+    /// Proxies where they are the best regiment for the job. The Hand AI researched Lictors in every game and trained none; an invasion-only
+    /// Lictor switch changed nothing (the Hand's spare garrisons meet InvasionRegimentTarget, so it never orders invasion regiments; 128 Hard
+    /// games identical, 2026-12-08). Needs RegimentRoles. rule: ai tuning, as RegimentRoles. DEFAULT false.
+    /// </summary>
+    public bool HandRegimentRoles { get; init; }
 
     // ---- the harvester. rule: m5-harvester §6 (Computer opponent)
     /// <summary>
