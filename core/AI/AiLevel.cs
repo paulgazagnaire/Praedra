@@ -121,6 +121,10 @@ public static class AiLevels
                 PinHearthShips = HardPinHearthShips, HandReadsShellings = true,
                 ReadTellsGarrison = HardReadTellsGarrison, // the Hard Hand reinforces the worlds where it sees the Collective's preparation (2026-12-05)
                 GravityShipPercent = HardGravityShips, RegimentRoles = true, // the Hard Collective uses its Snares and all its regiments (Rooster 2026-12-08)
+                // Paul 2026-12-08, use every tech: both Hard AIs build the Advanced training and construction yards and the Covenant II guns they
+                // research. Hard mirror MedE 1813-2068, 256 games, 3000 days (H/C/open, Hearths lost): off 28/122/106, 75; Hand only 27/107/122, 88;
+                // both sides 26/113/117, 71. MedA 1877-1940 (64), Hand only: 19/10/35 -> 20/15/29 (Maverick 2026-12-08, SimpleAiTechTests).
+                AdvancedYards = true, CovenantBatteries = true,
             },
             _ => p,
         };
