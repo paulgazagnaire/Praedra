@@ -5,6 +5,7 @@ using Praedra.Core.Control;
 using Praedra.Core.Defenses;
 using Praedra.Core.Economy;
 using Praedra.Core.Fleets;
+using Praedra.Core.Ships;
 using Praedra.Core.Support;
 using Praedra.Core.Troops;
 
@@ -135,10 +136,27 @@ public sealed class GameHost
         return traps;
     }
 
+    /// <summary>The Indenture class name (Classic id 135).</summary>
+    public const string IndentureClass = "Indenture";
+
+    /// <summary>
+    /// The ship classes with the Indenture's troop room set by the setting (null or no Indenture row: the classes unchanged, Classic).
+    /// rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, ShipClass> WithIndentureRoom(IReadOnlyDictionary<string, ShipClass> ships, int? room)
+    {
+        if (room is not int r || !ships.TryGetValue(IndentureClass, out var c) || c.TroopCapacity == r) return ships;
+        if (r < 0) throw new ArgumentOutOfRangeException(nameof(room), "IndentureTroopRoom cannot be negative.");
+        var copy = new SortedDictionary<string, ShipClass>(StringComparer.Ordinal);
+        foreach (var kv in ships) copy[kv.Key] = kv.Value;
+        copy[IndentureClass] = c with { TroopCapacity = r };
+        return copy;
+    }
+
     private GameHost(Game game, GameData data, GameSettings settings)
     {
         Game = game; Data = data; Settings = settings;
-        Fleets = FleetModule.Attach(game, data.Galaxy, data.Ships, data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
+        Fleets = FleetModule.Attach(game, data.Galaxy, WithIndentureRoom(data.Ships, settings.IndentureTroopRoom), data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
 
         // rule: m5-harvester §1 Upkeep (Paul 2026-10-27): the harvester's upkeep is a setting over the Classic data value
         var costs = (settings.Harvester ?? new Praedra.Core.Harvester.HarvesterParams()).Upkeep is int up && data.Costs.TryGet(EconomyModule.HarvesterClass, out _)

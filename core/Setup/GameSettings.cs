@@ -126,6 +126,12 @@ public sealed record GameSettings
     public bool RespectResearchOrder { get; init; } = true;
     /// <summary>The harvester class row can be built. rule: m3-ships-and-fighters §harvester as an ordinary class row.</summary>
     public bool HarvesterClassBuildable { get; init; } = true;
+    /// <summary>
+    /// Regiments an Indenture carries, replacing the class's Classic troop_capacity (1, capital-ships.csv). New, Decided (Paul 2026-12-08, "Ok
+    /// for two": the fastest ship gets a real job as a quick lander, the Bond II stays the cheap bulk carrier). Null = the Classic value.
+    /// DEFAULT 2. rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    public int? IndentureTroopRoom { get; init; } = 2;
     /// <summary>Yards stop under the Classic blockade flag instead of the economic blockade. rule: m2-construction §Suspension.</summary>
     public bool UseClassicBlockadeFlag { get; init; }
     /// <summary>A suspended yard's running cycle: Pause (DEFAULT, Paul economy/02 "shipyards are paused") or Abandon (Classic, B5b §3). rule: m2-construction §Suspension (Blockade pause, 2026-10-18).</summary>
