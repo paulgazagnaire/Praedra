@@ -442,6 +442,14 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public bool LictorInvasions { get; init; }
     /// <summary>
+    /// Drone mix (use every tech, Paul 2026-12-08): the side's fighters answer the enemy's drones as well as its warships. The share of the
+    /// enemy's sighted strength in squadrons (by refined cost, the side's own fleet pictures up to FogFleetMemoryDays old, fog only), capped at
+    /// this percent, is the share of the side's own squadrons ordered as the best fighter against those squadrons (Sickle for the Hand against
+    /// Mauls); the rest stay the best fighter against the reference warships (Thresher). The best fighter against warships does almost no
+    /// harm to drones, and the Collective fields about 150 squadrons a game (census 2026-12-08). 0 = off (DEFAULT). Hand only.
+    /// </summary>
+    public int DroneMixPercent { get; init; }
+    /// <summary>
     /// Guard raided worlds (AI trainer 2026-11-27, the economy guard under every plan; Paul 2026-11-27: "a management layer under each of them,
     /// ensuring the basic requirements for managing resources"): a held world with the side's mines or refineries that was shelled in the last
     /// GuardRaidedDays gets GuardRaidedShields shield generators, up to GuardRaidedWorlds worlds, the most shelled first, right after the key worlds

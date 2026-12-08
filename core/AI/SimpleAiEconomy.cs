@@ -852,6 +852,68 @@ public sealed partial class SimpleAi
         return best;
     }
 
+    // ================================================================== drone mix (SimpleAiParams.DroneMixPercent)
+
+    private bool DroneMixOn => _p.DroneMixPercent > 0 && _side == Side.Hand && _view != null && !_advisor;
+
+    /// <summary>
+    /// DroneMixPercent: the fighter to order next. The anti-drone fighter while the side's squadrons of that class are below the wanted share
+    /// of all its squadrons (the enemy's sighted squadron share, capped), else the usual best fighter. rule: ai tuning, SimpleAiParams.DroneMixPercent.
+    /// </summary>
+    private string DroneMixFighter(string fighter, int fighters, ref int antiDrones)
+    {
+        if (!DroneMixOn || AntiDroneFighter() is not { } anti || anti == fighter) return fighter;
+        if (antiDrones * 100 >= Math.Min(_p.DroneMixPercent, SeenDrones().SharePercent) * (fighters + 1)) return fighter;
+        antiDrones++;
+        return anti;
+    }
+
+    /// <summary>The fighter with the most strength per refined cost plus upkeep against the enemy squadrons the side has sighted; null when none seen.</summary>
+    private string? AntiDroneFighter()
+    {
+        var line = SeenDrones().Line;
+        if (line.Count == 0) return null;
+        string? best = null; double bs = 0;
+        foreach (var n in ShipClassNames(ObjectCategory.Fighter))
+        {
+            var r = _h.Economy.Costs.Get(n);
+            double sc = _h.Fleets.Strength.Of(new[] { _h.Fleets.ShipClasses[n] }, line) / (r.Cost + r.Maintenance);
+            if (sc > bs + 1e-9) { bs = sc; best = n; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// The enemy squadrons in the side's fleet pictures up to FogFleetMemoryDays old (every system, ordinal order): their share of the sighted
+    /// refined cost (squadrons and ships), in percent, and a line of up to 24 of them in proportion, for AntiDroneFighter. Cached for 30 days.
+    /// </summary>
+    private (int SharePercent, List<Praedra.Core.Ships.ShipClass> Line) SeenDrones()
+    {
+        if (_drones is { } c && Today - _dronesDay < 30) return c;
+        _dronesDay = Today;
+        long ships = 0, squads = 0;
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var sys in _h.Data.Galaxy.Systems)
+        {
+            if (_view!.Picture(sys.Name)?.Fleets is not { } e || AgeOf(e) > _p.FogFleetMemoryDays) continue;
+            foreach (var fp in e.Value)
+            {
+                if (fp.Side == _side) continue;
+                foreach (var (cls, n) in fp.Ships) if (_h.Economy.Costs.TryGet(cls, out var r)) ships += (long)r.Cost * n;
+                foreach (var (cls, n) in fp.Squadrons)
+                    if (_h.Economy.Costs.TryGet(cls, out var r) && _h.Fleets.ShipClasses.ContainsKey(cls)) { squads += (long)r.Cost * n; counts[cls] = counts.GetValueOrDefault(cls) + n; }
+            }
+        }
+        int share = ships + squads == 0 ? 0 : (int)(squads * 100 / (ships + squads));
+        int total = counts.Values.Sum();
+        var line = new List<Praedra.Core.Ships.ShipClass>();
+        foreach (var (cls, n) in counts)
+            for (int i = 0, k = Math.Max(1, n * 24 / Math.Max(1, total)); i < k; i++) line.Add(_h.Fleets.ShipClasses[cls]);
+        return (_drones = (share, line)).Value;
+    }
+    private (int SharePercent, List<Praedra.Core.Ships.ShipClass> Line)? _drones;
+    private int _dronesDay = int.MinValue;
+
     private int YardsDoneAt(string system, YardFamily fam) => _h.Economy.ObjectsAt(system).Count(o => o.Completed && IsYardClass(o, fam));
 
     /// <summary>
@@ -932,6 +994,7 @@ public sealed partial class SimpleAi
         if (cap != null) foreach (var f in _h.Fleets.FleetsAt(cap)) if (f.Side == _side) home += Str(f);
         bool homeWeak = home < _p.HomeDefenceStrength;
         string? fighter = BestFighter();
+        int antiDrones = DroneMixOn ? eco.Objects.Count(o => o.Category == ObjectCategory.Fighter && eco.OwnerOf(o) == _side && o.Class == AntiDroneFighter()) : 0;
         bool transportOrdered = false;
         _holdGap = HoldShipGap();
         // GarrisonsFirst while far ahead: with garrisons short, no new warships and no refit, so the refined pool trains the regiments first
@@ -964,7 +1027,7 @@ public sealed partial class SimpleAi
             }
             else if (fighter != null && fighters * 100 < berths * _p.FighterFillPercent && berths - fighters >= 1 && FightersMayWait()) // FighterWaitMax: SimpleAiCollectivePlans.cs
             {
-                cls = fighter;
+                cls = DroneMixFighter(fighter, fighters, ref antiDrones); // DroneMixPercent: the anti-drone share first
                 count = Math.Clamp(berths * _p.FighterFillPercent / 100 - fighters, 1, Math.Min(berths - fighters, _p.FightersPerOrder));
             }
             else if (!garrisonsShort)
