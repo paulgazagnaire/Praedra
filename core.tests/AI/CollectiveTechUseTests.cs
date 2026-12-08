@@ -33,7 +33,7 @@ public class CollectiveTechUseTests
         var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
         host.Research.SetLevel(Side.Collective, ResearchKind.Troop, 3);
         var on = new SimpleAi(host, Side.Collective, AiLevels.For(AiLevel.Hard) with { RegimentRoles = true });
-        var off = new SimpleAi(host, Side.Collective, AiLevels.For(AiLevel.Hard));
+        var off = new SimpleAi(host, Side.Collective, AiLevels.For(AiLevel.Hard) with { RegimentRoles = false });
         on.PlanDay(); off.PlanDay();
         string critical = on.GuardSystem()!;
         string other = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != critical).Select(kv => kv.Key)
@@ -82,5 +82,28 @@ public class CollectiveTechUseTests
     {
         Assert.Equal(0, SnaresBy(150, 0));
         Assert.True(SnaresBy(150, 20) > 0, "no Snare with GravityShipPercent 20");
+    }
+
+    // Both switches are the Collective's: the Hand keeps Tranches and Pacifiers with them on (its troops are Maverick's switches).
+    [Fact]
+    public void T4_TheHandKeepsItsClasses()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        host.Research.SetLevel(Side.Hand, ResearchKind.Troop, 3);
+        var hand = new SimpleAi(host, Side.Hand, AiLevels.For(AiLevel.Hard) with { RegimentRoles = true });
+        hand.PlanDay();
+        string any = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal).First();
+        Assert.Equal("Tranches", hand.GarrisonClass(any));
+        Assert.Equal("Pacifiers", hand.InvasionClass());
+    }
+
+    // The Hard level sets both for the Collective; Medium and Easy do not (not measured there).
+    [Fact]
+    public void T5_HardSetsBoth()
+    {
+        Assert.True(AiLevels.For(AiLevel.Hard).RegimentRoles);
+        Assert.Equal(10, AiLevels.For(AiLevel.Hard).GravityShipPercent);
+        Assert.False(AiLevels.For(AiLevel.Medium).RegimentRoles);
+        Assert.Equal(0, AiLevels.For(AiLevel.Medium).GravityShipPercent);
     }
 }

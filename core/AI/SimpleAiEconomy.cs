@@ -538,7 +538,7 @@ public sealed partial class SimpleAi
     private void PlanGarrison()
     {
         _garrisonReserve = 0; _garrisonShort = 0;
-        if (!_p.RegimentRoles && !Available(_p.GarrisonRegiment(_side))) return;
+        if (!RegimentRolesOn && !Available(_p.GarrisonRegiment(_side))) return;
         var pending = PendingRegiments();
         var held = HeldSystems();
         var redirected = new HashSet<string>(StringComparer.Ordinal);
@@ -719,6 +719,9 @@ public sealed partial class SimpleAi
         return k;
     }
 
+    /// <summary>RegimentRoles is the Collective's (the Hand has its own troop switches, Maverick's LictorInvasions); never the advisor's.</summary>
+    private bool RegimentRolesOn => _p.RegimentRoles && _side == Side.Collective && !_advisor;
+
     /// <summary>The side's researched regiment classes it may train, in ordinal order (RegimentRoles).</summary>
     private IEnumerable<Praedra.Core.Troops.RegimentClass> TrainableRegiments() =>
         _h.Troops.Data.Regiments.Where(r => Available(r.Name)).OrderBy(r => r.Name, StringComparer.Ordinal);
@@ -733,7 +736,7 @@ public sealed partial class SimpleAi
     internal string GarrisonClass(string system)
     {
         string fixedCls = _p.GarrisonRegiment(_side);
-        if (!_p.RegimentRoles || _advisor) return fixedCls;
+        if (!RegimentRolesOn) return fixedCls;
         bool exposed = ExposedWorld(system);
         string? best = null; double bs = double.MinValue; int bc = int.MaxValue;
         foreach (var r in TrainableRegiments())
@@ -750,7 +753,7 @@ public sealed partial class SimpleAi
     internal string InvasionClass()
     {
         string fixedCls = _p.InvasionRegiment(_side);
-        if (!_p.RegimentRoles || _advisor) return fixedCls;
+        if (!RegimentRolesOn) return fixedCls;
         string? best = null; int ba = int.MinValue, bc = int.MaxValue;
         foreach (var r in TrainableRegiments())
         {
@@ -920,13 +923,16 @@ public sealed partial class SimpleAi
     /// <summary>GravityShipPercent: gravity-ship orders still wanted this review (set by PlanShips; 0 = none or off).</summary>
     private int _gravityGap;
 
+    /// <summary>GravityShipPercent is the Collective's (Maverick 2026-12-05: Subpoenas in the Hand's piles were noise); never the advisor's.</summary>
+    private bool GravityShipsOn => _p.GravityShipPercent > 0 && _side == Side.Collective && !_advisor;
+
     /// <summary>A ship of this class carries a gravity-well projector (GravityShipPercent).</summary>
     private bool GravityClass(string cls) => _h.Fleets.ShipClasses.TryGetValue(cls, out var c) && c.GravityWellProjector > 0;
 
     /// <summary>GravityShipPercent: gravity ships wanted beyond those built or ordered, for the side's armed warships (as HoldShipGap).</summary>
     private int GravityShipGap()
     {
-        if (_advisor || _p.GravityShipPercent <= 0) return 0;
+        if (!GravityShipsOn) return 0;
         var eco = _h.Economy;
         int armed = 0, wells = 0;
         foreach (var o in eco.Objects)
@@ -1080,7 +1086,7 @@ public sealed partial class SimpleAi
             int m = Maint(o.Class);
             double str = ClassStrength(o.Class);
             if (m <= 0 || str <= 0) continue; // unarmed ships (transports, carriers) have other jobs
-            if (_p.GravityShipPercent > 0 && GravityClass(o.Class)) continue; // GravityShipPercent: a gravity ship is kept for its well, not its guns
+            if (GravityShipsOn && GravityClass(o.Class)) continue; // GravityShipPercent: a gravity ship is kept for its well, not its guns
             double use = str * 1000 / m;
             if (use * 100 >= bestUse * _p.RefitBelowPercent) continue;
             var f = _h.Fleets.FleetOfShip(o.Id);

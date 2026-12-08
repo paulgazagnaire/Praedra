@@ -120,6 +120,7 @@ public static class AiLevels
                 // Paul 2026-12-04 card "Yes, Hard only": the Hard Hand pins the Hearth it has seen and reads its own shellings (Pinner's switches).
                 PinHearthShips = HardPinHearthShips, HandReadsShellings = true,
                 ReadTellsGarrison = HardReadTellsGarrison, // the Hard Hand reinforces the worlds where it sees the Collective's preparation (2026-12-05)
+                GravityShipPercent = HardGravityShips, RegimentRoles = true, // the Hard Collective uses its Snares and all its regiments (Rooster 2026-12-08)
             },
             _ => p,
         };
@@ -195,6 +196,17 @@ public static class AiLevels
     /// (MedE 1365-1492) 9/85/34 against 12/90/26; MedA 1365-1428 25/14/25 against 24/10/30: no harm there either.
     /// </summary>
     private const int HardReadTellsGarrison = SparringBots.ReaderGarrison;
+
+    /// <summary>
+    /// The Hard Collective's tech use (Rooster 2026-12-08; Paul 2026-12-08: the AIs research and use all the available tech and ships). A census
+    /// of 64 Hard mirrors (main c1de933) found research at the top of every ladder but no Snare, Nhal Lookouts, Kiru Sparks or Ilmar Shade Guard
+    /// ever built (ai-notes/2026-12-08-tech-census.md). SimpleAiParams.GravityShipPercent 10 (a tenth of the warships carry a gravity well) and
+    /// RegimentRoles (the regiment class follows the job), the Collective only. Hard mirror, MedE, 3000 days, main c1de933, Hand / Collective /
+    /// open, Hearths lost, two blocks of 128 (5001-5128, 5129-5256): base 20/47/61, 50 and 12/62/54, 43; Snares 16/49/63, 39 and 12/66/50, 32
+    /// (paired Hearths saved 40, lost 18); regiments 15/49/64, 45 and 20/63/45, 40 (noise; kept as it uses the classes at no measured cost);
+    /// both (block 2) 13/68/47, 31. Medium not measured.
+    /// </summary>
+    private const int HardGravityShips = 10;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;
