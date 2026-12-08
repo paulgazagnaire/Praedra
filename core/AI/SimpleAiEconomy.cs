@@ -48,7 +48,7 @@ public sealed partial class SimpleAi
             if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
             if (founding > 0) return;
         }
-        string cls = FacilityKinds.ClassName(FacilityKind.ConstructionYard);
+        string cls = FacilityKinds.ClassName(ConstructionKind());
         if (!Available(cls) || Budget + (spread ? _p.MaintenanceMargin : 0) - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
         var eco = _h.Economy;
         // the AI: the world farthest from the enemy it knows first; Sibyl reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
@@ -141,7 +141,7 @@ public sealed partial class SimpleAi
         if (LowRoom && PairChoice(from) is { } pair) return pair;
         // rule: m6-advisor-sibyl §Manage Production 1: the advisor's yards come from PlanAdvisorYards, so here only mines and refineries
         if (!_advisor && ships == 0) order.Add(ShipyardKind());
-        if (!_advisor && train == 0) order.Add(FacilityKind.TrainingFacility);
+        if (!_advisor && train == 0) order.Add(TrainingKind());
         // rule: ai tuning, SimpleAiParams.FortifyWorlds (AI trainer 2026-11-26): the key worlds' shields and batteries come right after the first yards
         foreach (var kind in order)
             if (Available(FacilityKinds.ClassName(kind)) && Affordable(kind) && PickSite(from, kind) is { } first) return (kind, first);
@@ -151,15 +151,15 @@ public sealed partial class SimpleAi
         if (!_advisor && refined >= _p.ExtraYardRefinedReserve)
         {
             // the construction yards build everything else: the first ones come before the other yards
-            if (cons < _p.EarlyConstructionYards) order.Add(FacilityKind.ConstructionYard);
+            if (cons < _p.EarlyConstructionYards) order.Add(ConstructionKind());
             var wants = new List<(FacilityKind Kind, int Have, int Want)>
             {
                 (ShipyardKind(), ships, _p.DesiredShipyards),
-                (FacilityKind.TrainingFacility, train, TrainingFacilitiesWanted()),
-                (FacilityKind.ConstructionYard, cons, ConstructionYardsWanted()),
+                (TrainingKind(), train, TrainingFacilitiesWanted()),
+                (ConstructionKind(), cons, ConstructionYardsWanted()),
             };
             // GarrisonsFirst: with garrisons short, a training facility wanted comes first
-            foreach (var w in wants.Where(w => w.Have < w.Want).OrderBy(w => _p.GarrisonsFirstHoldsNavy && _garrisonShort > 0 && w.Kind == FacilityKind.TrainingFacility ? 0 : 1)
+            foreach (var w in wants.Where(w => w.Have < w.Want).OrderBy(w => _p.GarrisonsFirstHoldsNavy && _garrisonShort > 0 && FamilyOfKind(w.Kind) == YardFamily.Training ? 0 : 1)
                          .ThenBy(w => w.Have * 100 / w.Want).ThenBy(w => (int)w.Kind)) order.Add(w.Kind);
         }
         int mines = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Mine" && eco.OwnerOf(o) == _side);
@@ -196,9 +196,11 @@ public sealed partial class SimpleAi
             if (_h.Support.IsUprising(w) || eco.FreeEnergy(w) - _reservedEnergy.GetValueOrDefault(w) < 1) continue;
             if (Ticks(from, w, UnratedSpeed) == int.MaxValue) continue;
             var (shields, batteries) = OwnDefencesAt(w);
-            FacilityKind? kind = shields < ShieldsWanted(w) ? ShieldKind() : batteries < _p.FortifyBatteries ? FacilityKind.Lien150 : null;
+            FacilityKind? kind = shields < ShieldsWanted(w) ? ShieldKind() : batteries < _p.FortifyBatteries ? FacilityKind.Lien150
+                : CovenantOn && batteries < 2 * _p.FortifyBatteries ? FacilityKind.CovenantII : null; // CovenantBatteries: the heavy guns after the Liens
             if (kind is not { } k || !Available(FacilityKinds.ClassName(k)) || !Affordable(k)) continue;
-            _fortifyOrdered[(w, k == FacilityKind.Lien150)] = _fortifyOrdered.GetValueOrDefault((w, k == FacilityKind.Lien150)) + 1;
+            bool battery = k == FacilityKind.Lien150 || k == FacilityKind.CovenantII;
+            _fortifyOrdered[(w, battery)] = _fortifyOrdered.GetValueOrDefault((w, battery)) + 1;
             return (k, w);
         }
         return GuardRaidedChoice(from);
@@ -281,6 +283,9 @@ public sealed partial class SimpleAi
     internal int ShieldsWanted(string world) =>
         _p.CharterShields > 0 && _side == Side.Hand && !_advisor && world == Praedra.Core.Control.ControlModule.CapitalSystem ? _p.CharterShields : _p.FortifyShields;
 
+    /// <summary>CovenantBatteries: a Fortify world keeps Mordant Covenant IIs as well as Lien-150s, once researched. rule: ai tuning, SimpleAiParams.CovenantBatteries.</summary>
+    private bool CovenantOn => _p.CovenantBatteries && !_advisor && Available(FacilityKinds.ClassName(FacilityKind.CovenantII));
+
     /// <summary>The better shield generator the side can build: Escrow II once researched, else Escrow I.</summary>
     private FacilityKind ShieldKind() => Available(FacilityKinds.ClassName(FacilityKind.EscrowII)) ? FacilityKind.EscrowII : FacilityKind.EscrowI;
 
@@ -326,7 +331,7 @@ public sealed partial class SimpleAi
     {
         int m = Maint(FacilityKinds.ClassName(kind));
         if (m <= 0 || Budget >= m) return true;
-        return !_advisor && _p.YardsFromMargin && !LowRoom && kind == FacilityKind.ConstructionYard && Budget + _p.MaintenanceMargin >= m;
+        return !_advisor && _p.YardsFromMargin && !LowRoom && (kind == FacilityKind.ConstructionYard || kind == FacilityKind.AdvancedConstructionYard) && Budget + _p.MaintenanceMargin >= m;
     }
 
     /// <summary>
@@ -359,6 +364,14 @@ public sealed partial class SimpleAi
     /// <summary>The shipyard the AI orders: an Advanced Shipyard once researched with AdvancedShipyards on (half the cycle, m2-construction §Families), else an Orbital Shipyard.</summary>
     private FacilityKind ShipyardKind() =>
         _p.AdvancedShipyards && Available(FacilityKinds.ClassName(FacilityKind.AdvancedShipyard)) ? FacilityKind.AdvancedShipyard : FacilityKind.OrbitalShipyard;
+
+    /// <summary>The training facility the AI orders: the Advanced one once researched with AdvancedYards on (rule: ai tuning, SimpleAiParams.AdvancedYards).</summary>
+    private FacilityKind TrainingKind() =>
+        _p.AdvancedYards && !_advisor && Available(FacilityKinds.ClassName(FacilityKind.AdvancedTrainingFacility)) ? FacilityKind.AdvancedTrainingFacility : FacilityKind.TrainingFacility;
+
+    /// <summary>The construction yard the AI orders: the Advanced one once researched with AdvancedYards on (rule: ai tuning, SimpleAiParams.AdvancedYards).</summary>
+    private FacilityKind ConstructionKind() =>
+        _p.AdvancedYards && !_advisor && Available(FacilityKinds.ClassName(FacilityKind.AdvancedConstructionYard)) ? FacilityKind.AdvancedConstructionYard : FacilityKind.ConstructionYard;
 
     private static bool IsYardKind(FacilityKind k) => FacilityKinds.IsYard(k);
 
@@ -635,10 +648,12 @@ public sealed partial class SimpleAi
         return HeldSystems().Sum(s => RegimentsToOrder(s, pending.GetValueOrDefault(s)));
     }
 
+    private const string LictorClass = "Lictors"; // the Hand's elite regiment (unit-and-facility-costs.csv)
+
     private void PlanInvasionRegiments()
     {
         var rally = Rally();
-        string cls = _p.InvasionRegiment(_side);
+        string cls = _p.LictorInvasions && _side == Side.Hand && Available(LictorClass) ? LictorClass : _p.InvasionRegiment(_side); // rule: ai tuning, SimpleAiParams.LictorInvasions
         if (rally == null || !Available(cls)) return;
         // InvasionBatchesOnly: a lone spare regiment on a far system is not an invasion force (a strike pile does not fly across the map for one)
         // InvasionReadyAtRally (Collective): only the spares at the rally system, where the strike piles load, are ready (rule: ai tuning, AI trainer 2026-11-07)

@@ -58,6 +58,13 @@ public sealed partial record SimpleAiParams
     /// <summary>New shipyards are Advanced Shipyards (half the cycle, m2-construction §Families) once researched. DEFAULT false.</summary>
     public bool AdvancedShipyards { get; init; }
     /// <summary>
+    /// Use every tech (Paul 2026-12-08: "properly research and use all the available tech"): new training facilities and construction yards are
+    /// the Advanced kind once researched (Advanced Training Facility, Advanced Construction Yard: same cost and upkeep, half the cycle,
+    /// m2-construction §Families), as <see cref="AdvancedShipyards"/> does for shipyards. The Hand AI researched both in every game and built
+    /// neither (census, 2026-12-08). DEFAULT false.
+    /// </summary>
+    public bool AdvancedYards { get; init; }
+    /// <summary>
     /// Refit: when the best warship a free shipyard can build does not fit the room but the refined pool pays for it, idle armed warships whose
     /// strength per upkeep is below this percent of the best's are scrapped to make room for it (at most <see cref="RefitShipsPerReview"/> a
     /// production review). 0 = off. DEFAULT 0.
@@ -422,6 +429,18 @@ public sealed partial record SimpleAiParams
     public bool DeepSiteShelledFront { get; init; }
     /// <summary>Batteries (Lien-150) wanted on each Fortify world (<see cref="FortifyWorlds"/>).</summary>
     public int FortifyBatteries { get; init; } = 1;
+    /// <summary>
+    /// Use every tech (Paul 2026-12-08): each Fortify world also keeps as many heavy batteries (Mordant Covenant II, once researched) as it
+    /// keeps Lien-150s. A Lien-150 fires ion, which drains a bombarding ship's shields and grounds it but never harms its hull; a Covenant
+    /// fires heavy cannon at the hull, so after the Liens' shots it can destroy the ship (B7-bombardment §4). Covenant II has 5000 attack for 4
+    /// upkeep; Covenant I (800 for 7) is never chosen. The Hand AI researched Covenant II and built none (census, 2026-12-08). DEFAULT false.
+    /// </summary>
+    public bool CovenantBatteries { get; init; }
+    /// <summary>
+    /// Use every tech (Paul 2026-12-08): the invasion regiment is Lictors once researched (attack 8, defence 8, detection 30 for 8 upkeep),
+    /// else <see cref="InvasionRegiment"/>. The Hand AI researched Lictors in every game and trained none. Hand only. DEFAULT false.
+    /// </summary>
+    public bool LictorInvasions { get; init; }
     /// <summary>
     /// Guard raided worlds (AI trainer 2026-11-27, the economy guard under every plan; Paul 2026-11-27: "a management layer under each of them,
     /// ensuring the basic requirements for managing resources"): a held world with the side's mines or refineries that was shelled in the last
