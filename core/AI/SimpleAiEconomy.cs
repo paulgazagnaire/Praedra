@@ -942,7 +942,29 @@ public sealed partial class SimpleAi
             armed++;
             if (GravityClass(o.Class)) wells++;
         }
-        return Math.Max(0, ((armed + 1) * _p.GravityShipPercent + 99) / 100 - wells);
+        return armed == 0 ? 0 : Math.Max(0, (armed * _p.GravityShipPercent + 99) / 100 - wells); // the first warship carries guns (Ponytail #535)
+    }
+
+    /// <summary>
+    /// GravityShipPercent: the completed gravity ships within the share of the side's armed warships (lowest ids first). The upkeep crisis
+    /// scraps them after every other ship, so it never scraps one only to rebuild it at the next review (Ponytail #535). Empty when off.
+    /// </summary>
+    internal HashSet<int> GravityShipsKept()
+    {
+        var keep = new HashSet<int>();
+        if (!GravityShipsOn) return keep;
+        var eco = _h.Economy;
+        int armed = 0; var wells = new List<int>();
+        foreach (var o in eco.Objects.OrderBy(o => o.Id))
+        {
+            if (!o.Completed || o.Category != ObjectCategory.CapitalShip || eco.OwnerOf(o) != _side || o.Class == EconomyModule.HarvesterClass || o.Class == _p.Transport(_side)) continue;
+            if (ClassStrength(o.Class) <= 0) continue;
+            armed++;
+            if (GravityClass(o.Class)) wells.Add(o.Id);
+        }
+        int share = (armed * _p.GravityShipPercent + 99) / 100;
+        foreach (var id in wells.Take(share)) keep.Add(id);
+        return keep;
     }
 
     /// <summary>
@@ -1140,6 +1162,7 @@ public sealed partial class SimpleAi
         double fighterStr = fighter != null ? ClassStrength(fighter) : 0;
         var cands = new List<(double Use, int Id, int Maint)>();
         Dictionary<string, int>? keepFighters = null; // GarrisonCountsFighters: squadrons each world's garrison still needs (lookup only)
+        var keepWells = GravityShipsKept(); // GravityShipPercent: the share's gravity ships go after every other ship (Ponytail #535: no scrap and rebuild)
         foreach (var o in eco.Objects.OrderBy(o => o.Id))
         {
             if (!o.Completed || eco.OwnerOf(o) != _side || o.Category == ObjectCategory.Facility || o.Category == ObjectCategory.SpecialForce) continue;
@@ -1169,6 +1192,7 @@ public sealed partial class SimpleAi
                 _h.Fleets.ShipClasses.TryGetValue(o.Class, out var sc);
                 double v = ClassStrength(o.Class) + (sc != null ? 6 * sc.TroopCapacity + fighterStr * sc.FighterCapacity * _p.FighterTrustPercent / 100 : 0);
                 use = v * 1000 / m;
+                if (keepWells.Contains(o.Id)) use += 1e9;
                 if (keep) use += 1e12;
             }
             cands.Add((use, o.Id, m));

@@ -84,6 +84,35 @@ public class CollectiveTechUseTests
         Assert.True(SnaresBy(150, 20) > 0, "no Snare with GravityShipPercent 20");
     }
 
+    // GravityShipPercent (Ponytail #535): in an upkeep crisis the Snare within the share goes after every other ship, so the AI never
+    // scraps it only to rebuild it at the next review. Seed 1 MedE: the test gives the Collective 9 Arks and 1 Snare in one fleet at a
+    // held world, then more Arks until its load is 3,000 over its capacity.
+    [Fact]
+    public void T6_TheShareSnareOutlastsAnUpkeepCrisis()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        host.Research.SetLevel(Side.Collective, ResearchKind.Ship, 11);
+        var eco = host.Economy;
+        string at = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective).Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal).First();
+        var ids = new List<int>();
+        int snare = eco.AddObject(Side.Collective, "Snare", at);
+        ids.Add(snare);
+        for (int i = 0; i < 9 || eco.Free(Side.Collective) >= -3000; i++) ids.Add(eco.AddObject(Side.Collective, "Ark", at));
+        host.Fleets.AddFleetOf(Side.Collective, "Test", at, ids);
+        Assert.True(eco.Free(Side.Collective) < 0, "the test did not create an overdraft");
+        var ai = new SimpleAi(host, Side.Collective, AiLevels.For(AiLevel.Hard));
+        Assert.Contains(snare, ai.GravityShipsKept());
+        ai.PlanDay();
+        var scrapped = ai.Submitted.Where(o => o.Kind == "Scrap").Select(o => o.Detail).ToList();
+        _out.WriteLine($"{ids.Count} ships, {scrapped.Count} scraps: {string.Join("; ", scrapped.Take(5))}");
+        Assert.NotEmpty(scrapped);
+        Assert.DoesNotContain(scrapped, d => d.StartsWith($"object {snare} ", StringComparison.Ordinal));
+        // off: the Snare, weakest gun per upkeep, goes first
+        var off = new SimpleAi(host, Side.Collective, AiLevels.For(AiLevel.Hard) with { GravityShipPercent = 0 });
+        off.PlanDay();
+        Assert.Contains(off.Submitted.Where(o => o.Kind == "Scrap"), o => o.Detail.StartsWith($"object {snare} ", StringComparison.Ordinal));
+    }
+
     // Both switches are the Collective's: the Hand keeps Tranches and Pacifiers with them on (its troops are Maverick's switches).
     [Fact]
     public void T4_TheHandKeepsItsClasses()
