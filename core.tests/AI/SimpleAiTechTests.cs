@@ -21,6 +21,9 @@ public class SimpleAiTechTests
         var p = new SimpleAiParams();
         Assert.False(p.AdvancedYards);
         Assert.False(p.CovenantBatteries);
+        var hard = AiLevels.For(AiLevel.Hard);
+        Assert.True(hard.AdvancedYards && hard.CovenantBatteries); // on for both Hard AIs (Paul 2026-12-08, use every tech)
+        Assert.False(AiLevels.For(AiLevel.Medium).AdvancedYards || AiLevels.For(AiLevel.Medium).CovenantBatteries); // Medium not measured
     }
 
     // Seed 1 MedE, Medium mirror, the Hand given facility research level 6 (every yard and battery of m2-construction §Families) and 5,000
