@@ -575,6 +575,18 @@ public sealed class GameHost
     }
 
     /// <summary>
+    /// The Indenture's room went from Classic's 1 to 2 with #532 (Paul 2026-12-08). A save from before that has no IndentureTroopRoom key, so it
+    /// loads with null (Classic's 1), the room it was played with: a DEFAULT changed after the save does not change the loaded game (QA-146).
+    /// rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    private static string UpgradeIndentureRoom(string json)
+    {
+        if (!json.Contains("\"IndentureTroopRoom\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"IndentureTroopRoom\":null" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
     /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
     /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
     /// </summary>
@@ -596,6 +608,7 @@ public sealed class GameHost
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
         json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
         json = UpgradeInfluence(json);
+        json = UpgradeIndentureRoom(json);
         return json;
     }
 
