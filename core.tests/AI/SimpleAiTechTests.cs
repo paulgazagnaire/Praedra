@@ -58,4 +58,35 @@ public class SimpleAiTechTests
         Assert.Equal(0, HandFacilities("Mordant Covenant II", Medium() with { CovenantBatteries = false }));
         Assert.True(HandFacilities("Mordant Covenant II", Medium() with { CovenantBatteries = true }) > 0, "no Mordant Covenant II with CovenantBatteries on");
     }
+
+    // Ponytail #541: rule: m2-construction §Founding a construction yard. Only a standard Construction Yard founds itself, so with AdvancedYards on
+    // and the Advanced Construction Yard researched, a Hard Hand left with no construction yard (test setup: all removed on day 0, facility
+    // research level 6, 5,000 refined) orders a standard one and it is founding within 10 days.
+    [Fact]
+    public void AdvancedYardsStillFoundAStandardConstructionYard()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
+        var eco = host.Economy;
+        eco.SetPools(Side.Hand, eco.Raw(Side.Hand), 5000);
+        foreach (var id in eco.Objects.Where(o => o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == Side.Hand
+                     && (o.Class == "Construction Yard" || o.Class == "Advanced Construction Yard")).Select(o => o.Id).OrderBy(i => i).ToList())
+            eco.RemoveObject(id);
+        var p = AiLevels.For(AiLevel.Hard);
+        Assert.True(p.AdvancedYards);
+        var m = new AiMatch(host, p, p);
+        int foundings = 0, advanced = 0;
+        bool founded = false;
+        while (host.Game.Day < 10 && !founded)
+        {
+            m.Step();
+            foundings += m.Hand.Submitted.Count(o => o.Detail.Contains("founded at", StringComparison.Ordinal));
+            advanced += m.Hand.Submitted.Count(o => o.Detail.StartsWith("Advanced Construction Yard founded", StringComparison.Ordinal));
+            founded = host.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand)
+                .Any(kv => host.Construction.ProjectAt(kv.Key, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
+        }
+        _out.WriteLine($"founding orders {foundings}, Advanced {advanced}, founding project {founded} by day {host.Game.Day}");
+        Assert.Equal(0, advanced); // an Advanced Construction Yard never founds itself: the order would be refused (NoYard) on every review
+        Assert.True(founded, "the Hard Hand with AdvancedYards had no founding construction yard within 10 days");
+    }
 }

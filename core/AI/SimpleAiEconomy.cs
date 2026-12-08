@@ -48,7 +48,8 @@ public sealed partial class SimpleAi
             if (below <= 0 || CountYards(YardFamily.Construction) >= below) return;
             if (founding > 0) return;
         }
-        string cls = FacilityKinds.ClassName(ConstructionKind());
+        // always the standard yard: only it founds itself (ConstructionModule.IsFounding), whatever AdvancedYards picks for ordered yards (Ponytail #541)
+        string cls = FacilityKinds.ClassName(FacilityKind.ConstructionYard);
         if (!Available(cls) || Budget + (spread ? _p.MaintenanceMargin : 0) - Maint(cls) < (_advisor ? _p.AdvisorUpkeepMargin : 0)) return;
         var eco = _h.Economy;
         // the AI: the world farthest from the enemy it knows first; Sibyl reads only her own worlds (m6-advisor-sibyl §Manage Garrisons 9)
