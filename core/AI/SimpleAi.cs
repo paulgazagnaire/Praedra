@@ -313,7 +313,7 @@ public sealed partial class SimpleAi
             bombardment: new[]
             {
                 _p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, // and with fog back to the last ground look (AiMemory.ForSave)
-                ShelledSiteOn ? _p.ShelledSiteDays : 0, _p.GuardRaidedDays, _p.ShelledGarrison > 0 ? _p.ShelledGarrisonDays : 0, _p.CapitalAlarmDays,
+                ShelledSiteOn ? _p.ShelledSiteDays : 0, _p.GuardRaidedDays, _p.ShelledGarrison > 0 || _p.RegimentRoles ? _p.ShelledGarrisonDays : 0, _p.CapitalAlarmDays,
                 ReadTellsOn ? _p.ReadTellsDays : 0, // SimpleAiHandPlans.cs
             }.Max(),
             lookFoiled: Math.Max(_p.SpyFoilMemoryDays, _p.HqRecheckFoilDays), hqMoved: _p.HqMoveCooldownDays,
