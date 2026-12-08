@@ -446,7 +446,7 @@ public sealed partial record SimpleAiParams
     /// enemy's sighted strength in squadrons (by refined cost, the side's own fleet pictures up to FogFleetMemoryDays old, fog only), capped at
     /// this percent, is the share of the side's own squadrons ordered as the best fighter against those squadrons (Sickle for the Hand against
     /// Mauls); the rest stay the best fighter against the reference warships (Thresher). The best fighter against warships does almost no
-    /// harm to drones, and the Collective fields about 150 squadrons a game (census 2026-12-08). 0 = off (DEFAULT). Hand only.
+    /// harm to drones, and the Collective fields about 150 squadrons a game (census 2026-12-08). 0 = off (DEFAULT). Either side (its own params).
     /// </summary>
     public int DroneMixPercent { get; init; }
     /// <summary>

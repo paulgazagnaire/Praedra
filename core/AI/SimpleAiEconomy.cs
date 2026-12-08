@@ -854,7 +854,7 @@ public sealed partial class SimpleAi
 
     // ================================================================== drone mix (SimpleAiParams.DroneMixPercent)
 
-    private bool DroneMixOn => _p.DroneMixPercent > 0 && _side == Side.Hand && _view != null && !_advisor;
+    private bool DroneMixOn => _p.DroneMixPercent > 0 && _view != null && !_advisor;
 
     /// <summary>
     /// DroneMixPercent: the fighter to order next. The anti-drone fighter while the side's squadrons of that class are below the wanted share
