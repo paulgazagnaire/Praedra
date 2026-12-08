@@ -551,8 +551,7 @@ public sealed partial class SimpleAi
     private void PlanGarrison()
     {
         _garrisonReserve = 0; _garrisonShort = 0;
-        string cls = _p.GarrisonRegiment(_side);
-        if (!Available(cls)) return;
+        if (!RegimentRolesOn && !Available(_p.GarrisonRegiment(_side))) return;
         var pending = PendingRegiments();
         var held = HeldSystems();
         var redirected = new HashSet<string>(StringComparer.Ordinal);
@@ -562,6 +561,8 @@ public sealed partial class SimpleAi
         if (first) held = held.OrderByDescending(_h.Support.IsUprising).ThenBy(_h.Support.RegimentCount).ThenBy(s => s, StringComparer.Ordinal).ToList();
         foreach (var s in held)
         {
+            string cls = GarrisonClass(s); // RegimentRoles: the class follows the world (rule: ai tuning, SimpleAiParams.RegimentRoles)
+            if (!Available(cls)) continue;
             int deficit = RegimentsToOrder(s, pending.GetValueOrDefault(s));
             if (deficit <= 0) continue;
             if (_advisor && _h.Support.IsUprising(s)) deficit -= RedirectForUprising(s, cls, deficit, pending, redirected);
@@ -653,7 +654,7 @@ public sealed partial class SimpleAi
     private void PlanInvasionRegiments()
     {
         var rally = Rally();
-        string cls = _p.LictorInvasions && _side == Side.Hand && Available(LictorClass) ? LictorClass : _p.InvasionRegiment(_side); // rule: ai tuning, SimpleAiParams.LictorInvasions
+        string cls = InvasionClass();
         if (rally == null || !Available(cls)) return;
         // InvasionBatchesOnly: a lone spare regiment on a far system is not an invasion force (a strike pile does not fly across the map for one)
         // InvasionReadyAtRally (Collective): only the spares at the rally system, where the strike piles load, are ready (rule: ai tuning, AI trainer 2026-11-07)
@@ -728,9 +729,54 @@ public sealed partial class SimpleAi
         if (up == 0 && floor == 0) return 0;
         var regs = GroundRegiments(system);
         int r10 = regs.Sum(RegimentWeight10), n = regs.Count, f = FightersInGarrison ? GroundFighters(system) : 0;
-        int w = Math.Max(1, _h.Support.RegimentWeight10(_p.GarrisonRegiment(_side))), k = 0;
+        int w = Math.Max(1, _h.Support.RegimentWeight10(GarrisonClass(system))), k = 0;
         while (!Holds(r10 + pending.W10 + k * w, n + pending.N + k, f, up, floor)) k++;
         return k;
+    }
+
+    /// <summary>RegimentRoles is the Collective's (the Hand has its own troop switches, Maverick's LictorInvasions); never the advisor's.</summary>
+    private bool RegimentRolesOn => _p.RegimentRoles && _side == Side.Collective && !_advisor;
+
+    /// <summary>The side's researched regiment classes it may train, in ordinal order (RegimentRoles).</summary>
+    private IEnumerable<Praedra.Core.Troops.RegimentClass> TrainableRegiments() =>
+        _h.Troops.Data.Regiments.Where(r => Available(r.Name)).OrderBy(r => r.Name, StringComparer.Ordinal);
+
+    /// <summary>A garrison on this world faces shells and landings first: the critical world, the Hearth's next world, a world shelled lately (RegimentRoles).</summary>
+    private bool ExposedWorld(string system) => system == CriticalSystem() || system == _hqMoveTo || ShelledLately(system);
+
+    /// <summary>
+    /// The regiment class a new garrison regiment for this world is trained as: the fixed GarrisonRegiment, or with RegimentRoles the toughest
+    /// on an exposed world and the most weight in G per price elsewhere. rule: ai tuning, SimpleAiParams.RegimentRoles.
+    /// </summary>
+    internal string GarrisonClass(string system)
+    {
+        string fixedCls = _p.GarrisonRegiment(_side);
+        if (!RegimentRolesOn) return fixedCls;
+        bool exposed = ExposedWorld(system);
+        string? best = null; double bs = double.MinValue; int bc = int.MaxValue;
+        foreach (var r in TrainableRegiments())
+        {
+            var c = _h.Economy.Costs.Get(r.Name);
+            double score = exposed ? r.Defense + r.BombardmentDefense
+                : (double)_h.Support.RegimentWeight10(r.Name) / Math.Max(1, c.Cost + _p.UpkeepWeight * c.Maintenance);
+            if (score > bs + 1e-9 || (Math.Abs(score - bs) <= 1e-9 && c.Cost < bc)) { bs = score; bc = c.Cost; best = r.Name; }
+        }
+        return best ?? fixedCls;
+    }
+
+    /// <summary>The class invasion regiments are trained as: the fixed InvasionRegiment, or with RegimentRoles the most attack per regiment (ties: cheaper). rule: ai tuning, SimpleAiParams.RegimentRoles.</summary>
+    internal string InvasionClass()
+    {
+        if (_p.LictorInvasions && _side == Side.Hand && !_advisor && Available(LictorClass)) return LictorClass; // rule: ai tuning, SimpleAiParams.LictorInvasions
+        string fixedCls = _p.InvasionRegiment(_side);
+        if (!RegimentRolesOn) return fixedCls;
+        string? best = null; int ba = int.MinValue, bc = int.MaxValue;
+        foreach (var r in TrainableRegiments())
+        {
+            int cost = _h.Economy.Costs.Get(r.Name).Cost;
+            if (r.Attack > ba || (r.Attack == ba && cost < bc)) { ba = r.Attack; bc = cost; best = r.Name; }
+        }
+        return best ?? fixedCls;
     }
 
     /// <summary>The part of GarrisonTarget that keeps the world calm: the rule's need and the Classic wish (or the advisor's buffer); fighters may back it.</summary>
@@ -925,10 +971,11 @@ public sealed partial class SimpleAi
         var eco = _h.Economy;
         int yards = Math.Max(1, YardsDoneAt(yardSystem, YardFamily.Shipyard));
         double fighterStr = fighter != null ? ClassStrength(fighter) : 0;
-        if (_holdGap > 0 && Pick(true) is { } holder) return holder; // HoldShipPercent: a ship that pins a leaving enemy first
-        return Pick(false);
+        if (_holdGap > 0 && Pick(true, false) is { } holder) return holder; // HoldShipPercent: a ship that pins a leaving enemy first
+        if (_gravityGap > 0 && !anyRoom && Pick(false, true) is { } well) return well; // GravityShipPercent: a ship that pulls a passing enemy out of the deep (the refit, anyRoom, measures against the best gun)
+        return Pick(false, false);
 
-        string? Pick(bool holdersOnly)
+        string? Pick(bool holdersOnly, bool gravityOnly)
         {
         string? best = null; double bs = 0;
         foreach (var n in ShipClassNames(ObjectCategory.CapitalShip))
@@ -936,6 +983,7 @@ public sealed partial class SimpleAi
             if (n == EconomyModule.HarvesterClass) continue;
             if (holdersOnly && !HoldsLeavingShips(n)) continue;
             var sc = _h.Fleets.ShipClasses[n]; var r = eco.Costs.Get(n);
+            if (gravityOnly && sc.GravityWellProjector <= 0) continue;
             // rule: m2-construction §Build time: ceil(cost / yards) x 4 days per unit (standard yards)
             if ((r.Cost + yards - 1) / yards * 4 > _p.MaxBuildDays) continue;
             if (!anyRoom && Budget < r.Maintenance) continue;
@@ -950,6 +998,52 @@ public sealed partial class SimpleAi
 
     /// <summary>HoldShipPercent: Hold-ship orders still wanted this review (set by PlanShips; 0 = none or off).</summary>
     private int _holdGap;
+    /// <summary>GravityShipPercent: gravity-ship orders still wanted this review (set by PlanShips; 0 = none or off).</summary>
+    private int _gravityGap;
+
+    /// <summary>GravityShipPercent is the Collective's (Maverick 2026-12-05: Subpoenas in the Hand's piles were noise); never the advisor's.</summary>
+    private bool GravityShipsOn => _p.GravityShipPercent > 0 && _side == Side.Collective && !_advisor;
+
+    /// <summary>A ship of this class carries a gravity-well projector (GravityShipPercent).</summary>
+    private bool GravityClass(string cls) => _h.Fleets.ShipClasses.TryGetValue(cls, out var c) && c.GravityWellProjector > 0;
+
+    /// <summary>GravityShipPercent: gravity ships wanted beyond those built or ordered, for the side's armed warships (as HoldShipGap).</summary>
+    private int GravityShipGap()
+    {
+        if (!GravityShipsOn) return 0;
+        var eco = _h.Economy;
+        int armed = 0, wells = 0;
+        foreach (var o in eco.Objects)
+        {
+            if (o.Category != ObjectCategory.CapitalShip || eco.OwnerOf(o) != _side || o.Class == EconomyModule.HarvesterClass || o.Class == _p.Transport(_side)) continue;
+            if (ClassStrength(o.Class) <= 0) continue;
+            armed++;
+            if (GravityClass(o.Class)) wells++;
+        }
+        return armed == 0 ? 0 : Math.Max(0, (armed * _p.GravityShipPercent + 99) / 100 - wells); // the first warship carries guns (Ponytail #535)
+    }
+
+    /// <summary>
+    /// GravityShipPercent: the completed gravity ships within the share of the side's armed warships (lowest ids first). The upkeep crisis
+    /// scraps them after every other ship, so it never scraps one only to rebuild it at the next review (Ponytail #535). Empty when off.
+    /// </summary>
+    internal HashSet<int> GravityShipsKept()
+    {
+        var keep = new HashSet<int>();
+        if (!GravityShipsOn) return keep;
+        var eco = _h.Economy;
+        int armed = 0; var wells = new List<int>();
+        foreach (var o in eco.Objects.OrderBy(o => o.Id))
+        {
+            if (!o.Completed || o.Category != ObjectCategory.CapitalShip || eco.OwnerOf(o) != _side || o.Class == EconomyModule.HarvesterClass || o.Class == _p.Transport(_side)) continue;
+            if (ClassStrength(o.Class) <= 0) continue;
+            armed++;
+            if (GravityClass(o.Class)) wells.Add(o.Id);
+        }
+        int share = (armed * _p.GravityShipPercent + 99) / 100;
+        foreach (var id in wells.Take(share)) keep.Add(id);
+        return keep;
+    }
 
     /// <summary>
     /// Does a ship of this class hold a leaving enemy ship in battle? Only in the New battle with HoldBeamsHoldRetreat on, and only a Hold beam of
@@ -997,6 +1091,7 @@ public sealed partial class SimpleAi
         int antiDrones = DroneMixOn ? eco.Objects.Count(o => o.Category == ObjectCategory.Fighter && eco.OwnerOf(o) == _side && o.Class == AntiDroneFighter()) : 0;
         bool transportOrdered = false;
         _holdGap = HoldShipGap();
+        _gravityGap = GravityShipGap();
         // GarrisonsFirst while far ahead: with garrisons short, no new warships and no refit, so the refined pool trains the regiments first
         // (AI trainer 2026-11-26: with the best navy the far-ahead Hand ordered 41 regiments in 500 days instead of 70 to 90)
         bool garrisonsShort = _p.GarrisonsFirstHoldsNavy && _garrisonShort > 0 && !_advisor; // rule: ai tuning, SimpleAiParams.GarrisonsFirstHoldsNavy
@@ -1039,6 +1134,7 @@ public sealed partial class SimpleAi
                     if (homeWeak && cap != null && ClassStrength(cls) > 0 && Ticks(y, cap, UnratedSpeed) != int.MaxValue) { dest = cap; destArg = cap == y ? null : cap; }
                     int cost = eco.Costs.Get(cls).Cost;
                     count = Math.Clamp(eco.Refined(_side) / Math.Max(1, cost * 3), 1, _p.MaxShipsPerOrder);
+                    if (_gravityGap > 0 && GravityClass(cls)) count = Math.Min(count, _gravityGap); // GravityShipPercent: only the share wanted
                 }
             }
             if (cls == null) continue;
@@ -1056,6 +1152,7 @@ public sealed partial class SimpleAi
             _plannedLoad += count * Maint(cls);
             var cr = eco.Costs.Get(cls);
             if (_holdGap > 0 && HoldsLeavingShips(cls)) _holdGap -= count;
+            if (_gravityGap > 0 && GravityClass(cls)) _gravityGap -= count;
             if (cr.Category == ObjectCategory.CapitalShip) { troopCap += count * _h.Fleets.ShipClasses[cls].TroopCapacity; berths += count * _h.Fleets.ShipClasses[cls].FighterCapacity; }
             else if (cr.Category == ObjectCategory.Fighter) fighters += count;
         }
@@ -1090,6 +1187,7 @@ public sealed partial class SimpleAi
             int m = Maint(o.Class);
             double str = ClassStrength(o.Class);
             if (m <= 0 || str <= 0) continue; // unarmed ships (transports, carriers) have other jobs
+            if (GravityShipsOn && GravityClass(o.Class)) continue; // GravityShipPercent: a gravity ship is kept for its well, not its guns
             double use = str * 1000 / m;
             if (use * 100 >= bestUse * _p.RefitBelowPercent) continue;
             var f = _h.Fleets.FleetOfShip(o.Id);
@@ -1143,6 +1241,7 @@ public sealed partial class SimpleAi
         double fighterStr = fighter != null ? ClassStrength(fighter) : 0;
         var cands = new List<(double Use, int Id, int Maint)>();
         Dictionary<string, int>? keepFighters = null; // GarrisonCountsFighters: squadrons each world's garrison still needs (lookup only)
+        var keepWells = GravityShipsKept(); // GravityShipPercent: the share's gravity ships go after every other ship (Ponytail #535: no scrap and rebuild)
         foreach (var o in eco.Objects.OrderBy(o => o.Id))
         {
             if (!o.Completed || eco.OwnerOf(o) != _side || o.Category == ObjectCategory.Facility || o.Category == ObjectCategory.SpecialForce) continue;
@@ -1172,6 +1271,7 @@ public sealed partial class SimpleAi
                 _h.Fleets.ShipClasses.TryGetValue(o.Class, out var sc);
                 double v = ClassStrength(o.Class) + (sc != null ? 6 * sc.TroopCapacity + fighterStr * sc.FighterCapacity * _p.FighterTrustPercent / 100 : 0);
                 use = v * 1000 / m;
+                if (keepWells.Contains(o.Id)) use += 1e9;
                 if (keep) use += 1e12;
             }
             cands.Add((use, o.Id, m));

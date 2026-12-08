@@ -5,6 +5,7 @@ using Praedra.Core.Control;
 using Praedra.Core.Defenses;
 using Praedra.Core.Economy;
 using Praedra.Core.Fleets;
+using Praedra.Core.Ships;
 using Praedra.Core.Support;
 using Praedra.Core.Troops;
 
@@ -135,10 +136,27 @@ public sealed class GameHost
         return traps;
     }
 
+    /// <summary>The Indenture class name (Classic id 135).</summary>
+    public const string IndentureClass = "Indenture";
+
+    /// <summary>
+    /// The ship classes with the Indenture's troop room set by the setting (null or no Indenture row: the classes unchanged, Classic).
+    /// rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    internal static IReadOnlyDictionary<string, ShipClass> WithIndentureRoom(IReadOnlyDictionary<string, ShipClass> ships, int? room)
+    {
+        if (room is not int r || !ships.TryGetValue(IndentureClass, out var c) || c.TroopCapacity == r) return ships;
+        if (r < 0) throw new ArgumentOutOfRangeException(nameof(room), "IndentureTroopRoom cannot be negative.");
+        var copy = new SortedDictionary<string, ShipClass>(StringComparer.Ordinal);
+        foreach (var kv in ships) copy[kv.Key] = kv.Value;
+        copy[IndentureClass] = c with { TroopCapacity = r };
+        return copy;
+    }
+
     private GameHost(Game game, GameData data, GameSettings settings)
     {
         Game = game; Data = data; Settings = settings;
-        Fleets = FleetModule.Attach(game, data.Galaxy, data.Ships, data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
+        Fleets = FleetModule.Attach(game, data.Galaxy, WithIndentureRoom(data.Ships, settings.IndentureTroopRoom), data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
 
         // rule: m5-harvester §1 Upkeep (Paul 2026-10-27): the harvester's upkeep is a setting over the Classic data value
         var costs = (settings.Harvester ?? new Praedra.Core.Harvester.HarvesterParams()).Upkeep is int up && data.Costs.TryGet(EconomyModule.HarvesterClass, out _)
@@ -557,6 +575,18 @@ public sealed class GameHost
     }
 
     /// <summary>
+    /// The Indenture's room went from Classic's 1 to 2 with #532 (Paul 2026-12-08). A save from before that has no IndentureTroopRoom key, so it
+    /// loads with null (Classic's 1), the room it was played with: a DEFAULT changed after the save does not change the loaded game (QA-146).
+    /// rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    private static string UpgradeIndentureRoom(string json)
+    {
+        if (!json.Contains("\"IndentureTroopRoom\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"IndentureTroopRoom\":null" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
     /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
     /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
     /// </summary>
@@ -578,6 +608,7 @@ public sealed class GameHost
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
         json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
         json = UpgradeInfluence(json);
+        json = UpgradeIndentureRoom(json);
         return json;
     }
 

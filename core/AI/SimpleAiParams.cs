@@ -85,6 +85,15 @@ public sealed partial record SimpleAiParams
     /// that fits first. 0 = off. DEFAULT 0. rule: m4-retreat-damage-repair §6.
     /// </summary>
     public int HoldShipPercent { get; init; }
+    /// <summary>
+    /// Gravity ships (Rooster 2026-12-08; Paul 2026-12-08: the AI uses all the ships it has): while fewer than this percent of the side's armed
+    /// warships (built or ordered) carry a gravity-well projector (the Snare; the Collective only: Subpoenas in the Hand's piles were noise,
+    /// Maverick 2026-12-05), the shipyards pick the best of
+    /// those that fits first, after the Hold ships. Under the DEFAULT forced-stop trigger (GravityWellShip, Paul 2026-10-16) only such a ship
+    /// pulls a passing enemy fleet out of the deep, and with any armed ship it puts an economic blockade on the system it stands at (mines, yards
+    /// and research there stop). The refit never scraps one. 0 = off. DEFAULT 0. rule: ai tuning; m1-forced-stop-and-blockade §Rule, §Update 2026-10-12.
+    /// </summary>
+    public int GravityShipPercent { get; init; }
 
     // ---- production
     /// <summary>Regiments kept on the system whose loss ends the game (Charter for the Hand, the Hearth for the Collective), at least. DEFAULT.</summary>
@@ -1135,6 +1144,16 @@ public sealed partial record SimpleAiParams
     public string Fighter(Side side) => side == Side.Hand ? "Gleaner" : "Swift";
     public string GarrisonRegiment(Side side) => side == Side.Hand ? "Tranches" : "Militia";
     public string InvasionRegiment(Side side) => side == Side.Hand ? "Pacifiers" : "Deckhands";
+    /// <summary>
+    /// RegimentRoles (Rooster 2026-12-08; Paul 2026-12-08: the AI researches and uses all the tech it has; the Collective only, the Hand has
+    /// Maverick's troop switches): the regiment class follows the job instead of the two fixed classes above. Among the side's researched regiment classes (data/classic/troop-regiments.csv, ties:
+    /// cheaper, then ordinal name): a garrison on an exposed world (the critical world, the Hearth's next world, a world shelled within
+    /// ShelledGarrisonDays) takes the toughest, the most defense plus bombardment_defense (a duel and a shell hit); any other garrison takes the
+    /// most weight in G (data/design/garrison-weights.csv) per refined cost plus UpkeepWeight x upkeep; an invasion takes the most attack per
+    /// regiment, as a transport berth holds one regiment whatever its class. rule: ai tuning; m2-uprisings-and-garrison §Garrison G,
+    /// B7-bombardment §5.4, m3-ground-combat duels. DEFAULT false (the fixed classes).
+    /// </summary>
+    public bool RegimentRoles { get; init; }
 
     // ---- the harvester. rule: m5-harvester §6 (Computer opponent)
     /// <summary>
