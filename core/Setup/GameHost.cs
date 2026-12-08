@@ -567,6 +567,18 @@ public sealed class GameHost
     /// before #515 pinned it) keeps the overstretch it had then (0), not today's DEFAULT 50. A game is never switched to zones mid-game: the
     /// Collective AI's sector fronts and the sector rules' state are not rebuilt for areas. rule: m6-influence-zones §Switch.
     /// </summary>
+    /// <summary>
+    /// The Indenture's room went from Classic's 1 to 2 with #532 (Paul 2026-12-08). A save from before that has no IndentureTroopRoom key, so it
+    /// loads with null (Classic's 1), the room it was played with: a DEFAULT changed after the save does not change the loaded game (QA-146).
+    /// rule: m3-ships-and-fighters §Carrying (Indenture room).
+    /// </summary>
+    private static string UpgradeIndentureRoom(string json)
+    {
+        if (!json.Contains("\"IndentureTroopRoom\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"IndentureTroopRoom\":null" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
     private static string UpgradeInfluence(string json)
     {
         if (!json.Contains("\"InfluenceZones\":", StringComparison.Ordinal) && json.StartsWith('{'))
@@ -596,6 +608,7 @@ public sealed class GameHost
         foreach (var (o, n) in LoyaltySetAside) json = json.Replace(o, n, StringComparison.Ordinal);
         json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
         json = UpgradeInfluence(json);
+        json = UpgradeIndentureRoom(json);
         return json;
     }
 

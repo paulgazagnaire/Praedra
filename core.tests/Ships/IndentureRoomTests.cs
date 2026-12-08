@@ -28,4 +28,19 @@ public class IndentureRoomTests
         Assert.Equal(1, h.Fleets.ShipClasses["Indenture"].TroopCapacity);
         Assert.Same(h.Data.Ships, h.Fleets.ShipClasses);
     }
+
+    // m3-ships-and-fighters IR3 (QA-146): a save from before #532 (no IndentureTroopRoom key) loads at Classic's 1; a new save keeps its room
+    [Fact]
+    public void IR3_OldSaveWithoutTheKeyKeepsRoomOne()
+    {
+        var h = GameHost.New(1);
+        string text = h.SaveWithSettings();
+        Assert.Contains("\"IndentureTroopRoom\":2", text);
+        Assert.Equal(2, GameHost.Load(text, null, h.Data).Fleets.ShipClasses["Indenture"].TroopCapacity);
+        text = System.Text.RegularExpressions.Regex.Replace(text, "\"IndentureTroopRoom\":2,?", "");
+        Assert.DoesNotContain("\"IndentureTroopRoom\"", text);
+        var l = GameHost.Load(text, null, h.Data);
+        Assert.Null(l.Settings.IndentureTroopRoom);
+        Assert.Equal(1, l.Fleets.ShipClasses["Indenture"].TroopCapacity);
+    }
 }
