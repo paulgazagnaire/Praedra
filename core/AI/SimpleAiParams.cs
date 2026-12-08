@@ -1104,10 +1104,7 @@ public sealed partial record SimpleAiParams
     public int BooksCharterLookValue { get; init; } = 900;
 
     // ---- what to build, by side (first class that is buildable, researched and affordable wins). Class names of unit-and-facility-costs.csv. DEFAULT.
-    /// <summary>EXPERIMENT ONLY (thread "Weigh a bigger Indenture troop hold", 2026-12-08): the Hand AI builds the fast Indenture as its troop
-    /// ship instead of the Bond II. DEFAULT false (no change). rule: ai tuning, not a sheet rule.</summary>
-    public bool HandTransportIndenture { get; init; } = false;
-    public string Transport(Side side) => side == Side.Hand ? (HandTransportIndenture ? "Indenture" : "Bond II") : "Barge";
+    public string Transport(Side side) => side == Side.Hand ? "Bond II" : "Barge";
     public string Fighter(Side side) => side == Side.Hand ? "Gleaner" : "Swift";
     public string GarrisonRegiment(Side side) => side == Side.Hand ? "Tranches" : "Militia";
     public string InvasionRegiment(Side side) => side == Side.Hand ? "Pacifiers" : "Deckhands";
