@@ -113,7 +113,8 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.OpeningFrontDelayDays), nameof(SimpleAiParams.OpeningFrontChoices), // the first blow is not foretold by the map (Rooster 2026-12-02, CollectivePlansScenarioTests O1, O2)
                                             nameof(SimpleAiParams.CampaignIdleDays), // a front that does nothing in its sector ends (Rooster 2026-12-02, CollectivePlansScenarioTests I1)
                                             nameof(SimpleAiParams.PinHearthShips), nameof(SimpleAiParams.HandReadsShellings), // the Hard Hand pins the Hearth (Paul 2026-12-04 card, HandPlansScenarioTests P1)
-                                            nameof(SimpleAiParams.ReadTellsGarrison) }; // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
+                                            nameof(SimpleAiParams.ReadTellsGarrison), // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
+                                            nameof(SimpleAiParams.GravityShipPercent), nameof(SimpleAiParams.RegimentRoles) }; // the Hard Collective uses its Snares and regiments (Rooster 2026-12-08, CollectiveTechUseTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
     }
