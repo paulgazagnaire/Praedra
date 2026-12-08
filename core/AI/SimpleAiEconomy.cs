@@ -732,11 +732,8 @@ public sealed partial class SimpleAi
         return k;
     }
 
-    /// <summary>RegimentRoles is the Collective's, and the Hand's with HandRegimentRoles; never the advisor's.</summary>
-    private bool RegimentRolesOn => RegimentRolesFor(_p, _side) && !_advisor;
-
-    /// <summary>RegimentRoles applies to this side's params: the Collective's, the Hand's only with HandRegimentRoles (also the AI memory keep).</summary>
-    internal static bool RegimentRolesFor(SimpleAiParams p, Side side) => p.RegimentRoles && (side == Side.Collective || p.HandRegimentRoles);
+    /// <summary>RegimentRoles is the Collective's; never the advisor's.</summary>
+    private bool RegimentRolesOn => _p.RegimentRoles && _side == Side.Collective && !_advisor;
 
     /// <summary>The side's researched regiment classes it may train, in ordinal order (RegimentRoles).</summary>
     private IEnumerable<Praedra.Core.Troops.RegimentClass> TrainableRegiments() =>
