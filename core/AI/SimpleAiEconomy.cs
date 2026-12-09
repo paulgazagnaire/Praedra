@@ -886,6 +886,7 @@ public sealed partial class SimpleAi
     /// <summary>The fighter class with the most strength per refined cost plus upkeep. Null when none.</summary>
     private string? BestFighter()
     {
+        if (BattleYardstickOn) return BattleBestFighter(); // BattleYardstick: the fighter that wins in the bays (SimpleAiBattleYardstick.cs)
         string? best = null; double bs = 0;
         foreach (var n in ShipClassNames(ObjectCategory.Fighter))
         {
@@ -923,9 +924,14 @@ public sealed partial class SimpleAi
             // rule: m2-construction §Build time: ceil(cost / yards) x 4 days per unit (standard yards)
             if ((r.Cost + yards - 1) / yards * 4 > _p.MaxBuildDays) continue;
             if (!anyRoom && Budget < r.Maintenance) continue;
+            double score;
+            if (BattleYardstickOn) { if (!Praedra.Core.Fleets.CombatStrength.IsArmed(sc) && (sc.FighterCapacity == 0 || fighter == null)) continue; score = BattleScore(n, fighter) + 1000; } // BattleYardstick: net price won per price fielded against the sighted line (kept above 0 so the best of a bad lot still builds)
+            else
+            {
             double value = ClassStrength(n) + fighterStr * sc.FighterCapacity * _p.FighterTrustPercent / 100;
             if (value <= 0) continue;
-            double score = value / (r.Cost + _p.UpkeepWeight * r.Maintenance); // upkeep is the lasting limit (m2-maintenance), so it weighs more than the one-time cost
+            score = value / (r.Cost + _p.UpkeepWeight * r.Maintenance); // upkeep is the lasting limit (m2-maintenance), so it weighs more than the one-time cost
+            }
             if (score > bs + 1e-9) { bs = score; best = n; }
         }
         return best;

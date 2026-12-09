@@ -197,6 +197,20 @@ public sealed partial record SimpleAiParams
     public int LossOddsFactor { get; init; } = 3;
     /// <summary>How much of a squadron's strength counts when buying ships (percent). Fights are weighed on capital ships only. DEFAULT: the measure overrates squadrons.</summary>
     public int FighterTrustPercent { get; init; } = 0;
+    /// <summary>
+    /// BattleYardstick (Paul 2026-12-09, "All A"): warships and the fighter for their bays are chosen by short New battles, fought to the end,
+    /// against the enemy line the side has sighted (drones and fighters included), not by the strength formula against ReferenceEnemy.
+    /// SimpleAiBattleYardstick.cs. The Hand's only (the Collective arm was cut on measurement). DEFAULT off; on at Hard (AiLevel).
+    /// </summary>
+    public bool BattleYardstick { get; init; }
+    /// <summary>BattleYardstick: enemy fleet pictures no older than this many days make the line. DEFAULT.</summary>
+    public int YardstickSightedDays { get; init; } = 360;
+    /// <summary>BattleYardstick: the sighted line is scaled to about this price (refined cost plus UpkeepWeight x upkeep per unit). DEFAULT.</summary>
+    public int YardstickLinePrice { get; init; } = 800;
+    /// <summary>BattleYardstick: battles per candidate (fixed seeds 1..N). DEFAULT.</summary>
+    public int YardstickSeeds { get; init; } = 1;
+    /// <summary>BattleYardstick: most ships of one class in a test package (the cheap classes stay quick to fight). DEFAULT.</summary>
+    public int YardstickMaxShips { get; init; } = 12;
     /// <summary>The AI keeps squadrons at no more than this percent of its fighter berths (their upkeep is real, their worth uncertain). DEFAULT.</summary>
     public int FighterFillPercent { get; init; } = 60;
     /// <summary>A pile (with the fleets already there) goes to relieve a held system when its power is at least this percent of the enemy fleets on or heading to it. DEFAULT.</summary>
