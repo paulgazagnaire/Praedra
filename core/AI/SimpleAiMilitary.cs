@@ -324,7 +324,7 @@ public sealed partial class SimpleAi
     /// </summary>
     private bool RaidTarget(string system, bool canBombard) =>
         GuerrillaOn && canBombard && IsEnemyHeld(system) && FacilitiesAt(system) > 0 && TargetFleetsAt(system).Count == 0 && RecentBombardments(system) < _p.RaidStrikes
-        && !(HeavyGunsOn && HeavyGunsSeen(system) > 0); // HeavyGunsSense (SimpleAiCollectivePlans.cs): no raid under heavy guns, the winning world too
+        && !GunsForbidShelling(system); // HeavyGunsSense (SimpleAiCollectivePlans.cs)
 
     private void PlanMilitary()
     {
