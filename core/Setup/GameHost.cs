@@ -161,6 +161,7 @@ public sealed class GameHost
         // rule: m5-harvester §1 Upkeep (Paul 2026-10-27): the harvester's upkeep is a setting over the Classic data value
         var costs = (settings.Harvester ?? new Praedra.Core.Harvester.HarvesterParams()).Upkeep is int up && data.Costs.TryGet(EconomyModule.HarvesterClass, out _)
             ? data.Costs.WithMaintenance(EconomyModule.HarvesterClass, up) : data.Costs;
+        if (settings.PriceChanges) costs = data.Prices.Apply(costs); // rule: m3-ships-and-fighters §Price changes
         Economy = EconomyModule.Attach(game, data.Galaxy, data.Slots, costs, Fleets, settings.Economy);
         Economy.IncidentsEnabled = settings.IncidentsEnabled;
         Economy.BlockadeStopsMining = settings.BlockadeStopsMining;
@@ -587,6 +588,17 @@ public sealed class GameHost
     }
 
     /// <summary>
+    /// The price changes came with Paul's "All A" (2026-12-09). A save from before that has no PriceChanges key, so it loads off (the Classic
+    /// prices it was played with), as QA-146 keeps the Indenture's old room. rule: m3-ships-and-fighters §Price changes.
+    /// </summary>
+    private static string UpgradePriceChanges(string json)
+    {
+        if (!json.Contains("\"PriceChanges\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"PriceChanges\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
     /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
     /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
     /// </summary>
@@ -609,6 +621,7 @@ public sealed class GameHost
         json = OldAmbushWait.Replace(json, "\"AmbushWaitMaxDays\":" + NewAmbushWaitMaxDays);
         json = UpgradeInfluence(json);
         json = UpgradeIndentureRoom(json);
+        json = UpgradePriceChanges(json);
         return json;
     }
 

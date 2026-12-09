@@ -132,6 +132,12 @@ public sealed record GameSettings
     /// DEFAULT 2. rule: m3-ships-and-fighters §Carrying (Indenture room).
     /// </summary>
     public int? IndentureTroopRoom { get; init; } = 2;
+    /// <summary>
+    /// The prices of data/design/price-changes.csv replace the Classic refined cost and maintenance of their classes (Decree II 63/51, Gleaner
+    /// 2/2). New, Decided (Paul 2026-12-09, "All A": each class gets a price at which it has a job). Off = the Classic prices. DEFAULT on; a save
+    /// from before the change (no PriceChanges key) loads off, the prices it was played with. rule: m3-ships-and-fighters §Price changes.
+    /// </summary>
+    public bool PriceChanges { get; init; } = true;
     /// <summary>Yards stop under the Classic blockade flag instead of the economic blockade. rule: m2-construction §Suspension.</summary>
     public bool UseClassicBlockadeFlag { get; init; }
     /// <summary>A suspended yard's running cycle: Pause (DEFAULT, Paul economy/02 "shipyards are paused") or Abandon (Classic, B5b §3). rule: m2-construction §Suspension (Blockade pause, 2026-10-18).</summary>

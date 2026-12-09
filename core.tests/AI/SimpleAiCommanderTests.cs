@@ -108,9 +108,11 @@ public class SimpleAiCommanderTests
         }
         var walled = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            // seeds picked with leader loyalty on
-            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
-            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
+            // seeds picked with leader loyalty on and the Classic prices (PriceChanges off, m3-ships-and-fighters §Price changes 2026-12-09: with the
+            // new Hand prices seeds 3 and 4 wall 2 worlds, not 3; this test pins the plan, not the economy)
+            var deal = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty with { PriceChanges = false };
+            var on = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = deal });
+            var off = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = deal });
             new AiMatch(on, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1, ShellHoles = 2 }).RunTo(700);
             new AiMatch(off, AiLevels.For(AiLevel.Medium), AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 1 }).RunTo(700);
             return (on: Walled(on), off: Walled(off));
