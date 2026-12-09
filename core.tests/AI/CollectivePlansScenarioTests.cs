@@ -657,4 +657,41 @@ public class CollectivePlansScenarioTests
         }
         Assert.True(checkedHits > 0 && military > 0, $"{checkedHits} hits checked, {military} military");
     }
+
+    // ai tuning HeavyGunsSense (B7-bombardment §4: every Covenant fires one heavy-cannon shot at a shelling capital ship; a Covenant II's 5000 is
+    // more than any Collective ship's hull and shields). Measured against the walled Hand with Covenant IIs (MedE 1813-1940, 128 Hard games):
+    // the batteries destroyed 4044 shelling Collective ships, 32 a game. With the switch on, a Hand world the Collective sees with a Covenant
+    // is no raid, Neutralise or garrison shelling target; a Lien alone (ion, it only grounds) does not count; Charter, the world that wins the
+    // game, may still be shelled. Off, the guns change nothing.
+    [Fact]
+    public void H1_HeavyGunsSeenForbidShellingExceptAtTheWinningWorld()
+    {
+        var hard = AiLevels.For(AiLevel.Hard);
+        Assert.True(hard.HeavyGunsSense); // on at Hard (2026-12-09)
+        Assert.False(AiLevels.For(AiLevel.Medium).HeavyGunsSense);
+        string covenant = Praedra.Core.Economy.FacilityKinds.ClassName(Praedra.Core.Economy.FacilityKind.CovenantII);
+        string lien = Praedra.Core.Economy.FacilityKinds.ClassName(Praedra.Core.Economy.FacilityKind.Lien150);
+        foreach (var on in new[] { true, false })
+        {
+            var (h, m) = Start(hard with { HeavyGunsSense = on });
+            var ai = m.Collective;
+            int today = h.Game.Day;
+            string world = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != Charter && h.Game.State.Fog.Of(Side.Collective).Systems.TryGetValue(kv.Key, out var k) && k.Explored)
+                .Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal).First();
+            Look(h, world, today - 2, null, 0);
+            h.Game.State.Fog.Of(Side.Collective).Systems[world].Facilities![lien] = 2;
+            Assert.Equal(0, ai.HeavyGunsSeen(world));
+            Assert.False(ai.GunsForbidShelling(world)); // ion only
+            h.Game.State.Fog.Of(Side.Collective).Systems[world].Facilities![covenant] = 1;
+            _out.WriteLine($"on {on}: {world} heavy guns seen {ai.HeavyGunsSeen(world)}, forbid {ai.GunsForbidShelling(world)}");
+            Assert.Equal(1, ai.HeavyGunsSeen(world));
+            Assert.Equal(on, ai.GunsForbidShelling(world));
+            if (h.Game.State.Fog.Of(Side.Collective).Systems.TryGetValue(Charter, out var ck) && ck.Explored)
+            {
+                Look(h, Charter, today - 2, null, 0);
+                h.Game.State.Fog.Of(Side.Collective).Systems[Charter].Facilities![covenant] = 2;
+                Assert.False(ai.GunsForbidShelling(Charter)); // the world that wins the game is still shelled
+            }
+        }
+    }
 }

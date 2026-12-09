@@ -323,7 +323,8 @@ public sealed partial class SimpleAi
     /// fewer than RaidStrikes own strikes there in the last 30 days.
     /// </summary>
     private bool RaidTarget(string system, bool canBombard) =>
-        GuerrillaOn && canBombard && IsEnemyHeld(system) && FacilitiesAt(system) > 0 && TargetFleetsAt(system).Count == 0 && RecentBombardments(system) < _p.RaidStrikes;
+        GuerrillaOn && canBombard && IsEnemyHeld(system) && FacilitiesAt(system) > 0 && TargetFleetsAt(system).Count == 0 && RecentBombardments(system) < _p.RaidStrikes
+        && !GunsForbidShelling(system); // HeavyGunsSense (SimpleAiCollectivePlans.cs)
 
     private void PlanMilitary()
     {
@@ -658,7 +659,7 @@ public sealed partial class SimpleAi
             // rule: m3-assault check 4, m3-bombardment §Resolution (shields are Military targets): SiegeShields shells the shields down first
             // (the adaptive commander's Siege, AI trainer 2026-11-26), bounded like any shelling; else the fleet leaves
             // m3-bombardment §2: the shields absorb their strength from the fleets' combined power, so a pile that cannot beat it does not try
-            if (_p.SiegeShields && canShell && aboard > 0 && RecentBombardments(at) < _p.MaxBombardmentsPer30Days
+            if (_p.SiegeShields && canShell && aboard > 0 && RecentBombardments(at) < _p.MaxBombardmentsPer30Days && !GunsForbidShelling(at) // HeavyGunsSense
                 && mineHere.Sum(x => _h.Bombardment.Power(x)) > ShieldStrengthSeen(at))
             {
                 long sq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
@@ -681,7 +682,12 @@ public sealed partial class SimpleAi
             Note(seq, "Raid", $"fleet {f.Id} raids {at}", at);
             return;
         }
-        if (d > 0 && _h.Bombardment.Power(f) > 0 && RaidShieldsOk(at, ShellPower(mineHere), false) && ((win && _view == null) || RecentBombardments(at) < maxShell))
+        // HeavyGunsSense (SimpleAiCollectivePlans.cs): heavy guns fire back at every shelling (B7-bombardment §4); away from the winning world the
+        // fleet lands at once if the troops aboard suffice, else it leaves; at the winning world it lands rather than shells when they suffice
+        bool guns = HeavyGunsOn && HeavyGunsSeen(at) > 0;
+        if (guns && !(aboard >= 1 && aboard >= Need(d)) && !win) { if (!pinned) Leave(f); return; }
+        if (d > 0 && _h.Bombardment.Power(f) > 0 && !(guns && aboard >= 1 && aboard >= Need(d))
+            && RaidShieldsOk(at, ShellPower(mineHere), false) && ((win && _view == null) || RecentBombardments(at) < maxShell))
         {
             long seq = _h.Bombardment.SubmitBombard(_side, f.Id, at, BombardCategory.Military);
             Note(seq, "Bombard", $"fleet {f.Id} shells {at}", at);
@@ -792,7 +798,7 @@ public sealed partial class SimpleAi
                 if (ok)
                 {
                     int d = DefendersAt(s);
-                    ok = aboard >= Need(canBombard ? d / 2 : d);
+                    ok = aboard >= Need(canBombard && !GunsForbidShelling(s) ? d / 2 : d); // HeavyGunsSense: no shelling there, so the whole garrison
                     if (ok)
                     {
                         long value = 10 + slots.Energy + 2 * slots.Raw;

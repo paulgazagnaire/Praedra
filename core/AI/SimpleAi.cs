@@ -323,7 +323,8 @@ public sealed partial class SimpleAi
             fighterGrounded: FighterWaitCap > 0 ? FighterWaitDays : 0,
             wallsRefused: WallsForgetOn ? Math.Max(_p.WinWallsForgetDays, WinSiegeOn || HandReadsOn ? _p.ShieldsFeltDays : 0) : 0, // SimpleAiCollectivePlans.cs (WinWallsFeltDown reads back to its hit)
             shieldsHit: (WinSiegeOn || HandReadsOn) && WallsForgetOn ? _p.ShieldsFeltDays : 0, // WinSiege: SimpleAiCollectivePlans.cs
-            tellSeen: ReadTellsOn ? _p.ReadTellsDays : 0); // SimpleAiHandPlans.cs
+            tellSeen: ReadTellsOn ? _p.ReadTellsDays : 0, // SimpleAiHandPlans.cs
+            gunsFelt: HeavyGunsOn && _p.UseFog ? _p.ShieldsFeltDays : 0); // HeavyGunsSense: SimpleAiCollectivePlans.cs
         _mem.Ingest(Events, IsArmedCapital, FleetsShellPower, IsOwnFighter, AssaultAt, Held);
         _assaultAt.Clear(); // every refusal of the orders it holds is in the feed by now (orders are checked in step 1 of the day they go in)
         var mem = _mem;
