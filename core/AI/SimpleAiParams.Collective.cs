@@ -47,6 +47,15 @@ public sealed partial record SimpleAiParams
     /// boards (DEFAULT).
     /// </summary>
     public bool WreckShields { get; init; }
+    /// <summary>
+    /// Heavy guns sense (Rooster 2026-12-09, after #541 put Covenant IIs on the Hand's walled worlds): a Covenant fires one heavy-cannon shot at a
+    /// shelling capital ship each strike (B7-bombardment §4); a Covenant II's 5000 is more than the hull and shields of any Collective ship, so
+    /// every shelling day there costs one ship per Covenant, with the troops aboard. With the switch on, the Collective does not raid or
+    /// Neutralise a world where it sees heavy guns, does not shell such a world's garrison unless it is the world that wins the game (it lands
+    /// at once when the troops aboard suffice, else it leaves), counts such a world's full garrison when it picks a target, and launches its
+    /// Wreckers there before any shelling (Sabotage, defences first). Off = the AI before (DEFAULT).
+    /// </summary>
+    public bool HeavyGunsSense { get; init; }
     /// <summary>WreckShields: Wreckers wanted aboard each armed fleet (the rule's cap is 9 special forces a fleet, FleetSpecialForcesMax).</summary>
     public int WreckShieldsForces { get; init; } = 3;
     /// <summary>WreckShields: free Wreckers walk to the rally world while fewer than this many ride fleets or stand there (0 = they board only where they stand).</summary>

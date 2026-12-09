@@ -22,7 +22,7 @@ public sealed partial class SimpleAi
     /// </summary>
     private bool ShakeTarget(string system, int power, bool wreck = false)
     {
-        if (!NeutraliseOn || power <= 0 || !IsEnemyHeld(system)) return false;
+        if (!NeutraliseOn || power <= 0 || !IsEnemyHeld(system) || GunsForbidShelling(system)) return false; // HeavyGunsSense
         if (SupportSeen(system) is not int sup || sup < _p.NeutraliseMinSupport) return false;
         int d = DefendersAt(system);
         if (d < 1 || d > _p.NeutraliseMaxDefenders) return false;
@@ -92,6 +92,31 @@ public sealed partial class SimpleAi
     private bool RefitAwayOk(Fleet f, int ship) => _p.RefitAway && _h.Economy.ObjectsAboard(ship).Count == 0 && !_h.Assault.HasPending(f.Id)
         && EnemyFleetsAt(f.At!).Count == 0 && _h.Troops.RegimentsAboard(f).Count == 0;
 
+    // ================================================================== Heavy guns sense (Covenant batteries fire back, B7-bombardment §4)
+
+    private bool HeavyGunsOn => _p.HeavyGunsSense && _side == Side.Collective;
+
+    /// <summary>
+    /// The heavy-cannon batteries (Covenant family) at a system not held, as the side sees them: no fog, the truth; fog, the facilities picture
+    /// (group C; none when never seen). These are the batteries whose return fire destroys shelling ships (B7-bombardment §4: heavy cannon eats
+    /// the shields then the hull; a Lien's ion only grounds a ship).
+    /// </summary>
+    internal int HeavyGunsSeen(string system)
+    {
+        if (_view == null)
+            return _h.Defenses.DefensesOf(system).Count(d => d.Class.Family == Praedra.Core.Defenses.BombardmentModule.CovenantFamily);
+        var fac = WallsSeen(system);
+        if (fac == null) return 0;
+        int n = 0;
+        foreach (var (cls, count) in fac.Value)
+            if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Family == Praedra.Core.Defenses.BombardmentModule.CovenantFamily) n += count;
+        return n;
+    }
+
+    /// <summary>HeavyGunsSense: the side shells this world only to win the game there (a raid, a Neutralise or a garrison shelling elsewhere
+    /// costs one ship per heavy gun a day). rule: ai tuning, SimpleAiParams.HeavyGunsSense.</summary>
+    internal bool GunsForbidShelling(string system) => HeavyGunsOn && system != WinTarget() && HeavyGunsSeen(system) > 0;
+
     // ================================================================== Wreck the shields (special forces aboard fleets, #412)
 
     private bool WreckShieldsOn => _p.WreckShields && _side == Side.Collective && _p.UseCharactersAndMissions && _h.Missions.Params.OrbitMissions;
@@ -130,7 +155,9 @@ public sealed partial class SimpleAi
     {
         if (!WreckShieldsOn || !IsEnemyHeld(at)) return false;
         int sh = ShieldStrengthSeen(at);
-        if (sh <= 0 || (ShellPower(mineHere) > sh && !(aboard > 0 && AssaultForbiddenSeen(at)))) return false;
+        // HeavyGunsSense: the Wreckers take the heavy guns out before any shelling (defences first); a fleet that can land at once needs no shelling
+        bool guns = HeavyGunsOn && HeavyGunsSeen(at) > 0 && !(aboard >= 1 && aboard >= Need(DefendersAt(at)) && !AssaultForbiddenSeen(at));
+        if (!guns && (sh <= 0 || (ShellPower(mineHere) > sh && !(aboard > 0 && AssaultForbiddenSeen(at))))) return false;
         var mi = _h.Missions;
         var all = WreckersAboard(mineHere);
         if (all.Count == 0) return false;
