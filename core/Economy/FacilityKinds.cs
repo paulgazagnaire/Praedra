@@ -84,6 +84,14 @@ public sealed class CostData
         return new CostData(rows);
     }
 
+    /// <summary>A copy with one class's refined cost and maintenance replaced (PriceChanges, m3-ships-and-fighters §Price changes).</summary>
+    public CostData WithPrice(string className, int cost, int maintenance)
+    {
+        var rows = new SortedDictionary<string, CostRow>(_rows, StringComparer.Ordinal);
+        rows[className] = Get(className) with { Cost = cost, Maintenance = maintenance };
+        return new CostData(rows);
+    }
+
     public static CostData Load(string path) => Parse(File.ReadAllText(path), Path.GetFileName(path));
 
     /// <summary>The original file merged with the design file of the same name. rule: B1-own-importer §Work 3.</summary>

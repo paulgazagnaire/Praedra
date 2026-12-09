@@ -139,13 +139,14 @@ public class SimpleAiAgentsTests
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
+    // (and with PriceChanges off, m3-ships-and-fighters §Price changes 2026-12-09: the Classic prices that pin was made with)
     [Fact]
     public void LaneTollsOff_IsThePinBeforeTheTolls()
     {
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
         Assert.Equal("62717f17fa627ef56df6ba979b59efa33547f2b87f916764677cbf0facc021ed", h.StateHash());
