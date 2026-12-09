@@ -130,6 +130,11 @@ public static class AiLevels
                 // 3000 days (H/C/open, Hearths lost): Wall 11/30/87, 34 -> 13/44/71, 34; Grinder 22/51/55, 47 -> 22/58/48, 42; plain Hard
                 // 12/50/66, 28 -> 14/53/61, 32 and on 5001-5128 25/51/52, 35 -> 24/47/57, 37 (CollectivePlansScenarioTests H1).
                 HeavyGunsSense = true,
+                // Paul 2026-12-09 "All A": the Hard Hand picks warships and the fighters for their bays by short New battles against the Collective
+                // line it has seen (real battles turn on gunned ships with full bays; the strength formula gave bays no worth). Hand only. Hard
+                // mirror MedE 1813-2068, 256 games, 3000 days, on main 95630e0 (H/C/open, Hearths lost): 39/96/121, 81 -> 41/95/120, 107 (paired
+                // Hearth games 42 vs 68). The Collective arm (96 -> 66 wins) was cut (Maverick 2026-12-09, BattleYardstickTests).
+                BattleYardstick = true,
             },
             _ => p,
         };
