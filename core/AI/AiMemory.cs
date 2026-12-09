@@ -67,6 +67,12 @@ public enum AiNoteKind
     /// kept (off: none). Not saved before 2026-12-04: an older save loads with none.
     /// </summary>
     TellSeen,
+    /// <summary>
+    /// GunsFelt (SimpleAiParams.HeavyGunsSense): an own ship shelling System, a world the side does not hold, was destroyed by heavy-cannon
+    /// return fire (BombardShipDamaged with HeavyCannon above 0, B7-bombardment §4): a Covenant stands there, whatever the picture shows.
+    /// Noted only while kept (off: none). Not saved before 2026-12-09: an older save loads with none.
+    /// </summary>
+    GunsFelt,
 }
 
 /// <summary>
@@ -107,11 +113,12 @@ public sealed class AiKeepDays
     public int WallsRefused { get; set; }
     public int ShieldsHit { get; set; }
     public int TellSeen { get; set; }
+    public int GunsFelt { get; set; }
 
     public int For(AiNoteKind k) => k switch
     {
         AiNoteKind.Battle => Battle, AiNoteKind.SystemLost => SystemLost, AiNoteKind.Bombardment => Bombardment,
-        AiNoteKind.LookFoiled => LookFoiled, AiNoteKind.HqMoved => HqMoved, AiNoteKind.HarvesterYardGone => HarvesterYardGone, AiNoteKind.BooksFailed => BooksFailed, AiNoteKind.ShieldsFelt => ShieldsFelt, AiNoteKind.FighterGrounded => FighterGrounded, AiNoteKind.WallsRefused => WallsRefused, AiNoteKind.ShieldsHit => ShieldsHit, AiNoteKind.TellSeen => TellSeen, _ => Character,
+        AiNoteKind.LookFoiled => LookFoiled, AiNoteKind.HqMoved => HqMoved, AiNoteKind.HarvesterYardGone => HarvesterYardGone, AiNoteKind.BooksFailed => BooksFailed, AiNoteKind.ShieldsFelt => ShieldsFelt, AiNoteKind.FighterGrounded => FighterGrounded, AiNoteKind.WallsRefused => WallsRefused, AiNoteKind.ShieldsHit => ShieldsHit, AiNoteKind.TellSeen => TellSeen, AiNoteKind.GunsFelt => GunsFelt, _ => Character,
     };
 }
 
@@ -200,6 +207,9 @@ public sealed class AiMemory
                     => new AiNote { Kind = AiNoteKind.ShieldsFelt, System = ms.Target, Value = -1 },
                 OrderRejected rj when Keep.WallsRefused > 0 && rj.Reason == Praedra.Core.Assault.AssaultReject.FullyShielded && assaultAt?.Invoke(rj.Sequence) is { } ws
                     => new AiNote { Kind = AiNoteKind.WallsRefused, System = ws },
+                // GunsFelt: an own shelling ship destroyed by heavy cannon at a world the side does not hold (the Hand's shellings of its worlds are not its own)
+                Praedra.Core.Defenses.BombardShipDamaged sd when Keep.GunsFelt > 0 && sd.Destroyed && sd.HeavyCannon > 0 && ownWorld?.Invoke(sd.System) == false
+                    => new AiNote { Kind = AiNoteKind.GunsFelt, System = sd.System },
                 // TellSeen: the enemy's missions the side's feed shows (the Reader bot)
                 MissionFoiled mf when Keep.TellSeen > 0 && mf.Side == enemy => Tell(mf.System, 0),
                 TeamInboundSpotted ti when Keep.TellSeen > 0 && ti.Viewer == Side => Tell(ti.System, 1),
@@ -280,8 +290,9 @@ public sealed class AiMemory
     private static AiNote Gone(int character) => new() { Kind = AiNoteKind.EnemyCharacterGone, Value = character };
 
     /// <summary>Keep each kind of note in a save for at least these days.</summary>
-    public void KeepAtLeast(int battle, int systemLost, int bombardment, int lookFoiled, int hqMoved, int character, int harvesterYardGone = 0, int booksFailed = 0, int shieldsFelt = 0, int fighterGrounded = 0, int wallsRefused = 0, int shieldsHit = 0, int tellSeen = 0)
+    public void KeepAtLeast(int battle, int systemLost, int bombardment, int lookFoiled, int hqMoved, int character, int harvesterYardGone = 0, int booksFailed = 0, int shieldsFelt = 0, int fighterGrounded = 0, int wallsRefused = 0, int shieldsHit = 0, int tellSeen = 0, int gunsFelt = 0)
     {
+        Keep.GunsFelt = Math.Max(Keep.GunsFelt, gunsFelt);
         Keep.TellSeen = Math.Max(Keep.TellSeen, tellSeen);
         Keep.ShieldsHit = Math.Max(Keep.ShieldsHit, shieldsHit);
         Keep.WallsRefused = Math.Max(Keep.WallsRefused, wallsRefused);

@@ -106,10 +106,13 @@ public sealed partial class SimpleAi
         if (_view == null)
             return _h.Defenses.DefensesOf(system).Count(d => d.Class.Family == Praedra.Core.Defenses.BombardmentModule.CovenantFamily);
         var fac = WallsSeen(system);
-        if (fac == null) return 0;
         int n = 0;
-        foreach (var (cls, count) in fac.Value)
-            if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Family == Praedra.Core.Defenses.BombardmentModule.CovenantFamily) n += count;
+        if (fac != null)
+            foreach (var (cls, count) in fac.Value)
+                if (_h.Data.Defenses.TryGetClass(cls, out var c) && c.Family == Praedra.Core.Defenses.BombardmentModule.CovenantFamily) n += count;
+        // fog: an own ship lost to heavy cannon there since the last look (GunsFelt, within ShieldsFeltDays) means one gun at least
+        if (n == 0 && _p.ShieldsFeltDays > 0 && NotesSince(AiNoteKind.GunsFelt, Today - _p.ShieldsFeltDays).Any(x => x.System == system && (fac == null || x.Day > fac.Stamp)))
+            n = 1;
         return n;
     }
 
