@@ -56,6 +56,14 @@ public sealed partial record SimpleAiParams
     /// Wreckers there before any shelling (Sabotage, defences first). Off = the AI before (DEFAULT).
     /// </summary>
     public bool HeavyGunsSense { get; init; }
+    /// <summary>
+    /// Hearth walls (Rooster 2026-12-10, after #545 the Hard Hand pins the Hearth with 14 ships, shells its two old Escrow I shields (80) and its
+    /// garrison away in one or two days, and lands): the Hearth's world keeps <see cref="SimpleAiParams.FortifyShields"/> shield generators of the
+    /// best class it has researched (Escrow II, 80 each, cheaper to keep than an Escrow I), its Lien-150s, and this many Covenant IIs (each one
+    /// destroys a shelling ship a day, B7-bombardment §4). An older shield there is scrapped once the better ones stand; with no energy slot
+    /// free, a mine or refinery there makes room. 0 = off (DEFAULT).
+    /// </summary>
+    public int HearthCovenants { get; init; }
     /// <summary>WreckShields: Wreckers wanted aboard each armed fleet (the rule's cap is 9 special forces a fleet, FleetSpecialForcesMax).</summary>
     public int WreckShieldsForces { get; init; } = 3;
     /// <summary>WreckShields: free Wreckers walk to the rally world while fewer than this many ride fleets or stand there (0 = they board only where they stand).</summary>

@@ -87,7 +87,7 @@ public sealed partial class SimpleAi
 
     private void PlanDayPass()
     {
-        _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
+        _submitted.Clear(); _plannedLoad = 0; _optionalRefined = 0; _busy.Clear(); _reservedEnergy.Clear(); _hearthOrdered.Clear(); _reservedRaw.Clear(); _reservedYards.Clear(); _strength.Clear(); _deepHops.Clear();
         _capitalDone = _rallyDone = _siegeMusterDone = false; _hops = null; _finishing = null; _blind = null; _tfStrength = null; _told = null; _threats = null; _alarm = null; _offensives = -1; _lost = null; _lostBattles = null; _runners = null; _bounced = null; _loading.Clear(); _hqMoveTo = null;
         int day = Today, phase = (int)_side;
         _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null;
@@ -99,6 +99,7 @@ public sealed partial class SimpleAi
         _seenForces.Clear(); ClearFogScratch();
         if (_view != null && _side == Side.Hand) KnownEnemyHq = _view.KnownHq?.System; // only what the Hand's own picture shows
         PlanUpkeepCrisis();
+        if (HearthWallsOn) PlanHearthWalls(); // SimpleAiCollectivePlans.cs: room for the Hearth's walls
         PlanCampaign(); // rule: ai tuning, SimpleAiParams.Campaign (before the agents and the fleets, which read it)
         if (_view != null && _side == Side.Collective) PlanHqHide(); // fog: the HQ hides by risk (ai/07 §7), checked daily
         // characters and missions (SimpleAiAgents.cs); before the military review so an officer boards a fleet before it leaves today

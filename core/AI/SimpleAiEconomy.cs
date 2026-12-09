@@ -196,6 +196,17 @@ public sealed partial class SimpleAi
             if (n > 1 && eco.Refined(_side) < _p.ExtraYardRefinedReserve) break;
             if (_h.Support.IsUprising(w) || eco.FreeEnergy(w) - _reservedEnergy.GetValueOrDefault(w) < 1) continue;
             if (Ticks(from, w, UnratedSpeed) == int.MaxValue) continue;
+            if (HearthWallsOn && w == HearthWorld())
+            {
+                // HearthWalls (SimpleAiCollectivePlans.cs): the Hearth's world counts its shields of the best class only, and keeps its Covenants
+                if (HearthWallPiece(w) is { } piece && Available(FacilityKinds.ClassName(piece)) && Affordable(piece))
+                {
+                    _fortifyOrdered[(w, piece != FacilityKind.EscrowI && piece != FacilityKind.EscrowII)] = _fortifyOrdered.GetValueOrDefault((w, piece != FacilityKind.EscrowI && piece != FacilityKind.EscrowII)) + 1;
+                    _hearthOrdered[piece] = _hearthOrdered.GetValueOrDefault(piece) + 1;
+                    return (piece, w);
+                }
+                continue;
+            }
             var (shields, batteries) = OwnDefencesAt(w);
             FacilityKind? kind = shields < ShieldsWanted(w) ? ShieldKind() : batteries < _p.FortifyBatteries ? FacilityKind.Lien150
                 : CovenantOn && batteries < 2 * _p.FortifyBatteries ? FacilityKind.CovenantII : null; // CovenantBatteries: the heavy guns after the Liens
