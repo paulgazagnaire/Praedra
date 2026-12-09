@@ -115,6 +115,7 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.PinHearthShips), nameof(SimpleAiParams.HandReadsShellings), // the Hard Hand pins the Hearth (Paul 2026-12-04 card, HandPlansScenarioTests P1)
                                             nameof(SimpleAiParams.ReadTellsGarrison), // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
                                             nameof(SimpleAiParams.GravityShipPercent), nameof(SimpleAiParams.RegimentRoles), // the Hard Collective uses its Snares and regiments (Rooster 2026-12-08, CollectiveTechUseTests)
+                                            nameof(SimpleAiParams.HeavyGunsSense), // the Hard Collective keeps its ships out from under Covenant guns (Rooster 2026-12-09)
                                             nameof(SimpleAiParams.AdvancedYards), nameof(SimpleAiParams.CovenantBatteries) }; // both Hard AIs build their advanced yards and Covenant IIs (Maverick 2026-12-08, SimpleAiTechTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");

@@ -667,6 +667,8 @@ public class CollectivePlansScenarioTests
     public void H1_HeavyGunsSeenForbidShellingExceptAtTheWinningWorld()
     {
         var hard = AiLevels.For(AiLevel.Hard);
+        Assert.True(hard.HeavyGunsSense); // on at Hard (2026-12-09)
+        Assert.False(AiLevels.For(AiLevel.Medium).HeavyGunsSense);
         string covenant = Praedra.Core.Economy.FacilityKinds.ClassName(Praedra.Core.Economy.FacilityKind.CovenantII);
         string lien = Praedra.Core.Economy.FacilityKinds.ClassName(Praedra.Core.Economy.FacilityKind.Lien150);
         foreach (var on in new[] { true, false })

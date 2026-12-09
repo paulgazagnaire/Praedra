@@ -125,6 +125,11 @@ public static class AiLevels
                 // research. Hard mirror MedE 1813-2068, 256 games, 3000 days (H/C/open, Hearths lost): off 28/122/106, 75; Hand only 27/107/122, 88;
                 // both sides 26/113/117, 71. MedA 1877-1940 (64), Hand only: 19/10/35 -> 20/15/29 (Maverick 2026-12-08, SimpleAiTechTests).
                 AdvancedYards = true, CovenantBatteries = true,
+                // Rooster 2026-12-09: the Hard Collective does not raid, Neutralise or shell the garrison of a world with Covenant guns seen or felt
+                // (each gun destroys one shelling ship a day), except the world that wins the game; Wreckers go first. MedE 1813-1940, 128 games,
+                // 3000 days (H/C/open, Hearths lost): Wall 11/30/87, 34 -> 13/44/71, 34; Grinder 22/51/55, 47 -> 22/58/48, 42; plain Hard
+                // 12/50/66, 28 -> 14/53/61, 32 and on 5001-5128 25/51/52, 35 -> 24/47/57, 37 (CollectivePlansScenarioTests H1).
+                HeavyGunsSense = true,
             },
             _ => p,
         };
