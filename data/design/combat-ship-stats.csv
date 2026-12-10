@@ -1,7 +1,7 @@
 name,id,side,cost,hull,shield_pool,shield_regen_per_s,shield_deflection,size_class,sublight,maneuver,hyperdrive,fighter_squadrons,troop_capacity,damage_control,Hold beam,gravity_well
 Ark,64,Collective,92,2400,300,15,1.5,large,5,2,60,3,1,50,2,0
 Hauler,65,Collective,30,1200,200,10,1.0,medium,3,1,80,0,0,5,1,0
-Crowbar,66,Collective,60,1400,600,30,3.0,medium,5,2,80,0,0,30,0,0
+Rake,66,Collective,60,1400,600,30,3.0,medium,5,2,80,0,0,30,0,0
 Mender,67,Collective,34,600,300,15,1.5,small,4,2,80,2,0,20,1,0
 Nest,68,Collective,32,900,200,10,1.0,medium,2,1,80,6,0,5,0,0
 Dodger,69,Collective,14,500,200,10,1.0,small,6,3,80,0,0,10,0,0

@@ -1,7 +1,7 @@
 name,id,production_family,next_production_family,field7,is_collective,is_hand,refined_material_cost,maintenance_cost,research_order,research_difficulty,uprising_defense,detection,shield_strength,sub_light_engine,maneuverability,hyperdrive,hyperdrive_if_damaged,heavy_cannon_fore,ion_cannon_fore,laser_cannon_fore,heavy_cannon_aft,ion_cannon_aft,laser_cannon_aft,heavy_cannon_port,ion_cannon_port,laser_cannon_port,heavy_cannon_starboard,ion_cannon_starboard,laser_cannon_starboard,heavy_cannon_range,ion_cannon_range,laser_cannon_range,heavy_cannon_attack_strength,ion_cannon_attack_strength,laser_cannon_attack_strength,overall_attack_strength,hull,hold_beam_power,hold_beam_range,gravity_well_projector,interdiction_strength,bombardment_modifier,damage_control,weapon_recharge_rate,shield_recharge_rate,fighter_capacity,troop_capacity,field51
 Ark,64,40,41,2,1,0,92,70,2,24,42,10,300,4,2,60,100,60,40,0,60,40,0,120,60,0,120,60,0,50,35,0,360,200,0,560,2400,2,20,0,0,2,50,18,15,3,1,0
 Hauler,65,40,41,2,1,0,30,30,0,0,15,10,200,3,1,80,120,15,0,0,0,0,0,30,0,0,30,0,0,35,0,0,75,0,0,75,1200,1,20,0,0,1,5,6,10,0,0,0
-Crowbar,66,40,41,2,1,0,60,60,7,60,30,15,600,5,2,80,120,70,50,0,0,0,0,120,40,0,120,40,0,60,35,0,310,130,0,440,1400,0,0,0,0,2,30,16,30,0,0,0
+Rake,66,40,41,2,1,0,60,60,7,60,30,15,600,5,2,80,120,70,50,0,0,0,0,120,40,0,120,40,0,60,35,0,310,130,0,440,1400,0,0,0,0,2,30,16,30,0,0,0
 Mender,67,40,41,2,1,0,34,35,1,12,15,30,300,3,2,80,120,80,0,60,0,0,60,40,0,30,40,0,30,60,0,17,160,0,180,340,600,1,20,0,0,1,20,12,15,2,0,0
 Nest,68,40,41,2,1,0,32,29,0,0,10,10,200,2,1,80,120,0,0,30,0,0,0,0,0,60,0,0,60,0,0,17,0,0,150,150,900,0,0,0,0,0,5,4,10,6,0,0
 Dodger,69,40,41,2,1,0,14,23,0,0,7,20,200,6,3,80,0,0,0,120,0,0,90,0,0,120,0,0,120,0,0,17,0,0,450,450,500,0,0,0,0,1,10,8,10,0,0,0
