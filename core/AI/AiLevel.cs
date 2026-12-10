@@ -273,7 +273,7 @@ public static class AiLevels
     /// (a big ship finishes within MaxBuildDays), idle warships below half the best's strength per upkeep scrapped for it at the room cap,
     /// three ship research teams at value 600, 15 shipyards, and a tenth of the warships Hold ships (Edict, Barricade). MedE, fog, day 3000,
     /// 32 seeds each, on main fa533ec, before / after. Medium mirror: top-tier ships built per game (Hand Decree II, Injunction, Mandate II,
-    /// Edict; Collective Jubilee, Picket, Homeward, Barricade) Hand 0.3 / 3.1, Collective 3.2 / 18.8; Edicts 0 / 8 and Barricades 0 / 54 in
+    /// Edict; Collective Jubilee, Shiv, Homeward, Barricade) Hand 0.3 / 3.1, Collective 3.2 / 18.8; Edicts 0 / 8 and Barricades 0 / 54 in
     /// all; ship research level at the end Hand 5.5 / 8, Collective 8 / 11; at day 1000 room Hand 1525 / 2100, Collective 2325 / 3325 and
     /// refined unspent Hand 1244 / 0, Collective 1671 / 0; Hand / Collective / open 4 / 21 / 7 and 1 / 26 / 5. Medium Hand against the Hard
     /// Collective: top-tier per game Hand 0.1 / 0.8, Collective 1.2 / 12.7 (Barricades 0 / 35); 1 / 25 / 6 and 2 / 28 / 2.
