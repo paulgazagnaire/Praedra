@@ -207,6 +207,11 @@ public sealed partial record SimpleAiParams
     public int YardstickSightedDays { get; init; } = 360;
     /// <summary>BattleYardstick: the sighted line is scaled to about this price (refined cost plus UpkeepWeight x upkeep per unit). DEFAULT.</summary>
     public int YardstickLinePrice { get; init; } = 800;
+    /// <summary>
+    /// BattleYardstick: the fighter for the bays is measured on one carrier, the buildable one with the most bays for its price, instead of
+    /// each fighter on its best carrier (QA-147 found the every-carrier version buys cheap fighters that lose in big bays). DEFAULT off.
+    /// </summary>
+    public bool YardstickOneCarrier { get; init; }
     /// <summary>BattleYardstick: battles per candidate (fixed seeds 1..N). DEFAULT.</summary>
     public int YardstickSeeds { get; init; } = 1;
     /// <summary>BattleYardstick: most ships of one class in a test package (the cheap classes stay quick to fight). DEFAULT.</summary>

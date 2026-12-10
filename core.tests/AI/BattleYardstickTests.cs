@@ -51,4 +51,29 @@ public class BattleYardstickTests
         var med = AiLevels.For(AiLevel.Medium);
         Assert.Equal(Play(med, med, 200).Hash, Play(med, med with { BattleYardstick = true }, 200).Hash);
     }
+
+    // BY4 (Maverick 2026-12-10): with YardstickOneCarrier (on at Hard) the Hand measures fighters in its best-value carrier's bays, so it fills
+    // them with Threshers, not the cheap Gleaners and Sickles that win only on a small carrier's few bays, and it fights far fewer trial battles.
+    // Seed 440 MedE (QA-147's game), Hard mirror, 1000 days.
+    [Fact]
+    public void BY4_OneCarrierFillsTheBaysWithThreshers()
+    {
+        (int Threshers, int Cheap, int Battles) Run(bool one)
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = 440, Preset = StartPreset.MedE });
+            var hard = AiLevels.For(AiLevel.Hard);
+            var m = new AiMatch(host, hard with { YardstickOneCarrier = one }, hard);
+            m.RunTo(1000);
+            int Count(string c) => host.Economy.Objects.Count(o => o.Class == c && host.Economy.OwnerOf(o) == Side.Hand);
+            var r = (Count("Thresher"), Count("Gleaner") + Count("Sickle"), m.Hand.TrialBattles);
+            _out.WriteLine($"one carrier {one}: Threshers {r.Item1}, Gleaners+Sickles {r.Item2}, trial battles {r.Item3}");
+            return r;
+        }
+        Assert.True(AiLevels.For(AiLevel.Hard).YardstickOneCarrier);
+        Assert.False(new SimpleAiParams().YardstickOneCarrier);
+        var off = Run(false); var on = Run(true);
+        Assert.True(on.Threshers > on.Cheap, "one carrier: Threshers should fill the bays");
+        Assert.True(on.Threshers > off.Threshers, "one carrier should buy more Threshers");
+        Assert.True(on.Battles * 2 < off.Battles, "one carrier should halve the trial battles");
+    }
 }

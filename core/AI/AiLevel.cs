@@ -135,6 +135,10 @@ public static class AiLevels
                 // mirror MedE 1813-2068, 256 games, 3000 days, on main 95630e0 (H/C/open, Hearths lost): 39/96/121, 81 -> 41/95/120, 107 (paired
                 // Hearth games 42 vs 68). The Collective arm (96 -> 66 wins) was cut (Maverick 2026-12-09, BattleYardstickTests).
                 BattleYardstick = true,
+                // Maverick 2026-12-10: the Hard Hand measures the fighter for its bays on its carrier with the most bays per price (Tender):
+                // Threshers fill the bays instead of Gleaners and Sickles. Fresh MedE 2069-2324, 256 games, 3000 days, main 351d38e (H/C/open,
+                // Hearths lost): 27/103/126, 70 -> 32/111/113, 100 (paired Hearth games 23 vs 53); half the trial battles (seed 440: 253 -> 119, BattleYardstickTests BY4).
+                YardstickOneCarrier = true,
                 // Rooster 2026-12-10: the Hearth's walls need research. The Collective's facility level was 1-2 at day 1000 (the Hand's 6): its
                 // facility designer went on Diplomacy, sat as the Hearth's General or waited at the rally. Facility research jobs are worth 600,
                 // designers count 20 leadership less for those posts and never wait for a fleet, and the Hearth's world keeps the best shields,
