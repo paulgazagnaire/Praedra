@@ -146,6 +146,9 @@ public sealed partial class SimpleAi
     /// (m3-assault check 4: two forbid a landing; m3-bombardment §2: each absorbs its strength), then FortifyBatteries Lien-150s, then
     /// HearthCovenants Covenant IIs; null when it has them all. rule: ai tuning, SimpleAiParams.HearthCovenants.
     /// </summary>
+    /// <summary>Tests: the next wall piece the Hearth's world wants (HearthCovenants).</summary>
+    internal FacilityKind? HearthWallPieceAt(string w) => HearthWallPiece(w);
+
     private FacilityKind? HearthWallPiece(string w)
     {
         var have = OwnDefenceKinds(w);
