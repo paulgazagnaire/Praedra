@@ -12,7 +12,7 @@ research_family,kind,dat_id,name,collective,hand,cost,level,rdiff,start_collecti
 0x28 ship,capital ship,74,Snare,1,0,42,6,70,locked,n/a
 0x28 ship,capital ship,75,Barricade,1,0,248,11,100,locked,n/a
 0x28 ship,capital ship,76,Jubilee,1,0,66,8,80,locked,n/a
-0x28 ship,capital ship,77,Picket,1,0,58,9,80,locked,n/a
+0x28 ship,capital ship,77,Shiv,1,0,58,9,80,locked,n/a
 0x28 ship,capital ship,78,Homeward,1,0,136,10,100,locked,n/a
 0x28 ship,capital ship,128,Injunction,0,1,70,9,80,n/a,locked
 0x28 ship,capital ship,129,Writ,0,1,14,2,28,n/a,locked

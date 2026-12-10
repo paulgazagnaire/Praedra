@@ -14,7 +14,7 @@ public class NewBattleBroadsideTests
     public NewBattleBroadsideTests(ITestOutputHelper output) { _out = output; }
 
     private const string Homeward = "Homeward", MandateII = "Mandate II", Mandate = "Mandate", Strike = "Injunction", BulkCruiser = "Hauler", Warrant = "Warrant",
-        Barricade = "Barricade", Cc9600 = "Picket", VictoryDestroyer = "Decree", Corvette = "Dodger",
+        Barricade = "Barricade", Cc9600 = "Shiv", VictoryDestroyer = "Decree", Corvette = "Dodger",
         EscortCarrier = "Tender", Mender = "Mender";
 
     private static (NewBattle B, ClassicBattleResult R) Run(NewBattleParams np, ulong seed, (string, int)[]? a = null, (string, int)[]? e = null,
