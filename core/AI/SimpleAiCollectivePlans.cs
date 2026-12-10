@@ -166,7 +166,8 @@ public sealed partial class SimpleAi
     /// <summary>
     /// HearthWalls, daily: on the Hearth's world, an older shield goes once FortifyShields shields of the best class are finished there (its slot
     /// and upkeep go to the walls); while a wall piece is still wanted and no energy slot is free, one mine or refinery there is scrapped to make
-    /// room (the more plentiful of the two side-wide, then the lowest id). One scrap a day. rule: ai tuning, SimpleAiParams.HearthCovenants;
+    /// room (the more plentiful of the two side-wide, then the lowest id); with none left, an Escrow I goes for an Escrow II while ShieldsWanted
+    /// finished shields stay (QA-148). One scrap a day. rule: ai tuning, SimpleAiParams.HearthCovenants;
     /// m2-slots-and-resources (a facility takes an energy slot).
     /// </summary>
     private void PlanHearthWalls()
@@ -188,6 +189,11 @@ public sealed partial class SimpleAi
         int refs = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Refinery" && eco.OwnerOf(o) == _side);
         string first = mines >= refs ? "Mine" : "Refinery", second = first == "Mine" ? "Refinery" : "Mine";
         var room = mine.FirstOrDefault(o => o.Class == first) ?? mine.FirstOrDefault(o => o.Class == second);
+        // QA-148: no mine or refinery left and an Escrow II wanted: an older Escrow I goes, while the shields still finished there stay at
+        // least ShieldsWanted (m3-assault check 4: two shields forbid a landing), else the walls stall half-upgraded for good
+        if (room == null && piece == FacilityKind.EscrowII
+            && mine.Count(o => o.Completed && (o.Class == FacilityKinds.ClassName(FacilityKind.EscrowI) || o.Class == FacilityKinds.ClassName(FacilityKind.EscrowII))) - 1 >= ShieldsWanted(w))
+            room = mine.FirstOrDefault(o => o.Class == FacilityKinds.ClassName(FacilityKind.EscrowI));
         if (room == null) return;
         long seq = _h.Game.Submit(q => new ScrapObjectOrder(q, _side, room.Id));
         Note(seq, "Scrap", $"object {room.Id} ({room.Class} at {w}: room for the Hearth's {FacilityKinds.ClassName(piece)})", w);

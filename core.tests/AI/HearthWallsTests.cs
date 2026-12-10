@@ -115,4 +115,37 @@ public class HearthWallsTests
             Assert.Equal(on ? null : w, site);
         }
     }
+
+    // HW5 (QA-148, seed 452: Escrow I x2 + Escrow II x1 + Covenant II x2 + Lien x1, no free slot, unchanged from day 1500 to 2000+): with
+    // no mine or refinery left on the Hearth's world, an Escrow I makes room for the next Escrow II, but only while at least ShieldsWanted
+    // finished shields stay (two forbid a landing).
+    [Fact]
+    public void HW5_AnOldShieldMakesRoomWhenNoMineIsLeft()
+    {
+        foreach (var spare in new[] { true, false })
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+            var hard = AiLevels.For(AiLevel.Hard);
+            var m = new AiMatch(host, hard, hard);
+            m.RunTo(3);
+            var eco = host.Economy;
+            string w = host.Game.State.Scenario.Hq.System!;
+            host.Research.SetLevel(Side.Collective, ResearchKind.Facility, 6);
+            foreach (var o in eco.ObjectsAt(w).Where(o => o.Category == ObjectCategory.Facility && o.Class is "Mine" or "Refinery"
+                         || FacilityKinds.TryParse(o.Class, out var k) && k is FacilityKind.EscrowI or FacilityKind.EscrowII).Select(o => o.Id).ToList())
+                eco.RemoveObject(o);
+            eco.AddFacility(w, FacilityKind.EscrowI);
+            if (spare) eco.AddFacility(w, FacilityKind.EscrowI);
+            eco.AddFacility(w, FacilityKind.EscrowII);
+            for (int i = 0; i < 30 && eco.FreeEnergy(w) > 0; i++) eco.AddFacility(w, FacilityKind.Lien150);
+            Assert.Equal(0, eco.FreeEnergy(w));
+            Assert.Equal(FacilityKind.EscrowII, m.Collective.HearthWallPieceAt(w));
+            int before = m.Collective.Submitted.Count;
+            m.Collective.PlanHearthWallsNow();
+            var scraps = m.Collective.Submitted.Skip(before).Where(o => o.Kind == "Scrap").ToList();
+            _out.WriteLine($"spare Escrow I {spare}: {w} scraps {string.Join("; ", scraps.Select(o => o.Detail))}");
+            Assert.Equal(spare ? 1 : 0, scraps.Count);
+            if (spare) Assert.Contains(FacilityKinds.ClassName(FacilityKind.EscrowI), scraps[0].Detail);
+        }
+    }
 }
