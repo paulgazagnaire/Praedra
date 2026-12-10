@@ -135,6 +135,12 @@ public static class AiLevels
                 // mirror MedE 1813-2068, 256 games, 3000 days, on main 95630e0 (H/C/open, Hearths lost): 39/96/121, 81 -> 41/95/120, 107 (paired
                 // Hearth games 42 vs 68). The Collective arm (96 -> 66 wins) was cut (Maverick 2026-12-09, BattleYardstickTests).
                 BattleYardstick = true,
+                // Rooster 2026-12-10: the Hearth's walls need research. The Collective's facility level was 1-2 at day 1000 (the Hand's 6): its
+                // facility designer went on Diplomacy, sat as the Hearth's General or waited at the rally. Facility research jobs are worth 600,
+                // designers count 20 leadership less for those posts and never wait for a fleet, and the Hearth's world keeps the best shields,
+                // its Liens and 2 Covenant IIs. Hard mirror MedE on main 540cfc4, 3000 days (H/C/open, Hearths lost): 5001-5128 25/47/56, 58 ->
+                // 13/53/62, 37; 5129-5256 24/55/49, 44 -> 14/68/46, 25 (HearthWallsTests).
+                FacilityResearchValue = HardFacilityResearchValue, SpareDesigners = HardSpareDesigners, HearthCovenants = HardHearthCovenants,
             },
             _ => p,
         };
@@ -221,6 +227,10 @@ public static class AiLevels
     /// both (block 2) 13/68/47, 31. Medium not measured.
     /// </summary>
     private const int HardGravityShips = 10;
+
+    /// <summary>The Hard Collective's Hearth walls (Rooster 2026-12-10; numbers at the Hard settings): a facility research job is worth 600 (the
+    /// plain research value is 250), a designer counts 20 leadership less for the Hearth's General and the fleet posts, 2 Covenant IIs on the Hearth.</summary>
+    private const int HardFacilityResearchValue = 600, HardSpareDesigners = 20, HardHearthCovenants = 2;
 
     /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
     private const int MediumCollectiveMilitaryEvery = 2;

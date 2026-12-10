@@ -33,13 +33,15 @@ public class BattleYardstickTests
         return (t, host.StateHash());
     }
 
-    // BY2: seed 1 MedE, Hard mirror, 500 days: with the switch the Hand orders Tenders to carry its fighters; without it, none
+    // BY2: seed 1 MedE, Hard mirror, 600 days: with the switch the Hand orders Tenders to carry its fighters; without it, none. 600 days since
+    // the Hard Collective's Hearth walls (Rooster 2026-12-10): the Hand sees another Collective line and buys its first Tenders between day 500
+    // and 600 (before, by day 300).
     [Fact]
     public void BY2_TheHardHandBuysCarriers()
     {
         var hard = AiLevels.For(AiLevel.Hard);
-        Assert.Equal(0, Play(hard with { BattleYardstick = false }, hard, 500).Tenders);
-        Assert.True(Play(hard, hard, 500).Tenders > 0, "no Tender with BattleYardstick on");
+        Assert.Equal(0, Play(hard with { BattleYardstick = false }, hard, 600).Tenders);
+        Assert.True(Play(hard, hard, 600).Tenders > 0, "no Tender with BattleYardstick on");
     }
 
     // BY3: the Collective never reads it (its arm was cut: 256 Hard games, wins 96 -> 66): a Medium game with it on for the Collective is the same game

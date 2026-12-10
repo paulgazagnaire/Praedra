@@ -116,6 +116,7 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.ReadTellsGarrison), // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
                                             nameof(SimpleAiParams.GravityShipPercent), nameof(SimpleAiParams.RegimentRoles), // the Hard Collective uses its Snares and regiments (Rooster 2026-12-08, CollectiveTechUseTests)
                                             nameof(SimpleAiParams.HeavyGunsSense), // the Hard Collective keeps its ships out from under Covenant guns (Rooster 2026-12-09)
+                                            nameof(SimpleAiParams.FacilityResearchValue), nameof(SimpleAiParams.SpareDesigners), nameof(SimpleAiParams.HearthCovenants), // the Hard Collective researches and builds the Hearth's walls (Rooster 2026-12-10, HearthWallsTests)
                                             nameof(SimpleAiParams.BattleYardstick), // the Hard Hand buys by battles against the line it has seen (Maverick 2026-12-09, BattleYardstickTests)
                                             nameof(SimpleAiParams.AdvancedYards), nameof(SimpleAiParams.CovenantBatteries) }; // both Hard AIs build their advanced yards and Covenant IIs (Maverick 2026-12-08, SimpleAiTechTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))

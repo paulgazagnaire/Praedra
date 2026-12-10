@@ -56,6 +56,27 @@ public sealed partial record SimpleAiParams
     /// Wreckers there before any shelling (Sabotage, defences first). Off = the AI before (DEFAULT).
     /// </summary>
     public bool HeavyGunsSense { get; init; }
+    /// <summary>
+    /// Hearth walls (Rooster 2026-12-10, after #545 the Hard Hand pins the Hearth with 14 ships, shells its two old Escrow I shields (80) and its
+    /// garrison away in one or two days, and lands): the Hearth's world keeps <see cref="SimpleAiParams.FortifyShields"/> shield generators of the
+    /// best class it has researched (Escrow II, 80 each, cheaper to keep than an Escrow I), its Lien-150s, and this many Covenant IIs (each one
+    /// destroys a shelling ship a day, B7-bombardment §4). An older shield there is scrapped once the better ones stand; with no energy slot
+    /// free, a mine or refinery there makes room. 0 = off (DEFAULT).
+    /// </summary>
+    public int HearthCovenants { get; init; }
+    /// <summary>
+    /// The value of a facility research job (0 = <see cref="ResearchValue"/>). AI trainer "Rooster" 2026-12-10: the Collective starts with no
+    /// facility designer, and the one it later recruits goes on Diplomacy or Recruitment at the plain value, so at day 1000 its facility level is
+    /// still 1 or 2 (no Covenant II, no Escrow II) while the Hand's is 6. The Collective's only. DEFAULT 0.
+    /// </summary>
+    public int FacilityResearchValue { get; init; }
+    /// <summary>
+    /// Spare the designers (AI trainer "Rooster" 2026-12-10): a character with a research skill (ship, troop or facility design) of at least
+    /// <see cref="ResearchMinSkill"/> in a track the side has not finished counts this many leadership points less when the Hearth's General is chosen and when fleet officers are
+    /// ranked, and never waits at the rally for a fleet, so he researches instead (seed 5030: the only facility designer, leadership 96, sat as the
+    /// Hearth's General, then waited at the rally, all game, while a leader of 93 stood idle). The Collective's only. 0 = off (DEFAULT).
+    /// </summary>
+    public int SpareDesigners { get; init; }
     /// <summary>WreckShields: Wreckers wanted aboard each armed fleet (the rule's cap is 9 special forces a fleet, FleetSpecialForcesMax).</summary>
     public int WreckShieldsForces { get; init; } = 3;
     /// <summary>WreckShields: free Wreckers walk to the rally world while fewer than this many ride fleets or stand there (0 = they board only where they stand).</summary>

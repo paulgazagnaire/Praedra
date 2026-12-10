@@ -307,6 +307,14 @@ public sealed partial class SimpleAi
     private bool Heading(List<CharacterRecord> mine, string dest, Func<CharacterRecord, bool> ok) =>
         mine.Any(c => c.Transit is { } t && t.Path[^1] == dest && c.Status == CharacterStatus.Free && ok(c));
 
+    /// <summary>SpareDesigners: the Collective's (its facility designers are few and late; the Hand's are not measured).</summary>
+    private bool SpareDesignersOn => _p.SpareDesigners > 0 && _side == Side.Collective;
+
+    /// <summary>A character who could run a research mission in a track the side has not finished (SpareDesigners).</summary>
+    internal bool IsDesigner(CharacterRecord c) =>
+        new[] { (Characters.Skill.ShipDesign, ResearchKind.Ship), (Characters.Skill.TroopTraining, ResearchKind.Troop), (Characters.Skill.FacilityDesign, ResearchKind.Facility) }
+            .Any(t => Skill(c, t.Item1) >= _p.ResearchMinSkill && !_h.Research.Exhausted(_side, t.Item2));
+
     /// <summary>
     /// The system whose loss ends the game gets the best General the side has (leadership, then nearness; the defenders' bonus L / 30 of
     /// m3-assault). One already on the way is waited for. When the post is empty, Generals left on other systems (the HQ moved) are released.
@@ -330,6 +338,7 @@ public sealed partial class SimpleAi
             int ticks = CharTicks(c.System!, crit);
             if (ticks == int.MaxValue) continue;
             long score = Skill(c, Characters.Skill.Leadership) * 1000L - ticks;
+            if (SpareDesignersOn && IsDesigner(c)) score -= _p.SpareDesigners * 1000L;
             if (score > bestScore) { bestScore = score; best = c; }
         }
         if (best == null) return;
@@ -368,7 +377,7 @@ public sealed partial class SimpleAi
                                                      && open.Any(o => Fits(c, o.Post)) && Skill(c, Characters.Skill.Leadership) >= _p.OfficerMinLeadership);
         var cands = mine.Where(c => Standing(c) && !busy.Contains(c.Id) && !spies.Contains(c.Id) && Skill(c, Characters.Skill.Leadership) >= _p.OfficerMinLeadership
                                     && open.Any(o => Fits(c, o.Post)))
-            .OrderByDescending(c => Skill(c, Characters.Skill.Leadership)).ThenBy(c => c.Id).ToList();
+            .OrderByDescending(c => Skill(c, Characters.Skill.Leadership) - (SpareDesignersOn && IsDesigner(c) ? _p.SpareDesigners : 0)).ThenBy(c => c.Id).ToList();
         foreach (var c in cands)
         {
             if (demand <= 0) break;
@@ -384,6 +393,7 @@ public sealed partial class SimpleAi
                 continue;
             }
             if (rally == null) continue;
+            if (SpareDesignersOn && IsDesigner(c)) continue; // SpareDesigners: a designer does not wait for a fleet, he researches
             busy.Add(c.Id); demand--; // waits at the rally system for a strike pile
             if (c.System != rally) MoveCharacter(c, rally);
         }
@@ -740,7 +750,8 @@ public sealed partial class SimpleAi
             bool ships = track == ResearchKind.Ship;
             int want = (ships ? Math.Max(1, _p.ShipResearchMissions) : 1) - own.Count(m => m.Kind == kind);
             if (want <= 0 || _h.Research.Exhausted(_side, track)) continue;
-            int value = ships && _p.ShipResearchValue > 0 ? _p.ShipResearchValue : _p.ResearchValue;
+            int value = ships && _p.ShipResearchValue > 0 ? _p.ShipResearchValue
+                : track == ResearchKind.Facility && _p.FacilityResearchValue > 0 && _side == Side.Collective ? _p.FacilityResearchValue : _p.ResearchValue;
             // ships: several teams may work at one site (m5-missions §Targets: any held system with a shipyard), as shipyards stack on few systems
             var sites = HeldSystems().Where(s => (ships ? KindUsable(kind) : Free(kind, s)) && _h.Research.CanResearch(_side, track, s) == null).ToList();
             for (int k = 0; k < want && sites.Count > 0 && (ships || k < sites.Count); k++)

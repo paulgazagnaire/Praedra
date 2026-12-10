@@ -120,6 +120,79 @@ public sealed partial class SimpleAi
     /// costs one ship per heavy gun a day). rule: ai tuning, SimpleAiParams.HeavyGunsSense.</summary>
     internal bool GunsForbidShelling(string system) => HeavyGunsOn && system != WinTarget() && HeavyGunsSeen(system) > 0;
 
+    // ================================================================== Hearth walls (the best shields and heavy guns on the Hearth's world)
+
+    private bool HearthWallsOn => _p.HearthCovenants > 0 && _side == Side.Collective && _view != null && !_advisor;
+
+    // HearthWalls: wall pieces ordered today, by kind (reset each day with the other day scratch; lookups only)
+    private readonly Dictionary<FacilityKind, int> _hearthOrdered = new();
+
+    /// <summary>The Hearth's world while it stands on a held one (the Collective's own HQ, m5-fog-and-hq §N5); else null.</summary>
+    private string? HearthWorld() => _view?.KnownHq?.System is { } hq && Held(hq) ? hq : null;
+
+    /// <summary>The side's own defence facilities at the system by kind: finished and building (unfinished objects there).</summary>
+    private Dictionary<FacilityKind, int> OwnDefenceKinds(string system)
+    {
+        var d = new Dictionary<FacilityKind, int>();
+        foreach (var o in _h.Economy.ObjectsAt(system))
+            if (o.Category == ObjectCategory.Facility && _h.Economy.OwnerOf(o) == _side && FacilityKinds.TryParse(o.Class, out var k)
+                && k is FacilityKind.EscrowI or FacilityKind.EscrowII or FacilityKind.Lien150 or FacilityKind.CovenantII)
+                d[k] = d.GetValueOrDefault(k) + 1;
+        return d;
+    }
+
+    /// <summary>Tests: the next wall piece the Hearth's world wants (HearthCovenants).</summary>
+    internal FacilityKind? HearthWallPieceAt(string w) => HearthWallPiece(w);
+
+    /// <summary>Tests: one day of the Hearth walls' room making, today's view.</summary>
+    internal void PlanHearthWallsNow() { _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null; _hearthOrdered.Clear(); PlanHearthWalls(); }
+
+    /// <summary>
+    /// HearthWalls: the next wall piece the Hearth's world lacks, counting today's orders: shields of the best class up to FortifyShields
+    /// (m3-assault check 4: two forbid a landing; m3-bombardment §2: each absorbs its strength), then FortifyBatteries Lien-150s, then
+    /// HearthCovenants Covenant IIs; null when it has them all. rule: ai tuning, SimpleAiParams.HearthCovenants.
+    /// </summary>
+    private FacilityKind? HearthWallPiece(string w)
+    {
+        var have = OwnDefenceKinds(w);
+        int N(FacilityKind k) => have.GetValueOrDefault(k) + _hearthOrdered.GetValueOrDefault(k);
+        var best = ShieldKind();
+        if (N(best) < ShieldsWanted(w)) return best;
+        if (N(FacilityKind.Lien150) < _p.FortifyBatteries) return FacilityKind.Lien150;
+        if (Available(FacilityKinds.ClassName(FacilityKind.CovenantII)) && N(FacilityKind.CovenantII) < _p.HearthCovenants) return FacilityKind.CovenantII;
+        return null;
+    }
+
+    /// <summary>
+    /// HearthWalls, daily: on the Hearth's world, an older shield goes once FortifyShields shields of the best class are finished there (its slot
+    /// and upkeep go to the walls); while a wall piece is still wanted and no energy slot is free, one mine or refinery there is scrapped to make
+    /// room (the more plentiful of the two side-wide, then the lowest id). One scrap a day. rule: ai tuning, SimpleAiParams.HearthCovenants;
+    /// m2-slots-and-resources (a facility takes an energy slot).
+    /// </summary>
+    private void PlanHearthWalls()
+    {
+        if (HearthWorld() is not { } w || _h.Support.IsUprising(w)) return;
+        var eco = _h.Economy;
+        var best = ShieldKind();
+        var mine = eco.ObjectsAt(w).Where(o => o.Category == ObjectCategory.Facility && eco.OwnerOf(o) == _side).OrderBy(o => o.Id).ToList();
+        int bestDone = mine.Count(o => o.Completed && o.Class == FacilityKinds.ClassName(best));
+        if (best == FacilityKind.EscrowII && bestDone >= ShieldsWanted(w) && mine.FirstOrDefault(o => o.Class == FacilityKinds.ClassName(FacilityKind.EscrowI)) is { } old)
+        {
+            long sq = _h.Game.Submit(q => new ScrapObjectOrder(q, _side, old.Id));
+            Note(sq, "Scrap", $"object {old.Id} ({old.Class} at {w}: the Hearth's walls are Escrow IIs now)", w);
+            return;
+        }
+        // a piece the side cannot pay for now makes no room (else a broke side scraps a mine and builds it again, day after day)
+        if (HearthWallPiece(w) is not { } piece || !Available(FacilityKinds.ClassName(piece)) || !Affordable(piece) || eco.FreeEnergy(w) >= 1) return;
+        int mines = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Mine" && eco.OwnerOf(o) == _side);
+        int refs = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Refinery" && eco.OwnerOf(o) == _side);
+        string first = mines >= refs ? "Mine" : "Refinery", second = first == "Mine" ? "Refinery" : "Mine";
+        var room = mine.FirstOrDefault(o => o.Class == first) ?? mine.FirstOrDefault(o => o.Class == second);
+        if (room == null) return;
+        long seq = _h.Game.Submit(q => new ScrapObjectOrder(q, _side, room.Id));
+        Note(seq, "Scrap", $"object {room.Id} ({room.Class} at {w}: room for the Hearth's {FacilityKinds.ClassName(piece)})", w);
+    }
+
     // ================================================================== Wreck the shields (special forces aboard fleets, #412)
 
     private bool WreckShieldsOn => _p.WreckShields && _side == Side.Collective && _p.UseCharactersAndMissions && _h.Missions.Params.OrbitMissions;
