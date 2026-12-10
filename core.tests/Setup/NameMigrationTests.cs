@@ -123,6 +123,8 @@ public class NameMigrationTests
     [Theory]
     [InlineData("Mon Calamari Cruiser 1", "Ark 1")]
     [InlineData("Imperial Star Destroyer 12", "Mandate 12")]
+    [InlineData("Crowbar 3", "Rake 3")] // the Crowbar became the Rake (Lore Master, 2026-12-10)
+    [InlineData("Assault Frigate 3", "Rake 3")]
     [InlineData("Fleet 1", "Fleet 1")]
     [InlineData("Mon Calamari Cruiser", "Ark")]
     [InlineData("Mon Calamari Cruiser x", "Mon Calamari Cruiser x")]

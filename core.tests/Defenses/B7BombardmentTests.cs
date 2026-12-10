@@ -430,7 +430,7 @@ public class B7BombardmentTests
         var w = new BombWorld();
         w.Hold(Emp);
         w.Facility(FacilityKind.Lien150);
-        int f = w.Fleet(All, Sys, "Crowbar");                // shield 600, hull 1400
+        int f = w.Fleet(All, Sys, "Rake");                // shield 600, hull 1400
         var ship = Ship(w, f);
         ship.Hull = 700; ship.Hits![0] = 1;                           // 600 x 3 / 4 = 450, x 700 / 1400 = 225
         Assert.Null(w.TryBombard(All, f, Sys, Civ));
