@@ -1,7 +1,8 @@
 kind,old,new
 capital_ship,Alliance Dreadnaught,Grudge
 capital_ship,Alliance Escort Carrier,Nest
-capital_ship,Assault Frigate,Crowbar
+capital_ship,Assault Frigate,Rake
+capital_ship,Crowbar,Rake
 capital_ship,Assault Transport,Indenture
 capital_ship,Bulk Cruiser,Hauler
 capital_ship,Bulk Transport,Barge

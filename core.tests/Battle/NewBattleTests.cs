@@ -452,7 +452,7 @@ public class NewBattleTests
     [Fact]
     public void N16_FortyVsFortyMixedShipsFinishQuickly()
     {
-        var a = new[] { (Ark, 4), ("Mender", 8), (Corvette, 12), ("Homeward", 2), ("Jubilee", 4), ("Crowbar", 4), ("Wasp", 6) };
+        var a = new[] { (Ark, 4), ("Mender", 8), (Corvette, 12), ("Homeward", 2), ("Jubilee", 4), ("Rake", 4), ("Wasp", 6) };
         var e = new[] { (Mandate, 8), ("Injunction", 6), (Lancer, 8), ("Decree II", 4), ("Warrant", 6), ("Mandate II", 2), (Interdictor, 6) };
         Fight(New, a, e, 99); // warm-up (JIT, data load)
         var sw = Stopwatch.StartNew();

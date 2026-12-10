@@ -116,7 +116,7 @@ public class B2cLoyaltyTriggerTests
     {
         var w = World();
         w.Host.Fleets.AddFleet(Side.Collective, "F", new[] { "Ark" }, T);
-        var lost = Ships(w, Side.Collective, "Barricade", "Crowbar", "Nest")
+        var lost = Ships(w, Side.Collective, "Barricade", "Rake", "Nest")
             .Concat(Ships(w, Side.Hand, "Injunction", "Bond", "Bond")).ToArray();
         Battle(w, lost);
         Assert.Equal(new[] { 150, 40, 0 }, w.Host.Loyalty.TallyOf(T)!.Battle);
