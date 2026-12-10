@@ -409,6 +409,8 @@ public sealed partial class SimpleAi
             if (!slots.Populated || _h.Support.IsUprising(s)) continue;
             if (eco.FreeEnergy(s) - _reservedEnergy.GetValueOrDefault(s) < 1) continue;
             if (mine && eco.FreeRaw(s) - _reservedRaw.GetValueOrDefault(s) < 1) continue;
+            // HearthWalls (SimpleAiCollectivePlans.cs): the Hearth's free energy slots go to its walls while a piece is still wanted there
+            if (!yard && HearthWallsOn && s == HearthWorld() && HearthWallPiece(s) is { } wall && Available(FacilityKinds.ClassName(wall))) continue;
             int ticks = Ticks(from, s, UnratedSpeed);
             if (ticks == int.MaxValue) continue;
             int score = slots.Energy * 2 + (mine ? slots.Raw * 3 : 0) + eco.SupportOf(s, _side) / 10 - ticks / 20;

@@ -141,14 +141,17 @@ public sealed partial class SimpleAi
         return d;
     }
 
+    /// <summary>Tests: the next wall piece the Hearth's world wants (HearthCovenants).</summary>
+    internal FacilityKind? HearthWallPieceAt(string w) => HearthWallPiece(w);
+
+    /// <summary>Tests: one day of the Hearth walls' room making, today's view.</summary>
+    internal void PlanHearthWallsNow() { _view = _p.UseFog ? _h.Fog.ViewFor(_side) : null; _hearthOrdered.Clear(); PlanHearthWalls(); }
+
     /// <summary>
     /// HearthWalls: the next wall piece the Hearth's world lacks, counting today's orders: shields of the best class up to FortifyShields
     /// (m3-assault check 4: two forbid a landing; m3-bombardment §2: each absorbs its strength), then FortifyBatteries Lien-150s, then
     /// HearthCovenants Covenant IIs; null when it has them all. rule: ai tuning, SimpleAiParams.HearthCovenants.
     /// </summary>
-    /// <summary>Tests: the next wall piece the Hearth's world wants (HearthCovenants).</summary>
-    internal FacilityKind? HearthWallPieceAt(string w) => HearthWallPiece(w);
-
     private FacilityKind? HearthWallPiece(string w)
     {
         var have = OwnDefenceKinds(w);
@@ -179,7 +182,8 @@ public sealed partial class SimpleAi
             Note(sq, "Scrap", $"object {old.Id} ({old.Class} at {w}: the Hearth's walls are Escrow IIs now)", w);
             return;
         }
-        if (HearthWallPiece(w) is not { } piece || !Available(FacilityKinds.ClassName(piece)) || eco.FreeEnergy(w) >= 1) return;
+        // a piece the side cannot pay for now makes no room (else a broke side scraps a mine and builds it again, day after day)
+        if (HearthWallPiece(w) is not { } piece || !Available(FacilityKinds.ClassName(piece)) || !Affordable(piece) || eco.FreeEnergy(w) >= 1) return;
         int mines = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Mine" && eco.OwnerOf(o) == _side);
         int refs = eco.Objects.Count(o => o.Category == ObjectCategory.Facility && o.Class == "Refinery" && eco.OwnerOf(o) == _side);
         string first = mines >= refs ? "Mine" : "Refinery", second = first == "Mine" ? "Refinery" : "Mine";

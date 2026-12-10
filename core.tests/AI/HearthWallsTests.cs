@@ -75,4 +75,44 @@ public class HearthWallsTests
         Assert.NotNull(high);
         Assert.NotEqual(FacilityKind.EscrowI, high);
     }
+
+    // HW4 (Ponytail on #546): the Hearth's world makes room for a wall piece only when the side can pay for the piece. A broke Collective
+    // keeps its Hearth mine or refinery (else it scraps it, PickSite puts one back on the free slot, and it scraps again, day after day); a paying
+    // one scraps one. And while a piece is wanted, the Hearth's free slot is no site for a mine or refinery.
+    [Fact]
+    public void HW4_ABrokeCollectiveKeepsItsHearthMine()
+    {
+        foreach (var broke in new[] { true, false })
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+            var hard = AiLevels.For(AiLevel.Hard);
+            var coll = broke ? hard with { MaintenanceMargin = 1_000_000 } : hard;
+            var m = new AiMatch(host, hard, coll);
+            m.RunTo(3);
+            string hearth = host.Game.State.Scenario.Hq.System!;
+            for (int i = 0; i < 20 && host.Economy.FreeEnergy(hearth) > 0; i++) host.Economy.AddFacility(hearth, FacilityKind.Refinery);
+            Assert.Equal(0, host.Economy.FreeEnergy(hearth));
+            Assert.NotNull(m.Collective.HearthWallPieceAt(hearth));
+            int before = m.Collective.Submitted.Count;
+            m.Collective.PlanHearthWallsNow();
+            var scraps = m.Collective.Submitted.Skip(before).Where(o => o.Kind == "Scrap").ToList();
+            _out.WriteLine($"broke {broke}: {hearth} piece {m.Collective.HearthWallPieceAt(hearth)}, scraps {string.Join("; ", scraps.Select(o => o.Detail))}");
+            Assert.Equal(broke ? 0 : 1, scraps.Count);
+        }
+        // the free slot is kept for the walls: with every other Collective world full, the Hearth's world is the only refinery site, and with
+        // the walls on it is none
+        foreach (var on in new[] { false, true })
+        {
+            var h2 = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+            var m2 = new AiMatch(h2, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard) with { HearthCovenants = on ? 2 : 0 });
+            m2.RunTo(3);
+            string w = h2.Game.State.Scenario.Hq.System!;
+            foreach (var s in h2.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != w).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToList())
+                for (int i = 0; i < 20 && h2.Economy.FreeEnergy(s) > 0; i++) h2.Economy.AddFacility(s, FacilityKind.Refinery);
+            Assert.True(h2.Economy.FreeEnergy(w) > 0);
+            string? site = m2.Collective.PickSite(w, FacilityKind.Refinery);
+            _out.WriteLine($"walls {on}: refinery site {site ?? "none"}");
+            Assert.Equal(on ? null : w, site);
+        }
+    }
 }

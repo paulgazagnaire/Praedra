@@ -33,8 +33,9 @@ public class BattleYardstickTests
         return (t, host.StateHash());
     }
 
-    // BY2: seed 1 MedE, Hard mirror, 600 days: with the switch the Hand orders Tenders to carry its fighters; without it, none (600 since the
-    // Hard Collective's Hearth walls, Rooster 2026-12-10: the Hand sees another line and its first Tenders come by day 600, 3 then, not 300)
+    // BY2: seed 1 MedE, Hard mirror, 600 days: with the switch the Hand orders Tenders to carry its fighters; without it, none. 600 days since
+    // the Hard Collective's Hearth walls (Rooster 2026-12-10): the Hand sees another Collective line and buys its first Tenders between day 500
+    // and 600 (before, by day 300).
     [Fact]
     public void BY2_TheHardHandBuysCarriers()
     {

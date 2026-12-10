@@ -71,8 +71,8 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int FacilityResearchValue { get; init; }
     /// <summary>
-    /// Spare the designers (AI trainer "Rooster" 2026-12-10): a character with a research skill of at least <see cref="ResearchMinSkill"/> in a
-    /// track the side has not finished counts this many leadership points less when the Hearth's General is chosen and when fleet officers are
+    /// Spare the designers (AI trainer "Rooster" 2026-12-10): a character with a research skill (ship, troop or facility design) of at least
+    /// <see cref="ResearchMinSkill"/> in a track the side has not finished counts this many leadership points less when the Hearth's General is chosen and when fleet officers are
     /// ranked, and never waits at the rally for a fleet, so he researches instead (seed 5030: the only facility designer, leadership 96, sat as the
     /// Hearth's General, then waited at the rally, all game, while a leader of 93 stood idle). The Collective's only. 0 = off (DEFAULT).
     /// </summary>
