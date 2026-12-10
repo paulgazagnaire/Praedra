@@ -9,7 +9,8 @@ namespace Praedra.Core.AI;
 /// included). The strength formula (m4-battle-new §12) gave fighter bays no worth and judged against a fixed line, while real New battles are
 /// decided by gunned ships with full bays. With the switch on, a warship (and the fighter for its bays) is chosen by short New battles,
 /// fought to the end, of a package of that class (bays full of the fighter) against the enemy line the side has sighted, scaled to the same
-/// price. rule: ai tuning, SimpleAiParams.BattleYardstick; m4-battle-new (the battle itself).
+/// price. Each trial battle has its own GameRng with a fixed seed and never draws from the game's (m4-battle-new §Random draws, AI trial
+/// battles). rule: ai tuning, SimpleAiParams.BattleYardstick; m4-battle-new (the battle itself).
 /// </summary>
 public sealed partial class SimpleAi
 {
@@ -21,6 +22,8 @@ public sealed partial class SimpleAi
 
     /// <summary>Battle results by line, class and fighter: lookup only (a battle of fixed units and seeds always ends the same way).</summary>
     private readonly Dictionary<string, double> _battleScore = new(StringComparer.Ordinal);
+    /// <summary>Trial battles fought so far by this AI (tests).</summary>
+    internal int TrialBattles { get; private set; }
     private string? _lineDayKey;
     private List<(string Class, int Count)>? _line;
     private string _lineSig = "";
@@ -97,6 +100,7 @@ public sealed partial class SimpleAi
         double sum = 0;
         for (int s = 1; s <= _p.YardstickSeeds; s++)
         {
+            TrialBattles++;
             var (_, units) = _side == Side.Collective
                 ? QuickBattle.Run(bp, _h.Fleets.ShipClasses, own, line, (ulong)s, data: _h.Fleets.Strength.Data, carry: true)
                 : QuickBattle.Run(bp, _h.Fleets.ShipClasses, line, own, (ulong)s, data: _h.Fleets.Strength.Data, carry: true);
@@ -108,12 +112,19 @@ public sealed partial class SimpleAi
         return _battleScore[key] = sum / _p.YardstickSeeds;
     }
 
-    /// <summary>The fighter that scores best in the bays of the side's buildable carriers against the sighted line. Null when none.</summary>
+    /// <summary>
+    /// The fighter that scores best against the sighted line: on its best carrier, or with YardstickOneCarrier in the bays of the side's
+    /// buildable carrier with the most bays for its price (refined cost plus UpkeepWeight x upkeep). Null when none.
+    /// </summary>
     private string? BattleBestFighter()
     {
-        string? best = null; double bs = double.NegativeInfinity;
         var carriers = ShipClassNames(ObjectCategory.CapitalShip).Where(n => n != EconomyModule.HarvesterClass && _h.Fleets.ShipClasses[n].FighterCapacity > 0).ToList();
         if (carriers.Count == 0) return null;
+        // YardstickOneCarrier: on every carrier, a cheap fighter wins on a small carrier's few bays (Gleaners, Sickles); the side then buys
+        // fighters that lose in the big bays it fields. One carrier, the most bays per price, measures them where the fleet's bays are.
+        if (_p.YardstickOneCarrier)
+            carriers = carriers.OrderByDescending(n => (double)_h.Fleets.ShipClasses[n].FighterCapacity / Math.Max(1, PriceOf(n))).ThenBy(n => n, StringComparer.Ordinal).Take(1).ToList();
+        string? best = null; double bs = double.NegativeInfinity;
         foreach (var f in ShipClassNames(ObjectCategory.Fighter))
         {
             double s = carriers.Max(c => BattleScore(c, f));
