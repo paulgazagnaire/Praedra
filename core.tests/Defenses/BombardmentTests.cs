@@ -631,7 +631,7 @@ public class BombardmentTests
         var d = Praedra.Core.Setup.GameData.Default.Ships;
         Assert.Equal(new[] { 15, 4, 5, 2, 1, 0, 0 }, new[] { "harvester", "Barricade", "Decree II", "Mandate",
             "Dodger", "Mule", "Tender" }.Select(n => d[n].Bombardment));
-        Assert.Equal(new[] { 2, 2, 2, 1, 1, 0 }, new[] { "Plough", "Maul", "Thresher", "Swift", "Winnower", "Needle" }.Select(n => d[n].Bombardment));
+        Assert.Equal(new[] { 2, 2, 2, 1, 1, 0 }, new[] { "Plough", "Breaker", "Thresher", "Swift", "Winnower", "Needle" }.Select(n => d[n].Bombardment));
     }
 
     // m3-bombardment §Numbers: the order is a polymorphic order that saves and loads

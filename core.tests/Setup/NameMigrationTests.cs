@@ -127,6 +127,8 @@ public class NameMigrationTests
     [InlineData("Assault Frigate 3", "Rake 3")]
     [InlineData("Picket 2", "Shiv 2")] // the Picket became the Shiv (Paul, 2026-12-10)
     [InlineData("CC-9600 Frigate 2", "Shiv 2")]
+    [InlineData("Maul 2", "Breaker 2")] // the Maul became the Breaker (Paul, 2026-12-11)
+    [InlineData("B-wing 2", "Breaker 2")]
     [InlineData("Fleet 1", "Fleet 1")]
     [InlineData("Mon Calamari Cruiser", "Ark")]
     [InlineData("Mon Calamari Cruiser x", "Mon Calamari Cruiser x")]

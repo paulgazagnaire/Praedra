@@ -57,7 +57,7 @@ public class B7BombardmentTests
         Assert.Empty(w2.Stub.Requests);           // one ship: no target draw; destroyed: no critical roll; no hits: no collateral
     }
 
-    // B7-bombardment Q75: one Mordant Lien-150 against a Mender carrying 2 Maul squadrons: the frigate's 1 does not count; P = 4 (the Mauls) x admiral
+    // B7-bombardment Q75: one Mordant Lien-150 against a Mender carrying 2 Breaker squadrons: the frigate's 1 does not count; P = 4 (the Breakers) x admiral
     [Theory]
     [InlineData(0, 4)]
     [InlineData(40, 8)]
@@ -66,7 +66,7 @@ public class B7BombardmentTests
         var w = new BombWorld();
         w.Hold(Emp);
         w.Facility(FacilityKind.Lien150);
-        int f = w.Fleets.AddFleet(All, "Neb", new[] { Neb }, Sys, new[] { "Maul", "Maul" });
+        int f = w.Fleets.AddFleet(All, "Neb", new[] { Neb }, Sys, new[] { "Breaker", "Breaker" });
         w.Bomb.AdmiralLeadership = _ => leadership;
         Assert.Equal(1 * (leadership / 40 + 1) + power, w.Bomb.Power(w.Game.State.Fleets[f])); // outside a strike the frigate counts
         Assert.Null(w.TryBombard(All, f, Sys, Civ)); // Civilian on a world with no civilian facility: no hit draws anything
@@ -277,7 +277,7 @@ public class B7BombardmentTests
         Assert.Equal(power, w.Bomb.Power(w.Game.State.Fleets[f]));
     }
 
-    // B7-bombardment §5.1 (C4): a squadron counts v - v x lost craft / squadron size, truncated (Maul 2, size 12)
+    // B7-bombardment §5.1 (C4): a squadron counts v - v x lost craft / squadron size, truncated (Breaker 2, size 12)
     [Theory]
     [InlineData(0, 2)]
     [InlineData(5, 2)]   // 2 - 10 / 12 = 2 - 0
@@ -287,7 +287,7 @@ public class B7BombardmentTests
     public void DepletedSquadronBombsLess(int lost, int value)
     {
         var w = new BombWorld();
-        int f = w.Fleets.AddFleet(All, "Carrier", new[] { "Nest" }, Sys, new[] { "Maul" }); // the carrier counts 0
+        int f = w.Fleets.AddFleet(All, "Carrier", new[] { "Nest" }, Sys, new[] { "Breaker" }); // the carrier counts 0
         var sq = w.Eco.Objects.Single(o => o.Category == ObjectCategory.Fighter);
         sq.CraftLost = lost;
         Assert.Equal(value, w.Bomb.Power(w.Game.State.Fleets[f]));
@@ -484,7 +484,7 @@ public class B7BombardmentTests
         var w = new BombWorld();
         w.Hold(Emp);
         w.Facility(FacilityKind.CovenantII);
-        int f = w.Fleets.AddFleet(All, "Neb", new[] { Neb }, Sys, new[] { "Maul" });
+        int f = w.Fleets.AddFleet(All, "Neb", new[] { Neb }, Sys, new[] { "Breaker" });
         int ship = w.Game.State.Fleets[f].Ships[0];
         int reg = w.Regiment(All, BombWorld.Army); var r = w.Eco.Find(reg)!; r.System = null; r.AboardShip = ship;
         Assert.Null(w.TryBombard(All, f, Sys, Mil));
@@ -492,7 +492,7 @@ public class B7BombardmentTests
         Assert.Equal("ShipLost", w.Events<RegimentDestroyed>().Single().Reason);
         var sq = w.Eco.Objects.Single(o => o.Category == ObjectCategory.Fighter);
         Assert.Equal(0, sq.AboardShip);
-        Assert.Equal(0, w.Events<BombardmentStarted>().Single().Hits); // §4.7: no bombarding ship left (the landed Maul does not bomb)
+        Assert.Equal(0, w.Events<BombardmentStarted>().Single().Hits); // §4.7: no bombarding ship left (the landed Breaker does not bomb)
     }
 
     // B7-bombardment §4 (C2 off): the m3 hook only: the batteries listed after the hits, no ship touched, no draw
@@ -580,7 +580,7 @@ public class B7BombardmentTests
             w.Eco.SetSlots(Sys, 6, 2);
             w.Eco.AddFacility(Sys, FacilityKind.Mine); w.Facility(FacilityKind.Lien150); w.Facility(FacilityKind.CovenantI); w.Facility(FacilityKind.CovenantI);
             for (int i = 0; i < 6; i++) w.Regiment(Emp, ImpArmy);
-            int a = w.Fleet(All, Sys, Neb, Neb, "Jubilee"), b = w.Fleets.AddFleet(All, "B", new[] { Neb }, Sys, new[] { "Maul", "Plough" });
+            int a = w.Fleet(All, Sys, Neb, Neb, "Jubilee"), b = w.Fleets.AddFleet(All, "B", new[] { Neb }, Sys, new[] { "Breaker", "Plough" });
             w.Bombard(All, a, Sys, Mil); w.Bombard(All, b, Sys, Mil);
             w.Run(1);
             return w;

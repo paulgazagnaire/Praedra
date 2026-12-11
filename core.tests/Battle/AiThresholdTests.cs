@@ -36,7 +36,7 @@ public class AiThresholdTests
         Assert.Equal(0, AiFirepower.Ship(s[Mandate], 0, false));         // under construction
         foreach (var f in new[] { "Swift", "Needle", "Gleaner", "Sickle", "Winnower" }) Assert.Equal(199, AiFirepower.FighterValue(s[f], 12));
         foreach (var f in new[] { "Plough", "Thresher" }) Assert.Equal(574, AiFirepower.FighterValue(s[f], 12));
-        Assert.Equal(628, AiFirepower.FighterValue(s["Maul"], 12));
+        Assert.Equal(628, AiFirepower.FighterValue(s["Breaker"], 12));
         Assert.Equal(287, AiFirepower.Squadron(s["Plough"], 12, 6, true));
         // Mandate at half hull: 2000 (hull is not in it); Mon Cal carrying 6 of 12 Ploughs: 1800 + 287
         var w = new BattleWorld();
