@@ -35,16 +35,16 @@ public class AiThresholdTests
         Assert.Equal(1000, AiFirepower.Ship(s[Mandate], 2, true));       // w = 20 - 10
         Assert.Equal(0, AiFirepower.Ship(s[Mandate], 0, false));         // under construction
         foreach (var f in new[] { "Swift", "Needle", "Gleaner", "Sickle", "Winnower" }) Assert.Equal(199, AiFirepower.FighterValue(s[f], 12));
-        foreach (var f in new[] { "Plough", "Thresher" }) Assert.Equal(574, AiFirepower.FighterValue(s[f], 12));
+        foreach (var f in new[] { "Ox", "Thresher" }) Assert.Equal(574, AiFirepower.FighterValue(s[f], 12));
         Assert.Equal(628, AiFirepower.FighterValue(s["Breaker"], 12));
-        Assert.Equal(287, AiFirepower.Squadron(s["Plough"], 12, 6, true));
-        // Mandate at half hull: 2000 (hull is not in it); Mon Cal carrying 6 of 12 Ploughs: 1800 + 287
+        Assert.Equal(287, AiFirepower.Squadron(s["Ox"], 12, 6, true));
+        // Mandate at half hull: 2000 (hull is not in it); Mon Cal carrying 6 of 12 Oxen: 1800 + 287
         var w = new BattleWorld();
         int mandate = w.Fleet(Side.Hand, "B", Mandate, 1);
         w.Obj(w.F(mandate).Ships[0]).Hull = 1375;
         Assert.Equal(2000, w.Battles.FleetFirepower(w.F(mandate)));
-        int mc = w.Fleets.AddFleet(Side.Collective, "MC", new[] { Ark }, "B", new[] { "Plough" });
-        w.Game.State.Economy.Objects.Values.Single(o => o.Class == "Plough").CraftLost = 6;
+        int mc = w.Fleets.AddFleet(Side.Collective, "MC", new[] { Ark }, "B", new[] { "Ox" });
+        w.Game.State.Economy.Objects.Values.Single(o => o.Class == "Ox").CraftLost = 6;
         Assert.Equal(2087, w.Battles.FleetFirepower(w.F(mc)));
     }
 

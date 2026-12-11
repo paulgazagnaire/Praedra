@@ -32,7 +32,7 @@ Statute,142,Hand,44,1200,200,10,1.0,medium,4,1,80,1,2,10,0,0
 Needle,1,Collective,5,96,60,0.5,0,fighter,10,8,60,0,0,0,0,0
 Breaker,2,Collective,7,96,108,0.9,0,fighter,8,3,60,0,0,0,0,0
 Swift,3,Collective,5,96,60,0.5,0,fighter,9,5,60,0,0,0,0,0
-Plough,4,Collective,5,96,60,0.5,0,fighter,7,4,60,0,0,0,0,0
+Ox,4,Collective,5,96,60,0.5,0,fighter,7,4,60,0,0,0,0,0
 Gleaner,5,Hand,3,96,0,0.0,0,fighter,9,5,0,0,0,0,0,0
 Sickle,6,Hand,3,96,0,0.0,0,fighter,9,8,0,0,0,0,0,0
 Thresher,7,Hand,3,96,0,0.0,0,fighter,7,4,0,0,0,0,0,0

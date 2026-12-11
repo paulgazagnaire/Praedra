@@ -580,7 +580,7 @@ public class B7BombardmentTests
             w.Eco.SetSlots(Sys, 6, 2);
             w.Eco.AddFacility(Sys, FacilityKind.Mine); w.Facility(FacilityKind.Lien150); w.Facility(FacilityKind.CovenantI); w.Facility(FacilityKind.CovenantI);
             for (int i = 0; i < 6; i++) w.Regiment(Emp, ImpArmy);
-            int a = w.Fleet(All, Sys, Neb, Neb, "Jubilee"), b = w.Fleets.AddFleet(All, "B", new[] { Neb }, Sys, new[] { "Breaker", "Plough" });
+            int a = w.Fleet(All, Sys, Neb, Neb, "Jubilee"), b = w.Fleets.AddFleet(All, "B", new[] { Neb }, Sys, new[] { "Breaker", "Ox" });
             w.Bombard(All, a, Sys, Mil); w.Bombard(All, b, Sys, Mil);
             w.Run(1);
             return w;

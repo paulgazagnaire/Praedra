@@ -250,19 +250,19 @@ public class NewBattleTests
         Assert.True(hullAdmiral > hullNone, $"{hullAdmiral} > {hullNone}");
     }
 
-    // m4-battle-new N19 (Admiral boosts fighters; Ponytail on #414): the boost scales damage dealt, not who can be hurt. A Plough's ion shot (2.25 x 1.5 =
+    // m4-battle-new N19 (Admiral boosts fighters; Ponytail on #414): the boost scales damage dealt, not who can be hurt. An Ox's ion shot (2.25 x 1.5 =
     // 3.375) cannot pass a Mandate II's shield deflection 4.0: it holds fire unboosted and still at +25% (4.22), because target choice and the hold-fire
     // test both read the unboosted shot (a change that lets the boost lift a shot over deflection breaks this test). Control: against an Indenture
-    // (deflection 1.5) the same Plough fires its ions, boosted or not. The Plough rides an Ark (a squadron with no berth is lost at once).
+    // (deflection 1.5) the same Ox fires its ions, boosted or not. The Ox rides an Ark (a squadron with no berth is lost at once).
     [Fact]
     public void N19_TheBoostNeverChangesWhoASquadronCanHurt()
     {
         int IonShots(int boost, string target)
         {
-            var (nb, units) = QuickBattle.PrepareNew(NewNoRolls with { New = new NewBattleParams { TickCap = 60 } }, Ships, new[] { (Ark, 1), ("Plough", 1) }, new[] { (target, 1) }, 1,
-                collectiveCanLand: false, handCanLand: false, carry: true, prepare: u => First(u, Side.Collective, "Plough").FighterBoostPercent = boost, logEvents: true);
+            var (nb, units) = QuickBattle.PrepareNew(NewNoRolls with { New = new NewBattleParams { TickCap = 60 } }, Ships, new[] { (Ark, 1), ("Ox", 1) }, new[] { (target, 1) }, 1,
+                collectiveCanLand: false, handCanLand: false, carry: true, prepare: u => First(u, Side.Collective, "Ox").FighterBoostPercent = boost, logEvents: true);
             nb.Run();
-            int sq = First(units, Side.Collective, "Plough").ObjectId;
+            int sq = First(units, Side.Collective, "Ox").ObjectId;
             return nb.Log!.Count(e => e.Unit == sq && (e.Kind == "hit" || e.Kind == "miss") && e.Detail == nameof(WeaponKind.IonCannon));
         }
         Assert.Equal(0, IonShots(0, "Mandate II"));
@@ -320,9 +320,9 @@ public class NewBattleTests
         int FirstTorpedoTick(NewBattleParams np)
         {
             var (nb, units) = QuickBattle.PrepareNew(new BattleParams { Ruleset = BattleRuleset.New, New = np }, Ships,
-                new[] { ("Nest", 1), ("Plough", 6) }, new[] { (Mandate, 1) }, 5, handCanLand: false, carry: true, logEvents: true); // the Mandate cannot run, as it otherwise would (six Plough ion batteries outweigh it)
+                new[] { ("Nest", 1), ("Ox", 6) }, new[] { (Mandate, 1) }, 5, handCanLand: false, carry: true, logEvents: true); // the Mandate cannot run, as it otherwise would (six Ox ion batteries outweigh it)
             nb.Run();
-            var ids = units.Where(x => x.Class.Name == "Plough").Select(x => x.ObjectId).ToHashSet();
+            var ids = units.Where(x => x.Class.Name == "Ox").Select(x => x.ObjectId).ToHashSet();
             var torp = nb.Log!.Where(e => ids.Contains(e.Unit) && e.Detail == "Torpedo").Select(e => e.T).ToList();
             return torp.Count == 0 ? -1 : torp.Min();
         }
@@ -384,10 +384,10 @@ public class NewBattleTests
         // with the shield down a laser hurts the hull at 0.167
         var down = new Combatant { Class = data.Class(Mandate), HullRatio = 1, ShieldFactor = 0.5, ShieldUp = false };
         Assert.Equal(6.0 * 0.167, m.ShotValue(WeaponKind.LaserCannon, 6.0, data.Class(Corvette), down), 1e-12);
-        // Deflection is the class column (Mandate 1.5), not shield / 200: ion 20 x 1.5 = 30 passes, a Plough ion 2.25 x 1.5 = 3.375 passes the Mandate (1.5) but not the Barricade (5.5)
+        // Deflection is the class column (Mandate 1.5), not shield / 200: ion 20 x 1.5 = 30 passes, an Ox ion 2.25 x 1.5 = 3.375 passes the Mandate (1.5) but not the Barricade (5.5)
         Assert.Equal(30.0, m.ShotValue(WeaponKind.IonCannon, 20, data.Class(Mandate), Combatant.Strategic(data.Class(Ark))), 1e-12);
-        Assert.True(m.ShotValue(WeaponKind.IonCannon, 2.25, data.Class("Plough"), Combatant.Strategic(data.Class(Mandate))) > 0);
-        Assert.Equal(0.0, m.ShotValue(WeaponKind.IonCannon, 2.25, data.Class("Plough"), Combatant.Strategic(data.Class("Barricade"))));
+        Assert.True(m.ShotValue(WeaponKind.IonCannon, 2.25, data.Class("Ox"), Combatant.Strategic(data.Class(Mandate))) > 0);
+        Assert.Equal(0.0, m.ShotValue(WeaponKind.IonCannon, 2.25, data.Class("Ox"), Combatant.Strategic(data.Class("Barricade"))));
         // torpedoes only at shield-0 capitals by default
         Assert.Equal(0.0, m.ShotValue(WeaponKind.Torpedo, 35, data.Class(Bomber), Combatant.Strategic(data.Class(Mandate))));
         Assert.Equal(35.0, m.ShotValue(WeaponKind.Torpedo, 35, data.Class(Bomber), down), 1e-12);

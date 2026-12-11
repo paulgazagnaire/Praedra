@@ -135,7 +135,9 @@ public class SimpleAiAgentsTests
         // Raid ramp 2026-12-04 (Paul; m6-lane-tolls §T-5 Ramp, RaidCutRamp DEFAULT on): no re-pin: this old-AI game gives the same hash with
         // RaidCutRamp on and off (checked 2026-12-04), and the test below holds the ramp-off pin, so a later change that makes them differ shows
         // which rule moved.
-        Assert.Equal("dabe7812fd5e1c6de64b3dece7d06ae19aac9d2fec3c26566c475c0f5acd5d8d", h.StateHash());
+        // Ox re-pin 2026-12-11 (Dev lead; Paul renamed the Plough to the Ox): the class name is saved state, so the hash moves; the game plays
+        // identically (hashing with "Ox" mapped back to "Plough" gives exactly the previous pins dabe7812...d8d and 62717f17...21ed, checked when re-pinned).
+        Assert.Equal("7798cdf7e48093a0f47d20065f9d02ef45811a066494421a1f6bb446efa108b3", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -149,7 +151,7 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
-        Assert.Equal("62717f17fa627ef56df6ba979b59efa33547f2b87f916764677cbf0facc021ed", h.StateHash());
+        Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
@@ -165,7 +167,7 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false });
         m.RunTo(1000);
         Assert.False(h.Tolls.RaidCutRamp);
-        Assert.Equal("dabe7812fd5e1c6de64b3dece7d06ae19aac9d2fec3c26566c475c0f5acd5d8d", h.StateHash());
+        Assert.Equal("7798cdf7e48093a0f47d20065f9d02ef45811a066494421a1f6bb446efa108b3", h.StateHash());
     }
 
     [Fact]
