@@ -31,7 +31,8 @@ capital_ship,Super Star Destroyer,Edict
 capital_ship,Victory Destroyer,Decree
 capital_ship,Victory II Star Destroyer,Decree II
 fighter,A-wing,Needle
-fighter,B-wing,Maul
+fighter,B-wing,Breaker
+fighter,Maul,Breaker
 fighter,TIE Bomber,Thresher
 fighter,TIE Defender,Winnower
 fighter,TIE Fighter,Gleaner

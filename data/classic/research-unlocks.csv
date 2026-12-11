@@ -30,7 +30,7 @@ research_family,kind,dat_id,name,collective,hand,cost,level,rdiff,start_collecti
 0x28 ship,capital ship,141,Tender,0,1,34,0,0,n/a,yes
 0x28 ship,capital ship,142,Statute,0,1,44,0,0,n/a,yes
 0x28 ship,fighter,1,Needle,1,0,5,3,24,locked,n/a
-0x28 ship,fighter,2,Maul,1,0,7,5,50,locked,n/a
+0x28 ship,fighter,2,Breaker,1,0,7,5,50,locked,n/a
 0x28 ship,fighter,3,Swift,1,0,5,0,0,yes,n/a
 0x28 ship,fighter,4,Plough,1,0,5,0,0,yes,n/a
 0x28 ship,fighter,5,Gleaner,0,1,3,0,0,n/a,yes

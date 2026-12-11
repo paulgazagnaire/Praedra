@@ -1973,7 +1973,7 @@ public static partial class PixelIconData
             "................",
             "................",
         },
-        ["maul"] = new[]
+        ["breaker"] = new[]
         {
             "................",
             "................",
