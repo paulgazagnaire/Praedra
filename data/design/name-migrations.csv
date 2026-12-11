@@ -30,7 +30,8 @@ capital_ship,Strike Cruiser,Injunction
 capital_ship,Super Star Destroyer,Edict
 capital_ship,Victory Destroyer,Decree
 capital_ship,Victory II Star Destroyer,Decree II
-fighter,A-wing,Needle
+fighter,A-wing,Fang
+fighter,Needle,Fang
 fighter,B-wing,Breaker
 fighter,Maul,Breaker
 fighter,TIE Bomber,Thresher
@@ -38,7 +39,8 @@ fighter,TIE Defender,Winnower
 fighter,TIE Fighter,Gleaner
 fighter,TIE Interceptor,Sickle
 fighter,X-wing,Swift
-fighter,Y-wing,Plough
+fighter,Y-wing,Ox
+fighter,Plough,Ox
 regiment,Alliance Army Regiment,Militia
 regiment,Alliance Fleet Regiment,Deckhands
 regiment,Dark Trooper Regiment,Lictors

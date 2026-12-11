@@ -261,7 +261,7 @@ public class BattleModuleTests
         Assert.Equal(1349, (int)Math.Truncate(Math.Max(1.0, 1349.8)));
         Assert.Equal(new List<int> { 0, 0, 0, 0, 1, 1 }, BattleModule.StoredHits(p, ships[Mandate], new[] { 0, 0, 0, 0, 2, 0 }));
         Assert.Equal(new List<int> { 4, 4, 0, 0, 1, 0 }, BattleModule.StoredHits(p, ships[Corvette], new[] { 5, 4, 0, 0, 1, 0 }));
-        // a game battle: the Plough squadrons of a carrier-less Collective raid; a squadron at hull 17 comes back with 2 craft (10 lost)
+        // a game battle: the Ox squadrons of a carrier-less Collective raid; a squadron at hull 17 comes back with 2 craft (10 lost)
         Assert.Equal(2, Math.Max(1, (int)Math.Truncate(17 / p.SquadronCraftHull)));
         Assert.Equal(1, Math.Max(1, (int)Math.Truncate(0.4)));
     }

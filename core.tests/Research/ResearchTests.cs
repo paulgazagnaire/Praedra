@@ -35,10 +35,10 @@ public class ResearchTests
         var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
         Assert.True(h.Construction.RespectResearchOrder);
         Assert.Equal(new[] { "Barge", "Dodger", "Grudge", "Hauler", "Mule",
-            "Nest", "Plough", "Swift" }, BuildableShips(h, A));
+            "Nest", "Ox", "Swift" }, BuildableShips(h, A));
         Assert.Equal(new[] { "Bond", "Decree", "Gleaner", "Mandate",
             "Statute", "Tender", "Warrant", "harvester" }, BuildableShips(h, E)); // ordinal order: the lower-case harvester sorts last
-        foreach (var c in new[] { "Mender", "Needle" }) Assert.DoesNotContain(c, BuildableShips(h, A));
+        foreach (var c in new[] { "Mender", "Fang" }) Assert.DoesNotContain(c, BuildableShips(h, A));
         Assert.DoesNotContain("Edict", BuildableShips(h, E));
         // every side can build something in every family at the MedA start (troops and facilities at level 0)
         foreach (var side in new[] { A, E })
@@ -598,7 +598,7 @@ public class ResearchTests
     [Fact]
     public void RS35_OneClassPerRungDataCheck()
     {
-        // Hauler (a Collective capital ship listed before the Needle) moved to rung 3 with difficulty 99
+        // Hauler (a Collective capital ship listed before the Fang) moved to rung 3 with difficulty 99
         var data = Modified(l => l.StartsWith("0x28 ship,capital ship,65,Hauler,", StringComparison.Ordinal) ? "0x28 ship,capital ship,65,Hauler,1,0,30,3,99,locked,n/a" : l);
         var ex = Assert.Throws<DataLoadException>(() => new ResearchWorld(data: data));
         Assert.Contains("rung 3", ex.Message);

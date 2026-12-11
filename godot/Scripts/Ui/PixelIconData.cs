@@ -1992,7 +1992,7 @@ public static partial class PixelIconData
             "................",
             "................",
         },
-        ["needle"] = new[]
+        ["fang"] = new[]
         {
             "................",
             "................",
@@ -2011,7 +2011,7 @@ public static partial class PixelIconData
             "................",
             "................",
         },
-        ["plough"] = new[]
+        ["ox"] = new[]
         {
             "................",
             "................",

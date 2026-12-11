@@ -62,8 +62,8 @@ public class BombardmentTests
 
     // m3-bombardment B4: carrier and squadrons; the squadron counts once at the column's value
     [Theory]
-    [InlineData("Plough", 14)]
-    [InlineData("Needle", 2)]
+    [InlineData("Ox", 14)]
+    [InlineData("Fang", 2)]
     public void B4_LiberatorCarryingSixSquadrons(string squadron, int power)
     {
         var w = new BombWorld();
@@ -631,7 +631,7 @@ public class BombardmentTests
         var d = Praedra.Core.Setup.GameData.Default.Ships;
         Assert.Equal(new[] { 15, 4, 5, 2, 1, 0, 0 }, new[] { "harvester", "Barricade", "Decree II", "Mandate",
             "Dodger", "Mule", "Tender" }.Select(n => d[n].Bombardment));
-        Assert.Equal(new[] { 2, 2, 2, 1, 1, 0 }, new[] { "Plough", "Breaker", "Thresher", "Swift", "Winnower", "Needle" }.Select(n => d[n].Bombardment));
+        Assert.Equal(new[] { 2, 2, 2, 1, 1, 0 }, new[] { "Ox", "Breaker", "Thresher", "Swift", "Winnower", "Fang" }.Select(n => d[n].Bombardment));
     }
 
     // m3-bombardment §Numbers: the order is a polymorphic order that saves and loads

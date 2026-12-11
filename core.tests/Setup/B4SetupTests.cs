@@ -165,7 +165,7 @@ public class B4SetupTests
     }
 
     // B4-4 (the HQ troops it names): with HqFixedForces on, the Hearth system starts with the fixed CMUNHQTB forces standing on it, not in a
-    // fleet: 2 Collective Army Regiments, 1 Deckhands, 4 Swift, 2 Plough. Off (DEFAULT until the Classic setup) it gets none of
+    // fleet: 2 Collective Army Regiments, 1 Deckhands, 4 Swift, 2 Ox. Off (DEFAULT until the Classic setup) it gets none of
     // them. rule: m5-setup-and-victory §P7 ([EXE-own] 0x51ad90; B4 §7 step 2)
     [Fact]
     public void B4_4_TheHqStartsWithItsFixedForces()
@@ -176,7 +176,7 @@ public class B4SetupTests
             string hq = h.HqSystem!;
             var there = h.Economy.Objects.Where(o => o.Side == Side.Collective && o.System == hq && o.AboardShip == 0 && o.Category != ObjectCategory.Facility)
                 .GroupBy(o => o.Class).ToDictionary(g => g.Key, g => g.Count());
-            Assert.Equal(new Dictionary<string, int> { ["Militia"] = 2, ["Deckhands"] = 1, ["Swift"] = 4, ["Plough"] = 2 }
+            Assert.Equal(new Dictionary<string, int> { ["Militia"] = 2, ["Deckhands"] = 1, ["Swift"] = 4, ["Ox"] = 2 }
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal), there.OrderBy(kv => kv.Key, StringComparer.Ordinal));
             Assert.All(h.Economy.Objects.Where(o => o.System == hq && o.Category != ObjectCategory.Facility), o => Assert.True(o.Completed));
         }
@@ -186,7 +186,7 @@ public class B4SetupTests
         // switch off (DEFAULT): only the garrison stands there (min_garrison 1 of the data), no Fleet regiment, no squadron
         var off = Make(1);
         Assert.Equal(1, Standing(off, Side.Collective, "Militia", off.HqSystem!));
-        Assert.DoesNotContain(off.Economy.Objects, o => o.System == off.HqSystem && o.Side == Side.Collective && o.Class is "Deckhands" or "Swift" or "Plough");
+        Assert.DoesNotContain(off.Economy.Objects, o => o.System == off.HqSystem && o.Side == Side.Collective && o.Class is "Deckhands" or "Swift" or "Ox");
     }
 
     // B4-5: the first fleet of each side is "Fleet 1", fleets count per side in id order; two Dodgers of one side are "... 1" and

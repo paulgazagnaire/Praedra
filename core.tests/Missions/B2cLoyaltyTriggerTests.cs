@@ -147,7 +147,7 @@ public class B2cLoyaltyTriggerTests
     {
         var w = World();
         w.Host.Fleets.AddFleet(Side.Hand, "F", new[] { "Decree" }, T);
-        Battle(w, Ships(w, Side.Collective, "Swift", "Swift", "Plough"));
+        Battle(w, Ships(w, Side.Collective, "Swift", "Swift", "Ox"));
         Assert.Equal(new[] { 0, 0, 0 }, w.Host.Loyalty.TallyOf(T)!.Battle);
         Assert.Empty(w.Events<LoyaltyChanged>());
     }

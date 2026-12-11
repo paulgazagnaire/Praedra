@@ -571,7 +571,7 @@ public class GarrisonTests
         var w = FighterWorld(50, 1, 0);
         w.W.Eco.AddObject(Side.Hand, "Gleaner");                    // no system: aboard a ship
         w.W.Eco.AddObject(Side.Hand, "Gleaner", Emp, completed: false);
-        w.W.Eco.AddObject(Side.Collective, "Needle", Emp);
+        w.W.Eco.AddObject(Side.Collective, "Fang", Emp);
         Assert.Equal(10, w.Sup.Garrison10(Emp));
         w.W.Eco.AddObject(Side.Hand, "Gleaner", Emp);
         Assert.Equal(15, w.Sup.Garrison10(Emp));

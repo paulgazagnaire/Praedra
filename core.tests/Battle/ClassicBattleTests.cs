@@ -65,18 +65,18 @@ public class ClassicBattleTests
     public void BC2_SquadronRatesAgainstAnMandate()
     {
         var mandate = Unit(Mandate, Side.Hand);
-        Assert.Equal(5.754, ClassicRates.Rate(P, Unit("Plough"), mandate, true), 1e-3);
+        Assert.Equal(5.754, ClassicRates.Rate(P, Unit("Ox"), mandate, true), 1e-3);
         mandate.Shield = 0;
-        Assert.Equal(29.76, ClassicRates.Rate(P, Unit("Plough"), mandate, true), 1e-2);
+        Assert.Equal(29.76, ClassicRates.Rate(P, Unit("Ox"), mandate, true), 1e-2);
         mandate.Shield = 300;
         Assert.Equal(2.00, ClassicRates.Rate(P, Unit("Swift"), mandate, true), 1e-2);
     }
 
-    // m4-battle-classic BC3 (moved by B3: maneuverability is class + 1, so the Mandate's ratio against a Plough is 2 / 5, not 1 / 4: 1.25 -> 2.0)
+    // m4-battle-classic BC3 (moved by B3: maneuverability is class + 1, so the Mandate's ratio against an Ox is 2 / 5, not 1 / 4: 1.25 -> 2.0)
     [Fact]
     public void BC3_MandateAgainstAYWingSquadron()
     {
-        Assert.Equal(2.0, ClassicRates.Rate(P, Unit(Mandate), Unit("Plough", Side.Hand), false), 1e-3);
+        Assert.Equal(2.0, ClassicRates.Rate(P, Unit(Mandate), Unit("Ox", Side.Hand), false), 1e-3);
     }
 
     // m4-battle-classic BC4
@@ -106,11 +106,11 @@ public class ClassicBattleTests
     public void B3_3_RatesAgainstSquadrons()
     {
         double R(string u, string v) => ClassicRates.Rate(P, Unit(u), Unit(v, Side.Hand), false);
-        Assert.Equal(2.0, R(Mandate, "Plough"), 1e-3);
+        Assert.Equal(2.0, R(Mandate, "Ox"), 1e-3);
         Assert.Equal(1.667, R(Mandate, "Gleaner"), 1e-3);
         Assert.Equal(5.333, R(Corvette, "Gleaner"), 1e-3);
         Assert.Equal(12.003, R("Swift", "Gleaner"), 1e-3);
-        Assert.Equal(18.005, R("Needle", "Gleaner"), 1e-3);
+        Assert.Equal(18.005, R("Fang", "Gleaner"), 1e-3);
     }
 
     // B3-4
@@ -118,7 +118,7 @@ public class ClassicBattleTests
     public void B3_4_YWingAgainstAnMandate()
     {
         var mandate = Unit(Mandate, Side.Hand);
-        var y = Unit("Plough");
+        var y = Unit("Ox");
         Assert.Equal(5.754, ClassicRates.Rate(P, y, mandate, true), 1e-3);
         mandate.Shield = 0;
         Assert.Equal(29.76, ClassicRates.Rate(P, y, mandate, true), 1e-2);
@@ -155,9 +155,9 @@ public class ClassicBattleTests
         var big = Make(P, new[] { (Corvette, 1) }, new[] { (Mandate, 20), (Corvette, 30), ("Bond", 20) }).B;
         Assert.Equal(new[] { 6, 6, 8, 7, 7, 7, 9, 20 }, Sizes(big, Side.Hand));
         Assert.Equal(new[] { 5, 5, 5, 5 }, Sizes(Make(P, new[] { (Corvette, 1) }, new[] { ("Gleaner", 20) }).B, Side.Hand));
-        var fighters = Make(P, new[] { ("Swift", 9), ("Needle", 2) }, new[] { (Mandate, 1) }).B.TaskForcesOf(Side.Collective);
+        var fighters = Make(P, new[] { ("Swift", 9), ("Fang", 2) }, new[] { (Mandate, 1) }).B.TaskForcesOf(Side.Collective);
         Assert.Equal(new[] { 2, 5, 4 }, fighters.Select(t => t.Members.Count));
-        Assert.Equal(new[] { "Needle", "Swift", "Swift" }, fighters.Select(t => t.Members[0].Class.Name));
+        Assert.Equal(new[] { "Fang", "Swift", "Swift" }, fighters.Select(t => t.Members[0].Class.Name));
     }
 
     // ================================================================== hits (§6, §7)
@@ -235,7 +235,7 @@ public class ClassicBattleTests
     [Fact]
     public void B3_12_Recharge()
     {
-        var (b, a, e) = Make(P, new[] { ("Plough", 1) }, new[] { (Mandate, 1) });
+        var (b, a, e) = Make(P, new[] { ("Ox", 1) }, new[] { (Mandate, 1) });
         var mandate = e[0]; mandate.Hull = 1375; mandate.Hits[0] = 1; mandate.Shield = 200;
         b.RechargeSide(Side.Hand);
         Assert.Equal(203.75, mandate.Shield, 1e-9);
@@ -258,9 +258,9 @@ public class ClassicBattleTests
     [Fact]
     public void B3_13_ValuesAndLists()
     {
-        var (b, a, _) = Make(P, new[] { (Mandate, 1), (Corvette, 1), ("Bond", 1), ("Plough", 1) }, new[] { (Mandate, 1) });
+        var (b, a, _) = Make(P, new[] { (Mandate, 1), (Corvette, 1), ("Bond", 1), ("Ox", 1) }, new[] { (Mandate, 1) });
         var mandate = a.Single(u => u.Class.Name == Mandate); var cor = a.Single(u => u.Class.Name == Corvette);
-        var gal = a.Single(u => u.Class.Name == "Bond"); var y = a.Single(u => u.Class.Name == "Plough");
+        var gal = a.Single(u => u.Class.Name == "Bond"); var y = a.Single(u => u.Class.Name == "Ox");
         Assert.Equal(299.98, b.Value(mandate), 1e-2);
         Assert.Equal(20.02, b.Value(cor), 1e-2);
         Assert.Equal(86.29, b.Value(y), 1e-2);
@@ -461,7 +461,7 @@ public class ClassicBattleTests
     [Fact]
     public void B3_29_SixYWingsVsMandateBothFight()
     {
-        var (r, _) = Run(P, new[] { ("Plough", 6) }, new[] { (Mandate, 1) }, alert: Alert(Fight, Fight));
+        var (r, _) = Run(P, new[] { ("Ox", 6) }, new[] { (Mandate, 1) }, alert: Alert(Fight, Fight));
         Assert.Equal(2, r.Seconds);
         Assert.True(r.HandRetreated);
         Assert.Equal(3, r.Draws);
@@ -484,7 +484,7 @@ public class ClassicBattleTests
         (r, u) = QuickBattle.Run(P, Ships, new[] { ("Injunction", 1) }, new[] { ("Decree II", 1) }, 1, alert: Alert(Fight, Fight));
         Assert.Equal((31, 62L), (r.Seconds, r.Draws));
         Assert.True(r.CollectiveRetreated);
-        (r, _) = QuickBattle.Run(P, Ships, new[] { ("Plough", 6) }, new[] { (Mandate, 1) }, 1, alert: Alert(Fight, Fight), ai: ai);
+        (r, _) = QuickBattle.Run(P, Ships, new[] { ("Ox", 6) }, new[] { (Mandate, 1) }, 1, alert: Alert(Fight, Fight), ai: ai);
         Assert.Equal((1, 1L), (r.Seconds, r.Draws));
     }
 
@@ -553,12 +553,12 @@ public class ClassicBattleTests
         Assert.Equal(RetreatRefusal.GravityWell, r.Steps.OfType<RetreatRefusedStep>().Single().Reason);
     }
 
-    // m4-battle-classic BC11 (moved by B3: the six Ploughs form one group of 34.5 a second against the Mandate's recharge 15, so the Mandate is out-shot and leaves
+    // m4-battle-classic BC11 (moved by B3: the six Oxen form one group of 34.5 a second against the Mandate's recharge 15, so the Mandate is out-shot and leaves
     // in second 2, before torpedoes ever matter. Was: t = 83 at hull 1349.8, one squadron at hull 17) [Model]
     [Fact]
     public void BC11_SixYWingsVsMandate()
     {
-        var (r, u) = Run(NoRolls, new[] { ("Plough", 6) }, new[] { (Mandate, 1) });
+        var (r, u) = Run(NoRolls, new[] { ("Ox", 6) }, new[] { (Mandate, 1) });
         Assert.True(r.HandRetreated);
         Assert.Equal(2, r.Seconds);
         Assert.Equal(2750.0, u.Single(x => x.Side == Side.Hand).Hull);
