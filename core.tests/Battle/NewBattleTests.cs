@@ -416,7 +416,7 @@ public class NewBattleTests
         Assert.Equal(40 * 0.5 * (1.0 / 5), m.ShotValue(WeaponKind.HeavyCannon, 40, d.Class(Mandate), tie), 1e-12); // Mandate maneuver 1
         Assert.Equal(6.0 * 1.0 * (3.0 / 5), m.ShotValue(WeaponKind.LaserCannon, 6, d.Class(Corvette), tie), 1e-12); // Corvette maneuver 3
         Assert.Equal(0.0, m.ShotValue(WeaponKind.IonCannon, 20, d.Class(Mandate), tie));
-        Assert.Equal(3.75, m.ShotValue(WeaponKind.LaserCannon, 3.75, d.Class("Needle"), tie), 1e-12); // ratio capped at 1
+        Assert.Equal(3.75, m.ShotValue(WeaponKind.LaserCannon, 3.75, d.Class("Fang"), tie), 1e-12); // ratio capped at 1
     }
 
     // space-combat/11 §4 (3), (7) (supersedes m4-battle-new §5): StandOff closes to min(reach), Surround closes to 15; both finish

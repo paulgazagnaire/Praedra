@@ -30,7 +30,8 @@ capital_ship,Strike Cruiser,Injunction
 capital_ship,Super Star Destroyer,Edict
 capital_ship,Victory Destroyer,Decree
 capital_ship,Victory II Star Destroyer,Decree II
-fighter,A-wing,Needle
+fighter,A-wing,Fang
+fighter,Needle,Fang
 fighter,B-wing,Breaker
 fighter,Maul,Breaker
 fighter,TIE Bomber,Thresher

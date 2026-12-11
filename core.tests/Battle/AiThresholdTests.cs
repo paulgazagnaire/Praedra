@@ -34,7 +34,7 @@ public class AiThresholdTests
         Assert.Equal(133, AiFirepower.Ship(s["Dodger"], 0, true));
         Assert.Equal(1000, AiFirepower.Ship(s[Mandate], 2, true));       // w = 20 - 10
         Assert.Equal(0, AiFirepower.Ship(s[Mandate], 0, false));         // under construction
-        foreach (var f in new[] { "Swift", "Needle", "Gleaner", "Sickle", "Winnower" }) Assert.Equal(199, AiFirepower.FighterValue(s[f], 12));
+        foreach (var f in new[] { "Swift", "Fang", "Gleaner", "Sickle", "Winnower" }) Assert.Equal(199, AiFirepower.FighterValue(s[f], 12));
         foreach (var f in new[] { "Ox", "Thresher" }) Assert.Equal(574, AiFirepower.FighterValue(s[f], 12));
         Assert.Equal(628, AiFirepower.FighterValue(s["Breaker"], 12));
         Assert.Equal(287, AiFirepower.Squadron(s["Ox"], 12, 6, true));
