@@ -150,7 +150,7 @@ public class ShipTests
         Assert.Equal(6, At(ShipSide.Collective, true).Count);
         Assert.Equal(7, At(ShipSide.Hand, true).Count);
         Assert.Equal(new[] { "Barge", "Dodger", "Grudge", "Hauler", "Mule", "Nest" }, At(ShipSide.Collective, true));
-        Assert.Equal(new[] { "Plough", "Swift" }, At(ShipSide.Collective, false));
+        Assert.Equal(new[] { "Ox", "Swift" }, At(ShipSide.Collective, false));
         Assert.Equal(new[] { "Gleaner" }, At(ShipSide.Hand, false));
         // a grant opens one more class
         w.Build.GrantResearch(Side.Collective, "Ark");

@@ -2011,7 +2011,7 @@ public static partial class PixelIconData
             "................",
             "................",
         },
-        ["plough"] = new[]
+        ["ox"] = new[]
         {
             "................",
             "................",

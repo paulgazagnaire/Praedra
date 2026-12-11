@@ -35,7 +35,7 @@ public class ResearchTests
         var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA });
         Assert.True(h.Construction.RespectResearchOrder);
         Assert.Equal(new[] { "Barge", "Dodger", "Grudge", "Hauler", "Mule",
-            "Nest", "Plough", "Swift" }, BuildableShips(h, A));
+            "Nest", "Ox", "Swift" }, BuildableShips(h, A));
         Assert.Equal(new[] { "Bond", "Decree", "Gleaner", "Mandate",
             "Statute", "Tender", "Warrant", "harvester" }, BuildableShips(h, E)); // ordinal order: the lower-case harvester sorts last
         foreach (var c in new[] { "Mender", "Needle" }) Assert.DoesNotContain(c, BuildableShips(h, A));

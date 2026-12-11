@@ -129,6 +129,8 @@ public class NameMigrationTests
     [InlineData("CC-9600 Frigate 2", "Shiv 2")]
     [InlineData("Maul 2", "Breaker 2")] // the Maul became the Breaker (Paul, 2026-12-11)
     [InlineData("B-wing 2", "Breaker 2")]
+    [InlineData("Plough 2", "Ox 2")] // the Plough became the Ox (Paul, 2026-12-11)
+    [InlineData("Y-wing 2", "Ox 2")]
     [InlineData("Fleet 1", "Fleet 1")]
     [InlineData("Mon Calamari Cruiser", "Ark")]
     [InlineData("Mon Calamari Cruiser x", "Mon Calamari Cruiser x")]
