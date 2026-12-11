@@ -131,6 +131,8 @@ public class NameMigrationTests
     [InlineData("B-wing 2", "Breaker 2")]
     [InlineData("Plough 2", "Ox 2")] // the Plough became the Ox (Paul, 2026-12-11)
     [InlineData("Y-wing 2", "Ox 2")]
+    [InlineData("Needle 2", "Fang 2")] // the Needle became the Fang (Paul, 2026-12-11)
+    [InlineData("A-wing 2", "Fang 2")]
     [InlineData("Fleet 1", "Fleet 1")]
     [InlineData("Mon Calamari Cruiser", "Ark")]
     [InlineData("Mon Calamari Cruiser x", "Mon Calamari Cruiser x")]

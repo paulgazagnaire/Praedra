@@ -29,7 +29,7 @@ Mandate II,139,Hand,158,3000,800,20,4.0,large,5,1,60,6,3,35,3,0
 Bond II,140,Hand,15,400,200,10,1.0,small,3,1,80,0,3,5,0,0
 Tender,141,Hand,34,1000,200,10,1.0,medium,3,1,80,6,0,5,0,0
 Statute,142,Hand,44,1200,200,10,1.0,medium,4,1,80,1,2,10,0,0
-Needle,1,Collective,5,96,60,0.5,0,fighter,10,8,60,0,0,0,0,0
+Fang,1,Collective,5,96,60,0.5,0,fighter,10,8,60,0,0,0,0,0
 Breaker,2,Collective,7,96,108,0.9,0,fighter,8,3,60,0,0,0,0,0
 Swift,3,Collective,5,96,60,0.5,0,fighter,9,5,60,0,0,0,0,0
 Ox,4,Collective,5,96,60,0.5,0,fighter,7,4,60,0,0,0,0,0

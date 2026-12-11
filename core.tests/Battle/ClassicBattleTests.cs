@@ -110,7 +110,7 @@ public class ClassicBattleTests
         Assert.Equal(1.667, R(Mandate, "Gleaner"), 1e-3);
         Assert.Equal(5.333, R(Corvette, "Gleaner"), 1e-3);
         Assert.Equal(12.003, R("Swift", "Gleaner"), 1e-3);
-        Assert.Equal(18.005, R("Needle", "Gleaner"), 1e-3);
+        Assert.Equal(18.005, R("Fang", "Gleaner"), 1e-3);
     }
 
     // B3-4
@@ -155,9 +155,9 @@ public class ClassicBattleTests
         var big = Make(P, new[] { (Corvette, 1) }, new[] { (Mandate, 20), (Corvette, 30), ("Bond", 20) }).B;
         Assert.Equal(new[] { 6, 6, 8, 7, 7, 7, 9, 20 }, Sizes(big, Side.Hand));
         Assert.Equal(new[] { 5, 5, 5, 5 }, Sizes(Make(P, new[] { (Corvette, 1) }, new[] { ("Gleaner", 20) }).B, Side.Hand));
-        var fighters = Make(P, new[] { ("Swift", 9), ("Needle", 2) }, new[] { (Mandate, 1) }).B.TaskForcesOf(Side.Collective);
+        var fighters = Make(P, new[] { ("Swift", 9), ("Fang", 2) }, new[] { (Mandate, 1) }).B.TaskForcesOf(Side.Collective);
         Assert.Equal(new[] { 2, 5, 4 }, fighters.Select(t => t.Members.Count));
-        Assert.Equal(new[] { "Needle", "Swift", "Swift" }, fighters.Select(t => t.Members[0].Class.Name));
+        Assert.Equal(new[] { "Fang", "Swift", "Swift" }, fighters.Select(t => t.Members[0].Class.Name));
     }
 
     // ================================================================== hits (§6, §7)
