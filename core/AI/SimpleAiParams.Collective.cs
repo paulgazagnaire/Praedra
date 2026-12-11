@@ -65,6 +65,13 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int HearthCovenants { get; init; }
     /// <summary>
+    /// FighterAnswer (Paul 2026-12-11, "Yes!" to an AI that answers the Hand's fighter mix): the Collective picks the fighter for its bays by
+    /// short New battles, fought to the end, of its own carriers (the classes it fields, weighted by their bays) with their bays full of each
+    /// fighter against the Hand line it has sighted (BattleYardstick's line and battles, fog only). Its warships keep the strength formula.
+    /// Off (DEFAULT).
+    /// </summary>
+    public bool FighterAnswer { get; init; }
+    /// <summary>
     /// The value of a facility research job (0 = <see cref="ResearchValue"/>). AI trainer "Rooster" 2026-12-10: the Collective starts with no
     /// facility designer, and the one it later recruits goes on Diplomacy or Recruitment at the plain value, so at day 1000 its facility level is
     /// still 1 or 2 (no Covenant II, no Escrow II) while the Hand's is 6. The Collective's only. DEFAULT 0.

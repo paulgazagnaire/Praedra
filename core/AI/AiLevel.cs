@@ -145,6 +145,10 @@ public static class AiLevels
                 // its Liens and 2 Covenant IIs. Hard mirror MedE on main 540cfc4, 3000 days (H/C/open, Hearths lost): 5001-5128 25/47/56, 58 ->
                 // 13/53/62, 37; 5129-5256 24/55/49, 44 -> 14/68/46, 25 (HearthWallsTests).
                 FacilityResearchValue = HardFacilityResearchValue, SpareDesigners = HardSpareDesigners, HearthCovenants = HardHearthCovenants,
+                // Paul 2026-12-11 card "Ship it": the Hard Collective picks its fighter by trial battles against the Hand line it has seen. Hard
+                // mirror MedE on main d96cf66, 3000 days (H/C/open, Hearths lost): 5001-5128 21/53/54, 57 -> 12/44/72, 55; 5129-5256 25/55/48, 46
+                // -> 16/43/69, 48; late shellings a year +7% (FighterAnswerTests).
+                FighterAnswer = true,
             },
             _ => p,
         };

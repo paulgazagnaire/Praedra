@@ -141,6 +141,42 @@ public sealed partial class SimpleAi
         return d;
     }
 
+    // ================================================================== FighterAnswer (Paul 2026-12-11)
+
+    /// <summary>FighterAnswer: the Collective's, with fog (it answers only the line it has seen); never the advisor's.</summary>
+    private bool FighterAnswerOn => _p.FighterAnswer && _side == Side.Collective && _view != null && !_advisor;
+
+    /// <summary>
+    /// FighterAnswer: the fighter with the best mean BattleScore (net price won per price fielded against the sighted line, fought to the end)
+    /// in the bays of the side's own carriers, each class weighted by the bays it has in service; with no carrier yet, the buildable carrier
+    /// with the most bays for its price. Ties: the first by name. Null when there is no fighter or no carrier. rule: ai tuning,
+    /// SimpleAiParams.FighterAnswer; m4-battle-new (the trial battles, own GameRng per battle).
+    /// </summary>
+    internal string? AnswerFighter()
+    {
+        var classes = _h.Fleets.ShipClasses;
+        var weights = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var o in _h.Economy.Objects)
+            if (o.Completed && o.Category == ObjectCategory.CapitalShip && o.Class != EconomyModule.HarvesterClass && _h.Economy.OwnerOf(o) == _side
+                && classes.TryGetValue(o.Class, out var sc) && sc.FighterCapacity > 0)
+                weights[o.Class] = weights.GetValueOrDefault(o.Class) + sc.FighterCapacity;
+        if (weights.Count == 0)
+        {
+            var c = ShipClassNames(ObjectCategory.CapitalShip).Where(n => n != EconomyModule.HarvesterClass && classes[n].FighterCapacity > 0)
+                .OrderByDescending(n => (double)classes[n].FighterCapacity / Math.Max(1, PriceOf(n))).ThenBy(n => n, StringComparer.Ordinal).FirstOrDefault();
+            if (c == null) return null;
+            weights[c] = 1;
+        }
+        long total = weights.Values.Sum(v => (long)v);
+        string? best = null; double bs = double.NegativeInfinity;
+        foreach (var f in ShipClassNames(ObjectCategory.Fighter))
+        {
+            double s = weights.Sum(kv => kv.Value * BattleScore(kv.Key, f)) / total;
+            if (s > bs + 1e-9) { bs = s; best = f; }
+        }
+        return best;
+    }
+
     /// <summary>Tests: the next wall piece the Hearth's world wants (HearthCovenants).</summary>
     internal FacilityKind? HearthWallPieceAt(string w) => HearthWallPiece(w);
 
