@@ -900,6 +900,7 @@ public sealed partial class SimpleAi
     private string? BestFighter()
     {
         if (BattleYardstickOn) return BattleBestFighter(); // BattleYardstick: the fighter that wins in the bays (SimpleAiBattleYardstick.cs)
+        if (FighterAnswerOn && AnswerFighter() is { } answer) return answer; // FighterAnswer: the fighter that wins in its own bays (SimpleAiCollectivePlans.cs)
         string? best = null; double bs = 0;
         foreach (var n in ShipClassNames(ObjectCategory.Fighter))
         {
