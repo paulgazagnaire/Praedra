@@ -17,8 +17,8 @@ public class FighterAnswerTests
     private readonly ITestOutputHelper _out;
     public FighterAnswerTests(ITestOutputHelper output) => _out = output;
 
-    // FA1: seed 5013 MedE, Hard mirror, day 700 (the Hand flies Threshers and Gleaners): off, the formula's fighter only (Ploughs), no trial
-    // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and Needles in the Collective's bays.
+    // FA1: seed 5013 MedE, Hard mirror, day 700 (the Hand flies Threshers and Gleaners): off, the formula's fighter only (Oxen), no trial
+    // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and Fangs in the Collective's bays.
     [Fact]
     public void FA0_OnAtHardOnly()
     {
@@ -30,7 +30,7 @@ public class FighterAnswerTests
     public void FA1_TheCollectiveAnswersTheLineItHasSeen()
     {
         var hard = AiLevels.For(AiLevel.Hard);
-        int Needles(bool on, out int battles)
+        int Fangs(bool on, out int battles)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 5013, Preset = StartPreset.MedE });
             var m = new AiMatch(host, hard with { FighterAnswer = on }, hard with { FighterAnswer = on });
@@ -38,11 +38,11 @@ public class FighterAnswerTests
             battles = m.Collective.TrialBattles;
             var fighters = host.Economy.Objects.Where(o => o.Category == ObjectCategory.Fighter && host.Economy.OwnerOf(o) == Side.Collective).ToList();
             _out.WriteLine($"on {on}: trial battles {battles}, Collective fighters " + string.Join(" ", fighters.GroupBy(o => o.Class).Select(g => g.Key + ":" + g.Count())));
-            return fighters.Count(o => o.Class == "Needle");
+            return fighters.Count(o => o.Class == "Fang");
         }
-        Assert.Equal(0, Needles(false, out int offBattles));
+        Assert.Equal(0, Fangs(false, out int offBattles));
         Assert.Equal(0, offBattles);
-        Assert.True(Needles(true, out int onBattles) > 0);
+        Assert.True(Fangs(true, out int onBattles) > 0);
         Assert.True(onBattles > 0);
     }
 }
