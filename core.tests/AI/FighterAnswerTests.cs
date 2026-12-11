@@ -20,6 +20,13 @@ public class FighterAnswerTests
     // FA1: seed 5013 MedE, Hard mirror, day 700 (the Hand flies Threshers and Gleaners): off, the formula's fighter only (Ploughs), no trial
     // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and Needles in the Collective's bays.
     [Fact]
+    public void FA0_OnAtHardOnly()
+    {
+        Assert.True(AiLevels.For(AiLevel.Hard).FighterAnswer);
+        Assert.False(AiLevels.For(AiLevel.Medium).FighterAnswer);
+    }
+
+    [Fact]
     public void FA1_TheCollectiveAnswersTheLineItHasSeen()
     {
         var hard = AiLevels.For(AiLevel.Hard);
