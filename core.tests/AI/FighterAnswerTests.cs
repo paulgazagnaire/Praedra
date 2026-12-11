@@ -20,10 +20,11 @@ public class FighterAnswerTests
     // FA1: seed 5013 MedE, Hard mirror, day 700 (the Hand flies Threshers and Gleaners): off, the formula's fighter only (Oxen), no trial
     // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and Fangs in the Collective's bays.
     [Fact]
-    public void FA0_OnAtHardOnly()
+    public void FA0_OnAtMediumAndHard()
     {
         Assert.True(AiLevels.For(AiLevel.Hard).FighterAnswer);
-        Assert.False(AiLevels.For(AiLevel.Medium).FighterAnswer);
+        Assert.True(AiLevels.For(AiLevel.Medium).FighterAnswer); // Paul 2026-12-11 card "Medium too"
+        Assert.False(AiLevels.For(AiLevel.Easy).FighterAnswer);
     }
 
     [Fact]

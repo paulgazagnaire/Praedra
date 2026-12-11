@@ -15,6 +15,9 @@ namespace Praedra.Core.Tests.AI;
 // Charter is taken a third less often, so more games run to day 3000 undecided, but the Hand does not win more (96 seeds, days 3000: Hand
 // 6 -> 7 wins, Collective 80 -> 64, open 10 -> 25; ai-notes/2026-11-27-commander-night-log.md). Hard to kill means the Hand rarely wins:
 // seeds 1 to 8 now give the Collective 4, the Hand 1, 3 open. Floor: the Hand wins at most 2 of 8 and the Collective at least 3.
+// Rooster 2026-12-11 (Paul card "Medium too": FighterAnswer at Medium): seeds 1 to 8 give the Collective 2, the Hand 0, 6 open. Over 256
+// Medium mirror games (MedE 5001-5256, 3000 days) the Collective won 134 instead of 139, the Hand 4 instead of 5, and lost its Hearth 27
+// times instead of 40: harder to kill, a few more open games. The Collective floor here is now 2 of 8 (8 seeds are about 1 SD wide).
 public class DefaultStartPlayTests
 {
     private readonly ITestOutputHelper _out;
@@ -36,7 +39,7 @@ public class DefaultStartPlayTests
         Assert.True(new GameSettings().BigHandStart && new GameSettings().CollectiveBaseDraw, "this floor is for the default start");
         int collective = games.Count(g => g.Winner == Side.Collective), hand = games.Count(g => g.Winner == Side.Hand);
         Assert.True(hand <= 2, $"the Hand killed the Collective in {hand} of 8 Medium games on the default start by day 3000");
-        Assert.True(collective >= 3, $"the Collective won {collective} of 8 Medium games on the default start by day 3000");
+        Assert.True(collective >= 2, $"the Collective won {collective} of 8 Medium games on the default start by day 3000");
     }
 
     // Ponytail on #404: the floor above mixes two changes (the Hand AI's walled Charter and the Collective's own plans), so this one pins the

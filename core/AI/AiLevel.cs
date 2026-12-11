@@ -78,7 +78,11 @@ public static class AiLevels
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
             AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite,
-                InciteMinSupport = InciteFloor }, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                // Paul 2026-12-11 card "Medium too": the Collective picks its fighter by trial battles against the Hand line it has seen, as Hard
+                // (QA-150: Medium built no Fang). Medium mirror MedE on main 8258e3e, 3000 days (H/C/open, Hearths lost): 5001-5128 1/67/60, 20
+                // -> 2/60/66, 20; 5129-5256 4/72/52, 20 -> 2/74/52, 7; late shellings a year +7% (FighterAnswerTests).
+                FighterAnswer = true },
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -147,7 +151,7 @@ public static class AiLevels
                 FacilityResearchValue = HardFacilityResearchValue, SpareDesigners = HardSpareDesigners, HearthCovenants = HardHearthCovenants,
                 // Paul 2026-12-11 card "Ship it": the Hard Collective picks its fighter by trial battles against the Hand line it has seen. Hard
                 // mirror MedE on main d96cf66, 3000 days (H/C/open, Hearths lost): 5001-5128 21/53/54, 57 -> 12/44/72, 55; 5129-5256 25/55/48, 46
-                // -> 16/43/69, 48; late shellings a year +7% (FighterAnswerTests).
+                // -> 16/43/69, 48; late shellings a year +7% (FighterAnswerTests). On at Medium too (above).
                 FighterAnswer = true,
             },
             _ => p,
