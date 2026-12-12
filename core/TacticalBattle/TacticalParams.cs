@@ -87,6 +87,10 @@ public sealed record TacticalParams
     /// <summary>Damage of every firing side other than the ship's strongest side with a target this beat, in percent (round 2c experiment:
     /// 100 / 50 / 0; 0 = only the strongest side fires). Admiral 2026-12-12 (review of #578), DEFAULT 100 = today. rule: m7-battle-tactical §8.4</summary>
     public int SecondarySidePercent { get; init; } = 100;
+    /// <summary>Target choice per weapon type: a side's lasers pick an enemy squadron in reach first (the one attacking this ship, else the nearest),
+    /// a capital ship only without one; heavy and ion cannon never pick a squadron while a capital ship is in reach. Admiral (review of Step 3),
+    /// DEFAULT on. rule: m7-battle-tactical §10.5</summary>
+    public bool LasersPreferSquadrons { get; init; } = true;
     /// <summary>Damage of a shot that comes in on the target's aft side, in percent (Step 2b facing lever; Admiral experiment 150). DEFAULT 100 = today. rule: m7-battle-tactical §10.8</summary>
     public int AftHitDamagePercent { get; init; } = 100;
     /// <summary>Every weapon's damage in the played battle, in percent (Step 2b length lever; the number battle is untouched). Admiral 50 (2026-12-12, the only lever that met the 6-minute mark). rule: m7-battle-tactical §10.8</summary>
@@ -105,7 +109,7 @@ public sealed record TacticalParams
     public bool AttackSpread { get; init; } = true;
 
     /// <summary>Neither side plans, claims or moves first by unit id: units take turns side by side (one of each side in id order), and the side
-    /// that leads alternates every tick; the admirals think in the same alternating order. Admiral 2026-12-12 (review of #578, round 2c),
+    /// that leads is (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next; the admirals think in the same alternating order. Admiral 2026-12-12 (review of #578, round 2c),
     /// DEFAULT on; off = id order (the Collective first), kept for comparison. rule: m7-battle-tactical §Tick order</summary>
     public bool AlternateSideOrder { get; init; } = true;
     /// <summary>An Attack approach ends along the reach ring so the ship enters reach already showing its strongest side; a Move with an

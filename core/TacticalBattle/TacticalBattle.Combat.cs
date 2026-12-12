@@ -155,7 +155,8 @@ public sealed partial class TacticalBattle
         SetPath(u, path);
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
-        if (!u.C.IsSquadron && _p.AttackSpread) { u.Claim = end; u.HasClaim = true; }
+        // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
+        if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
         u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
     }
 
@@ -411,6 +412,20 @@ public sealed partial class TacticalBattle
         return best;
     }
 
+    /// <summary>This arc's laser dps (milli) against t, lasers that reach the aim tile only. rule: m7-battle-tactical §10.5 (LasersPreferSquadrons)</summary>
+    private long LaserDpsAt(U u, Arc arc, U t, Tile from, Tile aim)
+    {
+        var per = _m.PerBattery(u.C, t.C, t.Shield > 0);
+        long sum = 0;
+        for (int i = 0; i < per.Length; i++)
+        {
+            var b = u.C.Batteries[i];
+            if (b.Arc != arc || b.Weapon != WeaponKind.LaserCannon || per[i] <= 0 || !Field.Within(from, aim, b.Reach)) continue;
+            sum += TacticalMath.GunsActive(b, u.Hits[1]) * per[i];
+        }
+        return sum;
+    }
+
     /// <summary>This arc's dps (milli, hit chance in, no hull ratio) against t counting only batteries that reach the aim tile.</summary>
     private long ArcDpsAt(U u, Arc arc, U t, Tile from, Tile aim)
     {
@@ -457,13 +472,17 @@ public sealed partial class TacticalBattle
         var chosen = new int[4];
         var aims = new Tile[4];
         var froms = new Tile[4];
+        // LasersPreferSquadrons: per side, the lasers' own pick, and the best squadron kept aside for the other guns
+        var lPick = new int[4]; var lAims = new Tile[4]; var lFroms = new Tile[4]; var lKey = new (int, long)[4];
+        var sqPick = new int[4]; var sqAims = new Tile[4]; var sqFroms = new Tile[4]; var sqScore = new long[4];
+        bool lps = _p.LasersPreferSquadrons;
         foreach (var u in _u)
         {
             if (!u.OnField) continue;
             if (u.C.IsSquadron) { SquadronFire(u, beat, threat); continue; } // rule: m7-battle-tactical §10.7
             if (u.C.Batteries.Count == 0) continue;
             int s = u.S;
-            for (int a = 0; a < 4; a++) chosen[a] = -1;
+            for (int a = 0; a < 4; a++) { chosen[a] = -1; lPick[a] = -1; sqPick[a] = -1; sqScore[a] = -1; }
             bool passive = u.Beh == Behaviour.Passive;
             int ordered = u.Kind == OrderKind.Attack ? u.Target : -1;
             var bestScore = new long[] { -1, -1, -1, -1 };
@@ -481,7 +500,22 @@ public sealed partial class TacticalBattle
                 if (dps <= 0) continue;
                 // i: the attack target
                 if (e.Id == ordered) { chosen[ai] = e.Id; aims[ai] = aim; froms[ai] = from; bestScore[ai] = long.MaxValue; continue; }
-                if (passive || bestScore[ai] == long.MaxValue) continue;
+                if (passive) continue;
+                if (lps && e.C.IsSquadron)
+                {
+                    // lasers: an enemy squadron in reach first, the one attacking this ship, else the nearest (ties lowest id); the other guns take
+                    // a squadron only when no capital ship is in reach of the side. rule: m7-battle-tactical §10.5 (LasersPreferSquadrons)
+                    if (LaserDpsAt(u, arc, e, from, aim) > 0)
+                    {
+                        var key = (e.Kind == OrderKind.Attack && e.Target == u.Id ? 0 : 1, Field.Dist2(from, aim));
+                        if (lPick[ai] < 0 || key.CompareTo(lKey[ai]) < 0) { lPick[ai] = e.Id; lAims[ai] = aim; lFroms[ai] = from; lKey[ai] = key; }
+                    }
+                    long sc = e.Id == u.ArcTarget[ai] && beat - u.ArcBeat[ai] < _p.CommitBeats ? long.MaxValue - 1
+                        : threat[e.Id] * Math.Min(1000, dps * _p.ExpectedHorizon * 1000 / Math.Max(1, e.Hull + e.Shield));
+                    if (sc > sqScore[ai]) { sqScore[ai] = sc; sqPick[ai] = e.Id; sqAims[ai] = aim; sqFroms[ai] = from; }
+                    continue;
+                }
+                if (bestScore[ai] == long.MaxValue) continue;
                 // ii: last beat's target of this arc while committed
                 if (e.Id == u.ArcTarget[ai] && beat - u.ArcBeat[ai] < _p.CommitBeats)
                 {
@@ -494,6 +528,9 @@ public sealed partial class TacticalBattle
                 long score = threat[e.Id] * Math.Min(1000, expected * 1000 / remaining);
                 if (score > bestScore[ai]) { bestScore[ai] = score; chosen[ai] = e.Id; aims[ai] = aim; froms[ai] = from; }
             }
+            if (lps)
+                for (int ai = 0; ai < 4; ai++)
+                    if (chosen[ai] < 0 && sqPick[ai] >= 0) { chosen[ai] = sqPick[ai]; aims[ai] = sqAims[ai]; froms[ai] = sqFroms[ai]; }
             int strong = -1;
             if (_p.StrongestSideOnly || _p.SecondarySidePercent != 100)
             {
@@ -515,7 +552,7 @@ public sealed partial class TacticalBattle
                 if (chosen[ai] >= 0 && chosen[ai] != u.ArcTarget[ai]) { u.ArcTarget[ai] = chosen[ai]; u.ArcBeat[ai] = beat; }
                 if (chosen[ai] < 0) u.ArcTarget[ai] = -1;
             }
-            Fire(u, chosen, froms, aims, strong);
+            Fire(u, chosen, froms, aims, strong, lps ? lPick : null, lFroms, lAims);
         }
 
         ApplyDamage(beat);
@@ -560,17 +597,22 @@ public sealed partial class TacticalBattle
     /// <summary>One hit draw per active gun of every battery that fires (deflected or not). rule: m7-battle-tactical §10.8, §Random draws (a)</summary>
     /// <summary>Fires every loaded battery of an arc with a target. <paramref name="strong"/>: the strongest firing side when
     /// SecondarySidePercent is not 100 (the other sides fire at that percent), else -1. rule: m7-battle-tactical §8.4, §10.8</summary>
-    private void Fire(U u, int[] chosen, Tile[] froms, Tile[] aims, int strong)
+    private void Fire(U u, int[] chosen, Tile[] froms, Tile[] aims, int strong, int[]? lPick = null, Tile[]? lFroms = null, Tile[]? lAims = null)
     {
         long hr = u.HullRatio;
         for (int bi = 0; bi < u.C.Batteries.Count; bi++)
         {
             var b = u.C.Batteries[bi];
             int ai = (int)b.Arc;
-            if (chosen[ai] < 0 || u.Cool[bi] > 0) continue;
-            var t = _u[chosen[ai]];
+            // lasers take their own pick when they have one (LasersPreferSquadrons). rule: m7-battle-tactical §10.5
+            // (an ordered attack target still takes every gun: step i comes first)
+            bool own = lPick != null && b.Weapon == WeaponKind.LaserCannon && lPick[ai] >= 0 && !(u.Kind == OrderKind.Attack && chosen[ai] == u.Target);
+            int tid = own ? lPick![ai] : chosen[ai];
+            if (tid < 0 || u.Cool[bi] > 0) continue;
+            var t = _u[tid];
+            var (bf, ba) = own ? (lFroms![ai], lAims![ai]) : (froms[ai], aims[ai]);
             int guns = TacticalMath.GunsActive(b, u.Hits[1]);
-            if (guns <= 0 || !Field.Within(froms[ai], aims[ai], b.Reach)) continue;
+            if (guns <= 0 || !Field.Within(bf, ba, b.Reach)) continue;
             if (_m.ShotValue(b.Weapon, b.ShotMilli, u.C, t.C, t.Shield > 0) <= 0) continue; // holds fire, cooldown stays 0
             u.Cool[bi] = b.Reload;
             uint thr = _d.Weapon(b.Weapon).Threshold[(int)t.C.Size];

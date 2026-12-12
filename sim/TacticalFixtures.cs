@@ -167,11 +167,7 @@ internal static class TacticalFixtures
                 Row(new Run("fighters sent ahead, both sides" + k, dC, dH, 8, "scouts", "scouts"), ss);
                 Row(new Run("fighters sent ahead, attacker only" + k, dC, dH, 8, Attacker: "scouts"), ss);
                 Row(new Run("fighters sent ahead, defender only" + k, dC, dH, 8, "scouts"), ss);
-                // mirror fighters (Fangs on both sides: the test mode lets any squadron ride any carrier) to take the Fang's edge over the Sickle out
-                var fH = new[] { "Decree:2:Fang*2", "Decree:6" };
-                Row(new Run("Fang mirror, launch on sight" + k, dC, fH, 8), ss);
-                Row(new Run("Fang mirror, sent ahead, attacker only" + k, dC, fH, 8, Attacker: "scouts"), ss);
-                Row(new Run("Fang mirror, sent ahead, both sides" + k, dC, fH, 8, "scouts", "scouts"), ss);
+                // (the Fang mirror rows of the first Step 3 report are gone: squadrons now fly only for their own side, Admiral call c)
                 Row(new Run("fighters, launch on sight, no debris" + k, dC, dH, 0), ss);
                 Row(new Run("fighters, launch on sight, no debris, neutral" + k, dC, dH, 0, Neutral: true), ss);
                 Row(new Run("no fighters, no debris, neutral" + k, dec8, dec8, 0, Neutral: true), ss);

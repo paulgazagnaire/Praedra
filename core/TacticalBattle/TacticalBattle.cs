@@ -174,6 +174,9 @@ public sealed partial class TacticalBattle
                 {
                     var c = _d.Class(name);
                     if (!c.IsSquadron) throw new ArgumentException($"{name} is not a squadron.");
+                    // any carrier of the fleet's side, within its berths; the carrier's class may be the other side's (the test mode's
+                    // mirrors) but the squadron must be the fleet side's own (Admiral, review of Step 3). rule: m7-battle-tactical §13.7
+                    if (c.Side != (s == Hand ? 0 : 1)) throw new ArgumentException($"{name} does not fly for the {SideOf(s)}.");
                     var q = New(s, cu.Fleet, c, 1000);
                     q.Docked = true; q.Carrier = cu.Id; q.HadCarrier = true; q.Wing = cu.Id; q.Anchor = cu.Anchor;
                 }
@@ -719,7 +722,8 @@ public sealed partial class TacticalBattle
         Tick++;
     }
 
-    /// <summary>The side that goes first this tick: alternates every beat on beat ticks and every tick between them. rule: m7-battle-tactical §Tick order</summary>
+    /// <summary>The side that goes first this tick: (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next
+    /// (plain tick mod 2 would give the same side every beat, since beats fall on even ticks). rule: m7-battle-tactical §Tick order</summary>
     private int Lead() => (Tick + Tick / _p.BeatTicks) & 1;
 
     private readonly List<U>?[] _turn = new List<U>?[2];
