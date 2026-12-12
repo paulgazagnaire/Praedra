@@ -15,8 +15,8 @@ public sealed partial class TacticalBattle
         return false;
     }
 
-    /// <summary>The compass sector of a tile around the centre tile (the nearest of the 8 directions), or the centre. rule: m7-battle-tactical §15.1</summary>
-    private static Compass HintOf(Tile t) => t.X == 0 && t.Y == 0 ? Compass.Centre : (Compass)Dirs.Toward(new Tile(0, 0), t);
+    /// <summary>The sector of a hex around the centre hex: the nearest of the 6 hex directions (N, NE, SE, S, SW, NW), or the centre. rule: m7-battle-tactical §15.1</summary>
+    private static Compass HintOf(Tile t) => t.X == 0 && t.Y == 0 ? Compass.Centre : Dirs.AsCompass[Dirs.Toward(new Tile(0, 0), t)];
 
     /// <summary>Tick step 2: interdiction status and hints, Hold beam checks and pulls, in id order. rule: m7-battle-tactical §Tick order, §15</summary>
     private void SpecialsTick()
@@ -102,8 +102,8 @@ public sealed partial class TacticalBattle
             if (f.S != o || !f.FieldLive) continue;
             long d = long.MaxValue;
             foreach (var m in _u)
-                if (m.S == s && m.OnField && !m.C.IsSquadron) { long dx = m.Anchor.X - f.Anchor.X, dy = m.Anchor.Y - f.Anchor.Y; d = Math.Min(d, dx * dx + dy * dy); }
-            if (d == long.MaxValue) d = (long)f.Anchor.X * f.Anchor.X + (long)f.Anchor.Y * f.Anchor.Y;
+                if (m.S == s && m.OnField && !m.C.IsSquadron) d = Math.Min(d, Field.Dist2(m.Anchor, f.Anchor));
+            if (d == long.MaxValue) d = Field.Dist2(new Tile(0, 0), f.Anchor);
             if (d < bestD) { bestD = d; best = f.Id; } // id order: ties keep the lowest id
         }
         var h = HintOf(_u[best].Anchor);
@@ -132,21 +132,20 @@ public sealed partial class TacticalBattle
     private void Pull(U t, U h)
     {
         long now = FootDist2(t.Tiles, h.Tiles);
-        if (now <= 2) return; // next to the holder (a diagonal neighbour counts)
+        if (now <= 1) return; // next to the holder
         int bestDir = -1; long best = now; List<Tile>? bestFoot = null;
-        for (int d = 0; d < 8; d++)
+        for (int d = 0; d < Dirs.Count; d++)
         {
-            var n = new Tile(t.Anchor.X + Dirs.Dx[d], t.Anchor.Y + Dirs.Dy[d]);
+            var n = t.Anchor.Step(d);
             var foot = Foot(t.C, n, t.Facing);
             if (!foot.All(x => FreeFor(t, x))) continue;
-            if (Dirs.Diagonal(d) && !CornerOk(t.Anchor, n)) continue;
             long nd = FootDist2(foot, h.Tiles);
             if (nd < best) { best = nd; bestDir = d; bestFoot = foot; }
         }
         if (bestDir < 0) return;
         foreach (var x in t.Tiles) if (_occ[_field.Idx(x)] == t.Id + 1) _occ[_field.Idx(x)] = 0;
         Unreserve(t);
-        t.Anchor = new Tile(t.Anchor.X + Dirs.Dx[bestDir], t.Anchor.Y + Dirs.Dy[bestDir]);
+        t.Anchor = t.Anchor.Step(bestDir);
         t.Tiles = bestFoot!;
         Mark(t);
         t.SightAnchor = new Tile(int.MinValue, 0);

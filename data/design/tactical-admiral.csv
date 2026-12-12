@@ -13,7 +13,6 @@ FormWaitTicks,300,DEFAULT,"m7-battle-tactical §16.4 (10-computer-admiral-spec.m
 HandCentreIn5,3,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 HandInterdictRatio,90,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 HandLeaveRatio,35,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
-LeaveWaitTicks,100,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 MarkerMemoryTicks,300,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 OrderGapTicks,30,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 QuietGoTicks,600,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"

@@ -77,7 +77,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             bool shot = _lastPool >= 0 && pool < _lastPool;
             _lastPool = pool;
             bool near = view.HidingEnded || shot || view.Enemies.Any(e => own.Any(u => u.Tiles.Any(t => e.Tiles.Any(x =>
-                Math.Max(Math.Abs(t.X - x.X), Math.Abs(t.Y - x.Y)) <= 1 || Field.Within(t, x, u.Sight)))));
+                Field.Steps(t, x) <= 1 || Field.Within(t, x, u.Sight)))));
             if (!near)
             {
                 Wings(view, own, orders);
@@ -153,7 +153,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         // moves in bounds of BoundTiles: the group stops after each bound until every ship is in place and faces the way on, so it meets the enemy
         // in shape instead of strung out (turns cost the slow hulls seconds they never make up). rule: m7-battle-tactical §16.2 (advance as a line)
         long n = movers.Count, mx = movers.Sum(u => (long)u.Anchor.X), my = movers.Sum(u => (long)u.Anchor.Y);
-        var lead = movers.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
+        var lead = movers.OrderBy(u => { long a = u.Anchor.X * n - mx, b = u.Anchor.Y * n - my; return a * a + a * b + b * b; }).ThenBy(u => u.Id).First().Anchor;
         var newest = view.Markers.OrderByDescending(m => m.LastSeenTick).ThenBy(m => m.Id).FirstOrDefault();
         var route = Search(view);
         Tile goal;
@@ -169,7 +169,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             if (known.Contains(goal)) return; // every search tile is on known debris
             // reached, or no closer than after the last bound (a goal it cannot reach, such as the unseen middle of a rock): the next one
             bool stuck = _lastGoal == goal && Field.Dist2(lead, goal) >= _lastDist;
-            if (stuck || Math.Max(Math.Abs(goal.X - lead.X), Math.Abs(goal.Y - lead.Y)) <= 1)
+            if (stuck || Field.Steps(goal, lead) <= 1)
             {
                 _search++;
                 if (_search >= route.Length) _search = 1;
@@ -178,7 +178,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             }
             _lastGoal = goal; _lastDist = Field.Dist2(lead, goal);
         }
-        int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Field.Steps(lead, goal);
         if (c == 0) return;
         var step = c <= BoundTiles ? goal : new Tile(lead.X + dx * BoundTiles / c, lead.Y + dy * BoundTiles / c);
         if (view.KnownDebris.Contains(step)) step = goal;
@@ -224,7 +224,8 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     private static Tile[] Search(SideView view)
     {
         int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2;
-        return new[] { new Tile(0, 0), new Tile(0, y), new Tile(x, y * 3 / 4), new Tile(-x, y * 3 / 4) };
+        // hexes: (0, y) lies straight south (or north) of the centre; the side points sit at three quarters of that depth
+        return new[] { new Tile(0, 0), new Tile(0, y), Dirs.At(x, 2 * (y * 3 / 4)), Dirs.At(-x, 2 * (y * 3 / 4)) };
     }
 
     private void OrderOut(SideView view, List<UnitView> own, IOrderSink orders)
@@ -246,7 +247,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         var squads = view.Own.Where(q => q.IsSquadron && !q.Docked && q.Order != OrderKind.Recall).ToList();
         if (squads.Count == 0) return;
         long g = _p.ScriptedWingGuardTiles;
-        var threats = view.Enemies.Where(e => e.IsSquadron && own.Any(c => c.Tiles.Any(t => Field.Dist2(t, e.Anchor) <= g * g + g))).ToList();
+        var threats = view.Enemies.Where(e => e.IsSquadron && own.Any(c => c.Tiles.Any(t => Field.Steps(t, e.Anchor) <= g))).ToList();
         bool focusKnown = _focus >= 0 && (view.Enemies.Any(e => e.Id == _focus) || view.Markers.Any(m => m.Id == _focus));
         foreach (var wing in squads.GroupBy(q => q.Wing).OrderBy(w => w.Key))
         {
@@ -272,29 +273,28 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         long n = ships.Count, mx = ships.Sum(u => (long)u.Anchor.X), my = ships.Sum(u => (long)u.Anchor.Y);
         var mean = new Tile((int)(mx / n), (int)(my / n));
         var e = seen.OrderBy(x => Field.Dist2(mean, x.Anchor)).ThenBy(x => x.Id).First();
-        int d = Dirs.Toward(mean, e.Anchor), perp = (d + 2) % 8;
+        int d = Dirs.Toward(mean, e.Anchor);
+        var perp = Dirs.Perp(d); // across the way, √3 hex steps a slot: a free hex between ships
         int reach = 1 + ships.Max(u => u.Reach is { Count: > 0 } r ? r.Max() : 1);
-        int near = ships.Min(u => Isqrt(Field.Dist2(u.Anchor, e.Anchor)));
+        int near = ships.Min(u => Field.Steps(u.Anchor, e.Anchor));
         int L = Math.Max(1, Math.Min(reach, near));
-        if (Dirs.Diagonal(d)) L = Math.Max(1, L * 5 / 7); // a diagonal step is 1.4 tiles long
-        var mid = new Tile(e.Anchor.X - Dirs.Dx[d] * L, e.Anchor.Y - Dirs.Dy[d] * L);
+        var back = Dirs.Vec(d);
+        var mid = new Tile(e.Anchor.X - back.X * L, e.Anchor.Y - back.Y * L);
         int R = view.D / 2;
         var debris = new HashSet<Tile>(view.KnownDebris);
         var taken = new HashSet<Tile>();
-        bool Ok(Tile t) => t.X * t.X + t.Y * t.Y <= R * R && !debris.Contains(t) && !taken.Contains(t);
-        var order = ships.OrderBy(u => Dirs.Dx[perp] * u.Anchor.X + Dirs.Dy[perp] * u.Anchor.Y).ThenBy(u => u.Id).ToList();
-        int spacing = Dirs.Diagonal(perp) ? 1 : 2; // capital ships keep a free tile between them (a diagonal neighbour is already apart)
+        bool Ok(Tile t) => Field.InDisc(t, R) && !debris.Contains(t) && !taken.Contains(t);
+        var order = ships.OrderBy(u => Dirs.Dot2(perp, u.Anchor)).ThenBy(u => u.Id).ToList();
         for (int i = 0; i < order.Count; i++)
         {
-            int k = (2 * i - (order.Count - 1)) * spacing / 2;
-            var t = new Tile(mid.X + Dirs.Dx[perp] * k, mid.Y + Dirs.Dy[perp] * k);
+            // slots around the middle: -n/2 .. (an even count has one more slot on the minus side)
+            int k = i - order.Count / 2;
+            var t = new Tile(mid.X + perp.X * k, mid.Y + perp.Y * k);
             if (!Ok(t))
             {
                 Tile best = t; long bd = long.MaxValue;
-                for (int y = -R; y <= R; y++)
-                    for (int x = -R; x <= R; x++)
+                foreach (var c in Field.DiscTiles(R))
                     {
-                        var c = new Tile(x, y);
                         if (!Ok(c)) continue;
                         long dd = Field.Dist2(c, t);
                         if (dd < bd) { bd = dd; best = c; }

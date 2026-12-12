@@ -48,9 +48,9 @@ public class TacticalSpecialsTests
     public void TwoFieldsShowAsOneEntryTowardTheNearest()
     {
         var b = Fix(new[] { "Snare", "Snare" }, new[] { "Writ" });
-        b.PutForTest(0, new Tile(0, -10), 4);  // north, far from the Writ
-        b.PutForTest(1, new Tile(10, 0), 6);   // east, nearer the Writ
-        b.PutForTest(2, new Tile(4, 4), 6);
+        b.PutForTest(0, new Tile(0, -10), 3);  // north, far from the Writ
+        b.PutForTest(1, new Tile(10, 0), 5);   // south-east (bearing 120 degrees), nearer the Writ
+        b.PutForTest(2, new Tile(4, 4), 5);
         Passive(b, 0, 1, 2);
         b.DrainEvents(Side.Hand);
         b.Submit(Side.Collective, new InterdictionOrder(0, true));
@@ -58,8 +58,8 @@ public class TacticalSpecialsTests
         b.Step();
         // one event and one entry, with the east field's hint, however many fields are on
         var on = Assert.Single(b.DrainEvents(Side.Hand).OfType<InterdictionOn>());
-        Assert.Equal(Compass.E, on.Hint);
-        Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+        Assert.Equal(Compass.SE, on.Hint);
+        Assert.Equal(Compass.SE, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
         // its own side and the observer still get one event per field
         Assert.Equal(2, b.DrainEvents(Side.Collective).OfType<InterdictionOn>().Count());
         int on0 = on.Tick;
@@ -70,7 +70,7 @@ public class TacticalSpecialsTests
         while (!ev.OfType<InterdictionOn>().Any() && b.Tick < on0 + 200)
         {
             b.Step(); ev.AddRange(b.DrainEvents(Side.Hand));
-            if (!ev.OfType<InterdictionOn>().Any()) Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+            if (!ev.OfType<InterdictionOn>().Any()) Assert.Equal(Compass.SE, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
         }
         var turned = Assert.Single(ev.OfType<InterdictionOn>());
         Assert.Equal((Compass.N, on0 + 100), (turned.Hint, turned.Tick));
@@ -87,9 +87,9 @@ public class TacticalSpecialsTests
     public void InterdictionResetsAndStopsTheCountdown()
     {
         var b = Fix(new[] { "Snare", "Rake" }, new[] { "Writ" });
-        b.PutForTest(0, new Tile(0, -5), 4);
-        b.PutForTest(1, new Tile(-10, -8), 4); // keeps the Collective in the battle once the Snare is gone
-        b.PutForTest(2, new Tile(15, 0), 6); // on an edge tile
+        b.PutForTest(0, new Tile(0, -5), 3);
+        b.PutForTest(1, new Tile(-10, -3), 3); // keeps the Collective in the battle once the Snare is gone
+        b.PutForTest(2, new Tile(15, 0), 5); // on an edge tile
         Passive(b, 0, 1, 2);
         b.Submit(Side.Hand, new RetreatOrder(new[] { 2 }));
         Assert.True(StepUntil(b, () => b.CountdownForTest(2) == 40, 400) > 0);
@@ -117,12 +117,44 @@ public class TacticalSpecialsTests
         Assert.False(b.Result.BlockedByInterdiction[(int)Side.Collective]);
     }
 
+    [Fact] // m7-battle-tactical T94b (Ponytail on #585): a chosen edge tile blocked by a parked ship is retried, not dropped for good
+    public void ChosenEdgeBlockedByAParkedShipIsRetried()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(0, 10), 3);
+        b.PutForTest(2, new Tile(0, 15), 0); // parked on the chosen edge tile
+        Passive(b, 0, 1, 2);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(0, 15) }));
+        Steps(b, 150); // it goes as near as it can and waits there (about 5 failed plans), no countdown elsewhere
+        Assert.Equal(-1, b.CountdownForTest(1));
+        Assert.True(Field.Steps(U(b, 1).Anchor, new Tile(0, 15)) == 1, $"waits next to the tile, at {U(b, 1).Anchor}");
+        b.PutForTest(2, new Tile(6, 6), 0); // the parked ship moves off
+        Assert.True(StepUntil(b, () => b.CountdownForTest(1) >= 0, 200) > 0);
+        Assert.Equal(new Tile(0, 15), U(b, 1).Anchor);
+    }
+
+    [Fact] // m7-battle-tactical T94b: blocked for EdgeRetryBeats plans, it leaves by any edge
+    public void ChosenEdgeBlockedForLongGivesWay()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(0, 10), 3);
+        b.PutForTest(2, new Tile(0, 15), 0);
+        Passive(b, 0, 1, 2);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(0, 15) }));
+        var ev = new List<TacticalEvent>();
+        for (int i = 0; i < 600 && In(b, 1); i++) { b.Step(); ev.AddRange(b.DrainEvents(Side.Hand)); }
+        Assert.Contains(ev, e => e is UnitRetreated r && r.Unit == 1);
+        Assert.True(ev.OfType<CountdownStarted>().First(e => e.Unit == 1).Tick >= 180); // the walk in (about 10 s) and 10 failed plans first
+    }
+
     [Fact] // m7-battle-tactical T41 (own side never blocked)
     public void OwnFieldNeverBlocksOwnSide()
     {
         var b = Fix(new[] { "Snare", "Snare" }, new[] { "Writ" });
-        b.PutForTest(0, new Tile(0, -5), 4);
-        b.PutForTest(1, new Tile(15, 0), 6);
+        b.PutForTest(0, new Tile(0, -5), 3);
+        b.PutForTest(1, new Tile(15, 0), 5);
         b.PutForTest(2, new Tile(0, 8), 0);
         Passive(b, 0, 1, 2);
         b.Submit(Side.Collective, new InterdictionOrder(0, true));
@@ -137,7 +169,7 @@ public class TacticalSpecialsTests
     public void HintRefreshesEveryTenSecondsNotWhenTheShipMoves()
     {
         var b = Fix(new[] { "Snare" }, new[] { "Writ" });
-        b.PutForTest(0, new Tile(0, -5), 4);
+        b.PutForTest(0, new Tile(0, -5), 3);
         b.PutForTest(1, new Tile(0, 10), 0);
         Passive(b, 0, 1);
         b.Submit(Side.Collective, new InterdictionOrder(0, true));
@@ -145,13 +177,13 @@ public class TacticalSpecialsTests
         int on = b.Tick - 1;
         Assert.Equal(Compass.N, b.View(Side.Hand).Interdicted.Single().Hint);
         b.DrainEvents(Side.Hand);
-        b.PutForTest(0, new Tile(6, 0), 2); // now east of the centre
+        b.PutForTest(0, new Tile(6, 0), 2); // now south-east of the centre (the hint has 6 hex sectors)
         while (b.Phase == Phase.Running && b.Tick < on + 100) b.Step();
         Assert.Equal(Compass.N, b.View(Side.Hand).Interdicted.Single().Hint); // not yet refreshed
         Assert.Empty(b.DrainEvents(Side.Hand).OfType<InterdictionOn>());
         b.Step();
-        Assert.Equal(Compass.E, b.View(Side.Hand).Interdicted.Single().Hint);
-        Assert.Equal(Compass.E, Assert.Single(b.DrainEvents(Side.Hand).OfType<InterdictionOn>()).Hint);
+        Assert.Equal(Compass.SE, b.View(Side.Hand).Interdicted.Single().Hint);
+        Assert.Equal(Compass.SE, Assert.Single(b.DrainEvents(Side.Hand).OfType<InterdictionOn>()).Hint);
         // off by order
         b.Submit(Side.Collective, new InterdictionOrder(0, false));
         b.Step();
@@ -184,8 +216,8 @@ public class TacticalSpecialsTests
         var b = Fix(new[] { "Barricade", "Rake" }, new[] { "Mandate" }); // the Rake keeps the Collective in the battle once the Barricade is gone
         int reach = TacticalData.Default.Class("Barricade").HoldBeamReach;
         b.PutForTest(0, new Tile(15 - reach - 4, 0), 2);
-        b.PutForTest(1, new Tile(-10, -8), 4);
-        b.PutForTest(2, new Tile(15, 0), 6);
+        b.PutForTest(1, new Tile(-10, -3), 3);
+        b.PutForTest(2, new Tile(15, 0), 5);
         Passive(b, 0, 1); // the Mandate stays defensive: a passive, quiet ship hides (6.3) and a hold needs sight
         b.Submit(Side.Hand, new RetreatOrder(new[] { 2 }));
         Assert.True(StepUntil(b, () => b.CountdownForTest(2) >= 0, 100) > 0);
@@ -197,7 +229,7 @@ public class TacticalSpecialsTests
         Assert.Equal(0, U(b, 2).HeldBy);
         Assert.Equal(2, U(b, 0).Holding);
         // a held ship cannot be moved by order
-        long mv = b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(14, 3) }));
+        long mv = b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(14, -1) }));
         b.Step();
         Assert.Equal(Reject.Held, Rejected(b, Side.Hand, mv));
         // pulled one tile every 30 ticks until next to the holder, never moving by itself
@@ -207,12 +239,12 @@ public class TacticalSpecialsTests
         {
             b.Step();
             var now = U(b, 2).Anchor;
-            if (now != at) { moves.Add(b.Tick - 1); Assert.True(Math.Max(Math.Abs(now.X - at.X), Math.Abs(now.Y - at.Y)) == 1); at = now; }
+            if (now != at) { moves.Add(b.Tick - 1); Assert.True(Field.Steps(now, at) == 1); at = now; }
         }
         Assert.NotEmpty(moves);
         Assert.All(moves, t => Assert.Equal(0, (t - (held - 1)) % 30)); // the hold began in the tick before StepUntil saw it
         var h = U(b, 0);
-        Assert.True(h.Tiles.Any(x => Math.Max(Math.Abs(x.X - at.X), Math.Abs(x.Y - at.Y)) <= 1), $"not next to the holder: {at}");
+        Assert.True(h.Tiles.Any(x => Field.Steps(x, at) <= 1), $"not next to the holder: {at}");
         // a pull cancels the countdown; on the new tile it starts again only if that is an edge tile, and stays stopped while held
         Assert.Equal(b.Field.IsEdge(at) ? 150 : -1, U(b, 2).CountdownTicksLeft);
         // the holder destroyed: the Mandate goes back to the edge and leaves
@@ -226,9 +258,9 @@ public class TacticalSpecialsTests
     {
         var b = Fix(new[] { "Barricade", "Snare", "Wasp" }, new[] { "Mandate II", "Mandate", "Writ" });
         foreach (int id in new[] { 0, 1, 2, 3, 4, 5 }) b.SetBehaviourForTest(id, Behaviour.Passive);
-        b.PutForTest(0, new Tile(0, -2), 4);
-        b.PutForTest(1, new Tile(3, -2), 4);
-        b.PutForTest(2, new Tile(-3, -2), 4);
+        b.PutForTest(0, new Tile(0, -2), 3);
+        b.PutForTest(1, new Tile(3, -2), 3);
+        b.PutForTest(2, new Tile(-3, -2), 3);
         b.PutForTest(3, new Tile(0, 2), 0);
         b.PutForTest(4, new Tile(3, 2), 0);
         b.PutForTest(5, new Tile(-3, 2), 0);
@@ -255,7 +287,7 @@ public class TacticalSpecialsTests
     {
         var b = Fix(new[] { "Barricade" }, new[] { "Mandate" });
         b.PutForTest(0, new Tile(0, 0), 2);
-        b.PutForTest(1, new Tile(2, 0), 6);
+        b.PutForTest(1, new Tile(2, 0), 5);
         Passive(b, 0, 1);
         Steps(b, 2);
         b.Submit(Side.Collective, new HoldBeamOrder(0, 1));
@@ -281,7 +313,7 @@ public class TacticalSpecialsTests
             var b = Fix(new[] { "Snare" }, new[] { "Subpoena" }, new TacticalParams { ClosingPausedByInterdiction = paused }, owner: Side.Hand);
             b.Begin();
             Passive(b, 0, 1);
-            b.PutForTest(0, new Tile(0, -13), 4); // the attacker, third row from its edge
+            b.PutForTest(0, new Tile(0, -13), 3); // the attacker, third row from its edge
             b.PutForTest(1, new Tile(0, 15), 0);  // the defender's interdictor on its edge row, never seen
             int a = b.ClockStartForTest(Side.Collective);
             var ev = new List<TacticalEvent>();
@@ -308,14 +340,14 @@ public class TacticalSpecialsTests
         var b = Fix(new[] { "Snare" }, new[] { "Subpoena" }, new TacticalParams(), owner: Side.Hand);
         b.Begin();
         Passive(b, 0, 1);
-        b.PutForTest(0, new Tile(0, -13), 4);
+        b.PutForTest(0, new Tile(0, -13), 3);
         b.PutForTest(1, new Tile(0, 15), 0);
         int a = b.ClockStartForTest(Side.Collective);
         while (b.Phase == Phase.Running && b.Tick <= a + 900) b.Step(); // the attacker's edge row (y -15) is closed
         Assert.Equal(1, b.View(Side.Collective).ClosedRows[(int)Side.Collective]);
         b.Submit(Side.Hand, new InterdictionOrder(1, true));
         b.Step();
-        b.PutForTest(0, new Tile(0, -15), 4); // onto the closed row while the field is on
+        b.PutForTest(0, new Tile(0, -15), 3); // onto the closed row while the field is on
         Steps(b, 200);
         Assert.True(In(b, 0));
         Assert.Equal(1, b.View(Side.Collective).ClosedRows[(int)Side.Collective]);
@@ -332,7 +364,7 @@ public class TacticalSpecialsTests
     {
         var b = Fix(new[] { "Barricade" }, new[] { "Subpoena" });
         b.PutForTest(0, new Tile(12, 0), 2);
-        b.PutForTest(1, new Tile(15, 0), 6);
+        b.PutForTest(1, new Tile(15, 0), 5);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.Submit(Side.Hand, new InterdictionOrder(1, true));
         b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));

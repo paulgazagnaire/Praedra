@@ -38,6 +38,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     private bool _started, _leaving, _sprung, _engaged, _broke;
     private int _formStart = -1;
+    private int _firstPlaced = -1; // the tick the first ship of a forming line stood on its slot (-1: none yet)
+    private int _lastReachEdge; // our reach minus theirs at the last read with anybody known (seen or a fresh marker)
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
     private int _firstShot = -1, _contactRatio = -1;
@@ -51,14 +53,18 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private readonly Dictionary<int, long> _enemyPool = new();
     private readonly SortedSet<int> _recalled = new();
 
-    public ComputerAdmiral(TacticalData data, TacticalParams p, Side side, ComputerAdmiralParams? a = null)
+    /// <param name="style">Whose way of fighting it follows (DEFAULT its own side's): a Collective fleet with the Hand's style stands and fights.
+    /// For the mirror checks where the same admiral must lead both sides (rules lead, hex grid re-runs); never set in the game.</param>
+    public ComputerAdmiral(TacticalData data, TacticalParams p, Side side, ComputerAdmiralParams? a = null, Side? style = null)
     {
-        _m = new TacticalMath(data, p); _p = p; _side = side; _a = a ?? new ComputerAdmiralParams();
+        _m = new TacticalMath(data, p); _p = p; _side = side; _a = a ?? new ComputerAdmiralParams(); _style = style ?? side;
     }
+
+    private readonly Side _style;
 
     public void Attach(IAdmiralContext context) => _ctx = context;
 
-    private bool Hand => _side == Side.Hand;
+    private bool Hand => _style == Side.Hand;
     private TClass C(string name) => _m.Data.Class(name);
     private static long Share(long hull, long max) => max <= 0 ? 0 : Math.Clamp(hull * 1000 / max, 0, 1000);
 
@@ -136,57 +142,62 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (caps.Count == 0) return;
         var zone = new HashSet<Tile>(view.Zone); // membership only
         var debris = new HashSet<Tile>(view.KnownDebris); // membership only
-        int fwd = view.North ? 1 : -1; // north = smallest y; the attacker comes from the other edge
+        int fwd = view.North ? 1 : -1; // north = smallest southing; the attacker comes from the other edge
         int reach = Math.Max(1, SideReach(caps.Select(u => C(u.ClassName))));
-        int R = view.D / 2;
+        int B = Field.BoundFor(view.D / 2);
         var all = caps.SelectMany(u => u.Tiles).ToList();
         var scored = new List<(Tile Off, long Score)>();
-        for (int dy = -R; dy <= R; dy++)
-            for (int dx = -R; dx <= R; dx++)
+        // hexes: rows are counted in half rows of the centre's southing 2r + q (two half rows = one hex row), columns by q
+        for (int dy = -B; dy <= B; dy++)
+            for (int dx = -B; dx <= B; dx++)
             {
+                var o = new Tile(dx, dy);
                 bool ok = true;
                 foreach (var t in all)
                 {
-                    var n = new Tile(t.X + dx, t.Y + dy);
+                    var n = t + o;
                     if (!zone.Contains(n) || debris.Contains(n)) { ok = false; break; }
                 }
                 if (!ok) continue;
-                int minX = int.MaxValue, maxX = int.MinValue, minY = int.MaxValue, maxY = int.MinValue;
+                int minX = int.MaxValue, maxX = int.MinValue, minS = int.MaxValue, maxS = int.MinValue;
                 foreach (var t in all)
                 {
-                    minX = Math.Min(minX, t.X + dx); maxX = Math.Max(maxX, t.X + dx);
-                    minY = Math.Min(minY, t.Y + dy); maxY = Math.Max(maxY, t.Y + dy);
+                    var n = t + o;
+                    minX = Math.Min(minX, n.X); maxX = Math.Max(maxX, n.X);
+                    minS = Math.Min(minS, n.South); maxS = Math.Max(maxS, n.South);
                 }
-                int front = fwd > 0 ? maxY : minY;
+                int front = fwd > 0 ? maxS : minS;
                 long cover = 0, fire = 0, split = 0;
                 foreach (var d in view.KnownDebris)
                 {
-                    int ahead = (d.Y - front) * fwd;
-                    if (ahead >= 1 && ahead <= 6 && d.X >= minX - 2 && d.X <= maxX + 2 && !_ctx.AttackerKnowsAtDeployment(d)) cover++;
-                    if (d.X >= minX && d.X <= maxX && d.Y >= minY && d.Y <= maxY) split++;
+                    int ahead = (d.South - front) * fwd; // half rows
+                    if (ahead >= 1 && ahead <= 12 && d.X >= minX - 2 && d.X <= maxX + 2 && !_ctx.AttackerKnowsAtDeployment(d)) cover++;
+                    if (d.X >= minX && d.X <= maxX && d.South >= minS && d.South <= maxS) split++;
                 }
-                for (int a = 1; a <= reach; a++)
+                var front2 = new HashSet<Tile>(); // membership only
+                for (int a = 1; a <= 2 * reach; a++)
                     for (int x = minX - reach / 2; x <= maxX + reach / 2; x++)
                     {
-                        var t = new Tile(x, front + a * fwd);
-                        if (_ctx.In(t) && !debris.Contains(t)) fire++;
+                        var t = Dirs.At(x, front + a * fwd);
+                        if (_ctx.In(t) && !debris.Contains(t)) front2.Add(t);
                     }
-                scored.Add((new Tile(dx, dy), 4 * cover + fire - 6 * split));
+                fire = front2.Count;
+                scored.Add((o, 4 * cover + fire - 6 * split));
             }
         if (scored.Count == 0) return;
-        var ranked = scored.OrderByDescending(x => x.Score).ThenBy(x => Math.Abs(x.Off.X) + Math.Abs(x.Off.Y)).ThenBy(x => x.Off.Y).ThenBy(x => x.Off.X).ToList();
+        var ranked = scored.OrderByDescending(x => x.Score).ThenBy(x => Field.Steps(new Tile(0, 0), x.Off)).ThenBy(x => Field.Order(x.Off)).ToList();
         var picks = new List<Tile>();
         foreach (var s in ranked)
         {
             if (picks.Count >= Math.Max(1, _a.DeployChoices)) break;
-            if (picks.Any(q => Math.Max(Math.Abs(q.X - s.Off.X), Math.Abs(q.Y - s.Off.Y)) < 3)) continue;
+            if (picks.Any(q => Field.Steps(q, s.Off) < 3)) continue;
             picks.Add(s.Off);
         }
         var off = picks[_ctx.Rng.NextInt(0, picks.Count - 1)];
         HoldShift = off;
         if (off.X != 0 || off.Y != 0)
             // the leading ships along the shift move first, so a pure shift never lands on a ship not yet moved
-            foreach (var u in caps.OrderByDescending(u => (long)u.Anchor.X * off.X + (long)u.Anchor.Y * off.Y).ThenBy(u => u.Id))
+            foreach (var u in caps.OrderByDescending(u => Dirs.Dot2(u.Anchor, off)).ThenBy(u => u.Id))
                 orders.Submit(new PlaceOrder(u.Id, new Tile(u.Anchor.X + off.X, u.Anchor.Y + off.Y), u.Facing));
         orders.Submit(new SetBehaviourOrder(view.Own.Select(u => u.Id).ToList(), Behaviour.Defensive));
         _started = true;
@@ -228,6 +239,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         int ourReach = SideReach(caps.Select(u => C(u.ClassName)));
         int theirReach = theirs.Count > 0 ? SideReach(theirs.Select(f => f.Class)) : ourReach;
         int reachEdge = ourReach - theirReach;
+        if (theirs.Count > 0) _lastReachEdge = reachEdge; // the last read with anybody known (seen or a fresh marker)
         long pool = caps.Sum(u => u.Hull + u.Shield);
         bool shot = _lastPool >= 0 && pool < _lastPool;
         _lastPool = pool;
@@ -258,9 +270,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             {
                 // nobody seen: the next contact starts with a line again; find them. rule: §16.4.4
                 _engaged = false;
-                _formStart = -1; _focus = -1;
+                _formStart = -1; _firstPlaced = -1; _focus = -1;
                 Wings(view, caps, seen, orders, tick, false);
-                if (!view.IsDefender || _sprung) Find(view, caps, fresh, orders, tick);
+                // out-ranging, the search toward a marker stops at our reach (within our sight) short of it, never inside it (hexes, T88)
+                int shortBy = _lastReachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : 0;
+                if (!view.IsDefender || _sprung) Find(view, caps, fresh, orders, tick, shortBy);
                 return;
             }
         }
@@ -271,8 +285,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (reachEdge <= -_a.ReachEdgeTiles) _engaged = true;
             else if (_formStart < 0)
             {
-                _formStart = tick; _formPool = pool;
-                int L = reachEdge >= _a.ReachEdgeTiles ? ourReach : ourReach + 1;
+                _formStart = tick; _formPool = pool; _firstPlaced = -1;
+                // out-ranging, the line stands at our reach but never beyond the line's best sight: a line out of its own sight loses the enemy,
+                // then the search walks it into their guns (hexes, T88). rule: §16.4.5
+                int L = reachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : ourReach + 1;
                 FormLine(view, caps, seen, L, orders, tick);
                 Wings(view, caps, seen, orders, tick, false);
                 return;
@@ -280,7 +296,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             else
             {
                 bool placed = caps.All(u => u.Order != OrderKind.Move);
-                if (!placed && pool >= _formPool && tick - _formStart < _a.FormWaitTicks) { Wings(view, caps, seen, orders, tick, false); return; }
+                // the stragglers' wait runs from the first ship on its slot, not from the order: a line formed from afar (an enemy seen far off)
+                // needs its march time first (hex PR, T86 with the defender's line known). rule: §16.4.5
+                if (_firstPlaced < 0 && caps.Any(u => u.Order != OrderKind.Move)) _firstPlaced = tick;
+                int waited = _firstPlaced < 0 ? 0 : tick - _firstPlaced;
+                if (!placed && pool >= _formPool && waited < _a.FormWaitTicks) { Wings(view, caps, seen, orders, tick, false); return; }
                 _engaged = true;
             }
         }
@@ -301,11 +321,55 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var stop = line.Where(u => u.Order == OrderKind.Attack && Free(u, tick)).ToList();
         if (stop.Count > 0) Give(orders, new StopOrder(stop.Select(u => u.Id).ToList()), stop, tick);
         bool inReach = seen.Any(e => line.Any(u => Near(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
-        if (inReach) { _formStart = tick; return; }
+        if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
         if (line.Any(u => u.Order == OrderKind.Move) || tick - _formStart < _a.FormWaitTicks) return;
         _formStart = tick;
-        FormLine(view, caps, seen, ourReach, orders, tick);
+        FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick);
     }
+
+    /// <summary>
+    /// The line holds and fires; a ship of it with no seen enemy within its own reach (the far end of a line facing a slanted or narrow enemy)
+    /// steps to the open tile nearest it that is at its reach (within the line's sight) from a seen enemy and no nearer than that to any seen
+    /// enemy. Only an idle ship moves; it never closes inside its reach. rule: §16.4.5 (hexes, T88)
+    /// </summary>
+    private void Reach(SideView view, List<UnitView> line, List<UnitView> seen, int ourReach, IOrderSink orders, int tick) =>
+        ReachFrom(view, line, seen.SelectMany(e => e.Tiles).ToList(), true, orders, tick);
+
+    /// <summary>
+    /// Each ship (only idle ones when <paramref name="idleOnly"/>) with no enemy tile within its reach (capped at the line's sight) moves to the
+    /// open tile nearest it at exactly that distance from the nearest enemy tile, never nearer to any. Used by the out-ranging line (seen enemies)
+    /// and its search (fresh markers). rule: §16.4.5 (hexes, T88)
+    /// </summary>
+    private void ReachFrom(SideView view, List<UnitView> line, List<Tile> enemyTiles, bool idleOnly, IOrderSink orders, int tick)
+    {
+        if (enemyTiles.Count == 0) return;
+        int R = view.D / 2;
+        var debris = new HashSet<Tile>(view.KnownDebris); // membership only
+        var taken = new HashSet<Tile>(view.Own.Where(u => !u.IsSquadron).SelectMany(u => u.Tiles)); // membership only
+        foreach (var u in line.OrderBy(x => x.Id))
+        {
+            if ((idleOnly && u.Order != OrderKind.None) || !Free(u, tick) || u.Tiles.Count != 1) continue;
+            int r = Math.Min(Math.Max(1, C(u.ClassName).LongestReach), LineSight(line));
+            if (enemyTiles.Any(t => Field.Steps(t, u.Anchor) <= r)) continue;
+            Tile best = u.Anchor; long bd = long.MaxValue;
+            foreach (var c in Field.DiscTiles(R))
+            {
+                if (debris.Contains(c) || taken.Contains(c) || !(_ctx?.In(c) ?? true)) continue;
+                int near = enemyTiles.Min(t => Field.Steps(t, c));
+                if (near != r) continue;
+                long dd = Field.Dist2(c, u.Anchor);
+                if (dd < bd || (dd == bd && Field.Order(c) < Field.Order(best))) { bd = dd; best = c; }
+            }
+            if (best == u.Anchor) continue;
+            taken.Add(best);
+            var aim = enemyTiles.OrderBy(t => Field.Dist2(t, best)).ThenBy(Field.Order).First();
+            if (u.Order == OrderKind.Move && u.Waypoints is { Count: > 0 } w && w[^1] == best) continue; // already on its way there
+            Give(orders, new MoveOrder(new[] { u.Id }, new[] { best }, Dirs.Toward(best, aim)), new[] { u }, tick);
+        }
+    }
+
+    /// <summary>The longest sight in the line (at least 1). rule: §16.4.5</summary>
+    private int LineSight(List<UnitView> caps) => Math.Max(1, caps.Select(u => C(u.ClassName).Sight).DefaultIfEmpty(1).Max());
 
     // ================================================================== the read: first shot, hits on the enemy. rule: §16.4.2, §16.4.7
 
@@ -360,7 +424,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>
     /// Leaving: said once (BreakOff, both sides are told), then every ship jumps by the edge tile it reaches soonest that is not toward the enemy;
-    /// carriers recall their wings and wait LeaveWaitTicks for them. Interdicted: the line turns on the interdictor (bombers too), or heads along
+    /// a carrier's Retreat recalls its wing and its jump waits for it (engine, QA-152). Interdicted: the line turns on the interdictor (bombers too), or heads along
     /// the hint while it is unseen. Held: the free ships turn on the holder. Never turns back. rule: §16.4.7
     /// </summary>
     private void Leave(SideView view, List<UnitView> caps, List<UnitView> seen, List<MarkerView> fresh, IOrderSink orders, int tick)
@@ -380,8 +444,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             }
             if (hint.Hint != Compass.Centre && caps.All(u => u.Order != OrderKind.Move))
             {
-                int R = view.D / 2, d = (int)hint.Hint;
-                var to = new Tile(Dirs.Dx[d] * R / 2, Dirs.Dy[d] * R / 2);
+                int R = view.D / 2, d = Array.IndexOf(Dirs.AsCompass, hint.Hint);
+                var to = new Tile(Dirs.Dq[d] * (R / 2), Dirs.Dr[d] * (R / 2));
                 var go = caps.Where(u => Free(u, tick)).ToList();
                 if (go.Count > 0 && !view.KnownDebris.Contains(to)) Give(orders, new MoveOrder(go.Select(u => u.Id).ToList(), new[] { to }), go, tick);
             }
@@ -401,16 +465,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         foreach (var u in caps)
         {
             if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick)) continue;
-            var c = C(u.ClassName);
-            if (c.FighterSquadrons > 0 && squads.Any(q => q.Carrier == u.Id))
-            {
-                if (!_recalled.Contains(u.Id)) { _recalled.Add(u.Id); orders.Submit(new RecallOrder(u.Id)); }
-                if (tick - LeaveTick < _a.LeaveWaitTicks) continue; // waits for its wing, then leaves without it
-            }
+            // a carrier's Retreat recalls its wing and its jump waits for it in the engine (Admiral on QA-152). rule: §16.4.7, §14.3
             // not toward the enemy: the edge tile lies at 90 degrees or more from the way to the enemy's mean (else: farther from it; else any)
             long here = Field.Dist2(u.Anchor, em);
-            long ex = em.X - u.Anchor.X, ey = em.Y - u.Anchor.Y;
-            var e = _ctx?.NearestEdge(u.Id, t => (t.X - u.Anchor.X) * ex + (t.Y - u.Anchor.Y) * ey <= 0)
+            var toEnemy = em - u.Anchor;
+            var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
                 ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
             if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
             else plain.Add(u);
@@ -470,16 +529,17 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private Tile[] SearchRoute(SideView view)
     {
         int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2, r = Route == 2 ? 0 : Route;
-        long left = view.KnownDebris.Count(t => t.X < 0 && (long)t.Y * y > 0), right = view.KnownDebris.Count(t => t.X > 0 && (long)t.Y * y > 0);
+        long left = view.KnownDebris.Count(t => t.X < 0 && (long)t.South * y > 0), right = view.KnownDebris.Count(t => t.X > 0 && (long)t.South * y > 0);
         int first = left > right ? -1 : right > left ? 1 : (r == 0 ? 1 : r);
-        return new[] { new Tile(x * r, 0), new Tile(0, y), new Tile(first * x, y * 3 / 4), new Tile(-first * x, y * 3 / 4) };
+        // hexes: (0, y) lies straight south (or north) of the centre; the others are placed by column and southing
+        return new[] { Dirs.At(x * r, 0), new Tile(0, y), Dirs.At(first * x, 2 * (y * 3 / 4)), Dirs.At(-first * x, 2 * (y * 3 / 4)) };
     }
 
     /// <summary>
     /// The line moves as one body: one group order to the goal (the engine keeps the offsets and brings them in together), renewed when the goal
     /// changes or the group stands idle. Goal: the newest marker, else the search route. Scouts fly 6 tiles ahead of the line. rule: §16.4.4
     /// </summary>
-    private void Find(SideView view, List<UnitView> caps, List<MarkerView> fresh, IOrderSink orders, int tick)
+    private void Find(SideView view, List<UnitView> caps, List<MarkerView> fresh, IOrderSink orders, int tick, int shortBy = 0)
     {
         var movers = caps.Where(u => u.Order != OrderKind.Retreat).ToList();
         if (movers.Count == 0) return;
@@ -489,7 +549,33 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var known = new HashSet<Tile>(view.KnownDebris); // membership only
         var route = SearchRoute(view);
         Tile goal;
-        if (newest != null) goal = newest.Anchor;
+        if (newest != null && shortBy > 0)
+        {
+            // out-ranging: every ship to its own tile at its reach from the markers, never inside it (a group move keeps offsets and would
+            // carry the leading ships inside). rule: §16.4.5 (hexes, T88)
+            var marks = view.Markers.Where(mk => !mk.Side.Equals(_side)).SelectMany(mk => mk.Tiles).ToList();
+            ReachFrom(view, movers, marks, false, orders, tick);
+            return;
+        }
+        if (newest != null)
+        {
+            goal = newest.Anchor;
+            if (shortBy > 0 && Field.Steps(lead, goal) > shortBy)
+            {
+                // the open tile shortBy steps from the marker on the side we come from (nearest to the lead among those). rule: §16.4.5
+                int R = view.D / 2;
+                var m = goal;
+                Tile best = goal; long bd = long.MaxValue;
+                foreach (var c in Field.DiscTiles(R))
+                {
+                    if (Field.Steps(c, m) != shortBy || known.Contains(c) || !(_ctx?.In(c) ?? true)) continue;
+                    long dd = Field.Dist2(c, lead);
+                    if (dd < bd || (dd == bd && Field.Order(c) < Field.Order(best))) { bd = dd; best = c; }
+                }
+                goal = best;
+            }
+            else if (shortBy > 0) return; // already within our reach of the marker: hold (the line forms again when it sees them)
+        }
         else
         {
             if (_search >= route.Length) _search = 1;
@@ -497,7 +583,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             goal = route[_search];
             if (known.Contains(goal)) return;
             bool stuck = _lastGoal == goal && Field.Dist2(lead, goal) >= _lastDist && movers.All(u => u.Order == OrderKind.None);
-            if (stuck || Math.Max(Math.Abs(goal.X - lead.X), Math.Abs(goal.Y - lead.Y)) <= 1)
+            if (stuck || Field.Steps(goal, lead) <= 1)
             {
                 _search++;
                 if (_search >= route.Length) _search = 1;
@@ -534,11 +620,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (_scoutCarrier < 0) return;
         var wing = view.Own.Where(q => q.IsSquadron && !q.Docked && q.Carrier == _scoutCarrier).ToList();
         if (wing.Count == 0 || wing.Any(q => q.Order == OrderKind.Move) || !wing.All(q => Free(q, tick))) return;
-        int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(1, Math.Max(Math.Abs(dx), Math.Abs(dy)));
+        int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(1, Field.Steps(lead, goal));
         int ahead = Math.Min(c, 6);
         var to = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
         if (_ctx != null && !_ctx.In(to)) return;
-        if (wing.All(q => Math.Max(Math.Abs(q.Anchor.X - to.X), Math.Abs(q.Anchor.Y - to.Y)) <= 1)) return;
+        if (wing.All(q => Field.Steps(q.Anchor, to) <= 1)) return;
         Give(orders, new MoveOrder(wing.Select(q => q.Id).ToList(), new[] { to }), wing, tick);
     }
 
@@ -555,10 +641,13 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (ships.Count == 0 || seen.Count == 0) return;
         var mean = Mean(ships.Select(u => u.Anchor).ToList());
         var e = seen.OrderBy(x => Field.Dist2(mean, x.Anchor)).ThenBy(x => x.Id).First();
-        int d = Dirs.Toward(mean, e.Anchor), perp = (d + 2) % 8;
-        int near = ships.Min(u => Field.ISqrt((int)Math.Min(int.MaxValue, FootDist2(u.Tiles, e.Tiles))));
+        // across the way to the seen enemy's middle, centred on it (hexes: a line drawn on the nearest ship alone stood slanted to the enemy's
+        // line and off its centre, so its ends came into reach far apart; hex PR, T86). rule: §16.4.5
+        var eMean = Mean(seen.Select(x => x.Anchor).ToList());
+        int d = Dirs.Toward(mean, eMean);
+        var perp = Dirs.Perp(d); // across the way, a free hex between ships
+        int near = ships.Min(u => u.Tiles.Min(a => e.Tiles.Min(b => Field.Steps(a, b))));
         L = Math.Max(1, Math.Min(L, near));
-        if (Dirs.Diagonal(d)) L = Math.Max(1, L * 5 / 7);
         var rows = new List<List<UnitView>>();
         if (ships.Count >= _a.SecondRowMin)
         {
@@ -571,24 +660,25 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         int R = view.D / 2;
         var debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var taken = new HashSet<Tile>();
-        bool Ok(Tile t) => (_ctx?.In(t) ?? t.X * t.X + t.Y * t.Y <= R * R) && !debris.Contains(t) && !taken.Contains(t);
-        int spacing = Dirs.Diagonal(perp) ? 1 : 2;
+        bool Ok(Tile t) => (_ctx?.In(t) ?? Field.InDisc(t, R)) && !debris.Contains(t) && !taken.Contains(t);
+        var dv = Dirs.Vec(d);
         for (int r = 0; r < rows.Count; r++)
         {
-            int back = L + r * _a.RowGapTiles * (Dirs.Diagonal(d) ? 5 : 7) / 7;
-            var mid = new Tile(e.Anchor.X - Dirs.Dx[d] * back, e.Anchor.Y - Dirs.Dy[d] * back);
-            var order = rows[r].OrderBy(u => Dirs.Dx[perp] * u.Anchor.X + Dirs.Dy[perp] * u.Anchor.Y).ThenBy(u => u.Id).ToList();
+            int back = L + r * _a.RowGapTiles;
+            var mid = new Tile(eMean.X - dv.X * back, eMean.Y - dv.Y * back);
+            var order = rows[r].OrderBy(u => Dirs.Dot2(perp, u.Anchor)).ThenBy(u => u.Id).ToList();
             for (int i = 0; i < order.Count; i++)
             {
-                int k = (2 * i - (order.Count - 1)) * spacing / 2;
-                var t = new Tile(mid.X + Dirs.Dx[perp] * k, mid.Y + Dirs.Dy[perp] * k);
+                int k = i - order.Count / 2;
+                var t = new Tile(mid.X + perp.X * k, mid.Y + perp.Y * k);
+                // a slot never stands nearer than the row's distance to any seen enemy (a deep, wide or slanted enemy line): it steps back along
+                // the way until it does (at most 2 x `back` steps). rule: §16.4.5
+                for (int g = 0; g < 2 * back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
                 if (!Ok(t))
                 {
                     Tile best = t; long bd = long.MaxValue;
-                    for (int y = -R; y <= R; y++)
-                        for (int x = -R; x <= R; x++)
+                    foreach (var c in Field.DiscTiles(R))
                         {
-                            var c = new Tile(x, y);
                             if (!Ok(c)) continue;
                             long dd = Field.Dist2(c, t);
                             if (dd < bd) { bd = dd; best = c; }
@@ -597,7 +687,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 }
                 taken.Add(t);
                 var u = order[i];
-                if (u.Anchor == t || !Free(u, tick)) continue;
+                if (!Free(u, tick)) continue;
+                // already on its slot: a ship still under an older move (a search toward a marker) stops there. rule: §16.4.5
+                if (u.Anchor == t) { if (u.Order == OrderKind.Move) Give(orders, new StopOrder(new List<int> { u.Id }), new[] { u }, tick); continue; }
                 Give(orders, new MoveOrder(new[] { u.Id }, new[] { t }, d), new[] { u }, tick);
             }
         }
@@ -703,7 +795,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (squads.Count == 0) return;
         long g = _a.WingGuardTiles;
         var lineTiles = caps.SelectMany(u => u.Tiles).ToList();
-        var threats = view.Enemies.Where(e => e.IsSquadron && lineTiles.Any(t => Field.Dist2(t, e.Anchor) <= g * g + g)).OrderBy(e => e.Id).ToList();
+        var threats = view.Enemies.Where(e => e.IsSquadron && lineTiles.Any(t => Field.Steps(t, e.Anchor) <= g)).OrderBy(e => e.Id).ToList();
         var focus = _focus >= 0 ? view.Enemies.FirstOrDefault(e => e.Id == _focus) : null;
         var flag = view.Enemies.FirstOrDefault(e => e.IsFlagship && !e.IsSquadron);
         foreach (var wing in squads.GroupBy(q => q.Wing).OrderBy(w => w.Key))

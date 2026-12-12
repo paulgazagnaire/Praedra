@@ -118,11 +118,17 @@ public sealed record ForcedOut(int Tick, int Unit) : TacticalEvent(Tick);
 /// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). rule: m7-battle-tactical §16.4</summary>
 public sealed record BreakingOff(int Tick, Side Side) : TacticalEvent(Tick);
 public enum BlockCause { Interdiction = 0, Held = 1 }
-/// <summary>The compass sector of the field (45 degree slices around the centre tile, north = smallest y), or the centre tile itself. rule: m7-battle-tactical §15.1</summary>
+/// <summary>The sector of the field around the centre hex: on hexes only the 6 hex directions N, NE, SE, S, SW, NW are used (E and W never), or the centre hex itself. rule: m7-battle-tactical §15.1</summary>
 public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7, Centre = 8 }
 /// <summary>An enemy interdiction field on against this side: the interdictor (-1 if unseen) and the sector it stood in at the last refresh. rule: m7-battle-tactical §15.1</summary>
 public sealed record InterdictionHint(int Unit, Compass Hint, int HintTick);
 public sealed record ClosingWarning(int Tick, Side Side, int TicksLeft) : TacticalEvent(Tick);
+/// <summary>
+/// One more hex row of the side's half is closed. Row counts whole hex rows from the centre row (0) in southing (2r + q, half rows): the north
+/// side's row k closes the tiles of southing 2k and 2k + 1 and every tile north of them, the south side's row k southing 2k - 1 and 2k and
+/// every tile south; so the first row closed is -R (north) or R (south). The view also gives ClosedRows (rows closed per side).
+/// rule: m7-battle-tactical §17.2 (hexes)
+/// </summary>
 public sealed record RowClosed(int Tick, Side Side, int Row) : TacticalEvent(Tick);
 public sealed record ClosingStopped(int Tick, Side Side) : TacticalEvent(Tick);
 /// <summary>Hiding is over: every unit on the field is seen by both sides until the end. rule: m7-battle-tactical §17.2a</summary>
@@ -164,6 +170,8 @@ public sealed record UnitView
     public bool Interdicting { get; init; }
     /// <summary>Ticks left on the jump countdown, -1 when none runs (a jump spooling up is seen by the enemy too). rule: m7-battle-tactical §14.3, §18.2</summary>
     public int CountdownTicksLeft { get; init; } = -1;
+    /// <summary>The countdown is over and the carrier waits for its recalled squadrons (at most JumpWaitTicks); a second Retreat order jumps now. rule: m7-battle-tactical §14.3 (QA-152)</summary>
+    public bool WaitingForWing { get; init; }
     /// <summary>Held by an enemy Hold beam (the holder's id, -1 none; an unseen holder shows as -2 to the enemy). rule: m7-battle-tactical §15.2, §18.2</summary>
     public int HeldBy { get; init; } = -1;
     /// <summary>The enemy ship this ship's Hold beam holds now (-1 none). rule: m7-battle-tactical §15.2, §18.2</summary>

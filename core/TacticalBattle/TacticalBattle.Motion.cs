@@ -15,14 +15,18 @@ public sealed partial class TacticalBattle
         return u.SpeedCap > 0 ? Math.Min(s, u.SpeedCap) : s;
     }
 
-    private bool CanTurn(U u) => u.C.Maneuver > 0 && u.C.Footprint != Footprint.Block3;
+    private bool CanTurn(U u) => u.C.Maneuver > 0 && u.C.Footprint != Footprint.Ring7;
 
-    /// <summary>ceil(TurnTicks45 / maneuver). rule: m7-battle-tactical §3 (turn)</summary>
-    private int TurnTicks(U u)
+    /// <summary>One 60 degree turn: ceil(ceil(TurnTicks45 / maneuver) x 4 / 3), the octagon grid's rate per degree (Admiral, hex rulings). rule: m7-battle-tactical §3 (turn)</summary>
+    private int TurnTicks(U u) => TurnTicksOf(u.C, _p);
+
+    internal static int TurnTicksOf(TClass c, TacticalParams p)
     {
-        int t = (_p.TurnTicks45 + u.C.Maneuver - 1) / u.C.Maneuver;
+        int t45 = (p.TurnTicks45 + c.Maneuver - 1) / c.Maneuver;
+        int t = (t45 * 4 + 2) / 3;
+        var u = c;
         // Step 2b facing lever: big hulls turn slower (DEFAULT 100 percent). rule: m7-battle-tactical §3
-        int pct = u.C.Size == SizeClass.Huge ? _p.TurnTicksPercentHuge : u.C.Size == SizeClass.Large ? _p.TurnTicksPercentLarge : 100;
+        int pct = u.Size == SizeClass.Huge ? p.TurnTicksPercentHuge : u.Size == SizeClass.Large ? p.TurnTicksPercentLarge : 100;
         return Math.Max(1, (t * pct + 99) / 100);
     }
 
@@ -85,27 +89,25 @@ public sealed partial class TacticalBattle
             bool sq = u.C.IsSquadron;
             if (sq) u.Facing = d; // squadrons turn instantly. rule: m7-battle-tactical §13.3
             bool turns = CanTurn(u);
-            // ships face where they go: turn first, 45 degrees at a time. rule: m7-battle-tactical §7.3
+            // ships face where they go: turn first, 60 degrees at a time. rule: m7-battle-tactical §7.3
             if (!sq && turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d), fresh); return; }
             int fac = turns ? d : u.Facing;
             var foot = Foot(u.C, n, fac);
-            // debris met on the way (the footprint, or a corner of a diagonal step): the side learns it, gets a notice, and the ship re-plans
-            // at once. rule: m7-battle-tactical §7.5
-            var corners = Dirs.Diagonal(d) ? new[] { new Tile(n.X, u.Anchor.Y), new Tile(u.Anchor.X, n.Y) } : Array.Empty<Tile>();
-            if (foot.Any(t => !_field.Open(t)) || corners.Any(_field.IsDebris))
+            // debris met on the way (the footprint): the side learns it, gets a notice, and the ship re-plans at once. rule: m7-battle-tactical §7.5
+            if (foot.Any(t => !_field.Open(t)))
             {
-                Learn(u.S, foot.Concat(corners));
+                Learn(u.S, foot);
                 Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S));
                 Replan(u, false);
                 return;
             }
             // squadrons ignore other units (only debris and closed rows stop them). rule: m7-battle-tactical §4.7, §13.3
-            bool ok = sq ? !ClosedFor(u.S, n) : foot.All(t => FreeFor(u, t)) && (!Dirs.Diagonal(d) || CornerOk(u.Anchor, n)) && !Crossing(u, u.Anchor, n);
+            bool ok = sq ? !ClosedFor(u.S, n) : foot.All(t => FreeFor(u, t));
             if (!ok) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;
             if (!sq) Reserve(u, foot.Where(t => !u.Tiles.Contains(t)).ToList());
             u.Stepping = true; u.StepFrom = u.Anchor; u.StepTo = n;
-            u.StepCost = Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho; // rule: m7-battle-tactical §2.3
+            u.StepCost = _p.StepOrtho; // every hex step costs the same. rule: m7-battle-tactical §2.3
             u.Progress = progress;
             if (u.Progress >= u.StepCost) { int c = u.Progress - u.StepCost; CompleteStep(u); NextAction(u, c, depth + 1); }
             return;
@@ -125,7 +127,7 @@ public sealed partial class TacticalBattle
         if (u.Kind == OrderKind.Move) { u.Kind = OrderKind.None; u.SpeedCap = 0; u.FinalFacing = -1; }
     }
 
-    /// <summary>Starts a 45 degree turn; a turn started by a unit that was idle at the start of the tick counts this tick (as a step does). rule: m7-battle-tactical §3 (turn)</summary>
+    /// <summary>Starts a 60 degree turn; a turn started by a unit that was idle at the start of the tick counts this tick (as a step does). rule: m7-battle-tactical §3 (turn)</summary>
     private void TryTurn(U u, int nf, bool fresh)
     {
         var foot = Foot(u.C, u.Anchor, nf);
@@ -183,8 +185,10 @@ public sealed partial class TacticalBattle
             // the last leg of a move with an arrival facing: end with a step in that facing where the path allows, so the ship arrives turned.
             // rule: m7-battle-tactical §7.6 (arrive turned, round 2c)
             int f = u.FinalFacing;
-            var turned = TurnedPath(u, t => t == goal, _ => f, null, blockAll, goal.Step((f + 4) % 8));
-            if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepDiag) path = turned;
+            var turned = TurnedPath(u, t => t == goal, _ => f, null, blockAll, goal.Step(Dirs.Opposite(f)));
+            // on hexes the comparison counts turns too: a turned path that only adds turns (a zigzag to end on the right step) is not taken.
+            // Taken when its steps and turns take no longer than the direct path's plus its final turn, plus the detour allowance.
+            if (turned != null && PathTime(u, turned, f) <= PathTime(u, direct, f) + (long)_p.ArriveTurnedDetourSteps * StepTicks(u)) path = turned;
         }
         SetPath(u, path);
     }
@@ -200,27 +204,42 @@ public sealed partial class TacticalBattle
         int Into(Tile p)
         {
             if (inReach != null && inReach(p)) return -1;
-            for (int d = 0; d < 8; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(u.S, k);
                 var g = p.Step(d);
                 if (_field.In(g) && goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
             }
             return -1;
         }
-        List<Tile>? path = Into(u.Anchor) >= 0 ? new List<Tile>() : FindPath(u, p => Into(p) >= 0, heur, blockAll);
+        // the approach never passes through a goal tile before its last step (on hexes the cheapest turned path could otherwise run through the
+        // goal, step past it and come back). rule: m7-battle-tactical §7.6
+        List<Tile>? path = Into(u.Anchor) >= 0 ? new List<Tile>() : FindPath(u, p => Into(p) >= 0, heur, blockAll, goal);
         if (path == null) return null;
         var last = path.Count > 0 ? path[^1] : u.Anchor;
         path.Add(last.Step(Into(last)));
         return path;
     }
 
-    /// <summary>Path cost from the unit's anchor (edge 1,200, diagonal 1,680). rule: m7-battle-tactical §2.3</summary>
-    private long PathCost(U u, List<Tile> path)
+    /// <summary>Ticks for one hex step at the unit's speed now (the planner's estimate; at least 1).</summary>
+    private long StepTicks(U u) => Math.Max(1, ((long)_p.StepOrtho + Math.Max(1, SpeedOf(u)) - 1) / Math.Max(1, SpeedOf(u)));
+
+    /// <summary>The planner's time for a path: its steps at today's speed plus every turn on the way (into each step's direction, then to
+    /// <paramref name="final"/> at the end). rule: m7-battle-tactical §7.6 (hexes)</summary>
+    private long PathTime(U u, List<Tile> path, int final)
     {
-        long c = 0; var a = u.Anchor;
-        foreach (var n in path) { c += Dirs.Diagonal(Dirs.Of(a, n)) ? _p.StepDiag : _p.StepOrtho; a = n; }
-        return c;
+        long t = 0; int f = u.Facing; var at = u.Anchor;
+        foreach (var nt in path)
+        {
+            int d = Dirs.Of(at, nt);
+            t += (long)Dirs.TurnsBetween(f, d) * TurnTicks(u) + StepTicks(u);
+            f = d; at = nt;
+        }
+        return t + (long)Dirs.TurnsBetween(f, final) * TurnTicks(u);
     }
+
+    /// <summary>Path cost from the unit's anchor: 1,200 a hex step. rule: m7-battle-tactical §2.3</summary>
+    private long PathCost(U u, List<Tile> path) => (long)path.Count * _p.StepOrtho;
 
     private void SetPath(U u, List<Tile>? path)
     {
@@ -229,18 +248,6 @@ public sealed partial class TacticalBattle
         // a squadron's room is counted where its move ends. rule: m7-battle-tactical §4.6
         if (u.C.IsSquadron)
             u.Dest = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Path.Count > 0 ? u.Path[^1] : u.Stepping ? u.StepTo : u.Anchor;
-    }
-
-    private bool CornerOk(Tile a, Tile n) => _field.Open(new Tile(n.X, a.Y)) && _field.Open(new Tile(a.X, n.Y)); // rule: m7-battle-tactical §7.2
-
-    /// <summary>Another capital ship is making the crossing diagonal step in the same 2 x 2 block. rule: m7-battle-tactical §7.4</summary>
-    private bool Crossing(U u, Tile a, Tile n)
-    {
-        if (a.X == n.X || a.Y == n.Y) return false;
-        var c1 = new Tile(n.X, a.Y); var c2 = new Tile(a.X, n.Y);
-        foreach (var o in _u)
-            if (o != u && o.OnField && o.Stepping && ((o.StepFrom == c1 && o.StepTo == c2) || (o.StepFrom == c2 && o.StepTo == c1))) return true;
-        return false;
     }
 
     private void Learn(int s, IEnumerable<Tile> tiles)
@@ -268,79 +275,96 @@ public sealed partial class TacticalBattle
     private bool Passable(U u, Tile t, bool[] ships) =>
         _field.In(t) && !_knownDebris[u.S][_field.Idx(t)] && !ships[_field.Idx(t)] && !ClosedFor(u.S, t);
 
-    /// <summary>Can u's anchor go from p to n (direction d) as far as the side knows. Edict: n, n + d and p - d; harvester: the 3 x 3 at n. rule: m7-battle-tactical §7.1, §7.2, §4.3</summary>
+    /// <summary>Can u's anchor go from p to n (direction d) as far as the side knows. Edict: n, n + d and p − d (its pivot when turning to d); harvester: the 7 hexes at n. rule: m7-battle-tactical §7.1, §4.3</summary>
     private bool EdgeOk(U u, Tile p, Tile n, int d, bool[] ships)
     {
         if (!Passable(u, n, ships)) return false;
-        if (Dirs.Diagonal(d))
-        {
-            var s1 = new Tile(n.X, p.Y); var s2 = new Tile(p.X, n.Y);
-            if (!_field.In(s1) || !_field.In(s2) || _knownDebris[u.S][_field.Idx(s1)] || _knownDebris[u.S][_field.Idx(s2)]) return false;
-        }
         switch (u.C.Footprint)
         {
             case Footprint.Line3:
-                return Passable(u, n.Step(d), ships) && Passable(u, new Tile(p.X - Dirs.Dx[d], p.Y - Dirs.Dy[d]), ships);
-            case Footprint.Block3:
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) if (!Passable(u, new Tile(n.X + dx, n.Y + dy), ships)) return false;
+                return Passable(u, n.Step(d), ships) && Passable(u, p.Step(Dirs.Opposite(d)), ships);
+            case Footprint.Ring7:
+                for (int k = 0; k < Dirs.Count; k++) if (!Passable(u, n.Step(k), ships)) return false;
                 return true;
             default: return true;
         }
     }
 
     /// <summary>
-    /// Cheapest chain of steps (edge 1,200, diagonal 1,680) to a goal tile; A* with the exact octile heuristic when a goal tile is given, else
-    /// Dijkstra; ties: cost, heuristic, tile order; neighbours N to NW. Null when none. rule: m7-battle-tactical §7.1
+    /// Cheapest chain of hex steps (1,200 each) to a goal tile; A* with the exact heuristic (hex steps x 1,200) when a goal tile is given, else
+    /// Dijkstra; ties: cost, heuristic, storage index; neighbours N, NE, SE, S, SW, NW. Null when none. rule: m7-battle-tactical §7.1
     /// </summary>
-    private List<Tile>? FindPath(U u, Func<Tile, bool> isGoal, Tile? heur, bool blockAll)
+    private List<Tile>? FindPath(U u, Func<Tile, bool> isGoal, Tile? heur, bool blockAll, Func<Tile, bool>? avoid = null)
     {
         if (isGoal(u.Anchor)) return new List<Tile>();
         var ships = ShipBlocks(u, blockAll);
-        int n = _occ.Length;
-        var g = new long[n]; Array.Fill(g, long.MaxValue);
-        var parent = new int[n]; Array.Fill(parent, -1);
-        var closed = new bool[n];
-        var q = new PriorityQueue<Tile, (long, long, int)>();
+        // the fewest steps; among those the fewest 60-degree turns (a hex field has many shortest paths, and every zigzag costs a large ship
+        // two turns); then the side-relative tile and direction order. A state is a tile and the heading the ship arrives with.
+        // rule: m7-battle-tactical §7.1 (hexes)
+        int n = _occ.Length, D = Dirs.Count;
+        var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
+        var gt = new int[n * D];
+        var parent = new int[n * D]; Array.Fill(parent, -1);
+        var closed = new bool[n * D];
+        var q = new PriorityQueue<int, (long, int, long, int, int)>();
         int si = _field.Idx(u.Anchor);
-        g[si] = 0;
-        q.Enqueue(u.Anchor, (H(u.Anchor, heur), H(u.Anchor, heur), si));
+        int s0 = si * D + u.Facing;
+        gs[s0] = 0;
+        q.Enqueue(s0, (H(u.Anchor, heur), 0, H(u.Anchor, heur), SIdx(u.S, si), 0));
         while (q.Count > 0)
         {
-            var p = q.Dequeue();
-            int pi = _field.Idx(p);
-            if (closed[pi]) continue;
-            closed[pi] = true;
-            if (pi != si && isGoal(p)) return Trace(parent, pi, si);
-            for (int d = 0; d < 8; d++)
+            int st = q.Dequeue();
+            if (closed[st]) continue;
+            closed[st] = true;
+            int pi = st / D, hd = st % D;
+            var p = _field.At(pi);
+            if (pi != si && isGoal(p)) return TraceStates(parent, st, s0);
+            for (int k = 0; k < D; k++)
             {
+                int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
-                int ni = _field.Idx(nt);
-                if (closed[ni] || !EdgeOk(u, p, nt, d, ships)) continue;
-                long ng = g[pi] + (Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho);
-                if (ng >= g[ni]) continue;
-                g[ni] = ng; parent[ni] = pi;
+                int ni = _field.Idx(nt), ns = ni * D + d;
+                if (closed[ns] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships)) continue;
+                long ng = gs[st] + _p.StepOrtho;
+                int nturn = gt[st] + Dirs.TurnsBetween(hd, d);
+                if (ng > gs[ns] || (ng == gs[ns] && nturn >= gt[ns])) continue;
+                gs[ns] = ng; gt[ns] = nturn; parent[ns] = st;
                 long h = H(nt, heur);
-                q.Enqueue(nt, (ng + h, h, ni));
+                q.Enqueue(ns, (ng + h, nturn, h, SIdx(u.S, ni), k));
             }
         }
         return null;
     }
 
-    private long H(Tile t, Tile? goal)
+    private List<Tile> TraceStates(int[] parent, int gs, int s0)
     {
-        if (goal is not Tile gl) return 0;
-        long dx = Math.Abs(gl.X - t.X), dy = Math.Abs(gl.Y - t.Y);
-        return _p.StepOrtho * Math.Max(dx, dy) + (_p.StepDiag - _p.StepOrtho) * Math.Min(dx, dy);
+        var idx = new List<int>();
+        for (int i = gs; i != s0; i = parent[i]) idx.Add(i / Dirs.Count);
+        idx.Reverse();
+        return idx.Select(_field.At).ToList();
     }
+
+    // ---- side-relative tie-breaks: every tie between equal choices is broken the same way for both sides, seen from each side's own edge
+    // (the south side's choices are the north side's turned 180 degrees), so a mirror battle is a mirror. rule: m7-battle-tactical §7.1 (hexes)
+
+    /// <summary>A tile index as side s ranks it in ties: the north side's own order, the south side's turned 180 degrees.</summary>
+    private int SIdx(int s, int idx) => _north[s] ? idx : _field.Size - 1 - idx;
+
+    /// <summary>The k-th direction side s tries in ties: N first for the north side, S first for the south side.</summary>
+    private int SDir(int s, int k) => _north[s] ? k : (k + 3) % Dirs.Count;
+
+    /// <summary>Tile order as side s ranks it in ties (see <see cref="SIdx"/>).</summary>
+    private long SOrder(int s, Tile t) => Field.Order(_north[s] ? t : -t);
+
+    private long H(Tile t, Tile? goal) => goal is Tile gl ? (long)_p.StepOrtho * Field.Steps(t, gl) : 0;
 
     private List<Tile> Trace(int[] parent, int gi, int si)
     {
         var idx = new List<int>();
         for (int i = gi; i != si; i = parent[i]) idx.Add(i);
         idx.Reverse();
-        int w = _field.D + 1, R = _field.Radius;
-        return idx.Select(i => new Tile(i % w - R, i / w - R)).ToList();
+        return idx.Select(_field.At).ToList();
     }
 
     /// <summary>When the goal cannot be reached: the reachable tile nearest it (distance, then path cost, then tile order). rule: m7-battle-tactical §7.1 (T11)</summary>
@@ -353,7 +377,7 @@ public sealed partial class TacticalBattle
         var closed = new bool[n];
         var q = new PriorityQueue<Tile, (long, int)>();
         int si = _field.Idx(u.Anchor);
-        g[si] = 0; q.Enqueue(u.Anchor, (0, si));
+        g[si] = 0; q.Enqueue(u.Anchor, (0, SIdx(u.S, si)));
         int best = si; long bd = Field.Dist2(u.Anchor, goal), bg = 0;
         while (q.Count > 0)
         {
@@ -363,15 +387,16 @@ public sealed partial class TacticalBattle
             closed[pi] = true;
             long dd = Field.Dist2(p, goal);
             if (dd < bd || (dd == bd && g[pi] < bg)) { best = pi; bd = dd; bg = g[pi]; }
-            for (int d = 0; d < 8; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
                 int ni = _field.Idx(nt);
                 if (closed[ni] || !EdgeOk(u, p, nt, d, ships)) continue;
-                long ng = g[pi] + (Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho);
+                long ng = g[pi] + _p.StepOrtho;
                 if (ng >= g[ni]) continue;
-                g[ni] = ng; parent[ni] = pi; q.Enqueue(nt, (ng, ni));
+                g[ni] = ng; parent[ni] = pi; q.Enqueue(nt, (ng, SIdx(u.S, ni)));
             }
         }
         return best == si ? new List<Tile>() : Trace(parent, best, si);
@@ -381,8 +406,16 @@ public sealed partial class TacticalBattle
     {
         // the chosen edge tile, else the nearest edge tile by path cost (also when the chosen one cannot be reached). rule: m7-battle-tactical §14.3
         List<Tile>? p = null;
-        if (u.HasEdge && !_knownDebris[u.S][_field.Idx(u.Edge)]) p = FindPath(u, t => t == u.Edge, u.Edge, blockAll);
-        if (u.HasEdge && p == null && !blockAll) u.HasEdge = false; // no way to the chosen edge: any edge
+        // known debris on the chosen tile drops it at once; a way blocked by ships is retried: the ship goes as near as it can and plans again on
+        // each beat, and only after EdgeRetryBeats failed plans leaves by any edge (Ponytail on #585: one parked ship used to drop it for good)
+        if (u.HasEdge && _knownDebris[u.S][_field.Idx(u.Edge)]) u.HasEdge = false;
+        if (u.HasEdge) p = FindPath(u, t => t == u.Edge, u.Edge, blockAll);
+        if (u.HasEdge && p == null && !blockAll)
+        {
+            if (++u.EdgeTries >= _p.EdgeRetryBeats) u.HasEdge = false; // no way to the chosen edge for long: any edge
+            else { SetPath(u, Nearest(u, u.Edge, blockAll)); return; }
+        }
+        if (p != null) u.EdgeTries = 0;
         SetPath(u, p ?? FindPath(u, t => _field.IsEdge(t), null, blockAll) ?? new List<Tile>());
     }
 }

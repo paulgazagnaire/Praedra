@@ -109,7 +109,7 @@ public class TacticalFightersTests
         b.Begin();
         Steps(b, 30);
         Assert.True(U(b, 3).Docked); // nobody seen yet
-        b.PutForTest(0, new Tile(U(b, 1).Anchor.X, U(b, 1).Anchor.Y - 4), 4);
+        b.PutForTest(0, new Tile(U(b, 1).Anchor.X, U(b, 1).Anchor.Y - 4), 3);
         int seen = StepUntil(b, () => b.SeenForTest(Side.Hand, 0));
         Assert.True(seen >= 0);
         int out_ = StepUntil(b, () => !U(b, 3).Docked);
@@ -131,8 +131,11 @@ public class TacticalFightersTests
         Assert.Equal(4, q.Count(x => x.Anchor == m));
         var rest = q.Where(x => x.Anchor != m).ToList();
         Assert.Equal(2, rest.Count);
-        // the nearest tile with room by path cost, then tile order: the tile north of the Mandate (y - 1)
-        Assert.All(rest, x => Assert.Equal(new Tile(m.X, m.Y - 1), x.Anchor));
+        // the nearest tile with room by path cost, then tile order as the side sees it from its own edge (the Hand stands south: the most
+        // southerly first, then the larger q). The Mandate stands on the field's edge at (0,15): the three tiles behind it are off the disc,
+        // so the two sideways neighbours tie on southing and (1,14) comes first
+        Assert.Equal(new Tile(0, 15), m);
+        Assert.All(rest, x => Assert.Equal(new Tile(1, 14), x.Anchor));
         Assert.Equal(new[] { 2, 3, 4, 5 }, q.Where(x => x.Anchor == m).Select(x => x.Id)); // the first in id order get the carrier's tile
     }
 
@@ -149,7 +152,7 @@ public class TacticalFightersTests
         Steps(b, 52);
         var m = U(b, 0).Anchor;
         Assert.Equal(4, Squads(b, Side.Hand).Count(id => U(b, id).Anchor == m));
-        foreach (int f in fangs) b.PutForTest(f, new Tile(m.X, m.Y - 3), 4);
+        foreach (int f in fangs) b.PutForTest(f, new Tile(m.X, m.Y - 3), 3);
         Steps(b, 2);
         Assert.True(b.SeenForTest(Side.Collective, 0));
         b.Submit(Side.Collective, new AttackOrder(fangs, 0));
@@ -276,7 +279,7 @@ public class TacticalFightersTests
         Steps(b, 12);
         Assert.Equal(OrderKind.Defend, U(b, 2).Order);
         // a Fang comes next to the Mandate: the defenders go for it
-        b.PutForTest(1, new Tile(m.X + 1, m.Y - 1), 4);
+        b.PutForTest(1, new Tile(m.X + 1, m.Y - 1), 3);
         int t = StepUntil(b, () => U(b, 2).Anchor == U(b, 1).Anchor && U(b, 3).Anchor == U(b, 1).Anchor, 200);
         Assert.True(t > 0); // the one with no order (defensive behaviour) defends its carrier too
     }
@@ -294,7 +297,7 @@ public class TacticalFightersTests
         Steps(b, 52);
         var m = U(b, 0).Anchor;
         b.SetBehaviourForTest(2, Behaviour.Passive);
-        b.PutForTest(1, new Tile(m.X, m.Y - 1), 4);
+        b.PutForTest(1, new Tile(m.X, m.Y - 1), 3);
         Assert.True(U(b, 1).TorpedoesLeft > 0);
         b.DrainEvents(null);
         Steps(b, 12);
@@ -321,8 +324,8 @@ public class TacticalFightersTests
             Passive(b, new[] { 0, 2 });
             b.Begin();
             b.PutForTest(1, new Tile(0, 2), 0);
-            b.PutForTest(2, new Tile(0, 1), 4);
-            b.PutForTest(0, new Tile(0, -1), 4);
+            b.PutForTest(2, new Tile(0, 1), 3);
+            b.PutForTest(0, new Tile(0, -1), 3);
             b.DrainEvents(null);
             Steps(b, 31);
             var salvos = b.DrainEvents(null).OfType<Salvo>().Where(x => x.Shooter == 1).ToList();
@@ -360,7 +363,7 @@ public class TacticalFightersTests
         Assert.NotEqual(OrderKind.Attack, U(b, 1).Order);
         // the Ark comes within the Mandate's own sight: now it goes in
         var m = U(b, 1).Anchor;
-        b.PutForTest(0, new Tile(m.X, m.Y - 2), 4); // close enough to see through its passive stealth
+        b.PutForTest(0, new Tile(m.X, m.Y - 2), 3); // close enough to see through its passive stealth
         Steps(b, 30);
         Assert.Equal(Behaviour.Aggressive, U(b, 1).Behaviour);
     }
@@ -427,6 +430,8 @@ public class TacticalFightersTests
             Assert.Equal(second ? 0 : 6, U(b, 1).StrandedIfLeaves);
             Assert.Equal(0, b.View(Side.Hand).StrandedNow);
             b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+            // the Retreat recalls the wing (QA-152); sent away again at once, it is not aboard when the Mandate jumps
+            b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { new Tile(0, -10) }));
             Assert.True(StepUntil(b, () => !In(b, 1), 3000) > 0);
             Assert.Equal(second ? 0 : 6, b.View(Side.Hand).StrandedNow);
             Assert.All(Enumerable.Range(3, 6), id => Assert.True(In(b, id))); // they fight on
@@ -439,6 +444,130 @@ public class TacticalFightersTests
             }
             Assert.Equal(UnitEnd.Retreated, r.Units[1].End);
         }
+    }
+
+    // ---------------------------------------------------------------- a retreating carrier and its wing (QA-152, QA-153)
+
+    /// <summary>The Hand's Mandate (id 1) with 6 Threshers (ids 3 to 8) launched on the south edge, a Writ (2), a passive Collective Ark (0).</summary>
+    private static TB WingOut(TacticalParams? p = null, Tile? send = null)
+    {
+        var b = Fix(new[] { "Ark" }, new[] { "Mandate:Thresher*6", "Writ" }, p);
+        Passive(b, Enumerable.Range(0, 9));
+        b.Begin();
+        b.Submit(Side.Hand, new LaunchOrder(1));
+        Steps(b, 52);
+        if (send is Tile t)
+        {
+            b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { t }));
+            Steps(b, 1);
+            StepUntil(b, () => Enumerable.Range(3, 6).All(id => U(b, id).Order == OrderKind.None), 600);
+        }
+        return b;
+    }
+
+    private static TacticalResult EndNow(TB b) { b.KillForTest(0); Steps(b, 2); return b.Result!; }
+
+    [Fact] // m7-battle-tactical T96 (QA-152: a Retreat recalls the carrier's wing; it docks on the carrier under way and jumps with it)
+    public void RetreatingCarrierRecallsItsWing()
+    {
+        var b = WingOut(send: new Tile(-4, 9));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(8, 10) })); // under way along the south edge when it is told to leave
+        Steps(b, 30);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 1);
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(OrderKind.Recall, U(b, id).Order));
+        Assert.True(StepUntil(b, () => !In(b, 1), 3000) > 0);
+        var r = EndNow(b);
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.Retreated, r.Units[id].End));
+    }
+
+    [Fact] // m7-battle-tactical T96b (QA-152: the jump waits for recalled squadrons within JumpWaitTiles, at most JumpWaitTicks)
+    public void TheJumpWaitsForTheWing()
+    {
+        var p = NoClose with { JumpTicks = 5 };
+        foreach (bool near in new[] { true, false })
+        {
+            // the Mandate stands on its edge: the countdown starts at once and ends 5 ticks later
+            var b = WingOut(p, near ? new Tile(0, 10) : new Tile(0, 4));
+            var dist = Enumerable.Range(3, 6).Select(id => Field.Steps(U(b, id).Anchor, U(b, 1).Anchor)).ToList();
+            Assert.True(dist.All(d => near ? d <= p.JumpWaitTiles : d > p.JumpWaitTiles), $"m {U(b, 1).Anchor} steps {string.Join(",", dist)} " + string.Join(" ", Enumerable.Range(3, 6).Select(id => U(b, id).Anchor + U(b, id).Order.ToString())));
+            int t0 = b.Tick;
+            b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+            bool sawWait = false;
+            int gone = StepUntil(b, () =>
+            {
+                sawWait |= b.View(Side.Hand).Own.Any(u => u.Id == 1 && u.WaitingForWing);
+                return !In(b, 1);
+            }, 3000);
+            Assert.True(gone > 0);
+            Assert.Equal(near, sawWait); // the screen can show "waiting for wing"
+            var r = EndNow(b);
+            if (near)
+            {
+                Assert.True(gone - t0 > p.JumpTicks + 1, "waited for its wing");
+                Assert.True(gone - t0 <= p.JumpTicks + p.JumpWaitTicks + 2, "at most JumpWaitTicks after the countdown");
+                Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.Retreated, r.Units[id].End));
+            }
+            else
+            {
+                Assert.True(gone - t0 <= p.JumpTicks + 2, "no wait for a wing beyond JumpWaitTiles");
+                Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.LostNoBerth, r.Units[id].End)); // the Writ is no carrier
+            }
+        }
+    }
+
+    [Fact] // m7-battle-tactical T96c (QA-152: a second Retreat on a retreating carrier jumps now)
+    public void SecondRetreatJumpsNow()
+    {
+        var p = NoClose with { JumpTicks = 5 };
+        var b = WingOut(p, new Tile(0, 10));
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 8); // the countdown is over; the jump waits for the wing
+        Assert.True(In(b, 1));
+        Assert.Contains(Enumerable.Range(3, 6), id => In(b, id) && !U(b, id).Docked);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 1);
+        Assert.False(In(b, 1));
+        var r = EndNow(b);
+        Assert.Contains(Enumerable.Range(3, 6), id => r.Units[id].End == UnitEnd.LostNoBerth); // those not aboard stay behind
+    }
+
+    [Fact] // m7-battle-tactical T97 (QA-153: at the end a carrier still on the field is a berth, counting down or not)
+    public void CarrierCountingDownIsABerthAtTheEnd()
+    {
+        var b = WingOut();
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Assert.True(StepUntil(b, () => b.CountdownForTest(1) >= 0, 600) > 0);
+        b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { new Tile(0, 4) })); // the wing is out, the Mandate counts down
+        Steps(b, 10);
+        Assert.True(In(b, 1) && b.CountdownForTest(1) > 0);
+        var r = EndNow(b); // the Hand holds the field while its Mandate counts down
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.OnField, r.Units[id].End));
+        Assert.Equal(UnitEnd.OnField, r.Units[1].End);
+    }
+
+    [Fact] // m7-battle-tactical T96d (QA-152 mark: QA's set-up, both computer, seeds 201 to 300)
+    public void TheEdictKeepsItsWingWhenItLeaves()
+    {
+        static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
+        int left = 0, kept = 0;
+        for (ulong seed = 201; seed <= 300; seed++)
+        {
+            var b = TB.Create(new TacticalSetup
+            {
+                Collective = S(new ShipSetup("Barricade"), new ShipSetup("Barricade")),
+                Hand = S(new ShipSetup("Edict", 1000, Enumerable.Repeat("Thresher", 4).ToList())),
+                Owner = Side.Hand, BattleSeed = seed, FieldSeed = seed, KeepEvents = false,
+            }, null, new TacticalParams());
+            b.Begin();
+            while (b.Phase == Phase.Running && b.Tick < 20000) b.Step();
+            var r = b.Result!;
+            if (r.Units[2].End != UnitEnd.Retreated) continue;
+            left++;
+            if (Enumerable.Range(3, 4).Count(i => r.Units[i].End == UnitEnd.Retreated) >= 3) kept++;
+        }
+        Assert.True(left >= 10, $"only {left} retreats");
+        Assert.True(kept * 10 >= left * 9, $"kept 3 of 4 in {kept} of {left} retreats");
     }
 
     [Fact] // m7-battle-tactical T77, §13.6 (a retreating carrier takes its docked squadrons)
@@ -524,7 +653,7 @@ public class TacticalFightersTests
     {
         // two carriers each with 2 squadrons out and no other carrier: each alone strands 0 (the other has room), together all 4
         var b = Fix(new[] { "Rake" }, new[] { "Decree:Sickle*2", "Decree:Sickle*2", "Writ" });
-        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(0, new Tile(0, -12), 3);
         var hand = b.View(Side.Hand).Own;
         var decrees = hand.Where(u => u.ClassName == "Decree").Select(u => u.Id).ToList();
         foreach (int c in decrees) b.Submit(Side.Hand, new LaunchOrder(c));
@@ -551,8 +680,8 @@ public class TacticalFightersTests
     {
         // ids: Rake 0; Writs 1 and 2; the Fang squadron 3
         var b = Fix(new[] { "Rake", "Fang" }, new[] { "Writ", "Writ" });
-        b.PutForTest(0, new Tile(0, -14), 4);
-        b.PutForTest(3, new Tile(0, -5), 4);
+        b.PutForTest(0, new Tile(0, -14), 3);
+        b.PutForTest(3, new Tile(0, -5), 3);
         b.PutForTest(1, new Tile(0, 0), 0);
         b.PutForTest(2, new Tile(-12, 8), 0);
         foreach (int id in new[] { 0, 1, 2, 3 }) b.SetBehaviourForTest(id, Behaviour.Passive);
@@ -562,7 +691,7 @@ public class TacticalFightersTests
         b.Submit(Side.Collective, new AttackOrder(new[] { 0 }, 1));
         b.Step();
         // the Writ slips out of sight, then is destroyed where the Collective cannot see it
-        b.PutForTest(1, new Tile(13, 6), 0);
+        b.PutForTest(1, new Tile(13, -1), 0);
         for (int i = 0; i < 10 && b.SeenForTest(Side.Collective, 1); i++) b.Step();
         Assert.False(b.SeenForTest(Side.Collective, 1));
         Assert.Contains(b.View(Side.Collective).Markers, m => m.Id == 1);

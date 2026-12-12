@@ -58,11 +58,13 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical T2
     public void WithinR()
     {
+        // hex steps (sheet §2.2): the 6 neighbours are 1 step; (2,-1) is 2 steps, (2,1) is 3
         var o = new Tile(0, 0);
-        for (int d = 0; d < 8; d++) Assert.True(Field.Within(o, o.Step(d), 1));
+        for (int d = 0; d < Dirs.Count; d++) Assert.True(Field.Within(o, o.Step(d), 1));
         Assert.False(Field.Within(o, new Tile(2, 0), 1));
-        Assert.True(Field.Within(o, new Tile(2, 1), 2));
-        Assert.False(Field.Within(o, new Tile(2, 2), 2));
+        Assert.True(Field.Within(o, new Tile(2, -1), 2));
+        Assert.False(Field.Within(o, new Tile(2, 1), 2));
+        Assert.Equal(3, Field.Steps(o, new Tile(2, 1)));
     }
 
     [Fact] // m7-battle-tactical T3
@@ -71,7 +73,7 @@ public class TacticalBattleTests
         var p = new TacticalParams();
         Assert.Equal(22, Field.DiameterFor(1, p));
         Assert.Equal(30, Field.DiameterFor(10, p));
-        Assert.Equal(709, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count);
+        Assert.Equal(823, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count); // hexes with q*q + q*r + r*r <= 15 * 15
         Assert.Equal(34, Field.DiameterFor(20, p));
         Assert.Equal(48, Field.DiameterFor(80, p));
         Assert.Equal(48, Field.DiameterFor(200, p));
@@ -83,7 +85,7 @@ public class TacticalBattleTests
     {
         var b = Fix(new[] { cls }, new[] { "Writ" });
         b.PutForTest(0, new Tile(-6, 0), dir);
-        var goal = new Tile(-6 + steps * Dirs.Dx[dir], steps * Dirs.Dy[dir]);
+        var goal = new Tile(-6 + steps * Dirs.Dq[dir], steps * Dirs.Dr[dir]);
         b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { goal }));
         int start = b.Tick;
         int at = StepUntil(b, () => U(b, 0).Anchor == goal);
@@ -99,31 +101,37 @@ public class TacticalBattleTests
     }
 
     [Fact] // m7-battle-tactical T5
-    public void SpeedDiagonal() => Assert.Equal(140, ArriveTicks("Wasp", 3, 10));
+    public void EveryStepCostsTheSame()
+    {
+        // hexes: all six directions are edge steps of 1,200 (sheet §3.1; the octagon's diagonal step is gone)
+        Assert.Equal(100, ArriveTicks("Wasp", 1, 10));
+        Assert.Equal(100, ArriveTicks("Wasp", 3, 10));
+    }
 
     [Fact] // m7-battle-tactical T6
     public void TurnInPlace()
     {
         var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
         b.PutForTest(1, new Tile(0, 0), 0);
-        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 4));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 3));
         int start = b.Tick;
         var seen = new List<int>();
         int at = StepUntil(b, () =>
         {
             var f = U(b, 1).Facing;
             if (seen.Count == 0 || seen[^1] != f) seen.Add(f);
-            return f == 4;
+            return f == 3;
         });
-        Assert.Equal(200, at - start);
-        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, seen);
+        // maneuver 1: a 60-degree turn = ceil(ceil(50 / 1) x 4 / 3) = 67 ticks; north to south = 3 turns
+        Assert.Equal(201, at - start);
+        Assert.Equal(new[] { 0, 1, 2, 3 }, seen);
     }
 
     [Fact] // m7-battle-tactical T7
     public void HarvesterCannotTurn()
     {
         var b = Fix(new[] { "Writ" }, new[] { "harvester" });
-        b.PutForTest(1, new Tile(0, 0), 4);
+        b.PutForTest(1, new Tile(0, 0), 3);
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(3, 0) }, 2));
         b.Step();
         var ev = b.DrainEvents(Side.Hand);
@@ -131,7 +139,7 @@ public class TacticalBattleTests
         Assert.DoesNotContain(ev, e => e is OrderRejected);
         StepUntil(b, () => U(b, 1).Anchor == new Tile(3, 0), 3000);
         Assert.Equal(new Tile(3, 0), U(b, 1).Anchor);
-        Assert.Equal(4, U(b, 1).Facing);
+        Assert.Equal(3, U(b, 1).Facing);
     }
 
     [Fact] // m7-battle-tactical T8
@@ -158,7 +166,7 @@ public class TacticalBattleTests
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 1));
         int start = b.Tick;
         int at = StepUntil(b, () => U(b, 1).Facing == 1, 500);
-        Assert.Equal(50, at - start);
+        Assert.Equal(67, at - start); // one 60-degree turn at maneuver 1
         var tiles = U(b, 1).Tiles.OrderBy(t => t.X).ToList();
         Assert.Equal(new[] { new Tile(-1, 1), new Tile(0, 0), new Tile(1, -1) }, tiles);
 
@@ -191,7 +199,7 @@ public class TacticalBattleTests
     {
         var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
         b.PutForTest(1, new Tile(-4, 0), 2);
-        b.PutForTest(2, new Tile(4, 0), 6);
+        b.PutForTest(2, new Tile(4, 0), 5);
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }));
         b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(0, 0) }));
         for (int i = 0; i < 1500; i++)
@@ -205,23 +213,22 @@ public class TacticalBattleTests
     }
 
     [Fact] // m7-battle-tactical T12
-    public void NoCrossingDiagonals()
+    public void NeighboursNeverPassThroughEachOther()
     {
+        // hexes have no diagonal crossing (sheet §3.3): what remains is two neighbours swapping; they never share a tile and never step
+        // through each other in the same moment
         var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
-        b.PutForTest(1, new Tile(0, 0), 3);
-        b.PutForTest(2, new Tile(1, 1), 7);
-        // swap the other diagonal of the same 2 x 2 block: (1,0) <-> (0,1) is the crossing; use ships on (1,0) and (0,1)
-        b.PutForTest(1, new Tile(1, 0), 5);
-        b.PutForTest(2, new Tile(0, 1), 1);
-        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 1) }));
-        b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(1, 0) }));
+        b.PutForTest(1, new Tile(0, 0), 2);
+        b.PutForTest(2, new Tile(1, 0), 5);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(1, 0) }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(0, 0) }));
         for (int i = 0; i < 600; i++)
         {
             b.Step();
             var a = U(b, 1); var c = U(b, 2);
-            bool aCross = a.StepPermille > 0 && a.StepFrom == new Tile(1, 0) && a.StepTo == new Tile(0, 1);
-            bool cCross = c.StepPermille > 0 && c.StepFrom == new Tile(0, 1) && c.StepTo == new Tile(1, 0);
-            Assert.False(aCross && cCross);
+            bool aSwap = a.StepPermille > 0 && a.StepTo == c.StepFrom;
+            bool cSwap = c.StepPermille > 0 && c.StepTo == a.StepFrom;
+            Assert.False(aSwap && cSwap);
             Assert.Empty(a.Tiles.Intersect(c.Tiles));
         }
     }
@@ -235,12 +242,12 @@ public class TacticalBattleTests
         var a = DebrisMaster.Build(7, 8, p);
         var b = DebrisMaster.Build(7, 8, p);
         Assert.Equal(a, b);
-        Assert.True(a.Count >= 1793 * 8 / 100);
+        Assert.True(a.Count >= 2083 * 8 / 100); // the master field D 48 holds 2,083 hexes
         var byPiece = a.GroupBy(x => x.Piece).ToList();
         Assert.All(byPiece, g => Assert.InRange(g.Count(), 1, 7));
         var piece = a.ToDictionary(x => x.T, x => x.Piece);
         foreach (var (t, pc) in a)
-            foreach (int d in new[] { 0, 2, 4, 6 })
+            for (int d = 0; d < Dirs.Count; d++) // pieces never touch: no two hexes of different pieces share an edge
                 if (piece.TryGetValue(t.Step(d), out var q)) Assert.Equal(pc, q);
     }
 
@@ -251,7 +258,7 @@ public class TacticalBattleTests
         var big = Fix(new[] { "Writ" }, new[] { "Writ" }, d: 40, debris: 8, fieldSeed: 5);
         var s = small.Field.DebrisTiles.ToHashSet();
         int R = 11, z = 4;
-        bool Zone(Tile t) => t.Y <= -R + z - 1 || t.Y >= R - z + 1;
+        bool Zone(Tile t) => t.South <= -2 * R + 2 * z - 1 || t.South >= 2 * R - 2 * z + 1; // zone rows in half rows (sheet §2.4)
         var expected = big.Field.DebrisTiles.Where(t => small.Field.In(t) && !Zone(t)).ToHashSet();
         // pieces may also be removed to join the zones; every small-field debris tile must be in the big one
         Assert.Subset(expected, s);
@@ -264,22 +271,21 @@ public class TacticalBattleTests
         for (ulong seed = 1; seed <= 40; seed++)
         {
             var b = Fix(new[] { "Writ" }, new[] { "Writ" }, d: 24, debris: 30, fieldSeed: seed);
-            // a 1-tile path from the north zone to the south zone exists (diagonals need both side tiles open)
+            // a 1-tile path from the north zone to the south zone exists (6 neighbours, sheet §2.5)
             var f = b.Field;
             int R = f.Radius;
             var seen = new HashSet<Tile>();
-            var q = new Queue<Tile>(f.Tiles.Where(t => t.Y <= -R + 3 && f.Open(t)));
+            var q = new Queue<Tile>(f.Tiles.Where(t => t.South <= -2 * R + 6 && f.Open(t)));
             foreach (var t in q) seen.Add(t);
             bool reached = false;
             while (q.Count > 0 && !reached)
             {
                 var t = q.Dequeue();
-                if (t.Y >= R - 3) { reached = true; break; }
-                for (int d = 0; d < 8; d++)
+                if (t.South >= 2 * R - 6) { reached = true; break; }
+                for (int d = 0; d < Dirs.Count; d++)
                 {
                     var n = t.Step(d);
                     if (!f.Open(n) || seen.Contains(n)) continue;
-                    if (Dirs.Diagonal(d) && (!f.Open(new Tile(n.X, t.Y)) || !f.Open(new Tile(t.X, n.Y)))) continue;
                     seen.Add(n); q.Enqueue(n);
                 }
             }
@@ -290,10 +296,13 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical T19
     public void LineThroughACorner()
     {
+        // (0,0) to (2,2) runs exactly along the edges between (1,0) and (0,1) and between (2,1) and (1,2): blocked only if both are debris
         var one = new Field(30, new[] { (new Tile(1, 0), 0) });
         Assert.True(one.Clear(new Tile(0, 0), new Tile(2, 2)));
         var two = new Field(30, new[] { (new Tile(1, 0), 0), (new Tile(0, 1), 1) });
         Assert.False(two.Clear(new Tile(0, 0), new Tile(2, 2)));
+        var mid = new Field(30, new[] { (new Tile(1, 1), 0) }); // the centre of the line
+        Assert.False(mid.Clear(new Tile(0, 0), new Tile(2, 2)));
     }
 
     // ---------------------------------------------------------------- sight
@@ -304,13 +313,13 @@ public class TacticalBattleTests
         var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
         b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
         b.PutForTest(1, new Tile(0, 0), 2);
-        b.PutForTest(0, new Tile(6, 0), 6);
+        b.PutForTest(0, new Tile(6, 0), 5);
         b.Step();
         Assert.True(b.SeenForTest(Side.Hand, 0));
-        b.PutForTest(0, new Tile(7, 0), 6);
+        b.PutForTest(0, new Tile(7, 0), 5);
         b.Step();
         Assert.False(b.SeenForTest(Side.Hand, 0));
-        b.PutForTest(0, new Tile(5, 0), 6);
+        b.PutForTest(0, new Tile(5, 0), 5);
         b.SetDebrisForTest(new[] { new Tile(3, 0) });
         b.Step();
         Assert.False(b.SeenForTest(Side.Hand, 0));
@@ -321,9 +330,9 @@ public class TacticalBattleTests
     {
         var b = Fix(new[] { "Writ" }, new[] { "Wasp", "Edict" }); // a Hand-side Wasp as the spotter (fixture)
         b.SetBehaviourForTest(0, Behaviour.Passive);
-        b.PutForTest(0, new Tile(0, -8), 4);  // enemy
+        b.PutForTest(0, new Tile(0, -8), 3);  // enemy
         b.PutForTest(1, new Tile(0, -2), 0);  // spotter, 6 tiles away, sight 10
-        b.PutForTest(2, new Tile(8, -8), 6);  // Edict (sight 5) facing W: the enemy 8 tiles fore, heavy cannon reach 9
+        b.PutForTest(2, new Tile(8, -8), 5);  // Edict (sight 5) facing W: the enemy 8 tiles fore, heavy cannon reach 9
         b.Step();
         var ev = b.DrainEvents(null);
         Assert.Contains(ev, e => e is Salvo s && s.Shooter == 2 && s.Target == 0 && s.Weapon == WeaponKind.HeavyCannon);
@@ -362,7 +371,7 @@ public class TacticalBattleTests
         for (int i = 0; i < 5; i++) b.Step();
         Assert.Single(b.View(Side.Hand).Markers);
         // the Mandate goes next to the marker's tile: the Writ is not there, the marker goes
-        b.PutForTest(0, new Tile(12, 6), 2);
+        b.PutForTest(0, new Tile(12, -6), 2);
         b.PutForTest(1, new Tile(4, 0), 2);
         b.Step();
         Assert.Empty(b.View(Side.Hand).Markers);
@@ -414,13 +423,15 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical T26, T27
     public void ArcBoundaryGoesToTheStrongerSide()
     {
-        // Mandate: fore 10 heavy + 10 ion beats starboard 6 + 4: on the boundary (2,-2) the fore fires
-        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 0, new Tile(2, -2), out _), 1, 0));
-        // Grudge (a Collective class on the Hand side, fixture): starboard 7 heavy beats fore 4
-        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Grudge", 0, new Tile(2, -2), out _), 1, 0));
-        // T27: facing NE, target (3,0): a = 3, b = 3, the same boundary rule
-        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Grudge", 1, new Tile(3, 0), out _), 1, 0));
-        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 1, new Tile(3, 0), out _), 1, 0));
+        // hexes (sheet §6.2): the cones are cut on the true bearing, whatever the side's strength. Facing N, (2,-3) lies 41 degrees off
+        // the bow (fore) and (3,-4) 46 degrees (starboard), for the fore-strong Mandate and the side-strong Grudge alike
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 0, new Tile(2, -3), out _), 1, 0));
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Grudge", 0, new Tile(2, -3), out _), 1, 0));
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Mandate", 0, new Tile(3, -4), out _), 1, 0));
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Grudge", 0, new Tile(3, -4), out _), 1, 0));
+        // T27: the same two bearings turned 60 degrees with the ship (facing NE): (3,-1) fore, (4,-1) starboard
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 1, new Tile(3, -1), out _), 1, 0));
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Mandate", 1, new Tile(4, -1), out _), 1, 0));
     }
 
     [Fact] // m7-battle-tactical T28
@@ -453,8 +464,8 @@ public class TacticalBattleTests
         b.SetBehaviourForTest(0, Behaviour.Passive); b.SetShieldForTest(0, 0);
         b.SetBehaviourForTest(2, Behaviour.Passive);
         b.PutForTest(1, new Tile(0, 0), 0);
-        b.PutForTest(0, new Tile(0, -4), 4);
-        b.PutForTest(2, new Tile(2, -5), 6); // spotter with a clear view
+        b.PutForTest(0, new Tile(0, -4), 3);
+        b.PutForTest(2, new Tile(2, -5), 5); // spotter with a clear view
         b.SetDebrisForTest(new[] { new Tile(0, -2) });
         for (int i = 0; i < 25; i++) b.Step();
         Assert.True(b.SeenForTest(Side.Hand, 0));
@@ -468,7 +479,7 @@ public class TacticalBattleTests
         var setup = new TacticalSetup { Collective = Side_(Commander.None, "Decree"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, DebrisPercent = 0, BattleSeed = 1 };
         var full = NoClose with { TacticalDamagePercent = 100 }; // parity with today's damage: the played-battle scale off
         var b = TB.Create(setup, null, full);
-        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(0, new Tile(0, -2), 3);
         b.PutForTest(1, new Tile(0, 2), 0);
         b.Step();
         var data = TacticalData.Default; var p = full; var m = new TacticalMath(data, p);
@@ -564,11 +575,13 @@ public class TacticalBattleTests
         var b = Fix(new[] { "Writ" }, new[] { "Mandate", "Mandate", "Mandate", "Mandate", "Edict" }, owner: Side.Collective);
         var own = b.View(Side.Hand).Own;
         var edict = own.Single(u => u.ClassName == "Edict");
-        Assert.True(own.All(u => u.Facing == 4)); // north attacker faces south
+        Assert.True(own.All(u => u.Facing == 3)); // north attacker faces south
         Assert.Equal(0, edict.Anchor.X);
-        Assert.True(own.Where(u => u != edict).All(u => u.Anchor.Y >= edict.Anchor.Y));
+        // the largest ship is placed first, on the central column; on hexes the curved edge lets the next ships sit level with its stern
+        var zone = b.View(Side.Hand).Zone.ToHashSet();
+        Assert.All(own, u => Assert.All(u.Tiles, t => Assert.Contains(t, zone)));
         foreach (var a in own) foreach (var c in own) if (a != c)
-            Assert.DoesNotContain(a.Tiles, t => c.Tiles.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1));
+            Assert.DoesNotContain(a.Tiles, t => c.Tiles.Any(x => Field.Steps(x, t) <= 1));
     }
 
     [Fact] // m7-battle-tactical T32
@@ -626,12 +639,12 @@ public class TacticalBattleTests
     public void AttackOrderGoesToBestRangeAndFires()
     {
         var b = Fix(new[] { "Decree" }, new[] { "Mandate" }, NoClose);
-        b.PutForTest(0, new Tile(0, -8), 4); // the Collective-side Decree (fixture)
+        b.PutForTest(0, new Tile(0, -8), 3); // the Collective-side Decree (fixture)
         b.PutForTest(1, new Tile(0, 7), 0);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.SetBehaviourForTest(1, Behaviour.Passive);
         // the Hand cannot see it at 15 tiles: let a marker exist by sight first
-        b.PutForTest(0, new Tile(0, 2), 4);
+        b.PutForTest(0, new Tile(0, 2), 3);
         b.Step();
         b.Submit(Side.Hand, new AttackOrder(new[] { 1 }, 0));
         b.Step();
@@ -645,7 +658,7 @@ public class TacticalBattleTests
     public void AttackOnATargetNotHurtableYet()
     {
         var b = Fix(new[] { "Mandate", "Mule" }, new[] { "Writ" }, NoClose);
-        b.PutForTest(0, new Tile(0, -3), 4);
+        b.PutForTest(0, new Tile(0, -3), 3);
         b.PutForTest(2, new Tile(0, 3), 0);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.Step();
@@ -662,7 +675,7 @@ public class TacticalBattleTests
         Assert.Contains(b.DrainEvents(null), e => e is Salvo s && s.Shooter == 2 && s.Target == 0);
         // a unit with no weapon at all (a Mule) cannot attack
         var mule = Fix(new[] { "Writ" }, new[] { "Bond" }, NoClose);
-        mule.PutForTest(0, new Tile(0, -2), 4); mule.PutForTest(1, new Tile(0, 1), 0);
+        mule.PutForTest(0, new Tile(0, -2), 3); mule.PutForTest(1, new Tile(0, 1), 0);
         mule.Step();
         long s2 = mule.Submit(Side.Hand, new AttackOrder(new[] { 1 }, 0));
         mule.Step();
@@ -703,15 +716,15 @@ public class TacticalBattleTests
             var rec = new Recorder(new ScriptedAdmiral(TacticalData.Default, NoClose));
             var b = TB.Create(setup, null, NoClose, null, rec);
             // the Hand's ship hides behind a debris wall; moved between two hidden tiles in the two runs
-            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => new Tile(x, 9)));
+            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => Dirs.At(x, 18))); // a wall across the way, half rows 17-18
             b.PutForTest(2, hidden, 0);
             b.SetBehaviourForTest(2, Behaviour.Passive);
             for (int i = 0; i < 1500 && b.Phase == Phase.Running && rec.FirstSeen < 0; i++) b.Step();
             int cut = rec.FirstSeen < 0 ? int.MaxValue : rec.FirstSeen;
             return (rec.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut).ToList(), cut);
         }
-        var a = Run(new Tile(-2, 12));
-        var c = Run(new Tile(3, 12));
+        var a = Run(Dirs.At(-2, 24));
+        var c = Run(Dirs.At(3, 24));
         int cut = Math.Min(a.FirstSeen, c.FirstSeen);
         Assert.Equal(a.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut), c.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut));
         Assert.NotEmpty(a.Orders);
@@ -726,7 +739,7 @@ public class TacticalBattleTests
         Assert.DoesNotContain(mfields, f => f.FieldType == typeof(TB));
         // SideView shows no hidden unit: a hidden enemy is in no member
         var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
-        b.PutForTest(0, new Tile(0, -14), 4);
+        b.PutForTest(0, new Tile(0, -14), 3);
         b.PutForTest(1, new Tile(0, 14), 0);
         b.Step();
         var v = b.View(Side.Hand);
@@ -753,8 +766,8 @@ public class TacticalBattleTests
     public void RetreatByOrder()
     {
         var b = Fix(new[] { "Mandate" }, new[] { "Writ" }, NoClose);
-        b.PutForTest(0, new Tile(0, -12), 4);
-        b.PutForTest(1, new Tile(12, 0), 6);
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(12, 0), 5);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
         int start = b.Tick;
@@ -771,8 +784,8 @@ public class TacticalBattleTests
     public void NoRetreatWithoutTheOrder()
     {
         var b = Fix(new[] { "Mandate" }, new[] { "Writ" }, NoClose);
-        b.PutForTest(0, new Tile(0, -12), 4);
-        b.PutForTest(1, new Tile(10, 0), 6);
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(10, 0), 5);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(15, 0) }));
         for (int i = 0; i < 600; i++) b.Step();
@@ -787,7 +800,7 @@ public class TacticalBattleTests
         var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
         b.Begin();
         foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
-        b.PutForTest(0, new Tile(0, -13), 4); // the attacker's Writ on the third row from its edge
+        b.PutForTest(0, new Tile(0, -13), 3); // the attacker's Writ on the third row from its edge
         b.PutForTest(1, new Tile(0, 15), 0);  // the defender's Writ on its own edge row; never seen (T59 covers the clock start)
         int a = b.ClockStartForTest(Side.Collective), c = a + 900;
         var ev = new List<TacticalEvent>();
@@ -817,7 +830,7 @@ public class TacticalBattleTests
         var b = Fix(new[] { "Mandate" }, new[] { "Mender" }, new TacticalParams(), owner: Side.Hand);
         b.Begin();
         b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
-        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(0, new Tile(0, -2), 3);
         b.PutForTest(1, new Tile(0, 12), 0);
         int a = b.ClockStartForTest(Side.Collective);
         while (b.Tick < a + 960) b.Step();
@@ -837,7 +850,7 @@ public class TacticalBattleTests
     {
         var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: null);
         foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
-        b.PutForTest(0, new Tile(-3, -2), 4);
+        b.PutForTest(0, new Tile(-3, -2), 3);
         b.PutForTest(1, new Tile(3, 2), 0);
         var ev = new List<TacticalEvent>();
         while (b.Tick <= 950) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
@@ -858,8 +871,8 @@ public class TacticalBattleTests
         var b = TB.Create(setup, null, NoClose);
         Assert.True(U(b, 1).IsFlagship);
         Assert.False(U(b, 2).IsFlagship);
-        b.PutForTest(1, new Tile(0, 0), 4);
-        b.PutForTest(0, new Tile(0, -3), 4);
+        b.PutForTest(1, new Tile(0, 0), 3);
+        b.PutForTest(0, new Tile(0, -3), 3);
         b.PutForTest(2, new Tile(8, 8), 0);
         b.SetBehaviourForTest(1, Behaviour.Passive);
         b.SetHitsForTest(1, 1, 4);
@@ -874,7 +887,7 @@ public class TacticalBattleTests
     public void EndWhenTheLastCapitalGoes()
     {
         var b = Fix(new[] { "Barricade" }, new[] { "Writ" }, NoClose);
-        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(0, new Tile(0, -2), 3);
         b.PutForTest(1, new Tile(0, 2), 0);
         b.SetShieldForTest(1, 0);
         int at = StepUntil(b, () => b.Phase == Phase.Ended, 3000);
@@ -982,10 +995,11 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical §16.2 (blind advance): a search tile on known debris must not park the attacker (Ponytail on #578)
     public void BlindAdvanceGoesRoundKnownDebrisAtTheCentre()
     {
-        // the Hand defends at its edge; the Collective attacks blind; a 3 x 3 rock sits on the centre tile, the first search tile
+        // the Hand defends at its edge; the Collective attacks blind; a 7-hex rock (the centre and its ring) sits on the centre tile, the first
+        // search tile
         var b = Fix(new[] { "Decree", "Decree" }, new[] { "Decree" }, owner: Side.Hand, cmd: Commander.Scripted);
-        var rock = new List<Tile>();
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) rock.Add(new Tile(x, y));
+        var rock = new List<Tile> { new Tile(0, 0) };
+        for (int d = 0; d < Dirs.Count; d++) rock.Add(new Tile(0, 0).Step(d));
         b.SetDebrisForTest(rock);
         b.Begin();
         int seen = StepUntil(b, () => b.SeenForTest(Side.Collective, 2), 6000);
@@ -1014,8 +1028,16 @@ public class TacticalBattleTests
     public void Footprints()
     {
         Assert.Equal(Footprint.Line3, TacticalData.Default.Class("Edict").Footprint);
-        Assert.Equal(Footprint.Block3, TacticalData.Default.Class("harvester").Footprint);
+        Assert.Equal(Footprint.Ring7, TacticalData.Default.Class("harvester").Footprint);
         Assert.Equal(Footprint.Single, TacticalData.Default.Class("Mandate").Footprint);
+        // the Edict: 3 hexes in a line along its facing; the harvester: its hex and the ring of 6 around it
+        var b = Fix(new[] { "Writ" }, new[] { "Edict", "harvester" });
+        b.PutForTest(1, new Tile(-5, 0), 0);
+        b.PutForTest(2, new Tile(5, 0), 0);
+        Assert.Equal(new[] { new Tile(-5, -1), new Tile(-5, 0), new Tile(-5, 1) }, U(b, 1).Tiles.OrderBy(t => t.Y).ToArray());
+        var ring = U(b, 2).Tiles.ToHashSet();
+        Assert.Equal(7, ring.Count);
+        Assert.All(ring, t => Assert.True(Field.Steps(t, new Tile(5, 0)) <= 1));
     }
 
     // ---------------------------------------------------------------- Step 2b experiment switches (DEFAULT = today; specs/space-combat/tactical/06-step2b-positioning-report.md)
@@ -1027,13 +1049,13 @@ public class TacticalBattleTests
         {
             var b = Fix(new[] { "Writ" }, new[] { cls }, p);
             b.PutForTest(1, new Tile(0, 0), 0);
-            b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 4));
+            b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 3));
             int start = b.Tick;
-            return StepUntil(b, () => U(b, 1).Facing == 4) - start;
+            return StepUntil(b, () => U(b, 1).Facing == 3) - start;
         }
         var slow = NoClose with { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300 };
-        Assert.Equal(200, Turn(NoClose, "Mandate"));  // large, maneuver 1: 4 turns of 50 ticks (T6)
-        Assert.Equal(400, Turn(slow, "Mandate"));     // large at 200%
+        Assert.Equal(201, Turn(NoClose, "Mandate"));  // large, maneuver 1: 3 turns of 67 ticks (T6)
+        Assert.Equal(402, Turn(slow, "Mandate"));     // large at 200%: 3 turns of 134
         Assert.Equal(Turn(NoClose, "Rake"), Turn(slow, "Rake")); // medium: unchanged
     }
 
@@ -1077,8 +1099,7 @@ public class TacticalBattleTests
 
     private static int StraightRun(Tile a, int sublight)
     {
-        int ax = Math.Abs(a.X), ay = Math.Abs(a.Y), diag = Math.Min(ax, ay), straight = Math.Max(ax, ay) - diag;
-        int cost = diag * 1680 + straight * 1200, speed = 20 + 10 * sublight;
+        int cost = Field.Steps(a, new Tile(0, 0)) * 1200, speed = 20 + 10 * sublight; // hex steps, all 1,200
         return (cost + speed - 1) / speed;
     }
 
@@ -1096,7 +1117,7 @@ public class TacticalBattleTests
         var c = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
         c.Begin();
         foreach (int id in new[] { 0, 1 }) c.SetBehaviourForTest(id, Behaviour.Passive);
-        c.PutForTest(0, new Tile(0, -13), 4);
+        c.PutForTest(0, new Tile(0, -13), 3);
         c.PutForTest(1, new Tile(0, 15), 0);
         for (int i = 0; i < 100; i++) c.Step();
         Assert.True(c.ClockStartForTest(Side.Collective) > 100);
@@ -1119,7 +1140,7 @@ public class TacticalBattleTests
             var b = Fix(new[] { "Writ" }, new[] { "Writ" }, p, owner: Side.Hand);
             b.Begin();
             foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
-            b.PutForTest(0, new Tile(0, 0), 4);   // the attacker on the centre row, which never closes
+            b.PutForTest(0, new Tile(0, 0), 3);   // the attacker on the centre row, which never closes
             b.PutForTest(1, new Tile(0, 15), 0);  // the defender hides on its edge row, passive
             b.SetDebrisForTest(new[] { new Tile(0, 8) }); // a debris tile on the line between them
             return b;
@@ -1137,7 +1158,7 @@ public class TacticalBattleTests
         Assert.True(b.View(Side.Hand).HidingEnded);
         // debris still blocks shots: a defensive Writ (reach 2) next to the debris does not fire through it
         b.SetBehaviourForTest(1, Behaviour.Defensive);
-        b.PutForTest(0, new Tile(0, 7), 4);
+        b.PutForTest(0, new Tile(0, 7), 3);
         b.PutForTest(1, new Tile(0, 9), 0);
         b.DrainEvents(null);
         for (int i = 0; i < 30; i++) b.Step();
@@ -1183,7 +1204,7 @@ public class TacticalBattleTests
         var b = Fix(new[] { target }, Enumerable.Repeat("Decree", n).ToArray(), p);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.SetShieldForTest(0, 0);
-        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(0, new Tile(0, -12), 3);
         ids = Enumerable.Range(1, n).ToList();
         for (int i = 0; i < n; i++) b.PutForTest(1 + i, new Tile(2 * i - (n - 1), 0), 0);
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(-(n - 1), 0) })); // a no-op order to let sight update
@@ -1198,7 +1219,7 @@ public class TacticalBattleTests
         {
             var b = Line(NoClose with { AttackSpread = spread }, 6, out var ids, "Barricade"); // a hull that lives through the first beats
             for (int i = 0; i < ids.Count; i++) b.PutForTest(ids[i], new Tile(0, 2 * i), 0); // a column: every ship's nearest firing tile is the same
-            b.PutForTest(0, new Tile(0, -6), 4);
+            b.PutForTest(0, new Tile(0, -6), 3);
             b.SetHitsForTest(0, 1, 4); // its guns out of action (fixture)
             b.SetBehaviourForTest(0, Behaviour.Defensive); // seen by the column's head (Decree sight 6)
             b.Step();
@@ -1297,7 +1318,7 @@ public class TacticalBattleTests
         var b2 = TB.Create(setup, null, NoClose with { TacticalDamagePercent = pct });
         int ti = target.Side == 1 ? 0 : 1, si = 1 - ti;
         b2.PutForTest(si, new Tile(0, 0), 0);
-        b2.PutForTest(ti, new Tile(0, -Math.Min(bat.Reach, 4)), 4);
+        b2.PutForTest(ti, new Tile(0, -Math.Min(bat.Reach, 4)), 3);
         b2.SetBehaviourForTest(ti, Behaviour.Passive);
         b2.SetBehaviourForTest(si, Behaviour.Defensive);
         b2.DrainEvents(null);
@@ -1325,8 +1346,8 @@ public class TacticalBattleTests
     private static (int Facing, int Toward) EnterReach(bool turned)
     {
         var b = Fix(new[] { "Rake", "Wasp" }, new[] { "Mandate" }, NoClose with { ArriveTurned = turned }, d: 34);
-        b.PutForTest(0, new Tile(0, -14), 4);
-        b.PutForTest(1, new Tile(6, -3), 4);
+        b.PutForTest(0, new Tile(0, -14), 3);
+        b.PutForTest(1, new Tile(6, -3), 3);
         b.PutForTest(2, new Tile(0, 0), 0);
         b.SetBehaviourForTest(1, Behaviour.Passive);
         b.SetBehaviourForTest(2, Behaviour.Passive);
@@ -1337,22 +1358,26 @@ public class TacticalBattleTests
         StepUntil(b, () => Field.Within(U(b, 0).Anchor, new Tile(0, 0), reach), 3000);
         var r = U(b, 0);
         Assert.True(Field.Within(r.Anchor, new Tile(0, 0), reach));
-        return (r.Facing, Dirs.Toward(r.Anchor, new Tile(0, 0)));
+        // the side the target is on, by the hex arc test (sheet §6.2): 0 fore, 1 a broadside, 2 aft
+        var off = new Tile(0, 0) - r.Anchor;
+        long a = Dirs.Dot2(Dirs.Vec(r.Facing), off), c = Dirs.Cross(Dirs.Vec(r.Facing), off);
+        int side = 3 * c * c > a * a ? 1 : a > 0 ? 0 : 2;
+        return (r.Facing, side);
     }
 
     [Fact] // m7-battle-tactical T66: an attack approach enters reach already showing the strongest side
     public void AttackArrivesTurned()
     {
-        var (f, d) = EnterReach(true);
-        Assert.True(f == (d + 2) % 8 || f == (d + 6) % 8, $"facing {f}, target bearing {d}: a broadside should face it");
-        var (f0, d0) = EnterReach(false);
-        Assert.Equal(d0, f0); // the plain approach enters bow first and turns in reach
+        var (f, side) = EnterReach(true);
+        Assert.True(side == 1, $"facing {f}: a broadside should face the target");
+        var (f0, side0) = EnterReach(false);
+        Assert.Equal(0, side0); // the plain approach enters bow first and turns in reach
     }
 
     private static (int AtArrival, int Final) MoveTurned(bool turned)
     {
         var b = Fix(new[] { "Writ" }, new[] { "Decree" }, NoClose with { ArriveTurned = turned });
-        b.PutForTest(1, new Tile(-6, 0), 2);
+        b.PutForTest(1, new Tile(-3, 6), 0);
         b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 0));
         StepUntil(b, () => U(b, 1).Anchor == new Tile(0, 0), 3000);
         int at = U(b, 1).Facing;
@@ -1364,15 +1389,15 @@ public class TacticalBattleTests
     public void MoveArrivesTurned()
     {
         Assert.Equal((0, 0), MoveTurned(true));
-        Assert.Equal((2, 0), MoveTurned(false)); // plain: arrives facing the way it went, then turns
+        Assert.Equal(0, MoveTurned(false).Final); // plain: arrives facing the way it went (N or NE, the path's choice), then turns
     }
 
     /// <summary>A Decree facing north fires its fore side (the strongest) at a Rake to the north and its starboard side at a Rake to the east.</summary>
     private static List<TacticalEvent> TwoSides(int secondary)
     {
         var b = Fix(new[] { "Rake", "Rake" }, new[] { "Decree" }, NoClose with { SecondarySidePercent = secondary });
-        b.PutForTest(0, new Tile(0, -4), 4);
-        b.PutForTest(1, new Tile(4, 0), 6);
+        b.PutForTest(0, new Tile(0, -4), 3);
+        b.PutForTest(1, new Tile(4, 0), 5);
         b.PutForTest(2, new Tile(0, 0), 0);
         b.SetBehaviourForTest(0, Behaviour.Passive);
         b.SetBehaviourForTest(1, Behaviour.Passive);

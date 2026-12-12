@@ -17,6 +17,10 @@ public sealed partial class TacticalBattle
     /// <summary>A carrier that can take squadrons: on the field and not counting down to jump. rule: m7-battle-tactical §13.6</summary>
     private static bool CarrierUp(U c) => IsCarrier(c) && c.OnField && c.Countdown < 0;
 
+    /// <summary>A carrier that still takes squadrons aboard: on the field, retreating and counting down or not (its own recalled wing; every
+    /// berth at the end). rule: m7-battle-tactical §13.4, §17.3 (QA-152, QA-153)</summary>
+    private static bool Takes(U c) => IsCarrier(c) && c.OnField;
+
     /// <summary>Berths taken on a carrier: its squadrons still in the battle, docked or out. rule: m7-battle-tactical §13.6</summary>
     private int BerthsUsed(U c)
     {
@@ -58,8 +62,8 @@ public sealed partial class TacticalBattle
         int n = _occ.Length;
         var g = new long[n]; Array.Fill(g, long.MaxValue);
         var closed = new bool[n];
-        var pq = new PriorityQueue<Tile, (long, int, int)>();
-        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, want.Y, want.X));
+        var pq = new PriorityQueue<Tile, (long, long)>();
+        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, SOrder(q.S, want)));
         while (pq.Count > 0)
         {
             var p = pq.Dequeue();
@@ -67,14 +71,15 @@ public sealed partial class TacticalBattle
             if (closed[pi]) continue;
             closed[pi] = true;
             if (HasRoom(q, p)) return p;
-            for (int d = 0; d < 8; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(q.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt) || _knownDebris[q.S][_field.Idx(nt)]) continue;
                 int ni = _field.Idx(nt);
-                long ng = g[pi] + (Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho);
+                long ng = g[pi] + _p.StepOrtho;
                 if (closed[ni] || ng >= g[ni]) continue;
-                g[ni] = ng; pq.Enqueue(nt, (ng, nt.Y, nt.X));
+                g[ni] = ng; pq.Enqueue(nt, (ng, SOrder(q.S, nt)));
             }
         }
         return q.Anchor;
@@ -132,7 +137,8 @@ public sealed partial class TacticalBattle
             }
             if (q.Kind != OrderKind.Recall || q.Carrier < 0) { q.DockLeft = -1; continue; }
             var cr = _u[q.Carrier];
-            bool on = cr.OnField && cr.Tiles.Contains(q.Anchor) && !q.Stepping;
+            // on the carrier or a step from it, moving or not: a squadron docks on a carrier under way (Admiral on QA-152). rule: m7-battle-tactical §13.4
+            bool on = Takes(cr) && NearShip(cr, q.Anchor);
             if (!on) { q.DockLeft = -1; continue; }
             if (q.DockLeft < 0) q.DockLeft = _p.DockTicks;
             if (--q.DockLeft > 0) continue;
@@ -148,7 +154,7 @@ public sealed partial class TacticalBattle
             if (!q.Docked || !q.InBattle || q.Carrier != c.Id) continue;
             q.Docked = false; q.DockLeft = -1;
             Tile at = c.Anchor; bool found = false;
-            foreach (var t in c.Tiles.OrderBy(x => x.Y).ThenBy(x => x.X)) if (HasRoom(q, t)) { at = t; found = true; break; }
+            foreach (var t in c.Tiles.OrderBy(Field.Order)) if (HasRoom(q, t)) { at = t; found = true; break; }
             if (!found) at = RoomTile(q, c.Anchor);
             q.Anchor = at; q.Tiles = new List<Tile> { at }; q.Dest = at; q.Facing = c.Facing;
             q.Wing = c.Id; q.FireBeat = Tick / _p.BeatTicks + 1;
@@ -167,6 +173,13 @@ public sealed partial class TacticalBattle
         for (int s = 0; s < 2; s++)
             if (s != q.S && _seen[s][q.Id]) { _seen[s][q.Id] = false; _markers[s].Remove(q.Id); }
         Emit(new SquadronDocked(Tick, q.Id, c.Id), MaskOf(q.S));
+    }
+
+    /// <summary>At the end: the lowest-id carrier of side s still on the field (counting down or not) with a free berth, or null. rule: §17.3 (QA-153)</summary>
+    private U? BerthAtEnd(int s)
+    {
+        foreach (var c in _u) if (c.S == s && Takes(c) && FreeBerths(c) > 0) return c;
+        return null;
     }
 
     /// <summary>The lowest-id carrier of side s that is up with a free berth, or null.</summary>
@@ -279,21 +292,21 @@ public sealed partial class TacticalBattle
 
     private static bool NearShip(U ship, Tile t)
     {
-        foreach (var x in ship.Tiles) if (Math.Abs(x.X - t.X) <= 1 && Math.Abs(x.Y - t.Y) <= 1) return true;
+        foreach (var x in ship.Tiles) if (Field.Steps(x, t) <= 1) return true;
         return false;
     }
 
     /// <summary>Recall: fly to the carrier (a stranded squadron to the lowest-id carrier with a free berth); dock on any of its tiles. rule: m7-battle-tactical §13.4, §13.5</summary>
     private void PlanRecall(U q)
     {
-        if (q.Carrier < 0 || !CarrierUp(_u[q.Carrier]))
+        if (q.Carrier < 0 || !Takes(_u[q.Carrier]))
         {
             var c = BerthFor(q.S);
             if (c == null) { q.Carrier = -1; ClearOrder(q); return; }
             q.Carrier = c.Id; q.HadCarrier = true;
         }
         var cr = _u[q.Carrier];
-        if (cr.Tiles.Contains(q.Anchor) && !q.Stepping) { q.Path.Clear(); q.PathIdx = 0; q.Dest = q.Anchor; return; }
+        if (NearShip(cr, q.Anchor) && !q.Stepping) { q.Path.Clear(); q.PathIdx = 0; q.Dest = q.Anchor; return; } // docking (a step from it is enough)
         if (cr.Tiles.Contains(q.Dest) && (q.PathIdx < q.Path.Count || q.Stepping)) return; // on its way
         SquadGo(q, AimTile(q.Anchor, cr), true);
     }
@@ -466,7 +479,8 @@ public sealed partial class TacticalBattle
                 if (!q.HadCarrier && !_startedWithShips[s]) continue; // a side of squadrons only: they are based, nothing to dock on
                 if (ships)
                 {
-                    var c = q.Carrier >= 0 && CarrierUp(_u[q.Carrier]) ? _u[q.Carrier] : BerthFor(s);
+                    // a carrier still on the field is a berth, counting down or not; only ships that jumped took squadrons away (QA-153)
+                    var c = q.Carrier >= 0 && Takes(_u[q.Carrier]) ? _u[q.Carrier] : BerthAtEnd(s);
                     if (c != null) { Dock(q, c); continue; }
                 }
                 q.End = UnitEnd.LostNoBerth; q.LeftTick = Tick;
