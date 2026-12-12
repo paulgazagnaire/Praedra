@@ -47,6 +47,7 @@ public sealed partial class TacticalBattle
         public List<Tile> Reserved = new();
         public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
         public int Countdown = -1; public Tile Edge; public bool HasEdge; public int EdgeTries;
+        public int JumpWait; public bool JumpNow; // a retreating carrier: ticks waited for its wing after the countdown; told to jump now (QA-152)
         // specials. rule: m7-battle-tactical §14.4, §15
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
         public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
@@ -465,6 +466,8 @@ public sealed partial class TacticalBattle
             case RetreatOrder ro:
                 foreach (var u in units)
                 {
+                    // a second Retreat on a carrier already retreating: jump now, without waiting for its wing (Admiral on QA-152). rule: §14.3
+                    if (u.Kind == OrderKind.Retreat && IsCarrier(u)) { u.JumpNow = true; continue; }
                     int k = ro.Edges == null ? -1 : IndexIn(ro.Units, u.Id);
                     StartRetreat(u, k >= 0 ? ro.Edges![k] : null);
                 }
@@ -618,6 +621,7 @@ public sealed partial class TacticalBattle
     {
         u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
         u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
+        u.JumpWait = 0; u.JumpNow = false;
         u.Countdown = -1; u.HasEdge = false; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
         u.Engage = -1; u.DockLeft = -1;
         if (u.C.IsSquadron) u.Dest = u.Stepping ? u.StepTo : u.Anchor;
@@ -730,6 +734,10 @@ public sealed partial class TacticalBattle
         if (edge is Tile e) { u.Edge = e; u.HasEdge = true; } // rule: m7-battle-tactical §14.3 (an edge of the player's or admiral's choice)
         Emit(new RetreatStarted(Tick, u.Id), MaskOf(u.S));
         if (!u.Stepping && !AtExit(u)) PlanRetreat(u, false);
+        // a retreating carrier recalls its own launched squadrons; they dock on it as it goes (Admiral on QA-152). rule: m7-battle-tactical §13.4, §14.3
+        if (IsCarrier(u))
+            foreach (var q in _u)
+                if (q.Carrier == u.Id && q.OnField && q.C.IsSquadron && q.Kind != OrderKind.Recall) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
     }
 
     /// <summary>Where a retreating ship may start its countdown: its chosen edge tile, else any edge tile (a chosen edge it cannot reach: any). rule: m7-battle-tactical §14.3</summary>

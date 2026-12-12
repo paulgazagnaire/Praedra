@@ -150,6 +150,10 @@ public sealed record TacticalParams
     // ---- retreat. rule: m7-battle-tactical §14
     /// <summary>Jump countdown in ticks (15 s). Decided (about 15 s). rule: m7-battle-tactical §14.3</summary>
     public int JumpTicks { get; init; } = 150;
+    /// <summary>A retreating carrier's jump waits for recalled squadrons of its own still flying to it within this many steps. rule: m7-battle-tactical §14.3 (QA-152)</summary>
+    public int JumpWaitTiles { get; init; } = 6;
+    /// <summary>... for at most this many ticks after its countdown ends (10 s). rule: m7-battle-tactical §14.3 (QA-152)</summary>
+    public int JumpWaitTicks { get; init; } = 100;
     /// <summary>Scripted admiral retreats when own strength x 100 &lt; this x enemy strength. Today (0.33). rule: m7-battle-tactical §16.2</summary>
     public int RetreatThresholdPercent { get; init; } = 33;
 

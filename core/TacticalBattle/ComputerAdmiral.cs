@@ -424,7 +424,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>
     /// Leaving: said once (BreakOff, both sides are told), then every ship jumps by the edge tile it reaches soonest that is not toward the enemy;
-    /// carriers recall their wings and wait LeaveWaitTicks for them. Interdicted: the line turns on the interdictor (bombers too), or heads along
+    /// a carrier's Retreat recalls its wing and its jump waits for it (engine, QA-152). Interdicted: the line turns on the interdictor (bombers too), or heads along
     /// the hint while it is unseen. Held: the free ships turn on the holder. Never turns back. rule: §16.4.7
     /// </summary>
     private void Leave(SideView view, List<UnitView> caps, List<UnitView> seen, List<MarkerView> fresh, IOrderSink orders, int tick)
@@ -465,12 +465,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         foreach (var u in caps)
         {
             if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick)) continue;
-            var c = C(u.ClassName);
-            if (c.FighterSquadrons > 0 && squads.Any(q => q.Carrier == u.Id))
-            {
-                if (!_recalled.Contains(u.Id)) { _recalled.Add(u.Id); orders.Submit(new RecallOrder(u.Id)); }
-                if (tick - LeaveTick < _a.LeaveWaitTicks) continue; // waits for its wing, then leaves without it
-            }
+            // a carrier's Retreat recalls its wing and its jump waits for it in the engine (Admiral on QA-152). rule: §16.4.7, §14.3
             // not toward the enemy: the edge tile lies at 90 degrees or more from the way to the enemy's mean (else: farther from it; else any)
             long here = Field.Dist2(u.Anchor, em);
             var toEnemy = em - u.Anchor;
