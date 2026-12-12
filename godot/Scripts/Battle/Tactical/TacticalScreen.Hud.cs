@@ -127,7 +127,7 @@ public partial class TacticalScreen
         AddChild(_hoverPanel);
 
         // ---- keys (top right)
-        var keys = _keys = Ui.Label("Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or Q E turn · W A S D slide · F centre · Home whole field · Alt names",
+        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
             null, Look.Soft, 12, wrap: false);
         keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         keys.GrowHorizontal = GrowDirection.Begin;
@@ -492,8 +492,8 @@ public partial class TacticalScreen
         }
         Add("in", "+", () => ZoomBy(0.7f, Mid()), "Zoom in (pinch, wheel, or =).");
         Add("out", "-", () => ZoomBy(1 / 0.7f, Mid()), "Zoom out (pinch, wheel, or -).");
-        Add("left", "<", () => Turn(-1), "Turn the view left (Q, or Option + two-finger scroll).");
-        Add("right", ">", () => Turn(1), "Turn the view right (E, or Option + two-finger scroll).");
+        Add("left", "<", () => Turn(-1), $"Turn the view left ({TacticalLook.KeyLabel(Key.Q)}, or Option + two-finger scroll).");
+        Add("right", ">", () => Turn(1), $"Turn the view right ({TacticalLook.KeyLabel(Key.E)}, or Option + two-finger scroll).");
         Add("centre", "F", CentreKey, "Centre on the picked ships, or on your fleet (F).");
         Add("whole", "All", ShowWholeField, "The whole field (Home).");
         AddChild(panel);
