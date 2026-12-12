@@ -12,6 +12,7 @@ public partial class StartMenu : Control
     public event Action<Side, Preset, Praedra.Core.Battle.BattleRuleset> NewGameRequested;
     public event Action<string> LoadRequested;   // a save path
     public event Action QuitRequested;
+    public event Action BattleTestRequested; // the battle test mode (tactical space battle; the drawing test is inside it)
 
     Side _side = Side.Hand;
     Preset _preset = Preset.Medium;
@@ -95,6 +96,9 @@ public partial class StartMenu : Control
         _slots = Ui.VBox(2);
         _slots.Visible = false;
         box.AddChild(_slots);
+        var battle = Big("Battle test mode", () => BattleTestRequested?.Invoke());
+        battle.TooltipText = Ui.Wrap("The played space battle on its own: pick both fleets and fight. The battle drawing test is in there too.");
+        box.AddChild(battle);
         box.AddChild(Big("Quit", () => QuitRequested?.Invoke()));
     }
 
