@@ -31,6 +31,13 @@ public sealed class TacticalScript
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         },
+        // the whole field with heavy debris: wreckage must read as an obstacle, not a unit, at a glance
+        "debris" => new BattleTestSetup
+        {
+            Name = "script-debris", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 14,
+            Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
         _ => new BattleTestSetup
         {
             Name = "script-orders", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
@@ -43,7 +50,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind == "look" ? s.ScriptLook(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -287,7 +294,7 @@ public partial class TacticalScreen
     public async Task ScriptLook(TacticalScript sc)
     {
         await Frames(10);
-        string tag = $"pitch{Pitch:0}";
+        string tag = Setup.Debris == 14 ? $"debris14-pitch{Pitch:0}" : $"pitch{Pitch:0}";
         await Shot(sc, $"look-{tag}-start.png");
         // you defend in the set formation; the computer admiral attacks you
         if (_b.Phase == Phase.Deployment) BeginBattle();

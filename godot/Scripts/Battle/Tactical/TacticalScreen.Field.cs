@@ -326,9 +326,10 @@ public partial class TacticalScreen
             }
             if (sel && u.Waypoints != null)
                 foreach (var w in u.Waypoints) TacticalLook.Octagon(_over, TacticalLook.World(w), new Color(TacticalLook.You, 0.9f), 0.3f, 6f);
-            if (u.Order == OrderKind.Attack && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
+            // a target line only for the picked ships: nine ships' lines at once were a web across the screen (Admiral)
+            if (sel && u.Order == OrderKind.Attack && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
             {
-                _over.SurfaceSetColor(new Color(TacticalLook.Enemy, sel ? 0.9f : 0.2f));
+                _over.SurfaceSetColor(new Color(TacticalLook.Enemy, 0.9f));
                 _over.SurfaceAddVertex(d.Shown with { Y = 8 }); _over.SurfaceAddVertex(tp with { Y = 8 });
             }
         }

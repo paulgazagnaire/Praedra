@@ -90,8 +90,7 @@ public partial class TacticalScreen
     /// <summary>A battle sound where it happens. Skipped when muted, off screen behind the camera, or past the repeat cap.</summary>
     void PlayAt(string name, Vector3 at, float db = 0f)
     {
-        if (_muted || !_sfx.TryGetValue(name, out var takes) || takes.Length == 0 || !Allow(name)) return;
-        if (_cam.IsPositionBehind(at)) return;
+        if (_muted || !_sfx.TryGetValue(name, out var takes) || takes.Length == 0 || _cam.IsPositionBehind(at) || !Allow(name)) return;
         var p = _cam.UnprojectPosition(at);
         // a free voice, else the one that started first
         var v = _voices.FirstOrDefault(x => !x.Playing) ?? _voices.OrderBy(x => x.GetPlaybackPosition() < 0.05f ? 1 : 0).ThenByDescending(x => x.GetPlaybackPosition()).First();
@@ -165,7 +164,7 @@ public partial class TacticalScreen
         if (!_draw.TryGetValue(id, out var d)) return;
         bool big = d.C?.Size is SizeClass.Large or SizeClass.Huge;
         PlayAt(big ? "explosion-large" : "explosion-small", d.Shown, big ? 2 : 0);
-        if (IsYours(id)) PlayUi("alarm-ship-lost", -4);
+        if (_you != null && IsYours(id)) PlayUi("alarm-ship-lost", -4); // no alarm when you only watch
     }
 
     void SoundJump(int id) { if (_draw.TryGetValue(id, out var d)) PlayAt("jump-out", d.Shown, -2); }
