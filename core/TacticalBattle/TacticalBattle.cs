@@ -37,7 +37,7 @@ public sealed partial class TacticalBattle
         public bool Stepping; public Tile StepFrom, StepTo; public int StepCost, Progress;
         public bool Turning; public int TurnFrom, TurnTo, TurnLeft, TurnTotal;
         public List<Tile> Reserved = new();
-        public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0);
+        public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
         public int Countdown = -1;
         // guns
         public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;

@@ -90,7 +90,7 @@ public sealed partial class TacticalBattle
             int reach = BestRange(u, t, arc);
             var end = u.PathIdx < u.Path.Count ? u.Path[^1] : u.Anchor;
             var aim = AimTile(end, t);
-            bool ok = Field.Within(end, aim, reach) && KnownClear(u.S, end, aim);
+            bool ok = PlanPair(u, end, t, arc) is (Tile pf, Tile pt) && Field.Within(pf, pt, reach); // nearest tiles both ways (QA-151)
             if (ok && u.PathIdx >= u.Path.Count)
             {
                 // in position: keep the strongest side turned to the target
@@ -128,7 +128,7 @@ public sealed partial class TacticalBattle
         if (!t.OnField) return;
         var arc = StrongestArc(u, t);
         int reach = BestRange(u, t, arc);
-        bool Goal(Tile p) { var aim = AimTile(p, t); return Field.Within(p, aim, reach) && KnownClear(u.S, p, aim); }
+        bool Goal(Tile p) => PlanPair(u, p, t, arc) is (Tile f, Tile a) && Field.Within(f, a, reach); // nearest tiles both ways (QA-151)
         var path = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll) ?? Nearest(u, t.Anchor, blockAll);
         SetPath(u, path);
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
@@ -205,6 +205,43 @@ public sealed partial class TacticalBattle
         return best;
     }
 
+    /// <summary>
+    /// The nearest pair of tiles between two footprints (smallest dx² + dy²) among the pairs that pass <paramref name="clear"/>; the same pair
+    /// whichever footprint comes first (ties: the lower unit id's tile in tile order, then the other's). Every distance between two units is
+    /// measured on this pair, and a firing side is taken from its bearing, so a ship of several tiles reaches, sees and is reached the same
+    /// way in both directions (QA-151). Null when no pair passes. rule: m7-battle-tactical §4.5
+    /// </summary>
+    private static (Tile From, Tile To)? NearPair(IReadOnlyList<Tile> a, int aId, IReadOnlyList<Tile> b, int bId, Func<Tile, Tile, bool>? clear)
+    {
+        (Tile, Tile)? best = null; long bd = long.MaxValue; (int, int, int, int) bk = default;
+        foreach (var x in a)
+            foreach (var y in b)
+            {
+                long d = Field.Dist2(x, y);
+                if (d > bd) continue;
+                // the tie key in a fixed order of the two units, so A to B and B to A pick the same pair
+                var (lo, hi) = aId <= bId ? (x, y) : (y, x);
+                var k = (lo.Y, lo.X, hi.Y, hi.X);
+                if (d == bd && k.CompareTo(bk) >= 0) continue;
+                if (clear != null && !clear(x, y)) continue;
+                best = (x, y); bd = d; bk = k;
+            }
+        return best;
+    }
+
+    /// <summary>The planning pair for unit u standing on anchor p (facing as it will turn there to show <paramref name="arc"/>) against t, on the
+    /// debris side s knows. rule: m7-battle-tactical §4.5, §11 (Attack)</summary>
+    private (Tile From, Tile To)? PlanPair(U u, Tile p, U t, Arc arc)
+    {
+        IReadOnlyList<Tile> foot = new[] { p };
+        if (u.C.Footprint != Footprint.Single)
+        {
+            int f = CanTurn(u) ? FacingFor(arc, Dirs.Toward(p, AimTile(p, t))) : u.Facing;
+            foot = p == u.Anchor && f == u.Facing ? u.Tiles : Foot(u.C, p, f);
+        }
+        return NearPair(foot, u.Id, t.Tiles, t.Id, (x, y) => KnownClear(u.S, x, y));
+    }
+
     /// <summary>A clear line as side s knows the debris (for planning: no peeking at unknown debris).</summary>
     private bool KnownClear(int s, Tile a, Tile b)
     {
@@ -231,15 +268,18 @@ public sealed partial class TacticalBattle
         return r;
     }
 
+    /// <summary>Sight between footprints: any own tile to any of the target's tiles, adjacent or within sight with a clear line (the nearest such
+    /// pair decides; QA-151). rule: m7-battle-tactical §4.5, §6.4</summary>
     private bool Sees(U v, U e)
     {
         int r = SightOn(v, e);
-        foreach (var t in e.Tiles)
-        {
-            // adjacent is always seen. rule: m7-battle-tactical §6.4
-            if (Math.Abs(t.X - v.Anchor.X) <= 1 && Math.Abs(t.Y - v.Anchor.Y) <= 1) return true;
-            if (Field.Within(v.Anchor, t, r) && _field.Clear(v.Anchor, t)) return true;
-        }
+        foreach (var o in v.Tiles)
+            foreach (var t in e.Tiles)
+            {
+                // adjacent is always seen. rule: m7-battle-tactical §6.4
+                if (Math.Abs(t.X - o.X) <= 1 && Math.Abs(t.Y - o.Y) <= 1) return true;
+                if (Field.Within(o, t, r) && _field.Clear(o, t)) return true;
+            }
         return false;
     }
 
@@ -251,13 +291,14 @@ public sealed partial class TacticalBattle
             // debris knowledge: within sight radius with a clear line (the debris tile does not block its own line). rule: m7-battle-tactical §6.6
             foreach (var v in _u)
             {
-                if (v.S != s || !v.OnField || v.SightAnchor == v.Anchor) continue;
-                v.SightAnchor = v.Anchor;
+                if (v.S != s || !v.OnField || (v.SightAnchor == v.Anchor && v.SightFacing == v.Facing)) continue;
+                v.SightAnchor = v.Anchor; v.SightFacing = v.Facing;
                 foreach (var d in _field.DebrisTiles)
                 {
                     int i = _field.Idx(d);
                     if (_knownDebris[s][i]) continue;
-                    if (Field.Within(v.Anchor, d, v.C.Sight) && _field.Clear(v.Anchor, d)) { _knownDebris[s][i] = true; learned = true; }
+                    foreach (var o in v.Tiles)
+                        if (Field.Within(o, d, v.C.Sight) && _field.Clear(o, d)) { _knownDebris[s][i] = true; learned = true; break; } // from every own tile (QA-151)
                 }
             }
             if (learned) _knownLines[s].Clear();
@@ -322,10 +363,10 @@ public sealed partial class TacticalBattle
     /// The arc that engages a target at offset d (true geometry, integers): fore a &gt; |b|, aft -a &gt; |b|, starboard b &gt; |a|, port -b &gt; |a|;
     /// on a boundary (or the same tile) the side with the higher dps against it, ties fore, port, starboard, aft. rule: m7-battle-tactical §8.1 to §8.3
     /// </summary>
-    private Arc ArcOf(U u, Tile aim, U t)
+    private Arc ArcOf(U u, Tile from, Tile aim, U t)
     {
         long fx = Dirs.Dx[u.Facing], fy = Dirs.Dy[u.Facing];
-        long dx = aim.X - u.Anchor.X, dy = aim.Y - u.Anchor.Y;
+        long dx = aim.X - from.X, dy = aim.Y - from.Y;
         long a = fx * dx + fy * dy, b = fx * dy - fy * dx;
         long aa = Math.Abs(a), ab = Math.Abs(b);
         if (a > ab) return Arc.Fore;
@@ -348,14 +389,14 @@ public sealed partial class TacticalBattle
     }
 
     /// <summary>This arc's dps (milli, hit chance in, no hull ratio) against t counting only batteries that reach the aim tile.</summary>
-    private long ArcDpsAt(U u, Arc arc, U t, Tile aim)
+    private long ArcDpsAt(U u, Arc arc, U t, Tile from, Tile aim)
     {
         var per = _m.PerBattery(u.C, t.C, t.Shield > 0);
         long sum = 0;
         for (int i = 0; i < per.Length; i++)
         {
             var b = u.C.Batteries[i];
-            if (b.Arc != arc || per[i] <= 0 || !Field.Within(u.Anchor, aim, b.Reach)) continue;
+            if (b.Arc != arc || per[i] <= 0 || !Field.Within(from, aim, b.Reach)) continue;
             sum += TacticalMath.GunsActive(b, u.Hits[1]) * per[i];
         }
         return sum;
@@ -392,6 +433,7 @@ public sealed partial class TacticalBattle
         // 10.4 to 10.8: target choice per arc, then fire; units in id order, batteries in file order
         var chosen = new int[4];
         var aims = new Tile[4];
+        var froms = new Tile[4];
         foreach (var u in _u)
         {
             if (!u.OnField || u.C.Batteries.Count == 0) continue;
@@ -405,27 +447,27 @@ public sealed partial class TacticalBattle
             foreach (var e in _u)
             {
                 if (e.S == s || !e.OnField || !_seen[s][e.Id]) continue;
-                var aim = AimTile(u.Anchor, e);
-                if (!Field.Within(u.Anchor, aim, LongestArcReach(u))) continue;
-                var arc = ArcOf(u, aim, e);
+                // the nearest pair of tiles with a clear line: distance, line and firing side all come from it (QA-151). rule: m7-battle-tactical §4.5, §10.3
+                var pair = NearPair(u.Tiles, u.Id, e.Tiles, e.Id, (x, y) => _p.ShipsBlockFire ? _field.Clear(x, y, z => ShipOn(z, u, e)) : _field.Clear(x, y));
+                if (pair is not (Tile from, Tile aim) || !Field.Within(from, aim, LongestArcReach(u))) continue;
+                var arc = ArcOf(u, from, aim, e);
                 int ai = (int)arc;
-                long dps = ArcDpsAt(u, arc, e, aim);
+                long dps = ArcDpsAt(u, arc, e, from, aim);
                 if (dps <= 0) continue;
-                if (!(_p.ShipsBlockFire ? _field.Clear(u.Anchor, aim, x => ShipOn(x, u, e)) : _field.Clear(u.Anchor, aim))) continue;
                 // i: the attack target
-                if (e.Id == ordered) { chosen[ai] = e.Id; aims[ai] = aim; bestScore[ai] = long.MaxValue; continue; }
+                if (e.Id == ordered) { chosen[ai] = e.Id; aims[ai] = aim; froms[ai] = from; bestScore[ai] = long.MaxValue; continue; }
                 if (passive || bestScore[ai] == long.MaxValue) continue;
                 // ii: last beat's target of this arc while committed
                 if (e.Id == u.ArcTarget[ai] && beat - u.ArcBeat[ai] < _p.CommitBeats)
                 {
-                    chosen[ai] = e.Id; aims[ai] = aim; bestScore[ai] = long.MaxValue - 1; cand[ai] = true; continue;
+                    chosen[ai] = e.Id; aims[ai] = aim; froms[ai] = from; bestScore[ai] = long.MaxValue - 1; cand[ai] = true; continue;
                 }
                 if (cand[ai]) continue;
                 // iii: threat x min(1000, expected x 1000 / (hull + shield))
                 long expected = dps * _p.ExpectedHorizon;
                 long remaining = Math.Max(1, e.Hull + e.Shield);
                 long score = threat[e.Id] * Math.Min(1000, expected * 1000 / remaining);
-                if (score > bestScore[ai]) { bestScore[ai] = score; chosen[ai] = e.Id; aims[ai] = aim; }
+                if (score > bestScore[ai]) { bestScore[ai] = score; chosen[ai] = e.Id; aims[ai] = aim; froms[ai] = from; }
             }
             if (_p.StrongestSideOnly)
             {
@@ -435,7 +477,7 @@ public sealed partial class TacticalBattle
                 {
                     int ai = (int)arc;
                     if (chosen[ai] < 0) continue;
-                    long v = ArcDpsAt(u, arc, _u[chosen[ai]], aims[ai]);
+                    long v = ArcDpsAt(u, arc, _u[chosen[ai]], froms[ai], aims[ai]);
                     if (chosen[ai] == ordered) v = long.MaxValue;
                     if (v > kv) { kv = v; keep = ai; }
                 }
@@ -446,7 +488,7 @@ public sealed partial class TacticalBattle
                 if (chosen[ai] >= 0 && chosen[ai] != u.ArcTarget[ai]) { u.ArcTarget[ai] = chosen[ai]; u.ArcBeat[ai] = beat; }
                 if (chosen[ai] < 0) u.ArcTarget[ai] = -1;
             }
-            Fire(u, chosen, aims);
+            Fire(u, chosen, froms, aims);
         }
 
         ApplyDamage(beat);
@@ -489,7 +531,7 @@ public sealed partial class TacticalBattle
     }
 
     /// <summary>One hit draw per active gun of every battery that fires (deflected or not). rule: m7-battle-tactical §10.8, §Random draws (a)</summary>
-    private void Fire(U u, int[] chosen, Tile[] aims)
+    private void Fire(U u, int[] chosen, Tile[] froms, Tile[] aims)
     {
         long hr = u.HullRatio;
         for (int bi = 0; bi < u.C.Batteries.Count; bi++)
@@ -499,7 +541,7 @@ public sealed partial class TacticalBattle
             if (chosen[ai] < 0 || u.Cool[bi] > 0) continue;
             var t = _u[chosen[ai]];
             int guns = TacticalMath.GunsActive(b, u.Hits[1]);
-            if (guns <= 0 || !Field.Within(u.Anchor, aims[ai], b.Reach)) continue;
+            if (guns <= 0 || !Field.Within(froms[ai], aims[ai], b.Reach)) continue;
             if (_m.ShotValue(b.Weapon, b.ShotMilli, u.C, t.C, t.Shield > 0) <= 0) continue; // holds fire, cooldown stays 0
             u.Cool[bi] = b.Reload;
             uint thr = _d.Weapon(b.Weapon).Threshold[(int)t.C.Size];
