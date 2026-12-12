@@ -53,6 +53,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             orders.Submit(new SetBehaviourOrder(own.Select(u => u.Id).ToList(), _aggressive ? Behaviour.Aggressive : Behaviour.Defensive));
         }
 
+        Specials(view, own, orders);
         if (_retreating) { OrderOut(view, own, orders); return; }
 
         // morale: own x 100 < threshold x enemy, both from what the view shows. rule: m7-battle-tactical §16.2 (retreat)
@@ -122,7 +123,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             foreach (var u in own)
             {
                 var uc = C(u.ClassName);
-                if (!uc.HasWeapon || u.Order == OrderKind.Retreat) continue;
+                if (!uc.HasWeapon || u.Order == OrderKind.Retreat || u.Order == OrderKind.HoldBeam) continue;
                 int target = _focus;
                 if (spread)
                 {
@@ -184,6 +185,31 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         if (view.KnownDebris.Contains(step)) return;
         _goal = goal;
         orders.Submit(new MoveOrder(movers.Select(u => u.Id).ToList(), new[] { step }, Dirs.Toward(lead, goal)));
+    }
+
+    /// <summary>
+    /// Specials: every interdictor switches its field on once an enemy unit is seen and keeps it on; a free Hold beam (power and counter allowing)
+    /// takes the nearest seen smaller enemy capital ship whose jump countdown runs (the spool-up is seen). rule: m7-battle-tactical §16.2 (hold and interdiction)
+    /// </summary>
+    private void Specials(SideView view, List<UnitView> own, IOrderSink orders)
+    {
+        if (view.Enemies.Count > 0)
+            foreach (var u in own)
+                if (!u.Interdicting && C(u.ClassName).GravityWell > 0) orders.Submit(new InterdictionOrder(u.Id, true));
+        var leaving = view.Enemies.Where(e => !e.IsSquadron && e.CountdownTicksLeft >= 0 && e.HeldBy < 0).ToList();
+        if (leaving.Count == 0) return;
+        var taken = new HashSet<int>(own.Where(u => u.Order == OrderKind.HoldBeam).Select(u => u.OrderTarget));
+        foreach (var h in own.OrderBy(u => u.Id))
+        {
+            var hc = C(h.ClassName);
+            if (hc.HoldBeamPower < _p.HoldBeamMinPower || hc.HoldBeamReach <= 0 || h.Order is OrderKind.HoldBeam or OrderKind.Retreat || h.Holding >= 0) continue;
+            if (h.Hits is { Count: > 2 } hits && hits[2] > 0) continue;
+            var t = leaving.Where(e => !taken.Contains(e.Id) && C(e.ClassName).HullMilli < hc.HullMilli)
+                .OrderBy(e => Field.Dist2(h.Anchor, e.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
+            if (t == null) continue;
+            taken.Add(t.Id);
+            orders.Submit(new HoldBeamOrder(h.Id, t.Id));
+        }
     }
 
     /// <summary>The length of one bound of the blind advance (4 tiles). rule: m7-battle-tactical §16.2 (advance as a line)</summary>
