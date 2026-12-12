@@ -71,6 +71,9 @@ public sealed partial class TacticalBattle
     private readonly SortedDictionary<int, MarkerView>[] _markers = { new(), new() };
     private readonly int[] _closed = new int[2], _nextClose = new int[2], _lastShot = new int[2];
     private readonly bool[] _closingActive = new bool[2];
+    // the tick each side's quiet clock may start: its first sighting of an enemy, or its travel allowance. rule: m7-battle-tactical §17.2
+    private readonly int[] _clockFrom = new int[2];
+    private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
     private readonly List<(long Seq, int Side, TacticalOrder O)> _pending = new();
@@ -194,6 +197,7 @@ public sealed partial class TacticalBattle
             // the defender sees the attacker's arrival positions and classes; they stay as last-seen markers. rule: m7-battle-tactical §9.5
             foreach (var u in _u.Where(x => x.S != def)) _markers[def][u.Id] = Marker(u, 0);
         }
+        for (int s = 0; s < 2; s++) _clockFrom[s] = TravelAllowance(s);
         for (int s = 0; s < 2; s++)
             if (_setup.Of(SideOf(s)).ArrivesRetreating) // rule: m7-battle-tactical §9.7
                 foreach (var u in _u.Where(x => x.S == s)) StartRetreat(u);

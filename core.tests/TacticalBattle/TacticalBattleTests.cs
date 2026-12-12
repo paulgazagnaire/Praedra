@@ -466,11 +466,12 @@ public class TacticalBattleTests
     {
         // a Decree (Collective side, fixture) and a Mandate 4 tiles apart, each with its strongest side (fore) on the other, defensive, no movement
         var setup = new TacticalSetup { Collective = Side_(Commander.None, "Decree"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, DebrisPercent = 0, BattleSeed = 1 };
-        var b = TB.Create(setup, null, NoClose);
+        var full = NoClose with { TacticalDamagePercent = 100 }; // parity with today's damage: the played-battle scale off
+        var b = TB.Create(setup, null, full);
         b.PutForTest(0, new Tile(0, -2), 4);
         b.PutForTest(1, new Tile(0, 2), 0);
         b.Step();
-        var data = TacticalData.Default; var p = NoClose; var m = new TacticalMath(data, p);
+        var data = TacticalData.Default; var p = full; var m = new TacticalMath(data, p);
         var dc = data.Class("Decree"); var mc = data.Class("Mandate");
         long[] hull = { dc.HullMilli, mc.HullMilli }, shield = { dc.ShieldPoolMilli, mc.ShieldPoolMilli };
         int[][] hits = { new int[5], new int[5] };
@@ -787,19 +788,20 @@ public class TacticalBattleTests
         b.Begin();
         foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
         b.PutForTest(0, new Tile(0, -13), 4); // the attacker's Writ on the third row from its edge
-        b.PutForTest(1, new Tile(0, 15), 0);  // the defender's Writ on its own edge row
+        b.PutForTest(1, new Tile(0, 15), 0);  // the defender's Writ on its own edge row; never seen (T59 covers the clock start)
+        int a = b.ClockStartForTest(Side.Collective), c = a + 900;
         var ev = new List<TacticalEvent>();
-        while (b.Tick < 900) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        while (b.Tick < c) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
         Assert.Empty(ev.OfType<RowClosed>());
-        Assert.Contains(ev, e => e is ClosingWarning w && w.TicksLeft == 300 && w.Tick == 600);
+        Assert.Contains(ev, e => e is ClosingWarning w && w.TicksLeft == 300 && w.Tick == c - 300);
         b.Step(); ev.AddRange(b.DrainEvents(null));
         var first = Assert.Single(ev.OfType<RowClosed>());
-        Assert.Equal((900, Side.Collective, -15), (first.Tick, first.Side, first.Row));
-        while (b.Phase == Phase.Running && b.Tick <= 1000) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
-        Assert.Equal(new[] { 900, 950, 1000 }, ev.OfType<RowClosed>().Select(r => r.Tick));
+        Assert.Equal((c, Side.Collective, -15), (first.Tick, first.Side, first.Row));
+        while (b.Phase == Phase.Running && b.Tick <= c + 100) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        Assert.Equal(new[] { c, c + 50, c + 100 }, ev.OfType<RowClosed>().Select(r => r.Tick));
         Assert.DoesNotContain(ev, e => e is RowClosed r && r.Side == Side.Hand); // the defender's half never closes
         var f = Assert.Single(ev.OfType<ForcedOut>());
-        Assert.Equal((1000, 0), (f.Tick, f.Unit));
+        Assert.Equal((c + 100, 0), (f.Tick, f.Unit));
         Assert.Equal(Phase.Ended, b.Phase);
         Assert.Equal(BattleOutcome.Retreated, b.Result!.Summary.CollectiveOutcome);
         Assert.Equal(UnitEnd.ForcedOut, b.Result.Units[0].End);
@@ -813,7 +815,8 @@ public class TacticalBattleTests
         b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
         b.PutForTest(0, new Tile(0, -2), 4);
         b.PutForTest(1, new Tile(0, 12), 0);
-        while (b.Tick < 960) b.Step();
+        int a = b.ClockStartForTest(Side.Collective);
+        while (b.Tick < a + 960) b.Step();
         Assert.Equal(2, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
         b.SetShieldForTest(1, 0);
         b.PutForTest(1, new Tile(0, 2), 0);
@@ -1051,8 +1054,111 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical Step 2b: TacticalDamagePercent
     public void PlayedBattleDamageScale()
     {
-        long today = HullLostOnFirstHit(NoClose, 4), half = HullLostOnFirstHit(NoClose with { TacticalDamagePercent = 50 }, 4);
+        long today = HullLostOnFirstHit(NoClose with { TacticalDamagePercent = 100 }, 4), half = HullLostOnFirstHit(NoClose with { TacticalDamagePercent = 50 }, 4);
+        Assert.Equal(50, new TacticalParams().TacticalDamagePercent); // Admiral 2026-12-12: the played battle deals half of today's damage
         Assert.True(today > 0);
         Assert.InRange(half * 100, today * 49, today * 51);
+    }
+
+    // ---------------------------------------------------------------- closing field fixes from play (Admiral 2026-12-12)
+
+    private static int StraightRun(Tile a, int sublight)
+    {
+        int ax = Math.Abs(a.X), ay = Math.Abs(a.Y), diag = Math.Min(ax, ay), straight = Math.Max(ax, ay) - diag;
+        int cost = diag * 1680 + straight * 1200, speed = 20 + 10 * sublight;
+        return (cost + speed - 1) / speed;
+    }
+
+    [Fact] // m7-battle-tactical T59
+    public void QuietClockStartsAtSightingOrTravelAllowance()
+    {
+        // a) no sighting: the slowest deployed ship's straight run to the centre tile + 300 ticks; the Bond (sublight 2) sets it, not the Writ (3)
+        var b = Fix(new[] { "Writ", "Bond" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        int expect = Math.Max(StraightRun(U(b, 0).Anchor, 3), StraightRun(U(b, 1).Anchor, 2)) + 300;
+        Assert.Equal(expect, b.ClockStartForTest(Side.Collective));
+        Assert.True(StraightRun(U(b, 1).Anchor, 2) > StraightRun(U(b, 0).Anchor, 3));
+        Assert.Equal(900 + expect, b.View(Side.Collective).TicksToClose[(int)Side.Collective]);
+
+        // b) the attacker sees an enemy before that: the clock starts at the sighting
+        var c = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        c.Begin();
+        foreach (int id in new[] { 0, 1 }) c.SetBehaviourForTest(id, Behaviour.Passive);
+        c.PutForTest(0, new Tile(0, -13), 4);
+        c.PutForTest(1, new Tile(0, 15), 0);
+        for (int i = 0; i < 100; i++) c.Step();
+        Assert.True(c.ClockStartForTest(Side.Collective) > 100);
+        c.SetBehaviourForTest(1, Behaviour.Defensive); // no stealth: seen within sight
+        c.PutForTest(1, new Tile(0, -10), 0);
+        c.Step();
+        Assert.True(c.SeenForTest(Side.Collective, 1));
+        Assert.Equal(100, c.ClockStartForTest(Side.Collective));
+        var ev = new List<TacticalEvent>();
+        c.PutForTest(1, new Tile(0, 15), 0); // gone out of sight again: the clock keeps its start
+        while (c.Phase == Phase.Running && c.Tick <= 1000) { c.Step(); ev.AddRange(c.DrainEvents(null)); }
+        Assert.Equal(1000, ev.OfType<RowClosed>().First().Tick);
+    }
+
+    [Fact] // m7-battle-tactical T60
+    public void HidingEndsAfterClosing()
+    {
+        TB Stall(TacticalParams p)
+        {
+            var b = Fix(new[] { "Writ" }, new[] { "Writ" }, p, owner: Side.Hand);
+            b.Begin();
+            foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+            b.PutForTest(0, new Tile(0, 0), 4);   // the attacker on the centre row, which never closes
+            b.PutForTest(1, new Tile(0, 15), 0);  // the defender hides on its edge row, passive
+            b.SetDebrisForTest(new[] { new Tile(0, 8) }); // a debris tile on the line between them
+            return b;
+        }
+        var b = Stall(new TacticalParams());
+        int c = b.ClockStartForTest(Side.Collective) + 900, full = c + 50 * 14; // R = 15: the 15th row closes 14 steps after the first
+        var ev = new List<TacticalEvent>();
+        while (b.Phase == Phase.Running && b.Tick <= full + 1) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        Assert.Equal(15, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
+        var h = Assert.Single(ev.OfType<HidingEnded>());
+        Assert.Equal(full, h.Tick);
+        // both sides see each other although the defender is passive and a debris tile is on the line; the views say so
+        Assert.True(b.SeenForTest(Side.Collective, 1));
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+        Assert.True(b.View(Side.Hand).HidingEnded);
+        // debris still blocks shots: a defensive Writ (reach 2) next to the debris does not fire through it
+        b.SetBehaviourForTest(1, Behaviour.Defensive);
+        b.PutForTest(0, new Tile(0, 7), 4);
+        b.PutForTest(1, new Tile(0, 9), 0);
+        b.DrainEvents(null);
+        for (int i = 0; i < 30; i++) b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+        Assert.DoesNotContain(b.DrainEvents(null), e => e is Salvo);
+        // switch off: no reveal
+        var off = Stall(new TacticalParams { HidingEndsAfterClosing = false });
+        var ev2 = new List<TacticalEvent>();
+        while (off.Phase == Phase.Running && off.Tick <= full + 100) { off.Step(); ev2.AddRange(off.DrainEvents(null)); }
+        Assert.DoesNotContain(ev2, e => e is HidingEnded);
+        Assert.False(off.SeenForTest(Side.Collective, 1));
+    }
+
+    [Fact] // m7-battle-tactical T61 (the screen lead's stall replay: Hand attacks a Collective system, field 3, seed 2)
+    public void StallReplayEndsBeforeTheCap()
+    {
+        TacticalResult Play(bool hidingEnds)
+        {
+            var setup = new TacticalSetup
+            {
+                Hand = Side_(Commander.None, "Mandate", "Mandate", "Decree", "Decree", "Warrant", "Warrant", "Writ", "Writ", "Statute", "Edict"),
+                Collective = Side_(Commander.Scripted, "Barricade", "Rake", "Rake", "Shiv", "Shiv", "Homeward", "Wasp", "Dodger"),
+                Owner = Side.Collective, FieldSeed = 3, BattleSeed = 2,
+            };
+            var b = TB.Create(setup, null, new TacticalParams { HidingEndsAfterClosing = hidingEnds });
+            b.Begin();
+            var hand = b.View(Side.Hand).Own.Select(u => u.Id).ToList();
+            b.Submit(Side.Hand, new SetBehaviourOrder(hand, Behaviour.Aggressive));
+            b.Submit(Side.Hand, new MoveOrder(hand, new[] { new Tile(0, 0) }));
+            return b.Run();
+        }
+        Assert.True(Play(false).EndedByCap); // the stall as the screen saw it
+        var r = Play(true);
+        Assert.False(r.EndedByCap);
+        Assert.True(r.FirstShotTick >= 0);
     }
 }

@@ -270,8 +270,8 @@ public sealed partial class TacticalBattle
             foreach (var e in _u)
             {
                 if (e.S == s || !e.OnField) continue;
-                bool now = false;
-                foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
+                bool now = _hidingEnded; // after hiding ends everyone on the field is seen. rule: m7-battle-tactical §17.2a
+                if (!now) foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
                 bool was = _seen[s][e.Id];
                 if (now) _lastSeen[s][e.Id] = (e.Anchor, e.Facing, e.Hull, e.Shield, Tick);
                 if (now == was) continue;
@@ -280,6 +280,7 @@ public sealed partial class TacticalBattle
                 {
                     _markers[s].Remove(e.Id);
                     if (_firstSight < 0) _firstSight = Tick;
+                    if (Tick < _clockFrom[s]) _clockFrom[s] = Tick; // the quiet clock starts at the side's first sighting. rule: m7-battle-tactical §17.2
                     Emit(new EnemySighted(Tick, e.Id), MaskOf(s));
                 }
                 else
@@ -648,7 +649,7 @@ public sealed partial class TacticalBattle
         {
             if (!_attacker[s]) continue;
             // interdiction pauses the closing (ClosingPausedByInterdiction): no interdiction exists in this slice, so the pause never applies yet
-            int quiet = Tick - _lastShot[s];
+            int quiet = QuietOf(s);
             if (_closingActive[s] && quiet < _p.ClosingQuietTicks)
             {
                 _closingActive[s] = false;
@@ -676,6 +677,39 @@ public sealed partial class TacticalBattle
                 Emit(new ForcedOut(Tick, u.Id), mask);
             }
         }
+        // hiding ends: every attacker half closed to the centre line and no shot by anyone for ClosingQuietTicks. rule: m7-battle-tactical §17.2a
+        if (_p.HidingEndsAfterClosing && !_hidingEnded)
+        {
+            bool allClosed = true;
+            for (int s = 0; s < 2; s++) if (_attacker[s] && _closed[s] < R) allClosed = false;
+            if (allClosed && Tick - Math.Max(_lastShot[0], _lastShot[1]) >= _p.ClosingQuietTicks)
+            {
+                _hidingEnded = true;
+                Emit(new HidingEnded(Tick), 7);
+            }
+        }
+    }
+
+    /// <summary>Ticks since the side's quiet clock last restarted: its last shot, or the clock start (first sighting or travel allowance);
+    /// negative before the clock starts. rule: m7-battle-tactical §17.2</summary>
+    private int QuietOf(int s) => Tick - Math.Max(_lastShot[s], _clockFrom[s]);
+
+    /// <summary>The ticks the side's slowest deployed ship needs for a straight run from its anchor to the centre tile (diagonal steps first,
+    /// turns not counted), plus ClosingTravelExtraTicks. Capital ships only; a side of squadrons only uses its squadrons. rule: m7-battle-tactical §17.2</summary>
+    private int TravelAllowance(int s)
+    {
+        bool caps = _u.Any(x => x.S == s && !x.C.IsSquadron);
+        int worst = 0;
+        foreach (var u in _u)
+        {
+            if (u.S != s || !u.OnField || (caps && u.C.IsSquadron)) continue;
+            int ax = Math.Abs(u.Anchor.X), ay = Math.Abs(u.Anchor.Y);
+            int diag = Math.Min(ax, ay), straight = Math.Max(ax, ay) - diag;
+            int cost = diag * _p.StepDiag + straight * _p.StepOrtho;
+            int speed = Math.Max(1, SpeedOf(u));
+            worst = Math.Max(worst, (cost + speed - 1) / speed);
+        }
+        return worst + _p.ClosingTravelExtraTicks;
     }
 
     // ================================================================== flagships. rule: m7-battle-tactical §17.1

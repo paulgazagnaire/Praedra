@@ -29,6 +29,7 @@ internal static class TacticalFixtures
         public long TrapDealtDef, TrapDealtAtt; // first 10 s after the spring (or the first shot), thousandths of a point
         public int Open = -1;
         public long HitsAll, HitsAft;
+        public bool HidingEnded;
         public long PoolC, PoolH;              // starting hull + shields, thousandths
         public int? PincerLag;                 // seconds from the front group's first salvo to the flank group's
         public double TargetsPerBeat; // mean distinct targets under fire per beat, attacker side
@@ -142,7 +143,7 @@ internal static class TacticalFixtures
         var sprung = outs.Where(o => o.Open >= 0).ToList();
         var lags = outs.Where(o => o.PincerLag.HasValue).Select(o => o.PincerLag!.Value).ToList();
         long ha = outs.Sum(o => o.HitsAll), hf = outs.Sum(o => o.HitsAft);
-        string aftShare = ha == 0 ? "" : $" | aft hits {100.0 * hf / ha:F1}%";
+        string aftShare = (ha == 0 ? "" : $" | aft hits {100.0 * hf / ha:F1}%") + $" | hiding ended {outs.Count(o => o.HidingEnded)}";
         string lag = lags.Count > 0 ? $" | flank in 20 s {lags.Count(l => l != int.MaxValue && Math.Abs(l) <= 20)}/{lags.Count}, median lag {Median(lags.Where(l => l != int.MaxValue).Select(l => (double)l)):F0} s" : "";
         string trap = sprung.Count == 0 ? "-" : $"{100.0 * sprung.Average(o => (double)o.TrapDealtDef / o.PoolC):F1}%/{100.0 * sprung.Average(o => (double)o.TrapDealtAtt / o.PoolH):F1}%";
         Console.WriteLine($"| {run.Name,-46} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {med,8:F0} | {shotEnd,10:F0} | {first,10:F0} | {clost,6:F1} | {hlost,6:F1} | {tpb,14:F2} | {tpbH,4:F2} | {trap,20} |{lag}{aftShare}");
@@ -223,7 +224,7 @@ internal static class TacticalFixtures
         events.AddRange(b.DrainEvents(null));
         var r = b.Result!;
         var side = r.Units.ToDictionary(u => u.Id, u => u.Side);
-        var o = new Out { R = r, Spring = hold?.SpringTick ?? -1, PoolC = poolC, PoolH = poolH, HitsAll = hitsAll, HitsAft = hitsAft };
+        var o = new Out { R = r, Spring = hold?.SpringTick ?? -1, PoolC = poolC, PoolH = poolH, HitsAll = hitsAll, HitsAft = hitsAft, HidingEnded = events.OfType<HidingEnded>().Any() };
         if (pin != null && pin.Flank.Count > 0)
         {
             // pincer timing: first salvo by the front group and by the flank group after the attack order

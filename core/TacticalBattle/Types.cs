@@ -99,6 +99,8 @@ public sealed record ForcedOut(int Tick, int Unit) : TacticalEvent(Tick);
 public sealed record ClosingWarning(int Tick, Side Side, int TicksLeft) : TacticalEvent(Tick);
 public sealed record RowClosed(int Tick, Side Side, int Row) : TacticalEvent(Tick);
 public sealed record ClosingStopped(int Tick, Side Side) : TacticalEvent(Tick);
+/// <summary>Hiding is over: every unit on the field is seen by both sides until the end. rule: m7-battle-tactical §17.2a</summary>
+public sealed record HidingEnded(int Tick) : TacticalEvent(Tick);
 public sealed record FlagshipChanged(int Tick, Side Side, int Fleet, int From, int To) : TacticalEvent(Tick);
 public sealed record PhaseChanged(int Tick, Phase Phase) : TacticalEvent(Tick);
 public sealed record BattleEnded(int Tick, TacticalResult Result) : TacticalEvent(Tick);
@@ -167,6 +169,8 @@ public sealed record SideView
     public required IReadOnlyList<int> ClosedRows { get; init; }
     /// <summary>Ticks until the next row of each attacker side closes (-1 = not an attacker).</summary>
     public required IReadOnlyList<int> TicksToClose { get; init; }
+    /// <summary>True once hiding has ended (§17.2a): everyone on the field is seen by both sides.</summary>
+    public bool HidingEnded { get; init; }
     public int StrandedNow { get; init; }
 }
 

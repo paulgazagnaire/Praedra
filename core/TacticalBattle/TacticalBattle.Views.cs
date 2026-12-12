@@ -59,7 +59,7 @@ public sealed partial class TacticalBattle
     private int TicksToClose(int s)
     {
         if (!_attacker[s] || !_p.ClosingField || _closed[s] >= _field.Radius) return -1;
-        int quiet = Tick - _lastShot[s];
+        int quiet = QuietOf(s);
         if (quiet < _p.ClosingQuietTicks) return _p.ClosingQuietTicks - quiet;
         int k = (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks;
         return k == 0 ? _p.ClosingStepTicks : _p.ClosingStepTicks - k;
@@ -82,6 +82,7 @@ public sealed partial class TacticalBattle
             Markers = _markers[s].Values.ToList(),
             ClosedRows = new[] { _closed[Hand], _closed[Coll] },
             TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
+            HidingEnded = _hidingEnded,
         };
     }
 
@@ -96,6 +97,7 @@ public sealed partial class TacticalBattle
         Markers = _markers[Hand].Values.Concat(_markers[Coll].Values).ToList(),
         ClosedRows = new[] { _closed[Hand], _closed[Coll] },
         TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
+        HidingEnded = _hidingEnded,
     };
 
     /// <summary>
@@ -147,9 +149,10 @@ public sealed partial class TacticalBattle
         M(Tick); M((int)Phase);
         var r = _rng.Export();
         M((long)r.State); M((long)r.Increment); M(r.Draws);
+        M(_hidingEnded ? 1 : 0);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]);
             for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;
@@ -200,6 +203,7 @@ public sealed partial class TacticalBattle
     internal void SetHitsForTest(int id, int counter, int value) => _u[id].Hits[counter] = value;
     internal void SetBehaviourForTest(int id, Behaviour b) => _u[id].Beh = b;
     internal bool SeenForTest(Side by, int id) => _seen[Si(by)][id];
+    internal int ClockStartForTest(Side s) => _clockFrom[Si(s)];
     internal int CountdownForTest(int id) => _u[id].Countdown;
     internal int LastShotForTest(Side s) => _lastShot[Si(s)];
 }
