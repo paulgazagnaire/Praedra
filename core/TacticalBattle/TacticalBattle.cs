@@ -25,7 +25,14 @@ public sealed partial class TacticalBattle
         public int[] Hits = new int[5];
         public Behaviour Beh;
         public UnitEnd End = UnitEnd.OnField;
-        public bool OnField => End == UnitEnd.OnField;
+        /// <summary>In the battle and on the field: not destroyed or gone, and not docked in a hangar.</summary>
+        public bool OnField => End == UnitEnd.OnField && !Docked;
+        /// <summary>In the battle (on the field or docked).</summary>
+        public bool InBattle => End == UnitEnd.OnField;
+        // fighters. rule: m7-battle-tactical §13
+        public bool Docked; public int Carrier = -1; public bool HadCarrier; public int Wing = -1;
+        public int Torps; public int FireBeat; public int LaunchLeft = -1; public int DockLeft = -1; public bool AutoLaunched;
+        public Tile Dest; public int Engage = -1;
         // orders
         public OrderKind Kind; public bool Auto;
         public List<Tile> Waypoints = new();
@@ -85,6 +92,9 @@ public sealed partial class TacticalBattle
     private int _firstSight = -1, _firstShot = -1, _forcedOut;
     private bool _endedByCap;
     private int[] _zoneDepth = new int[2];
+    // wing ids: a carrier's launched squadrons take the carrier's id; squadrons that start launched take WingBase + side; SetWing takes new ones
+    private const int WingBase = 1 << 20;
+    private int _nextWing;
 
     public int Tick { get; private set; }
     public Phase Phase { get; private set; } = Phase.Deployment;
@@ -122,7 +132,21 @@ public sealed partial class TacticalBattle
 
     private void Build()
     {
-        // units: Collective ships in setup order, then the Hand's. rule: m7-battle-tactical §Tick order (ids)
+        // units: capital ships of the Collective in setup order, then of the Hand; then squadrons in the same way (carrier order, then hangar
+        // order; squadrons named as ships of their own last). rule: m7-battle-tactical §Tick order (ids)
+        U New(int s, int f, TClass c, int hullPermille)
+        {
+            var u = new U
+            {
+                Id = _u.Count, S = s, C = c, Fleet = f, HullMax = c.HullMilli,
+                Hull = Math.Max(1, c.HullMilli * Math.Clamp(hullPermille, 1, 1000) / 1000),
+                Beh = (Behaviour)_p.DefaultBehaviour, Cool = new int[c.Batteries.Count], Torps = c.Torpedoes, Dest = new Tile(int.MinValue, 0),
+            };
+            u.Shield = c.ShieldPoolMilli * u.HullRatio / 1000; // rule: m4-battle-new §3.4 (shields start at the hull-scaled cap)
+            _u.Add(u);
+            return u;
+        }
+        var carriers = new List<(U Carrier, ShipSetup Setup)>();
         foreach (int s in new[] { Coll, Hand })
         {
             var ss = _setup.Of(SideOf(s));
@@ -133,19 +157,39 @@ public sealed partial class TacticalBattle
                 foreach (var sh in fl.Ships)
                 {
                     var c = _d.Class(sh.ClassName);
-                    if (c.IsSquadron) throw new ArgumentException($"{c.Name}: squadrons arrive with the fighters step (m7 Step 3); not in this slice.");
-                    var u = new U
+                    if (c.IsSquadron) continue;
+                    var u = New(s, f, c, sh.HullPermille);
+                    if (sh.Squadrons is { Count: > 0 } sq)
                     {
-                        Id = _u.Count, S = s, C = c, Fleet = f, HullMax = c.HullMilli,
-                        Hull = Math.Max(1, c.HullMilli * Math.Clamp(sh.HullPermille, 1, 1000) / 1000),
-                        Beh = (Behaviour)_p.DefaultBehaviour, Cool = new int[c.Batteries.Count],
-                    };
-                    u.Shield = c.ShieldPoolMilli * u.HullRatio / 1000; // rule: m4-battle-new §3.4 (shields start at the hull-scaled cap)
-                    _u.Add(u);
+                        if (sq.Count > c.FighterSquadrons) throw new ArgumentException($"{c.Name} carries {c.FighterSquadrons} squadrons, not {sq.Count}.");
+                        carriers.Add((u, sh));
+                    }
                 }
             }
-            _startedWithShips[s] = _u.Any(x => x.S == s && !x.C.IsSquadron);
         }
+        foreach (int s in new[] { Coll, Hand })
+        {
+            foreach (var (cu, sh) in carriers.Where(x => x.Carrier.S == s))
+                foreach (var name in sh.Squadrons!)
+                {
+                    var c = _d.Class(name);
+                    if (!c.IsSquadron) throw new ArgumentException($"{name} is not a squadron.");
+                    // any carrier of the fleet's side, within its berths; the carrier's class may be the other side's (the test mode's
+                    // mirrors) but the squadron must be the fleet side's own (Admiral, review of Step 3). rule: m7-battle-tactical §13.7
+                    if (c.Side != (s == Hand ? 0 : 1)) throw new ArgumentException($"{name} does not fly for the {SideOf(s)}.");
+                    var q = New(s, cu.Fleet, c, 1000);
+                    q.Docked = true; q.Carrier = cu.Id; q.HadCarrier = true; q.Wing = cu.Id; q.Anchor = cu.Anchor;
+                }
+            var ss = _setup.Of(SideOf(s));
+            for (int f = 0; f < ss.Fleets.Count; f++)
+                foreach (var sh in ss.Fleets[f].Ships)
+                {
+                    var c = _d.Class(sh.ClassName);
+                    if (c.IsSquadron) { var q = New(s, f, c, sh.HullPermille); q.Wing = WingBase + s; } // starts launched in the zone (Formation)
+                }
+        }
+        _nextWing = WingBase + 2;
+        for (int s = 0; s < 2; s++) _startedWithShips[s] = _u.Any(x => x.S == s && !x.C.IsSquadron);
         if (!_startedWithShips[Hand] && !_startedWithShips[Coll]) throw new ArgumentException("a battle needs at least one ship.");
 
         // who attacks, which edge. rule: m7-battle-tactical §9.1, §9.2
@@ -196,7 +240,7 @@ public sealed partial class TacticalBattle
         {
             int def = Si(ow);
             // the defender sees the attacker's arrival positions and classes; they stay as last-seen markers. rule: m7-battle-tactical §9.5
-            foreach (var u in _u.Where(x => x.S != def)) _markers[def][u.Id] = Marker(u, 0);
+            foreach (var u in _u.Where(x => x.S != def && x.OnField)) _markers[def][u.Id] = Marker(u, 0);
         }
         for (int s = 0; s < 2; s++) _clockFrom[s] = TravelAllowance(s);
         for (int s = 0; s < 2; s++)
@@ -261,6 +305,29 @@ public sealed partial class TacticalBattle
                 }
                 if (placed) break;
                 if (z >= R) throw new InvalidOperationException($"no room on the field for {u.C.Name}");
+                z++;
+            }
+        }
+        // squadrons that start launched: on the zone's tiles in the same order, up to the room of each tile for the side (4 on a ship's
+        // tile, 8 alone). rule: m7-battle-tactical §4.5, §9.4
+        var count = new Dictionary<Tile, int>(); // lookup only
+        foreach (var q in _u.Where(x => x.S == s && x.C.IsSquadron && !x.Docked))
+        {
+            while (true)
+            {
+                bool placed = false;
+                foreach (var a in _field.Tiles.Where(t => InZone(s, t, z)).OrderBy(t => north ? t.Y : -t.Y).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X))
+                {
+                    if (!_field.Open(a)) continue;
+                    int room = used.Contains(a) ? _p.SquadronsWithCapital : _p.SquadronsAlone;
+                    count.TryGetValue(a, out int k);
+                    if (k >= room) continue;
+                    count[a] = k + 1;
+                    q.Anchor = a; q.Facing = facing; q.Tiles = new List<Tile> { a }; q.Dest = a;
+                    placed = true; break;
+                }
+                if (placed) break;
+                if (z >= R) throw new InvalidOperationException($"no room on the field for {q.C.Name}");
                 z++;
             }
         }
@@ -374,6 +441,35 @@ public sealed partial class TacticalBattle
             case SetBehaviourOrder bo: foreach (var u in units) { u.Beh = bo.Behaviour; if (u.Auto) ClearOrder(u); } break;
             case RetreatOrder: foreach (var u in units) StartRetreat(u); break;
             case StopOrder: foreach (var u in units) ClearOrder(u); break;
+            case DefendOrder dfo:
+                foreach (var q in units)
+                {
+                    ClearOrder(q);
+                    q.Kind = OrderKind.Defend; q.Target = dfo.Ship; q.Auto = false;
+                    SquadGo(q, AimTile(q.Anchor, _u[dfo.Ship]));
+                }
+                break;
+            case RecallOrder ro:
+                {
+                    // the carrier's launched squadrons drop their orders and fly to it. rule: m7-battle-tactical §13.4
+                    var c = _u[ro.Carrier];
+                    foreach (var q in _u)
+                        if (q.Carrier == c.Id && q.OnField && q.C.IsSquadron) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
+                    break;
+                }
+            case LaunchOrder lo:
+                {
+                    var c = _u[lo.Carrier];
+                    if (c.LaunchLeft < 0) c.LaunchLeft = _p.LaunchTicks; // rule: m7-battle-tactical §13.1
+                    c.AutoLaunched = true;
+                    break;
+                }
+            case SetWingOrder:
+                {
+                    int w = _nextWing++; // rule: m7-battle-tactical §13.2 (split or merge)
+                    foreach (var q in units) q.Wing = w;
+                    break;
+                }
             case PlaceOrder po:
                 {
                     var u = units[0];
@@ -387,15 +483,34 @@ public sealed partial class TacticalBattle
 
     private string? Check(int s, TacticalOrder o)
     {
-        if (o is DefendOrder or InterdictionOrder or HoldBeamOrder or RecallOrder or LaunchOrder or SetWingOrder) return Reject.NotInThisSlice;
+        if (o is InterdictionOrder or HoldBeamOrder) return Reject.NotInThisSlice;
         if (o.Units.Count == 0) return Reject.NoUnits;
         foreach (int id in o.Units)
         {
             if (id < 0 || id >= _u.Count || _u[id].S != s) return Reject.NotYours;
-            if (!_u[id].OnField) return Reject.Gone;
+            if (!_u[id].InBattle) return Reject.Gone;
+            // a squadron in a hangar takes only behaviour and wing orders. rule: m7-battle-tactical §11
+            if (_u[id].Docked && o is not (SetBehaviourOrder or SetWingOrder)) return Reject.Docked;
         }
         switch (o)
         {
+            case DefendOrder dfo:
+                {
+                    foreach (int id in o.Units) if (!_u[id].C.IsSquadron) return Reject.NotSquadron;
+                    if (dfo.Ship < 0 || dfo.Ship >= _u.Count) return Reject.NotFriendlyCapital;
+                    var sh = _u[dfo.Ship];
+                    if (sh.S != s || sh.C.IsSquadron || !sh.OnField) return Reject.NotFriendlyCapital;
+                    return null;
+                }
+            case RecallOrder ro:
+                if (!IsCarrier(_u[ro.Carrier])) return Reject.NotCarrier;
+                return _u.Any(q => q.Carrier == ro.Carrier && q.OnField && q.C.IsSquadron) ? null : Reject.NoneOut;
+            case LaunchOrder lo:
+                if (!IsCarrier(_u[lo.Carrier])) return Reject.NotCarrier;
+                return _u.Any(q => q.Carrier == lo.Carrier && q.Docked && q.InBattle) ? null : Reject.NoneDocked;
+            case SetWingOrder:
+                foreach (int id in o.Units) if (!_u[id].C.IsSquadron) return Reject.NotSquadron;
+                return null;
             case MoveOrder mo:
                 if (mo.Waypoints.Count == 0) return Reject.OffField;
                 foreach (var w in mo.Waypoints)
@@ -410,10 +525,13 @@ public sealed partial class TacticalBattle
                 if (ao.Target < 0 || ao.Target >= _u.Count) return Reject.TargetUnknown;
                 var t = _u[ao.Target];
                 if (t.S == s) return Reject.TargetFriendly;
-                if (!t.OnField || (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id))) return Reject.TargetUnknown;
+                // a marker of a unit that left unseen stays a valid target: refusing it would tell the side it is gone (Dev lead on #581)
+                if (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id)) return Reject.TargetUnknown;
                 foreach (int id in ao.Units) if (!_u[id].C.HasWeapon) return Reject.NoWeapon;
                 return null;
             case RetreatOrder:
+                // squadrons leave only docked in a carrier (FightersJumpAlone off). rule: m7-battle-tactical §13.6
+                foreach (int id in o.Units) if (_u[id].C.IsSquadron && !_p.FightersJumpAlone) return Reject.Squadron;
                 foreach (int id in o.Units) if (!HyperdriveOk(_u[id])) return Reject.NoHyperdrive;
                 return null;
             case PlaceOrder po:
@@ -422,6 +540,7 @@ public sealed partial class TacticalBattle
                     if (_setup.Owner is not Side ow || Si(ow) != s) return Reject.NotDefender;
                     if (po.Facing < 0 || po.Facing > 7) return Reject.BadFacing;
                     var u = _u[po.Unit];
+                    if (u.C.IsSquadron) return Reject.Squadron;
                     var foot = Foot(u.C, po.Anchor, po.Facing);
                     if (foot.Any(x => !InZone(s, x, _zoneDepth[s]))) return Reject.OutsideZone;
                     if (foot.Any(x => !_field.Open(x) || (_occ[_field.Idx(x)] != 0 && _occ[_field.Idx(x)] != u.Id + 1))) return Reject.Overlaps;
@@ -436,6 +555,8 @@ public sealed partial class TacticalBattle
         u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
         u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
         u.Countdown = -1; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
+        u.Engage = -1; u.DockLeft = -1;
+        if (u.C.IsSquadron) u.Dest = u.Stepping ? u.StepTo : u.Anchor;
     }
 
     /// <summary>
@@ -455,12 +576,21 @@ public sealed partial class TacticalBattle
             var wps = new List<Tile>(keep);
             foreach (var w in mo.Waypoints)
             {
+                if (u.C.IsSquadron)
+                {
+                    // squadrons keep the group's shape but stack: room is needed only at the end of the move. rule: m7-battle-tactical §4.6, §13.3
+                    var st = new Tile(w.X + u.Anchor.X - anchor.X, w.Y + u.Anchor.Y - anchor.Y);
+                    if (!_field.In(st) || _knownDebris[s][_field.Idx(st)]) st = NearestFreeTile(s, st, new HashSet<Tile>());
+                    wps.Add(st);
+                    continue;
+                }
                 var t = GroupTile(s, u, anchor, w, units.Count > 1, taken);
                 if (w == mo.Waypoints[^1]) taken.Add(t);
                 wps.Add(t);
             }
+            if (u.C.IsSquadron && wps.Count > 0) { wps[^1] = RoomTile(u, wps[^1]); u.Dest = wps[^1]; } // the overflow, in id order (4.6)
             u.Kind = OrderKind.Move; u.Waypoints = wps; u.SpeedCap = cap;
-            if (facing >= 0)
+            if (facing >= 0 && !u.C.IsSquadron)
             {
                 if (u.C.Maneuver <= 0) Emit(new CannotTurn(Tick, u.Id), MaskOf(s)); // rule: m7-battle-tactical §11 (Admiral change 4)
                 else u.FinalFacing = facing;
@@ -551,6 +681,8 @@ public sealed partial class TacticalBattle
             foreach (var (seq, s, o) in batch) Apply(seq, s, o);
         }
         bool beat = Tick % _p.BeatTicks == 0;
+        // 3 launch and dock
+        FighterTick(beat);
         // planning for orders and behaviour on beats (before movement, so a new plan moves this tick)
         if (beat) PlanBeat();
         // 4 movement (turn order: neither side first by id)

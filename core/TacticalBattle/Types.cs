@@ -14,12 +14,14 @@ public enum Phase { Deployment = 0, Running = 1, Ended = 2 }
 /// <summary>End state of one unit. rule: m7-battle-tactical §17.4</summary>
 public enum UnitEnd { OnField = 0, Destroyed = 1, Retreated = 2, ForcedOut = 3, LostNoBerth = 4, LostWithCarrier = 5 }
 
-public enum OrderKind { None = 0, Move = 1, Attack = 2, Retreat = 3, Defend = 4, HoldBeam = 5 }
+public enum OrderKind { None = 0, Move = 1, Attack = 2, Retreat = 3, Defend = 4, HoldBeam = 5, Recall = 6 }
 
 // ============================================================== setup. rule: m7-battle-tactical §18.1
 
-/// <summary>One ship of a fleet: class name and hull as a share of full in thousandths.</summary>
-public sealed record ShipSetup(string ClassName, int HullPermille = 1000);
+/// <summary>One ship of a fleet: class name, hull as a share of full in thousandths, and the squadrons docked aboard (class names, hangar order).
+/// A squadron class named as a ship of its own starts launched in its side's zone (a side of squadrons only, or squadrons with no carrier).
+/// rule: m7-battle-tactical §13, §18.1</summary>
+public sealed record ShipSetup(string ClassName, int HullPermille = 1000, IReadOnlyList<string>? Squadrons = null);
 
 /// <summary>A fleet: its Admiral's leadership (-1 none) and ships in setup order.</summary>
 public sealed record FleetSetup(IReadOnlyList<ShipSetup> Ships, int AdmiralLeadership = -1);
@@ -56,7 +58,7 @@ public sealed record SetBehaviourOrder(IReadOnlyList<int> Units, Behaviour Behav
 public sealed record RetreatOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
 public sealed record StopOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
 public sealed record PlaceOrder(int Unit, Tile Anchor, int Facing) : TacticalOrder(new[] { Unit });
-// Later steps (fighters, specials): accepted by Submit, rejected with NotInThisSlice until built.
+// Fighters (Step 3): Defend, Recall, Launch, SetWing. Specials (Step 4): Interdiction and HoldBeam are rejected with NotInThisSlice until built.
 public sealed record DefendOrder(IReadOnlyList<int> Units, int Ship) : TacticalOrder(Units);
 public sealed record InterdictionOrder(int Ship, bool On) : TacticalOrder(new[] { Ship });
 public sealed record HoldBeamOrder(int Ship, int Target) : TacticalOrder(new[] { Ship });
@@ -71,7 +73,8 @@ public static class Reject
         CannotMove = "CannotMove", Held = "Held", TargetFriendly = "TargetFriendly", TargetUnknown = "TargetUnknown", NoWeapon = "NoWeapon",
         NoHyperdrive = "NoHyperdrive", Squadron = "Squadron", NotDeployment = "NotDeployment", NotDefender = "NotDefender",
         OutsideZone = "OutsideZone", Overlaps = "Overlaps", Ended = "Ended", Deploying = "Deploying", NotInThisSlice = "NotInThisSlice",
-        NoUnits = "NoUnits", BadFacing = "BadFacing";
+        NoUnits = "NoUnits", BadFacing = "BadFacing", NotSquadron = "NotSquadron", NotFriendlyCapital = "NotFriendlyCapital",
+        NotCarrier = "NotCarrier", NoneOut = "NoneOut", NoneDocked = "NoneDocked";
 }
 
 // ============================================================== events. rule: m7-battle-tactical §18.4
@@ -103,6 +106,12 @@ public sealed record RowClosed(int Tick, Side Side, int Row) : TacticalEvent(Tic
 public sealed record ClosingStopped(int Tick, Side Side) : TacticalEvent(Tick);
 /// <summary>Hiding is over: every unit on the field is seen by both sides until the end. rule: m7-battle-tactical §17.2a</summary>
 public sealed record HidingEnded(int Tick) : TacticalEvent(Tick);
+/// <summary>A squadron left its carrier's hangar onto the field. rule: m7-battle-tactical §13.1</summary>
+public sealed record SquadronLaunched(int Tick, int Squadron, int Carrier) : TacticalEvent(Tick);
+/// <summary>A squadron docked on a carrier. rule: m7-battle-tactical §13.4</summary>
+public sealed record SquadronDocked(int Tick, int Squadron, int Carrier) : TacticalEvent(Tick);
+/// <summary>A squadron lost without being shot down: with its carrier (docked), no berth at the end, or on a closed row. rule: m7-battle-tactical §13.5, §13.6, §17.2</summary>
+public sealed record SquadronLost(int Tick, int Squadron, UnitEnd Reason) : TacticalEvent(Tick);
 public sealed record FlagshipChanged(int Tick, Side Side, int Fleet, int From, int To) : TacticalEvent(Tick);
 public sealed record PhaseChanged(int Tick, Phase Phase) : TacticalEvent(Tick);
 public sealed record BattleEnded(int Tick, TacticalResult Result) : TacticalEvent(Tick);
@@ -148,6 +157,22 @@ public sealed record UnitView
     /// </summary>
     public IReadOnlyList<long>? FirepowerMilli { get; init; }
     public int StrandedIfLeaves { get; init; }
+    // fighters (own units). rule: m7-battle-tactical §13, §18.2
+    /// <summary>The wing a squadron flies in (the screen selects a wing by any of its squadrons); -1 for capital ships.</summary>
+    public int Wing { get; init; } = -1;
+    /// <summary>A squadron in its carrier's hangar (not on the field, cannot be seen or shot).</summary>
+    public bool Docked { get; init; }
+    /// <summary>The squadron's carrier (-1: none, stranded or based).</summary>
+    public int Carrier { get; init; } = -1;
+    /// <summary>Living craft of a squadron (hull / craft hull, rounded up); seen enemy squadrons too.</summary>
+    public int Craft { get; init; }
+    public int TorpedoesLeft { get; init; }
+    /// <summary>A carrier's docked squadrons (ids).</summary>
+    public IReadOnlyList<int>? DockedSquadrons { get; init; }
+    /// <summary>Ticks until a carrier's launch completes (-1: none under way).</summary>
+    public int LaunchTicksLeft { get; init; } = -1;
+    /// <summary>Ticks until a squadron on its carrier docks (-1: not docking).</summary>
+    public int DockTicksLeft { get; init; } = -1;
 }
 
 /// <summary>A last-seen marker: where and how an enemy unit was when last seen (hull and shield as last seen). rule: m7-battle-tactical §6.5</summary>
@@ -174,7 +199,7 @@ public sealed record SideView
     public required IReadOnlyList<MarkerView> Markers { get; init; }
     /// <summary>Rows closed on each side's half (index by (int)Side); the closed rows are the k rows nearest that side's edge.</summary>
     public required IReadOnlyList<int> ClosedRows { get; init; }
-    /// <summary>Ticks until the next row of each attacker side closes (-1 = not an attacker).</summary>
+    /// <summary>Ticks until the next row of each attacker side closes (-1 = not an attacker; in a side's view only its own entry is filled, the other is -1).</summary>
     public required IReadOnlyList<int> TicksToClose { get; init; }
     /// <summary>True once hiding has ended (§17.2a): everyone on the field is seen by both sides.</summary>
     public bool HidingEnded { get; init; }

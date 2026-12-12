@@ -947,14 +947,14 @@ public class TacticalBattleTests
             var mine = r.Units.Where(u => u.Side == s).ToList();
             var theirs = r.Units.Where(u => u.Side != s).ToList();
             Assert.Equal(mine.Sum(u => u.DealtHull + u.DealtShield), theirs.Sum(u => u.TakenHull + u.TakenShield));
-            int lost = mine.Count(u => u.End == UnitEnd.Destroyed);
+            int lost = mine.Count(u => u.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
             Assert.Equal(lost, s == Side.Hand ? r.Summary.HandLosses : r.Summary.CollectiveLosses);
             Assert.Equal(mine.Count - lost, s == Side.Hand ? r.Summary.HandSurvivors : r.Summary.CollectiveSurvivors);
         }
         Assert.Equal(r.Units.Count(u => u.End == UnitEnd.Destroyed), r.Units.Sum(u => u.Kills));
     }
 
-    [Fact, Trait("Category", "Play")] // m7-battle-tactical T53
+    [Fact, Trait("Category", "Speed")] // m7-battle-tactical T53 (its own CI run: a wall-clock bar must not share the CPU with other tests)
     public void Speed20v20()
     {
         var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
