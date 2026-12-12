@@ -1240,4 +1240,40 @@ public class TacticalBattleTests
         Assert.Contains(ev, e => e is DebrisFound d && d.Unit == 2); // found by sight on the way: a notice, then a new plan
         Assert.NotEqual(new Tile(1, -2), U(b, 2).Anchor);
     }
+
+    [Fact] // m7-battle-tactical §10.8: the played-battle scale applies after the deflection test (Development lead's finding on #574)
+    public void ScaleAppliesAfterDeflection()
+    {
+        // a shooter whose every non-laser battery clears the target's deflection on its full shot, and a damage percent that pushes every scaled shot under it:
+        // the old order (scale, then test deflection) turned every shot into a blank; the rule order lands them on the shield
+        var d = TacticalData.Default;
+        (TClass S, TClass T, int Pct)? pick = null;
+        foreach (var t in d.Classes.Where(c => !c.IsSquadron && c.DeflectionMilli > 0 && c.ShieldPoolMilli > 0).OrderBy(c => c.Index))
+            foreach (var sc in d.Classes.Where(c => !c.IsSquadron && c.Side != t.Side).OrderBy(c => c.Index))
+            {
+                var xs = sc.Batteries.Where(b => b.Weapon != WeaponKind.LaserCannon).Select(b => b.ShotMilli * d.Weapon(b.Weapon).VsShield / Milli.One).ToList();
+                if (pick != null || xs.Count == 0 || xs.Min() <= t.DeflectionMilli) continue;
+                long p0 = t.DeflectionMilli * 100 / xs.Max();
+                if (p0 >= 1 && p0 < 100) pick = (sc, t, (int)p0);
+            }
+        Assert.NotNull(pick);
+        var (shooter, target, pct) = pick!.Value;
+        var bat = shooter.Batteries.Where(b => b.Weapon != WeaponKind.LaserCannon).MinBy(b => b.Reach)!;
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.None, target.Side == 1 ? target.Name : shooter.Name),
+            Hand = Side_(Commander.None, target.Side == 1 ? shooter.Name : target.Name), Diameter = 30, DebrisPercent = 0,
+        };
+        var b2 = TB.Create(setup, null, NoClose with { TacticalDamagePercent = pct });
+        int ti = target.Side == 1 ? 0 : 1, si = 1 - ti;
+        b2.PutForTest(si, new Tile(0, 0), 0);
+        b2.PutForTest(ti, new Tile(0, -Math.Min(bat.Reach, 4)), 4);
+        b2.SetBehaviourForTest(ti, Behaviour.Passive);
+        b2.SetBehaviourForTest(si, Behaviour.Defensive);
+        b2.DrainEvents(null);
+        var ev = new List<TacticalEvent>();
+        for (int i = 0; i < 400 && !ev.Any(e => e is Damage dm && dm.Target == ti && dm.ShieldLost > 0); i++) { b2.Step(); ev.AddRange(b2.DrainEvents(null)); }
+        // shots that clear deflection on their full value reach the shield at the scaled value
+        Assert.Contains(ev, e => e is Damage dm && dm.Target == ti && dm.ShieldLost > 0);
+    }
 }

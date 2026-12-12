@@ -515,11 +515,13 @@ public sealed partial class TacticalBattle
             if (_m.ShotValue(b.Weapon, b.ShotMilli, u.C, t.C, t.Shield > 0) <= 0) continue; // holds fire, cooldown stays 0
             u.Cool[bi] = b.Reload;
             uint thr = _d.Weapon(b.Weapon).Threshold[(int)t.C.Size];
-            long dmg = b.ShotMilli * hr / Milli.One * _p.TacticalDamagePercent / 100; // Step 2b length lever (DEFAULT 100)
-            if (_p.AftHitDamagePercent != 100 && OnAft(t, u.Anchor)) dmg = dmg * _p.AftHitDamagePercent / 100; // Step 2b facing lever (DEFAULT 100)
+            long dmg = b.ShotMilli * hr / Milli.One;
+            // the played-battle scale and the aft lever apply to what gets through, after the deflection test on the full shot. rule: m7-battle-tactical §10.8
+            long pct = _p.TacticalDamagePercent;
+            if (_p.AftHitDamagePercent != 100 && OnAft(t, u.Anchor)) pct = pct * _p.AftHitDamagePercent / 100;
             int hits = 0;
             for (int g = 0; g < guns; g++)
-                if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg }); }
+                if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg, Pct = pct }); }
             u.Shots += guns; u.ShotsHit += hits;
             u.LastShot = Tick;
             _lastShot[u.S] = Tick;
@@ -555,15 +557,16 @@ public sealed partial class TacticalBattle
                     bool laserBlocked = r.W == WeaponKind.LaserCannon && !_p.LaserPenetratesShield;
                     long x = r.Dmg * row.VsShield / Milli.One;
                     if (laserBlocked || x <= v.C.DeflectionMilli) { deflected++; r.A.Deflected++; continue; }
+                    x = x * r.Pct / 100; // scaled after deflection (TacticalDamagePercent, AftHitDamagePercent). rule: m7-battle-tactical §10.8
                     if (x <= v.Shield) { v.Shield -= x; shieldLost += x; r.A.DealtShield += x; v.TakenShield += x; }
                     else
                     {
                         // the share of the shot that continues to the hull: (x - shield) / x
-                        h = r.Dmg * row.VsHull / Milli.One * (x - v.Shield) / x;
+                        h = r.Dmg * row.VsHull / Milli.One * r.Pct / 100 * (x - v.Shield) / x;
                         shieldLost += v.Shield; r.A.DealtShield += v.Shield; v.TakenShield += v.Shield; v.Shield = 0;
                     }
                 }
-                else h = r.Dmg * row.VsHull / Milli.One;
+                else h = r.Dmg * row.VsHull / Milli.One * r.Pct / 100;
                 if (h > 0)
                 {
                     if (by < 0 && v.Hull - hullLost > 0 && v.Hull - hullLost - h <= 0) by = r.A.Id; // the record that finished it
