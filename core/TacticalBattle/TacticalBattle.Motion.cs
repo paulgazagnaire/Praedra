@@ -1,3 +1,4 @@
+using Praedra.Core.Battle;
 namespace Praedra.Core.TacticalBattle;
 
 // Paths, steps, turns. rule: m7-battle-tactical §7 (movement and paths), §3 (speed and turn tables), §4.3 (multi-tile ships)
@@ -17,7 +18,13 @@ public sealed partial class TacticalBattle
     private bool CanTurn(U u) => u.C.Maneuver > 0 && u.C.Footprint != Footprint.Block3;
 
     /// <summary>ceil(TurnTicks45 / maneuver). rule: m7-battle-tactical §3 (turn)</summary>
-    private int TurnTicks(U u) => (_p.TurnTicks45 + u.C.Maneuver - 1) / u.C.Maneuver;
+    private int TurnTicks(U u)
+    {
+        int t = (_p.TurnTicks45 + u.C.Maneuver - 1) / u.C.Maneuver;
+        // Step 2b facing lever: big hulls turn slower (DEFAULT 100 percent). rule: m7-battle-tactical §3
+        int pct = u.C.Size == SizeClass.Huge ? _p.TurnTicksPercentHuge : u.C.Size == SizeClass.Large ? _p.TurnTicksPercentLarge : 100;
+        return Math.Max(1, (t * pct + 99) / 100);
+    }
 
     private void MoveTick(U u)
     {

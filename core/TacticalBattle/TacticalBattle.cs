@@ -15,7 +15,7 @@ public sealed partial class TacticalBattle
     private static Side SideOf(int s) => s == Hand ? Side.Hand : Side.Collective;
     private static int Si(Side s) => s == Side.Hand ? Hand : Coll;
 
-    private sealed class Rec { public U A = null!; public WeaponKind W; public long Dmg; }
+    private sealed class Rec { public U A = null!; public WeaponKind W; public long Dmg; public long Pct = 100; } // Pct: the played-battle scale, applied after deflection
 
     private sealed class U
     {
@@ -37,7 +37,7 @@ public sealed partial class TacticalBattle
         public bool Stepping; public Tile StepFrom, StepTo; public int StepCost, Progress;
         public bool Turning; public int TurnFrom, TurnTo, TurnLeft, TurnTotal;
         public List<Tile> Reserved = new();
-        public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0);
+        public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
         public int Countdown = -1;
         // guns
         public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
@@ -71,6 +71,9 @@ public sealed partial class TacticalBattle
     private readonly SortedDictionary<int, MarkerView>[] _markers = { new(), new() };
     private readonly int[] _closed = new int[2], _nextClose = new int[2], _lastShot = new int[2];
     private readonly bool[] _closingActive = new bool[2];
+    // the tick each side's quiet clock may start: its first sighting of an enemy, or its travel allowance. rule: m7-battle-tactical §17.2
+    private readonly int[] _clockFrom = new int[2];
+    private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
     private readonly List<(long Seq, int Side, TacticalOrder O)> _pending = new();
@@ -194,6 +197,7 @@ public sealed partial class TacticalBattle
             // the defender sees the attacker's arrival positions and classes; they stay as last-seen markers. rule: m7-battle-tactical §9.5
             foreach (var u in _u.Where(x => x.S != def)) _markers[def][u.Id] = Marker(u, 0);
         }
+        for (int s = 0; s < 2; s++) _clockFrom[s] = TravelAllowance(s);
         for (int s = 0; s < 2; s++)
             if (_setup.Of(SideOf(s)).ArrivesRetreating) // rule: m7-battle-tactical §9.7
                 foreach (var u in _u.Where(x => x.S == s)) StartRetreat(u);

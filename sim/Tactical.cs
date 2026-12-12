@@ -23,6 +23,7 @@ internal static class TacticalCmd
     {
         if (a.Length > 0 && a[0] == "balance") return Balance(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "speed") return Speed(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "positioning") return TacticalFixtures.Run_(a.Skip(1).ToArray());
         var o = new Opts();
         for (int i = 0; i < a.Length; i++)
         {
