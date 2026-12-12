@@ -103,6 +103,22 @@ public partial class TacticalScreen
         im.ClearSurfaces();
         if (!on) { _sight = null; return; }
         _sight = _b.SightTiles(_eyes).ToHashSet();
+        // a soft edge: the veil thickens over the first tiles past what you see (1: 35%, 2: 65%, 3+: full)
+        var near = new Dictionary<Tile, int>();
+        var ring = _sight.ToList();
+        for (int step = 1; step <= 2 && ring.Count > 0; step++)
+        {
+            var next = new List<Tile>();
+            foreach (var t in ring)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var n = new Tile(t.X + dx, t.Y + dy);
+                        if (!_b.Field.In(n) || _sight.Contains(n) || near.ContainsKey(n)) continue;
+                        near[n] = step; next.Add(n);
+                    }
+            ring = next;
+        }
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
         foreach (var t in _b.Field.Tiles)
         {
@@ -111,8 +127,9 @@ public partial class TacticalScreen
             {
                 // the veil: a full square so the gaps between octagons are covered too; an octagon on the rim, so nothing sticks out of the field
                 var c = TacticalLook.World(t); float h = TacticalLook.T / 2f;
-                if (_b.Field.IsEdge(t)) { TacticalLook.OctagonFill(im, c, new Color(0, 0, 0, VeilAlpha), 0.5f / 0.48f, VeilY); continue; }
-                im.SurfaceSetColor(new Color(0, 0, 0, VeilAlpha));
+                float veil = VeilAlpha * (near.TryGetValue(t, out int step) ? (step == 1 ? 0.35f : 0.65f) : 1f);
+                if (_b.Field.IsEdge(t)) { TacticalLook.OctagonFill(im, c, new Color(0, 0, 0, veil), 0.5f / 0.48f, VeilY); continue; }
+                im.SurfaceSetColor(new Color(0, 0, 0, veil));
                 var a = c + new Vector3(-h, VeilY, -h); var b = c + new Vector3(h, VeilY, -h); var d = c + new Vector3(h, VeilY, h); var e = c + new Vector3(-h, VeilY, h);
                 im.SurfaceAddVertex(a); im.SurfaceAddVertex(b); im.SurfaceAddVertex(d);
                 im.SurfaceAddVertex(a); im.SurfaceAddVertex(d); im.SurfaceAddVertex(e);
@@ -164,6 +181,16 @@ public partial class TacticalScreen
     }
 
     /// <summary>Known debris: a dark floor on each tile and a heap of rocks, the same rocks every time for a tile (drawn, not a rule).</summary>
+    static readonly int[] BoxIdx = { 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3 };
+
+    /// <summary>Old hull metal: dark greys of both sides' ships, some pieces rusted or scorched.</summary>
+    static Color WreckTone(RandomNumberGenerator rng, float rust)
+    {
+        var metal = new Color("4b5058").Lerp(new Color("6d7078"), rng.Randf());
+        if (rng.Randf() < rust) metal = metal.Lerp(new Color("6e4a36"), rng.RandfRange(0.4f, 0.8f));
+        return metal.Darkened(rng.RandfRange(0f, 0.3f));
+    }
+
     static ArrayMesh DebrisMesh(IReadOnlyList<Tile> tiles)
     {
         var m = new ArrayMesh();
@@ -187,18 +214,36 @@ public partial class TacticalScreen
                     floorC.Add(fc);
                 }
             }
-            int n = rng.RandiRange(6, 10);
+            // wreckage, not a rock field: torn hull plates, broken girders and a hull section or two from old battles, with a few rocks
+            // between them; hull greys and some rust, in the ships' own light (look pass, Admiral: "debris that reads as wreckage")
+            int n = rng.RandiRange(12, 17);
             for (int r = 0; r < n; r++)
             {
-                float ang = rng.Randf() * Mathf.Tau, dist = Mathf.Sqrt(rng.Randf()) * TacticalLook.T * 0.36f;
+                float ang = rng.Randf() * Mathf.Tau, dist = Mathf.Sqrt(rng.Randf()) * TacticalLook.T * 0.33f;
                 var at = c + new Vector3(Mathf.Cos(ang) * dist, rng.RandfRange(-120, 160), Mathf.Sin(ang) * dist);
-                float size = r == 0 ? rng.RandfRange(220, 320) : rng.RandfRange(60, 200);
-                var scale = new Vector3(rng.RandfRange(0.7f, 1.3f), rng.RandfRange(0.45f, 0.9f), rng.RandfRange(0.7f, 1.3f)) * size;
-                var basis = new Basis(new Vector3(rng.Randf(), rng.Randf(), rng.Randf()).Normalized(), rng.Randf() * Mathf.Tau);
-                var tone = TacticalLook.Debris.Lerp(new Color("7a7066"), rng.Randf()).Darkened(rng.RandfRange(0, 0.25f));
-                var jitter = new Vector3[ico.v.Length];
-                for (int i = 0; i < jitter.Length; i++) jitter[i] = ico.v[i] * rng.RandfRange(0.8f, 1.15f);
-                foreach (int i in ico.idx) { v.Add(at + basis * (jitter[i] * scale)); col.Add(tone); }
+                var basis = new Basis(new Vector3(rng.Randf() - 0.5f, rng.Randf() * 0.4f + 0.1f, rng.Randf() - 0.5f).Normalized(), rng.Randf() * Mathf.Tau)
+                    * new Basis(Vector3.Up, rng.Randf() * Mathf.Tau);
+                float pick = rng.Randf();
+                Vector3 scale; Color tone;
+                if (r < 2) { scale = new Vector3(rng.RandfRange(120, 200), rng.RandfRange(70, 120), rng.RandfRange(380, 560)); tone = WreckTone(rng, 0.15f); } // a hull section
+                else if (pick < 0.40f) { scale = new Vector3(rng.RandfRange(110, 260), rng.RandfRange(8, 18), rng.RandfRange(140, 320)); tone = WreckTone(rng, 0.3f); } // a torn plate
+                else if (pick < 0.75f) { scale = new Vector3(rng.RandfRange(16, 28), rng.RandfRange(16, 28), rng.RandfRange(220, 480)); tone = WreckTone(rng, 0.5f); } // a girder
+                else
+                {
+                    float size = rng.RandfRange(50, 140);
+                    scale = new Vector3(rng.RandfRange(0.7f, 1.3f), rng.RandfRange(0.45f, 0.9f), rng.RandfRange(0.7f, 1.3f)) * size;
+                    tone = TacticalLook.Debris.Lerp(new Color("7a7066"), rng.Randf()).Darkened(rng.RandfRange(0, 0.25f));
+                    var jitter = new Vector3[ico.v.Length];
+                    for (int i = 0; i < jitter.Length; i++) jitter[i] = ico.v[i] * rng.RandfRange(0.8f, 1.15f);
+                    foreach (int i in ico.idx) { v.Add(at + basis * (jitter[i] * scale)); col.Add(tone); }
+                    continue;
+                }
+                // a box with its corners pushed a little: bent, not machined
+                var corner = new Vector3[8];
+                for (int i = 0; i < 8; i++)
+                    corner[i] = new Vector3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -0.5f : 0.5f, (i & 4) == 0 ? -0.5f : 0.5f)
+                        + new Vector3(rng.RandfRange(-0.08f, 0.08f), rng.RandfRange(-0.15f, 0.15f), rng.RandfRange(-0.06f, 0.06f));
+                foreach (int i in BoxIdx) { v.Add(at + basis * (corner[i] * scale)); col.Add(tone); }
             }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);

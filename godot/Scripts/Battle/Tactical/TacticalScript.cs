@@ -304,6 +304,14 @@ public partial class TacticalScreen
         _distGoal = 9000; _dist = 9000; _pivot = _pivotGoal;
         await Frames(20);
         await Shot(sc, $"look-{tag}-close.png");
+        // the debris up close: wreckage, in the ships' light
+        if (_view.KnownDebris.Count > 0)
+        {
+            var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, _view.Own.First().Anchor)).First();
+            _pivotGoal = _pivot = TacticalLook.World(rock); _distGoal = 5500; _dist = 5500;
+            await Frames(20);
+            await Shot(sc, $"look-{tag}-debris.png");
+        }
         sc.Finish(GetTree());
     }
 }
