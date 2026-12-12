@@ -159,15 +159,9 @@ public partial class TacticalScreen
     {
         _clock.Text = TacticalLook.Clock(_view.Tick);
         if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
-        // the closing field: warn the attacker before it bites (m7-battle-tactical §17; TicksToClose per side)
-        string warn = "";
-        foreach (var s in new[] { Side.Hand, Side.Collective })
-        {
-            int left = _view.TicksToClose[(int)s];
-            if (left < 0 || left > 300 || _view.Phase != Phase.Running) continue;
-            warn = Blue(s) ? $"Attack! Your edge of the field closes in {left / 10 + 1} s" : $"The enemy's edge closes in {left / 10 + 1} s";
-        }
-        _closing.Text = warn;
+        // the closing field: warn the attacker before it bites (m7-battle-tactical §17). A side's view holds only its own clock (§18.2)
+        int left = _view.TicksToClose[(int)_eyes];
+        _closing.Text = left >= 0 && left <= 300 && _view.Phase == Phase.Running ? $"Attack! Your edge of the field closes in {left / 10 + 1} s" : "";
         if (_viewDirty) { _viewDirty = false; RosterRefresh(); UnitPanelRefresh(); }
         double now = Time.GetTicksMsec() / 1000.0;
         for (int i = _feed.Count - 1; i >= 0; i--)
