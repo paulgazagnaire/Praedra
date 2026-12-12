@@ -33,7 +33,7 @@ public sealed partial class TacticalBattle
 
     // ------------------------------------------------------------------ views. rule: m7-battle-tactical §18.2, §18.3
 
-    private UnitView ViewOf(U u, bool full)
+    private UnitView ViewOf(U u, bool full, int viewer = -1, bool observer = false)
     {
         bool fs = _flagship.TryGetValue((u.S, u.Fleet), out int f) && f == u.Id;
         var v = new UnitView
@@ -45,6 +45,10 @@ public sealed partial class TacticalBattle
             TurnFrom = u.Turning ? u.TurnFrom : u.Facing, TurnTo = u.Turning ? u.TurnTo : u.Facing,
             TurnPermille = u.Turning && u.TurnTotal > 0 ? Math.Min(999, (u.TurnTotal - u.TurnLeft) * 1000 / u.TurnTotal) : 0,
             IsFlagship = fs,
+            // specials, seen by both sides: a field that is on, a jump spooling up, a Hold beam on or off. rule: m7-battle-tactical §15, §18.2
+            Interdicting = u.Interdicting, CountdownTicksLeft = u.Countdown,
+            HeldBy = u.HeldBy < 0 || !_u[u.HeldBy].OnField ? -1 : observer || u.S != viewer || _seen[viewer][u.HeldBy] ? u.HeldBy : -2,
+            Holding = u.Holding,
         };
         if (!full) return v;
         var reach = new int[4];
@@ -60,7 +64,7 @@ public sealed partial class TacticalBattle
         {
             FirepowerMilli = fire,
             Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
-            Path = u.Path.Skip(u.PathIdx).ToList(), CountdownTicksLeft = u.Countdown, Reach = reach, Sight = u.C.Sight,
+            Path = u.Path.Skip(u.PathIdx).ToList(), Reach = reach, Sight = u.C.Sight,
             // fighters. rule: m7-battle-tactical §13, §18.2
             Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, Craft = u.C.IsSquadron ? Craft(u) : 0, TorpedoesLeft = u.Torps,
             DockedSquadrons = IsCarrier(u) ? _u.Where(q => q.Docked && q.InBattle && q.Carrier == u.Id).Select(q => q.Id).ToList() : null,
@@ -73,6 +77,7 @@ public sealed partial class TacticalBattle
     {
         if (!_attacker[s] || !_p.ClosingField || _closed[s] >= _field.Radius) return -1;
         int quiet = QuietOf(s);
+        if (_p.ClosingPausedByInterdiction && InterdictedNow(s)) return _p.ClosingQuietTicks; // held full while an enemy field is on
         if (quiet < _p.ClosingQuietTicks) return _p.ClosingQuietTicks - quiet;
         int k = (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks;
         return k == 0 ? _p.ClosingStepTicks : _p.ClosingStepTicks - k;
@@ -90,13 +95,15 @@ public sealed partial class TacticalBattle
             Side = side, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = def, IsAttacker = _attacker[s], North = _north[s],
             Zone = ZoneOf(s),
             KnownDebris = _field.DebrisTiles.Where(t => _knownDebris[s][_field.Idx(t)]).ToList(),
-            Own = _u.Where(u => u.S == s && u.InBattle).Select(u => ViewOf(u, true)).ToList(), // docked squadrons included
+            Own = _u.Where(u => u.S == s && u.InBattle).Select(u => ViewOf(u, true, s)).ToList(), // docked squadrons included
             StrandedNow = Stranded(s, null),
-            Enemies = _u.Where(u => u.S != s && u.OnField && _seen[s][u.Id]).Select(u => ViewOf(u, false)).ToList(),
+            Enemies = _u.Where(u => u.S != s && u.OnField && _seen[s][u.Id]).Select(u => ViewOf(u, false, s)).ToList(),
             Markers = _markers[s].Values.ToList(),
             ClosedRows = new[] { _closed[Hand], _closed[Coll] },
             TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
             HidingEnded = _hidingEnded,
+            Interdicted = _u.Where(u => u.S != s && u.OnField && u.Interdicting && u.FieldLive)
+                .Select(u => new InterdictionHint(_seen[s][u.Id] ? u.Id : -1, u.Hint, u.HintTick)).ToList(),
         };
     }
 
@@ -106,12 +113,13 @@ public sealed partial class TacticalBattle
         Side = null, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = false, IsAttacker = false, North = false,
         Zone = Array.Empty<Tile>(),
         KnownDebris = _field.DebrisTiles.ToList(),
-        Own = _u.Where(u => u.InBattle).Select(u => ViewOf(u, true)).ToList(),
+        Own = _u.Where(u => u.InBattle).Select(u => ViewOf(u, true, -1, true)).ToList(),
         Enemies = Array.Empty<UnitView>(),
         Markers = _markers[Hand].Values.Concat(_markers[Coll].Values).ToList(),
         ClosedRows = new[] { _closed[Hand], _closed[Coll] },
         TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
         HidingEnded = _hidingEnded,
+        Interdicted = _u.Where(u => u.OnField && u.Interdicting && u.FieldLive).Select(u => new InterdictionHint(u.Id, u.Hint, u.HintTick)).ToList(),
     };
 
     /// <summary>
@@ -196,7 +204,7 @@ public sealed partial class TacticalBattle
         M(_hidingEnded ? 1 : 0);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0);
             for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;
@@ -214,6 +222,7 @@ public sealed partial class TacticalBattle
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
             M(u.AutoLaunched ? 1 : 0);
+            M(u.Interdicting ? 1 : 0); M(u.FieldLive ? 1 : 0); M((int)u.Hint); M(u.HintTick); M(u.HeldBy); M(u.Holding); M(u.HoldTick); M(u.CountBlocked ? 1 : 0);
         }
         return h;
     }
@@ -257,6 +266,7 @@ public sealed partial class TacticalBattle
     internal bool SeenForTest(Side by, int id) => _seen[Si(by)][id];
     internal int ClockStartForTest(Side s) => _clockFrom[Si(s)];
     internal int CountdownForTest(int id) => _u[id].Countdown;
+    internal int HeldByForTest(int id) => _u[id].HeldBy;
     internal int LastShotForTest(Side s) => _lastShot[Si(s)];
     internal IReadOnlyList<int> TurnOrderForTest() => TurnOrder().Select(u => u.Id).ToList();
 }

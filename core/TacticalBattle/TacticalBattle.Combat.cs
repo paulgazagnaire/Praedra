@@ -18,6 +18,7 @@ public sealed partial class TacticalBattle
             switch (u.Kind)
             {
                 case OrderKind.Attack: PlanAttackBeat(u); break;
+                case OrderKind.HoldBeam: PlanAttackBeat(u); break; // closes like an attack, to beam reach. rule: m7-battle-tactical §15.2
                 case OrderKind.Retreat:
                     if (!u.Moving && !_field.IsEdge(u.Anchor)) PlanRetreat(u, false);
                     break;
@@ -88,7 +89,7 @@ public sealed partial class TacticalBattle
             u.Chase = false;
             if (u.Stepping) return; // never re-plan in the middle of a step; the next beat looks again
             var arc = StrongestArc(u, t);
-            int reach = BestRange(u, t, arc);
+            int reach = ReachFor(u, t, arc);
             var end = u.PathIdx < u.Path.Count ? u.Path[^1] : u.Anchor;
             var aim = AimTile(end, t);
             bool ok = PlanPair(u, end, t, arc) is (Tile pf, Tile pt) && Field.Within(pf, pt, reach); // nearest tiles both ways (QA-151)
@@ -128,7 +129,7 @@ public sealed partial class TacticalBattle
         var t = _u[u.Target];
         if (!t.OnField) return;
         var arc = StrongestArc(u, t);
-        int reach = BestRange(u, t, arc);
+        int reach = ReachFor(u, t, arc);
         // own firing position: no two capital ships of a side plan the same tile, and none plans a tile where a ship of its side is parked;
         // the nearest free tile on the reach ring by path cost wins (earlier ids plan first). rule: m7-battle-tactical §11 (Attack, spread)
         u.HasClaim = false;
@@ -159,6 +160,12 @@ public sealed partial class TacticalBattle
         if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
         u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
     }
+
+    /// <summary>How close an Attack plan goes: the best range; a Hold beam order goes to beam reach. rule: m7-battle-tactical §11 (Attack), §15.2</summary>
+    private int ReachFor(U u, U t, Arc arc) => u.Kind == OrderKind.HoldBeam ? u.C.HoldBeamReach : BestRange(u, t, arc);
+
+    /// <summary>The unit's guns favour its ordered target: an Attack's, or the ship its Hold beam is ordered onto. rule: m7-battle-tactical §10.5, §15.2</summary>
+    private static bool HasOrderedTarget(U u) => u.Kind is OrderKind.Attack or OrderKind.HoldBeam;
 
     /// <summary>The facing that puts bearing <paramref name="dir"/> in <paramref name="arc"/>. rule: m7-battle-tactical §8.1</summary>
     private static int FacingFor(Arc arc, int dir) => arc switch
@@ -484,7 +491,7 @@ public sealed partial class TacticalBattle
             int s = u.S;
             for (int a = 0; a < 4; a++) { chosen[a] = -1; lPick[a] = -1; sqPick[a] = -1; sqScore[a] = -1; }
             bool passive = u.Beh == Behaviour.Passive;
-            int ordered = u.Kind == OrderKind.Attack ? u.Target : -1;
+            int ordered = HasOrderedTarget(u) ? u.Target : -1;
             var bestScore = new long[] { -1, -1, -1, -1 };
             var cand = new bool[4]; // arc has the commit target among candidates
             // candidates: seen enemies on the field, in this arc, within reach of a battery of the arc that can hurt them now, clear line
@@ -606,7 +613,7 @@ public sealed partial class TacticalBattle
             int ai = (int)b.Arc;
             // lasers take their own pick when they have one (LasersPreferSquadrons). rule: m7-battle-tactical §10.5
             // (an ordered attack target still takes every gun: step i comes first)
-            bool own = lPick != null && b.Weapon == WeaponKind.LaserCannon && lPick[ai] >= 0 && !(u.Kind == OrderKind.Attack && chosen[ai] == u.Target);
+            bool own = lPick != null && b.Weapon == WeaponKind.LaserCannon && lPick[ai] >= 0 && !(HasOrderedTarget(u) && chosen[ai] == u.Target);
             int tid = own ? lPick![ai] : chosen[ai];
             if (tid < 0 || u.Cool[bi] > 0) continue;
             var t = _u[tid];
@@ -662,12 +669,15 @@ public sealed partial class TacticalBattle
                     if (row.FighterUsesManeuverRatio) dmg = dmg * TacticalMath.ManeuverRatio(r.A.C, v.C) / Milli.One;
                     dmg = dmg * r.Pct / 100;
                     if (dmg <= 0) continue;
+                    long all = dmg; // for the result's split by who hit whom (balance tables only)
                     if (v.Shield > 0) { long take = Math.Min(v.Shield, dmg); v.Shield -= take; shieldLost += take; r.A.DealtShield += take; v.TakenShield += take; dmg -= take; }
                     if (dmg > 0)
                     {
                         if (by < 0 && v.Hull - hullLost > 0 && v.Hull - hullLost - dmg <= 0) by = r.A.Id;
                         hullLost += dmg; r.A.DealtHull += dmg; v.TakenHull += dmg;
                     }
+                    r.A.DealtToSquadrons += all;
+                    if (!r.A.C.IsSquadron) v.TakenFromShips += all;
                 }
                 v.Recs.Clear();
             }
@@ -761,17 +771,31 @@ public sealed partial class TacticalBattle
         foreach (var u in _u)
         {
             if (!u.OnField || u.Kind != OrderKind.Retreat) continue;
+            bool started = false;
             if (u.Countdown < 0)
             {
-                // on an edge tile and standing: the jump countdown starts (interdiction and Hold beams later: §14.4)
-                if (!u.Stepping && !u.Turning && _field.IsEdge(u.Anchor))
+                // on an edge tile and standing: the jump countdown starts
+                if (u.Stepping || u.Turning || !_field.IsEdge(u.Anchor)) continue;
+                u.Countdown = _p.JumpTicks; u.Path.Clear(); u.PathIdx = 0; u.CountBlocked = false;
+                Emit(new CountdownStarted(Tick, u.Id), MaskOf(u.S));
+                started = true;
+            }
+            // an enemy interdiction field or a Hold beam keeps the countdown reset to full and stopped; it runs again from full when the block
+            // ends. rule: m7-battle-tactical §14.4 (Admiral Q5)
+            bool field = InterdictedNow(u.S), held = HeldNow(u);
+            if (field || held)
+            {
+                u.Countdown = _p.JumpTicks;
+                if (field) _blockedByInterdiction[u.S] = true;
+                if (!u.CountBlocked)
                 {
-                    u.Countdown = _p.JumpTicks; u.Path.Clear(); u.PathIdx = 0;
-                    Emit(new CountdownStarted(Tick, u.Id), MaskOf(u.S));
+                    u.CountBlocked = true;
+                    Emit(new CountdownBlocked(Tick, u.Id, field ? BlockCause.Interdiction : BlockCause.Held), MaskOf(u.S));
                 }
                 continue;
             }
-            if (--u.Countdown > 0) continue;
+            u.CountBlocked = false;
+            if (started || --u.Countdown > 0) continue;
             int mask = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
             Gone(u, UnitEnd.Retreated);
             Emit(new UnitRetreated(Tick, u.Id), mask);
@@ -787,7 +811,10 @@ public sealed partial class TacticalBattle
         for (int s = 0; s < 2; s++)
         {
             if (!_attacker[s]) continue;
-            // interdiction pauses the closing (ClosingPausedByInterdiction): no interdiction exists in this slice, so the pause never applies yet
+            // an enemy interdiction field stops this side's closing clock: no new row, nobody forced out; the 90 s count starts again from zero
+            // when the last field goes off (ClosingPausedByInterdiction). rule: m7-battle-tactical §17.2
+            bool trapped = _p.ClosingPausedByInterdiction && InterdictedNow(s);
+            if (trapped) _quietFloor[s] = Tick + 1; // quiet reads 0 at the first tick without a field
             int quiet = QuietOf(s);
             if (_closingActive[s] && quiet < _p.ClosingQuietTicks)
             {
@@ -806,7 +833,7 @@ public sealed partial class TacticalBattle
                     Emit(new RowClosed(Tick, SideOf(s), row), 7);
                 }
             }
-            if (_closed[s] == 0) continue;
+            if (_closed[s] == 0 || trapped) continue;
             foreach (var u in _u)
             {
                 if (u.S != s || !u.OnField || !ClosedFor(s, u.Anchor)) continue;
@@ -839,7 +866,7 @@ public sealed partial class TacticalBattle
 
     /// <summary>Ticks since the side's quiet clock last restarted: its last shot, or the clock start (first sighting or travel allowance);
     /// negative before the clock starts. rule: m7-battle-tactical §17.2</summary>
-    private int QuietOf(int s) => Tick - Math.Max(_lastShot[s], _clockFrom[s]);
+    private int QuietOf(int s) => Tick - Math.Max(Math.Max(_lastShot[s], _clockFrom[s]), _quietFloor[s]);
 
     /// <summary>The ticks the side's slowest deployed ship needs for a straight run from its anchor to the centre tile (diagonal steps first,
     /// turns not counted), plus ClosingTravelExtraTicks. Capital ships only; a side of squadrons only uses its squadrons. rule: m7-battle-tactical §17.2</summary>
@@ -916,6 +943,7 @@ public sealed partial class TacticalBattle
         {
             Id = x.Id, Side = SideOf(x.S), ClassName = x.C.Name, End = x.End, Hull = Math.Max(0, x.Hull), Hits = x.Hits.ToArray(),
             DealtShield = x.DealtShield, DealtHull = x.DealtHull, TakenShield = x.TakenShield, TakenHull = x.TakenHull,
+            DealtToSquadrons = x.DealtToSquadrons, TakenFromShips = x.TakenFromShips,
             Shots = x.Shots, ShotsHit = x.ShotsHit, Deflected = x.Deflected, Kills = x.Kills,
             SecondsOnField = ((x.LeftTick >= 0 ? x.LeftTick : Tick) + 1 + _p.BeatTicks - 1) / _p.BeatTicks,
         }).ToList();
@@ -923,7 +951,7 @@ public sealed partial class TacticalBattle
         {
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
-            EndedByCap = cap, ForcedOutCount = _forcedOut,
+            EndedByCap = cap, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
         };
         Emit(new BattleEnded(Tick, Result), 7);
     }

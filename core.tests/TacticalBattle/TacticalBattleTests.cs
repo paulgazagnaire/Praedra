@@ -1014,15 +1014,6 @@ public class TacticalBattleTests
         Assert.Equal(Footprint.Single, TacticalData.Default.Class("Mandate").Footprint);
     }
 
-    [Fact] // m7-battle-tactical §11 (slice): later orders are refused, not ignored
-    public void LaterOrdersAreRefused()
-    {
-        var b = Fix(new[] { "Writ" }, new[] { "Subpoena" }, NoClose);
-        long seq = b.Submit(Side.Hand, new InterdictionOrder(1, true));
-        b.Step();
-        Assert.Contains(b.DrainEvents(Side.Hand), e => e is OrderRejected r && r.Seq == seq && r.Reason == Reject.NotInThisSlice);
-    }
-
     // ---------------------------------------------------------------- Step 2b experiment switches (DEFAULT = today; specs/space-combat/tactical/06-step2b-positioning-report.md)
 
     [Fact] // m7-battle-tactical Step 2b: TurnTicksPercentLarge / Huge
