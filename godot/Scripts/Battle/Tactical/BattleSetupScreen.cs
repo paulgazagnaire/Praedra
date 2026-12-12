@@ -189,6 +189,8 @@ public partial class BattleSetupScreen : Control
         Choice(v, "Fog", new[] { ("On", "on"), ("Off: see both sides", "off") }, _s.Fog ? "on" : "off", x => { _s.Fog = x == "on"; });
         Choice(v, "Speed", new[] { ("½×", "0.5"), ("1×", "1"), ("2×", "2"), ("4×", "4") }, _s.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture),
             x => { _s.Speed = float.Parse(x, System.Globalization.CultureInfo.InvariantCulture); }, "Test mode only: the finished game has pause and one speed.");
+        Choice(v, "Camera slant", new[] { ("45°", "45"), ("55°", "55"), ("60°", "60") }, _s.Pitch.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+            x => { _s.Pitch = float.Parse(x, System.Globalization.CultureInfo.InvariantCulture); }, "How steeply the camera looks down. 45° shows more depth, 60° reads positions best; 55° is the default.");
         return panel;
     }
 

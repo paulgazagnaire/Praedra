@@ -1,0 +1,90 @@
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.TacticalBattle;
+using TB = Praedra.Core.TacticalBattle.TacticalBattle;
+
+namespace Praedra.Core.Tests.TacticalBattle;
+
+/// <summary>Read-only helpers the battle screen draws from (fog shading, facing help). rule: m7-battle-tactical §18.2</summary>
+public class TacticalScreenViewTests
+{
+    private static TB Fix(string[] coll, string[] hand, int debris = 0, ulong fieldSeed = 1)
+    {
+        static SideSetup S(params string[] ships) => new(new[] { new FleetSetup(ships.Select(s => new ShipSetup(s)).ToList(), 40) }, Commander.None);
+        return TB.Create(new TacticalSetup
+        {
+            Collective = S(coll), Hand = S(hand), Diameter = 30, DebrisPercent = debris, BattleSeed = 1, FieldSeed = fieldSeed,
+        }, null, new TacticalParams { ClosingField = false });
+    }
+
+    // m7-battle-tactical SV1: an enemy (not hiding) is shown to a side exactly when one of its tiles is among that side's sight tiles. Checked
+    // against the engine's own sighting (the side view's enemy list) while two ships close on each other across debris, not against a copy of
+    // the formula
+    [Fact]
+    public void SV1_SightTilesAgreeWithTheEnginesSighting()
+    {
+        int seenTicks = 0, unseenTicks = 0;
+        for (ulong seed = 1; seed <= 4; seed++)
+        {
+            var b = Fix(new[] { "Rake" }, new[] { "Mandate" }, debris: 8, fieldSeed: seed);
+            b.Begin();
+            int hand = b.View(Side.Hand).Own.Single().Id, coll = b.View(Side.Collective).Own.Single().Id;
+            b.Submit(Side.Hand, new SetBehaviourOrder(new[] { hand }, Behaviour.Aggressive));
+            b.Submit(Side.Collective, new SetBehaviourOrder(new[] { coll }, Behaviour.Aggressive));
+            var centre = b.Field.Tiles.Where(t => b.Field.Open(t)).OrderBy(t => Field.Dist2(t, new Tile(0, 0))).First();
+            b.Submit(Side.Hand, new MoveOrder(new[] { hand }, new[] { centre }));
+            b.Submit(Side.Collective, new MoveOrder(new[] { coll }, new[] { centre }));
+            for (int i = 0; i < 1500 && b.Phase == Phase.Running; i++)
+            {
+                b.Step();
+                if (i % 5 != 0) continue;
+                var enemy = b.ObserverView().Own.FirstOrDefault(u => u.Id == coll);
+                if (enemy == null) break;
+                bool shown = b.View(Side.Hand).Enemies.Any(u => u.Id == coll);
+                var sight = b.SightTiles(Side.Hand).ToHashSet();
+                Assert.Equal(shown, enemy.Tiles.Any(sight.Contains));
+                if (shown) seenTicks++; else unseenTicks++;
+            }
+        }
+        // the check covered both cases
+        Assert.True(seenTicks > 0 && unseenTicks > 0, $"seen {seenTicks}, unseen {unseenTicks}");
+    }
+
+    // m7-battle-tactical SV2: firepower per side = guns x shot damage / reload of the working guns, by side
+    [Fact]
+    public void SV2_FirepowerPerSideFromTheData()
+    {
+        var b = Fix(new[] { "Ark" }, new[] { "Mandate" });
+        var ark = b.View(Side.Collective).Own.Single();
+        Assert.NotNull(ark.FirepowerMilli);
+        // weapons.csv: Ark fore = heavy 6 x 40 / 20 s + ion 4 x 20 / 10 s = 20/s; port = heavy 12 x 40 / 20 + ion 6 x 20 / 10 = 36/s
+        Assert.Equal(20_000, ark.FirepowerMilli![(int)Arc.Fore]);
+        Assert.Equal(20_000, ark.FirepowerMilli[(int)Arc.Aft]);
+        Assert.Equal(36_000, ark.FirepowerMilli[(int)Arc.Port]);
+        Assert.Equal(36_000, ark.FirepowerMilli[(int)Arc.Starboard]);
+        // seen enemies carry no firepower (own units only)
+        Assert.Null(b.View(Side.Hand).Enemies.FirstOrDefault()?.FirepowerMilli);
+    }
+
+    // m7-battle-tactical SV3: the move preview gives the same tiles the order then sets (group offsets, blocked and taken tiles)
+    [Fact]
+    public void SV3_MovePreviewEqualsTheOrdersWaypoints()
+    {
+        for (ulong seed = 1; seed <= 6; seed++)
+        {
+            var b = Fix(new[] { "Rake" }, new[] { "Mandate", "Warrant", "Writ", "Decree" }, debris: 10, fieldSeed: seed);
+            b.Begin();
+            var own = b.View(Side.Hand).Own.Select(u => u.Id).ToList();
+            // a destination near the middle, then each neighbour of it, so some members land on debris or on each other
+            foreach (var dest in new[] { new Tile(0, 0), new Tile(1, 0), new Tile(0, -2), new Tile(-3, 1) })
+            {
+                if (!b.Field.In(dest) || b.View(Side.Hand).KnownDebris.Contains(dest)) continue;
+                var preview = b.PreviewMove(Side.Hand, own, dest);
+                b.Submit(Side.Hand, new MoveOrder(own, new[] { dest }));
+                b.Step();
+                var after = b.View(Side.Hand).Own.ToDictionary(u => u.Id);
+                foreach (var (id, t) in preview) Assert.Equal(t, after[id].Waypoints![^1]);
+            }
+        }
+    }
+}

@@ -20,8 +20,9 @@ public static class TacticalLook
     public static readonly float OctR = T / 2 / Mathf.Cos(Mathf.Pi / 8) * 0.96f;
 
     /// <summary>How many times their true size fighters are drawn, so a 10 m craft shows from the battle camera. A named setting (Admiral's review
-    /// of step 1, 2026-12-12); 1, 3 and 6 compared in the step 2 picture. DEFAULT 3 until Paul or the Admiral picks.</summary>
-    public static float FighterScale = 3f;
+    /// of step 1, 2026-12-12); 1, 3 and 6 compared in the step 2 picture. DEFAULT 6 (Admiral, step 2 review), with squadron markers; final call
+    /// when squadrons fly.</summary>
+    public static float FighterScale = 6f;
 
     public static Vector3 World(Tile t) => new(t.X * T, 0, t.Y * T);
     public static Vector3 World(float x, float y) => new(x * T, 0, y * T);
@@ -155,6 +156,8 @@ public static class TacticalLook
     // ---------------------------------------------------------------- words
     public static string SideName(Praedra.Core.Clock.Side s) => s == Praedra.Core.Clock.Side.Hand ? "the Hand" : "the Collective";
     public static string ArcName(Arc a) => a switch { Arc.Fore => "fore", Arc.Aft => "aft", Arc.Port => "port", _ => "starboard" };
+    /// <summary>Damage a second from thousandths: "36", "4.5", "0.8".</summary>
+    public static string PerSecond(long milli) => milli >= 10_000 ? $"{milli / 1000}" : $"{milli / 1000}.{milli % 1000 / 100}";
     public static string Clock(int ticks) { int s = Math.Max(0, ticks) / 10; return $"{s / 60}:{s % 60:00}"; }
 
     /// <summary>A refused order in plain words (reject names of m7-battle-tactical §11).</summary>

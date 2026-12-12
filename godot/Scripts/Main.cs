@@ -37,7 +37,7 @@ public partial class Main : Control
         // the tactical space battle, step 1: the battle drawing test and the ship model line-up (Scripts/Battle/)
         if (_args.Contains("--battle-bench")) { ShowBench(); return; }
         // the tactical space battle, step 2: the battle test mode, its scripted checks and review pictures (Scripts/Battle/Tactical/)
-        if (float.TryParse(Arg("--battle-pitch"), NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch)) Battle.TacticalScreen.Pitch = pitch;
+        if (float.TryParse(Arg("--battle-pitch"), NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch)) Battle.TacticalScreen.Pitch = (Battle.TacticalScreen.PitchOverride = pitch).Value;
         if (Arg("--battle-script") is string script)
         {
             var sc = new Battle.TacticalScript { Kind = script, OutDir = ArgAfter("--battle-script", 2) ?? "user://battle-script" };
