@@ -54,7 +54,8 @@ public sealed partial class TacticalBattle
             int guns = TacticalMath.GunsActive(b, u.Hits[1]);
             if (guns <= 0) continue;
             reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
-            fire[(int)b.Arc] += guns * b.ShotMilli / Math.Max(1, b.Reload);
+            // the played-battle scale applies, as it does to every shot (TacticalDamagePercent, §10.8)
+            fire[(int)b.Arc] += guns * b.ShotMilli * _p.TacticalDamagePercent / 100 / Math.Max(1, b.Reload);
         }
         return v with
         {
@@ -109,8 +110,9 @@ public sealed partial class TacticalBattle
     };
 
     /// <summary>
-    /// The tiles this side sees right now: within a unit's sight radius with a line clear of debris, or next to the unit (§6.4). An enemy on such a
-    /// tile is shown unless it hides (passive and quiet, §6.3). For the screen's fog shading; read-only. rule: m7-battle-tactical §6, §18.2
+    /// The tiles this side sees right now: within a unit's sight radius of any tile of its footprint with a line clear of debris, or next to one
+    /// of them (§6.4), as <c>Sees</c> measures it (a big ship sees from every tile it covers). An enemy on such a tile is shown unless it hides
+    /// (passive and quiet, §6.3). For the screen's fog shading; read-only. rule: m7-battle-tactical §6, §18.2
     /// </summary>
     public IReadOnlyList<Tile> SightTiles(Side side)
     {
@@ -120,15 +122,16 @@ public sealed partial class TacticalBattle
         {
             if (v.S != s || !v.OnField) continue;
             int r = v.C.Sight;
-            for (int dy = -r - 1; dy <= r + 1; dy++)
-                for (int dx = -r - 1; dx <= r + 1; dx++)
-                {
-                    var t = new Tile(v.Anchor.X + dx, v.Anchor.Y + dy);
-                    if (!_field.In(t)) continue;
-                    int i = _field.Idx(t);
-                    if (seen[i]) continue;
-                    if ((Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1) || (Field.Within(v.Anchor, t, r) && _field.Clear(v.Anchor, t))) seen[i] = true;
-                }
+            foreach (var o in v.Tiles)
+                for (int dy = -r - 1; dy <= r + 1; dy++)
+                    for (int dx = -r - 1; dx <= r + 1; dx++)
+                    {
+                        var t = new Tile(o.X + dx, o.Y + dy);
+                        if (!_field.In(t)) continue;
+                        int i = _field.Idx(t);
+                        if (seen[i]) continue;
+                        if ((Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1) || (Field.Within(o, t, r) && _field.Clear(o, t))) seen[i] = true;
+                    }
         }
         var list = new List<Tile>();
         foreach (var t in _field.Tiles) if (seen[_field.Idx(t)]) list.Add(t);

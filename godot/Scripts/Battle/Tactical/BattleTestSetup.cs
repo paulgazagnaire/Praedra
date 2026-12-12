@@ -43,6 +43,8 @@ public sealed class BattleTestSetup
     public float Speed { get; set; } = 1f;
     /// <summary>Camera slant in degrees from the ground (Admiral 2026-12-12: DEFAULT 55; 45 and 60 to compare).</summary>
     public float Pitch { get; set; } = 55f;
+    /// <summary>Damage in the played battle, percent of the data's weapons (TacticalDamagePercent); 0 = the data's DEFAULT (50 today).</summary>
+    public int DamagePercent { get; set; }
 
     public List<ShipCount> Of(Side s) => s == Side.Hand ? Hand : Collective;
     public Side? YouSide => You switch { "Hand" => Side.Hand, "Collective" => Side.Collective, _ => null };
