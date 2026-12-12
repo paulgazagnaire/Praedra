@@ -7,7 +7,8 @@ namespace Praedra.Core.TacticalBattle;
 public enum Behaviour { Aggressive = 0, Defensive = 1, Passive = 2 }
 
 /// <summary>Who gives a side's orders. rule: m7-battle-tactical §18.1</summary>
-public enum Commander { None = 0, Player = 1, Scripted = 2 }
+/// <summary>Scripted = the crude version-1 opponent (§16.2); Computer = the computer admiral (§16.4).</summary>
+public enum Commander { None = 0, Player = 1, Scripted = 2, Computer = 3 }
 
 public enum Phase { Deployment = 0, Running = 1, Ended = 2 }
 
@@ -55,10 +56,13 @@ public abstract record TacticalOrder(IReadOnlyList<int> Units);
 public sealed record MoveOrder(IReadOnlyList<int> Units, IReadOnlyList<Tile> Waypoints, int Facing = -1, bool Append = false) : TacticalOrder(Units);
 public sealed record AttackOrder(IReadOnlyList<int> Units, int Target) : TacticalOrder(Units);
 public sealed record SetBehaviourOrder(IReadOnlyList<int> Units, Behaviour Behaviour) : TacticalOrder(Units);
-public sealed record RetreatOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
+/// <summary>Retreat; Edges (optional, one per unit in the same order) names the edge tile each unit leaves by (Admiral, spec draft 2). rule: m7-battle-tactical §14.3</summary>
+public sealed record RetreatOrder(IReadOnlyList<int> Units, IReadOnlyList<Tile>? Edges = null) : TacticalOrder(Units);
+/// <summary>An admiral announces that its fleet is breaking off: event BreakingOff to both sides, once (Steam: the player is told). rule: m7-battle-tactical §16.4</summary>
+public sealed record BreakOffOrder() : TacticalOrder(Array.Empty<int>());
 public sealed record StopOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
 public sealed record PlaceOrder(int Unit, Tile Anchor, int Facing) : TacticalOrder(new[] { Unit });
-// Fighters (Step 3): Defend, Recall, Launch, SetWing. Specials (Step 4): Interdiction and HoldBeam are rejected with NotInThisSlice until built.
+// Fighters (Step 3): Defend, Recall, Launch, SetWing. Specials (Step 4): Interdiction (on/off) and HoldBeam (Target -1 = let go). rule: m7-battle-tactical §11, §15
 public sealed record DefendOrder(IReadOnlyList<int> Units, int Ship) : TacticalOrder(Units);
 public sealed record InterdictionOrder(int Ship, bool On) : TacticalOrder(new[] { Ship });
 public sealed record HoldBeamOrder(int Ship, int Target) : TacticalOrder(new[] { Ship });
@@ -74,7 +78,9 @@ public static class Reject
         NoHyperdrive = "NoHyperdrive", Squadron = "Squadron", NotDeployment = "NotDeployment", NotDefender = "NotDefender",
         OutsideZone = "OutsideZone", Overlaps = "Overlaps", Ended = "Ended", Deploying = "Deploying", NotInThisSlice = "NotInThisSlice",
         NoUnits = "NoUnits", BadFacing = "BadFacing", NotSquadron = "NotSquadron", NotFriendlyCapital = "NotFriendlyCapital",
-        NotCarrier = "NotCarrier", NoneOut = "NoneOut", NoneDocked = "NoneDocked";
+        NotCarrier = "NotCarrier", NoneOut = "NoneOut", NoneDocked = "NoneDocked",
+        NoGravityWell = "NoGravityWell", PowerTooLow = "PowerTooLow", BeamDamaged = "BeamDamaged", TargetSquadron = "TargetSquadron",
+        TargetNotSmaller = "TargetNotSmaller", NotEdge = "NotEdge";
 }
 
 // ============================================================== events. rule: m7-battle-tactical §18.4
@@ -100,7 +106,22 @@ public sealed record EnemyLost(int Tick, int Unit) : TacticalEvent(Tick);
 public sealed record RetreatStarted(int Tick, int Unit) : TacticalEvent(Tick);
 public sealed record CountdownStarted(int Tick, int Unit) : TacticalEvent(Tick);
 public sealed record UnitRetreated(int Tick, int Unit) : TacticalEvent(Tick);
+/// <summary>A jump countdown was reset to full and stopped: an enemy interdiction field is on, or the ship is held by a Hold beam. rule: m7-battle-tactical §14.4</summary>
+public sealed record CountdownBlocked(int Tick, int Unit, BlockCause Cause) : TacticalEvent(Tick);
+/// <summary>An interdiction field came on (or its direction hint was refreshed). Unit -1 = an interdictor this side cannot see. rule: m7-battle-tactical §15.1</summary>
+public sealed record InterdictionOn(int Tick, int Unit, Side By, Compass Hint) : TacticalEvent(Tick);
+public sealed record InterdictionOff(int Tick, int Unit, Side By) : TacticalEvent(Tick);
+/// <summary>A Hold beam took a ship (Holder -1 = a holder the held side cannot see). rule: m7-battle-tactical §15.2</summary>
+public sealed record HoldBeamOn(int Tick, int Holder, int Target) : TacticalEvent(Tick);
+public sealed record HoldBeamOff(int Tick, int Holder, int Target) : TacticalEvent(Tick);
 public sealed record ForcedOut(int Tick, int Unit) : TacticalEvent(Tick);
+/// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). rule: m7-battle-tactical §16.4</summary>
+public sealed record BreakingOff(int Tick, Side Side) : TacticalEvent(Tick);
+public enum BlockCause { Interdiction = 0, Held = 1 }
+/// <summary>The compass sector of the field (45 degree slices around the centre tile, north = smallest y), or the centre tile itself. rule: m7-battle-tactical §15.1</summary>
+public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7, Centre = 8 }
+/// <summary>An enemy interdiction field on against this side: the interdictor (-1 if unseen) and the sector it stood in at the last refresh. rule: m7-battle-tactical §15.1</summary>
+public sealed record InterdictionHint(int Unit, Compass Hint, int HintTick);
 public sealed record ClosingWarning(int Tick, Side Side, int TicksLeft) : TacticalEvent(Tick);
 public sealed record RowClosed(int Tick, Side Side, int Row) : TacticalEvent(Tick);
 public sealed record ClosingStopped(int Tick, Side Side) : TacticalEvent(Tick);
@@ -139,6 +160,14 @@ public sealed record UnitView
     public int TurnTo { get; init; }
     public int TurnPermille { get; init; }
     public bool IsFlagship { get; init; }
+    /// <summary>The ship's interdiction field is on (seen by both sides). rule: m7-battle-tactical §15.1, §18.2</summary>
+    public bool Interdicting { get; init; }
+    /// <summary>Ticks left on the jump countdown, -1 when none runs (a jump spooling up is seen by the enemy too). rule: m7-battle-tactical §14.3, §18.2</summary>
+    public int CountdownTicksLeft { get; init; } = -1;
+    /// <summary>Held by an enemy Hold beam (the holder's id, -1 none; an unseen holder shows as -2 to the enemy). rule: m7-battle-tactical §15.2, §18.2</summary>
+    public int HeldBy { get; init; } = -1;
+    /// <summary>The enemy ship this ship's Hold beam holds now (-1 none). rule: m7-battle-tactical §15.2, §18.2</summary>
+    public int Holding { get; init; } = -1;
     // own units only
     public bool Own { get; init; }
     public IReadOnlyList<int>? Hits { get; init; }
@@ -147,7 +176,6 @@ public sealed record UnitView
     public int OrderTarget { get; init; } = -1;
     public IReadOnlyList<Tile>? Waypoints { get; init; }
     public IReadOnlyList<Tile>? Path { get; init; }
-    public int CountdownTicksLeft { get; init; } = -1;
     /// <summary>Reach in tiles per side (fore, aft, port, starboard), longest battery of that side.</summary>
     public IReadOnlyList<int>? Reach { get; init; }
     public int Sight { get; init; }
@@ -204,6 +232,8 @@ public sealed record SideView
     /// <summary>True once hiding has ended (§17.2a): everyone on the field is seen by both sides.</summary>
     public bool HidingEnded { get; init; }
     public int StrandedNow { get; init; }
+    /// <summary>Enemy interdiction fields on against this side now, with their direction hints (observer: every field). rule: m7-battle-tactical §15.1, §18.2</summary>
+    public IReadOnlyList<InterdictionHint> Interdicted { get; init; } = Array.Empty<InterdictionHint>();
 }
 
 // ============================================================== result. rule: m7-battle-tactical §17.4
@@ -220,6 +250,10 @@ public sealed record UnitRecord
     public required long DealtHull { get; init; }
     public required long TakenShield { get; init; }
     public required long TakenHull { get; init; }
+    /// <summary>Of the damage dealt, what went into squadrons (shield and hull, before overkill is cut; balance tables). rule: m7-battle-tactical §17.4</summary>
+    public long DealtToSquadrons { get; init; }
+    /// <summary>For a squadron: damage taken from capital ships' guns (the rest came from squadrons; balance tables). rule: m7-battle-tactical §17.4</summary>
+    public long TakenFromShips { get; init; }
     public required int Shots { get; init; }
     public required int ShotsHit { get; init; }
     public required int Deflected { get; init; }
@@ -241,6 +275,8 @@ public sealed record TacticalResult
     public required int ClosedRowsMax { get; init; }
     public required bool EndedByCap { get; init; }
     public required int ForcedOutCount { get; init; }
+    /// <summary>Per side (index by (int)Side): one of its jump countdowns was blocked by an enemy interdiction field. rule: m7-battle-tactical §17.4</summary>
+    public IReadOnlyList<bool> BlockedByInterdiction { get; init; } = new[] { false, false };
 }
 
 /// <summary>Where an admiral sends its orders. rule: m7-battle-tactical §16.1</summary>
@@ -253,4 +289,30 @@ public interface IOrderSink
 public interface ITacticalAdmiral
 {
     void Think(SideView view, IOrderSink orders);
+    /// <summary>Called once when the battle is built, before deployment. rule: m7-battle-tactical §16.1</summary>
+    void Attach(IAdmiralContext context) { }
+    /// <summary>Called once for the defender's admiral when the battle begins, while Place orders are still accepted. rule: m7-battle-tactical §9.5, §16.1</summary>
+    void Deploy(SideView view, IOrderSink orders) { }
+}
+
+/// <summary>
+/// What an admiral may ask besides its view: its own generator and read-only queries on its side's knowledge (the same the player's screen
+/// has). Never the other side's view, the battle's generator or hidden state. rule: m7-battle-tactical §16.1 (Admiral, spec draft 2 items 3, 4, 9)
+/// </summary>
+public interface IAdmiralContext
+{
+    Side Side { get; }
+    /// <summary>This admiral's own generator: seeded from the battle seed and the side, never the battle's.</summary>
+    Praedra.Core.Clock.GameRng Rng { get; }
+    /// <summary>Ticks a straight run along the unit's planned path to the tile would take (known debris, seen ships), turns not counted; -1 when no path.</summary>
+    int PathTicks(int unit, Tile tile);
+    /// <summary>The edge tile the unit reaches soonest among those allowed (known debris, seen ships); null when none.</summary>
+    Tile? NearestEdge(int unit, Func<Tile, bool> allowed);
+    IReadOnlyList<(int Unit, Tile Tile)> PreviewMove(IReadOnlyList<int> unitIds, Tile dest);
+    ReachPreview PreviewReach(int unitId, Tile anchor, int facing);
+    /// <summary>Whether the attacker knows this tile's debris at deployment (the home-ground rule, public).</summary>
+    bool AttackerKnowsAtDeployment(Tile t);
+    /// <summary>The field's shape only (never its debris): on the field, and an edge tile. rule: m7-battle-tactical §2.5</summary>
+    bool In(Tile t);
+    bool IsEdge(Tile t);
 }

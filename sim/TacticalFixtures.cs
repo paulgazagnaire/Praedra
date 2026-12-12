@@ -9,7 +9,7 @@ using Praedra.Core.TacticalBattle;
 internal static class TacticalFixtures
 {
     public const string Usage = """
-          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F|G|S] [--row "<text in the case name>"] [--trace]
+          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F|G|S|T|M] [--row "<text in the case name>"] [--trace]
         positioning runs the Step 2b table: (A) ambush behind debris v the same group in the open, (B) choke point, (C) pincer with equal fleets,
         (D) the facing levers TurnTicksPercent (large 200, huge 300) and AftHitDamagePercent 150, (E) TacticalDamagePercent 100/70/50,
         (F) the closing field against a passive attacker at its edge; every row also counts targets under fire per beat (G). --trace prints battle 1
@@ -55,6 +55,7 @@ internal static class TacticalFixtures
         var turn = new TacticalParams { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300 };
         var aft = new TacticalParams { AftHitDamagePercent = 150 };
         var both = new TacticalParams { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300, AftHitDamagePercent = 150 };
+        if (only is "M") return TacticalMarks.Run(n, RowFilter);
         Console.WriteLine($"Main matchup: Collective attacks from 12 o'clock with {string.Join(", ", MainC)}; the Hand defends with {string.Join(", ", MainH)}. {n} seeds a row (battle seed = field seed = row seed).");
 
         if (only is "" or "A")
@@ -175,6 +176,21 @@ internal static class TacticalFixtures
                 Row(new Run("fighters sent ahead, both, no debris" + k, dC, dH, 0, "scouts", "scouts"), ss);
             }
         }
+        if (only is "T")
+        {
+            // Step 4 (Admiral, after the Step 3 calls): the role triangle. Do laser escorts cut the fighters' strafing of the Decrees?
+            Section("T. Role triangle: Decree 6 (2 carry 2 fighter squadrons each) + 2 laser escorts a side, launch on sight");
+            var big = Enumerable.Range(1, Math.Max(n, 100)).Select(x => (ulong)x).ToList();
+            var tC = new[] { "Decree:2:Fang*2", "Decree:4", "Wasp:2" }; var tH = new[] { "Decree:2:Sickle*2", "Decree:4", "Writ:2" };
+            var fC = new[] { "Decree:2:Fang*2", "Decree:6" }; var fH = new[] { "Decree:2:Sickle*2", "Decree:6" };
+            var eC = new[] { "Decree:6", "Wasp:2" }; var eH = new[] { "Decree:6", "Writ:2" };
+            string k = $" ({big.Count})";
+            Row(new Run("escorts + fighters, open, neutral" + k, tC, tH, 0, Neutral: true), big);
+            Row(new Run("no escorts (Decree 8) + fighters, open, neutral" + k, fC, fH, 0, Neutral: true), big);
+            Row(new Run("escorts, no fighters, open, neutral" + k, eC, eH, 0, Neutral: true), big);
+            Row(new Run("escorts + fighters, Hand home 8%" + k, tC, tH, 8), big);
+            Row(new Run("no escorts + fighters, Hand home 8%" + k, fC, fH, 8), big);
+        }
         if (only is "" or "F")
         {
             Section("F. Closing field against a hiding attacker (passive at its edge all battle, no admiral)");
@@ -218,6 +234,20 @@ internal static class TacticalFixtures
         var lags = outs.Where(o => o.PincerLag.HasValue).Select(o => o.PincerLag!.Value).ToList();
         long ha = outs.Sum(o => o.HitsAll), hf = outs.Sum(o => o.HitsAft);
         string aftShare = (ha == 0 ? "" : $" | aft hits {100.0 * hf / ha:F1}%") + $" | hiding ended {outs.Count(o => o.HidingEnded)}";
+        // fighters (Step 4 role triangle): per battle and side, what squadrons dealt to capital ships, the craft they lost to ships' guns,
+        // and squadrons destroyed (C/H)
+        bool Sq(UnitRecord u) => TacticalData.Default.Class(u.ClassName).IsSquadron;
+        if (rs.Any(r => r.Units.Any(Sq)))
+        {
+            string F(Side sd)
+            {
+                double toCap = rs.Average(r => r.Units.Where(u => u.Side == sd && Sq(u)).Sum(u => (double)(u.DealtShield + u.DealtHull - u.DealtToSquadrons)) / 1000.0);
+                double craftByShips = rs.Average(r => r.Units.Where(u => u.Side == sd && Sq(u)).Sum(u => (double)u.TakenFromShips)) / new TacticalParams().CraftHullMilli;
+                double dead = rs.Average(r => r.Units.Count(u => u.Side == sd && Sq(u) && u.End == UnitEnd.Destroyed));
+                return $"{toCap:F0} to ships, {craftByShips:F1} craft to ship guns, {dead:F1} sq destroyed";
+            }
+            aftShare += $" | fighters C: {F(Side.Collective)}; H: {F(Side.Hand)}";
+        }
         string lag = lags.Count > 0 ? $" | flank in 20 s {lags.Count(l => l != int.MaxValue && Math.Abs(l) <= 20)}/{lags.Count}, median lag {Median(lags.Where(l => l != int.MaxValue).Select(l => (double)l)):F0} s" : "";
         string trap = sprung.Count == 0 ? "-" : $"{100.0 * sprung.Average(o => (double)o.TrapDealtDef / o.PoolC):F1}%/{100.0 * sprung.Average(o => (double)o.TrapDealtAtt / o.PoolH):F1}%";
         Console.WriteLine($"| {run.Name,-46} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {med,8:F0} | {shotEnd,10:F0} | {first,10:F0} | {clost,6:F1} | {hlost,6:F1} | {tpb,14:F2} | {tpbH,4:F2} | {trap,20} |{lag}{aftShare}");

@@ -76,6 +76,7 @@ public sealed partial class TacticalBattle
     private void NextAction(U u, int progress, int depth, bool fresh = false)
     {
         if (depth > 3) return;
+        if (HeldNow(u)) return; // a held ship starts no step or turn by itself; one already started finishes. rule: m7-battle-tactical §15.2
         if (u.PathIdx < u.Path.Count)
         {
             var n = u.Path[u.PathIdx];
@@ -378,7 +379,10 @@ public sealed partial class TacticalBattle
 
     private void PlanRetreat(U u, bool blockAll)
     {
-        // the nearest edge tile by path cost. rule: m7-battle-tactical §14.3
-        SetPath(u, FindPath(u, t => _field.IsEdge(t), null, blockAll) ?? new List<Tile>());
+        // the chosen edge tile, else the nearest edge tile by path cost (also when the chosen one cannot be reached). rule: m7-battle-tactical §14.3
+        List<Tile>? p = null;
+        if (u.HasEdge && !_knownDebris[u.S][_field.Idx(u.Edge)]) p = FindPath(u, t => t == u.Edge, u.Edge, blockAll);
+        if (u.HasEdge && p == null && !blockAll) u.HasEdge = false; // no way to the chosen edge: any edge
+        SetPath(u, p ?? FindPath(u, t => _field.IsEdge(t), null, blockAll) ?? new List<Tile>());
     }
 }
