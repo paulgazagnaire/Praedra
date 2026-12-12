@@ -50,7 +50,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "camera" ? s.ScriptCamera(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -291,6 +291,99 @@ public partial class TacticalScreen
     }
 
     /// <summary>Pictures of a running battle (the slant comparison, the look).</summary>
+    /// <summary>The camera with a Mac trackpad and without a wheel (Admiral, after Paul's first play): real magnify and pan gesture events
+    /// pushed into the viewport as macOS sends them, Option + scroll to turn, the camera buttons, F with nothing picked, keys by their place
+    /// (an AZERTY board), and Option + right click to aim a facing (a two-finger tap cannot drag).</summary>
+    public async Task ScriptCamera(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = true;
+        var mid = GetViewportRect().Size / 2;
+        async Task Settle() => await Frames(40);
+        void Gesture(InputEvent e) => Push(e);
+
+        // pinch: fingers apart (factor above 1) = closer, toward the fingers; together = farther
+        await Settle();
+        float d0 = _distGoal;
+        var at = mid + new Vector2(200, 80);
+        var g0 = Ground(at);
+        for (int i = 0; i < 4; i++) { Gesture(new InputEventMagnifyGesture { Factor = 1.08f, Position = at }); await Frames(1); }
+        await Settle();
+        sc.Check(_distGoal < d0 * 0.8f && Math.Abs(_dist - _distGoal) < _distGoal * 0.05f, $"pinch out zooms in, eased to rest ({d0:0} -> {_distGoal:0} m)");
+        sc.Check(g0 is Vector3 gg && Ground(at) is Vector3 g1 && (g1 - gg).Length() < TacticalLook.T * 1.5f, "the zoom goes toward the fingers (the ground under them stays under them)");
+        float d1 = _distGoal;
+        for (int i = 0; i < 4; i++) { Gesture(new InputEventMagnifyGesture { Factor = 0.92f, Position = mid }); await Frames(1); }
+        await Settle();
+        sc.Check(_distGoal > d1 * 1.2f, $"pinch in zooms out ({d1:0} -> {_distGoal:0} m)");
+
+        // two-finger scroll slides; with Option it turns
+        var p0 = _pivotGoal; float y0 = _yawGoal;
+        for (int i = 0; i < 6; i++) { Gesture(new InputEventPanGesture { Delta = new Vector2(0, -4), Position = mid }); await Frames(1); }
+        await Settle();
+        sc.Check((_pivotGoal - p0).Length() > 1000 && Math.Abs(_yawGoal - y0) < 1e-4f, $"two-finger scroll slides the view ({(_pivotGoal - p0).Length():0} m)");
+        var p1 = _pivotGoal;
+        for (int i = 0; i < 6; i++) { Gesture(new InputEventPanGesture { Delta = new Vector2(5, 0), Position = mid, AltPressed = true }); await Frames(1); }
+        await Settle();
+        sc.Check(Math.Abs(_yawGoal - y0) > 0.5f && (_pivotGoal - p1).Length() < 1, $"Option + two-finger scroll turns the view ({Mathf.RadToDeg(_yawGoal - y0):0} degrees)");
+
+        // the buttons on screen, clicked with the mouse
+        async Task Press(string key)
+        {
+            var b = CameraButtons[key];
+            await Click(MouseButton.Left, b.GetGlobalRect().GetCenter());
+            await Settle();
+        }
+        float d2 = _distGoal; await Press("in");
+        sc.Check(_distGoal < d2, "the + button zooms in");
+        float d3 = _distGoal; await Press("out");
+        sc.Check(_distGoal > d3, "the - button zooms out");
+        float y1 = _yawGoal; await Press("left");
+        sc.Check(Math.Abs(_yawGoal - (y1 - Mathf.Pi / 4)) < 1e-3f && Math.Abs(Mathf.AngleDifference(_yaw, _yawGoal)) < 0.02f, "the < button turns 45 degrees, eased to rest");
+        await Press("right");
+        sc.Check(Math.Abs(_yawGoal - y1) < 1e-3f, "the > button turns back");
+        await Press("whole");
+        sc.Check(_pivotGoal.Length() < 1 && _distGoal >= _view.D * TacticalLook.T, "the All button shows the whole field");
+        await Shot(sc, "camera-1-buttons.png");
+
+        // F with nothing picked: your fleet (Paul: "F did nothing")
+        _sel.Clear(); _inspect = -1;
+        var fleet = _view.Own.Where(Mine).ToList();
+        var c = fleet.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / fleet.Count;
+        await PressKey(Godot.Key.F); await Settle();
+        sc.Check((new Vector3(_pivotGoal.X, 0, _pivotGoal.Z) - new Vector3(c.X, 0, c.Z)).Length() < TacticalLook.T * 1.5f, "F with nothing picked centres on your fleet");
+        await Press("centre");
+        sc.Check((new Vector3(_pivotGoal.X, 0, _pivotGoal.Z) - new Vector3(c.X, 0, c.Z)).Length() < TacticalLook.T * 1.5f, "the F button does the same");
+
+        // keys by place: on an AZERTY board the key in Q's place says A; it still turns
+        float y2 = _yawGoal;
+        Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = true }); await Frames(1);
+        Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = false }); await Frames(1);
+        sc.Check(Math.Abs(_yawGoal - (y2 - Mathf.Pi / 4)) < 1e-3f, "the key in Q's place turns the view on an AZERTY board");
+
+        // Option + right click aims a facing: the ghost turns with the pointer, the next click gives it (a two-finger tap cannot drag)
+        var ship = fleet.First(u => !u.IsSquadron);
+        await Reveal(ship.Anchor);
+        _distGoal = 12000; await Settle();
+        if (_draw.TryGetValue(ship.Id, out var dsh) && MarkerAt(dsh) is Vector2 mk) await Click(MouseButton.Left, mk);
+        var dt = new Tile(ship.Anchor.X, ship.Anchor.Y + (ship.Anchor.Y > 0 ? -3 : 3)); // toward the middle: on the field
+        var sp = ScreenOf(dt);
+        MoveMouse(sp, Vector2.Zero); await Frames(1);
+        Push(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = sp, GlobalPosition = sp, AltPressed = true }); await Frames(1);
+        Push(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = sp, GlobalPosition = sp, AltPressed = true }); await Frames(1);
+        int orders = _b.OrderLog.Count;
+        sc.Check(_drag is { Aim: true } && orders == _b.OrderLog.Count, "Option + right click waits for the facing (no order yet)");
+        var aimAt = ScreenOf(new Tile(dt.X + 3, dt.Y)); // east of it: facing 2
+        for (int i = 1; i <= 5; i++) { MoveMouse(sp.Lerp(aimAt, i / 5f), (aimAt - sp) / 5); await Frames(1); }
+        await Shot(sc, "camera-2-aim.png");
+        await Click(MouseButton.Left, aimAt);
+        await Ticks(1);
+        var last = _b.OrderLog.Count > orders ? _b.OrderLog[^1].Order as MoveOrder : null;
+        sc.Check(last != null && last.Facing == 2 && last.Waypoints[0] == dt, $"the next click sends the move with the aimed facing ({(last == null ? "none" : $"to {last.Waypoints[0]} facing {last.Facing}")})");
+        sc.Check(_sel.Contains(ship.Id), "the aiming click did not change the pick");
+        sc.Finish(GetTree());
+    }
+
     public async Task ScriptLook(TacticalScript sc)
     {
         await Frames(10);

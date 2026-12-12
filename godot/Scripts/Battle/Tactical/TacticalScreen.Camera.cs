@@ -5,8 +5,14 @@ using Godot;
 namespace PraedraViewer.Battle;
 
 // The battle camera: X-COM's fixed slant (the pitch never changes), turns all the way round, zooms and slides (design brief: camera; Paul's doc
-// comment 2026-12-12 15:12: "YES camera zoom and slide"). Keys: W A S D or arrows slide, Q and E turn by 45 degrees, the wheel zooms, the middle
-// button drags to turn freely, F centres on the picked ships, Home shows the whole field. The mouse at a window edge slides too.
+// comment 2026-12-12 15:12: "YES camera zoom and slide"). Every way of moving it is eased (it glides to its goal, never steps):
+// - a Mac trackpad (Paul plays on a laptop, Admiral 2026-12-12): pinch zooms toward the fingers, two-finger scroll slides the view, Option +
+//   two-finger scroll turns it;
+// - a mouse: the wheel zooms toward the pointer, the middle button drags to turn;
+// - keys, by their place on the keyboard (an AZERTY board works the same): W A S D or arrows slide, Q and E turn by 45 degrees, F centres on
+//   the picked ships (on your fleet when none is picked), Home shows the whole field; - and = zoom;
+// - buttons on screen, right edge: zoom in, zoom out, turn left, turn right, centre, whole field (so the camera never depends on a gesture).
+// The mouse at a window edge slides too.
 public partial class TacticalScreen
 {
     /// <summary>The fixed slant: degrees below the horizon. Proposed to the Admiral with a pair of pictures (45 and 60); DEFAULT 55 meanwhile.
@@ -54,10 +60,11 @@ public partial class TacticalScreen
         bool typing = GetViewport().GuiGetFocusOwner() is LineEdit;
         if (!typing)
         {
-            if (Input.IsKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y += 1;
-            if (Input.IsKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y -= 1;
-            if (Input.IsKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1;
-            if (Input.IsKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1;
+            // by place on the keyboard: the W A S D keys of a QWERTY board are Z Q S D on Paul's AZERTY one
+            if (Input.IsPhysicalKeyPressed(Key.W) || Input.IsKeyPressed(Key.Up)) move.Y += 1;
+            if (Input.IsPhysicalKeyPressed(Key.S) || Input.IsKeyPressed(Key.Down)) move.Y -= 1;
+            if (Input.IsPhysicalKeyPressed(Key.D) || Input.IsKeyPressed(Key.Right)) move.X += 1;
+            if (Input.IsPhysicalKeyPressed(Key.A) || Input.IsKeyPressed(Key.Left)) move.X -= 1;
         }
         if (_mouseSeen && Script == null && DisplayServer.WindowIsFocused())
         {
@@ -82,15 +89,43 @@ public partial class TacticalScreen
         CameraApply();
     }
 
-    void Zoom(float steps, Vector2 at)
+    void Zoom(float steps, Vector2 at) => ZoomBy(Mathf.Pow(0.85f, steps), at);
+
+    /// <summary>Zoom by a factor of the distance (below 1 = closer), toward the point under the pointer when closing in.</summary>
+    void ZoomBy(float factor, Vector2 at)
     {
         float before = _distGoal;
-        _distGoal = Math.Clamp(_distGoal * Mathf.Pow(0.85f, steps), MinDist, MaxDist);
-        // zoom toward the point under the mouse
-        if (Ground(at) is Vector3 g && steps > 0) _pivotGoal = _pivotGoal.Lerp(g, 1 - _distGoal / before);
+        _distGoal = Math.Clamp(_distGoal * factor, MinDist, MaxDist);
+        if (Ground(at) is Vector3 g && _distGoal < before) _pivotGoal = _pivotGoal.Lerp(new Vector3(g.X, 0, g.Z), 1 - _distGoal / before);
     }
 
+    /// <summary>Pinch on a trackpad (macOS magnify gesture): fingers apart = closer.</summary>
+    void OnMagnify(InputEventMagnifyGesture mg)
+    {
+        if (mg.Factor > 0.01f) ZoomBy(1f / mg.Factor, mg.Position);
+    }
+
+    /// <summary>Two-finger scroll on a trackpad (macOS pan gesture): slides the view the way the galaxy map does; with Option held it turns it.</summary>
+    void OnPan(InputEventPanGesture pg)
+    {
+        if (pg.AltPressed) { _yawGoal -= pg.Delta.X * PanTurn; return; }
+        // about one screen pixel of the ground per pixel of finger travel at any zoom (the galaxy map's 6 px a unit of delta)
+        float k = _distGoal * PanSlide;
+        _pivotGoal += (Right * pg.Delta.X - Forward * pg.Delta.Y) * k;
+    }
+
+    /// <summary>Ground slid per unit of pan delta, as a share of the camera distance; radians turned per unit with Option.</summary>
+    const float PanSlide = 0.005f, PanTurn = 0.03f;
+
     void Turn(int eighths) => _yawGoal += eighths * Mathf.Pi / 4;
+
+    /// <summary>F: the picked ships, or the one shown in the panel, or your whole fleet when nothing is picked (Paul: "F did nothing").</summary>
+    void CentreKey()
+    {
+        if (_sel.Count > 0) FocusOn(_sel);
+        else if (_inspect >= 0) FocusOn(new[] { _inspect });
+        else FocusOn(_view.Own.Where(u => _you == null || u.Side == _you).Select(u => u.Id)); // docked squadrons have no drawing: FocusOn skips them
+    }
 
     void FocusOn(System.Collections.Generic.IEnumerable<int> ids)
     {
