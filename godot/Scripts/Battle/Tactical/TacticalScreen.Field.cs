@@ -180,7 +180,7 @@ public partial class TacticalScreen
         im.SurfaceEnd();
     }
 
-    /// <summary>Known debris: a dark floor on each tile and a heap of rocks, the same rocks every time for a tile (drawn, not a rule).</summary>
+    /// <summary>Triangles of a box from its 8 corners (corner i: x by bit 0, y by bit 1, z by bit 2).</summary>
     static readonly int[] BoxIdx = { 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3 };
 
     /// <summary>Old hull metal: dark greys of both sides' ships, some pieces rusted or scorched.</summary>
@@ -191,6 +191,7 @@ public partial class TacticalScreen
         return metal.Darkened(rng.RandfRange(0f, 0.3f));
     }
 
+    /// <summary>Known debris: a dark floor on each tile and a heap of wreckage, the same pieces every time for a tile (drawn, not a rule).</summary>
     static ArrayMesh DebrisMesh(IReadOnlyList<Tile> tiles)
     {
         var m = new ArrayMesh();

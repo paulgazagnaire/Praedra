@@ -87,14 +87,16 @@ public partial class TacticalScreen
     readonly List<Flash> _flashes = new();
     MultiMeshInstance3D _boltMesh, _flashMesh;
     float[] _boltBuf, _flashBuf;
-    const int BoltPool = 6000, FlashPool = 2000;
+    /// <summary>Shots in flight, and the drawn pieces they make (a heavy or torpedo shot draws 2, an ion shot 3): the piece pool is sized
+    /// for the worst case so the newest shots never vanish in a big fight.</summary>
+    const int BoltPool = 6000, BoltPieces = BoltPool * 3, FlashPool = 2000;
     readonly RandomNumberGenerator _fx = new() { Seed = 11 }; // decoration only: never the engine's generator
 
     void BuildEffects()
     {
-        _boltMesh = Instances(BoltMesh(), BoltPool);   // mixed, not added: a bolt keeps its side's colour over another bolt or a hull
+        _boltMesh = Instances(BoltMesh(), BoltPieces);   // mixed, not added: a bolt keeps its side's colour over another bolt or a hull
         _flashMesh = Instances(FlashMesh(true), FlashPool);
-        _boltBuf = new float[BoltPool * 16];
+        _boltBuf = new float[BoltPieces * 16];
         _flashBuf = new float[FlashPool * 16];
     }
 
@@ -218,7 +220,7 @@ public partial class TacticalScreen
         // the bolts: a streak 300 m long (heavy) behind the head
         foreach (var b in _bolts)
         {
-            if (b.Delay > 0 || nb >= BoltPool) continue;
+            if (b.Delay > 0 || nb >= BoltPieces) continue;
             var dir = b.To - b.From;
             float len = dir.Length();
             if (len < 1) continue;
@@ -228,7 +230,7 @@ public partial class TacticalScreen
             var look = Basis.LookingAt(f, Mathf.Abs(f.Y) > 0.99f ? Vector3.Right : Vector3.Up);
             void Seg(Vector3 end, float w, float l, Color c)
             {
-                if (nb >= BoltPool || l < 1) return;
+                if (nb >= BoltPieces || l < 1) return;
                 Put(_boltBuf, nb++, new Transform3D(look * Basis.FromScale(new Vector3(w, w, l)), end - f * l), c);
             }
             switch (b.Kind)
