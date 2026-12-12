@@ -1,0 +1,90 @@
+using System.Reflection;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.TacticalBattle;
+
+/// <summary>
+/// Every number of the computer admiral (Admiral's spec 10-computer-admiral-spec.md, drafts 1 and 2), with the sheet's value as the default. The data
+/// file <c>data/design/tactical-admiral.csv</c> (key, value, tag, source) carries the same values; a test pins it. Times in ticks, ratios in percent.
+/// rule: m7-battle-tactical §16.4
+/// </summary>
+public sealed record ComputerAdmiralParams
+{
+    public const string File = "tactical-admiral.csv";
+
+    /// <summary>A unit gets a new order at most once in this many ticks (3 s). rule: §16.4 (limits)</summary>
+    public int OrderGapTicks { get; init; } = 30;
+    /// <summary>Last-seen markers count in the read for this long (30 s). rule: §16.4 (read)</summary>
+    public int MarkerMemoryTicks { get; init; } = 300;
+    /// <summary>The share of a side's raw firepower whose ships must reach R for R to be the side's reach (50%). rule: §16.4 (read, draft 2 item 5)</summary>
+    public int ReachSharePercent { get; init; } = 50;
+    /// <summary>reachEdge at or above this: we out-range them; at or below minus this: they out-range us. rule: §16.4 (close)</summary>
+    public int ReachEdgeTiles { get; init; } = 2;
+    /// <summary>A defender's scouts go no further than this from its line. rule: §16.4 (find)</summary>
+    public int DefenderScoutTiles { get; init; } = 8;
+    /// <summary>Two rows from this many capital ships; rows this far apart. rule: §16.4 (bodies, draft 2 item 6)</summary>
+    public int SecondRowMin { get; init; } = 6;
+    public int RowGapTiles { get; init; } = 2;
+    /// <summary>The longest the line waits to be in place before every ship attacks (30 s). rule: §16.4 (close: enter reach together)</summary>
+    public int FormWaitTicks { get; init; } = 300;
+    /// <summary>A defender springs when this many enemy capital ships, or half its seen ones, are within its reach. rule: §16.4 (close)</summary>
+    public int SpringShips { get; init; } = 3;
+    /// <summary>The focus is dropped after this long unseen (5 s). rule: §16.4 (fight)</summary>
+    public int FocusLostTicks { get; init; } = 50;
+    /// <summary>Interceptors attack enemy squadrons within this many tiles of the line. rule: §16.4 (fight)</summary>
+    public int WingGuardTiles { get; init; } = 6;
+    /// <summary>A wing under this share of its craft is recalled; launched again above the second. rule: §16.4 (fight)</summary>
+    public int WingRecallPercent { get; init; } = 40;
+    public int WingRelaunchPercent { get; init; } = 80;
+    /// <summary>A ship under this hull share counts as crippled. rule: §16.4 (Collective leave a)</summary>
+    public int CripplePercent { get; init; } = 30;
+    /// <summary>Carriers wait this long for their recalled wings before they leave (10 s). rule: §16.4 (leave)</summary>
+    public int LeaveWaitTicks { get; init; } = 100;
+    /// <summary>With this little quiet left before its field closes, an attacker goes for a marker (60 s). rule: §16.4 (find)</summary>
+    public int QuietGoTicks { get; init; } = 600;
+    /// <summary>The Hand's admiral takes the centre route this many times in 5. rule: §16.4 (characters)</summary>
+    public int HandCentreIn5 { get; init; } = 3;
+    /// <summary>Interdiction fields go on from the first sighting at this ratio or more: the Hand, the Collective. rule: §16.4 (characters)</summary>
+    public int HandInterdictRatio { get; init; } = 90;
+    public int CollectiveInterdictRatio { get; init; } = 150;
+    /// <summary>The Hand leaves under this ratio (or with its flagship and half its line gone). rule: §16.4 (characters)</summary>
+    public int HandLeaveRatio { get; init; } = 35;
+    /// <summary>The Collective leaves (a) after a kill or cripple under the first ratio, (b) under the second whatever happened, (c) this long after
+    /// the first shot under the third; it stays at the third or more. rule: §16.4 (characters)</summary>
+    public int CollectiveHitLeaveRatio { get; init; } = 110;
+    /// <summary>Case (a) also needs the ratio this many points under its ratio when the shooting started: it leaves when the trade turns, not after
+    /// the first scratch (Admiral on #585: DEFAULT 15; 0 = any hit). rule: §16.4 (characters)</summary>
+    public int CollectiveHitDropPoints { get; init; } = 15;
+    public int CollectiveLeaveRatio { get; init; } = 60;
+    public int CollectiveLateTicks { get; init; } = 2400;
+    public int CollectiveStayRatio { get; init; } = 130;
+    /// <summary>A defender picks its hold position among this many best by its generator. rule: §16.4 (deploy)</summary>
+    public int DeployChoices { get; init; } = 3;
+
+    /// <summary>Reads <see cref="File"/>: every key must name a property, every property must have a row.</summary>
+    public static ComputerAdmiralParams Load(string designDir)
+    {
+        var t = CsvTable.Load(Path.Combine(designDir, File));
+        t.Require("key", "value", "tag", "source");
+        var p = new ComputerAdmiralParams();
+        var props = Props();
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string key = t.Get(r, "key").Trim();
+            var prop = props.FirstOrDefault(x => x.Name == key) ?? throw new DataLoadException($"{t.Where(r)}: unknown key '{key}'.");
+            if (!seen.Add(key)) throw new DataLoadException($"{t.Where(r)}: key '{key}' twice.");
+            if (t.Get(r, "tag").Trim().Length == 0) throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.");
+            if (!int.TryParse(t.Get(r, "value").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int v))
+                throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number.");
+            var copy = p with { };
+            prop.SetValue(copy, v);
+            p = copy;
+        }
+        foreach (var prop in props) if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
+        return p;
+    }
+
+    public static IReadOnlyList<PropertyInfo> Props() => typeof(ComputerAdmiralParams).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(x => x.CanWrite && x.PropertyType == typeof(int)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+}

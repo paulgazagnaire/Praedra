@@ -210,7 +210,7 @@ public sealed partial class TacticalBattle
         M(_hidingEnded ? 1 : 0);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0);
             for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;
@@ -228,6 +228,7 @@ public sealed partial class TacticalBattle
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
             M(u.AutoLaunched ? 1 : 0);
+            M(u.HasEdge ? 1 : 0); M(u.Edge.X); M(u.Edge.Y);
             M(u.Interdicting ? 1 : 0); M(u.FieldLive ? 1 : 0); M((int)u.Hint); M(u.HintTick); M(u.HeldBy); M(u.Holding); M(u.HoldTick); M(u.CountBlocked ? 1 : 0);
         }
         return h;
