@@ -123,7 +123,7 @@ public partial class TacticalScreen
         AddChild(_hoverPanel);
 
         // ---- keys (top right)
-        var keys = _keys = Ui.Label("Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click move or attack · right drag facing · Shift+right waypoint · X stop · Space pause\nW A S D slide · Q E turn · wheel zoom · middle drag turn · F centre · Home whole field · Alt names",
+        var keys = _keys = Ui.Label("Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or Q E turn · W A S D slide · F centre · Home whole field · Alt names",
             null, Look.Soft, 12, wrap: false);
         keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         keys.GrowHorizontal = GrowDirection.Begin;
@@ -131,6 +131,7 @@ public partial class TacticalScreen
         keys.HorizontalAlignment = HorizontalAlignment.Right;
         keys.Visible = false; // behind the Keys chip (Admiral: the help ran into the top bar)
         AddChild(keys);
+        BuildCameraButtons();
         UpdateHud();
     }
 
@@ -163,6 +164,9 @@ public partial class TacticalScreen
     }
 
     /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
+    /// <summary>Every message shown since the battle began (the scripted run checks them after they fade).</summary>
+    readonly List<string> _said = new();
+
     void Feed(string text, Color c)
     {
         var l = Ui.Label(text, null, c, 14);
@@ -175,6 +179,7 @@ public partial class TacticalScreen
         _feed.Add((l, Time.GetTicksMsec() / 1000.0));
         while (_feed.Count > 7) { _feed[0].l.QueueFree(); _feed.RemoveAt(0); }
         Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
+        _said.Add(text);
     }
 
     // ---------------------------------------------------------------- roster
@@ -605,5 +610,34 @@ public partial class TacticalScreen
     {
         var same = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side).Select(x => x.Id).OrderBy(x => x).ToList();
         return same.Count > 1 ? $"{u.ClassName} {same.IndexOf(u.Id) + 1}" : u.ClassName;
+    }
+
+    /// <summary>The camera's buttons, right edge (Admiral after Paul's first play: the camera must never depend on a gesture or a wheel).</summary>
+    public readonly Dictionary<string, Button> CameraButtons = new();
+
+    void BuildCameraButtons()
+    {
+        var panel = Ui.Hud(4, 4);
+        panel.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterRight);
+        panel.GrowHorizontal = GrowDirection.Begin;
+        panel.GrowVertical = GrowDirection.Both;
+        panel.OffsetRight = -10;
+        var box = Ui.VBox(4);
+        panel.AddChild(box);
+        Vector2 Mid() => GetViewportRect().Size / 2;
+        void Add(string key, string text, Action act, string tip)
+        {
+            var b = Ui.Button(text, act, tip);
+            b.CustomMinimumSize = new Vector2(44, 34);
+            CameraButtons[key] = b;
+            box.AddChild(b);
+        }
+        Add("in", "+", () => ZoomBy(0.7f, Mid()), "Zoom in (pinch, wheel, or =).");
+        Add("out", "-", () => ZoomBy(1 / 0.7f, Mid()), "Zoom out (pinch, wheel, or -).");
+        Add("left", "<", () => Turn(-1), "Turn the view left (Q, or Option + two-finger scroll).");
+        Add("right", ">", () => Turn(1), "Turn the view right (E, or Option + two-finger scroll).");
+        Add("centre", "F", CentreKey, "Centre on the picked ships, or on your fleet (F).");
+        Add("whole", "All", ShowWholeField, "The whole field (Home).");
+        AddChild(panel);
     }
 }

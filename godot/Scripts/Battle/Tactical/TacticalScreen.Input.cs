@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle;
 // right click adds a waypoint. While you defend in deployment, a right click places the picked ship in your zone.
 public partial class TacticalScreen
 {
-    sealed class DragOrder { public Tile Tile; public Vector2 Screen; public int Facing = -1; public int Attack = -1; public int Defend = -1; public bool Append; }
+    sealed class DragOrder { public Tile Tile; public Vector2 Screen; public int Facing = -1; public bool Aim; public int Attack = -1; public int Defend = -1; public bool Append; }
 
     readonly HashSet<int> _sel = new();
     int _inspect = -1;            // an enemy (or, watching, any unit) shown in the panel without orders
@@ -36,6 +36,8 @@ public partial class TacticalScreen
         {
             case InputEventMouseMotion mm: OnMotion(mm); AcceptEvent(); break;
             case InputEventMouseButton mb: OnButton(mb); AcceptEvent(); break;
+            case InputEventMagnifyGesture mg: OnMagnify(mg); AcceptEvent(); break;
+            case InputEventPanGesture pg: OnPan(pg); AcceptEvent(); break;
         }
     }
 
@@ -97,6 +99,7 @@ public partial class TacticalScreen
             case MouseButton.WheelDown when mb.Pressed: Zoom(-1, mb.Position); break;
             case MouseButton.Middle: _turnDrag = mb.Pressed; break;
             case MouseButton.Left:
+                if (mb.Pressed && _drag is { Aim: true }) { FinishOrder(_drag); _drag = null; break; } // the facing aimed after Option + right click
                 if (mb.Pressed)
                 {
                     _leftDown = true; _leftStart = mb.Position;
@@ -110,8 +113,11 @@ public partial class TacticalScreen
                 }
                 break;
             case MouseButton.Right:
-                if (mb.Pressed) { if (!SpecialRightClick(mb.Position)) StartOrder(mb.Position, mb.ShiftPressed); }
-                else if (_drag != null) { FinishOrder(_drag); _drag = null; }
+                // a trackpad's two-finger tap gives no drag, so Option + right click aims instead: the ghost turns with the pointer and the
+                // next click (either button) gives the facing; Esc drops it. A held right drag still sets the facing as before.
+                if (mb.Pressed && _drag is { Aim: true }) { FinishOrder(_drag); _drag = null; }
+                else if (mb.Pressed) { if (!SpecialRightClick(mb.Position)) { StartOrder(mb.Position, mb.ShiftPressed); if (_drag != null && mb.AltPressed) _drag.Aim = true; } }
+                else if (_drag is { Aim: false }) { FinishOrder(_drag); _drag = null; }
                 break;
         }
         UpdateCursor();
@@ -120,13 +126,20 @@ public partial class TacticalScreen
     void OnKey(InputEventKey k)
     {
         if (GetViewport().GuiGetFocusOwner() is LineEdit) return;
+        // camera keys by their place on the keyboard (Q and E turn on QWERTY and AZERTY boards alike), F by its letter
+        switch (k.PhysicalKeycode)
+        {
+            case Key.Q: Turn(-1); return;
+            case Key.E: Turn(1); return;
+        }
+        if (k.Keycode == Key.F) { CentreKey(); return; }
         switch (k.Keycode)
         {
             case Key.Space: TogglePause(); break;
-            case Key.Q: Turn(-1); break;
-            case Key.E: Turn(1); break;
-            case Key.F: FocusOn(_sel.Count > 0 ? _sel : _inspect >= 0 ? new[] { _inspect } : Array.Empty<int>()); break;
             case Key.Home: ShowWholeField(); break;
+            case Key.Minus or Key.KpSubtract: ZoomBy(1 / 0.8f, GetViewportRect().Size / 2); break;
+            case Key.Equal or Key.Plus or Key.KpAdd: ZoomBy(0.8f, GetViewportRect().Size / 2); break;
+            case Key.Escape when _drag is { Aim: true }: _drag = null; break;
             case Key.Escape:
                 if (_holdArmed || _retreatArmed) { _holdArmed = false; _retreatArmed = false; _viewDirty = true; break; }
                 _sel.Clear(); _inspect = -1; _drag = null; HudSelectionChanged(); break;

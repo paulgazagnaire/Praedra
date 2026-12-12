@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 using Praedra.Core.TacticalBattle;
+using Side = Praedra.Core.Clock.Side;
 
 namespace PraedraViewer.Battle;
 
@@ -48,6 +49,14 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 },
                 new() { Class = "Fang", Count = 4 }, new() { Class = "Swift", Count = 3 } },
         },
+        // specials (Step 4 on screen): the enemy stands still and the script gives its orders straight to the engine, so every special can be
+        // made to happen; both sides passive so nobody dies before the checks
+        "specials" => new BattleTestSetup
+        {
+            Name = "script-specials", Enemy = "Still", You = "Hand", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Edict", Count = 1 }, new() { Class = "Subpoena", Count = 1 }, new() { Class = "Mandate", Count = 1 }, new() { Class = "Decree", Count = 1 } },
+            Collective = { new() { Class = "Snare", Count = 1 }, new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 } },
+        },
         _ => new BattleTestSetup
         {
             Name = "script-orders", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
@@ -60,7 +69,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -512,7 +521,237 @@ public partial class TacticalScreen
         sc.Finish(GetTree());
     }
 
+    /// <summary>The specials through the screen (Admiral's list after #584): interdiction on and off with the whole-field rim, an enemy jump
+    /// blocked then counting down over its marker, the Hold beam with its pull slid, the trapped side's banner and arrow, retreat by a picked
+    /// edge tile and its blocked jump, the computer admiral's break-off banner, refusal words, and the computer admiral as the default enemy.</summary>
+    public async Task ScriptSpecials(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = true;
+        var them = _you == Side.Hand ? Side.Collective : Side.Hand;
+        long Enemy(TacticalOrder o) => _b.Submit(them, o);
+        async Task Until(Func<bool> done, int max) { for (int i = 0; i < max && !done() && _b.Phase == Phase.Running; i++) await Ticks(1); await Frames(3); }
+        bool Said(string part) => _said.Any(l => l.Contains(part));
+        int Id(Side s, string cls) => _b.ObserverView().Own.First(u => u.Side == s && u.ClassName == cls).Id;
+        int edict = Id(_eyes, "Edict"), subpoena = Id(_eyes, "Subpoena"), mandate = Id(_eyes, "Mandate"), decree = Id(_eyes, "Decree");
+        int snare = Id(them, "Snare"), rake = Id(them, "Rake"), shiv = Id(them, "Shiv"), wasp = Id(them, "Wasp");
+
+        var def = new BattleTestSetup { You = "Hand" }.ToCore();
+        sc.Check(def.Collective.Commander == Commander.Computer && new BattleTestSetup { You = "Hand", Enemy = "Scripted" }.ToCore().Collective.Commander == Commander.Scripted,
+            "the test mode's default enemy is the computer admiral; Scripted is still a choice");
+
+        // both sides passive, then into sight of each other
+        SelectIds(_own.Where(Mine).Select(u => u.Id)); OrderBehaviour(Behaviour.Passive);
+        var theirs = new[] { snare, rake, shiv, wasp };
+        Enemy(new SetBehaviourOrder(theirs, Behaviour.Passive));
+        int sy = Math.Sign(_own.Where(Mine).Average(u => u.Anchor.Y)); if (sy == 0) sy = 1;
+        OrderMove(_own.Where(Mine).Select(u => u.Id).ToList(), new Tile(0, sy * 3), -1, false);
+        Enemy(new MoveOrder(theirs, new[] { new Tile(0, -sy * 3) }));
+        _sel.Clear();
+        await Until(() => _view.Enemies.Count >= 4 && _own.Where(Mine).All(u => u.Order == OrderKind.None), 2500);
+        sc.Check(_view.Enemies.Count >= 3, $"the fleets meet in the middle ({_view.Enemies.Count} enemies in sight)");
+
+        // 1. your interdiction field: the panel's switch, the rim of the whole field
+        SelectIds(new[] { subpoena }); await Refresh();
+        var on = PanelButton("Interdiction: off");
+        sc.Check(on != null, "a ship with a gravity well shows the interdiction switch");
+        SelectIds(new[] { mandate }); await Refresh();
+        sc.Check(PanelButton("Interdiction") == null && PanelButton("Hold beam") == null, "a Mandate (no gravity well, Hold beam power 3) shows neither special");
+        SelectIds(new[] { subpoena }); await Refresh();
+        if (on != null && !on.IsQueuedForDeletion()) { on = PanelButton("Interdiction: off"); await Click(MouseButton.Left, on.GetGlobalRect().GetCenter()); }
+        await Ticks(2); await Refresh();
+        sc.Check(Own(subpoena)?.Interdicting == true && Said("interdiction field is on") && PanelButton("Interdiction: on") != null, "the switch turns the field on: the engine has it, the messages say so");
+        ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
+        await Shot(sc, "specials-1-interdiction-whole-field.png");
+
+        // 2. an enemy tries to jump out under your field: its countdown is blocked, shown over its marker
+        Enemy(new RetreatOrder(new[] { rake }));
+        await Until(() => Said("jump was stopped by the interdiction field"), 1500);
+        sc.Check(Said("Rake's jump was stopped by the interdiction field"), "an enemy jump under your field is stopped, and you are told");
+        await Frames(2);
+        sc.Check(CountdownsShown.Any(c => c.StartsWith("Rake") && c.EndsWith("jump blocked")), $"\"jump blocked\" shows over the Rake ({string.Join("; ", CountdownsShown)})");
+        FocusOn(new[] { rake }); _distGoal = 14000; await Frames(45);
+        await Shot(sc, "specials-2-enemy-jump-blocked.png");
+
+        // 3. the field off: the Rake's countdown runs, seen over its marker
+        SelectIds(new[] { subpoena }); await Refresh();
+        var off = PanelButton("Interdiction: on");
+        if (off != null) await Click(MouseButton.Left, off.GetGlobalRect().GetCenter());
+        await Until(() => Unit(rake) is UnitView r && r.CountdownTicksLeft >= 0 && r.CountdownTicksLeft < _p.JumpTicks - 20, 300);
+        await Frames(2);
+        sc.Check(Own(subpoena)?.Interdicting == false && CountdownsShown.Any(c => c.StartsWith("Rake: jump 0:")), $"field off: the enemy's jump countdown runs over its marker ({string.Join("; ", CountdownsShown)})");
+        await Shot(sc, "specials-3-enemy-countdown.png");
+        await Until(() => Unit(rake) == null, 400);
+        sc.Check(Unit(rake) == null && Said("Rake jumped out"), "the Rake jumps out when its countdown ends");
+
+        // 4. the Hold beam: armed from the panel, a right click on the Shiv; the beam holds and pulls, the pull slides on screen
+        SelectIds(new[] { edict }); await Refresh();
+        var hb = PanelButton("Hold beam");
+        sc.Check(hb != null, "the Edict shows the Hold beam");
+        if (hb != null) await Click(MouseButton.Left, hb.GetGlobalRect().GetCenter());
+        await Refresh();
+        sc.Check(_holdArmed && PanelSays("Hold beam ready"), "Hold beam armed: the panel asks for a target");
+        await Reveal(Unit(shiv).Anchor);
+        if (_draw.TryGetValue(shiv, out var dsv) && MarkerAt(dsv) is Vector2 sm) await Click(MouseButton.Right, sm);
+        await Ticks(1); await Refresh();
+        sc.Check(!_holdArmed && Own(edict)?.Order == OrderKind.HoldBeam && Own(edict)?.OrderTarget == shiv, "the right click on the Shiv gives the Edict its Hold beam order");
+        await Until(() => Own(edict)?.Holding == shiv, 1500);
+        sc.Check(Own(edict)?.Holding == shiv && Said("holds Shiv in its Hold beam"), "the Edict holds the Shiv, and you are told");
+        var before = Unit(shiv).Anchor;
+        bool slid = false; float gap0 = 0;
+        for (int i = 0; i < 80 && Unit(shiv)?.Anchor == before; i++) { await Ticks(1); }
+        if (Unit(shiv) is UnitView sv2 && sv2.Anchor != before && _draw.TryGetValue(shiv, out var ds))
+        {
+            await Frames(1);
+            gap0 = (ds.Shown - ds.Cur).Length();
+            await Frames(20);
+            float gap1 = (ds.Shown - ds.Cur).Length();
+            slid = gap0 > 100 && gap1 < gap0;
+            sc.Log($"pull: {before} -> {sv2.Anchor}, shown {gap0:0} m from the new tile one frame after, {gap1:0} m 20 frames later");
+        }
+        sc.Check(slid, "the pull moves the Shiv one tile and the screen slides it there (no jump)");
+        FocusOn(new[] { edict, shiv }); await Frames(45);
+        await Shot(sc, "specials-4-hold-beam.png");
+        long refused = OrderHoldBeam(mandate, wasp);
+        await Ticks(1);
+        sc.Check(Said("its Hold beam is too weak to hold a ship"), "a Hold beam too weak is refused in plain words");
+
+        // 5. the enemy's field on you from out of sight: banner, arrow on the rim toward it
+        Enemy(new MoveOrder(new[] { snare }, new[] { new Tile(_b.Field.Radius - 2, -sy * (_b.Field.Radius - 4)) }));
+        await Until(() => !_view.Enemies.Any(u => u.Id == snare), 1500);
+        Enemy(new InterdictionOrder(snare, true));
+        await Ticks(2);
+        sc.Check(_view.Interdicted.Count == 1 && Said("Enemy interdiction field"), $"an enemy field on you: the messages say so ({(_view.Enemies.Any(u => u.Id == snare) ? "interdictor in sight" : "interdictor unseen")})");
+        sc.Check(BannerLines.Any(l => l.StartsWith("Enemy interdiction field from")), $"and a banner stays up: {BannerLines.FirstOrDefault(l => l.StartsWith("Enemy"))}");
+        ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
+        await Shot(sc, "specials-5-trapped-hint.png");
+
+        // 6. retreat by an edge you pick: Retreat armed lights the edge, a right click on an edge tile sends the ships there
+        SelectIds(new[] { mandate, decree }); await Refresh();
+        var rb = PanelButton("Retreat");
+        if (rb != null) await Click(MouseButton.Left, rb.GetGlobalRect().GetCenter());
+        await Refresh();
+        var east = _edges.OrderByDescending(t => t.X).ThenBy(t => Math.Abs(t.Y)).First();
+        await Reveal(east); _distGoal = 16000; await Frames(30);
+        MoveMouse(ScreenOf(east), Vector2.Zero); await Frames(3);
+        sc.Check(_retreatArmed, "Retreat armed: the edge tiles light up");
+        await Shot(sc, "specials-6-edge-pick.png");
+        await Click(MouseButton.Right, ScreenOf(east));
+        await Ticks(1); await Refresh();
+        var ro = _b.OrderLog.LastOrDefault().Order as RetreatOrder;
+        sc.Check(ro != null && ro.Edges != null && ro.Edges.Count == 2 && ro.Edges.Distinct().Count() == 2 && ro.Edges.All(_b.Field.IsEdge) && ro.Edges.All(t => Field.Dist2(t, east) <= 8),
+            $"a right click on an edge tile retreats both ships by their own edge tiles there ({(ro?.Edges == null ? "none" : string.Join(" ", ro.Edges))})");
+        sc.Check(Own(mandate)?.Order == OrderKind.Retreat, "the engine has the retreat");
+        await Until(() => Said("Mandate's jump was stopped"), 2500);
+        await Frames(2);
+        sc.Check(Said("Mandate's jump was stopped: an enemy interdiction field is on") && CountdownsShown.Any(c => c.StartsWith("Mandate: jump blocked")),
+            $"at the edge your jump is blocked by the enemy's field: message and \"jump blocked\" over it ({string.Join("; ", CountdownsShown)})");
+        FocusOn(new[] { mandate }); _distGoal = 14000; await Frames(45);
+        await Shot(sc, "specials-7-your-jump-blocked.png");
+
+        // 7. a computer admiral breaking off: a banner, not only a line
+        Enemy(new BreakOffOrder());
+        await Ticks(2); await Frames(3);
+        sc.Check(BannerLines.Any(l => l.StartsWith("The Collective fleet is breaking off")), $"the break-off is a banner ({string.Join(" / ", BannerLines)})");
+        await Shot(sc, "specials-8-breaking-off.png");
+        sc.Finish(GetTree());
+    }
+
     /// <summary>Pictures of a running battle (the slant comparison, the look).</summary>
+    /// <summary>The camera with a Mac trackpad and without a wheel (Admiral, after Paul's first play): real magnify and pan gesture events
+    /// pushed into the viewport as macOS sends them, Option + scroll to turn, the camera buttons, F with nothing picked, keys by their place
+    /// (an AZERTY board), and Option + right click to aim a facing (a two-finger tap cannot drag).</summary>
+    public async Task ScriptCamera(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = true;
+        var mid = GetViewportRect().Size / 2;
+        async Task Settle() => await Frames(40);
+        void Gesture(InputEvent e) => Push(e);
+
+        // pinch: fingers apart (factor above 1) = closer, toward the fingers; together = farther
+        await Settle();
+        float d0 = _distGoal;
+        var at = mid + new Vector2(200, 80);
+        var g0 = Ground(at);
+        for (int i = 0; i < 4; i++) { Gesture(new InputEventMagnifyGesture { Factor = 1.08f, Position = at }); await Frames(1); }
+        await Settle();
+        sc.Check(_distGoal < d0 * 0.8f && Math.Abs(_dist - _distGoal) < _distGoal * 0.05f, $"pinch out zooms in, eased to rest ({d0:0} -> {_distGoal:0} m)");
+        sc.Check(g0 is Vector3 gg && Ground(at) is Vector3 g1 && (g1 - gg).Length() < TacticalLook.T * 1.5f, "the zoom goes toward the fingers (the ground under them stays under them)");
+        float d1 = _distGoal;
+        for (int i = 0; i < 4; i++) { Gesture(new InputEventMagnifyGesture { Factor = 0.92f, Position = mid }); await Frames(1); }
+        await Settle();
+        sc.Check(_distGoal > d1 * 1.2f, $"pinch in zooms out ({d1:0} -> {_distGoal:0} m)");
+
+        // two-finger scroll slides; with Option it turns
+        var p0 = _pivotGoal; float y0 = _yawGoal;
+        for (int i = 0; i < 6; i++) { Gesture(new InputEventPanGesture { Delta = new Vector2(0, -4), Position = mid }); await Frames(1); }
+        await Settle();
+        sc.Check((_pivotGoal - p0).Length() > 1000 && Math.Abs(_yawGoal - y0) < 1e-4f, $"two-finger scroll slides the view ({(_pivotGoal - p0).Length():0} m)");
+        var p1 = _pivotGoal;
+        for (int i = 0; i < 6; i++) { Gesture(new InputEventPanGesture { Delta = new Vector2(5, 0), Position = mid, AltPressed = true }); await Frames(1); }
+        await Settle();
+        sc.Check(Math.Abs(_yawGoal - y0) > 0.5f && (_pivotGoal - p1).Length() < 1, $"Option + two-finger scroll turns the view ({Mathf.RadToDeg(_yawGoal - y0):0} degrees)");
+
+        // the buttons on screen, clicked with the mouse
+        async Task Press(string key)
+        {
+            var b = CameraButtons[key];
+            await Click(MouseButton.Left, b.GetGlobalRect().GetCenter());
+            await Settle();
+        }
+        float d2 = _distGoal; await Press("in");
+        sc.Check(_distGoal < d2, "the + button zooms in");
+        float d3 = _distGoal; await Press("out");
+        sc.Check(_distGoal > d3, "the - button zooms out");
+        float y1 = _yawGoal; await Press("left");
+        sc.Check(Math.Abs(_yawGoal - (y1 - Mathf.Pi / 4)) < 1e-3f && Math.Abs(Mathf.AngleDifference(_yaw, _yawGoal)) < 0.02f, "the < button turns 45 degrees, eased to rest");
+        await Press("right");
+        sc.Check(Math.Abs(_yawGoal - y1) < 1e-3f, "the > button turns back");
+        await Press("whole");
+        sc.Check(_pivotGoal.Length() < 1 && _distGoal >= _view.D * TacticalLook.T, "the All button shows the whole field");
+        await Shot(sc, "camera-1-buttons.png");
+
+        // F with nothing picked: your fleet (Paul: "F did nothing")
+        _sel.Clear(); _inspect = -1;
+        var fleet = _view.Own.Where(Mine).ToList();
+        var c = fleet.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / fleet.Count;
+        await PressKey(Godot.Key.F); await Settle();
+        sc.Check((new Vector3(_pivotGoal.X, 0, _pivotGoal.Z) - new Vector3(c.X, 0, c.Z)).Length() < TacticalLook.T * 1.5f, "F with nothing picked centres on your fleet");
+        await Press("centre");
+        sc.Check((new Vector3(_pivotGoal.X, 0, _pivotGoal.Z) - new Vector3(c.X, 0, c.Z)).Length() < TacticalLook.T * 1.5f, "the F button does the same");
+
+        // keys by place: on an AZERTY board the key in Q's place says A; it still turns
+        float y2 = _yawGoal;
+        Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = true }); await Frames(1);
+        Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = false }); await Frames(1);
+        sc.Check(Math.Abs(_yawGoal - (y2 - Mathf.Pi / 4)) < 1e-3f, "the key in Q's place turns the view on an AZERTY board");
+
+        // Option + right click aims a facing: the ghost turns with the pointer, the next click gives it (a two-finger tap cannot drag)
+        var ship = fleet.First(u => !u.IsSquadron);
+        await Reveal(ship.Anchor);
+        _distGoal = 12000; await Settle();
+        if (_draw.TryGetValue(ship.Id, out var dsh) && MarkerAt(dsh) is Vector2 mk) await Click(MouseButton.Left, mk);
+        var dt = new Tile(ship.Anchor.X, ship.Anchor.Y + (ship.Anchor.Y > 0 ? -3 : 3)); // toward the middle: on the field
+        var sp = ScreenOf(dt);
+        MoveMouse(sp, Vector2.Zero); await Frames(1);
+        Push(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true, Position = sp, GlobalPosition = sp, AltPressed = true }); await Frames(1);
+        Push(new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = false, Position = sp, GlobalPosition = sp, AltPressed = true }); await Frames(1);
+        int orders = _b.OrderLog.Count;
+        sc.Check(_drag is { Aim: true } && orders == _b.OrderLog.Count, "Option + right click waits for the facing (no order yet)");
+        var aimAt = ScreenOf(new Tile(dt.X + 3, dt.Y)); // east of it: facing 2
+        for (int i = 1; i <= 5; i++) { MoveMouse(sp.Lerp(aimAt, i / 5f), (aimAt - sp) / 5); await Frames(1); }
+        await Shot(sc, "camera-2-aim.png");
+        await Click(MouseButton.Left, aimAt);
+        await Ticks(1);
+        var last = _b.OrderLog.Count > orders ? _b.OrderLog[^1].Order as MoveOrder : null;
+        sc.Check(last != null && last.Facing == 2 && last.Waypoints[0] == dt, $"the next click sends the move with the aimed facing ({(last == null ? "none" : $"to {last.Waypoints[0]} facing {last.Facing}")})");
+        sc.Check(_sel.Contains(ship.Id), "the aiming click did not change the pick");
+        sc.Finish(GetTree());
+    }
+
     public async Task ScriptLook(TacticalScript sc)
     {
         await Frames(10);
