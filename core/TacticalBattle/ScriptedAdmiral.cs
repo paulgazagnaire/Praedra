@@ -79,13 +79,13 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
                 if (_formStart < 0)
                 {
                     _formStart = view.Tick;
-                    _formHull = own.Sum(u => u.Hull);
+                    _formHull = own.Sum(u => u.Hull + u.Shield); // shield hits count as hits (Ponytail on #578)
                     FormLine(view, own, seen, orders);
                     _goal = null;
                     return;
                 }
                 bool placed = own.All(u => u.Order != OrderKind.Move);
-                bool hit = own.Sum(u => u.Hull) < _formHull;
+                bool hit = own.Sum(u => u.Hull + u.Shield) < _formHull;
                 if (!placed && !hit && view.Tick - _formStart < LineFormTicks) { _goal = null; return; }
                 _engaged = true;
                 _engagedAt = view.Tick;
@@ -135,13 +135,22 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         else
         {
             if (_search >= route.Length) _search = 1;
+            // a search tile on debris the side knows is skipped: waiting to stand on a rock parked the fleet for good (Ponytail on #578,
+            // about 1 game in 4 or 5)
+            var known = new HashSet<Tile>(view.KnownDebris); // membership only
+            for (int k = 0; k < route.Length && known.Contains(route[_search]); k++) _search = _search + 1 >= route.Length ? 1 : _search + 1;
             goal = route[_search];
-            if (Math.Max(Math.Abs(goal.X - lead.X), Math.Abs(goal.Y - lead.Y)) <= 1)
+            if (known.Contains(goal)) return; // every search tile is on known debris
+            // reached, or no closer than after the last bound (a goal it cannot reach, such as the unseen middle of a rock): the next one
+            bool stuck = _lastGoal == goal && Field.Dist2(lead, goal) >= _lastDist;
+            if (stuck || Math.Max(Math.Abs(goal.X - lead.X), Math.Abs(goal.Y - lead.Y)) <= 1)
             {
                 _search++;
                 if (_search >= route.Length) _search = 1;
                 goal = route[_search];
+                if (known.Contains(goal)) return; // skipped at the next think
             }
+            _lastGoal = goal; _lastDist = Field.Dist2(lead, goal);
         }
         int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(Math.Abs(dx), Math.Abs(dy));
         if (c == 0) return;
@@ -156,6 +165,8 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     public const int BoundTiles = 4;
 
     private int _search;
+    private Tile? _lastGoal;
+    private long _lastDist;
 
     /// <summary>The blind attacker's search: the field centre, then the enemy's edge zone: middle, east, west.</summary>
     private static Tile[] Search(SideView view)

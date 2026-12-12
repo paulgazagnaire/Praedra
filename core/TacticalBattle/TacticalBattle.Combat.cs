@@ -154,7 +154,8 @@ public sealed partial class TacticalBattle
         SetPath(u, path);
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
-        if (!u.C.IsSquadron && _p.AttackSpread) { u.Claim = end; u.HasClaim = true; }
+        // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
+        if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
         u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
     }
 
