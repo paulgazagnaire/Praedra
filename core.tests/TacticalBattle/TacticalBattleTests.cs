@@ -825,6 +825,20 @@ public class TacticalBattleTests
         Assert.Equal(2, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
     }
 
+    [Fact] // m7-battle-tactical T46
+    public void NeutralClosingBothHalves()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: null);
+        foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.PutForTest(0, new Tile(-3, -2), 4);
+        b.PutForTest(1, new Tile(3, 2), 0);
+        var ev = new List<TacticalEvent>();
+        while (b.Tick <= 950) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        var rows = ev.OfType<RowClosed>().ToList();
+        Assert.Equal(new[] { (900, Side.Hand, 15), (900, Side.Collective, -15), (950, Side.Hand, 14), (950, Side.Collective, -14) },
+            rows.Select(r => (r.Tick, r.Side, r.Row)).ToArray());
+    }
+
     [Fact] // m7-battle-tactical T47 (ships only; the fighter bonus is Step 3)
     public void FlagshipHops()
     {

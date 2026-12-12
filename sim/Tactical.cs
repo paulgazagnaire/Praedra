@@ -110,6 +110,7 @@ internal static class TacticalCmd
             }
             var b = TacticalBattle.Create(setup, data, p, ha, ca);
             if (o.Owner is Side def && o.Place != "formation") Place(b, def, o.Place == "cover");
+            if (o.Verbose && o.Owner is Side d2) Console.WriteLine($"battle {k + 1}: defender at " + string.Join(" ", b.View(d2).Own.Select(u => $"{u.ClassName}{u.Anchor}")) + $"; debris {b.Field.DebrisTiles.Count}");
             list.Add(b.Run());
         }
         return list;
