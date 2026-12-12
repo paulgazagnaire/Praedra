@@ -20,7 +20,10 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     /// <summary>The longest the fleet waits for its line before it attacks anyway (30 s). rule: m7-battle-tactical §16.2 (advance as a line)</summary>
     public const int LineFormTicks = 300;
 
-    public ScriptedAdmiral(TacticalData data, TacticalParams p) { _m = new TacticalMath(data, p); }
+    private readonly TacticalParams _p;
+    private int _engagedAt = -1;
+
+    public ScriptedAdmiral(TacticalData data, TacticalParams p) { _m = new TacticalMath(data, p); _p = p; }
 
     /// <summary>True once the admiral has ordered its fleet out (its strength fell under the threshold).</summary>
     public bool Retreating => _retreating;
@@ -85,7 +88,9 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
                 bool hit = own.Sum(u => u.Hull + u.Shield) < _formHull;
                 if (!placed && !hit && view.Tick - _formStart < LineFormTicks) { _goal = null; return; }
                 _engaged = true;
+                _engagedAt = view.Tick;
             }
+            bool spread = _p.ScriptedSpreadOnContact && view.Tick - _engagedAt < LineFormTicks;
             // focus fire: every ship that can hurt the focus attacks it; the others take the best target they can hurt. rule: m7-battle-tactical §16.2
             var ranked = seen.Count > 0 ? Best(seen, mine, theirs).ToList() : new List<UnitView>();
             var (fc, fup) = TargetInfo(view, _focus);
@@ -94,7 +99,14 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
                 var uc = C(u.ClassName);
                 if (!uc.HasWeapon || u.Order == OrderKind.Retreat) continue;
                 int target = _focus;
-                if (!CanHurt(uc, fc, fup))
+                if (spread)
+                {
+                    // round 2c experiment: for the first LineFormTicks after the line engages, each ship takes the nearest enemy it can hurt, so the
+                    // line enters reach together instead of converging on one focus. rule: m7-battle-tactical §16.2 (experiment, DEFAULT off)
+                    var near = seen.Where(e => CanHurt(uc, C(e.ClassName), e.Shield > 0)).OrderBy(e => Field.Dist2(u.Anchor, e.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (near != null) target = near.Id;
+                }
+                else if (!CanHurt(uc, fc, fup))
                 {
                     var alt = ranked.FirstOrDefault(e => e.Id != _focus && CanHurt(uc, C(e.ClassName), e.Shield > 0));
                     if (alt != null) target = alt.Id;

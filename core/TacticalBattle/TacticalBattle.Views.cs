@@ -248,4 +248,5 @@ public sealed partial class TacticalBattle
     internal int ClockStartForTest(Side s) => _clockFrom[Si(s)];
     internal int CountdownForTest(int id) => _u[id].Countdown;
     internal int LastShotForTest(Side s) => _lastShot[Si(s)];
+    internal IReadOnlyList<int> TurnOrderForTest() => TurnOrder().Select(u => u.Id).ToList();
 }

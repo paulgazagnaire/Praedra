@@ -553,8 +553,8 @@ public sealed partial class TacticalBattle
         bool beat = Tick % _p.BeatTicks == 0;
         // planning for orders and behaviour on beats (before movement, so a new plan moves this tick)
         if (beat) PlanBeat();
-        // 4 movement
-        foreach (var u in _u) if (u.OnField) MoveTick(u);
+        // 4 movement (turn order: neither side first by id)
+        foreach (var u in TurnOrder()) if (u.OnField) MoveTick(u);
         // 5 sight
         UpdateSight();
         // 6 combat beat
@@ -567,9 +567,43 @@ public sealed partial class TacticalBattle
         EndCheck();
         // 12 admirals
         if (beat && Phase == Phase.Running)
-            for (int s = Coll; s >= Hand; s--) // Collective first
+            for (int k = 0; k < 2; k++) // the leading side first (AlternateSideOrder), else the Collective first
+            {
+                int s = _p.AlternateSideOrder ? (Lead() + k) & 1 : Coll - k;
                 if (_admiral[s] != null) _admiral[s]!.Think(View(SideOf(s)), new Sink(this, SideOf(s)));
+            }
         Tick++;
+    }
+
+    /// <summary>The side that goes first this tick: (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next
+    /// (plain tick mod 2 would give the same side every beat, since beats fall on even ticks). rule: m7-battle-tactical §Tick order</summary>
+    private int Lead() => (Tick + Tick / _p.BeatTicks) & 1;
+
+    private readonly List<U>?[] _turn = new List<U>?[2];
+    private int _turnUnits = -1;
+
+    /// <summary>Units in turn order: with AlternateSideOrder, one unit of each side in id order, the leading side first; else id order
+    /// (the Collective first). Planning and movement walk this, so neither side claims or takes a tile first by id. rule: m7-battle-tactical §Tick order</summary>
+    private IReadOnlyList<U> TurnOrder()
+    {
+        if (!_p.AlternateSideOrder) return _u;
+        if (_turnUnits != _u.Count)
+        {
+            _turnUnits = _u.Count;
+            for (int lead = 0; lead < 2; lead++)
+            {
+                var a = _u.Where(x => x.S == lead).ToList();
+                var b = _u.Where(x => x.S != lead).ToList();
+                var l = new List<U>(_u.Count);
+                for (int i = 0; i < Math.Max(a.Count, b.Count); i++)
+                {
+                    if (i < a.Count) l.Add(a[i]);
+                    if (i < b.Count) l.Add(b[i]);
+                }
+                _turn[lead] = l;
+            }
+        }
+        return _turn[Lead()]!;
     }
 
     private sealed class Sink : IOrderSink
