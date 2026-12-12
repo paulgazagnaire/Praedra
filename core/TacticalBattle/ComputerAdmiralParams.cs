@@ -38,8 +38,6 @@ public sealed record ComputerAdmiralParams
     public int WingRelaunchPercent { get; init; } = 80;
     /// <summary>A ship under this hull share counts as crippled. rule: §16.4 (Collective leave a)</summary>
     public int CripplePercent { get; init; } = 30;
-    /// <summary>Carriers wait this long for their recalled wings before they leave (10 s). rule: §16.4 (leave)</summary>
-    public int LeaveWaitTicks { get; init; } = 100;
     /// <summary>With this little quiet left before its field closes, an attacker goes for a marker (60 s). rule: §16.4 (find)</summary>
     public int QuietGoTicks { get; init; } = 600;
     /// <summary>The Hand's admiral takes the centre route this many times in 5. rule: §16.4 (characters)</summary>

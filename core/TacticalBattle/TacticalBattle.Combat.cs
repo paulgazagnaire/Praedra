@@ -806,7 +806,7 @@ public sealed partial class TacticalBattle
             bool field = InterdictedNow(u.S), held = HeldNow(u);
             if (field || held)
             {
-                u.Countdown = _p.JumpTicks;
+                u.Countdown = _p.JumpTicks; u.JumpWait = 0;
                 if (field) _blockedByInterdiction[u.S] = true;
                 if (!u.CountBlocked)
                 {
@@ -816,11 +816,24 @@ public sealed partial class TacticalBattle
                 continue;
             }
             u.CountBlocked = false;
-            if (started || --u.Countdown > 0) continue;
+            if (started) continue;
+            if (u.Countdown > 0 && --u.Countdown > 0) continue;
+            // a carrier's jump waits for its recalled squadrons still flying to it within JumpWaitTiles, at most JumpWaitTicks; a second
+            // Retreat order jumps at once (Admiral on QA-152). rule: m7-battle-tactical §14.3
+            if (!u.JumpNow && u.JumpWait < _p.JumpWaitTicks && WingComing(u)) { u.JumpWait++; continue; }
             int mask = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
             Gone(u, UnitEnd.Retreated);
             Emit(new UnitRetreated(Tick, u.Id), mask);
         }
+    }
+
+    /// <summary>Recalled squadrons of this carrier still flying to it within JumpWaitTiles steps of its tiles. rule: m7-battle-tactical §14.3 (QA-152)</summary>
+    private bool WingComing(U c)
+    {
+        if (!IsCarrier(c)) return false;
+        foreach (var q in _u)
+            if (q.Carrier == c.Id && q.OnField && q.C.IsSquadron && q.Kind == OrderKind.Recall && c.Tiles.Any(t => Field.Steps(t, q.Anchor) <= _p.JumpWaitTiles)) return true;
+        return false;
     }
 
     // ================================================================== the closing field. rule: m7-battle-tactical §17.2

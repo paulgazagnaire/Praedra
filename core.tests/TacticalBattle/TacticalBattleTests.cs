@@ -1389,7 +1389,7 @@ public class TacticalBattleTests
     public void MoveArrivesTurned()
     {
         Assert.Equal((0, 0), MoveTurned(true));
-        Assert.Equal((1, 0), MoveTurned(false)); // plain: arrives facing the way it went (its last step NE), then turns
+        Assert.Equal(0, MoveTurned(false).Final); // plain: arrives facing the way it went (N or NE, the path's choice), then turns
     }
 
     /// <summary>A Decree facing north fires its fore side (the strongest) at a Rake to the north and its starboard side at a Rake to the east.</summary>

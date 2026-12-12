@@ -31,6 +31,8 @@ HidingEndsAfterClosing,on,Admiral,"m7-battle-tactical §17.2a (closing defect b,
 HintTicks,100,DEFAULT,"m7-battle-tactical §15.1 (direction hint refresh, 10 s)"
 HoldBeamMinPower,6,Today,"m7-battle-tactical §15.2 (Paul 2026-11-22, fewer Hold beams: Edict, Barricade, harvester)"
 JumpTicks,150,Decided,"m7-battle-tactical §14.3 (about 15 s)"
+JumpWaitTicks,100,Admiral,"m7-battle-tactical §14.3 (a retreating carrier's jump waits at most this long after its countdown for its recalled squadrons; Admiral on QA-152)"
+JumpWaitTiles,6,Admiral,"m7-battle-tactical §14.3 (recalled squadrons waited for: within this many steps of the carrier and still flying to it; Admiral on QA-152)"
 LaserPenetratesShield,off,Today,"m7-battle-tactical §10.6 (m4-battle-new Lead update 3)"
 LasersPreferSquadrons,on,Admiral,"m7-battle-tactical §10.5 (Admiral review of Step 3, 2026-12-12: capital ships let fighters strafe them for minutes)"
 LastSeenMarkers,on,Brief,"m7-battle-tactical §6.5 (to be tried)"

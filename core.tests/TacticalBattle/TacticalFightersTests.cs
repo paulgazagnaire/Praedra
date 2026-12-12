@@ -131,8 +131,11 @@ public class TacticalFightersTests
         Assert.Equal(4, q.Count(x => x.Anchor == m));
         var rest = q.Where(x => x.Anchor != m).ToList();
         Assert.Equal(2, rest.Count);
-        // the nearest tile with room by path cost, then tile order: the tile north of the Mandate (y - 1)
-        Assert.All(rest, x => Assert.Equal(new Tile(m.X, m.Y - 1), x.Anchor));
+        // the nearest tile with room by path cost, then tile order as the side sees it from its own edge (the Hand stands south: the most
+        // southerly first, then the larger q). The Mandate stands on the field's edge at (0,15): the three tiles behind it are off the disc,
+        // so the two sideways neighbours tie on southing and (1,14) comes first
+        Assert.Equal(new Tile(0, 15), m);
+        Assert.All(rest, x => Assert.Equal(new Tile(1, 14), x.Anchor));
         Assert.Equal(new[] { 2, 3, 4, 5 }, q.Where(x => x.Anchor == m).Select(x => x.Id)); // the first in id order get the carrier's tile
     }
 
@@ -427,6 +430,8 @@ public class TacticalFightersTests
             Assert.Equal(second ? 0 : 6, U(b, 1).StrandedIfLeaves);
             Assert.Equal(0, b.View(Side.Hand).StrandedNow);
             b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+            // the Retreat recalls the wing (QA-152); sent away again at once, it is not aboard when the Mandate jumps
+            b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { new Tile(0, -10) }));
             Assert.True(StepUntil(b, () => !In(b, 1), 3000) > 0);
             Assert.Equal(second ? 0 : 6, b.View(Side.Hand).StrandedNow);
             Assert.All(Enumerable.Range(3, 6), id => Assert.True(In(b, id))); // they fight on
@@ -439,6 +444,124 @@ public class TacticalFightersTests
             }
             Assert.Equal(UnitEnd.Retreated, r.Units[1].End);
         }
+    }
+
+    // ---------------------------------------------------------------- a retreating carrier and its wing (QA-152, QA-153)
+
+    /// <summary>The Hand's Mandate (id 1) with 6 Threshers (ids 3 to 8) launched on the south edge, a Writ (2), a passive Collective Ark (0).</summary>
+    private static TB WingOut(TacticalParams? p = null, Tile? send = null)
+    {
+        var b = Fix(new[] { "Ark" }, new[] { "Mandate:Thresher*6", "Writ" }, p);
+        Passive(b, Enumerable.Range(0, 9));
+        b.Begin();
+        b.Submit(Side.Hand, new LaunchOrder(1));
+        Steps(b, 52);
+        if (send is Tile t)
+        {
+            b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { t }));
+            Steps(b, 1);
+            StepUntil(b, () => Enumerable.Range(3, 6).All(id => U(b, id).Order == OrderKind.None), 600);
+        }
+        return b;
+    }
+
+    private static TacticalResult EndNow(TB b) { b.KillForTest(0); Steps(b, 2); return b.Result!; }
+
+    [Fact] // m7-battle-tactical T96 (QA-152: a Retreat recalls the carrier's wing; it docks on the carrier under way and jumps with it)
+    public void RetreatingCarrierRecallsItsWing()
+    {
+        var b = WingOut(send: new Tile(-4, 9));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(8, 10) })); // under way along the south edge when it is told to leave
+        Steps(b, 30);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 1);
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(OrderKind.Recall, U(b, id).Order));
+        Assert.True(StepUntil(b, () => !In(b, 1), 3000) > 0);
+        var r = EndNow(b);
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.Retreated, r.Units[id].End));
+    }
+
+    [Fact] // m7-battle-tactical T96b (QA-152: the jump waits for recalled squadrons within JumpWaitTiles, at most JumpWaitTicks)
+    public void TheJumpWaitsForTheWing()
+    {
+        var p = NoClose with { JumpTicks = 5 };
+        foreach (bool near in new[] { true, false })
+        {
+            // the Mandate stands on its edge: the countdown starts at once and ends 5 ticks later
+            var b = WingOut(p, near ? new Tile(0, 10) : new Tile(0, 4));
+            var dist = Enumerable.Range(3, 6).Select(id => Field.Steps(U(b, id).Anchor, U(b, 1).Anchor)).ToList();
+            Assert.True(dist.All(d => near ? d <= p.JumpWaitTiles : d > p.JumpWaitTiles), $"m {U(b, 1).Anchor} steps {string.Join(",", dist)} " + string.Join(" ", Enumerable.Range(3, 6).Select(id => U(b, id).Anchor + U(b, id).Order.ToString())));
+            int t0 = b.Tick;
+            b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+            int gone = StepUntil(b, () => !In(b, 1), 3000);
+            Assert.True(gone > 0);
+            var r = EndNow(b);
+            if (near)
+            {
+                Assert.True(gone - t0 > p.JumpTicks + 1, "waited for its wing");
+                Assert.True(gone - t0 <= p.JumpTicks + p.JumpWaitTicks + 2, "at most JumpWaitTicks after the countdown");
+                Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.Retreated, r.Units[id].End));
+            }
+            else
+            {
+                Assert.True(gone - t0 <= p.JumpTicks + 2, "no wait for a wing beyond JumpWaitTiles");
+                Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.LostNoBerth, r.Units[id].End)); // the Writ is no carrier
+            }
+        }
+    }
+
+    [Fact] // m7-battle-tactical T96c (QA-152: a second Retreat on a retreating carrier jumps now)
+    public void SecondRetreatJumpsNow()
+    {
+        var p = NoClose with { JumpTicks = 5 };
+        var b = WingOut(p, new Tile(0, 10));
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 8); // the countdown is over; the jump waits for the wing
+        Assert.True(In(b, 1));
+        Assert.Contains(Enumerable.Range(3, 6), id => In(b, id) && !U(b, id).Docked);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 1);
+        Assert.False(In(b, 1));
+        var r = EndNow(b);
+        Assert.Contains(Enumerable.Range(3, 6), id => r.Units[id].End == UnitEnd.LostNoBerth); // those not aboard stay behind
+    }
+
+    [Fact] // m7-battle-tactical T97 (QA-153: at the end a carrier still on the field is a berth, counting down or not)
+    public void CarrierCountingDownIsABerthAtTheEnd()
+    {
+        var b = WingOut();
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Assert.True(StepUntil(b, () => b.CountdownForTest(1) >= 0, 600) > 0);
+        b.Submit(Side.Hand, new MoveOrder(Enumerable.Range(3, 6).ToList(), new[] { new Tile(0, 4) })); // the wing is out, the Mandate counts down
+        Steps(b, 10);
+        Assert.True(In(b, 1) && b.CountdownForTest(1) > 0);
+        var r = EndNow(b); // the Hand holds the field while its Mandate counts down
+        Assert.All(Enumerable.Range(3, 6), id => Assert.Equal(UnitEnd.OnField, r.Units[id].End));
+        Assert.Equal(UnitEnd.OnField, r.Units[1].End);
+    }
+
+    [Fact] // m7-battle-tactical T96d (QA-152 mark: QA's set-up, both computer, seeds 201 to 300)
+    public void TheEdictKeepsItsWingWhenItLeaves()
+    {
+        static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
+        int left = 0, kept = 0;
+        for (ulong seed = 201; seed <= 300; seed++)
+        {
+            var b = TB.Create(new TacticalSetup
+            {
+                Collective = S(new ShipSetup("Barricade"), new ShipSetup("Barricade")),
+                Hand = S(new ShipSetup("Edict", 1000, Enumerable.Repeat("Thresher", 4).ToList())),
+                Owner = Side.Hand, BattleSeed = seed, FieldSeed = seed, KeepEvents = false,
+            }, null, new TacticalParams());
+            b.Begin();
+            while (b.Phase == Phase.Running && b.Tick < 20000) b.Step();
+            var r = b.Result!;
+            if (r.Units[2].End != UnitEnd.Retreated) continue;
+            left++;
+            if (Enumerable.Range(3, 4).Count(i => r.Units[i].End == UnitEnd.Retreated) >= 3) kept++;
+        }
+        Assert.True(left >= 10, $"only {left} retreats");
+        Assert.True(kept * 10 >= left * 9, $"kept 3 of 4 in {kept} of {left} retreats");
     }
 
     [Fact] // m7-battle-tactical T77, §13.6 (a retreating carrier takes its docked squadrons)
