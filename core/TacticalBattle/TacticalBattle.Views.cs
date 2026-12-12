@@ -105,8 +105,9 @@ public sealed partial class TacticalBattle
             // only this side's own closing clock: the enemy's quiet time would tell when it last fired (Admiral, screen lead's Step 3)
             TicksToClose = new[] { s == Hand ? TicksToClose(Hand) : -1, s == Coll ? TicksToClose(Coll) : -1 },
             HidingEnded = _hidingEnded,
-            Interdicted = _u.Where(u => u.S != s && u.OnField && u.Interdicting && u.FieldLive)
-                .Select(u => new InterdictionHint(_seen[s][u.Id] ? u.Id : -1, u.Hint, u.HintTick)).ToList(),
+            // one entry at most: the nearest live enemy field (TrapHint). rule: m7-battle-tactical §15.4
+            Interdicted = _trapUnit[s] < 0 ? Array.Empty<InterdictionHint>()
+                : new[] { new InterdictionHint(_seen[s][_trapUnit[s]] ? _trapUnit[s] : -1, _trapHint[s], _trapTick[s]) },
         };
     }
 
@@ -207,7 +208,7 @@ public sealed partial class TacticalBattle
         M(_hidingEnded ? 1 : 0);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]);
             for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;

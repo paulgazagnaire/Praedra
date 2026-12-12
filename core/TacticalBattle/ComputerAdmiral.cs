@@ -214,9 +214,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         // ---- the read. rule: §16.4.2
         var seen = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
         var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !seen.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
-        var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.Shield, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
-        var theirs = seen.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.Shield, 0))
-            .Concat(fresh.Select(mk => new Fighting(C(mk.ClassName), Share(mk.Hull, mk.HullMax), mk.Shield, 0))).ToList();
+        // hull left plus shield MAXIMUM of ships still alive, never current shields: a leave follows real damage, not a shield flicker (Admiral on #585)
+        var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.ShieldMax, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
+        var theirs = seen.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
+            .Concat(fresh.Select(mk => new Fighting(C(mk.ClassName), Share(mk.Hull, mk.HullMax), MarkerShieldMax(mk), 0))).ToList();
         int ratio = 100;
         if (theirs.Count > 0)
         {
@@ -333,6 +334,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         }
         return false;
     }
+
+    /// <summary>A marker's shield maximum: the class's full pool (a marker does not carry the ship's starting hull ratio). rule: §16.4.2</summary>
+    private long MarkerShieldMax(MarkerView mk) => C(mk.ClassName).ShieldPoolMilli;
 
     // ================================================================== leave. rule: §16.4.7
 
