@@ -1,0 +1,205 @@
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+
+namespace Praedra.Core.TacticalBattle;
+
+// Events out, side views, the observer view, the reach preview and the state hash. rule: m7-battle-tactical §18
+public sealed partial class TacticalBattle
+{
+    // Event masks: bit 0 the Hand, bit 1 the Collective, bit 2 the observer.
+    private const int ObserverBit = 4;
+
+    private static int MaskOf(int s) => (1 << s) | ObserverBit;
+
+    private void Emit(TacticalEvent e, int mask)
+    {
+        if (!_setup.KeepEvents && e is not BattleEnded) return;
+        _events.Add((e, mask));
+    }
+
+    /// <summary>
+    /// The events since the last drain for this reader, in order. With a side: only what that side may know (an unseen shooter shows as -1);
+    /// with null: everything (observer). rule: m7-battle-tactical §18.4
+    /// </summary>
+    public IReadOnlyList<TacticalEvent> DrainEvents(Side? side)
+    {
+        int c = side is Side s ? Si(s) : 2;
+        int bit = side is Side s2 ? 1 << Si(s2) : ObserverBit;
+        var list = new List<TacticalEvent>();
+        for (int i = _cursor[c]; i < _events.Count; i++) if ((_events[i].Mask & bit) != 0) list.Add(_events[i].E);
+        _cursor[c] = _events.Count;
+        return list;
+    }
+
+    // ------------------------------------------------------------------ views. rule: m7-battle-tactical §18.2, §18.3
+
+    private UnitView ViewOf(U u, bool full)
+    {
+        bool fs = _flagship.TryGetValue((u.S, u.Fleet), out int f) && f == u.Id;
+        var v = new UnitView
+        {
+            Id = u.Id, ClassName = u.C.Name, Side = SideOf(u.S), IsSquadron = u.C.IsSquadron, Anchor = u.Anchor, Facing = u.Facing,
+            Tiles = u.Tiles.ToList(), Hull = u.Hull, HullMax = u.HullMax, Shield = u.Shield, ShieldMax = u.C.ShieldPoolMilli * u.HullRatio / Milli.One,
+            StepFrom = u.Stepping ? u.StepFrom : u.Anchor, StepTo = u.Stepping ? u.StepTo : u.Anchor,
+            StepPermille = u.Stepping && u.StepCost > 0 ? Math.Min(999, u.Progress * 1000 / u.StepCost) : 0,
+            TurnFrom = u.Turning ? u.TurnFrom : u.Facing, TurnTo = u.Turning ? u.TurnTo : u.Facing,
+            TurnPermille = u.Turning && u.TurnTotal > 0 ? Math.Min(999, (u.TurnTotal - u.TurnLeft) * 1000 / u.TurnTotal) : 0,
+            IsFlagship = fs,
+        };
+        if (!full) return v;
+        var reach = new int[4];
+        foreach (var b in u.C.Batteries) if (TacticalMath.GunsActive(b, u.Hits[1]) > 0) reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
+        return v with
+        {
+            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
+            Path = u.Path.Skip(u.PathIdx).ToList(), CountdownTicksLeft = u.Countdown, Reach = reach, Sight = u.C.Sight,
+        };
+    }
+
+    private int TicksToClose(int s)
+    {
+        if (!_attacker[s] || !_p.ClosingField || _closed[s] >= _field.Radius) return -1;
+        int quiet = Tick - _lastShot[s];
+        if (quiet < _p.ClosingQuietTicks) return _p.ClosingQuietTicks - quiet;
+        int k = (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks;
+        return k == 0 ? _p.ClosingStepTicks : _p.ClosingStepTicks - k;
+    }
+
+    private List<Tile> ZoneOf(int s) => _field.Tiles.Where(t => InZone(s, t, _zoneDepth[s])).ToList();
+
+    /// <summary>A snapshot of what one side may know: own units in full, seen enemies (no orders), markers, known debris. rule: m7-battle-tactical §18.2</summary>
+    public SideView View(Side side)
+    {
+        int s = Si(side);
+        bool def = _setup.Owner is Side o && Si(o) == s;
+        return new SideView
+        {
+            Side = side, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = def, IsAttacker = _attacker[s], North = _north[s],
+            Zone = ZoneOf(s),
+            KnownDebris = _field.DebrisTiles.Where(t => _knownDebris[s][_field.Idx(t)]).ToList(),
+            Own = _u.Where(u => u.S == s && u.OnField).Select(u => ViewOf(u, true)).ToList(),
+            Enemies = _u.Where(u => u.S != s && u.OnField && _seen[s][u.Id]).Select(u => ViewOf(u, false)).ToList(),
+            Markers = _markers[s].Values.ToList(),
+            ClosedRows = new[] { _closed[Hand], _closed[Coll] },
+            TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
+        };
+    }
+
+    /// <summary>Everything, both sides, every unit in full under Own (fog off, two computer admirals). Never for an admiral. rule: m7-battle-tactical §18.3</summary>
+    public SideView ObserverView() => new()
+    {
+        Side = null, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = false, IsAttacker = false, North = false,
+        Zone = Array.Empty<Tile>(),
+        KnownDebris = _field.DebrisTiles.ToList(),
+        Own = _u.Where(u => u.OnField).Select(u => ViewOf(u, true)).ToList(),
+        Enemies = Array.Empty<UnitView>(),
+        Markers = _markers[Hand].Values.Concat(_markers[Coll].Values).ToList(),
+        ClosedRows = new[] { _closed[Hand], _closed[Coll] },
+        TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
+    };
+
+    /// <summary>
+    /// For the order help on screen: per side of the ship (fore, aft, port, starboard), the tiles its batteries would reach from that anchor and facing
+    /// with a line clear of the debris its side knows, and the known enemies (seen or marked) that would be within sight there. rule: m7-battle-tactical §18.2
+    /// </summary>
+    public ReachPreview PreviewReach(int unitId, Tile anchor, int facing)
+    {
+        var u = _u[unitId];
+        int s = u.S;
+        var reach = new int[4];
+        foreach (var b in u.C.Batteries) if (TacticalMath.GunsActive(b, u.Hits[1]) > 0) reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
+        var arcs = new List<Tile>[] { new(), new(), new(), new() };
+        long fx = Dirs.Dx[facing & 7], fy = Dirs.Dy[facing & 7];
+        foreach (var t in _field.Tiles)
+        {
+            if (t == anchor) continue;
+            long dx = t.X - anchor.X, dy = t.Y - anchor.Y;
+            long a = fx * dx + fy * dy, b = fx * dy - fy * dx, aa = Math.Abs(a), ab = Math.Abs(b);
+            // a tile on a boundary belongs to both neighbouring sides here (the engine picks by dps against the actual target)
+            for (int k = 0; k < 4; k++)
+            {
+                var arc = (Arc)k;
+                bool inArc = arc switch { Arc.Fore => a >= ab && a > 0, Arc.Aft => -a >= ab && a < 0, Arc.Starboard => b >= aa && b > 0, _ => -b >= aa && b < 0 };
+                if (!inArc || reach[k] <= 0 || !Field.Within(anchor, t, reach[k])) continue;
+                if (KnownClear(s, anchor, t)) arcs[k].Add(t);
+            }
+        }
+        var seen = new List<int>();
+        foreach (var e in _u)
+        {
+            if (e.S == s || !e.OnField) continue;
+            Tile? at = _seen[s][e.Id] ? e.Anchor : _markers[s].TryGetValue(e.Id, out var m) ? m.Anchor : null;
+            if (at is Tile x && (Field.Within(anchor, x, u.C.Sight) && KnownClear(s, anchor, x))) seen.Add(e.Id);
+        }
+        return new ReachPreview(arcs.Select(l => (IReadOnlyList<Tile>)l).ToList(), seen);
+    }
+
+    // ------------------------------------------------------------------ state hash. rule: m7-battle-tactical §17.4, T50
+
+    /// <summary>FNV-1a 64 over the whole rules state (units, orders, motion, guns, sight, closing, generator).</summary>
+    public ulong StateHash()
+    {
+        ulong h = 14695981039346656037UL;
+        void M(long v)
+        {
+            for (int i = 0; i < 8; i++) { h ^= (byte)(v >> (8 * i)); h *= 1099511628211UL; }
+        }
+        M(Tick); M((int)Phase);
+        var r = _rng.Export();
+        M((long)r.State); M((long)r.Increment); M(r.Draws);
+        for (int s = 0; s < 2; s++)
+        {
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0);
+            for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
+            foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
+            int known = 0;
+            foreach (var t in _field.DebrisTiles) if (_knownDebris[s][_field.Idx(t)]) known++;
+            M(known);
+        }
+        foreach (var u in _u)
+        {
+            M(u.Id); M((int)u.End); M(u.Anchor.X); M(u.Anchor.Y); M(u.Facing); M(u.Hull); M(u.Shield);
+            foreach (int x in u.Hits) M(x);
+            M((int)u.Beh); M((int)u.Kind); M(u.Target); M(u.Stepping ? 1 : 0); M(u.Progress); M(u.Turning ? 1 : 0); M(u.TurnLeft);
+            M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.LastHitBeat);
+            foreach (int c in u.Cool) M(c);
+            foreach (int t in u.ArcTarget) M(t);
+        }
+        return h;
+    }
+}
+
+// Test fixtures only (core.tests sees internals): hand-built positions, debris, shields and hits. Never used by the game or the screen.
+public sealed partial class TacticalBattle
+{
+    /// <summary>Puts a unit on an anchor with a facing (fixture). Throws when the footprint is not free.</summary>
+    internal void PutForTest(int id, Tile anchor, int facing)
+    {
+        var u = _u[id];
+        Unmark(u);
+        var foot = Foot(u.C, anchor, facing);
+        if (foot.Any(t => !_field.Open(t) || (_occ[_field.Idx(t)] != 0 && _occ[_field.Idx(t)] != u.Id + 1))) throw new InvalidOperationException($"fixture: {anchor} not free for #{id}");
+        u.Anchor = anchor; u.Facing = facing; u.Tiles = foot; u.SightAnchor = new Tile(int.MinValue, 0);
+        Mark(u);
+    }
+
+    /// <summary>Replaces the field's debris with exactly these tiles (fixture, before or during the battle); the owner learns them.</summary>
+    internal void SetDebrisForTest(IEnumerable<Tile> tiles)
+    {
+        _field = new Field(_field.D, tiles.Select((t, i) => (t, i)).ToList());
+        for (int s = 0; s < 2; s++)
+        {
+            Array.Clear(_knownDebris[s]);
+            _knownLines[s].Clear();
+            if (_setup.Owner is Side o && Si(o) == s) foreach (var t in _field.DebrisTiles) _knownDebris[s][_field.Idx(t)] = true;
+        }
+        foreach (var u in _u) u.SightAnchor = new Tile(int.MinValue, 0);
+    }
+
+    internal void SetShieldForTest(int id, long shield) => _u[id].Shield = shield;
+    internal void SetHitsForTest(int id, int counter, int value) => _u[id].Hits[counter] = value;
+    internal void SetBehaviourForTest(int id, Behaviour b) => _u[id].Beh = b;
+    internal bool SeenForTest(Side by, int id) => _seen[Si(by)][id];
+    internal int CountdownForTest(int id) => _u[id].Countdown;
+    internal int LastShotForTest(Side s) => _lastShot[Si(s)];
+}

@@ -1,0 +1,736 @@
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.Economy;
+
+namespace Praedra.Core.TacticalBattle;
+
+// Planning, sight, the combat beat, retreat, the closing field, flagships and the end. rule: m7-battle-tactical §6, §8, §10, §11, §12, §14, §17
+public sealed partial class TacticalBattle
+{
+    // ================================================================== planning on beats. rule: m7-battle-tactical §11 (Attack), §12, §14.3
+
+    private void PlanBeat()
+    {
+        foreach (var u in _u)
+        {
+            if (!u.OnField || u.Countdown >= 0) continue;
+            switch (u.Kind)
+            {
+                case OrderKind.Attack: PlanAttackBeat(u); break;
+                case OrderKind.Retreat:
+                    if (!u.Moving && !_field.IsEdge(u.Anchor)) PlanRetreat(u, false);
+                    break;
+                case OrderKind.None: Behave(u); break;
+            }
+        }
+    }
+
+    /// <summary>What a unit does with no order. rule: m7-battle-tactical §12</summary>
+    private void Behave(U u)
+    {
+        switch (u.Beh)
+        {
+            case Behaviour.Aggressive:
+                {
+                    if (!u.C.HasWeapon) return;
+                    // nearest seen enemy capital ship (ties lowest id), else the nearest last-seen marker
+                    U? best = null; long bd = long.MaxValue;
+                    foreach (var e in _u)
+                    {
+                        if (e.S == u.S || !e.OnField || e.C.IsSquadron || !_seen[u.S][e.Id]) continue;
+                        long d = Field.Dist2(u.Anchor, e.Anchor);
+                        if (d < bd) { bd = d; best = e; }
+                    }
+                    if (best == null)
+                        foreach (var m in _markers[u.S].Values)
+                        {
+                            long d = Field.Dist2(u.Anchor, m.Anchor);
+                            if (d < bd) { bd = d; best = _u[m.Id]; }
+                        }
+                    if (best == null) return;
+                    ClearOrder(u);
+                    u.Kind = OrderKind.Attack; u.Target = best.Id; u.Auto = true;
+                    PlanAttackBeat(u);
+                    return;
+                }
+            case Behaviour.Defensive:
+                {
+                    if (u.Moving) return;
+                    // turn so the nearest seen enemy capital ship falls in the strongest side against it
+                    U? best = null; long bd = long.MaxValue;
+                    foreach (var e in _u)
+                    {
+                        if (e.S == u.S || !e.OnField || e.C.IsSquadron || !_seen[u.S][e.Id]) continue;
+                        long d = Field.Dist2(u.Anchor, e.Anchor);
+                        if (d < bd) { bd = d; best = e; }
+                    }
+                    u.FinalFacing = best == null || !CanTurn(u) ? -1 : FacingFor(StrongestArc(u, best), Dirs.Toward(u.Anchor, AimTile(u.Anchor, best)));
+                    return;
+                }
+            default:
+                u.FinalFacing = -1;
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Attack: go to the nearest tile (path cost) from which the strongest side reaches the target at its best range with a clear line (as the side
+    /// knows the debris), then turn that side to it; plan again when the target moved out of reach or sight; chase the last-seen tile; TargetLost
+    /// when the target is not there. rule: m7-battle-tactical §11 (Attack)
+    /// </summary>
+    private void PlanAttackBeat(U u)
+    {
+        var t = _u[u.Target];
+        if (!t.OnField) { ClearOrder(u); return; } // destroyed or gone: the order ends
+        if (_seen[u.S][t.Id])
+        {
+            u.Chase = false;
+            if (u.Stepping) return; // never re-plan in the middle of a step; the next beat looks again
+            var arc = StrongestArc(u, t);
+            int reach = BestRange(u, t, arc);
+            var end = u.PathIdx < u.Path.Count ? u.Path[^1] : u.Anchor;
+            var aim = AimTile(end, t);
+            bool ok = Field.Within(end, aim, reach) && KnownClear(u.S, end, aim);
+            if (ok && u.PathIdx >= u.Path.Count)
+            {
+                // in position: keep the strongest side turned to the target
+                u.Path.Clear(); u.PathIdx = 0;
+                u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, aim)) : -1;
+                return;
+            }
+            if (ok && u.HasPlanAim) return; // the plan still holds
+            AttackPlan(u, false);
+            return;
+        }
+        if (_markers[u.S].TryGetValue(t.Id, out var m))
+        {
+            if (u.PathIdx < u.Path.Count || u.Stepping || u.Turning) return;
+            if (u.Anchor == m.Anchor || (u.Chase && u.PlanAim == m.Anchor))
+            {
+                if (!u.Auto) Emit(new TargetLost(Tick, u.Id), MaskOf(u.S));
+                ClearOrder(u);
+                return;
+            }
+            u.FinalFacing = -1;
+            SetPath(u, FindPath(u, x => x == m.Anchor, m.Anchor, false) ?? Nearest(u, m.Anchor, false));
+            u.PlanAim = m.Anchor; u.HasPlanAim = true; u.Chase = true;
+            if (u.Path.Count == 0) { if (!u.Auto) Emit(new TargetLost(Tick, u.Id), MaskOf(u.S)); ClearOrder(u); }
+            return;
+        }
+        if (!u.Auto) Emit(new TargetLost(Tick, u.Id), MaskOf(u.S));
+        ClearOrder(u);
+    }
+
+    /// <summary>Plans the way to a firing position on the attack target (Dijkstra by path cost; nearest tile to it when none is reachable).</summary>
+    private void AttackPlan(U u, bool blockAll)
+    {
+        var t = _u[u.Target];
+        if (!t.OnField) return;
+        var arc = StrongestArc(u, t);
+        int reach = BestRange(u, t, arc);
+        bool Goal(Tile p) { var aim = AimTile(p, t); return Field.Within(p, aim, reach) && KnownClear(u.S, p, aim); }
+        var path = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll) ?? Nearest(u, t.Anchor, blockAll);
+        SetPath(u, path);
+        u.PlanAim = t.Anchor; u.HasPlanAim = true;
+        var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
+        u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
+    }
+
+    /// <summary>The facing that puts bearing <paramref name="dir"/> in <paramref name="arc"/>. rule: m7-battle-tactical §8.1</summary>
+    private static int FacingFor(Arc arc, int dir) => arc switch
+    {
+        Arc.Aft => (dir + 4) % 8,
+        Arc.Port => (dir + 2) % 8,
+        Arc.Starboard => (dir + 6) % 8,
+        _ => dir,
+    };
+
+    private static readonly Arc[] TieOrder = { Arc.Fore, Arc.Port, Arc.Starboard, Arc.Aft };
+
+    /// <summary>The side with the highest dps against the target, range ignored (shield as if down when nothing can hurt it now); ties fore, port, starboard, aft. rule: m7-battle-tactical §11 (Attack), §8.2</summary>
+    private Arc StrongestArc(U u, U t)
+    {
+        bool up = t.Shield > 0;
+        Arc best = Arc.Fore; long bv = -1;
+        foreach (var a in TieOrder)
+        {
+            long v = _m.ArcDps(u.C, u.Hits[1], a, t.C, up);
+            if (v > bv) { bv = v; best = a; }
+        }
+        if (bv > 0 || !up) return best;
+        bv = -1;
+        foreach (var a in TieOrder)
+        {
+            long v = _m.ArcDps(u.C, u.Hits[1], a, t.C, false);
+            if (v > bv) { bv = v; best = a; }
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// Best range: the largest reach R such that this side's batteries with reach &gt;= R hold at least ReachDpsShare of the side's dps against the
+    /// target (shield as if down when none can hurt it now). rule: m7-battle-tactical §11 (Attack; today's reach rule)
+    /// </summary>
+    private int BestRange(U u, U t, Arc arc)
+    {
+        bool up = t.Shield > 0;
+        var per = _m.PerBattery(u.C, t.C, up);
+        long total = 0;
+        for (int i = 0; i < per.Length; i++) if (u.C.Batteries[i].Arc == arc) total += TacticalMath.GunsActive(u.C.Batteries[i], u.Hits[1]) * per[i];
+        if (total <= 0 && up) { per = _m.PerBattery(u.C, t.C, false); for (int i = 0; i < per.Length; i++) if (u.C.Batteries[i].Arc == arc) total += TacticalMath.GunsActive(u.C.Batteries[i], u.Hits[1]) * per[i]; }
+        if (total <= 0) return Math.Max(1, u.C.LongestReach);
+        int best = 1;
+        foreach (int r in u.C.Batteries.Where(b => b.Arc == arc).Select(b => b.Reach).Distinct().OrderByDescending(x => x))
+        {
+            long acc = 0;
+            for (int i = 0; i < per.Length; i++)
+            {
+                var b = u.C.Batteries[i];
+                if (b.Arc == arc && b.Reach >= r) acc += TacticalMath.GunsActive(b, u.Hits[1]) * per[i];
+            }
+            if (acc * 100 >= (long)_p.ReachDpsSharePercent * total) { best = r; break; }
+        }
+        return best;
+    }
+
+    /// <summary>The target's tile nearest the given tile (smallest dx² + dy², ties tile order). rule: m7-battle-tactical §10.3</summary>
+    private static Tile AimTile(Tile from, U t)
+    {
+        Tile best = t.Anchor; long bd = long.MaxValue;
+        foreach (var x in t.Tiles.OrderBy(x => x.Y).ThenBy(x => x.X))
+        {
+            long d = Field.Dist2(from, x);
+            if (d < bd) { bd = d; best = x; }
+        }
+        return best;
+    }
+
+    /// <summary>A clear line as side s knows the debris (for planning: no peeking at unknown debris).</summary>
+    private bool KnownClear(int s, Tile a, Tile b)
+    {
+        if (!_field.In(a) || !_field.In(b)) return false;
+        long key = ((long)_field.Idx(a) << 32) | (uint)_field.Idx(b);
+        var cache = _knownLines[s];
+        if (cache.TryGetValue(key, out var v)) return v;
+        var k = _knownDebris[s];
+        v = _field.ClearBy(a, b, x => _field.In(x) && k[_field.Idx(x)]);
+        cache[key] = v;
+        return v;
+    }
+
+    // per side: lines as the side knows the debris; emptied whenever the side learns a debris tile. Lookup only, never iterated.
+    private readonly Dictionary<long, bool>[] _knownLines = { new(), new() };
+
+    // ================================================================== sight. rule: m7-battle-tactical §6
+
+    private int SightOn(U viewer, U target)
+    {
+        int r = viewer.C.Sight;
+        // passive and quiet for QuietTicks: seen only within max(1, sight - StealthTiles). rule: m7-battle-tactical §6.3
+        if (target.Beh == Behaviour.Passive && Tick - target.LastShot >= _p.QuietTicks) r = Math.Max(1, r - _p.StealthTiles);
+        return r;
+    }
+
+    private bool Sees(U v, U e)
+    {
+        int r = SightOn(v, e);
+        foreach (var t in e.Tiles)
+        {
+            // adjacent is always seen. rule: m7-battle-tactical §6.4
+            if (Math.Abs(t.X - v.Anchor.X) <= 1 && Math.Abs(t.Y - v.Anchor.Y) <= 1) return true;
+            if (Field.Within(v.Anchor, t, r) && _field.Clear(v.Anchor, t)) return true;
+        }
+        return false;
+    }
+
+    private void UpdateSight()
+    {
+        for (int s = 0; s < 2; s++)
+        {
+            bool learned = false;
+            // debris knowledge: within sight radius with a clear line (the debris tile does not block its own line). rule: m7-battle-tactical §6.6
+            foreach (var v in _u)
+            {
+                if (v.S != s || !v.OnField || v.SightAnchor == v.Anchor) continue;
+                v.SightAnchor = v.Anchor;
+                foreach (var d in _field.DebrisTiles)
+                {
+                    int i = _field.Idx(d);
+                    if (_knownDebris[s][i]) continue;
+                    if (Field.Within(v.Anchor, d, v.C.Sight) && _field.Clear(v.Anchor, d)) { _knownDebris[s][i] = true; learned = true; }
+                }
+            }
+            if (learned) _knownLines[s].Clear();
+            if (learned)
+                foreach (var v in _u)
+                    if (v.S == s && v.OnField && v.PathIdx < v.Path.Count)
+                        for (int k = v.PathIdx; k < v.Path.Count; k++)
+                            if (_knownDebris[s][_field.Idx(v.Path[k])]) { v.NeedReplan = true; break; }
+
+            foreach (var e in _u)
+            {
+                if (e.S == s || !e.OnField) continue;
+                bool now = false;
+                foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
+                bool was = _seen[s][e.Id];
+                if (now) _lastSeen[s][e.Id] = (e.Anchor, e.Facing, e.Hull, e.Shield, Tick);
+                if (now == was) continue;
+                _seen[s][e.Id] = now;
+                if (now)
+                {
+                    _markers[s].Remove(e.Id);
+                    if (_firstSight < 0) _firstSight = Tick;
+                    Emit(new EnemySighted(Tick, e.Id), MaskOf(s));
+                }
+                else
+                {
+                    if (_p.LastSeenMarkers) _markers[s][e.Id] = LastSeenMarker(s, e);
+                    Emit(new EnemyLost(Tick, e.Id), MaskOf(s));
+                }
+            }
+            // a marker goes when a unit of the side comes onto or next to its tile and the unit is not there (draft 2 said "sees the tile empty":
+            // that removed every marker the tick it was made, since a ship leaving sight leaves from a tile still in sight). rule: m7-battle-tactical §6.5
+            if (_markers[s].Count > 0)
+            {
+                List<int>? drop = null;
+                foreach (var m in _markers[s].Values)
+                {
+                    if (_seen[s][m.Id]) { (drop ??= new()).Add(m.Id); continue; }
+                    foreach (var v in _u)
+                        if (v.S == s && v.OnField && Math.Abs(v.Anchor.X - m.Anchor.X) <= 1 && Math.Abs(v.Anchor.Y - m.Anchor.Y) <= 1) { (drop ??= new()).Add(m.Id); break; }
+                }
+                if (drop != null) foreach (int id in drop) _markers[s].Remove(id);
+            }
+        }
+    }
+
+    // per side, per unit: where and how it was the last tick the side saw it
+    private (Tile Anchor, int Facing, long Hull, long Shield, int Tick)[][] _lastSeen = { Array.Empty<(Tile, int, long, long, int)>(), Array.Empty<(Tile, int, long, long, int)>() };
+
+    private MarkerView LastSeenMarker(int s, U u)
+    {
+        var l = _lastSeen[s][u.Id];
+        return new(u.Id, u.C.Name, SideOf(u.S), l.Anchor, l.Facing, Foot(u.C, l.Anchor, l.Facing), l.Tick, l.Hull, u.HullMax, l.Shield);
+    }
+
+    private MarkerView Marker(U u, int tick) => new(u.Id, u.C.Name, SideOf(u.S), u.Anchor, u.Facing, u.Tiles.ToList(), tick, u.Hull, u.HullMax, u.Shield);
+
+    // ================================================================== the combat beat. rule: m7-battle-tactical §10
+
+    /// <summary>
+    /// The arc that engages a target at offset d (true geometry, integers): fore a &gt; |b|, aft -a &gt; |b|, starboard b &gt; |a|, port -b &gt; |a|;
+    /// on a boundary (or the same tile) the side with the higher dps against it, ties fore, port, starboard, aft. rule: m7-battle-tactical §8.1 to §8.3
+    /// </summary>
+    private Arc ArcOf(U u, Tile aim, U t)
+    {
+        long fx = Dirs.Dx[u.Facing], fy = Dirs.Dy[u.Facing];
+        long dx = aim.X - u.Anchor.X, dy = aim.Y - u.Anchor.Y;
+        long a = fx * dx + fy * dy, b = fx * dy - fy * dx;
+        long aa = Math.Abs(a), ab = Math.Abs(b);
+        if (a > ab) return Arc.Fore;
+        if (-a > ab) return Arc.Aft;
+        if (b > aa) return Arc.Starboard;
+        if (-b > aa) return Arc.Port;
+        bool up = t.Shield > 0;
+        Arc best = Arc.Fore; long bv = -1;
+        foreach (var arc in TieOrder)
+        {
+            if (dx != 0 || dy != 0)
+            {
+                bool ok = arc switch { Arc.Fore => a > 0, Arc.Aft => a < 0, Arc.Starboard => b > 0, _ => b < 0 };
+                if (!ok) continue;
+            }
+            long v = _m.ArcDps(u.C, u.Hits[1], arc, t.C, up);
+            if (v > bv) { bv = v; best = arc; }
+        }
+        return best;
+    }
+
+    /// <summary>This arc's dps (milli, hit chance in, no hull ratio) against t counting only batteries that reach the aim tile.</summary>
+    private long ArcDpsAt(U u, Arc arc, U t, Tile aim)
+    {
+        var per = _m.PerBattery(u.C, t.C, t.Shield > 0);
+        long sum = 0;
+        for (int i = 0; i < per.Length; i++)
+        {
+            var b = u.C.Batteries[i];
+            if (b.Arc != arc || per[i] <= 0 || !Field.Within(u.Anchor, aim, b.Reach)) continue;
+            sum += TacticalMath.GunsActive(b, u.Hits[1]) * per[i];
+        }
+        return sum;
+    }
+
+    private Fighting Fight(U u) => new(u.C, u.HullRatio, u.Shield, u.Hits[1]);
+
+    private void CombatBeat(int beat)
+    {
+        // threat[u]: cost-weighted mean over the other side's live units of facingDps(u, them). rule: m4-battle-new §7 (today), m7-battle-tactical §10.5
+        var threat = new long[_u.Count];
+        for (int s = 0; s < 2; s++)
+        {
+            var them = _u.Where(x => x.S != s && x.OnField).ToList();
+            long w = them.Sum(x => (long)x.C.Cost);
+            if (w <= 0) continue;
+            // group the other side by class and shield state (today's grouping)
+            var groups = new List<(Fighting Rep, long Cost)>();
+            foreach (var x in them)
+            {
+                int g = groups.FindIndex(q => q.Rep.Class.Index == x.C.Index && q.Rep.ShieldUp == (x.Shield > 0));
+                if (g < 0) groups.Add((Fight(x), x.C.Cost)); else groups[g] = (groups[g].Rep, groups[g].Cost + x.C.Cost);
+            }
+            foreach (var u in _u)
+            {
+                if (u.S != s || !u.OnField) continue;
+                var me = Fight(u);
+                long d = 0;
+                foreach (var (rep, cost) in groups) d += cost * _m.FacingDps(me, rep);
+                threat[u.Id] = d / w;
+            }
+        }
+
+        // 10.4 to 10.8: target choice per arc, then fire; units in id order, batteries in file order
+        var chosen = new int[4];
+        var aims = new Tile[4];
+        foreach (var u in _u)
+        {
+            if (!u.OnField || u.C.Batteries.Count == 0) continue;
+            int s = u.S;
+            for (int a = 0; a < 4; a++) chosen[a] = -1;
+            bool passive = u.Beh == Behaviour.Passive;
+            int ordered = u.Kind == OrderKind.Attack ? u.Target : -1;
+            var bestScore = new long[] { -1, -1, -1, -1 };
+            var cand = new bool[4]; // arc has the commit target among candidates
+            // candidates: seen enemies on the field, in this arc, within reach of a battery of the arc that can hurt them now, clear line
+            foreach (var e in _u)
+            {
+                if (e.S == s || !e.OnField || !_seen[s][e.Id]) continue;
+                var aim = AimTile(u.Anchor, e);
+                if (!Field.Within(u.Anchor, aim, LongestArcReach(u))) continue;
+                var arc = ArcOf(u, aim, e);
+                int ai = (int)arc;
+                long dps = ArcDpsAt(u, arc, e, aim);
+                if (dps <= 0) continue;
+                if (!(_p.ShipsBlockFire ? _field.Clear(u.Anchor, aim, x => ShipOn(x, u, e)) : _field.Clear(u.Anchor, aim))) continue;
+                // i: the attack target
+                if (e.Id == ordered) { chosen[ai] = e.Id; aims[ai] = aim; bestScore[ai] = long.MaxValue; continue; }
+                if (passive || bestScore[ai] == long.MaxValue) continue;
+                // ii: last beat's target of this arc while committed
+                if (e.Id == u.ArcTarget[ai] && beat - u.ArcBeat[ai] < _p.CommitBeats)
+                {
+                    chosen[ai] = e.Id; aims[ai] = aim; bestScore[ai] = long.MaxValue - 1; cand[ai] = true; continue;
+                }
+                if (cand[ai]) continue;
+                // iii: threat x min(1000, expected x 1000 / (hull + shield))
+                long expected = dps * _p.ExpectedHorizon;
+                long remaining = Math.Max(1, e.Hull + e.Shield);
+                long score = threat[e.Id] * Math.Min(1000, expected * 1000 / remaining);
+                if (score > bestScore[ai]) { bestScore[ai] = score; chosen[ai] = e.Id; aims[ai] = aim; }
+            }
+            if (_p.StrongestSideOnly)
+            {
+                // the alternative for comparison (g): only the side with the highest dps against its own pick fires. rule: m7-battle-tactical §8.4
+                int keep = -1; long kv = -1;
+                foreach (var arc in TieOrder)
+                {
+                    int ai = (int)arc;
+                    if (chosen[ai] < 0) continue;
+                    long v = ArcDpsAt(u, arc, _u[chosen[ai]], aims[ai]);
+                    if (chosen[ai] == ordered) v = long.MaxValue;
+                    if (v > kv) { kv = v; keep = ai; }
+                }
+                for (int ai = 0; ai < 4; ai++) if (ai != keep) chosen[ai] = -1;
+            }
+            for (int ai = 0; ai < 4; ai++)
+            {
+                if (chosen[ai] >= 0 && chosen[ai] != u.ArcTarget[ai]) { u.ArcTarget[ai] = chosen[ai]; u.ArcBeat[ai] = beat; }
+                if (chosen[ai] < 0) u.ArcTarget[ai] = -1;
+            }
+            Fire(u, chosen, aims);
+        }
+
+        ApplyDamage(beat);
+
+        // 10.9 cooldowns and shields
+        foreach (var u in _u)
+        {
+            if (!u.OnField) continue;
+            for (int i = 0; i < u.Cool.Length; i++) u.Cool[i] = Math.Max(0, u.Cool[i] - 1);
+            if (beat - u.LastHitBeat < _p.ShieldRegenPause) continue;
+            long hr = u.HullRatio, cap = u.C.ShieldPoolMilli * hr / Milli.One;
+            if (u.Shield >= cap) continue;
+            int gh = Math.Min(u.Hits[0], 4);
+            long inc = u.C.RegenMilli * hr / Milli.One * (4 - gh) / 4;
+            u.Shield = Math.Min(cap, u.Shield + Math.Max(0, inc));
+        }
+    }
+
+    private static int LongestArcReach(U u)
+    {
+        int r = 0;
+        foreach (var b in u.C.Batteries) r = Math.Max(r, b.Reach);
+        return r;
+    }
+
+    private bool ShipOn(Tile x, U shooter, U target)
+    {
+        if (!_field.In(x)) return false;
+        int o = _occ[_field.Idx(x)];
+        return o != 0 && o - 1 != shooter.Id && o - 1 != target.Id;
+    }
+
+    /// <summary>One hit draw per active gun of every battery that fires (deflected or not). rule: m7-battle-tactical §10.8, §Random draws (a)</summary>
+    private void Fire(U u, int[] chosen, Tile[] aims)
+    {
+        long hr = u.HullRatio;
+        for (int bi = 0; bi < u.C.Batteries.Count; bi++)
+        {
+            var b = u.C.Batteries[bi];
+            int ai = (int)b.Arc;
+            if (chosen[ai] < 0 || u.Cool[bi] > 0) continue;
+            var t = _u[chosen[ai]];
+            int guns = TacticalMath.GunsActive(b, u.Hits[1]);
+            if (guns <= 0 || !Field.Within(u.Anchor, aims[ai], b.Reach)) continue;
+            if (_m.ShotValue(b.Weapon, b.ShotMilli, u.C, t.C, t.Shield > 0) <= 0) continue; // holds fire, cooldown stays 0
+            u.Cool[bi] = b.Reload;
+            uint thr = _d.Weapon(b.Weapon).Threshold[(int)t.C.Size];
+            long dmg = b.ShotMilli * hr / Milli.One;
+            int hits = 0;
+            for (int g = 0; g < guns; g++)
+                if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg }); }
+            u.Shots += guns; u.ShotsHit += hits;
+            u.LastShot = Tick;
+            _lastShot[u.S] = Tick;
+            if (_firstShot < 0) _firstShot = Tick;
+            if (_setup.KeepEvents)
+            {
+                int other = 1 - u.S;
+                if (_seen[other][u.Id]) Emit(new Salvo(Tick, u.Id, b.Arc, b.Weapon, t.Id, guns, hits), 7);
+                else
+                {
+                    Emit(new Salvo(Tick, u.Id, b.Arc, b.Weapon, t.Id, guns, hits), MaskOf(u.S));
+                    Emit(new Salvo(Tick, -1, b.Arc, b.Weapon, t.Id, guns, hits), 1 << other); // an unseen shooter is unknown to the target's side
+                }
+            }
+        }
+    }
+
+    /// <summary>Today's damage step in milli: per target in id order deflection, shield, break-through, hull; subsystem rolls; deaths after all records. rule: m7-battle-tactical §10.8</summary>
+    private void ApplyDamage(int beat)
+    {
+        List<(U V, int By)>? died = null;
+        foreach (var v in _u)
+        {
+            if (v.Recs.Count == 0) continue;
+            v.LastHitBeat = beat;
+            long shieldLost = 0, hullLost = 0; int deflected = 0; int by = -1;
+            foreach (var r in v.Recs)
+            {
+                var row = _d.Weapon(r.W);
+                long h = 0;
+                if (v.Shield > 0)
+                {
+                    bool laserBlocked = r.W == WeaponKind.LaserCannon && !_p.LaserPenetratesShield;
+                    long x = r.Dmg * row.VsShield / Milli.One;
+                    if (laserBlocked || x <= v.C.DeflectionMilli) { deflected++; r.A.Deflected++; continue; }
+                    if (x <= v.Shield) { v.Shield -= x; shieldLost += x; r.A.DealtShield += x; v.TakenShield += x; }
+                    else
+                    {
+                        // the share of the shot that continues to the hull: (x - shield) / x
+                        h = r.Dmg * row.VsHull / Milli.One * (x - v.Shield) / x;
+                        shieldLost += v.Shield; r.A.DealtShield += v.Shield; v.TakenShield += v.Shield; v.Shield = 0;
+                    }
+                }
+                else h = r.Dmg * row.VsHull / Milli.One;
+                if (h > 0)
+                {
+                    if (by < 0 && v.Hull - hullLost > 0 && v.Hull - hullLost - h <= 0) by = r.A.Id; // the record that finished it
+                    hullLost += h; r.A.DealtHull += h; v.TakenHull += h;
+                }
+            }
+            v.Hull -= hullLost;
+            v.Recs.Clear();
+            bool dead = v.Hull <= 0;
+            if (_bp.SubsystemRolls)
+            {
+                // rule: m4-battle-new §8 step 4b.6 in integers: shield draw i < max(1, 100 x lost / pool); hull score n + 100 x lost / hullMax vs 50/65/80/90/95
+                if (shieldLost > 0)
+                {
+                    int i = _rng.NextInt(0, _np.ShieldRollSides - 1);
+                    long pool = v.C.ShieldPoolMilli;
+                    if (i < ShieldGeneratorMinPercent || (pool > 0 && (long)i * pool < 100 * shieldLost)) Bump(v, 0);
+                }
+                if (hullLost > 0 && !dead)
+                {
+                    long n = _rng.NextInt(0, _np.HullRollSides - 1);
+                    long hm = Math.Max(1, v.HullMax);
+                    long score = n * hm + 100 * hullLost; // score x hullMax
+                    if (score > _bp.SubsystemScoreAbove * hm)
+                    {
+                        int idx = score <= _bp.ShieldGeneratorUpTo * hm ? 0 : score <= _bp.WeaponsUpTo * hm ? 1 : score <= _bp.HoldBeamUpTo * hm ? 2 : score <= _bp.SubLightUpTo * hm ? 3 : ObjectRegistry.HyperdriveCounter;
+                        Bump(v, idx);
+                    }
+                }
+            }
+            Emit(new Damage(Tick, v.Id, shieldLost, hullLost, deflected, 0), 7);
+            if (dead) (died ??= new()).Add((v, by));
+        }
+        if (died != null) foreach (var (v, by) in died) Kill(v, by);
+    }
+
+    private void Bump(U v, int idx)
+    {
+        int cap = idx == ObjectRegistry.HyperdriveCounter ? Math.Max(1, v.C.HyperdriveComponents) : _bp.SubsystemCap;
+        if (v.Hits[idx] < cap) { v.Hits[idx]++; Emit(new SubsystemHit(Tick, v.Id, idx), MaskOf(v.S)); }
+    }
+
+    private void Kill(U v, int by)
+    {
+        if (!v.OnField) return;
+        if (by >= 0) _u[by].Kills++;
+        int seenMask = 0;
+        for (int s = 0; s < 2; s++) if (s == v.S || _seen[s][v.Id]) seenMask |= 1 << s;
+        Gone(v, UnitEnd.Destroyed);
+        Emit(new UnitDestroyed(Tick, v.Id, by), seenMask | 4);
+    }
+
+    /// <summary>Takes a unit off the field: tiles freed, seen flags and markers dropped for sides that saw it go, flagship moved.</summary>
+    private void Gone(U v, UnitEnd end)
+    {
+        for (int s = 0; s < 2; s++)
+            if (s != v.S && _seen[s][v.Id]) { _seen[s][v.Id] = false; _markers[s].Remove(v.Id); }
+        v.End = end; v.LeftTick = Tick; v.Countdown = -1;
+        v.Stepping = v.Turning = false;
+        Unmark(v);
+        if (_flagship.TryGetValue((v.S, v.Fleet), out int f) && f == v.Id) PickFlagship(v.S, v.Fleet, v.Id);
+    }
+
+    // ================================================================== retreat. rule: m7-battle-tactical §14
+
+    private void RetreatTick()
+    {
+        foreach (var u in _u)
+        {
+            if (!u.OnField || u.Kind != OrderKind.Retreat) continue;
+            if (u.Countdown < 0)
+            {
+                // on an edge tile and standing: the jump countdown starts (interdiction and Hold beams later: §14.4)
+                if (!u.Stepping && !u.Turning && _field.IsEdge(u.Anchor))
+                {
+                    u.Countdown = _p.JumpTicks; u.Path.Clear(); u.PathIdx = 0;
+                    Emit(new CountdownStarted(Tick, u.Id), MaskOf(u.S));
+                }
+                continue;
+            }
+            if (--u.Countdown > 0) continue;
+            int mask = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
+            Gone(u, UnitEnd.Retreated);
+            Emit(new UnitRetreated(Tick, u.Id), mask);
+        }
+    }
+
+    // ================================================================== the closing field. rule: m7-battle-tactical §17.2
+
+    private void ClosingTick()
+    {
+        if (!_p.ClosingField) return;
+        int R = _field.Radius;
+        for (int s = 0; s < 2; s++)
+        {
+            if (!_attacker[s]) continue;
+            // interdiction pauses the closing (ClosingPausedByInterdiction): no interdiction exists in this slice, so the pause never applies yet
+            int quiet = Tick - _lastShot[s];
+            if (_closingActive[s] && quiet < _p.ClosingQuietTicks)
+            {
+                _closingActive[s] = false;
+                Emit(new ClosingStopped(Tick, SideOf(s)), 7);
+            }
+            if (_closed[s] < R)
+            {
+                int left = _p.ClosingQuietTicks - quiet;
+                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), 7);
+                if (quiet >= _p.ClosingQuietTicks && (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks == 0)
+                {
+                    _closingActive[s] = true;
+                    _closed[s]++;
+                    int row = _north[s] ? -R + _closed[s] - 1 : R - _closed[s] + 1;
+                    Emit(new RowClosed(Tick, SideOf(s), row), 7);
+                }
+            }
+            if (_closed[s] == 0) continue;
+            foreach (var u in _u)
+            {
+                if (u.S != s || !u.OnField || !ClosedFor(s, u.Anchor)) continue;
+                int mask = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                Gone(u, UnitEnd.ForcedOut);
+                _forcedOut++;
+                Emit(new ForcedOut(Tick, u.Id), mask);
+            }
+        }
+    }
+
+    // ================================================================== flagships. rule: m7-battle-tactical §17.1
+
+    private void PickFlagship(int s, int fleet, int from)
+    {
+        var fl = _fleets.First(x => x.Side == s && x.Fleet == fleet);
+        if (fl.Leadership < 0) return;
+        U? best = null;
+        foreach (var u in _u)
+        {
+            if (u.S != s || u.Fleet != fleet || !u.OnField || u.C.IsSquadron) continue;
+            if (best == null || u.C.Cost > best.C.Cost) best = u; // ties: lowest id (id order)
+        }
+        if (best == null) _flagship.Remove((s, fleet)); else _flagship[(s, fleet)] = best.Id;
+        if (from >= 0) Emit(new FlagshipChanged(Tick, SideOf(s), fleet, from, best?.Id ?? -1), MaskOf(s));
+    }
+
+    // ================================================================== the end. rule: m7-battle-tactical §17.3, §17.4
+
+    private bool Out(int s) => _startedWithShips[s] ? !_u.Any(x => x.S == s && x.OnField && !x.C.IsSquadron) : !_u.Any(x => x.S == s && x.OnField);
+
+    private void EndCheck()
+    {
+        bool outH = Out(Hand), outC = Out(Coll);
+        if (outH || outC) { Finish(false); return; }
+        if (Tick + 1 >= _p.TickCap) Finish(true);
+    }
+
+    private void Finish(bool cap)
+    {
+        _endedByCap = cap;
+        Phase = Phase.Ended;
+        bool aliveH = !Out(Hand), aliveC = !Out(Coll);
+        bool Left(int s) => _u.Any(x => x.S == s && (x.End == UnitEnd.Retreated || x.End == UnitEnd.ForcedOut));
+        BattleOutcome O(int s, bool alive, bool otherAlive) =>
+            cap ? BattleOutcome.Indecisive
+            : alive && !otherAlive ? BattleOutcome.Victorious
+            : !alive ? (Left(s) ? BattleOutcome.Retreated : BattleOutcome.Annihilated)
+            : BattleOutcome.Indecisive;
+        int ticks = Tick + 1;
+        var summary = new ClassicBattleResult
+        {
+            Seconds = (ticks + _p.BeatTicks - 1) / _p.BeatTicks,
+            CollectiveOutcome = O(Coll, aliveC, aliveH), HandOutcome = O(Hand, aliveH, aliveC),
+            CollectiveLosses = _u.Count(x => x.S == Coll && x.End == UnitEnd.Destroyed),
+            HandLosses = _u.Count(x => x.S == Hand && x.End == UnitEnd.Destroyed),
+            CollectiveSurvivors = _u.Count(x => x.S == Coll && x.End != UnitEnd.Destroyed),
+            HandSurvivors = _u.Count(x => x.S == Hand && x.End != UnitEnd.Destroyed),
+            CollectiveRetreated = Left(Coll), HandRetreated = Left(Hand),
+            Draws = _rng.Draws,
+        };
+        var units = _u.Select(x => new UnitRecord
+        {
+            Id = x.Id, Side = SideOf(x.S), ClassName = x.C.Name, End = x.End, Hull = Math.Max(0, x.Hull), Hits = x.Hits.ToArray(),
+            DealtShield = x.DealtShield, DealtHull = x.DealtHull, TakenShield = x.TakenShield, TakenHull = x.TakenHull,
+            Shots = x.Shots, ShotsHit = x.ShotsHit, Deflected = x.Deflected, Kills = x.Kills,
+            SecondsOnField = ((x.LeftTick >= 0 ? x.LeftTick : Tick) + 1 + _p.BeatTicks - 1) / _p.BeatTicks,
+        }).ToList();
+        Result = new TacticalResult
+        {
+            Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
+            Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
+            EndedByCap = cap, ForcedOutCount = _forcedOut,
+        };
+        Emit(new BattleEnded(Tick, Result), 7);
+    }
+}

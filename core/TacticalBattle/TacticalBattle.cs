@@ -1,0 +1,553 @@
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+
+namespace Praedra.Core.TacticalBattle;
+
+/// <summary>
+/// The played space battle: real time in 100 ms ticks on an octagon lattice, today's gun model on 1 s beats, orders in and events out.
+/// First slice (Step 2 of the rules lead's brief): grid, debris, deployment, move with waypoints and facing, attack, behaviours, sight and fog,
+/// guns, destruction, retreat by order (no interdiction or Hold beam yet), closing field, flagship, result, scripted admiral, views and events.
+/// Fighters, carriers, interdiction and Hold beams are later steps. rule: m7-battle-tactical (whole sheet).
+/// </summary>
+public sealed partial class TacticalBattle
+{
+    private const int Hand = 0, Coll = 1;
+    private static Side SideOf(int s) => s == Hand ? Side.Hand : Side.Collective;
+    private static int Si(Side s) => s == Side.Hand ? Hand : Coll;
+
+    private sealed class Rec { public U A = null!; public WeaponKind W; public long Dmg; }
+
+    private sealed class U
+    {
+        public int Id; public int S; public TClass C = null!; public int Fleet;
+        public Tile Anchor; public int Facing; public List<Tile> Tiles = new();
+        public long Hull, HullMax, Shield;
+        public int[] Hits = new int[5];
+        public Behaviour Beh;
+        public UnitEnd End = UnitEnd.OnField;
+        public bool OnField => End == UnitEnd.OnField;
+        // orders
+        public OrderKind Kind; public bool Auto;
+        public List<Tile> Waypoints = new();
+        public int FinalFacing = -1; public int Target = -1;
+        public List<Tile> Path = new(); public int PathIdx;
+        public Tile PlanAim; public bool HasPlanAim;
+        public int SpeedCap;
+        // motion
+        public bool Stepping; public Tile StepFrom, StepTo; public int StepCost, Progress;
+        public bool Turning; public int TurnFrom, TurnTo, TurnLeft, TurnTotal;
+        public List<Tile> Reserved = new();
+        public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0);
+        public int Countdown = -1;
+        // guns
+        public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
+        public int[] ArcTarget = { -1, -1, -1, -1 }; public int[] ArcBeat = new int[4];
+        public List<Rec> Recs = new();
+        // stats
+        public long DealtShield, DealtHull, TakenShield, TakenHull; public int Shots, ShotsHit, Deflected, Kills, LeftTick = -1;
+        public long HullRatio => HullMax <= 0 ? 0 : Math.Clamp(Hull * 1000 / HullMax, 0, 1000);
+        public bool Moving => Stepping || Turning || PathIdx < Path.Count;
+    }
+
+    private readonly TacticalParams _p;
+    private readonly TacticalData _d;
+    private readonly TacticalMath _m;
+    private readonly BattleParams _bp = new();
+    // today's dice and thresholds, read from the same sources as the New battle. rule: m4-battle-new §8 step 4b.6
+    private readonly NewBattleParams _np = new();
+    /// <summary>NewBattleParams.ShieldGeneratorMinPercent as a whole percent (the floor of the shield-generator roll). A test checks it is whole.</summary>
+    private int ShieldGeneratorMinPercent => (int)_np.ShieldGeneratorMinPercent;
+    private readonly TacticalSetup _setup;
+    private readonly GameRng _rng;
+    private Field _field = null!;
+    private readonly List<U> _u = new();
+    private readonly bool[] _north = new bool[2];
+    private readonly bool[] _attacker = new bool[2];
+    private readonly bool[] _startedWithShips = new bool[2];
+    private readonly ITacticalAdmiral?[] _admiral = new ITacticalAdmiral?[2];
+    private int[] _occ = Array.Empty<int>(), _res = Array.Empty<int>();
+    private bool[][] _knownDebris = { Array.Empty<bool>(), Array.Empty<bool>() };
+    private readonly bool[][] _seen = new bool[2][];
+    private readonly SortedDictionary<int, MarkerView>[] _markers = { new(), new() };
+    private readonly int[] _closed = new int[2], _nextClose = new int[2], _lastShot = new int[2];
+    private readonly bool[] _closingActive = new bool[2];
+    private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
+    private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
+    private readonly List<(long Seq, int Side, TacticalOrder O)> _pending = new();
+    private readonly List<(int Tick, Side Side, TacticalOrder O)> _log = new();
+    private readonly List<(TacticalEvent E, int Mask)> _events = new();
+    private readonly int[] _cursor = new int[3];
+    private long _seq;
+    private int _firstSight = -1, _firstShot = -1, _forcedOut;
+    private bool _endedByCap;
+    private int[] _zoneDepth = new int[2];
+
+    public int Tick { get; private set; }
+    public Phase Phase { get; private set; } = Phase.Deployment;
+    public TacticalResult? Result { get; private set; }
+    public int D => _field.D;
+    public Field Field => _field;
+    public Side? Owner => _setup.Owner;
+    /// <summary>The order log (tick, side, order) of player orders: all a replay needs besides the setup. rule: m7-battle-tactical §11.1</summary>
+    public IReadOnlyList<(int Tick, Side Side, TacticalOrder Order)> OrderLog => _log;
+    public long Draws => _rng.Draws;
+
+    private TacticalBattle(TacticalSetup setup, TacticalData data, TacticalParams p)
+    {
+        _setup = setup; _d = data; _p = p; _m = new TacticalMath(data, p);
+        _rng = new GameRng(setup.BattleSeed);
+    }
+
+    /// <summary>
+    /// Builds the field and the forces, places the attacker's set formation (and the defender's default one), and opens the deployment phase
+    /// (a neutral system starts running at tick 0). rule: m7-battle-tactical §2.6, §5, §9, §18.1
+    /// </summary>
+    public static TacticalBattle Create(TacticalSetup setup, TacticalData? data = null, TacticalParams? p = null,
+        ITacticalAdmiral? handAdmiral = null, ITacticalAdmiral? collectiveAdmiral = null)
+    {
+        p ??= new TacticalParams();
+        data ??= TacticalData.Default;
+        var b = new TacticalBattle(setup, data, p);
+        b._admiral[Hand] = setup.Hand.Commander == Commander.Scripted ? handAdmiral ?? new ScriptedAdmiral(data, p) : null;
+        b._admiral[Coll] = setup.Collective.Commander == Commander.Scripted ? collectiveAdmiral ?? new ScriptedAdmiral(data, p) : null;
+        b.Build();
+        return b;
+    }
+
+    // ================================================================== setup
+
+    private void Build()
+    {
+        // units: Collective ships in setup order, then the Hand's. rule: m7-battle-tactical §Tick order (ids)
+        foreach (int s in new[] { Coll, Hand })
+        {
+            var ss = _setup.Of(SideOf(s));
+            for (int f = 0; f < ss.Fleets.Count; f++)
+            {
+                var fl = ss.Fleets[f];
+                _fleets.Add((f, s, fl.AdmiralLeadership));
+                foreach (var sh in fl.Ships)
+                {
+                    var c = _d.Class(sh.ClassName);
+                    if (c.IsSquadron) throw new ArgumentException($"{c.Name}: squadrons arrive with the fighters step (m7 Step 3); not in this slice.");
+                    var u = new U
+                    {
+                        Id = _u.Count, S = s, C = c, Fleet = f, HullMax = c.HullMilli,
+                        Hull = Math.Max(1, c.HullMilli * Math.Clamp(sh.HullPermille, 1, 1000) / 1000),
+                        Beh = (Behaviour)_p.DefaultBehaviour, Cool = new int[c.Batteries.Count],
+                    };
+                    u.Shield = c.ShieldPoolMilli * u.HullRatio / 1000; // rule: m4-battle-new §3.4 (shields start at the hull-scaled cap)
+                    _u.Add(u);
+                }
+            }
+            _startedWithShips[s] = _u.Any(x => x.S == s && !x.C.IsSquadron);
+        }
+        if (!_startedWithShips[Hand] && !_startedWithShips[Coll]) throw new ArgumentException("a battle needs at least one ship.");
+
+        // who attacks, which edge. rule: m7-battle-tactical §9.1, §9.2
+        if (_setup.Owner is Side owner)
+        {
+            int def = Si(owner), att = 1 - def;
+            _attacker[att] = true;
+            _north[att] = _setup.AttackerNorth; _north[def] = !_setup.AttackerNorth;
+        }
+        else
+        {
+            _attacker[Hand] = _attacker[Coll] = true; // neutral: both are attackers (Admiral Q12)
+            _north[Coll] = _setup.AttackerNorth; _north[Hand] = !_setup.AttackerNorth;
+        }
+
+        // field. rule: m7-battle-tactical §2.6
+        int foot = _u.Where(x => !x.C.IsSquadron).Sum(x => x.C.FootprintTiles);
+        int dia = _setup.Diameter > 0 ? Math.Clamp(_setup.Diameter + (_setup.Diameter & 1), _p.FieldMin, _p.FieldMax) : Field.DiameterFor(foot, _p);
+        int pct = _setup.DebrisPercent >= 0 ? _setup.DebrisPercent : _p.DebrisPercent;
+        var master = DebrisMaster.Build(_setup.FieldSeed, pct, _p);
+        int R = dia / 2, z = Math.Max(_p.ZoneMin, (dia + _p.ZoneDivisor - 1) / _p.ZoneDivisor);
+        _zoneDepth[Hand] = _zoneDepth[Coll] = z;
+        var crop = master.Where(m => m.T.X * m.T.X + m.T.Y * m.T.Y <= R * R && !InZoneRows(m.T, R, z, true) && !InZoneRows(m.T, R, z, false)).ToList();
+        // the two zones must be joined: remove whole pieces, highest number first. rule: m7-battle-tactical §5.3
+        while (true)
+        {
+            var f = new Field(dia, crop);
+            if (ZonesJoined(f, z) || crop.Count == 0) { _field = f; break; }
+            int top = crop.Max(c => c.Piece);
+            crop = crop.Where(c => c.Piece != top).ToList();
+        }
+        int n = (dia + 1) * (dia + 1);
+        _occ = new int[n]; _res = new int[n];
+        _knownDebris = new[] { new bool[n], new bool[n] };
+        for (int s = 0; s < 2; s++)
+        {
+            _seen[s] = new bool[_u.Count];
+            _lastSeen[s] = new (Tile, int, long, long, int)[_u.Count];
+            // the owner knows the whole layout. rule: m7-battle-tactical §6.6
+            if (_setup.Owner is Side o && Si(o) == s) foreach (var t in _field.DebrisTiles) _knownDebris[s][_field.Idx(t)] = true;
+        }
+
+        // deployment. rule: m7-battle-tactical §9.4 to §9.6
+        for (int s = 0; s < 2; s++) Formation(s);
+        foreach (var u in _u) Mark(u);
+        foreach (var fl in _fleets) PickFlagship(fl.Side, fl.Fleet, -1);
+        if (_setup.Owner is Side ow)
+        {
+            int def = Si(ow);
+            // the defender sees the attacker's arrival positions and classes; they stay as last-seen markers. rule: m7-battle-tactical §9.5
+            foreach (var u in _u.Where(x => x.S != def)) _markers[def][u.Id] = Marker(u, 0);
+        }
+        for (int s = 0; s < 2; s++)
+            if (_setup.Of(SideOf(s)).ArrivesRetreating) // rule: m7-battle-tactical §9.7
+                foreach (var u in _u.Where(x => x.S == s)) StartRetreat(u);
+        Emit(new PhaseChanged(0, Phase.Deployment), 3);
+        if (_setup.Owner == null) Begin();
+    }
+
+    private static bool InZoneRows(Tile t, int R, int z, bool north) => north ? t.Y <= -R + z - 1 : t.Y >= R - z + 1;
+
+    private bool InZone(int s, Tile t, int z) => _field.In(t) && InZoneRows(t, _field.Radius, z, _north[s]);
+
+    private static bool ZonesJoined(Field f, int z)
+    {
+        int R = f.Radius;
+        var seen = new bool[(f.D + 1) * (f.D + 1)];
+        var q = new Queue<Tile>();
+        foreach (var t in f.Tiles) if (InZoneRows(t, R, z, true) && f.Open(t)) { seen[f.Idx(t)] = true; q.Enqueue(t); }
+        while (q.Count > 0)
+        {
+            var t = q.Dequeue();
+            if (InZoneRows(t, R, z, false)) return true;
+            for (int d = 0; d < 8; d++)
+            {
+                var nt = t.Step(d);
+                if (!f.Open(nt) || seen[f.Idx(nt)]) continue;
+                if (Dirs.Diagonal(d) && (!f.Open(new Tile(nt.X, t.Y)) || !f.Open(new Tile(t.X, nt.Y)))) continue;
+                seen[f.Idx(nt)] = true; q.Enqueue(nt);
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Set formation: ships by footprint (largest first), cost (highest first), id; anchors from the edge row inward, then |x|, then the right-hand
+    /// side first (as seen from the field centre); one empty tile between ships; facing the centre; the zone grows a row when a ship fits nowhere.
+    /// rule: m7-battle-tactical §9.4
+    /// </summary>
+    private void Formation(int s)
+    {
+        bool north = _north[s];
+        int R = _field.Radius, z = _zoneDepth[s];
+        int facing = north ? 4 : 0;
+        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
+        var used = new HashSet<Tile>(); // membership only
+        foreach (var u in ships)
+        {
+            while (true)
+            {
+                var cands = _field.Tiles.Where(t => InZone(s, t, z))
+                    .OrderBy(t => north ? t.Y : -t.Y).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X).ToList();
+                bool placed = false;
+                foreach (var a in cands)
+                {
+                    var foot = Foot(u.C, a, facing);
+                    if (foot.Any(t => !InZone(s, t, z) || !_field.Open(t))) continue;
+                    if (foot.Any(t => used.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1))) continue;
+                    u.Anchor = a; u.Facing = facing; u.Tiles = foot;
+                    foreach (var t in foot) used.Add(t);
+                    placed = true; break;
+                }
+                if (placed) break;
+                if (z >= R) throw new InvalidOperationException($"no room on the field for {u.C.Name}");
+                z++;
+            }
+        }
+        _zoneDepth[s] = z;
+    }
+
+    /// <summary>The tiles a hull covers with its anchor and facing: Edict a line of 3 along the facing, harvester 3 x 3. rule: m7-battle-tactical §4.1</summary>
+    private static List<Tile> Foot(TClass c, Tile a, int facing)
+    {
+        switch (c.Footprint)
+        {
+            case Footprint.Line3:
+                return new List<Tile> { new(a.X - Dirs.Dx[facing], a.Y - Dirs.Dy[facing]), a, a.Step(facing) };
+            case Footprint.Block3:
+                var l = new List<Tile>(9);
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) l.Add(new Tile(a.X + dx, a.Y + dy));
+                return l;
+            default:
+                return new List<Tile> { a };
+        }
+    }
+
+    /// <summary>Ends deployment; the clock starts at tick 0. rule: m7-battle-tactical §9.5</summary>
+    public void Begin()
+    {
+        if (Phase != Phase.Deployment) return;
+        Phase = Phase.Running;
+        for (int s = 0; s < 2; s++) _nextClose[s] = _p.ClosingQuietTicks;
+        Emit(new PhaseChanged(0, Phase.Running), 3);
+        UpdateSight();
+    }
+
+    // ================================================================== occupancy
+
+    private void Mark(U u)
+    {
+        if (u.C.IsSquadron) return;
+        foreach (var t in u.Tiles) _occ[_field.Idx(t)] = u.Id + 1;
+    }
+
+    private void Unmark(U u)
+    {
+        foreach (var t in u.Tiles) if (_field.In(t) && _occ[_field.Idx(t)] == u.Id + 1) _occ[_field.Idx(t)] = 0;
+        Unreserve(u);
+    }
+
+    private void Unreserve(U u)
+    {
+        foreach (var t in u.Reserved) if (_field.In(t) && _res[_field.Idx(t)] == u.Id + 1) _res[_field.Idx(t)] = 0;
+        u.Reserved.Clear();
+    }
+
+    private void Reserve(U u, IEnumerable<Tile> tiles)
+    {
+        foreach (var t in tiles) { _res[_field.Idx(t)] = u.Id + 1; u.Reserved.Add(t); }
+    }
+
+    /// <summary>Free for u: open, no other capital ship on it or reserving it, not closed for u's side. rule: m7-battle-tactical §7.4</summary>
+    private bool FreeFor(U u, Tile t)
+    {
+        if (!_field.Open(t)) return false;
+        int i = _field.Idx(t);
+        if (_occ[i] != 0 && _occ[i] != u.Id + 1) return false;
+        if (_res[i] != 0 && _res[i] != u.Id + 1) return false;
+        return !ClosedFor(u.S, t);
+    }
+
+    private bool ClosedFor(int s, Tile t)
+    {
+        if (!_attacker[s] || _closed[s] == 0) return false;
+        int R = _field.Radius;
+        return _north[s] ? t.Y <= -R + _closed[s] - 1 : t.Y >= R - _closed[s] + 1;
+    }
+
+    // ================================================================== orders in. rule: m7-battle-tactical §11
+
+    /// <summary>Queues an order for the next tick (applied at the start of the next <see cref="Step"/>; during deployment at once). Returns its sequence number.</summary>
+    public long Submit(Side side, TacticalOrder order)
+    {
+        long seq = ++_seq;
+        if (Phase == Phase.Ended) { Emit(new OrderRejected(Tick, seq, Reject.Ended), MaskOf(Si(side))); return seq; }
+        if (Phase == Phase.Deployment)
+        {
+            if (order is PlaceOrder or SetBehaviourOrder) Apply(seq, Si(side), order);
+            else Emit(new OrderRejected(Tick, seq, Reject.Deploying), MaskOf(Si(side)));
+            return seq;
+        }
+        _pending.Add((seq, Si(side), order));
+        return seq;
+    }
+
+    private void Apply(long seq, int s, TacticalOrder o)
+    {
+        string? why = Check(s, o);
+        if (why != null) { Emit(new OrderRejected(Tick, seq, why), MaskOf(s)); return; }
+        if (Phase == Phase.Running && _admiral[s] == null) _log.Add((Tick, SideOf(s), o));
+        var units = o.Units.Distinct().OrderBy(x => x).Select(x => _u[x]).ToList();
+        switch (o)
+        {
+            case MoveOrder mo: ApplyMove(s, units, mo); break;
+            case AttackOrder ao:
+                foreach (var u in units)
+                {
+                    ClearOrder(u);
+                    u.Kind = OrderKind.Attack; u.Target = ao.Target; u.Auto = false;
+                    var t = _u[ao.Target];
+                    // a target the unit cannot hurt yet is accepted; the side gets a notice. rule: m7-battle-tactical §11 (Admiral change 3)
+                    if (!CanHurtNow(u, t)) Emit(new CannotHurtYet(Tick, u.Id, t.Id), MaskOf(s));
+                }
+                break;
+            case SetBehaviourOrder bo: foreach (var u in units) { u.Beh = bo.Behaviour; if (u.Auto) ClearOrder(u); } break;
+            case RetreatOrder: foreach (var u in units) StartRetreat(u); break;
+            case StopOrder: foreach (var u in units) ClearOrder(u); break;
+            case PlaceOrder po:
+                {
+                    var u = units[0];
+                    Unmark(u);
+                    u.Anchor = po.Anchor; u.Facing = po.Facing; u.Tiles = Foot(u.C, po.Anchor, po.Facing);
+                    Mark(u);
+                    break;
+                }
+        }
+    }
+
+    private string? Check(int s, TacticalOrder o)
+    {
+        if (o is DefendOrder or InterdictionOrder or HoldBeamOrder or RecallOrder or LaunchOrder or SetWingOrder) return Reject.NotInThisSlice;
+        if (o.Units.Count == 0) return Reject.NoUnits;
+        foreach (int id in o.Units)
+        {
+            if (id < 0 || id >= _u.Count || _u[id].S != s) return Reject.NotYours;
+            if (!_u[id].OnField) return Reject.Gone;
+        }
+        switch (o)
+        {
+            case MoveOrder mo:
+                if (mo.Waypoints.Count == 0) return Reject.OffField;
+                foreach (var w in mo.Waypoints)
+                {
+                    if (!_field.In(w)) return Reject.OffField;
+                    if (_knownDebris[s][_field.Idx(w)]) return Reject.KnownDebris;
+                }
+                if (mo.Facing < -1 || mo.Facing > 7) return Reject.BadFacing;
+                foreach (int id in mo.Units) if (SpeedOf(_u[id]) <= _p.SpeedBase && SublightNow(_u[id]) <= 0) return Reject.CannotMove;
+                return null;
+            case AttackOrder ao:
+                if (ao.Target < 0 || ao.Target >= _u.Count) return Reject.TargetUnknown;
+                var t = _u[ao.Target];
+                if (t.S == s) return Reject.TargetFriendly;
+                if (!t.OnField || (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id))) return Reject.TargetUnknown;
+                foreach (int id in ao.Units) if (!_u[id].C.HasWeapon) return Reject.NoWeapon;
+                return null;
+            case RetreatOrder:
+                foreach (int id in o.Units) if (!HyperdriveOk(_u[id])) return Reject.NoHyperdrive;
+                return null;
+            case PlaceOrder po:
+                {
+                    if (Phase != Phase.Deployment) return Reject.NotDeployment;
+                    if (_setup.Owner is not Side ow || Si(ow) != s) return Reject.NotDefender;
+                    if (po.Facing < 0 || po.Facing > 7) return Reject.BadFacing;
+                    var u = _u[po.Unit];
+                    var foot = Foot(u.C, po.Anchor, po.Facing);
+                    if (foot.Any(x => !InZone(s, x, _zoneDepth[s]))) return Reject.OutsideZone;
+                    if (foot.Any(x => !_field.Open(x) || (_occ[_field.Idx(x)] != 0 && _occ[_field.Idx(x)] != u.Id + 1))) return Reject.Overlaps;
+                    return null;
+                }
+            default: return null;
+        }
+    }
+
+    private void ClearOrder(U u)
+    {
+        u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
+        u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
+        u.Countdown = -1; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
+    }
+
+    /// <summary>
+    /// Move: one unit goes through its waypoints; several form a group that moves at the slowest member's speed and keeps its shape (offsets from the
+    /// member nearest the mean tile, not rotated). rule: m7-battle-tactical §7.7, §11 (Move)
+    /// </summary>
+    private void ApplyMove(int s, List<U> units, MoveOrder mo)
+    {
+        int facing = mo.Facing;
+        int cap = units.Count > 1 ? units.Min(SpeedOf) : 0;
+        Tile anchor = units[0].Anchor;
+        if (units.Count > 1)
+        {
+            long mx = 0, my = 0;
+            foreach (var u in units) { mx += u.Anchor.X; my += u.Anchor.Y; }
+            // nearest to the mean (compared in units x n to stay integer), ties lowest id
+            long n = units.Count;
+            anchor = units.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
+        }
+        var taken = new HashSet<Tile>();
+        foreach (var u in units)
+        {
+            var keep = mo.Append ? u.Waypoints.ToList() : new List<Tile>();
+            ClearOrder(u);
+            var wps = new List<Tile>(keep);
+            foreach (var w in mo.Waypoints)
+            {
+                var t = new Tile(w.X + u.Anchor.X - anchor.X, w.Y + u.Anchor.Y - anchor.Y);
+                if (units.Count > 1 && (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t))) t = NearestFreeTile(s, t, taken);
+                if (w == mo.Waypoints[^1]) taken.Add(t);
+                wps.Add(t);
+            }
+            u.Kind = OrderKind.Move; u.Waypoints = wps; u.SpeedCap = cap;
+            if (facing >= 0)
+            {
+                if (u.C.Maneuver <= 0) Emit(new CannotTurn(Tick, u.Id), MaskOf(s)); // rule: m7-battle-tactical §11 (Admiral change 4)
+                else u.FinalFacing = facing;
+            }
+        }
+    }
+
+    private Tile NearestFreeTile(int s, Tile from, HashSet<Tile> taken)
+    {
+        Tile best = from; long bd = long.MaxValue;
+        foreach (var t in _field.Tiles)
+        {
+            if (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t)) continue;
+            long d = Field.Dist2(t, from);
+            if (d < bd) { bd = d; best = t; }
+        }
+        return best;
+    }
+
+    private void StartRetreat(U u)
+    {
+        if (!HyperdriveOk(u)) return;
+        ClearOrder(u);
+        u.Kind = OrderKind.Retreat;
+        Emit(new RetreatStarted(Tick, u.Id), MaskOf(u.S));
+        if (!u.Stepping && !_field.IsEdge(u.Anchor)) PlanRetreat(u, false);
+    }
+
+    private bool HyperdriveOk(U u) => u.C.Hyperdrive > 0 && u.Hits[4] < Math.Max(1, u.C.HyperdriveComponents);
+
+    private bool CanHurtNow(U u, U t)
+    {
+        bool up = t.Shield > 0;
+        foreach (var v in _m.PerBattery(u.C, t.C, up)) if (v > 0) return true;
+        return false;
+    }
+
+    // ================================================================== the tick. rule: m7-battle-tactical §Tick order
+
+    /// <summary>One tick (100 ms). Does nothing during deployment or after the end.</summary>
+    public void Step()
+    {
+        if (Phase != Phase.Running) return;
+        // 1 orders
+        if (_pending.Count > 0)
+        {
+            var batch = _pending.ToList(); _pending.Clear();
+            foreach (var (seq, s, o) in batch) Apply(seq, s, o);
+        }
+        bool beat = Tick % _p.BeatTicks == 0;
+        // planning for orders and behaviour on beats (before movement, so a new plan moves this tick)
+        if (beat) PlanBeat();
+        // 4 movement
+        foreach (var u in _u) if (u.OnField) MoveTick(u);
+        // 5 sight
+        UpdateSight();
+        // 6 combat beat
+        if (beat) CombatBeat(Tick / _p.BeatTicks);
+        // 7 retreat
+        RetreatTick();
+        // 8 closing field
+        ClosingTick();
+        // 10 end
+        EndCheck();
+        // 12 admirals
+        if (beat && Phase == Phase.Running)
+            for (int s = Coll; s >= Hand; s--) // Collective first
+                if (_admiral[s] != null) _admiral[s]!.Think(View(SideOf(s)), new Sink(this, SideOf(s)));
+        Tick++;
+    }
+
+    private sealed class Sink : IOrderSink
+    {
+        private readonly TacticalBattle _b; private readonly Side _s;
+        public Sink(TacticalBattle b, Side s) { _b = b; _s = s; }
+        public void Submit(TacticalOrder order) => _b.Submit(_s, order);
+    }
+
+    /// <summary>Runs until the end (or the cap). For headless runs.</summary>
+    public TacticalResult Run()
+    {
+        Begin();
+        while (Phase == Phase.Running) Step();
+        return Result!;
+    }
+}
