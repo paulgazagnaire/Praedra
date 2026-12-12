@@ -49,7 +49,14 @@ public static class TacticalLook
         return ((k % 8) + 8) % 8;
     }
 
-    public static Vector3 FacingVector(int k) => new(Dirs.Dx[k & 7], 0, Dirs.Dy[k & 7]);
+    /// <summary>The unit direction of a facing on the plane. Hexes (rules lead, m7/tactical-hex): facings 0..5, a neighbour's centre at
+    /// (1.5 q, sqrt 3 (r + q / 2)) (sheet §18.5); the rest of the screen is converted by the screen lead.</summary>
+    public static Vector3 FacingVector(int k)
+    {
+        int d = ((k % Dirs.Count) + Dirs.Count) % Dirs.Count;
+        var v = new Vector3(1.5f * Dirs.Dq[d], 0, Mathf.Sqrt(3f) * (Dirs.Dr[d] + Dirs.Dq[d] / 2f));
+        return v.Normalized();
+    }
 
     // ---------------------------------------------------------------- colours (blue = you, orange = the enemy, everywhere)
     public static Color You => Ui.You;
@@ -108,6 +115,21 @@ public static class TacticalLook
         im.SurfaceAddVertex(back - side * (T * size * 0.75f)); im.SurfaceAddVertex(tip);
         im.SurfaceAddVertex(tip); im.SurfaceAddVertex(back + side * (T * size * 0.75f));
     }
+
+    // ---------------------------------------------------------------- key names
+
+    /// <summary>The letter printed on the key in this place on the player's keyboard (camera keys work by place: Paul's AZERTY Mac shows Z Q S D
+    /// for the slide and A E for the turn). Falls back to the QWERTY name when the system gives no label.</summary>
+    public static string KeyLabel(Key physical)
+    {
+        var k = DisplayServer.KeyboardGetLabelFromPhysical(physical);
+        return k == Key.None ? OS.GetKeycodeString(physical) : OS.GetKeycodeString(k);
+    }
+
+    /// <summary>"W A S D" in the player's layout (Z Q S D on AZERTY).</summary>
+    public static string SlideKeys => $"{KeyLabel(Key.W)} {KeyLabel(Key.A)} {KeyLabel(Key.S)} {KeyLabel(Key.D)}";
+    /// <summary>"Q E" in the player's layout (A E on AZERTY).</summary>
+    public static string TurnKeys => $"{KeyLabel(Key.Q)} {KeyLabel(Key.E)}";
 
     // ---------------------------------------------------------------- the size cue of a side marker
     /// <summary>Half-size in pixels of a unit's side marker by its class size: the class-size cue the Admiral asked for (review of step 1).</summary>

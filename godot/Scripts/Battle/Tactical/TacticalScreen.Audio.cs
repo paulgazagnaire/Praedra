@@ -17,8 +17,9 @@ namespace PraedraViewer.Battle;
 // a cap on voices and on repeats of one sound keeps a big battle loud but not a wall of noise.
 public partial class TacticalScreen
 {
-    /// <summary>Master volume of the battle sounds, 0..1 (the Sound chip mutes).</summary>
-    public static float SoundVolume = 0.8f;
+    /// <summary>Master volume of the battle sounds, 0..1 (the Sound chip mutes). A third of the first build's 0.8 (Admiral, after Paul's first
+    /// play: the made-in-code set is rejected and waits for recorded sounds).</summary>
+    public static float SoundVolume = 0.27f;
     bool _muted;
 
     const int WorldVoices = 20, UiVoices = 4;

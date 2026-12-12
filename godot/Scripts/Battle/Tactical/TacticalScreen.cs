@@ -53,8 +53,9 @@ public partial class TacticalScreen : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop; // the battle picture takes the mouse (see _GuiInput)
         _data = TacticalBoot.Data;
-        _p = TacticalBoot.Params;
         Setup ??= BattleTestSetup.Last;
+        // the test mode's damage choice (Admiral: 100 / 70 / 50 so Paul can feel it); none = the data's DEFAULT
+        _p = Setup.DamagePercent is int dp and > 0 ? TacticalBoot.Params with { TacticalDamagePercent = dp } : TacticalBoot.Params;
         _you = Setup.YouSide;
         _eyes = _you ?? Side.Hand;
         _fogOff = !Setup.Fog || (_you == null && !Setup.Fog);
@@ -248,6 +249,10 @@ public partial class TacticalScreen : Control
             case ClosingWarning c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
             case RowClosed c: if (Blue(c.Side)) PlayUi("alarm-closing", -12); Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
             case FlagshipChanged f: if (f.To >= 0) Feed($"Flagship of {TacticalLook.SideName(f.Side)}: {NameOf(f.To)}.", Ui.Text2); break;
+            case HidingEnded:
+                PlayUi("alarm-sighted", -4);
+                Feed("No more hiding: every ship on the field is in sight of both sides until the end.", TacticalLook.Warn);
+                break;
             case BattleEnded: break;
         }
     }

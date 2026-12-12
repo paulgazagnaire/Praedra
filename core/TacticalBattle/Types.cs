@@ -180,8 +180,8 @@ public sealed record UnitView
     public IReadOnlyList<int>? Reach { get; init; }
     public int Sight { get; init; }
     /// <summary>
-    /// Raw firepower per side (fore, aft, port, starboard): damage per second in thousandths of the guns that still work (shot damage x guns / reload),
-    /// before hit chance, shields and target size. For the screen's facing help only. rule: m7-battle-tactical §18.2 (own units)
+    /// Raw firepower per side (fore, aft, port, starboard): damage per second in thousandths of the guns that still work (shot damage x guns / reload
+    /// x TacticalDamagePercent / 100), before hit chance, shields, target size and the aft lever. For the screen's facing help only. rule: m7-battle-tactical §18.2 (own units)
     /// </summary>
     public IReadOnlyList<long>? FirepowerMilli { get; init; }
     public int StrandedIfLeaves { get; init; }

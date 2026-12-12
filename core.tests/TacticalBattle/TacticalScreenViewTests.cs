@@ -20,13 +20,16 @@ public class TacticalScreenViewTests
     // m7-battle-tactical SV1: an enemy (not hiding) is shown to a side exactly when one of its tiles is among that side's sight tiles. Checked
     // against the engine's own sighting (the side view's enemy list) while two ships close on each other across debris, not against a copy of
     // the formula
-    [Fact]
-    public void SV1_SightTilesAgreeWithTheEnginesSighting()
+    // (the Edict covers 3 tiles and sees from each of them: the shading must follow its whole footprint, QA-151)
+    [Theory]
+    [InlineData("Mandate")]
+    [InlineData("Edict")]
+    public void SV1_SightTilesAgreeWithTheEnginesSighting(string viewer)
     {
         int seenTicks = 0, unseenTicks = 0;
         for (ulong seed = 1; seed <= 4; seed++)
         {
-            var b = Fix(new[] { "Rake" }, new[] { "Mandate" }, debris: 8, fieldSeed: seed);
+            var b = Fix(new[] { "Rake" }, new[] { viewer }, debris: 8, fieldSeed: seed);
             b.Begin();
             int hand = b.View(Side.Hand).Own.Single().Id, coll = b.View(Side.Collective).Own.Single().Id;
             b.Submit(Side.Hand, new SetBehaviourOrder(new[] { hand }, Behaviour.Aggressive));
@@ -57,11 +60,13 @@ public class TacticalScreenViewTests
         var b = Fix(new[] { "Ark" }, new[] { "Mandate" });
         var ark = b.View(Side.Collective).Own.Single();
         Assert.NotNull(ark.FirepowerMilli);
-        // weapons.csv: Ark fore = heavy 6 x 40 / 20 s + ion 4 x 20 / 10 s = 20/s; port = heavy 12 x 40 / 20 + ion 6 x 20 / 10 = 36/s
-        Assert.Equal(20_000, ark.FirepowerMilli![(int)Arc.Fore]);
-        Assert.Equal(20_000, ark.FirepowerMilli[(int)Arc.Aft]);
-        Assert.Equal(36_000, ark.FirepowerMilli[(int)Arc.Port]);
-        Assert.Equal(36_000, ark.FirepowerMilli[(int)Arc.Starboard]);
+        // weapons.csv: Ark fore = heavy 6 x 40 / 20 s + ion 4 x 20 / 10 s = 20/s; port = heavy 12 x 40 / 20 + ion 6 x 20 / 10 = 36/s; then the
+        // played-battle scale (TacticalDamagePercent, §10.8)
+        int pct = new TacticalParams().TacticalDamagePercent;
+        Assert.Equal(20_000 * pct / 100, ark.FirepowerMilli![(int)Arc.Fore]);
+        Assert.Equal(20_000 * pct / 100, ark.FirepowerMilli[(int)Arc.Aft]);
+        Assert.Equal(36_000 * pct / 100, ark.FirepowerMilli[(int)Arc.Port]);
+        Assert.Equal(36_000 * pct / 100, ark.FirepowerMilli[(int)Arc.Starboard]);
         // seen enemies carry no firepower (own units only)
         Assert.Null(b.View(Side.Hand).Enemies.FirstOrDefault()?.FirepowerMilli);
     }
