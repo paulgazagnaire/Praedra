@@ -112,26 +112,29 @@ public sealed partial class TacticalBattle
         foreach (var b in u.C.Batteries) if (TacticalMath.GunsActive(b, u.Hits[1]) > 0) reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
         var arcs = new List<Tile>[] { new(), new(), new(), new() };
         long fx = Dirs.Dx[facing & 7], fy = Dirs.Dy[facing & 7];
+        // a ship of several tiles reaches from its tile nearest each field tile (QA-151). rule: m7-battle-tactical §4.5
+        var foot = u.C.Footprint == Footprint.Single ? new List<Tile> { anchor } : Foot(u.C, anchor, facing & 7);
         foreach (var t in _field.Tiles)
         {
-            if (t == anchor) continue;
-            long dx = t.X - anchor.X, dy = t.Y - anchor.Y;
+            if (foot.Contains(t)) continue;
+            var (from, _) = NearPair(foot, u.Id, new[] { t }, int.MaxValue, null)!.Value;
+            long dx = t.X - from.X, dy = t.Y - from.Y;
             long a = fx * dx + fy * dy, b = fx * dy - fy * dx, aa = Math.Abs(a), ab = Math.Abs(b);
             // a tile on a boundary belongs to both neighbouring sides here (the engine picks by dps against the actual target)
             for (int k = 0; k < 4; k++)
             {
                 var arc = (Arc)k;
                 bool inArc = arc switch { Arc.Fore => a >= ab && a > 0, Arc.Aft => -a >= ab && a < 0, Arc.Starboard => b >= aa && b > 0, _ => -b >= aa && b < 0 };
-                if (!inArc || reach[k] <= 0 || !Field.Within(anchor, t, reach[k])) continue;
-                if (KnownClear(s, anchor, t)) arcs[k].Add(t);
+                if (!inArc || reach[k] <= 0 || !Field.Within(from, t, reach[k])) continue;
+                if (KnownClear(s, from, t)) arcs[k].Add(t);
             }
         }
         var seen = new List<int>();
         foreach (var e in _u)
         {
             if (e.S == s || !e.OnField) continue;
-            Tile? at = _seen[s][e.Id] ? e.Anchor : _markers[s].TryGetValue(e.Id, out var m) ? m.Anchor : null;
-            if (at is Tile x && (Field.Within(anchor, x, u.C.Sight) && KnownClear(s, anchor, x))) seen.Add(e.Id);
+            IReadOnlyList<Tile>? at = _seen[s][e.Id] ? e.Tiles : _markers[s].TryGetValue(e.Id, out var m) ? m.Tiles : null;
+            if (at != null && NearPair(foot, u.Id, at, e.Id, (x, y) => Field.Within(x, y, u.C.Sight) && KnownClear(s, x, y)) != null) seen.Add(e.Id);
         }
         return new ReachPreview(arcs.Select(l => (IReadOnlyList<Tile>)l).ToList(), seen);
     }
