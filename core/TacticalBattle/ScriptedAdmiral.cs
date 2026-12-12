@@ -68,6 +68,21 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
 
         // known targets: seen enemy capital ships, and markers (for a focus kept 10 s after it was last seen)
         var seen = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
+        // the defender holds its zone until an enemy unit is within its own capital ships' sight, it is shot, or hiding has ended: what its
+        // scouts see far away does not pull it out of its home ground (Admiral, review of Step 3). rule: m7-battle-tactical §16.2
+        long pool = own.Sum(u => u.Hull + u.Shield);
+        if (view.IsDefender && !_aggressive)
+        {
+            bool shot = _lastPool >= 0 && pool < _lastPool;
+            _lastPool = pool;
+            bool near = view.HidingEnded || shot || view.Enemies.Any(e => own.Any(u => u.Tiles.Any(t => e.Tiles.Any(x =>
+                Math.Max(Math.Abs(t.X - x.X), Math.Abs(t.Y - x.Y)) <= 1 || Field.Within(t, x, u.Sight)))));
+            if (!near)
+            {
+                Wings(view, own, orders);
+                return;
+            }
+        }
         if (seen.Count > 0 && !_aggressive)
         {
             _aggressive = true;
@@ -175,6 +190,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     public const int BoundTiles = 4;
 
     private int _search;
+    private long _lastPool = -1;
     private Tile? _lastGoal;
     private long _lastDist;
 

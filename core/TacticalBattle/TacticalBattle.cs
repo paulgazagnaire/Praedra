@@ -174,6 +174,9 @@ public sealed partial class TacticalBattle
                 {
                     var c = _d.Class(name);
                     if (!c.IsSquadron) throw new ArgumentException($"{name} is not a squadron.");
+                    // any carrier of the fleet's side, within its berths; the carrier's class may be the other side's (the test mode's
+                    // mirrors) but the squadron must be the fleet side's own (Admiral, review of Step 3). rule: m7-battle-tactical §13.7
+                    if (c.Side != (s == Hand ? 0 : 1)) throw new ArgumentException($"{name} does not fly for the {SideOf(s)}.");
                     var q = New(s, cu.Fleet, c, 1000);
                     q.Docked = true; q.Carrier = cu.Id; q.HadCarrier = true; q.Wing = cu.Id; q.Anchor = cu.Anchor;
                 }

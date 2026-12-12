@@ -76,6 +76,8 @@ public class TacticalFightersTests
         Assert.DoesNotContain(b.View(Side.Collective).Enemies, e => e.IsSquadron);
         Assert.Throws<ArgumentException>(() => Fix(new[] { "Ark" }, new[] { "Decree:Sickle*3" }));
         Assert.Throws<ArgumentException>(() => Fix(new[] { "Ark" }, new[] { "Mandate:Writ" }));
+        Assert.Throws<ArgumentException>(() => Fix(new[] { "Ark" }, new[] { "Mandate:Fang" })); // a Collective squadron in a Hand fleet
+        Fix(new[] { "Decree:Fang*2" }, new[] { "Mandate" }); // a Hand hull in a Collective fleet carries Collective squadrons (test mode mirrors)
     }
 
     [Fact] // m7-battle-tactical T70, §13.1 (launch after LaunchTicks, fire from the next beat)
@@ -307,6 +309,60 @@ public class TacticalFightersTests
         Assert.Single(torps);
         Assert.Equal(0, torps[0].Target);
         Assert.Equal(0, U(b, 1).TorpedoesLeft);
+    }
+
+    [Fact] // m7-battle-tactical T79, §10.5 (LasersPreferSquadrons)
+    public void LasersPreferSquadrons()
+    {
+        foreach (bool on in new[] { true, false })
+        {
+            // the Ark 0 and the Warrant 1 (heavy cannon reach 6, lasers reach 2) facing north; a Fang (2) one tile north of it, the Ark three
+            var b = Fix(new[] { "Ark", "Fang" }, new[] { "Warrant" }, new TacticalParams { ClosingField = false, LasersPreferSquadrons = on });
+            Passive(b, new[] { 0, 2 });
+            b.Begin();
+            b.PutForTest(1, new Tile(0, 2), 0);
+            b.PutForTest(2, new Tile(0, 1), 4);
+            b.PutForTest(0, new Tile(0, -1), 4);
+            b.DrainEvents(null);
+            Steps(b, 31);
+            var salvos = b.DrainEvents(null).OfType<Salvo>().Where(x => x.Shooter == 1).ToList();
+            var lasers = salvos.Where(x => x.Weapon == WeaponKind.LaserCannon).ToList();
+            var heavy = salvos.Where(x => x.Weapon == WeaponKind.HeavyCannon).ToList();
+            Assert.NotEmpty(heavy);
+            Assert.All(heavy, x => Assert.Equal(0, x.Target)); // heavy cannon: the capital ship in reach, never the squadron
+            if (on)
+            {
+                Assert.NotEmpty(lasers);
+                Assert.All(lasers, x => Assert.Equal(2, x.Target)); // lasers: the squadron first
+            }
+            else Assert.DoesNotContain(lasers, x => x.Target == 2); // today: one target per side
+        }
+    }
+
+    [Fact] // m7-battle-tactical T80, §16.2 (the scripted defender is not pulled out by what its scouts see)
+    public void ScriptedDefenderHoldsAgainstFarSightings()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.None, "Ark"), Hand = Side_(Commander.Scripted, "Mandate:Thresher"), Owner = Side.Hand,
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, FieldSeed = 1,
+        };
+        var b = TB.Create(setup, null, NoClose); // the Ark 0, the Mandate 1, the Thresher 2
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.Begin();
+        b.Submit(Side.Hand, new LaunchOrder(1));
+        Steps(b, 60);
+        var ark = U(b, 0).Anchor;
+        b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(ark.X, ark.Y + 3) }));
+        Assert.True(StepUntil(b, () => b.SeenForTest(Side.Hand, 0), 2000) > 0); // the scout sees the Ark far from the Mandate
+        Steps(b, 100);
+        Assert.Equal(Behaviour.Defensive, U(b, 1).Behaviour); // the Mandate holds its home ground
+        Assert.NotEqual(OrderKind.Attack, U(b, 1).Order);
+        // the Ark comes within the Mandate's own sight: now it goes in
+        var m = U(b, 1).Anchor;
+        b.PutForTest(0, new Tile(m.X, m.Y - 2), 4); // close enough to see through its passive stealth
+        Steps(b, 30);
+        Assert.Equal(Behaviour.Aggressive, U(b, 1).Behaviour);
     }
 
     // ---------------------------------------------------------------- carriers lost, stranded squadrons, the end
