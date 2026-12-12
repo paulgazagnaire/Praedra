@@ -17,6 +17,11 @@ node convert.js --check          # fail if godot/art/ships differs from what sou
 After any change on the canvas: `node convert.js --pull`, look at the line-up (below), commit `source/logic.js` and `godot/art/ships/`.
 The same input always gives the same bytes (no time stamps), so a re-run with no design change shows no diff.
 
+`--check` is a MANUAL step (CI does not run Node): run it before a PR that touches `source/logic.js` or `godot/art/ships/`.
+CI does check that `index.json` lists exactly the classes of `data/design/combat-ship-stats.csv`
+(core.tests `ShipModelIndexTests` SM1), so a renamed class cannot leave its model behind. Regenerate in batches, not for every
+canvas tweak: the .pship files are committed as they are (no LFS); raise it again if `godot/art/ships/` grows past about 30 MB.
+
 ## What it writes
 
 - `godot/art/ships/<id>.pship`: one gzip file per class (layout at the top of `convert.js`). Positions are kept to 1/65,535 of the
@@ -26,7 +31,10 @@ The same input always gives the same bytes (no time stamps), so a re-run with no
   a gun, a plate). Version 1 drops parts under 2% of the ship's length, version 2 under 8%. Nothing is moved or reshaped. The game swaps
   to them by camera distance (`ShipModels.Spawn`).
 - `godot/art/ships/index.json`: every class of `data/design/combat-ship-stats.csv` with its model, triangles, size in metres, the lore
-  length and a flag when the model is more than 15% off it. The harvester has no model: `standIn: true`.
+  length and a flag when the model is more than 15% off it. The flag is a note, not an error: the converter measures over everything
+  (engine bells and bow gear included) while the lore tables give the hull alone, so the Mandate (900 m hull, 1,070 m over everything)
+  and the Writ are flagged and correct (Ship Designer, 2026-12-12). Battle footprints come from the rule sheet, never from model size.
+  The harvester has no model: `standIn: true`.
 
 ## Sizes
 

@@ -1,0 +1,427 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Praedra.Core.Battle;
+using Praedra.Core.TacticalBattle;
+
+using Side = Praedra.Core.Clock.Side;
+
+namespace PraedraViewer.Battle;
+
+// The battle's pieces over the picture: the top bar (clock, pause, test speeds, fog, Begin, Leave), your roster on the left (each ship with its
+// shield and hull bars), the panel of the picked ships at the bottom (state, reach, behaviour, Stop, Retreat), the messages bottom right, the list
+// of a tile's units when several share it, and the report at the end (fight again).
+public partial class TacticalScreen
+{
+    TacticalOverlay _overlay;
+    Label _clock, _phase, _closing;
+    Button _pauseBtn, _beginBtn, _fogBtn;
+    readonly List<Button> _speedBtns = new();
+    VBoxContainer _rosterBox;
+    ScrollContainer _rosterScroll;
+    Label _keys;
+    PanelContainer _rosterPanel, _unitPanel, _hoverPanel;
+    VBoxContainer _unitBox, _hoverBox;
+    VBoxContainer _feedBox;
+    readonly List<(Label l, double at)> _feed = new();
+    string _rosterKey = "";
+    readonly Dictionary<int, (Control row, ProgressBar shield, ProgressBar hull, Label state)> _rosterRows = new();
+    int _hoverListTile = int.MinValue;
+    bool _keysAutoHidden;
+    bool _retreatArmed; double _retreatArmedAt;
+
+    static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f };
+
+    void BuildOverlay()
+    {
+        _overlay = new TacticalOverlay { Paint = PaintMarkers };
+        AddChild(_overlay);
+        MoveChild(_overlay, 1); // over the 3D picture, under the panels
+    }
+
+    void BuildHud()
+    {
+        // ---- top bar
+        var top = Ui.Hud(10, 6);
+        top.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
+        top.GrowHorizontal = GrowDirection.Both;
+        top.OffsetTop = 8;
+        var row = Ui.HBox(8);
+        top.AddChild(row);
+        row.AddChild(Ui.Button("Leave", () => Leave?.Invoke(), "Back to the battle setup. The battle is lost."));
+        _clock = Ui.Label("0:00", null, Look.Text, 24, wrap: false);
+        _clock.CustomMinimumSize = new Vector2(72, 0);
+        _clock.HorizontalAlignment = HorizontalAlignment.Center;
+        row.AddChild(_clock);
+        _pauseBtn = Ui.Button("Pause", TogglePause, "Pause or play (Space). You can give orders while paused.");
+        _pauseBtn.CustomMinimumSize = new Vector2(80, 0);
+        row.AddChild(_pauseBtn);
+        var group = new ButtonGroup();
+        foreach (var s in Speeds)
+        {
+            float sp = s;
+            var b = Ui.Chip(s == 0.5f ? "½×" : $"{s:0}×", () => { _speed = sp; Setup.Speed = sp; }, "Test mode speed (the finished game has one speed).", Math.Abs(_speed - s) < 0.01f, group);
+            _speedBtns.Add(b);
+            row.AddChild(b);
+        }
+        _fogBtn = Ui.Chip("Fog", () => { _fogOff = !_fogOff; RefreshView(); UpdateHud(); }, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
+        row.AddChild(_fogBtn);
+        _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
+        row.AddChild(_beginBtn);
+        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", true));
+        _phase = Ui.Label("", null, Look.Muted, 14, wrap: false);
+        row.AddChild(_phase);
+        AddChild(top);
+
+        _closing = Ui.Label("", null, Ui.Warn, 16, wrap: false);
+        _closing.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
+        _closing.GrowHorizontal = GrowDirection.Both;
+        _closing.OffsetTop = 60;
+        _closing.HorizontalAlignment = HorizontalAlignment.Center;
+        AddChild(_closing);
+
+        // ---- roster (left)
+        _rosterPanel = Ui.Hud(8, 8);
+        _rosterPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.TopLeft);
+        _rosterPanel.Position = new Vector2(8, 64);
+        _rosterPanel.CustomMinimumSize = new Vector2(220, 0);
+        var rv = Ui.VBox(4);
+        rv.AddChild(Ui.Label(_you == null ? "Ships (watching)" : $"Your ships, {TacticalLook.SideName(_you.Value)}", null, Look.Text, 14, wrap: false));
+        var scroll = _rosterScroll = new ScrollContainer { CustomMinimumSize = new Vector2(220, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        _rosterBox = Ui.VBox(3);
+        scroll.AddChild(_rosterBox);
+        rv.AddChild(scroll);
+        _rosterPanel.AddChild(rv);
+        AddChild(_rosterPanel);
+
+        // ---- unit panel (bottom centre)
+        _unitPanel = Ui.Hud(12, 8);
+        _unitPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
+        _unitPanel.GrowHorizontal = GrowDirection.Both;
+        _unitPanel.GrowVertical = GrowDirection.Begin;
+        _unitPanel.OffsetBottom = -8;
+        _unitPanel.CustomMinimumSize = new Vector2(560, 0);
+        _unitBox = Ui.VBox(6);
+        _unitPanel.AddChild(_unitBox);
+        _unitPanel.Visible = false;
+        AddChild(_unitPanel);
+
+        // ---- messages (bottom right)
+        _feedBox = Ui.VBox(2);
+        _feedBox.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight);
+        _feedBox.GrowHorizontal = GrowDirection.Begin;
+        _feedBox.GrowVertical = GrowDirection.Begin;
+        _feedBox.OffsetRight = -12; _feedBox.OffsetBottom = -12;
+        _feedBox.CustomMinimumSize = new Vector2(420, 0);
+        _feedBox.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_feedBox);
+
+        // ---- the units of one tile
+        _hoverPanel = Ui.Hud(6, 6);
+        _hoverBox = Ui.VBox(2);
+        _hoverPanel.AddChild(_hoverBox);
+        _hoverPanel.Visible = false;
+        AddChild(_hoverPanel);
+
+        // ---- keys (top right)
+        var keys = _keys = Ui.Label("Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nRight click move or attack · right drag facing · Shift+right waypoint · X stop · Space pause\nW A S D slide · Q E turn · wheel zoom · middle drag turn · F centre · Home whole field · Alt names",
+            null, Look.Soft, 12, wrap: false);
+        keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
+        keys.GrowHorizontal = GrowDirection.Begin;
+        keys.OffsetRight = -12; keys.OffsetTop = 64;
+        keys.HorizontalAlignment = HorizontalAlignment.Right;
+        AddChild(keys);
+        UpdateHud();
+    }
+
+    void UpdateHud()
+    {
+        bool deploy = _b.Phase == Phase.Deployment;
+        _beginBtn.Visible = deploy && _you != null;
+        _pauseBtn.Text = _paused ? "Play" : "Pause";
+        _pauseBtn.Disabled = deploy || _ended;
+        _fogBtn.ButtonPressed = !_fogOff;
+        _phase.Text = deploy ? "Deployment" : _ended ? "Over" : _paused ? "Paused" : "";
+        HudSelectionChanged();
+    }
+
+    void HudProcess(float dt)
+    {
+        _clock.Text = TacticalLook.Clock(_view.Tick);
+        if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
+        // the closing field: warn the attacker before it bites (m7-battle-tactical §17; TicksToClose per side)
+        string warn = "";
+        foreach (var s in new[] { Side.Hand, Side.Collective })
+        {
+            int left = _view.TicksToClose[(int)s];
+            if (left < 0 || left > 300 || _view.Phase != Phase.Running) continue;
+            warn = Blue(s) ? $"Attack! Your edge of the field closes in {left / 10 + 1} s" : $"The enemy's edge closes in {left / 10 + 1} s";
+        }
+        _closing.Text = warn;
+        if (_viewDirty) { _viewDirty = false; RosterRefresh(); UnitPanelRefresh(); }
+        double now = Time.GetTicksMsec() / 1000.0;
+        for (int i = _feed.Count - 1; i >= 0; i--)
+        {
+            double age = now - _feed[i].at;
+            if (age > 14) { _feed[i].l.QueueFree(); _feed.RemoveAt(i); continue; }
+            _feed[i].l.Modulate = new Color(1, 1, 1, age < 10 ? 1 : (float)(1 - (age - 10) / 4));
+        }
+        if (_retreatArmed && now - _retreatArmedAt > 3) { _retreatArmed = false; _viewDirty = true; }
+    }
+
+    /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
+    void Feed(string text, Color c)
+    {
+        var l = Ui.Label(text, null, c, 14);
+        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        l.CustomMinimumSize = new Vector2(420, 0);
+        l.HorizontalAlignment = HorizontalAlignment.Right;
+        l.AddThemeConstantOverride("outline_size", 4);
+        l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
+        _feedBox.AddChild(l);
+        _feed.Add((l, Time.GetTicksMsec() / 1000.0));
+        while (_feed.Count > 7) { _feed[0].l.QueueFree(); _feed.RemoveAt(0); }
+        Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
+    }
+
+    // ---------------------------------------------------------------- roster
+
+    void RosterRefresh()
+    {
+        var own = (_you == null ? _view.Own : _view.Own.Where(Mine)).OrderBy(u => u.Side).ThenBy(u => u.Id).ToList();
+        string key = string.Join(",", own.Select(u => u.Id));
+        if (key != _rosterKey)
+        {
+            _rosterKey = key;
+            foreach (Node c in _rosterBox.GetChildren()) c.QueueFree();
+            _rosterRows.Clear();
+            foreach (var u in own)
+            {
+                int id = u.Id;
+                var b = new Button { FocusMode = FocusModeEnum.None, Flat = true, CustomMinimumSize = new Vector2(210, 34), MouseDefaultCursorShape = CursorShape.PointingHand };
+                b.GuiInput += ev =>
+                {
+                    if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+                    {
+                        if (mb.DoubleClick) FocusOn(new[] { id });
+                        else if (_you != null) SelectIds(new[] { id }, mb.ShiftPressed);
+                        else { _inspect = id; HudSelectionChanged(); }
+                    }
+                };
+                var v = Ui.VBox(1);
+                v.MouseFilter = MouseFilterEnum.Ignore;
+                v.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+                v.OffsetLeft = 6; v.OffsetRight = -6; v.OffsetTop = 2;
+                var head = Ui.HBox(6);
+                head.MouseFilter = MouseFilterEnum.Ignore;
+                head.AddChild(Ui.Label(NameOf(id), null, SideColor(u.Side), 13, wrap: false));
+                var state = Ui.Label("", null, Look.Soft, 12, wrap: false);
+                state.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                state.HorizontalAlignment = HorizontalAlignment.Right;
+                head.AddChild(state);
+                v.AddChild(head);
+                var sh = (ProgressBar)Ui.Bar(1, new Color("9fd8ff"), 3, new Color(1, 1, 1, 0.06f));
+                var hu = (ProgressBar)Ui.Bar(1, Ui.Good, 4, new Color(1, 1, 1, 0.06f));
+                v.AddChild(sh); v.AddChild(hu);
+                b.AddChild(v);
+                _rosterBox.AddChild(b);
+                _rosterRows[id] = (b, sh, hu, state);
+            }
+            _rosterScroll.CustomMinimumSize = new Vector2(220, Math.Min(own.Count * 37, GetViewportRect().Size.Y - 300));
+        }
+        foreach (var u in own)
+        {
+            if (!_rosterRows.TryGetValue(u.Id, out var r)) continue;
+            r.shield.Value = u.ShieldMax <= 0 ? 0 : 1000.0 * u.Shield / u.ShieldMax;
+            float hs = u.HullMax <= 0 ? 0 : (float)u.Hull / u.HullMax;
+            r.hull.Value = hs * 1000;
+            r.hull.AddThemeStyleboxOverride("fill", Look.Box(hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger));
+            r.state.Text = StateShort(u);
+            ((Button)r.row).Modulate = _sel.Contains(u.Id) || _inspect == u.Id ? Colors.White : new Color(1, 1, 1, 0.82f);
+            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(_sel.Contains(u.Id) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0)));
+        }
+        _rosterPanel.Visible = own.Count > 0;
+    }
+
+    static string StateShort(UnitView u) =>
+        u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", _ => u.Behaviour.ToString().ToLowerInvariant() };
+
+    // ---------------------------------------------------------------- the panel of the picked ships
+
+    void HudSelectionChanged() { _retreatArmed = false; _viewDirty = true; }
+
+    void UnitPanelRefresh()
+    {
+        foreach (Node c in _unitBox.GetChildren()) c.QueueFree();
+        var picked = PickedOwn().ToList();
+        UnitView shown = picked.Count == 0 && _inspect >= 0 ? Unit(_inspect) : null;
+        if (picked.Count == 0 && shown == null) { _unitPanel.Visible = false; return; }
+        _unitPanel.Visible = true;
+        if (shown != null) { InspectPanel(shown); return; }
+
+        var first = picked[0];
+        string title = picked.Count == 1 ? NameOf(first.Id) + (first.IsFlagship ? ", flagship" : "")
+            : $"{picked.Count} ships: " + string.Join(", ", picked.GroupBy(u => u.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
+        _unitBox.AddChild(Ui.Label(title, null, TacticalLook.You, 18, wrap: false));
+        long hull = picked.Sum(u => u.Hull), hullMax = picked.Sum(u => u.HullMax), sh = picked.Sum(u => u.Shield), shMax = picked.Sum(u => u.ShieldMax);
+        _unitBox.AddChild(BarRow("Shield", sh, shMax, new Color("9fd8ff")));
+        _unitBox.AddChild(BarRow("Hull", hull, hullMax, hullMax > 0 && hull * 10 > hullMax * 6 ? Ui.Good : hull * 10 > hullMax * 3 ? Ui.Warn : Ui.Danger));
+        if (picked.Count == 1)
+        {
+            var u = first;
+            _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+            if (u.Reach != null)
+                _unitBox.AddChild(Ui.Label($"Guns reach (tiles): fore {u.Reach[0]}, aft {u.Reach[1]}, port {u.Reach[2]}, starboard {u.Reach[3]}.  Sees {u.Sight} tiles.", null, Look.Muted, 13));
+            if (u.Hits != null && u.Hits.Any(h => h > 0))
+            {
+                string[] names = { "shield generator", "guns", "Hold beam", "engines", "jump drive" };
+                _unitBox.AddChild(Ui.Label("Damaged: " + string.Join(", ", u.Hits.Select((h, i) => (h, i)).Where(x => x.h > 0).Select(x => $"{names[Math.Min(x.i, names.Length - 1)]} {x.h}/4")), null, Ui.Warn, 13));
+            }
+        }
+        if (_you == null) return;
+        // behaviour: what a ship does with no order (m7-battle-tactical §12)
+        var beh = Ui.HBox(6);
+        beh.AddChild(Ui.Label("With no order:", null, Look.Muted, 13, wrap: false));
+        var g2 = new ButtonGroup();
+        foreach (var b in new[] { Behaviour.Aggressive, Behaviour.Defensive, Behaviour.Passive })
+        {
+            var bb = b;
+            string tip = b switch
+            {
+                Behaviour.Aggressive => "Goes after any enemy it sees.",
+                Behaviour.Defensive => "Holds its place and fires at what comes in reach.",
+                _ => "Holds fire unless ordered to attack; harder to see while quiet.",
+            };
+            beh.AddChild(Ui.Chip(b.ToString(), () => OrderBehaviour(bb), tip, picked.All(u => u.Behaviour == b), g2));
+        }
+        _unitBox.AddChild(beh);
+        var acts = Ui.HBox(8);
+        acts.AddChild(Ui.Button("Stop (X)", OrderStop, "Cancel the orders of the picked ships (and a retreat): they stay where they are."));
+        acts.AddChild(Ui.Button(_retreatArmed ? "Retreat: click again" : "Retreat", () =>
+        {
+            if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
+            _retreatArmed = false; OrderRetreat();
+        }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident."));
+        acts.AddChild(Ui.Button("Centre (F)", () => FocusOn(_sel)));
+        _unitBox.AddChild(acts);
+    }
+
+    void InspectPanel(UnitView u)
+    {
+        _unitBox.AddChild(Ui.Label(NameOf(u.Id) + (u.IsFlagship ? ", flagship" : "") + $"  ({TacticalLook.SideName(u.Side)})", null, SideColor(u.Side), 18, wrap: false));
+        _unitBox.AddChild(BarRow("Shield", u.Shield, u.ShieldMax, new Color("9fd8ff")));
+        _unitBox.AddChild(BarRow("Hull", u.Hull, u.HullMax, u.HullMax > 0 && u.Hull * 10 > u.HullMax * 6 ? Ui.Good : Ui.Warn));
+        if (u.Own) _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+        else if (_you != null) _unitBox.AddChild(Ui.Label("Right-click it with your ships picked to attack it.", null, Look.Muted, 13));
+    }
+
+    static Control BarRow(string name, long v, long max, Color c)
+    {
+        var h = Ui.HBox(8);
+        var l = Ui.Label(name, null, Look.Muted, 13, wrap: false);
+        l.CustomMinimumSize = new Vector2(52, 0);
+        h.AddChild(l);
+        var bar = Ui.Bar(max <= 0 ? 0 : (float)v / max, c, 6, new Color(1, 1, 1, 0.06f));
+        bar.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        bar.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        h.AddChild(bar);
+        h.AddChild(Ui.Label(max <= 0 ? "none" : $"{v / 1000:N0} / {max / 1000:N0}", null, Look.Text, 13, wrap: false));
+        return h;
+    }
+
+    string OrderWords(UnitView u)
+    {
+        if (u.CountdownTicksLeft >= 0) return $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
+        return u.Order switch
+        {
+            OrderKind.Move => $"Moving{(u.Path?.Count > 0 ? $", {u.Path.Count} tile{(u.Path.Count == 1 ? "" : "s")} to the next waypoint" : ", planning its path")}{(u.Waypoints?.Count > 1 ? $" ({u.Waypoints.Count} waypoints)" : "")}.",
+            OrderKind.Attack => $"Attacking {NameOf(u.OrderTarget)}.",
+            OrderKind.Retreat => "Retreating: heading for the edge.",
+            OrderKind.Defend => $"Defending {NameOf(u.OrderTarget)}.",
+            _ => $"No order: {u.Behaviour.ToString().ToLowerInvariant()}.",
+        };
+    }
+
+    // ---------------------------------------------------------------- the units of one tile (hover list)
+
+    void HoverList(Vector2 at)
+    {
+        if (_hoverPanel.GetGlobalRect().HasPoint(at) && _hoverPanel.Visible) return;
+        var units = _hover is Tile t ? AllUnits.Where(u => u.Tiles.Contains(t)).ToList() : new List<UnitView>();
+        var marks = _hover is Tile t2 ? _view.Markers.Where(m => m.Tiles.Contains(t2) && units.All(u => u.Id != m.Id)).ToList() : new List<MarkerView>();
+        int key = units.Count + marks.Count > 1 && _hover is Tile k ? k.X * 1000 + k.Y : int.MinValue;
+        if (key == _hoverListTile) { if (key != int.MinValue) _hoverPanel.Position = at + new Vector2(18, 12); return; }
+        _hoverListTile = key;
+        foreach (Node c in _hoverBox.GetChildren()) c.QueueFree();
+        _hoverPanel.Visible = key != int.MinValue;
+        if (!_hoverPanel.Visible) return;
+        _hoverBox.AddChild(Ui.Label("On this tile:", null, Look.Muted, 12, wrap: false));
+        foreach (var u in units)
+        {
+            int id = u.Id;
+            _hoverBox.AddChild(Ui.Button(NameOf(id), () => { if (Mine(u)) SelectIds(new[] { id }, Input.IsKeyPressed(Key.Shift)); else { _inspect = id; HudSelectionChanged(); } }));
+        }
+        foreach (var m in marks) _hoverBox.AddChild(Ui.Label($"{m.ClassName} (last seen {TacticalLook.Clock(_view.Tick - m.LastSeenTick)} ago)", null, Look.Soft, 12, wrap: false));
+        _hoverPanel.Position = at + new Vector2(18, 12);
+    }
+
+    // ---------------------------------------------------------------- the report
+
+    void ShowReport()
+    {
+        _paused = true;
+        UpdateHud();
+        var r = _b.Result;
+        var shade = new ColorRect { Color = new Color(0, 0, 0, 0.55f), MouseFilter = MouseFilterEnum.Stop };
+        shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(shade);
+        var panel = Ui.Hud(20, 16);
+        panel.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
+        panel.GrowHorizontal = GrowDirection.Both; panel.GrowVertical = GrowDirection.Both;
+        panel.CustomMinimumSize = new Vector2(760, 0);
+        var v = Ui.VBox(8);
+        panel.AddChild(v);
+        Side me = _eyes;
+        var mine = me == Side.Hand ? r.Summary.HandOutcome : r.Summary.CollectiveOutcome;
+        var theirs = me == Side.Hand ? r.Summary.CollectiveOutcome : r.Summary.HandOutcome;
+        string head = mine switch
+        {
+            BattleOutcome.Victorious => "Victory",
+            BattleOutcome.Annihilated => "Defeat: your fleet is destroyed",
+            BattleOutcome.Retreated => "You left the field",
+            _ => theirs == BattleOutcome.Retreated ? "The enemy left the field" : "Indecisive",
+        };
+        if (_you == null) head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}";
+        v.AddChild(Ui.Label(head, null, mine == BattleOutcome.Victorious ? Ui.Good : mine == BattleOutcome.Annihilated ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)} (target about 6:00). Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
+            (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"{"Ship",-22}{"Side",-12}{"End",-11}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
+        foreach (var u in r.Units.OrderBy(x => x.Side != me).ThenBy(x => x.Id))
+            sb.AppendLine($"{Short(NameOfRecord(u, r)),-22}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-11}{u.Hull / 1000,10:N0}{(u.DealtHull + u.DealtShield) / 1000,9:N0}{(u.TakenHull + u.TakenShield) / 1000,9:N0}{$"{u.ShotsHit}/{u.Shots}",11}{u.Kills,6}");
+        var table = new Label { Text = sb.ToString() };
+        table.AddThemeFontOverride("font", Ui.Mono ?? ThemeDB.FallbackFont);
+        table.AddThemeFontSizeOverride("font_size", 13);
+        table.AddThemeColorOverride("font_color", Look.Text);
+        var sc = new ScrollContainer { CustomMinimumSize = new Vector2(740, Math.Min(420, 22 + r.Units.Count * 17)) };
+        sc.AddChild(table);
+        v.AddChild(sc);
+        var row = Ui.HBox(10);
+        row.AddChild(Ui.Button("Fight again", () => Again?.Invoke(Setup), "The same battle: same fleets, field and seeds.", "Primary"));
+        row.AddChild(Ui.Button("Fight again, new dice", () => { var s = Setup.Copy(); s.Seed++; Again?.Invoke(s); }, "Same fleets and field, the next battle seed."));
+        row.AddChild(Ui.Button("Change the setup", () => Leave?.Invoke()));
+        v.AddChild(row);
+        AddChild(panel);
+        Script?.Log($"REPORT {head}; {TacticalLook.Clock(r.Ticks)}; hash {r.Hash:X16}");
+    }
+
+    static string Short(string s) => s.Length > 21 ? s[..21] : s;
+
+    static string NameOfRecord(UnitRecord u, TacticalResult r)
+    {
+        var same = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side).Select(x => x.Id).OrderBy(x => x).ToList();
+        return same.Count > 1 ? $"{u.ClassName} {same.IndexOf(u.Id) + 1}" : u.ClassName;
+    }
+}

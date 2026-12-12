@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using Praedra.Core.Battle;
+using Praedra.Core.TacticalBattle;
+
+namespace PraedraViewer.Battle;
+
+/// <summary>
+/// The played space battle's look in one place: tile geometry on screen, colours, the line material, the mouse cursors (drawn in code,
+/// no picture files) and the fighter scale. Screens only: nothing here decides a rule; tiles, facings and sizes come from the engine.
+/// rule: m7-battle-tactical §18.5 (coordinates for drawing)
+/// </summary>
+public static class TacticalLook
+{
+    /// <summary>Metres a tile on screen: "1 tile = 7.5 range units = about 1,000 m" (m7-battle-tactical §3). Ship models are true size in metres.</summary>
+    public const float T = 1000f;
+
+    /// <summary>The octagon's corner radius: octagons with small square gaps at the corners (design brief, Battlefield), drawn 4% inside the tile.</summary>
+    public static readonly float OctR = T / 2 / Mathf.Cos(Mathf.Pi / 8) * 0.96f;
+
+    /// <summary>How many times their true size fighters are drawn, so a 10 m craft shows from the battle camera. A named setting (Admiral's review
+    /// of step 1, 2026-12-12); 1, 3 and 6 compared in the step 2 picture. DEFAULT 3 until Paul or the Admiral picks.</summary>
+    public static float FighterScale = 3f;
+
+    public static Vector3 World(Tile t) => new(t.X * T, 0, t.Y * T);
+    public static Vector3 World(float x, float y) => new(x * T, 0, y * T);
+
+    /// <summary>The tile under a point of the battle plane (nearest centre; the corner gaps go to the nearest tile).</summary>
+    public static Tile TileAt(Vector3 p) => new(Mathf.RoundToInt(p.X / T), Mathf.RoundToInt(p.Z / T));
+
+    /// <summary>The model's turn for facing k (0 north, clockwise; models have their bow along -Z, north is -Z). rule: m7-battle-tactical §2.2</summary>
+    public static float Yaw(float facing) => -facing * Mathf.Pi / 4;
+
+    /// <summary>A facing between two facings (the short way, as the engine turns), for drawing a turn in progress.</summary>
+    public static float FacingBetween(int from, int to, float t)
+    {
+        int d = ((to - from) % 8 + 8) % 8;
+        float delta = d > 4 ? d - 8 : d == 4 ? 4 : d; // 180 degrees turns clockwise (m7-battle-tactical §7.3)
+        return from + delta * t;
+    }
+
+    /// <summary>The facing (0..7) nearest a direction on the plane: for the arrival facing a right-drag sets.</summary>
+    public static int FacingOf(Vector3 dir)
+    {
+        float a = Mathf.Atan2(dir.X, -dir.Z); // 0 = north (-z), clockwise
+        int k = Mathf.RoundToInt(a / (Mathf.Pi / 4));
+        return ((k % 8) + 8) % 8;
+    }
+
+    public static Vector3 FacingVector(int k) => new(Dirs.Dx[k & 7], 0, Dirs.Dy[k & 7]);
+
+    // ---------------------------------------------------------------- colours (blue = you, orange = the enemy, everywhere)
+    public static Color You => Ui.You;
+    public static Color Enemy => Ui.Enemy;
+    public static readonly Color YouLight = new("a9d3fa"), EnemyLight = new("ffc09a");
+    public static readonly Color Debris = new("5c5650");
+    public static readonly Color Warn = Ui.Warn, Danger = Ui.Danger;
+
+    // ---------------------------------------------------------------- line material
+
+    static ShaderMaterial _lines, _fills;
+    /// <summary>Lines and flat fills with vertex colours. Alpha is corrected for the renderer (sRGB blending in Compatibility, linear in Mobile)
+    /// so "5%" looks like 5% in both (step 1 finding: the grid looked much stronger in Mobile).</summary>
+    public static ShaderMaterial Lines => _lines ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Battle/Tactical/tactical_line.gdshader") };
+    /// <summary>Same as <see cref="Lines"/> but drawn over ships (no depth test): paths, previews, the hover outline.</summary>
+    public static ShaderMaterial Over => _fills ??= MakeOver();
+
+    static ShaderMaterial MakeOver()
+    {
+        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Battle/Tactical/tactical_line_over.gdshader") };
+        m.RenderPriority = 10;
+        return m;
+    }
+
+    /// <summary>Adds an octagon outline (8 line segments) to an ImmediateMesh surface of lines.</summary>
+    public static void Octagon(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
+    {
+        float r = OctR * scale;
+        im.SurfaceSetColor(col);
+        for (int i = 0; i < 8; i++)
+        {
+            float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
+            im.SurfaceAddVertex(c + new Vector3(Mathf.Cos(a0) * r, y, Mathf.Sin(a0) * r));
+            im.SurfaceAddVertex(c + new Vector3(Mathf.Cos(a1) * r, y, Mathf.Sin(a1) * r));
+        }
+    }
+
+    /// <summary>Adds a filled octagon (6 triangles) to an ImmediateMesh surface of triangles.</summary>
+    public static void OctagonFill(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
+    {
+        float r = OctR * scale;
+        im.SurfaceSetColor(col);
+        var p = new Vector3[8];
+        for (int i = 0; i < 8; i++) { float a = Mathf.Pi / 8 + i * Mathf.Pi / 4; p[i] = c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
+        for (int i = 1; i < 7; i++) { im.SurfaceAddVertex(p[0]); im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[i + 1]); }
+    }
+
+    /// <summary>A bow chevron on a tile, pointing along a facing: the arrival-facing preview (Paul's doc comment: "ship outline with a bow chevron").</summary>
+    public static void Chevron(ImmediateMesh im, Vector3 c, int facing, Color col, float size = 0.32f, float y = 0f)
+    {
+        var f = FacingVector(facing).Normalized();
+        var side = new Vector3(-f.Z, 0, f.X);
+        var tip = c + f * (T * size) + Vector3.Up * y;
+        var back = c + f * (T * size * 0.1f) + Vector3.Up * y;
+        im.SurfaceSetColor(col);
+        im.SurfaceAddVertex(back - side * (T * size * 0.75f)); im.SurfaceAddVertex(tip);
+        im.SurfaceAddVertex(tip); im.SurfaceAddVertex(back + side * (T * size * 0.75f));
+    }
+
+    // ---------------------------------------------------------------- the size cue of a side marker
+    /// <summary>Half-size in pixels of a unit's side marker by its class size: the class-size cue the Admiral asked for (review of step 1).</summary>
+    public static float MarkerSize(SizeClass s) => s switch { SizeClass.Fighter => 4f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f };
+
+    // ---------------------------------------------------------------- cursors (drawn in code)
+    public enum Cursor { Arrow, Move, Attack, Blocked, Place }
+    static readonly Dictionary<Cursor, ImageTexture> _cursors = new();
+    static Cursor _current = Cursor.Arrow;
+
+    public static void SetCursor(Cursor c)
+    {
+        if (c == _current) return;
+        _current = c;
+        if (c == Cursor.Arrow) { Input.SetCustomMouseCursor(null); return; }
+        if (!_cursors.TryGetValue(c, out var tex)) _cursors[c] = tex = DrawCursor(c);
+        Input.SetCustomMouseCursor(tex, Input.CursorShape.Arrow, new Vector2(16, 16));
+    }
+
+    public static void ResetCursor() { _current = Cursor.Move; SetCursor(Cursor.Arrow); }
+
+    /// <summary>32 x 32 cursors: move = a blue octagon ring with a centre dot, place = the same with a cross, attack = an orange cross-hair,
+    /// blocked = a red ring with a bar. Each has a dark edge so it reads on the grid and on a hull.</summary>
+    static ImageTexture DrawCursor(Cursor c)
+    {
+        var img = Image.CreateEmpty(32, 32, false, Image.Format.Rgba8);
+        var ink = c switch { Cursor.Attack => Enemy, Cursor.Blocked => Danger, _ => You };
+        var edge = new Color(0, 0, 0, 0.85f);
+        void Dot(int x, int y, Color col) { if (x >= 0 && y >= 0 && x < 32 && y < 32) img.SetPixel(x, y, col); }
+        void Thick(int x, int y) { for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) if (img.GetPixel(Math.Clamp(x + dx, 0, 31), Math.Clamp(y + dy, 0, 31)).A < 0.5f) Dot(x + dx, y + dy, edge); }
+        var pts = new List<(int, int)>();
+        void Ring(float r) { for (int i = 0; i < 160; i++) { float a = i * Mathf.Tau / 160; pts.Add((16 + Mathf.RoundToInt(Mathf.Cos(a) * r), 16 + Mathf.RoundToInt(Mathf.Sin(a) * r))); } }
+        void Line(int x0, int y0, int x1, int y1) { int n = Math.Max(Math.Abs(x1 - x0), Math.Abs(y1 - y0)); for (int i = 0; i <= n; i++) pts.Add((x0 + (x1 - x0) * i / Math.Max(1, n), y0 + (y1 - y0) * i / Math.Max(1, n))); }
+        switch (c)
+        {
+            case Cursor.Move: Ring(9); pts.Add((16, 16)); pts.Add((15, 16)); pts.Add((16, 15)); pts.Add((15, 15)); break;
+            case Cursor.Place: Ring(9); Line(16, 10, 16, 22); Line(10, 16, 22, 16); break;
+            case Cursor.Attack: Ring(8); Line(16, 2, 16, 11); Line(16, 21, 16, 30); Line(2, 16, 11, 16); Line(21, 16, 30, 16); break;
+            case Cursor.Blocked: Ring(10); Line(9, 23, 23, 9); break;
+        }
+        foreach (var (x, y) in pts) Thick(x, y);
+        foreach (var (x, y) in pts) Dot(x, y, ink);
+        return ImageTexture.CreateFromImage(img);
+    }
+
+    // ---------------------------------------------------------------- words
+    public static string SideName(Praedra.Core.Clock.Side s) => s == Praedra.Core.Clock.Side.Hand ? "the Hand" : "the Collective";
+    public static string ArcName(Arc a) => a switch { Arc.Fore => "fore", Arc.Aft => "aft", Arc.Port => "port", _ => "starboard" };
+    public static string Clock(int ticks) { int s = Math.Max(0, ticks) / 10; return $"{s / 60}:{s % 60:00}"; }
+
+    /// <summary>A refused order in plain words (reject names of m7-battle-tactical §11).</summary>
+    public static string RejectWords(string reason) => reason switch
+    {
+        Reject.NotYours => "that unit is not yours",
+        Reject.Gone => "that unit is gone",
+        Reject.Docked => "the squadron is in its hangar",
+        Reject.OffField => "that place is off the field",
+        Reject.KnownDebris => "debris is in the way there",
+        Reject.CannotMove => "its engines are out",
+        Reject.Held => "a Hold beam holds it",
+        Reject.TargetFriendly => "that ship is on your side",
+        Reject.TargetUnknown => "nobody on your side can see that target",
+        Reject.NoWeapon => "it has no guns",
+        Reject.NoHyperdrive => "its jump drive is out",
+        Reject.Squadron => "squadrons leave only inside a carrier",
+        Reject.NotDeployment => "deployment is over",
+        Reject.NotDefender => "only the defender places ships",
+        Reject.OutsideZone => "that tile is outside your zone",
+        Reject.Overlaps => "another ship is there",
+        Reject.Ended => "the battle is over",
+        Reject.Deploying => "the battle has not started",
+        Reject.NotInThisSlice => "this order comes in a later step",
+        Reject.NoUnits => "no unit picked",
+        Reject.BadFacing => "bad facing",
+        _ => reason,
+    };
+}

@@ -116,8 +116,8 @@ public static class ShipModels
         return root;
     }
 
-    /// <summary>The battle footprint of a class with no model, in metres (beam, height, length). The harvester takes 7 tiles in the battle
-    /// (one tile and its ring, design brief audit 4; a tile is about 1,000 m), so its block is three tiles across. The lore harvester is
+    /// <summary>The battle footprint of a class with no model, in metres (beam, height, length). The harvester takes 9 tiles in the battle
+    /// (a 3 x 3 block, m7-battle-tactical §4.1; a tile is about 1,000 m), so its block is three tiles across. The lore harvester is
     /// about 40 km across: far bigger than any battlefield, so the battle shows its footprint, not its true size.</summary>
     public static Vector3 StandInSize(string cls) => cls == "harvester" ? new Vector3(3000, 600, 3000) : new Vector3(300, 100, 300);
 
