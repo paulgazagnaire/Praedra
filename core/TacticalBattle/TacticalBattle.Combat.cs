@@ -464,6 +464,15 @@ public sealed partial class TacticalBattle
         }
     }
 
+    /// <summary>The shooter's tile lies in the target's aft quarter (strictly; a boundary is not aft). rule: m7-battle-tactical §8.1, §10.8 (Step 2b)</summary>
+    private static bool OnAft(U t, Tile from)
+    {
+        long fx = Dirs.Dx[t.Facing], fy = Dirs.Dy[t.Facing];
+        long dx = from.X - t.Anchor.X, dy = from.Y - t.Anchor.Y;
+        long a = fx * dx + fy * dy, b = fx * dy - fy * dx;
+        return -a > Math.Abs(b);
+    }
+
     private static int LongestArcReach(U u)
     {
         int r = 0;
@@ -493,7 +502,8 @@ public sealed partial class TacticalBattle
             if (_m.ShotValue(b.Weapon, b.ShotMilli, u.C, t.C, t.Shield > 0) <= 0) continue; // holds fire, cooldown stays 0
             u.Cool[bi] = b.Reload;
             uint thr = _d.Weapon(b.Weapon).Threshold[(int)t.C.Size];
-            long dmg = b.ShotMilli * hr / Milli.One;
+            long dmg = b.ShotMilli * hr / Milli.One * _p.TacticalDamagePercent / 100; // Step 2b length lever (DEFAULT 100)
+            if (_p.AftHitDamagePercent != 100 && OnAft(t, u.Anchor)) dmg = dmg * _p.AftHitDamagePercent / 100; // Step 2b facing lever (DEFAULT 100)
             int hits = 0;
             for (int g = 0; g < guns; g++)
                 if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg }); }

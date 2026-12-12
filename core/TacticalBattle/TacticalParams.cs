@@ -40,6 +40,10 @@ public sealed record TacticalParams
     public int SpeedPerSublight { get; init; } = 10;
     /// <summary>A 45 degree turn takes ceil(TurnTicks45 / maneuver) ticks. Today (10 s per 90 degrees at maneuver 1). rule: m7-battle-tactical §3</summary>
     public int TurnTicks45 { get; init; } = 50;
+    /// <summary>Turn time of large hulls in percent of the table (Step 2b facing lever; Admiral experiment 200). DEFAULT 100 = today. rule: m7-battle-tactical §3</summary>
+    public int TurnTicksPercentLarge { get; init; } = 100;
+    /// <summary>Turn time of huge hulls in percent of the table (Step 2b facing lever; Admiral experiment 300). DEFAULT 100 = today. rule: m7-battle-tactical §3</summary>
+    public int TurnTicksPercentHuge { get; init; } = 100;
     /// <summary>Sight tiles = SightBase + floor(detection / SightPerTile). DEFAULT. rule: m7-battle-tactical §3</summary>
     public int SightBase { get; init; } = 4;
     public int SightPerTile { get; init; } = 5;
@@ -80,6 +84,10 @@ public sealed record TacticalParams
     public int ReachDpsSharePercent { get; init; } = 90;
     /// <summary>A ship fires only its strongest side against its chosen target. Admiral (Q1 alternative), DEFAULT off. rule: m7-battle-tactical §8.4</summary>
     public bool StrongestSideOnly { get; init; }
+    /// <summary>Damage of a shot that comes in on the target's aft side, in percent (Step 2b facing lever; Admiral experiment 150). DEFAULT 100 = today. rule: m7-battle-tactical §10.8</summary>
+    public int AftHitDamagePercent { get; init; } = 100;
+    /// <summary>Every weapon's damage in the played battle, in percent (Step 2b length lever; the number battle is untouched). DEFAULT 100 = today. rule: m7-battle-tactical §10.8</summary>
+    public int TacticalDamagePercent { get; init; } = 100;
     /// <summary>Beats without a hit before shields regenerate. Today. rule: m7-battle-tactical §10.9</summary>
     public int ShieldRegenPause { get; init; } = 5;
     /// <summary>Today's switches. rule: m4-battle-new Lead updates 3, 4</summary>

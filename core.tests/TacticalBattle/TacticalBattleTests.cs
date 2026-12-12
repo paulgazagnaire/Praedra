@@ -1001,4 +1001,58 @@ public class TacticalBattleTests
         b.Step();
         Assert.Contains(b.DrainEvents(Side.Hand), e => e is OrderRejected r && r.Seq == seq && r.Reason == Reject.NotInThisSlice);
     }
+
+    // ---------------------------------------------------------------- Step 2b experiment switches (DEFAULT = today; specs/space-combat/tactical/06-step2b-positioning-report.md)
+
+    [Fact] // m7-battle-tactical Step 2b: TurnTicksPercentLarge / Huge
+    public void TurnTimeBySize()
+    {
+        int Turn(TacticalParams p, string cls)
+        {
+            var b = Fix(new[] { "Writ" }, new[] { cls }, p);
+            b.PutForTest(1, new Tile(0, 0), 0);
+            b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 4));
+            int start = b.Tick;
+            return StepUntil(b, () => U(b, 1).Facing == 4) - start;
+        }
+        var slow = NoClose with { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300 };
+        Assert.Equal(200, Turn(NoClose, "Mandate"));  // large, maneuver 1: 4 turns of 50 ticks (T6)
+        Assert.Equal(400, Turn(slow, "Mandate"));     // large at 200%
+        Assert.Equal(Turn(NoClose, "Rake"), Turn(slow, "Rake")); // medium: unchanged
+    }
+
+    private static long HullLostOnFirstHit(TacticalParams p, int targetFacing)
+    {
+        var b = Fix(new[] { "Mender" }, new[] { "Mandate" }, p);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.SetShieldForTest(0, 0);
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.PutForTest(0, new Tile(0, -3), targetFacing);
+        b.SetBehaviourForTest(1, Behaviour.Defensive);
+        b.DrainEvents(null);
+        Damage? d = null;
+        StepUntil(b, () => (d ??= b.DrainEvents(null).OfType<Damage>().FirstOrDefault(x => x.Target == 0)) != null, 200);
+        Assert.NotNull(d);
+        return d!.HullLost;
+    }
+
+    [Fact] // m7-battle-tactical Step 2b: AftHitDamagePercent
+    public void AftHitsScale()
+    {
+        var aft = NoClose with { AftHitDamagePercent = 150 };
+        // the Mender faces north and the Mandate sits 3 tiles south of it: the shooter is in the target's aft cone
+        long today = HullLostOnFirstHit(NoClose, 0), more = HullLostOnFirstHit(aft, 0);
+        Assert.True(today > 0);
+        Assert.InRange(more * 100, today * 149, today * 151);
+        // facing the shooter (south): no change
+        Assert.Equal(HullLostOnFirstHit(NoClose, 4), HullLostOnFirstHit(aft, 4));
+    }
+
+    [Fact] // m7-battle-tactical Step 2b: TacticalDamagePercent
+    public void PlayedBattleDamageScale()
+    {
+        long today = HullLostOnFirstHit(NoClose, 4), half = HullLostOnFirstHit(NoClose with { TacticalDamagePercent = 50 }, 4);
+        Assert.True(today > 0);
+        Assert.InRange(half * 100, today * 49, today * 51);
+    }
 }
