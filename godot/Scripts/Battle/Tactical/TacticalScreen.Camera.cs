@@ -12,6 +12,8 @@ public partial class TacticalScreen
     /// <summary>The fixed slant: degrees below the horizon. Proposed to the Admiral with a pair of pictures (45 and 60); DEFAULT 55 meanwhile.
     /// `--battle-pitch N` overrides it for the comparison pictures.</summary>
     public static float Pitch = 55f;
+    /// <summary>--battle-pitch N: wins over the setup's slant (screenshot runs).</summary>
+    public static float? PitchOverride;
 
     Vector3 _pivot, _pivotGoal;
     float _yaw, _yawGoal, _dist, _distGoal;

@@ -445,15 +445,7 @@ public sealed partial class TacticalBattle
     {
         int facing = mo.Facing;
         int cap = units.Count > 1 ? units.Min(SpeedOf) : 0;
-        Tile anchor = units[0].Anchor;
-        if (units.Count > 1)
-        {
-            long mx = 0, my = 0;
-            foreach (var u in units) { mx += u.Anchor.X; my += u.Anchor.Y; }
-            // nearest to the mean (compared in units x n to stay integer), ties lowest id
-            long n = units.Count;
-            anchor = units.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
-        }
+        Tile anchor = GroupAnchor(units);
         var taken = new HashSet<Tile>();
         foreach (var u in units)
         {
@@ -462,8 +454,7 @@ public sealed partial class TacticalBattle
             var wps = new List<Tile>(keep);
             foreach (var w in mo.Waypoints)
             {
-                var t = new Tile(w.X + u.Anchor.X - anchor.X, w.Y + u.Anchor.Y - anchor.Y);
-                if (units.Count > 1 && (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t))) t = NearestFreeTile(s, t, taken);
+                var t = GroupTile(s, u, anchor, w, units.Count > 1, taken);
                 if (w == mo.Waypoints[^1]) taken.Add(t);
                 wps.Add(t);
             }
@@ -474,6 +465,45 @@ public sealed partial class TacticalBattle
                 else u.FinalFacing = facing;
             }
         }
+    }
+
+    /// <summary>The group's anchor: the member nearest the mean tile (compared in units x n to stay integer), ties lowest id. rule: m7-battle-tactical §7.7</summary>
+    private static Tile GroupAnchor(List<U> units)
+    {
+        if (units.Count == 1) return units[0].Anchor;
+        long mx = 0, my = 0;
+        foreach (var u in units) { mx += u.Anchor.X; my += u.Anchor.Y; }
+        long n = units.Count;
+        return units.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
+    }
+
+    /// <summary>A member's tile for a group waypoint: its offset from the anchor, or the nearest free tile when that is blocked or taken. rule: m7-battle-tactical §7.7</summary>
+    private Tile GroupTile(int s, U u, Tile anchor, Tile w, bool group, HashSet<Tile> taken)
+    {
+        var t = new Tile(w.X + u.Anchor.X - anchor.X, w.Y + u.Anchor.Y - anchor.Y);
+        if (group && (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t))) t = NearestFreeTile(s, t, taken);
+        return t;
+    }
+
+    /// <summary>
+    /// For the order ghosts on screen: where each unit of a Move to one tile would be sent if the order were applied now (the same placement as the
+    /// order itself; units sorted by id, own units on the field only). Read-only. rule: m7-battle-tactical §7.7, §18.2
+    /// </summary>
+    public IReadOnlyList<(int Unit, Tile Tile)> PreviewMove(Side side, IReadOnlyList<int> unitIds, Tile dest)
+    {
+        int s = Si(side);
+        var units = unitIds.Distinct().OrderBy(x => x).Where(x => x >= 0 && x < _u.Count).Select(x => _u[x]).Where(u => u.S == s && u.OnField).ToList();
+        var list = new List<(int, Tile)>();
+        if (units.Count == 0) return list;
+        Tile anchor = GroupAnchor(units);
+        var taken = new HashSet<Tile>();
+        foreach (var u in units)
+        {
+            var t = GroupTile(s, u, anchor, dest, units.Count > 1, taken);
+            taken.Add(t);
+            list.Add((u.Id, t));
+        }
+        return list;
     }
 
     private Tile NearestFreeTile(int s, Tile from, HashSet<Tile> taken)

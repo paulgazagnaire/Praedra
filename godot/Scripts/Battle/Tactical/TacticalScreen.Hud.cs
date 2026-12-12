@@ -21,7 +21,7 @@ public partial class TacticalScreen
     VBoxContainer _rosterBox;
     ScrollContainer _rosterScroll;
     Label _keys;
-    PanelContainer _rosterPanel, _unitPanel, _hoverPanel;
+    PanelContainer _rosterPanel, _unitPanel, _hoverPanel, _topBar;
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
     readonly List<(Label l, double at)> _feed = new();
@@ -44,12 +44,13 @@ public partial class TacticalScreen
     {
         // ---- top bar
         var top = Ui.Hud(10, 6);
+        _topBar = top;
         top.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
         top.GrowHorizontal = GrowDirection.Both;
         top.OffsetTop = 8;
         var row = Ui.HBox(8);
         top.AddChild(row);
-        row.AddChild(Ui.Button("Leave", () => Leave?.Invoke(), "Back to the battle setup. The battle is lost."));
+        row.AddChild(Ui.Button("Leave", () => Leave?.Invoke(), "Back to the battle setup. This battle is dropped (test mode: nothing is won or lost)."));
         _clock = Ui.Label("0:00", null, Look.Text, 24, wrap: false);
         _clock.CustomMinimumSize = new Vector2(72, 0);
         _clock.HorizontalAlignment = HorizontalAlignment.Center;
@@ -67,9 +68,10 @@ public partial class TacticalScreen
         }
         _fogBtn = Ui.Chip("Fog", () => { _fogOff = !_fogOff; RefreshView(); UpdateHud(); }, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
         row.AddChild(_fogBtn);
+        row.AddChild(Ui.Chip("Sound", () => { _muted = !_muted; if (_engine != null) _engine.VolumeDb = -80; }, "Battle sounds on or off.", true));
         _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
         row.AddChild(_beginBtn);
-        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", true));
+        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", false));
         _phase = Ui.Label("", null, Look.Muted, 14, wrap: false);
         row.AddChild(_phase);
         AddChild(top);
@@ -131,6 +133,7 @@ public partial class TacticalScreen
         keys.GrowHorizontal = GrowDirection.Begin;
         keys.OffsetRight = -12; keys.OffsetTop = 64;
         keys.HorizontalAlignment = HorizontalAlignment.Right;
+        keys.Visible = false; // behind the Keys chip (Admiral: the help ran into the top bar)
         AddChild(keys);
         UpdateHud();
     }
@@ -273,7 +276,20 @@ public partial class TacticalScreen
             var u = first;
             _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
             if (u.Reach != null)
-                _unitBox.AddChild(Ui.Label($"Guns reach (tiles): fore {u.Reach[0]}, aft {u.Reach[1]}, port {u.Reach[2]}, starboard {u.Reach[3]}.  Sees {u.Sight} tiles.", null, Look.Muted, 13));
+            {
+                // the four firing sides: damage a second (working guns, before hits and shields) and reach; the strongest side in white
+                var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 14);
+                long max = u.FirepowerMilli?.Max() ?? 0;
+                for (int k = 0; k < 4; k++)
+                {
+                    long f = u.FirepowerMilli?[k] ?? 0;
+                    string t = f <= 0 ? $"{TacticalLook.ArcName((Arc)k)} -" : $"{TacticalLook.ArcName((Arc)k)} {TacticalLook.PerSecond(f)}/s @ {u.Reach[k]}";
+                    row.AddChild(Ui.Label(t, null, f > 0 && f == max ? Colors.White : f > 0 ? Ui.Text2 : Look.Muted, 13, wrap: false));
+                }
+                row.AddChild(Ui.Label($"sees {u.Sight}", null, Look.Muted, 13, wrap: false));
+                row.TooltipText = "Damage a second of each firing side (working guns, before hit chance and shields) @ reach in tiles. Turn your strongest side to the enemy.";
+                _unitBox.AddChild(row);
+            }
             if (u.Hits != null && u.Hits.Any(h => h > 0))
             {
                 string[] names = { "shield generator", "guns", "Hold beam", "engines", "jump drive" };
@@ -369,6 +385,19 @@ public partial class TacticalScreen
 
     // ---------------------------------------------------------------- the report
 
+    ScrollContainer _reportScroll;
+    Label _reportTable;
+
+    static Label MonoLabel(string text, Color col)
+    {
+        var l = new Label { Text = text };
+        l.AddThemeFontOverride("font", Ui.Mono ?? ThemeDB.FallbackFont);
+        l.AddThemeFontSizeOverride("font_size", 13);
+        l.AddThemeColorOverride("font_color", col);
+        l.AddThemeConstantOverride("line_spacing", 2);
+        return l;
+    }
+
     void ShowReport()
     {
         _paused = true;
@@ -380,7 +409,7 @@ public partial class TacticalScreen
         var panel = Ui.Hud(20, 16);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
         panel.GrowHorizontal = GrowDirection.Both; panel.GrowVertical = GrowDirection.Both;
-        panel.CustomMinimumSize = new Vector2(760, 0);
+        panel.CustomMinimumSize = new Vector2(800, 0);
         var v = Ui.VBox(8);
         panel.AddChild(v);
         Side me = _eyes;
@@ -397,17 +426,32 @@ public partial class TacticalScreen
         v.AddChild(Ui.Label(head, null, mine == BattleOutcome.Victorious ? Ui.Good : mine == BattleOutcome.Annihilated ? Ui.Danger : Ui.Warn, 28, wrap: false));
         v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)} (target about 6:00). Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
+        // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
+        var tot = new System.Text.StringBuilder();
+        tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Left",6}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");
+        foreach (var side in new[] { me, me == Side.Hand ? Side.Collective : Side.Hand })
+        {
+            var us = r.Units.Where(x => x.Side == side).ToList();
+            int lost = us.Count(x => x.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
+            int left = us.Count(x => x.End is UnitEnd.Retreated or UnitEnd.ForcedOut);
+            tot.AppendLine($"{(side == Side.Hand ? "Hand" : "Collective"),-12}{us.Count,6}{lost,6}{left,6}{us.Sum(x => x.Hull) / 1000,11:N0}" +
+                $"{us.Sum(x => x.DealtHull + x.DealtShield) / 1000,9:N0}{us.Sum(x => x.TakenHull + x.TakenShield) / 1000,9:N0}" +
+                $"{$"{us.Sum(x => x.ShotsHit)}/{us.Sum(x => x.Shots)}",13}{us.Sum(x => x.Kills),6}");
+        }
+        v.AddChild(MonoLabel(tot.ToString().TrimEnd(), Look.Text));
+
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"{"Ship",-22}{"Side",-12}{"End",-11}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
         foreach (var u in r.Units.OrderBy(x => x.Side != me).ThenBy(x => x.Id))
             sb.AppendLine($"{Short(NameOfRecord(u, r)),-22}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-11}{u.Hull / 1000,10:N0}{(u.DealtHull + u.DealtShield) / 1000,9:N0}{(u.TakenHull + u.TakenShield) / 1000,9:N0}{$"{u.ShotsHit}/{u.Shots}",11}{u.Kills,6}");
-        var table = new Label { Text = sb.ToString() };
-        table.AddThemeFontOverride("font", Ui.Mono ?? ThemeDB.FallbackFont);
-        table.AddThemeFontSizeOverride("font_size", 13);
-        table.AddThemeColorOverride("font_color", Look.Text);
-        var sc = new ScrollContainer { CustomMinimumSize = new Vector2(740, Math.Min(420, 22 + r.Units.Count * 17)) };
+        var table = MonoLabel(sb.ToString().TrimEnd(), Look.Text);
+        // every row fits: the height comes from the font's real line height; past 60% of the screen it scrolls
+        float lineH = (Ui.Mono ?? ThemeDB.FallbackFont).GetHeight(13) + 2;
+        float want = (r.Units.Count + 1) * lineH + 8, room = GetViewportRect().Size.Y * 0.6f - 160;
+        var sc = new ScrollContainer { CustomMinimumSize = new Vector2(760, Math.Min(want, Math.Max(200, room))), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         sc.AddChild(table);
         v.AddChild(sc);
+        _reportScroll = sc; _reportTable = table;
         var row = Ui.HBox(10);
         row.AddChild(Ui.Button("Fight again", () => Again?.Invoke(Setup), "The same battle: same fleets, field and seeds.", "Primary"));
         row.AddChild(Ui.Button("Fight again, new dice", () => { var s = Setup.Copy(); s.Seed++; Again?.Invoke(s); }, "Same fleets and field, the next battle seed."));

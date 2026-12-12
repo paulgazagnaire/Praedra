@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Praedra.Core.Battle;
 using Praedra.Core.TacticalBattle;
 
 using Side = Praedra.Core.Clock.Side;
@@ -13,9 +14,12 @@ namespace PraedraViewer.Battle;
 // (100% for the picked ships, 20% for the rest), waypoints, the arrival-facing preview and the reach preview.
 public partial class TacticalScreen
 {
-    MeshInstance3D _grid, _rocks, _staticFill;
+    MeshInstance3D _grid, _rocks, _staticFill, _fogMesh;
     ImmediateMesh _occ, _over, _fill;
     int _rocksFor = -1, _fillKey = int.MinValue;
+    long _fogKey = long.MinValue;
+    /// <summary>The tiles your side sees now (from the engine), or null with fog off.</summary>
+    HashSet<Tile> _sight;
     bool _handNorth;
 
     const float GridAlpha = 0.05f, HoverAlpha = 0.30f;
@@ -29,6 +33,8 @@ public partial class TacticalScreen
         _world.AddChild(_rocks);
         _staticFill = new MeshInstance3D { Name = "Zones", Mesh = new ImmediateMesh() };
         _world.AddChild(_staticFill);
+        _fogMesh = new MeshInstance3D { Name = "Fog", Mesh = new ImmediateMesh(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _world.AddChild(_fogMesh);
         _occ = new ImmediateMesh();
         _world.AddChild(new MeshInstance3D { Name = "Outlines", Mesh = _occ });
         _fill = new ImmediateMesh();
@@ -76,6 +82,81 @@ public partial class TacticalScreen
         if (_view.KnownDebris.Count != _rocksFor) { _rocksFor = _view.KnownDebris.Count; _rocks.Mesh = DebrisMesh(_view.KnownDebris); }
         int key = (_view.Phase == Phase.Deployment ? 1 : 0) + 2 * _view.ClosedRows[0] + 200 * _view.ClosedRows[1];
         if (key != _fillKey) { _fillKey = key; StaticFill(); }
+        FogFromView();
+    }
+
+    // Fog you can see (Admiral, step 2 review: "the top defect"). The engine says which tiles your side sees (TacticalBattle.SightTiles, the same
+    // test it uses to show an enemy). Seen tiles get a faint light floor; tiles you do not see stay dark under a veil that also dims the debris
+    // you only remember; a light line runs along the edge between the two, so the edge of sight reads at a glance. Drawn, not a rule.
+    const float SeenFloorAlpha = 0.05f, VeilAlpha = 0.5f, SightEdgeAlpha = 0.40f, VeilY = 650f;
+    static readonly Color SeenFloor = new("8fa6d6"), SightEdge = new("c9d6f2");
+
+    void FogFromView()
+    {
+        bool on = !_fogOff && _view.Phase != Phase.Ended;
+        long key = on ? 17 : 0;
+        if (on) foreach (var u in _view.Own) key = unchecked(key * 1_000_003 + (u.Anchor.X + 500) * 1009 + u.Anchor.Y + 500 + u.Id * 7919L);
+        if (on) key = unchecked(key * 31 + _view.Own.Count);
+        if (key == _fogKey) return;
+        _fogKey = key;
+        var im = (ImmediateMesh)_fogMesh.Mesh;
+        im.ClearSurfaces();
+        if (!on) { _sight = null; return; }
+        _sight = _b.SightTiles(_eyes).ToHashSet();
+        // a soft edge: the veil thickens over the first tiles past what you see (1: 35%, 2: 65%, 3+: full)
+        var near = new Dictionary<Tile, int>();
+        var ring = _sight.ToList();
+        for (int step = 1; step <= 2 && ring.Count > 0; step++)
+        {
+            var next = new List<Tile>();
+            foreach (var t in ring)
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var n = new Tile(t.X + dx, t.Y + dy);
+                        if (!_b.Field.In(n) || _sight.Contains(n) || near.ContainsKey(n)) continue;
+                        near[n] = step; next.Add(n);
+                    }
+            ring = next;
+        }
+        im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
+        foreach (var t in _b.Field.Tiles)
+        {
+            if (_sight.Contains(t)) TacticalLook.OctagonFill(im, TacticalLook.World(t), new Color(SeenFloor, SeenFloorAlpha), 1.0f, -3f);
+            else
+            {
+                // the veil: a full square so the gaps between octagons are covered too; an octagon on the rim, so nothing sticks out of the field
+                var c = TacticalLook.World(t); float h = TacticalLook.T / 2f;
+                float veil = VeilAlpha * (near.TryGetValue(t, out int step) ? (step == 1 ? 0.35f : 0.65f) : 1f);
+                if (_b.Field.IsEdge(t)) { TacticalLook.OctagonFill(im, c, new Color(0, 0, 0, veil), 0.5f / 0.48f, VeilY); continue; }
+                im.SurfaceSetColor(new Color(0, 0, 0, veil));
+                var a = c + new Vector3(-h, VeilY, -h); var b = c + new Vector3(h, VeilY, -h); var d = c + new Vector3(h, VeilY, h); var e = c + new Vector3(-h, VeilY, h);
+                im.SurfaceAddVertex(a); im.SurfaceAddVertex(b); im.SurfaceAddVertex(d);
+                im.SurfaceAddVertex(a); im.SurfaceAddVertex(d); im.SurfaceAddVertex(e);
+            }
+        }
+        im.SurfaceEnd();
+        // the edge of sight: each seen tile's octagon side that faces a tile you do not see (the rim has its own circle)
+        var edge = new List<Vector3>();
+        foreach (var t in _sight)
+        {
+            var c = TacticalLook.World(t);
+            for (int i = 0; i < 8; i++)
+            {
+                // octagon side i runs from angle pi/8 + i pi/4 to the next and faces direction (i + 1) pi/4
+                float mid = (i + 1) * Mathf.Pi / 4;
+                var n = new Tile(t.X + Mathf.RoundToInt(Mathf.Cos(mid)), t.Y + Mathf.RoundToInt(Mathf.Sin(mid)));
+                if (_sight.Contains(n) || !_b.Field.In(n)) continue;
+                float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
+                edge.Add(c + new Vector3(Mathf.Cos(a0) * TacticalLook.OctR, 4, Mathf.Sin(a0) * TacticalLook.OctR));
+                edge.Add(c + new Vector3(Mathf.Cos(a1) * TacticalLook.OctR, 4, Mathf.Sin(a1) * TacticalLook.OctR));
+            }
+        }
+        if (edge.Count == 0) return;
+        im.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Lines);
+        im.SurfaceSetColor(new Color(SightEdge, SightEdgeAlpha));
+        foreach (var v in edge) im.SurfaceAddVertex(v);
+        im.SurfaceEnd();
     }
 
     void StaticFill()
@@ -99,7 +180,18 @@ public partial class TacticalScreen
         im.SurfaceEnd();
     }
 
-    /// <summary>Known debris: a dark floor on each tile and a heap of rocks, the same rocks every time for a tile (drawn, not a rule).</summary>
+    /// <summary>Triangles of a box from its 8 corners (corner i: x by bit 0, y by bit 1, z by bit 2).</summary>
+    static readonly int[] BoxIdx = { 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3 };
+
+    /// <summary>Old hull metal: dark greys of both sides' ships, some pieces rusted or scorched.</summary>
+    static Color WreckTone(RandomNumberGenerator rng, float rust)
+    {
+        var metal = new Color("4b5058").Lerp(new Color("6d7078"), rng.Randf());
+        if (rng.Randf() < rust) metal = metal.Lerp(new Color("6e4a36"), rng.RandfRange(0.4f, 0.8f));
+        return metal.Darkened(rng.RandfRange(0f, 0.3f));
+    }
+
+    /// <summary>Known debris: a dark floor on each tile and a heap of wreckage, the same pieces every time for a tile (drawn, not a rule).</summary>
     static ArrayMesh DebrisMesh(IReadOnlyList<Tile> tiles)
     {
         var m = new ArrayMesh();
@@ -123,18 +215,36 @@ public partial class TacticalScreen
                     floorC.Add(fc);
                 }
             }
-            int n = rng.RandiRange(6, 10);
+            // wreckage, not a rock field: torn hull plates, broken girders and a hull section or two from old battles, with a few rocks
+            // between them; hull greys and some rust, in the ships' own light (look pass, Admiral: "debris that reads as wreckage")
+            int n = rng.RandiRange(12, 17);
             for (int r = 0; r < n; r++)
             {
-                float ang = rng.Randf() * Mathf.Tau, dist = Mathf.Sqrt(rng.Randf()) * TacticalLook.T * 0.36f;
+                float ang = rng.Randf() * Mathf.Tau, dist = Mathf.Sqrt(rng.Randf()) * TacticalLook.T * 0.33f;
                 var at = c + new Vector3(Mathf.Cos(ang) * dist, rng.RandfRange(-120, 160), Mathf.Sin(ang) * dist);
-                float size = r == 0 ? rng.RandfRange(220, 320) : rng.RandfRange(60, 200);
-                var scale = new Vector3(rng.RandfRange(0.7f, 1.3f), rng.RandfRange(0.45f, 0.9f), rng.RandfRange(0.7f, 1.3f)) * size;
-                var basis = new Basis(new Vector3(rng.Randf(), rng.Randf(), rng.Randf()).Normalized(), rng.Randf() * Mathf.Tau);
-                var tone = TacticalLook.Debris.Lerp(new Color("7a7066"), rng.Randf()).Darkened(rng.RandfRange(0, 0.25f));
-                var jitter = new Vector3[ico.v.Length];
-                for (int i = 0; i < jitter.Length; i++) jitter[i] = ico.v[i] * rng.RandfRange(0.8f, 1.15f);
-                foreach (int i in ico.idx) { v.Add(at + basis * (jitter[i] * scale)); col.Add(tone); }
+                var basis = new Basis(new Vector3(rng.Randf() - 0.5f, rng.Randf() * 0.4f + 0.1f, rng.Randf() - 0.5f).Normalized(), rng.Randf() * Mathf.Tau)
+                    * new Basis(Vector3.Up, rng.Randf() * Mathf.Tau);
+                float pick = rng.Randf();
+                Vector3 scale; Color tone;
+                if (r < 2) { scale = new Vector3(rng.RandfRange(120, 200), rng.RandfRange(70, 120), rng.RandfRange(380, 560)); tone = WreckTone(rng, 0.15f); } // a hull section
+                else if (pick < 0.40f) { scale = new Vector3(rng.RandfRange(110, 260), rng.RandfRange(8, 18), rng.RandfRange(140, 320)); tone = WreckTone(rng, 0.3f); } // a torn plate
+                else if (pick < 0.75f) { scale = new Vector3(rng.RandfRange(16, 28), rng.RandfRange(16, 28), rng.RandfRange(220, 480)); tone = WreckTone(rng, 0.5f); } // a girder
+                else
+                {
+                    float size = rng.RandfRange(50, 140);
+                    scale = new Vector3(rng.RandfRange(0.7f, 1.3f), rng.RandfRange(0.45f, 0.9f), rng.RandfRange(0.7f, 1.3f)) * size;
+                    tone = TacticalLook.Debris.Lerp(new Color("7a7066"), rng.Randf()).Darkened(rng.RandfRange(0, 0.25f));
+                    var jitter = new Vector3[ico.v.Length];
+                    for (int i = 0; i < jitter.Length; i++) jitter[i] = ico.v[i] * rng.RandfRange(0.8f, 1.15f);
+                    foreach (int i in ico.idx) { v.Add(at + basis * (jitter[i] * scale)); col.Add(tone); }
+                    continue;
+                }
+                // a box with its corners pushed a little: bent, not machined
+                var corner = new Vector3[8];
+                for (int i = 0; i < 8; i++)
+                    corner[i] = new Vector3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -0.5f : 0.5f, (i & 4) == 0 ? -0.5f : 0.5f)
+                        + new Vector3(rng.RandfRange(-0.08f, 0.08f), rng.RandfRange(-0.15f, 0.15f), rng.RandfRange(-0.06f, 0.06f));
+                foreach (int i in BoxIdx) { v.Add(at + basis * (corner[i] * scale)); col.Add(tone); }
             }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
@@ -217,9 +327,10 @@ public partial class TacticalScreen
             }
             if (sel && u.Waypoints != null)
                 foreach (var w in u.Waypoints) TacticalLook.Octagon(_over, TacticalLook.World(w), new Color(TacticalLook.You, 0.9f), 0.3f, 6f);
-            if (u.Order == OrderKind.Attack && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
+            // a target line only for the picked ships: nine ships' lines at once were a web across the screen (Admiral)
+            if (sel && u.Order == OrderKind.Attack && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
             {
-                _over.SurfaceSetColor(new Color(TacticalLook.Enemy, sel ? 0.9f : 0.2f));
+                _over.SurfaceSetColor(new Color(TacticalLook.Enemy, 0.9f));
                 _over.SurfaceAddVertex(d.Shown with { Y = 8 }); _over.SurfaceAddVertex(tp with { Y = 8 });
             }
         }
@@ -233,46 +344,105 @@ public partial class TacticalScreen
     Vector3? TargetPoint(int id) =>
         _draw.TryGetValue(id, out var d) && d.Visible ? d.Shown : Marker(id) is MarkerView m ? TacticalLook.World(m.Anchor) : null;
 
+    IReadOnlyList<(int Unit, Tile Tile)> _ghosts = Array.Empty<(int, Tile)>();
+    (Tile, string, int) _ghostFor;
+
     void DrawOrderGhosts(DragOrder g)
     {
         var picked = PickedOwn().ToList();
         if (picked.Count == 0 || g.Attack >= 0) return;
-        // the members keep their shape around the destination, as the engine moves a group (m7-battle-tactical §7.7: offsets from the anchor
-        // member); this ghost is only a picture of the order, the engine places them
-        var anchor = picked.OrderBy(u => u.Id).First();
-        if (picked.Count > 1)
+        // where the engine will send each member (TacticalBattle.PreviewMove: the same placement the order uses, m7-battle-tactical §7.7), so
+        // the ghost never lies about the group's shape or a member pushed off a blocked tile
+        if (!_b.Field.In(g.Tile)) return;
+        if (_view.KnownDebris.Contains(g.Tile)) { TacticalLook.Octagon(_over, TacticalLook.World(g.Tile), new Color(TacticalLook.Danger, 0.9f), 0.86f, 8f); return; }
+        var ids = picked.Select(u => u.Id).ToList();
+        var key = (g.Tile, string.Join(",", ids), _b.Tick);
+        if (key != _ghostFor) { _ghostFor = key; _ghosts = _b.PreviewMove(_eyes, ids, g.Tile); }
+        foreach (var (id, dest) in _ghosts)
         {
-            float mx = (float)picked.Average(u => u.Anchor.X), my = (float)picked.Average(u => u.Anchor.Y);
-            anchor = picked.OrderBy(u => (u.Anchor.X - mx) * (u.Anchor.X - mx) + (u.Anchor.Y - my) * (u.Anchor.Y - my)).ThenBy(u => u.Id).First();
-        }
-        foreach (var u in picked)
-        {
-            var dest = new Tile(g.Tile.X + u.Anchor.X - anchor.Anchor.X, g.Tile.Y + u.Anchor.Y - anchor.Anchor.Y);
             var c = TacticalLook.World(dest);
-            bool ok = _b.Field.In(dest) && !_view.KnownDebris.Contains(dest);
+            bool ok = !_view.KnownDebris.Contains(dest);
             var col = ok ? new Color(TacticalLook.YouLight, 0.9f) : new Color(TacticalLook.Danger, 0.9f);
             TacticalLook.Octagon(_over, c, col, 0.86f, 8f);
             if (g.Facing >= 0) TacticalLook.Chevron(_over, c, g.Facing, col, 0.34f, 8f);
         }
     }
 
-    // the reach preview: while you drag a single ship's arrival facing, the tiles each side of it would reach from there (engine's PreviewReach)
-    ReachPreview _preview; (int id, Tile t, int f) _previewFor = (-1, default, -1);
+    // The four firing sides (Admiral, step 2 review: "show why facing matters"). With one ship picked: the tiles each side of it reaches from where
+    // it is (engine's PreviewReach), each side's fill as strong as its firepower against the ship's strongest side, and a label per side with its
+    // damage a second and reach (2D overlay, PaintArcLabels). While you drag a single ship's arrival facing: the same from the tile you point at.
+    ReachPreview _preview; (int id, Tile t, int f, int tick) _previewFor = (-1, default, -1, -1);
+    /// <summary>What the arcs on screen show now: the ship, the tile and facing they are drawn from, and its firepower and reach per side.</summary>
+    (int id, Tile at, int facing, IReadOnlyList<long> fire, IReadOnlyList<int> reach)? _arcs;
+
+    /// <summary>One hue for all four firing sides, brightness by strength only, apart from the blue-grey sight floor (Admiral, #575 review).</summary>
+    static readonly Color ArcHue = new("5fe0c8");
 
     void DrawPreviewFill()
     {
         _fill.ClearSurfaces();
-        var picked = PickedOwn().ToList();
-        if (_drag is not DragOrder g || g.Facing < 0 || g.Attack >= 0 || picked.Count != 1 || !_b.Field.In(g.Tile)) { _preview = null; return; }
+        _arcs = null;
+        var picked = _view.Own.Where(u => _sel.Contains(u.Id) && !u.IsSquadron).ToList();
+        if (picked.Count != 1 || _ended || picked[0].FirepowerMilli == null) { _preview = null; return; }
         var u = picked[0];
-        var key = (u.Id, g.Tile, g.Facing);
-        if (key != _previewFor) { _previewFor = key; _preview = _b.PreviewReach(u.Id, g.Tile, g.Facing); }
+        Tile at = u.Anchor; int facing = u.TurnTo;
+        if (_drag is DragOrder g)
+        {
+            if (g.Attack >= 0 || g.Facing < 0 || !_b.Field.In(g.Tile) || !Mine(u)) { _preview = null; return; }
+            at = g.Tile; facing = g.Facing;
+        }
+        // the cache is refreshed each tick: guns lost to hits shorten a side's reach
+        var key = (u.Id, at, facing, _b.Tick);
+        if (key != _previewFor) { _previewFor = key; _preview = _b.PreviewReach(u.Id, at, facing); }
         if (_preview == null) return;
-        // fore light, the broadsides blue, aft grey: where each side's guns reach
-        Color[] arcCol = { new(0.92f, 0.92f, 0.92f, 0.10f), new(0.55f, 0.55f, 0.55f, 0.08f), new(TacticalLook.You, 0.12f), new(TacticalLook.You, 0.12f) };
+        _arcs = (u.Id, at, facing, u.FirepowerMilli, u.Reach);
+        long max = Math.Max(1, u.FirepowerMilli.Max());
         _fill.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
-        for (int k = 0; k < 4; k++) foreach (var t in _preview.ArcTiles[k]) TacticalLook.OctagonFill(_fill, TacticalLook.World(t), arcCol[k], 0.96f, 1f);
+        for (int k = 0; k < 4; k++)
+        {
+            if (u.FirepowerMilli[k] <= 0) continue;
+            var col = new Color(ArcHue, 0.04f + 0.24f * u.FirepowerMilli[k] / max);
+            foreach (var t in _preview.ArcTiles[k]) TacticalLook.OctagonFill(_fill, TacticalLook.World(t), col, 0.96f, 1f);
+        }
         _fill.SurfaceSetColor(Colors.Transparent); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero);
         _fill.SurfaceEnd();
+    }
+
+    /// <summary>Direction of a firing side on the field for a facing (fore = facing, starboard = two steps clockwise).</summary>
+    static Vector3 ArcDir(int facing, int k) => TacticalLook.FacingVector(k switch { 0 => facing, 1 => facing + 4, 2 => facing + 6, _ => facing + 2 }).Normalized();
+
+    /// <summary>The label of each firing side: "port 36/s, 6 tiles", placed out along that side, or "port: no guns".</summary>
+    void PaintArcLabels(CanvasItem ci, Font font)
+    {
+        if (_arcs is not var (id, at, facing, fire, reach)) return;
+        long max = Math.Max(1, fire.Max());
+        // HUD panels a label must never sit under: try spots out along the side, nearest the middle of its reach first
+        var hud = new List<Rect2>();
+        foreach (Control c in new Control[] { _unitPanel, _rosterPanel, _hoverPanel, _feedBox, _topBar, _keys })
+            if (c != null && c.Visible) hud.Add(c.GetGlobalRect().Grow(6));
+        var screen = GetViewportRect().Grow(-8);
+        var placed = new List<Rect2>();
+        for (int k = 0; k < 4; k++)
+        {
+            string name = TacticalLook.ArcName((Arc)k);
+            string text = fire[k] <= 0 ? $"{name}: no guns" : $"{name} {TacticalLook.PerSecond(fire[k])}/s, {reach[k]} tiles";
+            var col = fire[k] <= 0 ? Ui.Text3 : new Color(ArcHue.Lightened(0.55f), 0.55f + 0.45f * fire[k] / max);
+            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+            int r = Math.Max(2, reach?[k] ?? 0);
+            Rect2? best = null;
+            foreach (float f in new[] { 0.55f, 0.4f, 0.7f, 0.3f, 0.85f, 0.2f, 1.0f })
+            {
+                var p3 = TacticalLook.World(at) + ArcDir(facing, k) * Math.Max(1.2f, r * f) * TacticalLook.T + Vector3.Up * 60;
+                if (_cam.IsPositionBehind(p3)) continue;
+                var p = _cam.UnprojectPosition(p3);
+                var box = new Rect2(p - new Vector2(size.X / 2 + 4, size.Y / 2 + 2), size + new Vector2(8, 5));
+                if (!screen.Encloses(box) || hud.Any(h => h.Intersects(box)) || placed.Any(q => q.Intersects(box))) continue;
+                best = box; break;
+            }
+            if (best is not Rect2 b) continue; // nowhere clear on screen: the unit panel still lists all four sides
+            placed.Add(b);
+            ci.DrawRect(b, new Color(0, 0, 0, 0.62f));
+            ci.DrawString(font, b.Position + new Vector2(4, 2 + font.GetAscent(14)), text, HorizontalAlignment.Left, -1, 14, col);
+        }
     }
 }

@@ -31,6 +31,13 @@ public sealed class TacticalScript
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         },
+        // the whole field with heavy debris: wreckage must read as an obstacle, not a unit, at a glance
+        "debris" => new BattleTestSetup
+        {
+            Name = "script-debris", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 14,
+            Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
         _ => new BattleTestSetup
         {
             Name = "script-orders", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
@@ -43,7 +50,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind == "look" ? s.ScriptLook(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -160,6 +167,20 @@ public partial class TacticalScreen
         sc.Check(_b.Phase == Phase.Running, "Begin battle starts the clock");
         _paused = true;
 
+        // fog you can see: the shaded area is the engine's sight, every own ship stands in it, and some of the field is not seen
+        await Ticks(1);
+        sc.Check(_sight != null && _view.Own.All(u => _sight.Contains(u.Anchor)) && _sight.Count < _b.Field.Tiles.Count,
+            $"fog: {_sight?.Count ?? 0} of {_b.Field.Tiles.Count} tiles seen, every own ship inside");
+        ShowWholeField(); await Frames(40);
+        await Shot(sc, "script-fog-whole.png");
+
+        // the four firing sides of one picked ship, with their labels
+        SelectIds(new[] { a.Id });
+        await Reveal(a.Anchor);
+        _distGoal = 14000; await Frames(30);
+        sc.Check(_arcs is { } arcs && arcs.id == a.Id && arcs.fire.Count == 4 && arcs.fire.Any(f => f > 0), $"picking {NameOf(a.Id)} shows its four firing sides");
+        await Shot(sc, "script-arcs.png");
+
         // 3. right click on an empty tile: a move
         var b = own[1];
         await Reveal(b.Anchor);
@@ -215,6 +236,22 @@ public partial class TacticalScreen
         var cEnd = Own(c.Id);
         sc.Check(cEnd != null && cEnd.Anchor == dest3 && cEnd.Facing == 6, $"it arrives at {dest3} facing west (engine: {cEnd?.Anchor}, facing {cEnd?.Facing})");
 
+        // 7b. a group order: while the right button is held the ghosts show where each ship goes; after release the engine sends them exactly there
+        var grp = _view.Own.Where(Mine).OrderBy(u => u.Id).Take(3).ToList();
+        SelectIds(grp.Select(u => u.Id));
+        var gdest = Free(new Tile(grp[0].Anchor.X + 1, grp[0].Anchor.Y + toward * 3));
+        await Reveal(gdest);
+        var gp = ScreenOf(gdest);
+        MoveMouse(gp, Vector2.Zero); await Frames(1);
+        Mouse(MouseButton.Right, true, gp); await Frames(1);
+        MoveMouse(gp + new Vector2(2, 0), new Vector2(2, 0)); await Frames(3);
+        var ghosts = _ghosts.ToList();
+        await Shot(sc, "script-group-ghosts.png");
+        Mouse(MouseButton.Right, false, gp + new Vector2(2, 0)); await Frames(2);
+        await Ticks(1);
+        sc.Check(ghosts.Count == grp.Count && ghosts.All(g => Own(g.Unit)?.Waypoints is { Count: > 0 } w && w[^1] == g.Tile),
+            $"group ghosts = the engine's destinations ({string.Join(", ", ghosts.Select(g => $"{NameOf(g.Unit)} {g.Tile}"))})");
+
         // 8. attack an enemy you see or remember: right click on it
         await Ticks(5);
         int target = _view.Enemies.Select(e => e.Id).Concat(_view.Markers.Select(m => m.Id)).FirstOrDefault(-1);
@@ -241,7 +278,15 @@ public partial class TacticalScreen
             if (!midShot && _bolts.Count > 30) { _speed = 1; FocusOn(_view.Own.Select(u => u.Id)); await Frames(30); await Shot(sc, "script-5-fight.png"); midShot = true; _speed = 16; }
         }
         sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
+        await Frames(5);
+        sc.Check(_reportScroll != null && _reportTable.GetMinimumSize().Y <= _reportScroll.Size.Y + 2,
+            $"the report shows every ship row (table {_reportTable?.GetMinimumSize().Y:0} px, room {_reportScroll?.Size.Y:0} px)");
         await Shot(sc, "script-6-report.png");
+        sc.Log("sounds played: " + string.Join(", ", SoundsPlayed.Select(kv => $"{kv.Key} {kv.Value}")));
+        foreach (var need in new[] { "ui-select", "ui-move", "ui-attack", "ui-refused", "hit-hull", "alarm-ship-lost", "alarm-sighted" })
+            sc.Check(SoundsPlayed.GetValueOrDefault(need) > 0, $"sound {need} played");
+        sc.Check(SoundsPlayed.Keys.Any(k => k.StartsWith("gun-")) && SoundsPlayed.Keys.Any(k => k.StartsWith("explosion-")), "gun and explosion sounds played");
+        sc.Check(_engine != null, "the engine hum is loaded and looping");
         sc.Finish(GetTree());
     }
 
@@ -249,7 +294,7 @@ public partial class TacticalScreen
     public async Task ScriptLook(TacticalScript sc)
     {
         await Frames(10);
-        string tag = $"pitch{Pitch:0}";
+        string tag = Setup.Debris == 14 ? $"debris14-pitch{Pitch:0}" : $"pitch{Pitch:0}";
         await Shot(sc, $"look-{tag}-start.png");
         // you defend in the set formation; the computer admiral attacks you
         if (_b.Phase == Phase.Deployment) BeginBattle();
@@ -266,6 +311,14 @@ public partial class TacticalScreen
         _distGoal = 9000; _dist = 9000; _pivot = _pivotGoal;
         await Frames(20);
         await Shot(sc, $"look-{tag}-close.png");
+        // the debris up close: wreckage, in the ships' light
+        if (_view.KnownDebris.Count > 0)
+        {
+            var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, _view.Own.First().Anchor)).First();
+            _pivotGoal = _pivot = TacticalLook.World(rock); _distGoal = 5500; _dist = 5500;
+            await Frames(20);
+            await Shot(sc, $"look-{tag}-debris.png");
+        }
         sc.Finish(GetTree());
     }
 }
