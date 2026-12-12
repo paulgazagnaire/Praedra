@@ -12,6 +12,7 @@ public partial class StartMenu : Control
     public event Action<Side, Preset, Praedra.Core.Battle.BattleRuleset> NewGameRequested;
     public event Action<string> LoadRequested;   // a save path
     public event Action QuitRequested;
+    public event Action BattleBenchRequested; // the battle drawing test (tactical space battle, step 1)
 
     Side _side = Side.Hand;
     Preset _preset = Preset.Medium;
@@ -95,6 +96,9 @@ public partial class StartMenu : Control
         _slots = Ui.VBox(2);
         _slots.Visible = false;
         box.AddChild(_slots);
+        var bench = Big("Battle drawing test", () => BattleBenchRequested?.Invoke());
+        bench.TooltipText = Ui.Wrap("Measures how big a space battle this computer draws smoothly: 20, 40 and 80 ships with their fighters and gun fire. About 2 minutes; take a screenshot of the result.");
+        box.AddChild(bench);
         box.AddChild(Big("Quit", () => QuitRequested?.Invoke()));
     }
 

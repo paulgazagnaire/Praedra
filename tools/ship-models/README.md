@@ -1,0 +1,46 @@
+# Ship models (tactical space battle)
+
+Turns the Ship Designer's hulls into the game's model files. The hulls are drawn by code on the design canvas "Praedra ships, dithered"
+(`/mnt/project-files/praedra/look-dev/ships-dithered/logic.js`, the same code as `look-dev/ship-kit/logic.js`). This tool runs that
+code unchanged in Node with the real three.js (0.147, the canvas's version) and no browser, calls the canvas's own `rebuild()` for
+every class, and writes what it built to `godot/art/ships/`. Nothing is redrawn or copied by hand, so a model cannot drift from its
+design.
+
+```
+cd tools/ship-models
+npm install                      # once: three 0.147
+node convert.js --pull           # copy the shared folder's current logic.js into source/, then convert every class
+node convert.js                  # convert from source/logic.js (the copy this repo's models were made from)
+node convert.js --check          # fail if godot/art/ships differs from what source/logic.js makes now
+```
+
+After any change on the canvas: `node convert.js --pull`, look at the line-up (below), commit `source/logic.js` and `godot/art/ships/`.
+The same input always gives the same bytes (no time stamps), so a re-run with no design change shows no diff.
+
+## What it writes
+
+- `godot/art/ships/<id>.pship`: one gzip file per class (layout at the top of `convert.js`). Positions are kept to 1/65,535 of the
+  model's box, colours as sRGB bytes (the mid tone of each colour's four-tone ramp, as the canvas stores them). Corners are shared only
+  where position and colour both match, so faces keep their flat colours; the game's shader makes flat normals itself.
+- Two lower-detail versions per ship for far views: the same mesh with its small parts left out (a part = faces that touch: a box,
+  a gun, a plate). Version 1 drops parts under 2% of the ship's length, version 2 under 8%. Nothing is moved or reshaped. The game swaps
+  to them by camera distance (`ShipModels.Spawn`).
+- `godot/art/ships/index.json`: every class of `data/design/combat-ship-stats.csv` with its model, triangles, size in metres, the lore
+  length and a flag when the model is more than 15% off it. The harvester has no model: `standIn: true`.
+
+## Sizes
+
+Capital hulls are all built at 45 m a model unit on the canvas, so their true relative sizes come straight from the code (Edict
+2,980 m over its engine bells, Mandate 1,070 m, Bond 311 m). Fighters and drones are built at their own working scales, so they are
+sized to the lore length (`classes.csv`, from specs/creative/12 §7 and 10 §8). Axes in the files: bow +X, up +Y, starboard +Z; the game
+loader turns them to Godot's bow -Z.
+
+## Checking the models in the game
+
+```
+cd godot
+G=/path/to/Godot_v4.7.1-stable_mono_linux.x86_64
+xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/all.png all              # every capital ship at true relative size
+xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/hand.png gallery-hand    # one cell each: gallery-hand, gallery-collective, gallery-fighters
+xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/far.png gallery-hand --far 2   # the far versions
+```

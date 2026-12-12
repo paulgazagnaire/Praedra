@@ -1,0 +1,9 @@
+{
+  "name": "praedra-ship-models",
+  "private": true,
+  "description": "Turns the Ship Designer's hull builders (look-dev logic.js) into the game's ship model files.",
+  "type": "commonjs",
+  "dependencies": {
+    "three": "0.147.0"
+  }
+}

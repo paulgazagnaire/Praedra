@@ -34,6 +34,14 @@ public partial class Main : Control
         GameBoot.LoadData();
         if (_args.Contains("--playtest")) { Playtest(); return; }
         if (Arg("--planet-shots") is string shotDir) { PlanetShots(shotDir); return; }
+        // the tactical space battle, step 1: the battle drawing test and the ship model line-up (Scripts/Battle/)
+        if (_args.Contains("--battle-bench")) { ShowBench(); return; }
+        if (Arg("--ship-lineup") is string lineup)
+        {
+            int at = Array.IndexOf(_args, "--ship-lineup");
+            Swap(new Battle.ShipLineup { ShotPath = lineup, Group = at + 2 < _args.Length && !_args[at + 2].StartsWith("--") ? _args[at + 2] : "hand", Dither = _args.Contains("--dither"), Far = int.TryParse(Arg("--far"), out int far) ? far : 0 });
+            return;
+        }
         if (smoke) { Smoke(); GetTree().Quit(); return; }
 
         // --zones on|off: switch InfluenceZones for the games started or loaded here (screenshots; rule: m6-influence-zones §Switch)
@@ -76,8 +84,16 @@ public partial class Main : Control
         menu.NewGameRequested += (side, preset, rules) => StartGame(GameSession.New(GameBoot.LoadData(), side, preset, rules, NewGameSeed()), newGame: true);
         menu.LoadRequested += LoadSave;
         menu.QuitRequested += () => GetTree().Quit();
+        menu.BattleBenchRequested += ShowBench;
         Swap(menu);
         if (shot != null) ScreenshotLater(shot, shotFrames);
+    }
+
+    void ShowBench()
+    {
+        var bench = new Battle.BattleBench();
+        bench.Done += () => ShowMenu();
+        Swap(bench);
     }
 
     void ScreenshotLater(string path, int frames)
