@@ -1367,4 +1367,40 @@ public class TacticalBattleTests
         long f1 = First(full, 1).ShieldLost + First(full, 1).HullLost, h1 = First(half, 1).ShieldLost + First(half, 1).HullLost;
         Assert.True(f1 > 0 && Math.Abs(2 * h1 - f1) <= 2, $"starboard: {f1} at 100, {h1} at 50");
     }
+
+    // ---------------------------------------------------------------- QA-151: ships of several tiles measure from their nearest tile
+
+    /// <summary>A Barricade (one tile) off a big Hand ship facing north at (0,0); both defensive. Which of the two fire in 6 s.</summary>
+    private static (bool Small, bool Big) Exchange(string big, Tile at)
+    {
+        // both sides see far (sight is not under test here): data loaded with SightBase 20
+        var p = NoClose with { SightBase = 20 };
+        var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p);
+        var setup = new TacticalSetup { Collective = Side_(Commander.None, "Barricade"), Hand = Side_(Commander.None, big), Diameter = 34, DebrisPercent = 0 };
+        var b = TB.Create(setup, data, p);
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.PutForTest(0, at, Dirs.Toward(at, new Tile(0, 0)));
+        b.SetBehaviourForTest(0, Behaviour.Defensive);
+        b.SetBehaviourForTest(1, Behaviour.Defensive);
+        b.DrainEvents(null);
+        var ev = new List<TacticalEvent>();
+        for (int i = 0; i < 60; i++) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        return (ev.Any(e => e is Salvo s && s.Shooter == 0), ev.Any(e => e is Salvo s && s.Shooter == 1));
+    }
+
+    [Theory] // m7-battle-tactical T69 (QA-151): reach between footprints is measured on their nearest tiles, both ways, so a big ship always answers
+    [InlineData("Edict", 0, -10)]   // off the bow: 9 tiles from the bow tile, 10 from the middle (reach 9 both)
+    [InlineData("Edict", 0, 10)]    // off the stern
+    [InlineData("Edict", 9, 0)]     // off a flank
+    [InlineData("Edict", 6, -7)]    // off the bow quarter
+    [InlineData("harvester", 0, -9)] // 3 x 3: 8 tiles from the near row (its reach 8), 9 from the middle
+    [InlineData("harvester", 9, 0)]
+    [InlineData("harvester", 7, -7)] // the corner tile
+    [InlineData("harvester", 0, 9)]
+    public void BigShipsAnswerFromTheirNearestTile(string big, int x, int y)
+    {
+        var (small, bigFires) = Exchange(big, new Tile(x, y));
+        Assert.True(small, "the Barricade should fire");
+        Assert.True(bigFires, $"the {big} should answer");
+    }
 }
