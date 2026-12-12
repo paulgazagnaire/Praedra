@@ -95,8 +95,10 @@ public partial class TacticalScreen
 
         // ---- unit panel (bottom centre)
         _unitPanel = Ui.Hud(12, 8);
-        _unitPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
-        _unitPanel.GrowHorizontal = GrowDirection.Both;
+        // bottom left, under the roster (Admiral, #589 review: the picked ship must never be covered by its own panel; the camera centres it)
+        _unitPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
+        _unitPanel.GrowHorizontal = GrowDirection.End;
+        _unitPanel.OffsetLeft = 8;
         _unitPanel.GrowVertical = GrowDirection.Begin;
         _unitPanel.OffsetBottom = -8;
         _unitPanel.CustomMinimumSize = new Vector2(560, 0);

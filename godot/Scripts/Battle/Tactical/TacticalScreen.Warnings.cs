@@ -137,7 +137,7 @@ public partial class TacticalScreen
         int left = _view.TicksToClose[(int)_eyes];
         float a = left <= FlashTicks ? 0.10f + 0.30f * pulse : 0.09f;
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
-        foreach (var t in _nextRow) TacticalLook.OctagonFill(im, TacticalLook.World(t), new Color(TacticalLook.Danger, a), 0.96f, -1f);
+        foreach (var t in _nextRow) TacticalLook.TileFill(im, TacticalLook.World(t), new Color(TacticalLook.Danger, a), 0.96f, -1f);
         im.SurfaceEnd();
     }
 }

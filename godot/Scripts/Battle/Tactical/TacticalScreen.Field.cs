@@ -48,12 +48,10 @@ public partial class TacticalScreen
         var c = new Color(1, 1, 1, GridAlpha);
         foreach (var t in f.Tiles)
         {
-            var centre = TacticalLook.World(t);
-            for (int i = 0; i < 8; i++)
+            var p = TacticalLook.TileCorners(TacticalLook.World(t));
+            for (int i = 0; i < p.Length; i++)
             {
-                float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-                pts.Add(centre + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * TacticalLook.OctR);
-                pts.Add(centre + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * TacticalLook.OctR);
+                pts.Add(p[i]); pts.Add(p[(i + 1) % p.Length]);
                 cols.Add(c); cols.Add(c);
             }
         }
@@ -121,13 +119,13 @@ public partial class TacticalScreen
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
         foreach (var t in _b.Field.Tiles)
         {
-            if (_sight.Contains(t)) TacticalLook.OctagonFill(im, TacticalLook.World(t), new Color(SeenFloor, SeenFloorAlpha), 1.0f, -3f);
+            if (_sight.Contains(t)) TacticalLook.TileFill(im, TacticalLook.World(t), new Color(SeenFloor, SeenFloorAlpha), 1.0f, -3f);
             else
             {
                 // the veil: a full square so the gaps between octagons are covered too; an octagon on the rim, so nothing sticks out of the field
                 var c = TacticalLook.World(t); float h = TacticalLook.T / 2f;
                 float veil = VeilAlpha * (near.TryGetValue(t, out int step) ? (step == 1 ? 0.35f : 0.65f) : 1f);
-                if (_b.Field.IsEdge(t)) { TacticalLook.OctagonFill(im, c, new Color(0, 0, 0, veil), 0.5f / 0.48f, VeilY); continue; }
+                if (_b.Field.IsEdge(t)) { TacticalLook.TileFill(im, c, new Color(0, 0, 0, veil), 0.5f / 0.48f, VeilY); continue; }
                 im.SurfaceSetColor(new Color(0, 0, 0, veil));
                 var a = c + new Vector3(-h, VeilY, -h); var b = c + new Vector3(h, VeilY, -h); var d = c + new Vector3(h, VeilY, h); var e = c + new Vector3(-h, VeilY, h);
                 im.SurfaceAddVertex(a); im.SurfaceAddVertex(b); im.SurfaceAddVertex(d);
@@ -172,7 +170,7 @@ public partial class TacticalScreen
         }
         if (tiles.Count == 0) return;
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
-        foreach (var (t, c) in tiles) TacticalLook.OctagonFill(im, TacticalLook.World(t), c, 1f, -2f);
+        foreach (var (t, c) in tiles) TacticalLook.TileFill(im, TacticalLook.World(t), c, 1f, -2f);
         im.SurfaceEnd();
     }
 
@@ -284,25 +282,25 @@ public partial class TacticalScreen
             {
                 // a squadron's tile: a smaller, fainter octagon inside, so a tile shared with a ship still reads as the ship's
                 if (shipTiles.Contains(u.Anchor) && !sel) continue;
-                TacticalLook.Octagon(_occ, TacticalLook.World(u.Anchor), new Color(c, sel ? 0.9f : 0.35f), 0.62f, 3f);
+                TacticalLook.TileOutline(_occ, TacticalLook.World(u.Anchor), new Color(c, sel ? 0.9f : 0.35f), 0.62f, 3f);
                 occLines++;
                 continue;
             }
             foreach (var t in u.Tiles)
             {
-                TacticalLook.Octagon(_occ, TacticalLook.World(t), new Color(c, sel ? 0.95f : 0.5f), 1f, 3f);
-                if (sel) TacticalLook.Octagon(_occ, TacticalLook.World(t), new Color(c, 0.6f), 0.9f, 3f);
+                TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, sel ? 0.95f : 0.5f), 1f, 3f);
+                if (sel) TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.6f), 0.9f, 3f);
                 occLines++;
             }
         }
         foreach (var m in _view.Markers)
-            foreach (var t in m.Tiles) { TacticalLook.Octagon(_occ, TacticalLook.World(t), new Color(SideColor(m.Side), 0.22f), 0.94f, 3f); occLines++; }
+            foreach (var t in m.Tiles) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(SideColor(m.Side), 0.22f), 0.94f, 3f); occLines++; }
         if (occLines == 0) { _occ.SurfaceSetColor(Colors.Transparent); _occ.SurfaceAddVertex(Vector3.Zero); _occ.SurfaceAddVertex(Vector3.Zero); }
         _occ.SurfaceEnd();
 
         _over.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Over);
         // the tile under the mouse at 30%
-        if (_hover is Tile h && _b.Field.In(h)) TacticalLook.Octagon(_over, TacticalLook.World(h), new Color(1, 1, 1, HoverAlpha), 1f, 5f);
+        if (_hover is Tile h && _b.Field.In(h)) TacticalLook.TileOutline(_over, TacticalLook.World(h), new Color(1, 1, 1, HoverAlpha), 1f, 5f);
         // paths and attack lines of your ships: 100% for the picked ones, 20% for the rest (Paul's design)
         foreach (var u in _own)
         {
@@ -331,7 +329,7 @@ public partial class TacticalScreen
                 }
             }
             if (sel && u.Waypoints != null)
-                foreach (var w in u.Waypoints) TacticalLook.Octagon(_over, TacticalLook.World(w), new Color(TacticalLook.You, 0.9f), 0.3f, 6f);
+                foreach (var w in u.Waypoints) TacticalLook.TileOutline(_over, TacticalLook.World(w), new Color(TacticalLook.You, 0.9f), 0.3f, 6f);
             // a target line only for the picked ships: nine ships' lines at once were a web across the screen (Admiral)
             if (sel && u.Order is (OrderKind.Attack or OrderKind.Defend) && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
             {
@@ -367,7 +365,7 @@ public partial class TacticalScreen
         // where the engine will send each member (TacticalBattle.PreviewMove: the same placement the order uses, m7-battle-tactical §7.7), so
         // the ghost never lies about the group's shape or a member pushed off a blocked tile
         if (!_b.Field.In(g.Tile)) return;
-        if (_view.KnownDebris.Contains(g.Tile)) { TacticalLook.Octagon(_over, TacticalLook.World(g.Tile), new Color(TacticalLook.Danger, 0.9f), 0.86f, 8f); return; }
+        if (_view.KnownDebris.Contains(g.Tile)) { TacticalLook.TileOutline(_over, TacticalLook.World(g.Tile), new Color(TacticalLook.Danger, 0.9f), 0.86f, 8f); return; }
         var ids = picked.Select(u => u.Id).ToList();
         var key = (g.Tile, string.Join(",", ids), _b.Tick);
         if (key != _ghostFor) { _ghostFor = key; _ghosts = _b.PreviewMove(_eyes, ids, g.Tile); }
@@ -376,7 +374,7 @@ public partial class TacticalScreen
             var c = TacticalLook.World(dest);
             bool ok = !_view.KnownDebris.Contains(dest);
             var col = ok ? new Color(TacticalLook.YouLight, 0.9f) : new Color(TacticalLook.Danger, 0.9f);
-            TacticalLook.Octagon(_over, c, col, 0.86f, 8f);
+            TacticalLook.TileOutline(_over, c, col, 0.86f, 8f);
             if (g.Facing >= 0) TacticalLook.Chevron(_over, c, g.Facing, col, 0.34f, 8f);
         }
     }
@@ -390,18 +388,21 @@ public partial class TacticalScreen
 
     /// <summary>One hue for all four firing sides, brightness by strength only, apart from the blue-grey sight floor (Admiral, #575 review).</summary>
     static readonly Color ArcHue = new("5fe0c8");
+    /// <summary>The firing sides' outlines this frame (drawn with the other lines in DrawSpecials' line surface).</summary>
+    readonly List<(Vector3 a, Vector3 b, Color c)> _arcLines = new();
 
     void DrawPreviewFill()
     {
         _fill.ClearSurfaces();
         _arcs = null;
         var picked = _own.Where(u => _sel.Contains(u.Id) && !u.IsSquadron).ToList();
+        _arcLines.Clear();
         if (picked.Count != 1 || _ended || picked[0].FirepowerMilli == null) { _preview = null; return; }
         var u = picked[0];
         Tile at = u.Anchor; int facing = u.TurnTo;
         if (_drag is DragOrder g)
         {
-            if (g.Attack >= 0 || g.Facing < 0 || !_b.Field.In(g.Tile) || !Mine(u)) { _preview = null; return; }
+            if (g.Attack >= 0 || g.Facing < 0 || !_b.Field.In(g.Tile) || !Mine(u)) { _preview = null; _arcLines.Clear(); return; }
             at = g.Tile; facing = g.Facing;
         }
         // the cache is refreshed each tick: guns lost to hits shorten a side's reach
@@ -410,15 +411,26 @@ public partial class TacticalScreen
         if (_preview == null) return;
         _arcs = (u.Id, at, facing, u.FirepowerMilli, u.Reach);
         long max = Math.Max(1, u.FirepowerMilli.Max());
+        // Admiral (#589 review): a picked ship must not paint the field. Each firing side is an outline, brighter for a stronger side, over a
+        // barely-there fill; the strong fill only while you drag a facing (the moment you are choosing a side)
+        bool dragging = _drag is { Facing: >= 0 };
         _fill.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
         for (int k = 0; k < 4; k++)
         {
             if (u.FirepowerMilli[k] <= 0) continue;
-            var col = new Color(ArcHue, 0.04f + 0.24f * u.FirepowerMilli[k] / max);
-            foreach (var t in _preview.ArcTiles[k]) TacticalLook.OctagonFill(_fill, TacticalLook.World(t), col, 0.96f, 1f);
+            float s = (float)u.FirepowerMilli[k] / max;
+            var col = new Color(ArcHue, dragging ? 0.04f + 0.24f * s : 0.025f);
+            foreach (var t in _preview.ArcTiles[k]) TacticalLook.TileFill(_fill, TacticalLook.World(t), col, 0.96f, 1f);
         }
         _fill.SurfaceSetColor(Colors.Transparent); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero);
         _fill.SurfaceEnd();
+        _arcLines.Clear();
+        for (int k = 0; k < 4; k++)
+        {
+            if (u.FirepowerMilli[k] <= 0) continue;
+            float s = (float)u.FirepowerMilli[k] / max;
+            foreach (var seg in TacticalLook.RegionOutline(_preview.ArcTiles[k], 4f)) _arcLines.Add((seg.a, seg.b, new Color(ArcHue, 0.30f + 0.65f * s)));
+        }
     }
 
     /// <summary>Direction of a firing side on the field for a facing (fore = facing, starboard = two steps clockwise).</summary>

@@ -636,9 +636,9 @@ public partial class TacticalScreen
         Enemy(new InterdictionOrder(snare, true));
         await Ticks(2);
         sc.Check(_view.Interdicted.Count == 1 && Said("Enemy interdiction field"), $"an enemy field on you: the messages say so ({(_view.Enemies.Any(u => u.Id == snare) ? "interdictor in sight" : "interdictor unseen")})");
-        sc.Check(BannerLines.Any(l => l.StartsWith("Enemy interdiction field from")), $"and a banner stays up: {BannerLines.FirstOrDefault(l => l.StartsWith("Enemy"))}");
+        sc.Check(BannerLines.Any(l => l.StartsWith("Enemy interdiction field, ")), $"and a banner stays up: {BannerLines.FirstOrDefault(l => l.StartsWith("Enemy"))}");
         if (!_view.Enemies.Any(u => u.Id == snare))
-            sc.Check(BannerLines.Any(l => l.Contains("(bearing as of")) && TrapHints.Any(h => h.Unit < 0), "the interdictor unseen: the banner and the arrow on the rim give its direction");
+            sc.Check(BannerLines.Any(l => l.Contains("somewhere to the")) && TrapHints.Any(h => h.Unit < 0), "the interdictor unseen: the banner and the arrow on the rim give its direction");
         ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
         await Shot(sc, "specials-5-trapped-hint.png");
 

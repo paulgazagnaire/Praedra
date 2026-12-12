@@ -97,6 +97,36 @@ public static class TacticalLook
         for (int i = 1; i < 7; i++) { im.SurfaceAddVertex(p[0]); im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[i + 1]); }
     }
 
+    /// <summary>A tile's corners round its centre, in order (the six-sided grid replaces this with six).</summary>
+    public static Vector3[] TileCorners(Vector3 c, float scale = 1f, float y = 0f)
+    {
+        float r = OctR * scale;
+        var p = new Vector3[8];
+        for (int i = 0; i < 8; i++) { float a = Mathf.Pi / 8 + i * Mathf.Pi / 4; p[i] = c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
+        return p;
+    }
+
+    /// <summary>The outline of a set of tiles: each tile edge whose neighbour across it (the tile whose centre mirrors this one's in the edge)
+    /// is not in the set. Shape-neutral: it reads the corners and finds neighbours by position. Returns line segment pairs.</summary>
+    public static List<(Vector3 a, Vector3 b)> RegionOutline(IEnumerable<Tile> tiles, float y = 0f)
+    {
+        var set = new HashSet<Tile>(tiles);
+        var segs = new List<(Vector3, Vector3)>();
+        foreach (var t in set)
+        {
+            var c = World(t);
+            var p = TileCorners(c, 1f, y);
+            for (int i = 0; i < p.Length; i++)
+            {
+                var a = p[i]; var b = p[(i + 1) % p.Length];
+                var mid = (a + b) / 2; mid.Y = 0;
+                var across = TileAt(c + (mid - c) * 2f);
+                if (!set.Contains(across)) segs.Add((a, b));
+            }
+        }
+        return segs;
+    }
+
     /// <summary>A tile's outline, whatever the tile's shape (the six-sided grid replaces only these two).</summary>
     public static void TileOutline(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f) => Octagon(im, c, col, scale, y);
     /// <summary>A tile filled, whatever the tile's shape.</summary>

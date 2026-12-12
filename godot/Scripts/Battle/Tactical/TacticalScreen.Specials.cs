@@ -180,9 +180,10 @@ public partial class TacticalScreen
         if (hints.Count > 0)
         {
             var h = hints.OrderByDescending(x => x.Unit).First();
-            string from = h.Unit >= 0 ? $"from {NameOf(h.Unit)}" : $"from the {CompassWords(h.Hint)} (bearing as of {TacticalLook.Clock(_view.Tick - h.HintTick)} ago)";
+            // the arrow on the rim carries the bearing's freshness (Admiral, #589 review)
+            string from = h.Unit >= 0 ? $"from {NameOf(h.Unit)}" : h.Hint == Compass.Centre ? "somewhere near the centre" : $"somewhere to the {CompassWords(h.Hint)}";
             bool waiting = _own.Any(u => Mine(u) && u.CountdownTicksLeft >= 0);
-            lines.Add(($"Enemy interdiction field {from}: none of your ships can jump out until it is off or destroyed.", waiting ? TacticalLook.Danger : Ui.Warn));
+            lines.Add(($"Enemy interdiction field, {from}. No ship of yours can jump until it is off or destroyed.", waiting ? TacticalLook.Danger : Ui.Warn));
             danger |= waiting;
         }
         // your ships held by a Hold beam
@@ -212,7 +213,9 @@ public partial class TacticalScreen
         if (fields.Count > 0 || hints.Count > 0)
         {
             float r = (_b.Field.Radius + 0.5f) * TacticalLook.T;
-            for (int k = 0; k < 2; k++) lines += Circle(_spec, Vector3.Zero, r + k * 160, new Color(Violet, (k == 0 ? 0.55f : 0.25f) + 0.2f * pulse), 160, 6);
+            // a band, not a hairline (Admiral, #589 review: too thin to notice at play zoom)
+            fills += Band(_specFill, Vector3.Zero, r - 120, r + 380, new Color(Violet, 0.22f + 0.18f * pulse), 160, 3);
+            for (int k = 0; k < 2; k++) lines += Circle(_spec, Vector3.Zero, r + k * 260, new Color(Violet, 0.75f + 0.2f * pulse), 160, 6);
             // rings breathing out of each interdictor you see
             foreach (var u in fields)
                 if (_draw.TryGetValue(u.Id, out var d) && d.Visible)
@@ -246,17 +249,26 @@ public partial class TacticalScreen
             if (!_draw.TryGetValue(h.Id, out var dh) || !dh.Visible || !_draw.TryGetValue(h.Holding, out var dt) || !dt.Visible) continue;
             var a = dh.Shown + Vector3.Up * 90; var b = dt.Shown + Vector3.Up * 90;
             var across = (b - a).Cross(Vector3.Up).Normalized() * 70;
-            _spec.SurfaceSetColor(new Color(Beam, 0.35f + 0.25f * pulse));
-            _spec.SurfaceAddVertex(a + across); _spec.SurfaceAddVertex(b + across);
-            _spec.SurfaceAddVertex(a - across); _spec.SurfaceAddVertex(b - across);
-            lines += 2;
+            // a ribbon you can see at play zoom (Admiral, #589 review), its edges bright, a core line in the middle
+            var w = across * 2.4f;
+            _specFill.SurfaceSetColor(new Color(Beam, 0.22f + 0.15f * pulse));
+            _specFill.SurfaceAddVertex(a - w); _specFill.SurfaceAddVertex(b - w); _specFill.SurfaceAddVertex(b + w);
+            _specFill.SurfaceAddVertex(a - w); _specFill.SurfaceAddVertex(b + w); _specFill.SurfaceAddVertex(a + w);
+            fills += 2;
+            _spec.SurfaceSetColor(new Color(Beam, 0.75f + 0.25f * pulse));
+            _spec.SurfaceAddVertex(a + w); _spec.SurfaceAddVertex(b + w);
+            _spec.SurfaceAddVertex(a - w); _spec.SurfaceAddVertex(b - w);
+            _spec.SurfaceAddVertex(a); _spec.SurfaceAddVertex(b);
+            lines += 3;
             for (int k = 0; k < 4; k++)
             {
                 float ph = 1f - (now * 0.7f + k / 4f) % 1f;
                 var p = a.Lerp(b, ph);
-                _spec.SurfaceSetColor(new Color(Beam, 0.9f));
-                _spec.SurfaceAddVertex(p + across * 2.2f); _spec.SurfaceAddVertex(p - across * 2.2f);
-                lines++;
+                var along = (a - b).Normalized() * 160;
+                _spec.SurfaceSetColor(new Color(Beam, 0.95f));
+                _spec.SurfaceAddVertex(p + w * 1.4f); _spec.SurfaceAddVertex(p + along);
+                _spec.SurfaceAddVertex(p + along); _spec.SurfaceAddVertex(p - w * 1.4f);
+                lines += 2;
             }
         }
 
@@ -287,10 +299,26 @@ public partial class TacticalScreen
         foreach (var id in _exits.Keys.ToList())
             if (Unit(id) is not UnitView u || u.Order != OrderKind.Retreat && u.CountdownTicksLeft < 0) _exits.Remove(id);
 
+        // the picked ship's firing sides, as outlines (Field.cs fills them faintly)
+        foreach (var (a, b, c) in _arcLines) { _spec.SurfaceSetColor(c); _spec.SurfaceAddVertex(a); _spec.SurfaceAddVertex(b); lines++; }
+
         if (lines == 0) { _spec.SurfaceSetColor(Colors.Transparent); _spec.SurfaceAddVertex(Vector3.Zero); _spec.SurfaceAddVertex(Vector3.Zero); }
         if (fills == 0) { _specFill.SurfaceSetColor(Colors.Transparent); _specFill.SurfaceAddVertex(Vector3.Zero); _specFill.SurfaceAddVertex(Vector3.Zero); _specFill.SurfaceAddVertex(Vector3.Zero); }
         _spec.SurfaceEnd();
         _specFill.SurfaceEnd();
+    }
+
+    static int Band(ImmediateMesh im, Vector3 c, float r0, float r1, Color col, int n, float y)
+    {
+        im.SurfaceSetColor(col);
+        for (int i = 0; i < n; i++)
+        {
+            float a0 = i * Mathf.Tau / n, a1 = (i + 1) * Mathf.Tau / n;
+            Vector3 P(float r, float a) => c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+            im.SurfaceAddVertex(P(r0, a0)); im.SurfaceAddVertex(P(r1, a0)); im.SurfaceAddVertex(P(r1, a1));
+            im.SurfaceAddVertex(P(r0, a0)); im.SurfaceAddVertex(P(r1, a1)); im.SurfaceAddVertex(P(r0, a1));
+        }
+        return n;
     }
 
     static int Circle(ImmediateMesh im, Vector3 c, float r, Color col, int n, float y)
