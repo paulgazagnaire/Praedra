@@ -17,6 +17,11 @@ node convert.js --check          # fail if godot/art/ships differs from what sou
 After any change on the canvas: `node convert.js --pull`, look at the line-up (below), commit `source/logic.js` and `godot/art/ships/`.
 The same input always gives the same bytes (no time stamps), so a re-run with no design change shows no diff.
 
+`--check` is a MANUAL step (CI does not run Node): run it before a PR that touches `source/logic.js` or `godot/art/ships/`.
+CI does check that `index.json` lists exactly the classes of `data/design/combat-ship-stats.csv`
+(core.tests `ShipModelIndexTests` SM1), so a renamed class cannot leave its model behind. Regenerate in batches, not for every
+canvas tweak: the .pship files are committed as they are (no LFS); raise it again if `godot/art/ships/` grows past about 30 MB.
+
 ## What it writes
 
 - `godot/art/ships/<id>.pship`: one gzip file per class (layout at the top of `convert.js`). Positions are kept to 1/65,535 of the
