@@ -25,7 +25,7 @@ jobs:
       - run: dotnet restore Praedra.sln
       - run: dotnet build Praedra.sln --no-restore -c Release
       # The AI play tests (Category=Play: 44 tests that play whole AI games, about 90% of the test time) run in the play job below.
-      - run: dotnet test Praedra.sln --no-build -c Release --filter "Category!=Play" --logger "console;verbosity=normal"
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "Category!=Play&Category!=Speed" --logger "console;verbosity=normal"
       # The Godot front end is not in Praedra.sln; build it too so a core API change can't silently break the playable game (QA-23).
       - run: dotnet build godot/PraedraViewer.csproj -c Release
       # Doc comments, warnings only (Ponytail): the XML-doc compiler warnings, and any member carrying two <summary> blocks, which is a doc
@@ -58,6 +58,11 @@ jobs:
           dotnet-version: '8.0.x'
       - if: steps.want.outputs.run == 'true'
         run: dotnet test core.tests -c Release --filter "Category=Play" --logger "console;verbosity=normal"
+      # Wall-clock speed bars (Category=Speed, the tactical battle's T53): a run of their own, so no other test shares the CPU. Inside the play
+      # run xUnit ran it beside the AI games and it measured 23 ms per battle second instead of about 2.5 (Dev lead on #581). xUnit 2.4 has no
+      # DisableParallelization collection; a separate run isolates it fully.
+      - if: steps.want.outputs.run == 'true'
+        run: dotnet test core.tests -c Release --no-build --filter "Category=Speed" --logger "console;verbosity=normal"
 
   # The screen playtest (godot --playtest, about a minute): plays a Collective and a Hand game through the real buttons. It is the only check
   # of the screens, and the core tests cannot see a screen regression (QA-98, after #267). Exit code 1 on any failed check.

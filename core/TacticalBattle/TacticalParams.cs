@@ -152,6 +152,14 @@ public sealed record TacticalParams
     /// <summary>Scripted admiral retreats when own strength x 100 &lt; this x enemy strength. Today (0.33). rule: m7-battle-tactical §16.2</summary>
     public int RetreatThresholdPercent { get; init; } = 33;
 
+    // ---- specials. rule: m7-battle-tactical §15
+    /// <summary>The trapped side's direction hint to an enemy interdictor is refreshed every this many ticks, not when the ship moves. DEFAULT 100 (10 s). rule: m7-battle-tactical §15.1</summary>
+    public int HintTicks { get; init; } = 100;
+    /// <summary>A Hold beam needs at least this power (Edict, Barricade, harvester). Today (Paul 2026-11-22, "fewer Hold beams"). rule: m7-battle-tactical §15.2</summary>
+    public int HoldBeamMinPower { get; init; } = 6;
+    /// <summary>A held ship is pulled one tile toward its holder every this many ticks. DEFAULT 30 (3 s). rule: m7-battle-tactical §15.2</summary>
+    public int PullTicks { get; init; } = 30;
+
     // ---- closing field. rule: m7-battle-tactical §17.2
     public int ClosingQuietTicks { get; init; } = 900;
     public int ClosingStepTicks { get; init; } = 50;

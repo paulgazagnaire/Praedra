@@ -6,8 +6,8 @@ namespace Praedra.Core.TacticalBattle;
 /// <summary>
 /// The played space battle: real time in 100 ms ticks on an octagon lattice, today's gun model on 1 s beats, orders in and events out.
 /// First slice (Step 2 of the rules lead's brief): grid, debris, deployment, move with waypoints and facing, attack, behaviours, sight and fog,
-/// guns, destruction, retreat by order (no interdiction or Hold beam yet), closing field, flagship, result, scripted admiral, views and events.
-/// Fighters, carriers, interdiction and Hold beams are later steps. rule: m7-battle-tactical (whole sheet).
+/// guns, destruction, retreat by order, interdiction and Hold beams, closing field, flagship, result, scripted admiral, views and events.
+/// Fighters and carriers (Step 3), specials (Step 4). rule: m7-battle-tactical (whole sheet).
 /// </summary>
 public sealed partial class TacticalBattle
 {
@@ -47,12 +47,15 @@ public sealed partial class TacticalBattle
         public List<Tile> Reserved = new();
         public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
         public int Countdown = -1;
+        // specials. rule: m7-battle-tactical §14.4, §15
+        public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
+        public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
         // guns
         public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
         public int[] ArcTarget = { -1, -1, -1, -1 }; public int[] ArcBeat = new int[4];
         public List<Rec> Recs = new();
         // stats
-        public long DealtShield, DealtHull, TakenShield, TakenHull; public int Shots, ShotsHit, Deflected, Kills, LeftTick = -1;
+        public long DealtShield, DealtHull, TakenShield, TakenHull, DealtToSquadrons, TakenFromShips; public int Shots, ShotsHit, Deflected, Kills, LeftTick = -1;
         public long HullRatio => HullMax <= 0 ? 0 : Math.Clamp(Hull * 1000 / HullMax, 0, 1000);
         public bool Moving => Stepping || Turning || PathIdx < Path.Count;
     }
@@ -81,6 +84,9 @@ public sealed partial class TacticalBattle
     private readonly bool[] _closingActive = new bool[2];
     // the tick each side's quiet clock may start: its first sighting of an enemy, or its travel allowance. rule: m7-battle-tactical §17.2
     private readonly int[] _clockFrom = new int[2];
+    /// <summary>The closing clock of each attacker side counts from no earlier than this tick (held at the current tick while an enemy interdiction field is on). rule: m7-battle-tactical §17.2</summary>
+    private readonly int[] _quietFloor = { int.MinValue / 2, int.MinValue / 2 };
+    private readonly bool[] _blockedByInterdiction = new bool[2];
     private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
@@ -455,6 +461,14 @@ public sealed partial class TacticalBattle
             case SetBehaviourOrder bo: foreach (var u in units) { u.Beh = bo.Behaviour; if (u.Auto) ClearOrder(u); } break;
             case RetreatOrder: foreach (var u in units) StartRetreat(u); break;
             case StopOrder: foreach (var u in units) ClearOrder(u); break;
+            case InterdictionOrder io: units[0].Interdicting = io.On; break; // events come with the specials step. rule: m7-battle-tactical §15.1
+            case HoldBeamOrder ho:
+                {
+                    var h = units[0];
+                    ClearOrder(h); // another order ends a hold; the specials step lets go. rule: m7-battle-tactical §15.2
+                    if (ho.Target >= 0) { h.Kind = OrderKind.HoldBeam; h.Target = ho.Target; h.Auto = false; }
+                    break;
+                }
             case DefendOrder dfo:
                 foreach (var q in units)
                 {
@@ -497,7 +511,6 @@ public sealed partial class TacticalBattle
 
     private string? Check(int s, TacticalOrder o)
     {
-        if (o is InterdictionOrder or HoldBeamOrder) return Reject.NotInThisSlice;
         if (o.Units.Count == 0) return Reject.NoUnits;
         foreach (int id in o.Units)
         {
@@ -525,6 +538,23 @@ public sealed partial class TacticalBattle
             case SetWingOrder:
                 foreach (int id in o.Units) if (!_u[id].C.IsSquadron) return Reject.NotSquadron;
                 return null;
+            case InterdictionOrder io:
+                return _u[io.Ship].C.GravityWell > 0 ? null : Reject.NoGravityWell; // rule: m7-battle-tactical §15.1
+            case HoldBeamOrder ho:
+                {
+                    // rule: m7-battle-tactical §15.2 (Today: power 6+, counter 0, a smaller capital ship)
+                    var h = _u[ho.Ship];
+                    if (h.C.HoldBeamPower < _p.HoldBeamMinPower || h.C.HoldBeamReach <= 0) return Reject.PowerTooLow;
+                    if (ho.Target < 0) return null; // let go
+                    if (h.Hits[2] > 0) return Reject.BeamDamaged;
+                    if (ho.Target >= _u.Count) return Reject.TargetUnknown;
+                    var ht = _u[ho.Target];
+                    if (ht.S == s) return Reject.TargetFriendly;
+                    if (!ht.OnField || (!_seen[s][ht.Id] && !_markers[s].ContainsKey(ht.Id))) return Reject.TargetUnknown;
+                    if (ht.C.IsSquadron) return Reject.TargetSquadron;
+                    if (ht.C.HullMilli >= h.C.HullMilli) return Reject.TargetNotSmaller;
+                    return null;
+                }
             case MoveOrder mo:
                 if (mo.Waypoints.Count == 0) return Reject.OffField;
                 foreach (var w in mo.Waypoints)
@@ -534,12 +564,14 @@ public sealed partial class TacticalBattle
                 }
                 if (mo.Facing < -1 || mo.Facing > 7) return Reject.BadFacing;
                 foreach (int id in mo.Units) if (SpeedOf(_u[id]) <= _p.SpeedBase && SublightNow(_u[id]) <= 0) return Reject.CannotMove;
+                foreach (int id in mo.Units) if (HeldNow(_u[id])) return Reject.Held; // rule: m7-battle-tactical §11 (Move), §15.2
                 return null;
             case AttackOrder ao:
                 if (ao.Target < 0 || ao.Target >= _u.Count) return Reject.TargetUnknown;
                 var t = _u[ao.Target];
                 if (t.S == s) return Reject.TargetFriendly;
-                if (!t.OnField || (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id))) return Reject.TargetUnknown;
+                // a marker of a unit that left unseen stays a valid target: refusing it would tell the side it is gone (Dev lead on #581)
+                if (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id)) return Reject.TargetUnknown;
                 foreach (int id in ao.Units) if (!_u[id].C.HasWeapon) return Reject.NoWeapon;
                 return null;
             case RetreatOrder:
@@ -710,6 +742,8 @@ public sealed partial class TacticalBattle
             foreach (var (seq, s, o) in batch) Apply(seq, s, o);
         }
         bool beat = Tick % _p.BeatTicks == 0;
+        // 2 specials: interdiction fields, Hold beams and pulls
+        SpecialsTick();
         // 3 launch and dock
         FighterTick(beat);
         // planning for orders and behaviour on beats (before movement, so a new plan moves this tick)
