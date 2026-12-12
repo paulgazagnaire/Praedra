@@ -79,12 +79,12 @@ public class ComputerAdmiralTests
     }
 
     private static TB Mirror(ulong seed, Commander c, Commander h, int debris = 0, Side? owner = null, string ship = "Decree", int n = 8,
-        ITacticalAdmiral? ha = null, ITacticalAdmiral? ca = null, TacticalParams? p = null) =>
+        ITacticalAdmiral? ha = null, ITacticalAdmiral? ca = null, TacticalParams? p = null, TacticalData? data = null) =>
         TB.Create(new TacticalSetup
         {
             Collective = Side_(c, Enumerable.Repeat(ship, n).ToArray()), Hand = Side_(h, Enumerable.Repeat(ship, n).ToArray()), Owner = owner,
             DebrisPercent = debris, BattleSeed = seed, FieldSeed = seed, KeepEvents = true,
-        }, null, p ?? new TacticalParams(), ha, ca);
+        }, data, p ?? new TacticalParams(), ha, ca);
 
     [Fact] // m7-battle-tactical T85 (spec test 2: one body)
     public void TheLineMovesAsOneBody()
@@ -108,19 +108,24 @@ public class ComputerAdmiralTests
                 }
             }
             // 8 ships abreast two hex steps apart (slots -4 to +3 from the line's anchor): the far end is 7 to 9 steps from the line's mean. None is
-            // ever more than 11 steps from it: that end, two, and one for a ship stepping round debris (seed 3). The spec's 6 tiles cannot hold for
-            // 8 ships abreast (rules lead's reading, told to the Admiral)
-            Assert.True(worst <= 11, $"seed {seed}: a ship {worst} steps from the line's centre");
+            // ever more than 12 steps from it: that end, two, one for a ship stepping round debris (seed 3), and one for the L-shaped legs of the
+            // fewest-turn paths (seed 2). The spec's 6 tiles cannot hold for 8 ships abreast (rules lead's reading; 12 Admiral on the hex PR)
+            Assert.True(worst <= 12, $"seed {seed}: a ship {worst} steps from the line's centre");
         }
     }
 
     [Fact] // m7-battle-tactical T86 (spec test 3: entering reach together)
     public void TheLineEntersReachTogether()
     {
-        // the Collective attacks a Hand computer defender, Decree 8 mirror, no debris: 6 of its 8 fire within 5 s of its first shot
+        // the Collective attacks a Hand computer defender, Decree 8 mirror, no debris: 6 of its 8 fire within 5 s of its first shot.
+        // The defender's line is known to the attacker from deployment (sight across the whole field, both sides): Decree sight 6 equals its
+        // reach 6, so a hidden defender is first seen already inside reach and the line never gets to form; that case is a home-ground row of
+        // the marks table, not this test (Admiral on the hex PR)
+        var known = new TacticalParams { SightBase = 60 };
+        var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), known);
         foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5 })
         {
-            var b = Mirror(seed, Commander.Computer, Commander.Computer, owner: Side.Hand);
+            var b = Mirror(seed, Commander.Computer, Commander.Computer, owner: Side.Hand, p: known, data: data);
             b.Begin();
             var shots = new Dictionary<int, int>(); // shooter -> first salvo tick (lookup only)
             int first = -1;

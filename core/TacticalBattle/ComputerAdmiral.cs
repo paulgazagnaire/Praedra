@@ -38,6 +38,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     private bool _started, _leaving, _sprung, _engaged, _broke;
     private int _formStart = -1;
+    private int _firstPlaced = -1; // the tick the first ship of a forming line stood on its slot (-1: none yet)
     private int _lastReachEdge; // our reach minus theirs at the last read with anybody known (seen or a fresh marker)
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
@@ -269,7 +270,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             {
                 // nobody seen: the next contact starts with a line again; find them. rule: §16.4.4
                 _engaged = false;
-                _formStart = -1; _focus = -1;
+                _formStart = -1; _firstPlaced = -1; _focus = -1;
                 Wings(view, caps, seen, orders, tick, false);
                 // out-ranging, the search toward a marker stops at our reach (within our sight) short of it, never inside it (hexes, T88)
                 int shortBy = _lastReachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : 0;
@@ -284,18 +285,22 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (reachEdge <= -_a.ReachEdgeTiles) _engaged = true;
             else if (_formStart < 0)
             {
-                _formStart = tick; _formPool = pool;
+                _formStart = tick; _formPool = pool; _firstPlaced = -1;
                 // out-ranging, the line stands at our reach but never beyond the line's best sight: a line out of its own sight loses the enemy,
                 // then the search walks it into their guns (hexes, T88). rule: §16.4.5
                 int L = reachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : ourReach + 1;
-                FormLine(view, caps, seen, L, orders, tick, reachEdge >= _a.ReachEdgeTiles);
+                FormLine(view, caps, seen, L, orders, tick);
                 Wings(view, caps, seen, orders, tick, false);
                 return;
             }
             else
             {
                 bool placed = caps.All(u => u.Order != OrderKind.Move);
-                if (!placed && pool >= _formPool && tick - _formStart < _a.FormWaitTicks) { Wings(view, caps, seen, orders, tick, false); return; }
+                // the stragglers' wait runs from the first ship on its slot, not from the order: a line formed from afar (an enemy seen far off)
+                // needs its march time first (hex PR, T86 with the defender's line known). rule: §16.4.5
+                if (_firstPlaced < 0 && caps.Any(u => u.Order != OrderKind.Move)) _firstPlaced = tick;
+                int waited = _firstPlaced < 0 ? 0 : tick - _firstPlaced;
+                if (!placed && pool >= _formPool && waited < _a.FormWaitTicks) { Wings(view, caps, seen, orders, tick, false); return; }
                 _engaged = true;
             }
         }
@@ -319,7 +324,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
         if (line.Any(u => u.Order == OrderKind.Move) || tick - _formStart < _a.FormWaitTicks) return;
         _formStart = tick;
-        FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick, true);
+        FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick);
     }
 
     /// <summary>
@@ -635,13 +640,16 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     /// RowGapTiles behind holds the rest, the flagship always in the back row; the front row holds the ceil(2n/3) highest-firepower ships. Ships keep
     /// their order along the line (no crossing); a tile off the field, on known debris or taken moves to the nearest free one. rule: §16.4.5
     /// </summary>
-    private void FormLine(SideView view, List<UnitView> caps, List<UnitView> seen, int L, IOrderSink orders, int tick, bool keepOut = false)
+    private void FormLine(SideView view, List<UnitView> caps, List<UnitView> seen, int L, IOrderSink orders, int tick)
     {
         var ships = caps.Where(u => u.Order != OrderKind.Retreat && u.Order != OrderKind.HoldBeam).ToList();
         if (ships.Count == 0 || seen.Count == 0) return;
         var mean = Mean(ships.Select(u => u.Anchor).ToList());
         var e = seen.OrderBy(x => Field.Dist2(mean, x.Anchor)).ThenBy(x => x.Id).First();
-        int d = Dirs.Toward(mean, e.Anchor);
+        // across the way to the seen enemy's middle, centred on it (hexes: a line drawn on the nearest ship alone stood slanted to the enemy's
+        // line and off its centre, so its ends came into reach far apart; hex PR, T86). rule: §16.4.5
+        var eMean = Mean(seen.Select(x => x.Anchor).ToList());
+        int d = Dirs.Toward(mean, eMean);
         var perp = Dirs.Perp(d); // across the way, a free hex between ships
         int near = ships.Min(u => u.Tiles.Min(a => e.Tiles.Min(b => Field.Steps(a, b))));
         L = Math.Max(1, Math.Min(L, near));
@@ -662,15 +670,15 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         for (int r = 0; r < rows.Count; r++)
         {
             int back = L + r * _a.RowGapTiles;
-            var mid = new Tile(e.Anchor.X - dv.X * back, e.Anchor.Y - dv.Y * back);
+            var mid = new Tile(eMean.X - dv.X * back, eMean.Y - dv.Y * back);
             var order = rows[r].OrderBy(u => Dirs.Dot2(perp, u.Anchor)).ThenBy(u => u.Id).ToList();
             for (int i = 0; i < order.Count; i++)
             {
                 int k = i - order.Count / 2;
                 var t = new Tile(mid.X + perp.X * k, mid.Y + perp.Y * k);
-                // out-ranging, a slot never stands nearer than the row's distance to any seen enemy (a wide or slanted enemy line): it steps
-                // back along the way until it does (at most `back` steps). rule: §16.4.5
-                if (keepOut) for (int g = 0; g < back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
+                // a slot never stands nearer than the row's distance to any seen enemy (a deep, wide or slanted enemy line): it steps back along
+                // the way until it does (at most 2 x `back` steps). rule: §16.4.5
+                for (int g = 0; g < 2 * back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
                 if (!Ok(t))
                 {
                     Tile best = t; long bd = long.MaxValue;

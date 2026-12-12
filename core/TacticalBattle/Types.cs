@@ -123,6 +123,12 @@ public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7
 /// <summary>An enemy interdiction field on against this side: the interdictor (-1 if unseen) and the sector it stood in at the last refresh. rule: m7-battle-tactical §15.1</summary>
 public sealed record InterdictionHint(int Unit, Compass Hint, int HintTick);
 public sealed record ClosingWarning(int Tick, Side Side, int TicksLeft) : TacticalEvent(Tick);
+/// <summary>
+/// One more hex row of the side's half is closed. Row counts whole hex rows from the centre row (0) in southing (2r + q, half rows): the north
+/// side's row k closes the tiles of southing 2k and 2k + 1 and every tile north of them, the south side's row k southing 2k - 1 and 2k and
+/// every tile south; so the first row closed is -R (north) or R (south). The view also gives ClosedRows (rows closed per side).
+/// rule: m7-battle-tactical §17.2 (hexes)
+/// </summary>
 public sealed record RowClosed(int Tick, Side Side, int Row) : TacticalEvent(Tick);
 public sealed record ClosingStopped(int Tick, Side Side) : TacticalEvent(Tick);
 /// <summary>Hiding is over: every unit on the field is seen by both sides until the end. rule: m7-battle-tactical §17.2a</summary>
