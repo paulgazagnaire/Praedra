@@ -40,7 +40,7 @@ public sealed class TacticalScript
         },
         // carriers and squadrons (screen step 3): you attack, so the battle starts at once; the Mandate and the Decree are full, so the Mandate
         // leaving would strand its squadrons (the warning before a retreat)
-        "fighters" => new BattleTestSetup
+        "fighters" or "closing" => new BattleTestSetup
         {
             Name = "script-fighters", You = "Hand", Owner = "Collective", FieldNumber = 3, Seed = 1, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 1 }, new() { Class = "Decree", Count = 1 }, new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 },
@@ -60,7 +60,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "fighters" ? s.ScriptFighters(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -367,6 +367,8 @@ public partial class TacticalScreen
         _distGoal = 7000; await Frames(30);
         var at = ScreenOf(crowded.Key);
         MoveMouse(at, Vector2.Zero); await Frames(3);
+        sc.Check(!_hoverPanel.Visible, "the list waits a moment before it opens (hover delay)");
+        for (int i = 0; i < 120 && !_hoverPanel.Visible; i++) await Frames(1);
         var rows = Tree(_hoverBox).OfType<Button>().Where(b => b.HasMeta("unit") && !b.IsQueuedForDeletion()).ToList();
         sc.Check(_hoverPanel.Visible && rows.Count == crowded.Count(), $"the tile {crowded.Key} lists its {crowded.Count()} units ({rows.Count} rows)");
         var squadRows = rows.Where(b => Unit((int)b.GetMeta("unit"))?.IsSquadron == true).Take(2).ToList();
@@ -455,6 +457,53 @@ public partial class TacticalScreen
         await Shot(sc, "fighters-9-report.png");
         sc.Log("sounds played: " + string.Join(", ", SoundsPlayed.Select(kv => $"{kv.Key} {kv.Value}")));
         sc.Check(SoundsPlayed.GetValueOrDefault("fighter-pass") > 0, "the fighter fly-by sound played");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>The closing field's warnings (Admiral, #582 review): you attack and sit still with squadrons out; the banner counts down from
+    /// 30 s, the next row shows and flashes, a ship or squadron on it is named, and squadrons left with no berth are called out.</summary>
+    public async Task ScriptClosing(TacticalScript sc)
+    {
+        await Frames(10);
+        sc.Check(_b.Phase == Phase.Running && _view.IsAttacker, "you attack: your edge can close");
+        var mandate = _own.First(u => u.ClassName == "Mandate");
+        OrderLaunch(new[] { mandate.Id });
+        _paused = true;
+        int H = (int)_eyes;
+        async Task Until(Func<bool> done, int max) { for (int i = 0; i < max && !done() && _b.Phase == Phase.Running; i++) await Ticks(1); await Frames(3); }
+
+        await Until(() => _view.TicksToClose[H] is >= 0 and <= 300, 3000);
+        sc.Check(_banner.Visible && BannerLines.FirstOrDefault()?.StartsWith("Fire or advance: your edge of the field closes in 0:30") == true,
+            $"30 s before the first row: the banner counts down ({BannerLines.FirstOrDefault()})");
+        sc.Check(_nextRow.Count > 0 && _nextRow.All(t => !_b.ClosingTiles(_eyes, _view.ClosedRows[H]).Contains(t)), $"the row that closes next is shown ({_nextRow.Count} tiles)");
+        ShowWholeField(); await Frames(45);
+        await Shot(sc, "closing-1-countdown.png");
+
+        await Until(() => _view.TicksToClose[H] <= 80, 400);
+        sc.Check(BannerLines.FirstOrDefault()?.Contains("0:08") == true, $"the countdown runs ({BannerLines.FirstOrDefault()})");
+        await Shot(sc, "closing-2-flash.png");
+
+        int played = SoundsPlayed.GetValueOrDefault("alarm-closing");
+        await Until(() => _view.ClosedRows[H] > 0, 200);
+        sc.Check(_view.ClosedRows[H] == 1 && SoundsPlayed.GetValueOrDefault("alarm-closing") > played, "the first row closes with the alarm");
+        sc.Check(BannerLines.FirstOrDefault()?.StartsWith("Your edge is closing: the next row goes in") == true, $"then the banner gives the next row ({BannerLines.FirstOrDefault()})");
+
+        await Until(() => BannerLines.Any(l => l.Contains("on that row")), 2000);
+        var line = BannerLines.FirstOrDefault(l => l.Contains("on that row"));
+        sc.Check(line != null && _banner.SelfModulate.A <= 1f, $"a unit on the next row is named in red ({line})");
+        var onRow = _own.Where(u => _nextRow.Contains(u.Anchor)).ToList();
+        string all = string.Join(" / ", BannerLines);
+        sc.Check(onRow.Count > 0 && onRow.All(u => all.Contains(NameOf(u.Id)) || all.Contains("more")) && (!onRow.Any(u => u.IsSquadron) || all.Contains("lost in")),
+            $"the named units are the ones on the row ({string.Join(", ", onRow.Select(u => NameOf(u.Id)))}): {all}");
+        if (onRow.Count > 0) { _pivotGoal = _pivot = TacticalLook.World(onRow[0].Anchor); _distGoal = _dist = 16000; }
+        await Frames(30);
+        await Shot(sc, "closing-3-on-row.png");
+
+        await Until(() => Own(mandate.Id) == null, 3000);
+        await Until(() => BannerLines.Any(l => l.Contains("no carrier with room")), 20);
+        sc.Check(Own(mandate.Id) == null && BannerLines.Any(l => l.Contains("no carrier with room")), $"the Mandate pushed out: its squadrons out are called out ({BannerLines.LastOrDefault()})");
+        ShowWholeField(); await Frames(45);
+        await Shot(sc, "closing-4-stranded.png");
         sc.Finish(GetTree());
     }
 

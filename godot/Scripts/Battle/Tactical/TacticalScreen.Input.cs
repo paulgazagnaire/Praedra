@@ -104,7 +104,7 @@ public partial class TacticalScreen
                 {
                     _leftDown = false;
                     if (_box is Rect2 r) { BoxPick(r, mb.ShiftPressed); _box = null; }
-                    else ClickPick(PickAt(mb.Position), mb.ShiftPressed, mb.CtrlPressed || mb.MetaPressed);
+                    else { ClickPick(PickAt(mb.Position), mb.ShiftPressed, mb.CtrlPressed || mb.MetaPressed); OpenHoverListNow(mb.Position); }
                 }
                 break;
             case MouseButton.Right:

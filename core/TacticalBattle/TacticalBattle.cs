@@ -395,11 +395,25 @@ public sealed partial class TacticalBattle
         return !ClosedFor(u.S, t);
     }
 
-    private bool ClosedFor(int s, Tile t)
+    private bool ClosedFor(int s, Tile t) => _attacker[s] && ClosedAfter(s, _closed[s], t);
+
+    /// <summary>Whether tile t is closed to side s once <paramref name="rows"/> rows of its edge have closed. rule: m7-battle-tactical §17.2</summary>
+    private bool ClosedAfter(int s, int rows, Tile t)
     {
-        if (!_attacker[s] || _closed[s] == 0) return false;
+        if (rows <= 0) return false;
         int R = _field.Radius;
-        return _north[s] ? t.Y <= -R + _closed[s] - 1 : t.Y >= R - _closed[s] + 1;
+        return _north[s] ? t.Y <= -R + rows - 1 : t.Y >= R - rows + 1;
+    }
+
+    /// <summary>
+    /// For the screen: the tiles of a side's edge closed once <paramref name="rows"/> rows have closed (the view's ClosedRows gives the rows closed
+    /// now; ClosedRows + 1 adds the row that closes next). Empty for a side that does not attack. Read-only. rule: m7-battle-tactical §17.2, §18.2
+    /// </summary>
+    public IReadOnlyList<Tile> ClosingTiles(Side side, int rows)
+    {
+        int s = Si(side);
+        if (!_attacker[s]) return Array.Empty<Tile>();
+        return _field.Tiles.Where(t => ClosedAfter(s, rows, t)).ToList();
     }
 
     // ================================================================== orders in. rule: m7-battle-tactical §11

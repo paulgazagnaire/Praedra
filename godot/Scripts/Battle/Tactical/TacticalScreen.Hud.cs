@@ -15,7 +15,7 @@ namespace PraedraViewer.Battle;
 public partial class TacticalScreen
 {
     TacticalOverlay _overlay;
-    Label _clock, _phase, _closing;
+    Label _clock, _phase;
     Button _pauseBtn, _beginBtn, _fogBtn;
     readonly List<Button> _speedBtns = new();
     VBoxContainer _rosterBox;
@@ -28,7 +28,6 @@ public partial class TacticalScreen
     string _rosterKey = "";
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
     readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
-    Label _rosterWarn;
     int _hoverListTile = int.MinValue;
     bool _keysAutoHidden;
     bool _retreatArmed; double _retreatArmedAt;
@@ -78,12 +77,7 @@ public partial class TacticalScreen
         row.AddChild(_phase);
         AddChild(top);
 
-        _closing = Ui.Label("", null, Ui.Warn, 16, wrap: false);
-        _closing.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
-        _closing.GrowHorizontal = GrowDirection.Both;
-        _closing.OffsetTop = 60;
-        _closing.HorizontalAlignment = HorizontalAlignment.Center;
-        AddChild(_closing);
+        BuildWarnings();
 
         // ---- roster (left)
         _rosterPanel = Ui.Hud(8, 8);
@@ -92,10 +86,6 @@ public partial class TacticalScreen
         _rosterPanel.CustomMinimumSize = new Vector2(220, 0);
         var rv = Ui.VBox(4);
         rv.AddChild(Ui.Label(_you == null ? "Ships (watching)" : $"Your ships, {TacticalLook.SideName(_you.Value)}", null, Look.Text, 14, wrap: false));
-        _rosterWarn = Ui.Label("", null, Ui.Warn, 12);
-        _rosterWarn.CustomMinimumSize = new Vector2(210, 0);
-        _rosterWarn.Visible = false;
-        rv.AddChild(_rosterWarn);
         var scroll = _rosterScroll = new ScrollContainer { CustomMinimumSize = new Vector2(220, 0), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         _rosterBox = Ui.VBox(3);
         scroll.AddChild(_rosterBox);
@@ -159,15 +149,8 @@ public partial class TacticalScreen
     {
         _clock.Text = TacticalLook.Clock(_view.Tick);
         if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
-        // the closing field: warn the attacker before it bites (m7-battle-tactical §17; TicksToClose per side)
-        string warn = "";
-        foreach (var s in new[] { Side.Hand, Side.Collective })
-        {
-            int left = _view.TicksToClose[(int)s];
-            if (left < 0 || left > 300 || _view.Phase != Phase.Running) continue;
-            warn = Blue(s) ? $"Attack! Your edge of the field closes in {left / 10 + 1} s" : $"The enemy's edge closes in {left / 10 + 1} s";
-        }
-        _closing.Text = warn;
+        WarningsProcess(dt);
+        HoverListProcess();
         if (_viewDirty) { _viewDirty = false; RosterRefresh(); UnitPanelRefresh(); }
         double now = Time.GetTicksMsec() / 1000.0;
         for (int i = _feed.Count - 1; i >= 0; i--)
@@ -259,10 +242,6 @@ public partial class TacticalScreen
             if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(r.ids.Any(_sel.Contains) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0)));
         }
         _rosterPanel.Visible = own.Count > 0;
-        // squadrons that have no carrier with room left: lost at the battle's end unless a berth frees (m7-battle-tactical §13.6)
-        int stranded = _you is not Side me ? 0 : _fogOff ? _b.View(me).StrandedNow : _view.StrandedNow; // the observer view (fog off) has no side
-        _rosterWarn.Visible = stranded > 0;
-        _rosterWarn.Text = stranded > 0 ? $"{stranded} squadron{(stranded == 1 ? " has" : "s have")} no carrier with room: lost at the end unless a berth frees." : "";
     }
 
     /// <summary>A carrier's hangar in a few words for its roster row: " · 3 aboard" (nothing for a ship that carries none).</summary>
@@ -470,6 +449,19 @@ public partial class TacticalScreen
 
     // ---------------------------------------------------------------- the units of one tile (hover list)
 
+    /// <summary>Seconds the mouse rests on a crowded tile before its list opens.</summary>
+    const double HoverDelay = 0.35;
+    int _hoverPendingKey = int.MinValue; double _hoverPendingAt; Vector2 _hoverPendingPos; bool _hoverNow;
+
+    /// <summary>Every frame: open a crowded tile's list once the mouse has rested on it for HoverDelay.</summary>
+    void HoverListProcess()
+    {
+        if (_hoverPendingKey != int.MinValue && Time.GetTicksMsec() / 1000.0 - _hoverPendingAt >= HoverDelay) HoverList(_hoverPendingPos);
+    }
+
+    /// <summary>A click on a crowded tile opens its list at once.</summary>
+    void OpenHoverListNow(Vector2 at) { _hoverNow = true; _hoverListTile = int.MinValue; HoverList(at); }
+
     void HoverList(Vector2 at)
     {
         if (_hoverPanel.GetGlobalRect().HasPoint(at) && _hoverPanel.Visible) return;
@@ -477,6 +469,15 @@ public partial class TacticalScreen
         var marks = _hover is Tile t2 ? _view.Markers.Where(m => m.Tiles.Contains(t2) && units.All(u => u.Id != m.Id)).ToList() : new List<MarkerView>();
         int key = units.Count + marks.Count > 1 && _hover is Tile k ? k.X * 1000 + k.Y : int.MinValue;
         if (key == _hoverListTile) { if (key != int.MinValue) _hoverPanel.Position = at + new Vector2(18, 12); return; }
+        // a crowded tile's list opens after the mouse rests on it a moment (Paul: on hover), or at once on a click (OpenHoverListNow)
+        if (key != int.MinValue && !_hoverNow)
+        {
+            if (_hoverPendingKey != key) { _hoverPendingKey = key; _hoverPendingAt = Time.GetTicksMsec() / 1000.0; }
+            _hoverPendingPos = at;
+            if (Time.GetTicksMsec() / 1000.0 - _hoverPendingAt < HoverDelay) { if (_hoverListTile != int.MinValue) { _hoverListTile = int.MinValue; foreach (Node c in _hoverBox.GetChildren()) c.QueueFree(); _hoverPanel.Visible = false; } return; }
+        }
+        _hoverNow = false;
+        _hoverPendingKey = int.MinValue;
         _hoverListTile = key;
         foreach (Node c in _hoverBox.GetChildren()) c.QueueFree();
         _hoverPanel.Visible = key != int.MinValue;

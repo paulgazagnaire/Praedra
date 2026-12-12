@@ -20,13 +20,11 @@ public partial class TacticalScreen
     long _fogKey = long.MinValue;
     /// <summary>The tiles your side sees now (from the engine), or null with fog off.</summary>
     HashSet<Tile> _sight;
-    bool _handNorth;
 
     const float GridAlpha = 0.05f, HoverAlpha = 0.30f;
 
     void BuildField()
     {
-        _handNorth = _b.View(Side.Hand).North;
         _grid = new MeshInstance3D { Name = "Grid", Mesh = GridMesh(_b.Field), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _world.AddChild(_grid);
         _rocks = new MeshInstance3D { Name = "Debris" };
@@ -166,14 +164,11 @@ public partial class TacticalScreen
         im.ClearSurfaces();
         var tiles = new List<(Tile t, Color c)>();
         if (_view.Phase == Phase.Deployment) foreach (var t in _b.View(_eyes).Zone) tiles.Add((t, new Color(TacticalLook.You, 0.10f)));
-        int R = _view.D / 2;
         foreach (var s in new[] { Side.Hand, Side.Collective })
         {
             int k = _view.ClosedRows[(int)s];
             if (k <= 0) continue;
-            bool north = s == Side.Hand ? _handNorth : !_handNorth;
-            foreach (var t in _b.Field.Tiles)
-                if (north ? t.Y <= -R + k - 1 : t.Y >= R - k + 1) tiles.Add((t, new Color(TacticalLook.Danger, 0.14f)));
+            foreach (var t in _b.ClosingTiles(s, k)) tiles.Add((t, new Color(TacticalLook.Danger, 0.14f))); // the engine's rows (§17.2)
         }
         if (tiles.Count == 0) return;
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);

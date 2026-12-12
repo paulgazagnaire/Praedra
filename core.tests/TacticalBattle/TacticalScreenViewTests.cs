@@ -129,4 +129,39 @@ public class TacticalScreenViewTests
         }
         Assert.True(checkedMoves >= 3);
     }
+
+    // m7-battle-tactical SV5: the row the screen shows as closing next (ClosingTiles at ClosedRows + 1) is the row that then closes: its tiles
+    // are closed after the RowClosed event, and an attacker's ship anchored on it is pushed out
+    [Fact]
+    public void SV5_NextClosingRowIsTheRowThatCloses()
+    {
+        var b = TB.Create(new TacticalSetup
+        {
+            Collective = new(new[] { new FleetSetup(new[] { new ShipSetup("Rake") }, 40) }, Commander.None),
+            Hand = new(new[] { new FleetSetup(new[] { new ShipSetup("Warrant"), new ShipSetup("Writ") }, 40) }, Commander.None),
+            Owner = Side.Collective, Diameter = 24, DebrisPercent = 0, BattleSeed = 1, FieldSeed = 1,
+        }, null, new TacticalParams());
+        b.Begin();
+        Assert.Empty(b.ClosingTiles(Side.Collective, 1)); // the defender's edge never closes
+        int rowsSeen = 0, pushed = 0;
+        for (int i = 0; i < 3000 && b.Phase == Phase.Running && rowsSeen < 3; i++)
+        {
+            var v = b.View(Side.Hand);
+            var now = b.ClosingTiles(Side.Hand, v.ClosedRows[(int)Side.Hand]).ToHashSet();
+            var next = b.ClosingTiles(Side.Hand, v.ClosedRows[(int)Side.Hand] + 1).Where(t => !now.Contains(t)).ToList();
+            var onNext = v.Own.Where(u => next.Contains(u.Anchor)).Select(u => u.Id).ToList();
+            b.Step();
+            var closed = b.DrainEvents(Side.Hand).OfType<RowClosed>().Where(r => r.Side == Side.Hand).ToList();
+            if (closed.Count == 0) continue;
+            rowsSeen++;
+            Assert.NotEmpty(next);
+            Assert.All(next, t => Assert.Equal(closed[0].Row, t.Y));
+            var after = b.View(Side.Hand);
+            Assert.Equal(next.Count + now.Count, b.ClosingTiles(Side.Hand, after.ClosedRows[(int)Side.Hand]).Count);
+            foreach (int id in onNext) Assert.DoesNotContain(after.Own, u => u.Id == id);
+            pushed += onNext.Count;
+        }
+        // the ships stand still in their zone: the rows reach them and the battle ends with them pushed out
+        Assert.True(rowsSeen >= 2 && pushed > 0, $"rows {rowsSeen}, pushed {pushed}");
+    }
 }
