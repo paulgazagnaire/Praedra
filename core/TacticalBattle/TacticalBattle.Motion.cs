@@ -29,7 +29,7 @@ public sealed partial class TacticalBattle
     private void MoveTick(U u)
     {
         if (u.Countdown >= 0) return; // counting down to jump: stays put
-        if (u.NeedReplan && !u.Stepping && !u.Turning) { u.NeedReplan = false; Replan(u, false); } // newly known debris on the path (tick step 5)
+        if (u.NeedReplan && !u.Stepping && !u.Turning) { u.NeedReplan = false; Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S)); Replan(u, false); } // newly known debris on the path (tick step 5)
         int gain = SublightNow(u) > 0 ? Speed(u) : 0;
         if (u.Stepping)
         {
@@ -84,7 +84,16 @@ public sealed partial class TacticalBattle
             if (turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d), fresh); return; }
             int fac = turns ? d : u.Facing;
             var foot = Foot(u.C, n, fac);
-            if (foot.Any(t => !_field.Open(t))) { Learn(u.S, foot); Replan(u, false); return; } // debris met on the way: re-plan at once (§7.5)
+            // debris met on the way (the footprint, or a corner of a diagonal step): the side learns it, gets a notice, and the ship re-plans
+            // at once. rule: m7-battle-tactical §7.5
+            var corners = Dirs.Diagonal(d) ? new[] { new Tile(n.X, u.Anchor.Y), new Tile(u.Anchor.X, n.Y) } : Array.Empty<Tile>();
+            if (foot.Any(t => !_field.Open(t)) || corners.Any(_field.IsDebris))
+            {
+                Learn(u.S, foot.Concat(corners));
+                Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S));
+                Replan(u, false);
+                return;
+            }
             bool ok = foot.All(t => FreeFor(u, t)) && (!Dirs.Diagonal(d) || CornerOk(u.Anchor, n)) && !Crossing(u, u.Anchor, n);
             if (!ok) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;

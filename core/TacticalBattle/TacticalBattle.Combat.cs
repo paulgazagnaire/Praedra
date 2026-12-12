@@ -128,11 +128,25 @@ public sealed partial class TacticalBattle
         if (!t.OnField) return;
         var arc = StrongestArc(u, t);
         int reach = BestRange(u, t, arc);
-        bool Goal(Tile p) => PlanPair(u, p, t, arc) is (Tile f, Tile a) && Field.Within(f, a, reach); // nearest tiles both ways (QA-151)
-        var path = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll) ?? Nearest(u, t.Anchor, blockAll);
-        SetPath(u, path);
+        // own firing position: no two capital ships of a side plan the same tile, and none plans a tile where a ship of its side is parked;
+        // the nearest free tile on the reach ring by path cost wins (earlier ids plan first). rule: m7-battle-tactical §11 (Attack, spread)
+        u.HasClaim = false;
+        HashSet<Tile>? taken = null;
+        if (!u.C.IsSquadron && _p.AttackSpread)
+            foreach (var o in _u)
+            {
+                if (o == u || o.S != u.S || !o.OnField || o.C.IsSquadron) continue;
+                if (o.HasClaim) (taken ??= new()).Add(o.Claim);
+                if (!o.Moving && o.PathIdx >= o.Path.Count) foreach (var x in o.Tiles) (taken ??= new()).Add(x);
+            }
+        // nearest tiles both ways (QA-151)
+        bool Goal(Tile p) => (taken == null || !taken.Contains(p)) && PlanPair(u, p, t, arc) is (Tile f, Tile a) && Field.Within(f, a, reach);
+        var direct = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll);
+        SetPath(u, direct ?? Nearest(u, t.Anchor, blockAll));
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
+        // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
+        if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
         u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
     }
 
@@ -654,7 +668,7 @@ public sealed partial class TacticalBattle
     {
         for (int s = 0; s < 2; s++)
             if (s != v.S && _seen[s][v.Id]) { _seen[s][v.Id] = false; _markers[s].Remove(v.Id); }
-        v.End = end; v.LeftTick = Tick; v.Countdown = -1;
+        v.End = end; v.LeftTick = Tick; v.Countdown = -1; v.HasClaim = false;
         v.Stepping = v.Turning = false;
         Unmark(v);
         if (_flagship.TryGetValue((v.S, v.Fleet), out int f) && f == v.Id) PickFlagship(v.S, v.Fleet, v.Id);

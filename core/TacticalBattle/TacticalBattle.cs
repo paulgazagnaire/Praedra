@@ -32,6 +32,7 @@ public sealed partial class TacticalBattle
         public int FinalFacing = -1; public int Target = -1;
         public List<Tile> Path = new(); public int PathIdx;
         public Tile PlanAim; public bool HasPlanAim;
+        public Tile Claim; public bool HasClaim; // the firing position this ship's Attack plan has taken (no other ship of its side plans it)
         public int SpeedCap;
         // motion
         public bool Stepping; public Tile StepFrom, StepTo; public int StepCost, Progress;
@@ -433,7 +434,7 @@ public sealed partial class TacticalBattle
     private void ClearOrder(U u)
     {
         u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
-        u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
+        u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
         u.Countdown = -1; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
     }
 
@@ -481,7 +482,8 @@ public sealed partial class TacticalBattle
     private Tile GroupTile(int s, U u, Tile anchor, Tile w, bool group, HashSet<Tile> taken)
     {
         var t = new Tile(w.X + u.Anchor.X - anchor.X, w.Y + u.Anchor.Y - anchor.Y);
-        if (group && (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t))) t = NearestFreeTile(s, t, taken);
+        // only the debris the side knows: an unseen rock is found on the way (7.5), never by placement or by the preview (Admiral 2026-12-12: no leak)
+        if (group && (!_field.In(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t))) t = NearestFreeTile(s, t, taken);
         return t;
     }
 
@@ -511,7 +513,7 @@ public sealed partial class TacticalBattle
         Tile best = from; long bd = long.MaxValue;
         foreach (var t in _field.Tiles)
         {
-            if (!_field.Open(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t)) continue;
+            if (!_field.In(t) || _knownDebris[s][_field.Idx(t)] || taken.Contains(t)) continue;
             long d = Field.Dist2(t, from);
             if (d < bd) { bd = d; best = t; }
         }

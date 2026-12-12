@@ -961,13 +961,31 @@ public class TacticalBattleTests
         var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
         var setup = new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9 };
         TB.Create(setup, null, NoClose).Run(); // warm up
-        var b = TB.Create(setup, null, NoClose);
-        var sw = System.Diagnostics.Stopwatch.StartNew();
-        int ticks = 0;
-        while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
-        sw.Stop();
-        double ms = sw.Elapsed.TotalMilliseconds / (ticks / 10.0);
-        Assert.True(ms < 10, $"{ms:F2} ms per battle second");
+        // best of 3 runs: one wall-clock sample on a shared runner is noise; the bar stays 10 ms (Dev lead, #580's play job)
+        double best = double.MaxValue;
+        for (int run = 0; run < 3; run++)
+        {
+            var b = TB.Create(setup, null, NoClose);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int ticks = 0;
+            while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
+            sw.Stop();
+            best = Math.Min(best, sw.Elapsed.TotalMilliseconds / (ticks / 10.0));
+        }
+        Assert.True(best < 10, $"{best:F2} ms per battle second (best of 3)");
+    }
+
+    [Fact] // m7-battle-tactical §16.2 (blind advance): a search tile on known debris must not park the attacker (Ponytail on #578)
+    public void BlindAdvanceGoesRoundKnownDebrisAtTheCentre()
+    {
+        // the Hand defends at its edge; the Collective attacks blind; a 3 x 3 rock sits on the centre tile, the first search tile
+        var b = Fix(new[] { "Decree", "Decree" }, new[] { "Decree" }, owner: Side.Hand, cmd: Commander.Scripted);
+        var rock = new List<Tile>();
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) rock.Add(new Tile(x, y));
+        b.SetDebrisForTest(rock);
+        b.Begin();
+        int seen = StepUntil(b, () => b.SeenForTest(Side.Collective, 2), 6000);
+        Assert.True(seen > 0, "the attacker never found the defender (parked at the rock)");
     }
 
     [Fact] // m7-battle-tactical T30 (dice sources): the shield-generator floor the engine reads as a whole percent is whole
@@ -1160,6 +1178,102 @@ public class TacticalBattleTests
         var r = Play(true);
         Assert.False(r.EndedByCap);
         Assert.True(r.FirstShotTick >= 0);
+    }
+
+    // ---------------------------------------------------------------- the approach fix (Admiral review of Step 2b)
+
+    private static TB Line(TacticalParams p, int n, out List<int> ids, string target = "Mender")
+    {
+        // n Decrees of the Hand in a row at y 0 facing north; a passive Mender of the Collective 12 tiles north, seen (shield down)
+        var b = Fix(new[] { target }, Enumerable.Repeat("Decree", n).ToArray(), p);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.SetShieldForTest(0, 0);
+        b.PutForTest(0, new Tile(0, -12), 4);
+        ids = Enumerable.Range(1, n).ToList();
+        for (int i = 0; i < n; i++) b.PutForTest(1 + i, new Tile(2 * i - (n - 1), 0), 0);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(-(n - 1), 0) })); // a no-op order to let sight update
+        for (int i = 0; i < 3; i++) b.Step();
+        return b;
+    }
+
+    [Fact] // m7-battle-tactical T62
+    public void AttackersTakeTheirOwnFiringTiles()
+    {
+        foreach (bool spread in new[] { true, false })
+        {
+            var b = Line(NoClose with { AttackSpread = spread }, 6, out var ids, "Barricade"); // a hull that lives through the first beats
+            for (int i = 0; i < ids.Count; i++) b.PutForTest(ids[i], new Tile(0, 2 * i), 0); // a column: every ship's nearest firing tile is the same
+            b.PutForTest(0, new Tile(0, -6), 4);
+            b.SetHitsForTest(0, 1, 4); // its guns out of action (fixture)
+            b.SetBehaviourForTest(0, Behaviour.Defensive); // seen by the column's head (Decree sight 6)
+            b.Step();
+            Assert.True(b.SeenForTest(Side.Hand, 0));
+            foreach (int id in ids) b.SetBehaviourForTest(id, Behaviour.Defensive);
+            b.Submit(Side.Hand, new AttackOrder(ids, 0));
+            StepUntil(b, () => b.Tick % 10 == 1, 20);
+            var ends = ids.Select(id => U(b, id)).Select(u => u.Path is { Count: > 0 } path ? path[^1] : u.Anchor).ToList();
+            string info = string.Join(" ; ", ids.Select(id => $"{U(b, id).Anchor} {U(b, id).Order} -> {ends[id - 1]}"));
+            Assert.True(ids.Skip(1).All(id => U(b, id).Path is { Count: > 0 }), info); // the ships behind the head plan a way forward
+            if (spread) Assert.True(ends.Count == ends.Distinct().Count(), info); // no two plan the same tile
+            else Assert.True(ends.Distinct().Count() < ends.Count, info);         // the first slice's approach shared goal tiles
+        }
+    }
+
+    [Fact] // m7-battle-tactical T63
+    public void GroupMoveDoesNotQueue()
+    {
+        var b = Line(NoClose, 8, out var ids);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.PutForTest(0, new Tile(14, 0), 0); // out of the way
+        b.Submit(Side.Hand, new MoveOrder(ids, new[] { new Tile(0, 9) }));
+        b.Step();
+        var arrived = new Dictionary<int, int>();
+        StepUntil(b, () =>
+        {
+            foreach (int id in ids) if (!arrived.ContainsKey(id) && U(b, id).Order == OrderKind.None) arrived[id] = b.Tick;
+            return arrived.Count == ids.Count;
+        }, 3000);
+        Assert.Equal(ids.Count, arrived.Count);
+        Assert.Equal(ids.Count, ids.Select(id => U(b, id).Anchor).Distinct().Count());
+        Assert.True(arrived.Values.Max() - arrived.Values.Min() <= 60, $"arrivals spread over {arrived.Values.Max() - arrived.Values.Min()} ticks"); // keeps its shape
+    }
+
+    [Fact] // m7-battle-tactical T64
+    public void GroupPlacementUsesOnlyKnownDebris()
+    {
+        // two Writs of the Hand (a neutral field) move as a group; one member's place falls on a debris tile the Hand does not know
+        var b = Fix(new[] { "Mender" }, new[] { "Writ", "Writ" }, NoClose);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.PutForTest(0, new Tile(14, 0), 0);
+        b.PutForTest(1, new Tile(-1, 12), 0);
+        b.PutForTest(2, new Tile(1, 12), 0);
+        b.SetDebrisForTest(new[] { new Tile(1, -2) });  // 14 rows away: not known to the Hand (no owner)
+        b.Step();
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1, 2 }, new[] { new Tile(-1, -2) }));
+        b.Step();
+        var path = U(b, 2).Path!;
+        Assert.Equal(new Tile(1, -2), path[^1]); // the group's place is not steered around the unknown rock
+        var ev = new List<TacticalEvent>();
+        StepUntil(b, () => { ev.AddRange(b.DrainEvents(Side.Hand)); return U(b, 2).Order == OrderKind.None; }, 3000);
+        Assert.Contains(ev, e => e is DebrisFound d && d.Unit == 2); // found by sight on the way: a notice, then a new plan
+        Assert.NotEqual(new Tile(1, -2), U(b, 2).Anchor);
+    }
+
+    [Fact] // m7-battle-tactical T64 (Ponytail on #575): the screen's move preview places a group on known debris only, as the order does
+    public void PreviewMoveUsesOnlyKnownDebris()
+    {
+        var b = Fix(new[] { "Mender" }, new[] { "Writ", "Writ" }, NoClose);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.PutForTest(0, new Tile(14, 0), 0);
+        b.PutForTest(1, new Tile(-1, 12), 0);
+        b.PutForTest(2, new Tile(1, 12), 0);
+        b.SetDebrisForTest(new[] { new Tile(1, -2) }); // an unseen rock where member 2's place falls
+        b.Step();
+        var ghost = b.PreviewMove(Side.Hand, new[] { 1, 2 }, new Tile(-1, -2));
+        Assert.Contains((2, new Tile(1, -2)), ghost); // no hint of the rock in the preview
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1, 2 }, new[] { new Tile(-1, -2) }));
+        b.Step();
+        Assert.Equal(new Tile(1, -2), U(b, 2).Path![^1]); // the preview matches the order
     }
 
     [Fact] // m7-battle-tactical §10.8: the played-battle scale applies after the deflection test (Development lead's finding on #574)

@@ -13,6 +13,12 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     private bool _started, _aggressive, _retreating;
     private int _focus = -1;
     private Tile? _goal;
+    private bool _engaged;
+    private int _formStart = -1;
+    private long _formHull;
+
+    /// <summary>The longest the fleet waits for its line before it attacks anyway (30 s). rule: m7-battle-tactical §16.2 (advance as a line)</summary>
+    public const int LineFormTicks = 300;
 
     public ScriptedAdmiral(TacticalData data, TacticalParams p) { _m = new TacticalMath(data, p); }
 
@@ -57,10 +63,29 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         }
         bool focusOk = _focus >= 0 && (seen.Any(e => e.Id == _focus) || view.Markers.Any(m => m.Id == _focus && view.Tick - m.LastSeenTick < FocusMemoryTicks));
         if (!focusOk) _focus = -1;
+        if (seen.Count == 0 && view.Markers.Count == 0) { _engaged = false; _formStart = -1; } // nobody known: the next contact starts with a line again
         if (_focus < 0 && seen.Count > 0) _focus = Best(seen, mine, theirs).First().Id;
 
         if (_focus >= 0)
         {
+            // form a line, then attack together: on contact the fleet forms a flat line across the way to the nearest enemy, just outside its own
+            // longest reach (or where its nearest ship already is, if closer), each ship on its own tile facing the enemy; when every ship is in
+            // place, or after LineFormTicks, or once one of them is hit, every ship attacks. rule: m7-battle-tactical §16.2 (advance as a line)
+            if (!_engaged)
+            {
+                if (_formStart < 0)
+                {
+                    _formStart = view.Tick;
+                    _formHull = own.Sum(u => u.Hull + u.Shield); // shield hits count as hits (Ponytail on #578)
+                    FormLine(view, own, seen, orders);
+                    _goal = null;
+                    return;
+                }
+                bool placed = own.All(u => u.Order != OrderKind.Move);
+                bool hit = own.Sum(u => u.Hull + u.Shield) < _formHull;
+                if (!placed && !hit && view.Tick - _formStart < LineFormTicks) { _goal = null; return; }
+                _engaged = true;
+            }
             // focus fire: every ship that can hurt the focus attacks it; the others take the best target they can hurt. rule: m7-battle-tactical §16.2
             var ranked = seen.Count > 0 ? Best(seen, mine, theirs).ToList() : new List<UnitView>();
             var (fc, fup) = TargetInfo(view, _focus);
@@ -86,24 +111,50 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         // the search after the centre is the rules lead's addition, see the Step 2 report: without it a blind attacker parks at the centre)
         if (view.IsDefender) return;
         var movers = own.Where(u => u.Order != OrderKind.Retreat).ToList();
+        if (movers.Count == 0 || movers.Any(u => u.Order != OrderKind.None)) return; // a bound is under way
+        // moves in bounds of BoundTiles: the group stops after each bound until every ship is in place and faces the way on, so it meets the enemy
+        // in shape instead of strung out (turns cost the slow hulls seconds they never make up). rule: m7-battle-tactical §16.2 (advance as a line)
+        long n = movers.Count, mx = movers.Sum(u => (long)u.Anchor.X), my = movers.Sum(u => (long)u.Anchor.Y);
+        var lead = movers.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
         var newest = view.Markers.OrderByDescending(m => m.LastSeenTick).ThenBy(m => m.Id).FirstOrDefault();
+        var route = Search(view);
         Tile goal;
         if (newest != null) goal = newest.Anchor;
         else
         {
-            bool idle = movers.All(u => u.Order == OrderKind.None);
-            if (_goal != null && !idle && _search < Search(view).Length) return; // still on the way
-            if (_goal != null && idle) _search++;
-            var route = Search(view);
-            goal = route[Math.Min(_search, route.Length - 1)];
-            if (_search >= route.Length) { _search = 1; goal = route[1]; }
+            if (_search >= route.Length) _search = 1;
+            // a search tile on debris the side knows is skipped: waiting to stand on a rock parked the fleet for good (Ponytail on #578,
+            // about 1 game in 4 or 5)
+            var known = new HashSet<Tile>(view.KnownDebris); // membership only
+            for (int k = 0; k < route.Length && known.Contains(route[_search]); k++) _search = _search + 1 >= route.Length ? 1 : _search + 1;
+            goal = route[_search];
+            if (known.Contains(goal)) return; // every search tile is on known debris
+            // reached, or no closer than after the last bound (a goal it cannot reach, such as the unseen middle of a rock): the next one
+            bool stuck = _lastGoal == goal && Field.Dist2(lead, goal) >= _lastDist;
+            if (stuck || Math.Max(Math.Abs(goal.X - lead.X), Math.Abs(goal.Y - lead.Y)) <= 1)
+            {
+                _search++;
+                if (_search >= route.Length) _search = 1;
+                goal = route[_search];
+                if (known.Contains(goal)) return; // skipped at the next think
+            }
+            _lastGoal = goal; _lastDist = Field.Dist2(lead, goal);
         }
-        if (_goal == goal) return;
+        int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(Math.Abs(dx), Math.Abs(dy));
+        if (c == 0) return;
+        var step = c <= BoundTiles ? goal : new Tile(lead.X + dx * BoundTiles / c, lead.Y + dy * BoundTiles / c);
+        if (view.KnownDebris.Contains(step)) step = goal;
+        if (view.KnownDebris.Contains(step)) return;
         _goal = goal;
-        orders.Submit(new MoveOrder(movers.Select(u => u.Id).ToList(), new[] { goal }));
+        orders.Submit(new MoveOrder(movers.Select(u => u.Id).ToList(), new[] { step }, Dirs.Toward(lead, goal)));
     }
 
+    /// <summary>The length of one bound of the blind advance (4 tiles). rule: m7-battle-tactical §16.2 (advance as a line)</summary>
+    public const int BoundTiles = 4;
+
     private int _search;
+    private Tile? _lastGoal;
+    private long _lastDist;
 
     /// <summary>The blind attacker's search: the field centre, then the enemy's edge zone: middle, east, west.</summary>
     private static Tile[] Search(SideView view)
@@ -116,6 +167,60 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     {
         var ids = own.Where(u => u.Order != OrderKind.Retreat && C(u.ClassName).Hyperdrive > 0).Select(u => u.Id).ToList();
         if (ids.Count > 0) orders.Submit(new RetreatOrder(ids));
+    }
+
+    /// <summary>
+    /// The line: direction d from the fleet's mean tile to the nearest seen enemy ship E; the line's middle P lies L tiles from E back along d,
+    /// L = min(1 + the longest reach in the fleet, the distance of the fleet's nearest ship to E); the ships, sorted along the line's axis (d turned
+    /// 90 degrees), take every second tile along that axis through P in the same order (no crossing); a tile off the field, on known debris or taken
+    /// moves to the nearest free one. Each ship gets its own Move order with facing d. Integer only. rule: m7-battle-tactical §16.2
+    /// </summary>
+    private static void FormLine(SideView view, List<UnitView> own, List<UnitView> seen, IOrderSink orders)
+    {
+        var ships = own.Where(u => u.Order != OrderKind.Retreat).ToList();
+        if (ships.Count == 0 || seen.Count == 0) return;
+        long n = ships.Count, mx = ships.Sum(u => (long)u.Anchor.X), my = ships.Sum(u => (long)u.Anchor.Y);
+        var mean = new Tile((int)(mx / n), (int)(my / n));
+        var e = seen.OrderBy(x => Field.Dist2(mean, x.Anchor)).ThenBy(x => x.Id).First();
+        int d = Dirs.Toward(mean, e.Anchor), perp = (d + 2) % 8;
+        int reach = 1 + ships.Max(u => u.Reach is { Count: > 0 } r ? r.Max() : 1);
+        int near = ships.Min(u => Isqrt(Field.Dist2(u.Anchor, e.Anchor)));
+        int L = Math.Max(1, Math.Min(reach, near));
+        if (Dirs.Diagonal(d)) L = Math.Max(1, L * 5 / 7); // a diagonal step is 1.4 tiles long
+        var mid = new Tile(e.Anchor.X - Dirs.Dx[d] * L, e.Anchor.Y - Dirs.Dy[d] * L);
+        int R = view.D / 2;
+        var debris = new HashSet<Tile>(view.KnownDebris);
+        var taken = new HashSet<Tile>();
+        bool Ok(Tile t) => t.X * t.X + t.Y * t.Y <= R * R && !debris.Contains(t) && !taken.Contains(t);
+        var order = ships.OrderBy(u => Dirs.Dx[perp] * u.Anchor.X + Dirs.Dy[perp] * u.Anchor.Y).ThenBy(u => u.Id).ToList();
+        int spacing = Dirs.Diagonal(perp) ? 1 : 2; // capital ships keep a free tile between them (a diagonal neighbour is already apart)
+        for (int i = 0; i < order.Count; i++)
+        {
+            int k = (2 * i - (order.Count - 1)) * spacing / 2;
+            var t = new Tile(mid.X + Dirs.Dx[perp] * k, mid.Y + Dirs.Dy[perp] * k);
+            if (!Ok(t))
+            {
+                Tile best = t; long bd = long.MaxValue;
+                for (int y = -R; y <= R; y++)
+                    for (int x = -R; x <= R; x++)
+                    {
+                        var c = new Tile(x, y);
+                        if (!Ok(c)) continue;
+                        long dd = Field.Dist2(c, t);
+                        if (dd < bd) { bd = dd; best = c; }
+                    }
+                t = best;
+            }
+            taken.Add(t);
+            orders.Submit(new MoveOrder(new[] { order[i].Id }, new[] { t }, d));
+        }
+    }
+
+    private static int Isqrt(long v)
+    {
+        long r = 0;
+        while ((r + 1) * (r + 1) <= v) r++;
+        return (int)r;
     }
 
     private (TClass Class, bool ShieldUp) TargetInfo(SideView view, int id)

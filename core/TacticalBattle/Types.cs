@@ -79,6 +79,8 @@ public static class Reject
 public abstract record TacticalEvent(int Tick);
 public sealed record OrderRejected(int Tick, long Seq, string Reason) : TacticalEvent(Tick);
 public sealed record PathBlocked(int Tick, int Unit) : TacticalEvent(Tick);
+/// <summary>A ship found debris its side did not know on its planned way (by sight or by meeting it) and re-planned. rule: m7-battle-tactical §7.5</summary>
+public sealed record DebrisFound(int Tick, int Unit) : TacticalEvent(Tick);
 public sealed record TargetLost(int Tick, int Unit) : TacticalEvent(Tick);
 /// <summary>Notice: the attack stands but no gun can hurt the target yet. rule: m7-battle-tactical §11 (Admiral change 3)</summary>
 public sealed record CannotHurtYet(int Tick, int Unit, int Target) : TacticalEvent(Tick);
