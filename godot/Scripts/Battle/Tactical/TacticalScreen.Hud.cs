@@ -265,7 +265,7 @@ public partial class TacticalScreen
     }
 
     static string StateShort(UnitView u) =>
-        u.CountdownTicksLeft == 0 ? "waiting for wing" : u.CountdownTicksLeft > 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        u.WaitingForWing ? "waiting for wing" : u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
         : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships
@@ -451,7 +451,7 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
-        if (u.CountdownTicksLeft == 0 && !JumpBlocked(u)) return "At the edge: waiting up to 10 s for its squadrons to land (Jump now leaves without them).";
+        if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land (Jump now leaves without them).";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
         {
