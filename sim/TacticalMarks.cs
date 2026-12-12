@@ -66,6 +66,9 @@ internal static class TacticalMarks
         return new Out { R = b.Result!, C = tc?.Inner, H = th?.Inner, Hiding = hiding, ThinkMs = ms };
     }
 
+    private static int Lost(TacticalResult r, Side sd) => r.Units.Where(u => u.Side == sd && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)
+        .Sum(u => TacticalData.Default.Class(u.ClassName).Cost);
+
     private static double CostLost(List<TacticalResult> rs, Side sd) => rs.Average(r => r.Units.Where(u => u.Side == sd && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)
         .Sum(u => (double)TacticalData.Default.Class(u.ClassName).Cost));
 
@@ -88,7 +91,7 @@ internal static class TacticalMarks
         double med = Median(rs.Select(r => (double)r.Summary.Seconds));
         double first = Median(rs.Where(r => r.FirstShotTick >= 0).Select(r => r.FirstShotTick / 10.0));
         double ms = outs.Sum(o => o.ThinkMs) / Math.Max(1, rs.Sum(r => r.Ticks / 10.0));
-        Console.WriteLine($"| {k.Name,-58} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {hid,6} | {med,8:F0} | {first,10:F0} | {rs.Average(r => r.Summary.CollectiveLosses),6:F1} | {rs.Average(r => r.Summary.HandLosses),6:F1} | {ms,9:F3} | {CostLost(rs, Side.Collective),6:F0}/{CostLost(rs, Side.Hand),-6:F0} |");
+        Console.WriteLine($"| {k.Name,-58} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {hid,6} | {med,8:F0} | {first,10:F0} | {rs.Average(r => r.Summary.CollectiveLosses),6:F1} | {rs.Average(r => r.Summary.HandLosses),6:F1} | {ms,9:F3} | {CostLost(rs, Side.Collective),6:F0}/{CostLost(rs, Side.Hand),-6:F0} | {rs.Count(r => Lost(r, Side.Collective) < Lost(r, Side.Hand)),11} |");
         AllC.AddRange(outs);
         return outs;
     }
@@ -100,7 +103,7 @@ internal static class TacticalMarks
         var mainC = new[] { "Ark:2", "Rake:2", "Grudge:2", "Wasp:2" }; var mainH = new[] { "Mandate:2", "Decree:3", "Writ:4" };
         var bigC = new[] { "Ark:4", "Rake:6", "Grudge:6", "Wasp:4" }; var bigH = new[] { "Mandate:4", "Decree:8", "Writ:8" };
         Console.WriteLine($"M. Computer admiral marks, {n} seeds a row (battle seed = field seed = row seed). C/H left = the computer admiral ordered its fleet out. ms/s = its Think time per battle second (both admirals summed).");
-        Console.WriteLine($"| {"case",-58} | {"n",3} | {"C win",5} | {"H win",5} | {"C left",6} | {"H left",6} | {"cap",3} | {"hiding",6} | {"median s",8} | {"first shot",10} | {"C lost",6} | {"H lost",6} | {"ms/s",9} | {"cost lost C/H",13} |");
+        Console.WriteLine($"| {"case",-58} | {"n",3} | {"C win",5} | {"H win",5} | {"C left",6} | {"H left",6} | {"cap",3} | {"hiding",6} | {"median s",8} | {"first shot",10} | {"C lost",6} | {"H lost",6} | {"ms/s",9} | {"cost lost C/H",13} | {"C trade won",11} |");
         Console.WriteLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
         var S = Commander.Scripted; var M = Commander.Computer;
         Row(new Case("1a Collective computer attacks v scripted, Decree 8, open", dec8, dec8, 0, M, S, Side.Hand), n, filter);
@@ -111,11 +114,9 @@ internal static class TacticalMarks
         Row(new Case("2b Decree 8 mirror, open neutral, both computer", dec8, dec8, 0, M, M, null), n, filter);
         Row(new Case("3 main matchup, Hand home 8%, both computer", mainC, mainH, 8, M, M, Side.Hand), n, filter);
         Row(new Case("3b main matchup, open neutral, both computer", mainC, mainH, 0, M, M, null), n, filter);
-        var drop = new ComputerAdmiralParams { CollectiveHitDropPoints = 15 };
-        Row(new Case("X1 = 1a, Collective leaves after a hit only 15 points down", dec8, dec8, 0, M, S, Side.Hand, drop), n, filter);
-        Row(new Case("X2 = 1c, Collective leaves after a hit only 15 points down", mainC, mainH, 0, M, S, Side.Hand, drop), n, filter);
-        Row(new Case("X3 = 2, Collective leaves after a hit only 15 points down", dec8, dec8, 8, M, M, Side.Hand, drop), n, filter);
-        Row(new Case("X4 = 3, Collective leaves after a hit only 15 points down", mainC, mainH, 8, M, M, Side.Hand, drop), n, filter);
+        var any = new ComputerAdmiralParams { CollectiveHitDropPoints = 0 };
+        Row(new Case("X2 = 1c, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, S, Side.Hand, any), n, filter);
+        Row(new Case("X4 = 3b, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, M, null, any), n, filter);
         var speed = Row(new Case("6 speed: 20 v 20, Hand home 8%, both computer", bigC, bigH, 8, M, M, Side.Hand), Math.Min(n, 10), filter);
 
         // leave cases over every battle above with a Collective computer admiral
@@ -128,7 +129,7 @@ internal static class TacticalMarks
         }
         var hl = AllC.Where(o => o.H?.Left > LeaveCase.None).ToList();
         if (hl.Count > 0)
-            Console.WriteLine($"Hand leaves: {hl.Count} (beaten {hl.Count(o => o.H!.Left == LeaveCase.HandBeaten)}, headless {hl.Count(o => o.H!.Left == LeaveCase.HandHeadless)}); highest ratio at a leave {hl.Max(o => o.H!.LeaveRatio)}");
+            Console.WriteLine($"Hand leaves: {hl.Count} (all under ratio {new ComputerAdmiralParams().HandLeaveRatio}); highest ratio at a leave {hl.Max(o => o.H!.LeaveRatio)}");
         var holds = AllC.Where(o => o.H != null && o.H.HoldShift != default).Select(o => o.H!.HoldShift).Distinct().Count();
         var routes = AllC.Where(o => o.C != null).GroupBy(o => o.C!.Route).Select(g => $"{g.Key}:{g.Count()}");
         Console.WriteLine($"variety: Collective routes {string.Join(" ", routes)}; Hand hold positions {holds} different shifts");

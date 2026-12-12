@@ -3,7 +3,7 @@ using Praedra.Core.Clock;
 namespace Praedra.Core.TacticalBattle;
 
 /// <summary>Why a computer admiral ordered its fleet out (balance tables and tests). rule: m7-battle-tactical §16.4.8</summary>
-public enum LeaveCase { None = 0, HandBeaten = 1, HandHeadless = 2, CollectiveAfterHit = 3, CollectiveOutmatched = 4, CollectiveLate = 5 }
+public enum LeaveCase { None = 0, HandBeaten = 1, CollectiveAfterHit = 3, CollectiveOutmatched = 4, CollectiveLate = 5 }
 
 /// <summary>
 /// The computer admiral (Admiral's spec 10-computer-admiral-spec.md, drafts 1 and 2). It reads only its side's view and the read-only queries of
@@ -28,6 +28,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     /// <summary>The defender's hold position: the shift it gave its deployment (0,0 = kept the sheet's formation).</summary>
     public Tile HoldShift { get; private set; }
     /// <summary>The strength ratio of its last read (ours x 100 / theirs; 100 when no enemy is known).</summary>
+    /// <summary>The ratio when the shooting started (-1 before); case (a) measures its drop from here. rule: m7-battle-tactical §16.4.3</summary>
+    public int ContactRatio => _contactRatio;
     public int Ratio { get; private set; } = 100;
     /// <summary>Tick the defender's line sprang (-1: not yet, or not a defender).</summary>
     public int SprangAt { get; private set; } = -1;
@@ -39,7 +41,6 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
     private int _firstShot = -1, _contactRatio = -1;
-    private int _flagship = -1, _startCaps;
     private int _scoutCarrier = -1;
     private int _search;
     private Tile? _lastGoal, _moveGoal;
@@ -189,15 +190,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 orders.Submit(new PlaceOrder(u.Id, new Tile(u.Anchor.X + off.X, u.Anchor.Y + off.Y), u.Facing));
         orders.Submit(new SetBehaviourOrder(view.Own.Select(u => u.Id).ToList(), Behaviour.Defensive));
         _started = true;
-        Begin(view, orders);
     }
 
-    private void Begin(SideView view, IOrderSink orders)
-    {
-        var caps = view.Own.Where(u => !u.IsSquadron).ToList();
-        _startCaps = caps.Count;
-        _flagship = caps.Where(u => u.IsFlagship).Select(u => u.Id).DefaultIfEmpty(-1).First();
-    }
 
     // ================================================================== think. rule: §16.4
 
@@ -209,7 +203,6 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (!_started)
         {
             _started = true;
-            Begin(view, orders);
             if (caps.Count > 0) orders.Submit(new SetBehaviourOrder(view.Own.Select(u => u.Id).ToList(), Behaviour.Defensive));
             // a side of squadrons only goes in aggressive. rule: §16.4.2
             else if (view.Own.Count > 0) orders.Submit(new SetBehaviourOrder(view.Own.Select(u => u.Id).ToList(), Behaviour.Aggressive));
@@ -348,9 +341,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         LeaveCase why = LeaveCase.None;
         if (Hand)
         {
+            // the Hand leaves under HandLeaveRatio and for no other reason (Admiral on #585: the flagship clause is deleted)
             if (known && ratio < _a.HandLeaveRatio) why = LeaveCase.HandBeaten;
-            // headless: only while not winning (rules lead's reading: the mark says the Hand never leaves above ratio 35; asked the Admiral)
-            else if (_flagship >= 0 && !caps.Any(u => u.Id == _flagship) && caps.Count * 2 <= _startCaps && (!known || ratio < 100)) why = LeaveCase.HandHeadless;
         }
         else if (known && ratio < _a.CollectiveStayRatio)
         {

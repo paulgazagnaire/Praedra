@@ -199,6 +199,8 @@ public class ComputerAdmiralTests
     [Fact] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit)
     public void CollectiveLeavesAfterAHit()
     {
+        // draft 1's case (a), "leave after any hit": CollectiveHitDropPoints 0 (the DEFAULT is now 15, T89b)
+        const int DropPoints = 0;
         // a Rake against three Decrees and a Writ already at 32% hull, all in sight: weaker (ratio under 110, not under 60), it cripples the Writ
         var setup = new TacticalSetup
         {
@@ -206,7 +208,7 @@ public class ComputerAdmiralTests
             Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var adm = Adm(Side.Collective);
+        var adm = new ComputerAdmiral(TacticalData.Default, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints });
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 4);
         // the Decrees stand in the Rake's sight (7) but out of their own reach of it (6); the Writ is near
@@ -227,6 +229,51 @@ public class ComputerAdmiralTests
         Assert.Equal(Phase.Ended, b.Phase);
         Assert.True(b.Result!.Ticks - adm.LeaveTick <= 900, $"ended {b.Result.Ticks - adm.LeaveTick} ticks after the leave order");
         Assert.All(b.Result.Units.Where(u => u.Side == Side.Collective), u => Assert.Contains(u.End, new[] { UnitEnd.Retreated, UnitEnd.Destroyed }));
+    }
+
+    [Theory] // m7-battle-tactical T89b (case (a) with the DEFAULT CollectiveHitDropPoints 15: a hit alone is not enough, the trade must turn)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CollectiveLeavesOnlyWhenTheTradeTurns(bool underFire)
+    {
+        var hand = underFire
+            // two Decrees within their reach of the Rake and a Writ already crippled (20%): the Rake has "hit something" from the start
+            ? new[] { (new ShipSetup("Decree"), new Tile(-2, 0)), (new ShipSetup("Decree"), new Tile(2, 0)), (new ShipSetup("Writ", 200), new Tile(0, -2)) }
+            // T89's field: the Decrees out of their reach, the Writ at 32% near; the Rake cripples and kills it untouched
+            : new[] { (new ShipSetup("Decree"), new Tile(-7, -6)), (new ShipSetup("Decree"), new Tile(7, -6)), (new ShipSetup("Decree"), new Tile(0, -13)), (new ShipSetup("Writ", 320), new Tile(0, -2)) };
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"),
+            Hand = new SideSetup(new[] { new FleetSetup(hand.Select(h => h.Item1).ToArray(), 40) }, Commander.None),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var adm = Adm(Side.Collective);
+        Assert.Equal(15, new ComputerAdmiralParams().CollectiveHitDropPoints);
+        var b = TB.Create(setup, null, NoClose, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 4);
+        for (int i = 0; i < hand.Length; i++) b.PutForTest(1 + i, hand[i].Item2, i == 1 ? 6 : 2);
+        b.Begin();
+        int lowest = 999;
+        while (b.Phase == Phase.Running && b.Tick < 1000 && adm.Left == LeaveCase.None)
+        {
+            b.Step();
+            if (adm.ContactRatio >= 0) lowest = Math.Min(lowest, adm.Ratio);
+        }
+        Assert.InRange(adm.ContactRatio, 60, 109);
+        if (!underFire)
+        {
+            // the Writ is crippled and gone, nothing hit the Rake: it stays (draft 1 left here, T89). The ratio still dips
+            // under contact - 15 before the cripple (the Writ's shield regenerating), which case (a) ignores until something is hit
+            Assert.False(In(b, 4));
+            Assert.Equal(LeaveCase.None, adm.Left);
+            Assert.Equal(U(b, 0).HullMax, U(b, 0).Hull);
+        }
+        else
+        {
+            // it leaves on the beat the ratio first falls 15 points under its ratio at first contact, not before
+            Assert.Equal(LeaveCase.CollectiveAfterHit, adm.Left);
+            Assert.True(adm.LeaveRatio <= adm.ContactRatio - 15 && adm.LeaveRatio >= 60, $"contact {adm.ContactRatio}, leave {adm.LeaveRatio}");
+        }
     }
 
     [Fact] // m7-battle-tactical T90 (spec test 7: interdicted while wanting out)
@@ -355,12 +402,28 @@ public class ComputerAdmiralTests
         }
         Assert.True(started > 0);
         Assert.False(In(b, 1));
-        // the break-off notice: once, to both sides
+        // the break-off notice under fog: the breaking side is told at once, and once
         b.Submit(Side.Collective, new BreakOffOrder());
         b.Submit(Side.Collective, new BreakOffOrder());
         b.Step();
-        Assert.Single(b.DrainEvents(Side.Hand).OfType<BreakingOff>());
         Assert.Single(b.DrainEvents(Side.Collective).OfType<BreakingOff>());
+        // the Rake leaves by the west edge, past the Writ at (-10,4); while the Hand sees no leaving ship it is told nothing
+        Assert.False(b.SeenForTest(Side.Hand, 0));
+        b.Submit(Side.Collective, new RetreatOrder(new[] { 0 }, new[] { new Tile(-15, 0) }));
+        int toldAt = -1, firstSeen = -1;
+        while (b.Phase == Phase.Running && b.Tick < 3000 && In(b, 0) && toldAt < 0)
+        {
+            b.Step();
+            if (firstSeen < 0 && b.SeenForTest(Side.Hand, 0)) firstSeen = b.Tick;
+            int n = b.DrainEvents(Side.Hand).OfType<BreakingOff>().Count();
+            if (n > 0) { Assert.Equal(1, n); toldAt = b.Tick; }
+            if (firstSeen < 0) Assert.Equal(-1, toldAt);
+        }
+        // then it is told, on the tick it first sees the Rake, and never again
+        Assert.True(firstSeen > 0, "the Writ never saw the leaving Rake");
+        Assert.Equal(firstSeen, toldAt);
+        for (int i = 0; i < 50 && b.Phase == Phase.Running; i++) { b.Step(); Assert.Empty(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        Assert.Empty(b.DrainEvents(Side.Collective).OfType<BreakingOff>());
     }
 
     [Fact] // m7-battle-tactical T95 (the data file carries the sheet's values)

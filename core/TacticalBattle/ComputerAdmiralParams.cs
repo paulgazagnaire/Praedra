@@ -52,8 +52,9 @@ public sealed record ComputerAdmiralParams
     /// <summary>The Collective leaves (a) after a kill or cripple under the first ratio, (b) under the second whatever happened, (c) this long after
     /// the first shot under the third; it stays at the third or more. rule: §16.4 (characters)</summary>
     public int CollectiveHitLeaveRatio { get; init; } = 110;
-    /// <summary>Case (a) also needs the ratio this many points under its ratio at first contact (0 = the spec as written: any hit). rule: §16.4 (characters; rules lead's lever, open)</summary>
-    public int CollectiveHitDropPoints { get; init; } = 0;
+    /// <summary>Case (a) also needs the ratio this many points under its ratio when the shooting started: it leaves when the trade turns, not after
+    /// the first scratch (Admiral on #585: DEFAULT 15; 0 = any hit). rule: §16.4 (characters)</summary>
+    public int CollectiveHitDropPoints { get; init; } = 15;
     public int CollectiveLeaveRatio { get; init; } = 60;
     public int CollectiveLateTicks { get; init; } = 2400;
     public int CollectiveStayRatio { get; init; } = 130;
