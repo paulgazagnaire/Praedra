@@ -1,0 +1,39 @@
+id,class,side,kind,lore_length_m,lore_source
+edict,Edict,Hand,capital,2700,specs/creative/12-hand-ship-design.md §7
+mandate,Mandate,Hand,capital,900,specs/creative/12-hand-ship-design.md §7
+mandate2,Mandate II,Hand,capital,900,specs/creative/12-hand-ship-design.md §7
+decree,Decree,Hand,capital,600,specs/creative/12-hand-ship-design.md §7
+decree2,Decree II,Hand,capital,600,specs/creative/12-hand-ship-design.md §7
+injunction,Injunction,Hand,capital,450,specs/creative/12-hand-ship-design.md §7
+warrant,Warrant,Hand,capital,600,specs/creative/12-hand-ship-design.md §7
+writ,Writ,Hand,capital,300,specs/creative/12-hand-ship-design.md §7
+subpoena,Subpoena,Hand,capital,700,specs/creative/12-hand-ship-design.md §7
+tender,Tender,Hand,capital,450,specs/creative/12-hand-ship-design.md §7
+indenture,Indenture,Hand,capital,300,specs/creative/12-hand-ship-design.md §7
+bond,Bond,Hand,capital,300,specs/creative/12-hand-ship-design.md §7
+bond2,Bond II,Hand,capital,450,specs/creative/12-hand-ship-design.md §7
+statute,Statute,Hand,capital,700,specs/creative/12-hand-ship-design.md §7
+,harvester,Hand,capital,,no model: stand-in (lore: about 40 km across; battle footprint 7 tiles)
+ark,Ark,Collective,capital,1400,specs/creative/10-collective-ship-design.md §8
+barricade,Barricade,Collective,capital,975,specs/creative/10-collective-ship-design.md §8
+homeward,Homeward,Collective,capital,665,specs/creative/10-collective-ship-design.md §8
+jubilee,Jubilee,Collective,capital,450,specs/creative/10-collective-ship-design.md §8
+hauler,Hauler,Collective,capital,525,specs/creative/10-collective-ship-design.md §8
+grudge,Grudge,Collective,capital,700,specs/creative/10-collective-ship-design.md §8
+nest,Nest,Collective,capital,500,specs/creative/10-collective-ship-design.md §8
+rake,Rake,Collective,capital,480,specs/creative/10-collective-ship-design.md §8
+mender,Mender,Collective,capital,395,specs/creative/10-collective-ship-design.md §8
+snare,Snare,Collective,capital,555,specs/creative/10-collective-ship-design.md §8
+shiv,Shiv,Collective,capital,545,specs/creative/10-collective-ship-design.md §8
+mule,Mule,Collective,capital,130,specs/creative/10-collective-ship-design.md §8
+barge,Barge,Collective,capital,275,specs/creative/10-collective-ship-design.md §8
+dodger,Dodger,Collective,capital,270,specs/creative/10-collective-ship-design.md §8
+wasp,Wasp,Collective,capital,215,specs/creative/10-collective-ship-design.md §8
+gleaner,Gleaner,Hand,fighter,8,specs/creative/12-hand-ship-design.md §7 (drones)
+sickle,Sickle,Hand,fighter,9,specs/creative/12-hand-ship-design.md §7 (drones)
+thresher,Thresher,Hand,fighter,10,specs/creative/12-hand-ship-design.md §7 (drones)
+winnower,Winnower,Hand,fighter,11,specs/creative/12-hand-ship-design.md §7 (drones)
+fang,Fang,Collective,fighter,10.6,specs/creative/10-collective-ship-design.md §8 (fighters)
+swift,Swift,Collective,fighter,14.5,specs/creative/10-collective-ship-design.md §8 (fighters)
+ox,Ox,Collective,fighter,16.5,specs/creative/10-collective-ship-design.md §8 (fighters)
+breaker,Breaker,Collective,fighter,24,specs/creative/10-collective-ship-design.md §8 (fighters)
