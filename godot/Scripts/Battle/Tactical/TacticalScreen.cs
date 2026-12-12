@@ -262,9 +262,12 @@ public partial class TacticalScreen : Control
             case CountdownStarted c: Feed($"{NameOf(c.Unit)} at the edge: jump in {_p.JumpTicks / 10} s.", Ui.Text2); break;
             case UnitRetreated r when _aboard.Contains(r.Unit): Feed($"{NameOf(r.Unit)} left aboard its carrier.", Ui.Text3); break;
             case UnitRetreated r: SoundJump(r.Unit); OnLeft(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
-            case ForcedOut f: SoundJump(f.Unit); OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
-            case ClosingWarning c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
-            case RowClosed c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
+            case ForcedOut f:
+                // the closing alarm sounds when a row actually takes one of your units, once a tick however many go (Admiral's ruling on #592)
+                if (IsYours(f.Unit) && _alarmTick != _view.Tick) { _alarmTick = _view.Tick; PlayUi("alarm-closing", -6); }
+                SoundJump(f.Unit); OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
+            case ClosingWarning c: if (Blue(c.Side) && c.TicksLeft >= 300) PlayUi("alarm-closing", -6); /* once, as the 30 s warning starts */ Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
+            case RowClosed c: if (Blue(c.Side)) PlayUi("ui-select", -16); /* a row closing: a soft tick; the alarm is for units it takes */ Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
             case FlagshipChanged f: if (f.To >= 0) Feed($"Flagship of {TacticalLook.SideName(f.Side)}: {NameOf(f.To)}.", Ui.Text2); break;
             case SquadronLaunched l:
                 _launched[l.Carrier] = _launched.GetValueOrDefault(l.Carrier) + 1;
@@ -309,6 +312,7 @@ public partial class TacticalScreen : Control
 
     bool IsYours(int id) => Unit(id) is UnitView u ? Blue(u.Side) : _lastSide.TryGetValue(id, out var s) && Blue(s);
     readonly Dictionary<int, Side> _lastSide = new();
+    int _alarmTick = -1;
 
     // ---------------------------------------------------------------- orders in (the only way the screen changes the battle)
 

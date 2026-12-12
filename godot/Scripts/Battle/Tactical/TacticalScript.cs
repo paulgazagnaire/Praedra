@@ -509,7 +509,7 @@ public partial class TacticalScreen
 
         int played = SoundsPlayed.GetValueOrDefault("alarm-closing");
         await Until(() => _view.ClosedRows[H] > 0, 200);
-        sc.Check(_view.ClosedRows[H] == 1 && SoundsPlayed.GetValueOrDefault("alarm-closing") > played, "the first row closes with the alarm");
+        sc.Check(_view.ClosedRows[H] == 1 && SoundsPlayed.GetValueOrDefault("alarm-closing") > played, "the first row closes; it takes ships of yours, with the alarm");
         sc.Check(BannerLines.FirstOrDefault()?.StartsWith("Your edge is closing: the next row goes in") == true, $"then the banner gives the next row ({BannerLines.FirstOrDefault()})");
 
         await Until(() => BannerLines.Any(l => l.Contains("on that row")), 2000);
