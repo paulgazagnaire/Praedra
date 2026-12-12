@@ -60,6 +60,8 @@ public partial class TacticalScreen
         // the banner breathes while something of yours is about to be lost
         float pulse = 0.5f + 0.5f * Mathf.Sin((float)Time.GetTicksMsec() / 1000f * 6f);
         _banner.SelfModulate = _bannerDanger ? new Color(1, 1, 1, 0.75f + 0.25f * pulse) : Colors.White;
+        // new wrapped lines are first measured at no width (very tall); shrink to them every frame so the box never stays tall (closing-4 picture, hex pass)
+        if (_banner.Visible && _banner.Size.Y > _bannerBox.GetCombinedMinimumSize().Y + 40) _banner.OffsetBottom = _banner.OffsetTop;
         DrawNextRow(pulse);
     }
 

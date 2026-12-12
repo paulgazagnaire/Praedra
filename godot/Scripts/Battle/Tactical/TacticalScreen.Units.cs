@@ -420,7 +420,7 @@ public partial class TacticalScreen
             bool hov = _hoverUnit == d.Id;
             if (d.Squad) { PaintSquadron(ci, font, d, u, p, col, edge, sel, hov, names); continue; }
             // the facing tick: which way the bow points, readable at the whole-field zoom
-            var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF) & 7).Normalized() * Math.Max(500, d.Length * 0.6f) + Vector3.Up * (d.Height * 0.5f + 60);
+            var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * Math.Max(500, d.Length * 0.6f) + Vector3.Up * (d.Height * 0.5f + 60);
             if (!_cam.IsPositionBehind(tip3))
             {
                 var dir = (_cam.UnprojectPosition(tip3) - p).Normalized();
@@ -472,7 +472,7 @@ public partial class TacticalScreen
     {
         const float r = 6;
         var dir = new Vector2(0, -1);
-        var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF) & 7).Normalized() * 600 + Vector3.Up * (d.Height * 0.5f + 60);
+        var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * 600 + Vector3.Up * (d.Height * 0.5f + 60);
         var base3 = d.Shown + Vector3.Up * (d.Height * 0.5f + 60);
         if (!_cam.IsPositionBehind(tip3) && !_cam.IsPositionBehind(base3))
         {

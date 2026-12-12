@@ -424,24 +424,16 @@ public partial class BattleBench : Control
         return m;
     }
 
-    /// <summary>The octagon grid at 5% (design brief, Battlefield), one line mesh.</summary>
+    /// <summary>The hex grid at 5% (the battle screen's own tiles, Paul's six-sided grid of 2026-12-12), one line mesh, every edge once.</summary>
     static MeshInstance3D Grid()
     {
         var pts = new List<Vector3>();
-        float r = Tile / 2 / Mathf.Cos(Mathf.Pi / 8) * 0.96f; // octagons with small square gaps at the corners
         int n = (int)(FieldRadius / Tile);
-        for (int gx = -n; gx <= n; gx++)
-            for (int gz = -n; gz <= n; gz++)
-            {
-                var c = new Vector3(gx * Tile, 0, gz * Tile);
-                if (c.Length() > FieldRadius) continue;
-                for (int i = 0; i < 8; i++)
-                {
-                    float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-                    pts.Add(c + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * r);
-                    pts.Add(c + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * r);
-                }
-            }
+        foreach (var t in Praedra.Core.TacticalBattle.Field.DiscTiles(n))
+        {
+            var c = TacticalLook.World(t);
+            for (int d = 0; d < 3; d++) { var (a, b) = TacticalLook.TileEdge(c, d); pts.Add(a); pts.Add(b); }
+        }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pts.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);

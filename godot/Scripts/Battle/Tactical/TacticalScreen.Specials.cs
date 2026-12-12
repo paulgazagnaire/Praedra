@@ -63,11 +63,12 @@ public partial class TacticalScreen
         Compass.S => "south", Compass.SW => "south-west", Compass.W => "west", Compass.NW => "north-west", _ => "centre of the field",
     };
 
-    /// <summary>Where a compass sector lies on the field (north = smallest y, as the engine counts), as a unit vector on the ground.</summary>
+    /// <summary>Where a compass sector lies on the field, as a unit vector on the ground: one of the 6 hex directions (N, NE, SE, S, SW, NW;
+    /// the engine never sends E or W). rule: m7-battle-tactical §15.1</summary>
     static Vector3 CompassVector(Compass c)
     {
-        float a = (int)c * Mathf.Pi / 4;
-        return new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
+        int d = Array.IndexOf(Dirs.AsCompass, c);
+        return d >= 0 ? TacticalLook.FacingVector(d) : TacticalLook.Bearing(c == Compass.E ? 90f : 270f);
     }
 
     // ---------------------------------------------------------------- orders
@@ -212,7 +213,7 @@ public partial class TacticalScreen
         var hints = TrapHints;
         if (fields.Count > 0 || hints.Count > 0)
         {
-            float r = (_b.Field.Radius + 0.5f) * TacticalLook.T;
+            float r = RimRadius(_b.Field);
             // a band, not a hairline (Admiral, #589 review: too thin to notice at play zoom)
             fills += Band(_specFill, Vector3.Zero, r - 120, r + 380, new Color(Violet, 0.22f + 0.18f * pulse), 160, 3);
             for (int k = 0; k < 2; k++) lines += Circle(_spec, Vector3.Zero, r + k * 260, new Color(Violet, 0.75f + 0.2f * pulse), 160, 6);

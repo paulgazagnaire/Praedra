@@ -291,7 +291,7 @@ public partial class TacticalScreen
     }
     public void OrderBehaviour(Behaviour b) { var ids = PickedOwn().Select(u => u.Id).ToList(); if (ids.Count > 0) Send(new SetBehaviourOrder(ids, b), b.ToString().ToLowerInvariant()); }
 
-    static string FacingWords(int f) => new[] { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }[f & 7];
+    static string FacingWords(int f) => new[] { "north", "north-east", "south-east", "south", "south-west", "north-west" }[((f % 6) + 6) % 6];
 
     void TogglePause()
     {

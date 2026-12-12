@@ -9,7 +9,7 @@ using Side = Praedra.Core.Clock.Side;
 
 namespace PraedraViewer.Battle;
 
-// The field: the octagon grid at 5% (design brief, Battlefield), the field's rim, the debris you know, your deployment zone, the rows the closing
+// The field: the hex grid at 5% (design brief, Battlefield), the field's rim, the debris you know, your deployment zone, the rows the closing
 // field has taken, and every frame the marks over it: occupied tiles outlined in their side's colour, the tile under the mouse at 30%, paths
 // (100% for the picked ships, 20% for the rest), waypoints, the arrival-facing preview and the reach preview.
 public partial class TacticalScreen
@@ -41,22 +41,27 @@ public partial class TacticalScreen
         _world.AddChild(new MeshInstance3D { Name = "Marks", Mesh = _over });
     }
 
+    /// <summary>The rim circle's radius: the outer hex centres plus a corner and a little (drawn, not a rule).</summary>
+    static float RimRadius(Field f) => f.Radius * TacticalLook.T + TacticalLook.S + 60f;
+
     static ArrayMesh GridMesh(Field f)
     {
         var pts = new List<Vector3>();
         var cols = new List<Color>();
         var c = new Color(1, 1, 1, GridAlpha);
+        // every edge once (N, NE and SE sides of each hex, plus the outer sides of the rim tiles), so all lines carry the same 5% and none doubles
         foreach (var t in f.Tiles)
         {
-            var p = TacticalLook.TileCorners(TacticalLook.World(t));
-            for (int i = 0; i < p.Length; i++)
+            var w = TacticalLook.World(t);
+            for (int d = 0; d < Dirs.Count; d++)
             {
-                pts.Add(p[i]); pts.Add(p[(i + 1) % p.Length]);
-                cols.Add(c); cols.Add(c);
+                if (d >= 3 && f.In(t + Dirs.Vec(d))) continue;
+                var (a, b) = TacticalLook.TileEdge(w, d);
+                pts.Add(a); pts.Add(b); cols.Add(c); cols.Add(c);
             }
         }
-        // the field's rim: a circle half a tile outside the outer tiles, a little stronger than the grid
-        float r = (f.Radius + 0.5f) * TacticalLook.T;
+        // the field's rim: a circle just outside the outer hexes' corners, a little stronger than the grid
+        float r = RimRadius(f);
         var rim = new Color(1, 1, 1, 0.14f);
         for (int i = 0; i < 128; i++)
         {
@@ -107,46 +112,34 @@ public partial class TacticalScreen
         {
             var next = new List<Tile>();
             foreach (var t in ring)
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++)
-                    {
-                        var n = new Tile(t.X + dx, t.Y + dy);
-                        if (!_b.Field.In(n) || _sight.Contains(n) || near.ContainsKey(n)) continue;
-                        near[n] = step; next.Add(n);
-                    }
+                foreach (var n in TacticalLook.Neighbours(t))
+                {
+                    if (!_b.Field.In(n) || _sight.Contains(n) || near.ContainsKey(n)) continue;
+                    near[n] = step; next.Add(n);
+                }
             ring = next;
         }
         im.SurfaceBegin(Mesh.PrimitiveType.Triangles, TacticalLook.Lines);
         foreach (var t in _b.Field.Tiles)
         {
-            if (_sight.Contains(t)) TacticalLook.TileFill(im, TacticalLook.World(t), new Color(SeenFloor, SeenFloorAlpha), 1.0f, -3f);
-            else
-            {
-                // the veil: a full square so the gaps between octagons are covered too; an octagon on the rim, so nothing sticks out of the field
-                var c = TacticalLook.World(t); float h = TacticalLook.T / 2f;
-                float veil = VeilAlpha * (near.TryGetValue(t, out int step) ? (step == 1 ? 0.35f : 0.65f) : 1f);
-                if (_b.Field.IsEdge(t)) { TacticalLook.TileFill(im, c, new Color(0, 0, 0, veil), 0.5f / 0.48f, VeilY); continue; }
-                im.SurfaceSetColor(new Color(0, 0, 0, veil));
-                var a = c + new Vector3(-h, VeilY, -h); var b = c + new Vector3(h, VeilY, -h); var d = c + new Vector3(h, VeilY, h); var e = c + new Vector3(-h, VeilY, h);
-                im.SurfaceAddVertex(a); im.SurfaceAddVertex(b); im.SurfaceAddVertex(d);
-                im.SurfaceAddVertex(a); im.SurfaceAddVertex(d); im.SurfaceAddVertex(e);
-            }
+            var c = TacticalLook.World(t);
+            if (_sight.Contains(t)) { TacticalLook.TileFill(im, c, new Color(SeenFloor, SeenFloorAlpha), 1.0f, -3f); continue; }
+            // the veil: whole hexes, so they meet with no gap and nothing sticks out of the field
+            float veil = VeilAlpha * (near.TryGetValue(t, out int step) ? (step == 1 ? 0.35f : 0.65f) : 1f);
+            TacticalLook.TileFill(im, c, new Color(0, 0, 0, veil), 1f, VeilY);
         }
         im.SurfaceEnd();
-        // the edge of sight: each seen tile's octagon side that faces a tile you do not see (the rim has its own circle)
+        // the edge of sight: each seen tile's side that faces a tile you do not see (the rim has its own circle)
         var edge = new List<Vector3>();
         foreach (var t in _sight)
         {
             var c = TacticalLook.World(t);
-            for (int i = 0; i < 8; i++)
+            for (int d = 0; d < Dirs.Count; d++)
             {
-                // octagon side i runs from angle pi/8 + i pi/4 to the next and faces direction (i + 1) pi/4
-                float mid = (i + 1) * Mathf.Pi / 4;
-                var n = new Tile(t.X + Mathf.RoundToInt(Mathf.Cos(mid)), t.Y + Mathf.RoundToInt(Mathf.Sin(mid)));
+                var n = t + Dirs.Vec(d);
                 if (_sight.Contains(n) || !_b.Field.In(n)) continue;
-                float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-                edge.Add(c + new Vector3(Mathf.Cos(a0) * TacticalLook.OctR, 4, Mathf.Sin(a0) * TacticalLook.OctR));
-                edge.Add(c + new Vector3(Mathf.Cos(a1) * TacticalLook.OctR, 4, Mathf.Sin(a1) * TacticalLook.OctR));
+                var (a, b) = TacticalLook.TileEdge(c, d, 1f, 4f);
+                edge.Add(a); edge.Add(b);
             }
         }
         if (edge.Count == 0) return;
@@ -198,17 +191,10 @@ public partial class TacticalScreen
         {
             rng.Seed = (ulong)(unchecked((t.X + 1000) * 73856093L) ^ ((t.Y + 1000) * 19349663L)) | 1;
             var c = TacticalLook.World(t);
-            // the floor: a dark octagon so the tile reads as blocked from far away
+            // the floor: a dark hex so the tile reads as blocked from far away
             var fc = new Color(TacticalLook.Debris.Darkened(0.55f), 0.85f);
-            for (int i = 1; i < 7; i++)
-            {
-                foreach (int k in new[] { 0, i, i + 1 })
-                {
-                    float a = Mathf.Pi / 8 + k * Mathf.Pi / 4;
-                    floorV.Add(c + new Vector3(Mathf.Cos(a) * TacticalLook.OctR * 0.98f, -40, Mathf.Sin(a) * TacticalLook.OctR * 0.98f));
-                    floorC.Add(fc);
-                }
-            }
+            var fp = TacticalLook.TileCorners(c, 0.98f, -40);
+            for (int i = 1; i < 5; i++) foreach (int k in new[] { 0, i, i + 1 }) { floorV.Add(fp[k]); floorC.Add(fc); }
             // wreckage, not a rock field: torn hull plates, broken girders and a hull section or two from old battles, with a few rocks
             // between them; hull greys and some rust, in the ships' own light (look pass, Admiral: "debris that reads as wreckage")
             int n = rng.RandiRange(12, 17);
@@ -280,7 +266,7 @@ public partial class TacticalScreen
             var c = SideColor(u.Side);
             if (u.IsSquadron)
             {
-                // a squadron's tile: a smaller, fainter octagon inside, so a tile shared with a ship still reads as the ship's
+                // a squadron's tile: a smaller, fainter hex inside, so a tile shared with a ship still reads as the ship's
                 if (shipTiles.Contains(u.Anchor) && !sel) continue;
                 TacticalLook.TileOutline(_occ, TacticalLook.World(u.Anchor), new Color(c, sel ? 0.9f : 0.35f), 0.62f, 3f);
                 occLines++;
@@ -434,7 +420,8 @@ public partial class TacticalScreen
     }
 
     /// <summary>Direction of a firing side on the field for a facing (fore = facing, starboard = two steps clockwise).</summary>
-    static Vector3 ArcDir(int facing, int k) => TacticalLook.FacingVector(k switch { 0 => facing, 1 => facing + 4, 2 => facing + 6, _ => facing + 2 }).Normalized();
+    /// <summary>The middle of firing quarter k (fore, aft, port, starboard): true 90 degree quarters round the facing's bearing (§8).</summary>
+    static Vector3 ArcDir(int facing, int k) => TacticalLook.Bearing(facing * 60f + k switch { 0 => 0f, 1 => 180f, 2 => -90f, _ => 90f });
 
     /// <summary>The label of each firing side: "port 36/s, 6 tiles", placed out along that side, or "port: no guns".</summary>
     void PaintArcLabels(CanvasItem ci, Font font)

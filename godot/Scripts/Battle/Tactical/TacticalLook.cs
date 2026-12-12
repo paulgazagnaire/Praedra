@@ -16,40 +16,58 @@ public static class TacticalLook
     /// <summary>Metres a tile on screen: "1 tile = 7.5 range units = about 1,000 m" (m7-battle-tactical §3). Ship models are true size in metres.</summary>
     public const float T = 1000f;
 
-    /// <summary>The octagon's corner radius: octagons with small square gaps at the corners (design brief, Battlefield), drawn 4% inside the tile.</summary>
-    public static readonly float OctR = T / 2 / Mathf.Cos(Mathf.Pi / 8) * 0.96f;
+    /// <summary>The hex's corner radius on screen: one tile step (centre to centre, flat side to flat side) is <see cref="T"/>, so a hex is
+    /// T / sqrt 3 from centre to corner (1,155 m point to point). Flat sides face 12 and 6 o'clock. rule: m7-battle-tactical §2.1, §18.5</summary>
+    public static readonly float S = T / Mathf.Sqrt(3f);
 
     /// <summary>How many times their true size fighters are drawn, so a 10 m craft shows from the battle camera. A named setting (Admiral's review
     /// of step 1, 2026-12-12); 1, 3 and 6 compared in the step 2 picture. DEFAULT 6 (Admiral, step 2 review), with squadron markers; final call
     /// when squadrons fly.</summary>
     public static float FighterScale = 6f;
 
-    public static Vector3 World(Tile t) => new(t.X * T, 0, t.Y * T);
-    public static Vector3 World(float x, float y) => new(x * T, 0, y * T);
+    /// <summary>A tile's centre on the battle plane: hex (q, r) at (1.5 q S, 0, sqrt3 (r + q/2) S), north is -z. rule: m7-battle-tactical §18.5</summary>
+    public static Vector3 World(Tile t) => World((float)t.X, t.Y);
+    /// <summary>The same for a point between tiles, in axial (q, r) numbers (labels and camera aims).</summary>
+    public static Vector3 World(float q, float r) => new(1.5f * q * S, 0, Mathf.Sqrt(3f) * (r + q / 2f) * S);
 
-    /// <summary>The tile under a point of the battle plane (nearest centre; the corner gaps go to the nearest tile).</summary>
-    public static Tile TileAt(Vector3 p) => new(Mathf.RoundToInt(p.X / T), Mathf.RoundToInt(p.Z / T));
+    /// <summary>The tile under a point of the battle plane (the hex whose centre is nearest; hexes leave no gaps). Cube rounding.</summary>
+    public static Tile TileAt(Vector3 p)
+    {
+        float q = p.X * 2f / 3f / S, r = (-p.X / 3f + Mathf.Sqrt(3f) / 3f * p.Z) / S, c = -q - r;
+        float rq = Mathf.Round(q), rr = Mathf.Round(r), rc = Mathf.Round(c);
+        float dq = Mathf.Abs(rq - q), dr = Mathf.Abs(rr - r), dc = Mathf.Abs(rc - c);
+        if (dq > dr && dq > dc) rq = -rr - rc;
+        else if (dr > dc) rr = -rq - rc;
+        return new((int)rq, (int)rr);
+    }
 
-    /// <summary>The model's turn for facing k (0 north, clockwise; models have their bow along -Z, north is -Z). rule: m7-battle-tactical §2.2</summary>
-    public static float Yaw(float facing) => -facing * Mathf.Pi / 4;
+    /// <summary>The 6 tiles next to a tile (the engine's directions, N first, clockwise). rule: m7-battle-tactical §2.2</summary>
+    public static IEnumerable<Tile> Neighbours(Tile t) { for (int d = 0; d < Dirs.Count; d++) yield return t + Dirs.Vec(d); }
+
+    /// <summary>The model's turn for facing k (0 north, clockwise in 60 degree steps; models have their bow along -Z, north is -Z). rule: m7-battle-tactical §2.2</summary>
+    public static float Yaw(float facing) => -facing * Mathf.Pi / 3;
 
     /// <summary>A facing between two facings (the short way, as the engine turns), for drawing a turn in progress.</summary>
     public static float FacingBetween(int from, int to, float t)
     {
-        int d = ((to - from) % 8 + 8) % 8;
-        float delta = d > 4 ? d - 8 : d == 4 ? 4 : d; // 180 degrees turns clockwise (m7-battle-tactical §7.3)
+        int d = ((to - from) % Dirs.Count + Dirs.Count) % Dirs.Count;
+        float delta = d > 3 ? d - 6 : d; // 180 degrees turns clockwise (m7-battle-tactical §7.3)
         return from + delta * t;
     }
 
-    /// <summary>The facing (0..7) nearest a direction on the plane: for the arrival facing a right-drag sets.</summary>
+    /// <summary>The facing (0..5) nearest a direction on the plane: for the arrival facing a right-drag sets.</summary>
     public static int FacingOf(Vector3 dir)
     {
         float a = Mathf.Atan2(dir.X, -dir.Z); // 0 = north (-z), clockwise
-        int k = Mathf.RoundToInt(a / (Mathf.Pi / 4));
-        return ((k % 8) + 8) % 8;
+        int k = Mathf.RoundToInt(a / (Mathf.Pi / 3));
+        return ((k % 6) + 6) % 6;
     }
 
-    public static Vector3 FacingVector(int k) => new(Dirs.Dx[k & 7], 0, Dirs.Dy[k & 7]);
+    /// <summary>Unit vector of facing k on the plane (toward the centre of the next hex that way).</summary>
+    public static Vector3 FacingVector(int k) => World(Dirs.Vec(((k % 6) + 6) % 6)) / T;
+
+    /// <summary>A unit vector at a bearing in degrees (0 north, clockwise): for the firing quarters, which keep true 90 degree bearings (§8).</summary>
+    public static Vector3 Bearing(float degrees) { float a = Mathf.DegToRad(degrees); return new(Mathf.Sin(a), 0, -Mathf.Cos(a)); }
 
     // ---------------------------------------------------------------- colours (blue = you, orange = the enemy, everywhere)
     public static Color You => Ui.You;
@@ -74,36 +92,20 @@ public static class TacticalLook
         return m;
     }
 
-    /// <summary>Adds an octagon outline (8 line segments) to an ImmediateMesh surface of lines.</summary>
-    public static void Octagon(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
-    {
-        float r = OctR * scale;
-        im.SurfaceSetColor(col);
-        for (int i = 0; i < 8; i++)
-        {
-            float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-            im.SurfaceAddVertex(c + new Vector3(Mathf.Cos(a0) * r, y, Mathf.Sin(a0) * r));
-            im.SurfaceAddVertex(c + new Vector3(Mathf.Cos(a1) * r, y, Mathf.Sin(a1) * r));
-        }
-    }
-
-    /// <summary>Adds a filled octagon (6 triangles) to an ImmediateMesh surface of triangles.</summary>
-    public static void OctagonFill(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
-    {
-        float r = OctR * scale;
-        im.SurfaceSetColor(col);
-        var p = new Vector3[8];
-        for (int i = 0; i < 8; i++) { float a = Mathf.Pi / 8 + i * Mathf.Pi / 4; p[i] = c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
-        for (int i = 1; i < 7; i++) { im.SurfaceAddVertex(p[0]); im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[i + 1]); }
-    }
-
-    /// <summary>A tile's corners round its centre, in order (the six-sided grid replaces this with six).</summary>
+    /// <summary>A tile's six corners round its centre, clockwise from the east point (corner i at i x 60 degrees; flat sides top and bottom).</summary>
     public static Vector3[] TileCorners(Vector3 c, float scale = 1f, float y = 0f)
     {
-        float r = OctR * scale;
-        var p = new Vector3[8];
-        for (int i = 0; i < 8; i++) { float a = Mathf.Pi / 8 + i * Mathf.Pi / 4; p[i] = c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
+        float r = S * scale;
+        var p = new Vector3[6];
+        for (int i = 0; i < 6; i++) { float a = i * Mathf.Pi / 3; p[i] = c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
         return p;
+    }
+
+    /// <summary>The side of a tile that faces direction d (the edge it shares with tile + Dirs.Vec(d)): corners (4 + d) and (5 + d).</summary>
+    public static (Vector3 a, Vector3 b) TileEdge(Vector3 c, int d, float scale = 1f, float y = 0f)
+    {
+        var p = TileCorners(c, scale, y);
+        return (p[(4 + d) % 6], p[(5 + d) % 6]);
     }
 
     /// <summary>The outline of a set of tiles: each tile edge whose neighbour across it (the tile whose centre mirrors this one's in the edge)
@@ -127,15 +129,26 @@ public static class TacticalLook
         return segs;
     }
 
-    /// <summary>A tile's outline, whatever the tile's shape (the six-sided grid replaces only these two).</summary>
-    public static void TileOutline(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f) => Octagon(im, c, col, scale, y);
-    /// <summary>A tile filled, whatever the tile's shape.</summary>
-    public static void TileFill(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f) => OctagonFill(im, c, col, scale, y);
+    /// <summary>A tile's outline (6 line segments) on an ImmediateMesh surface of lines.</summary>
+    public static void TileOutline(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
+    {
+        var p = TileCorners(c, scale, y);
+        im.SurfaceSetColor(col);
+        for (int i = 0; i < 6; i++) { im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[(i + 1) % 6]); }
+    }
+
+    /// <summary>A tile filled (4 triangles) on an ImmediateMesh surface of triangles.</summary>
+    public static void TileFill(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f)
+    {
+        var p = TileCorners(c, scale, y);
+        im.SurfaceSetColor(col);
+        for (int i = 1; i < 5; i++) { im.SurfaceAddVertex(p[0]); im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[i + 1]); }
+    }
 
     /// <summary>A bow chevron on a tile, pointing along a facing: the arrival-facing preview (Paul's doc comment: "ship outline with a bow chevron").</summary>
     public static void Chevron(ImmediateMesh im, Vector3 c, int facing, Color col, float size = 0.32f, float y = 0f)
     {
-        var f = FacingVector(facing).Normalized();
+        var f = FacingVector(facing);
         var side = new Vector3(-f.Z, 0, f.X);
         var tip = c + f * (T * size) + Vector3.Up * y;
         var back = c + f * (T * size * 0.1f) + Vector3.Up * y;
@@ -167,7 +180,7 @@ public static class TacticalLook
 
     public static void ResetCursor() { _current = Cursor.Move; SetCursor(Cursor.Arrow); }
 
-    /// <summary>32 x 32 cursors: move = a blue octagon ring with a centre dot, place = the same with a cross, attack = an orange cross-hair,
+    /// <summary>32 x 32 cursors: move = a blue ring with a centre dot, place = the same with a cross, attack = an orange cross-hair,
     /// blocked = a red ring with a bar, defend = a blue shield (picked squadrons over a ship of yours: Paul's design). Each has a dark edge so it reads on the grid and on a hull.</summary>
     static ImageTexture DrawCursor(Cursor c)
     {
