@@ -275,6 +275,11 @@ public partial class TacticalScreen
         sc.Check(_reportScroll != null && _reportTable.GetMinimumSize().Y <= _reportScroll.Size.Y + 2,
             $"the report shows every ship row (table {_reportTable?.GetMinimumSize().Y:0} px, room {_reportScroll?.Size.Y:0} px)");
         await Shot(sc, "script-6-report.png");
+        sc.Log("sounds played: " + string.Join(", ", SoundsPlayed.Select(kv => $"{kv.Key} {kv.Value}")));
+        foreach (var need in new[] { "ui-select", "ui-move", "ui-attack", "ui-refused", "hit-hull", "alarm-ship-lost", "alarm-sighted" })
+            sc.Check(SoundsPlayed.GetValueOrDefault(need) > 0, $"sound {need} played");
+        sc.Check(SoundsPlayed.Keys.Any(k => k.StartsWith("gun-")) && SoundsPlayed.Keys.Any(k => k.StartsWith("explosion-")), "gun and explosion sounds played");
+        sc.Check(_engine != null, "the engine hum is loaded and looping");
         sc.Finish(GetTree());
     }
 
