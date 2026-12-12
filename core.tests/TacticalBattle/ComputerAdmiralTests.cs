@@ -60,15 +60,15 @@ public class ComputerAdmiralTests
             var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake", "Rake"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, BattleSeed = 2 };
             var rec = new Rec(Adm(Side.Collective));
             var b = TB.Create(setup, null, NoClose, null, rec);
-            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => new Tile(x, 9)));
+            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => Dirs.At(x, 18))); // a wall across the way, half rows 17-18
             b.PutForTest(2, hidden, 0);
             b.SetBehaviourForTest(2, Behaviour.Passive);
             for (int i = 0; i < 1500 && b.Phase == Phase.Running && rec.FirstSeen < 0; i++) b.Step();
             int cut = rec.FirstSeen < 0 ? int.MaxValue : rec.FirstSeen;
             return (rec.Orders.Where(o => o.Tick < cut).Select(o => $"{o.Tick}:{Show(o.Order)}").ToList(), cut);
         }
-        var a = Run(new Tile(-2, 12));
-        var c = Run(new Tile(3, 12));
+        var a = Run(Dirs.At(-2, 24));
+        var c = Run(Dirs.At(3, 24));
         int cut = Math.Min(a.FirstSeen, c.FirstSeen);
         Assert.Equal(a.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut), c.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut));
         Assert.NotEmpty(a.Orders);
@@ -173,14 +173,16 @@ public class ComputerAdmiralTests
         };
         var b = TB.Create(setup, null, NoClose);
         b.Begin();
-        var hand = b.ObserverView().Own.Where(u => u.Side == Side.Hand).SelectMany(u => u.Tiles).ToList(); // the Decrees stand still
-        long Near2(UnitView c) => c.Tiles.Min(t => hand.Min(x => Field.Steps(t, x))); // hex steps, the reach metric
+        // the Decrees stand still; distances to the living ones (a destroyed Decree's tile is not a threat), in hex steps, the reach metric
+        List<Tile> hand = new();
+        long Near2(UnitView c) => hand.Count == 0 ? long.MaxValue : c.Tiles.Min(t => hand.Min(x => Field.Steps(t, x)));
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
         {
             b.Step();
             fired += b.DrainEvents(null).OfType<Salvo>().Count(s => s.Shooter >= 0 && s.Shooter < 4);
+            hand = b.ObserverView().Own.Where(u => u.Side == Side.Hand).SelectMany(u => u.Tiles).ToList();
             foreach (var c in b.ObserverView().Own.Where(u => u.Side == Side.Collective))
             {
                 long d2 = Near2(c);

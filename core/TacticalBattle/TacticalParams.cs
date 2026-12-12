@@ -70,6 +70,9 @@ public sealed record TacticalParams
     // ---- movement. rule: m7-battle-tactical §7.5
     public int WaitTicks { get; init; } = 20;
 
+    // ---- retreat by a chosen edge. rule: m7-battle-tactical §14.3 (Ponytail on #585)
+    public int EdgeRetryBeats { get; init; } = 10;
+
     // ---- deployment. rule: m7-battle-tactical §9.3
     public int ZoneMin { get; init; } = 4;
     /// <summary>Zone depth = max(ZoneMin, ceil(D / ZoneDivisor)). DEFAULT. rule: m7-battle-tactical §9.3</summary>

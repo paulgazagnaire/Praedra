@@ -312,10 +312,51 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var stop = line.Where(u => u.Order == OrderKind.Attack && Free(u, tick)).ToList();
         if (stop.Count > 0) Give(orders, new StopOrder(stop.Select(u => u.Id).ToList()), stop, tick);
         bool inReach = seen.Any(e => line.Any(u => Near(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
-        if (inReach) { _formStart = tick; return; }
+        if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
         if (line.Any(u => u.Order == OrderKind.Move) || tick - _formStart < _a.FormWaitTicks) return;
         _formStart = tick;
         FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick);
+    }
+
+    /// <summary>
+    /// The line holds and fires; a ship of it with no seen enemy within its own reach (the far end of a line facing a slanted or narrow enemy)
+    /// steps to the open tile nearest it that is at its reach (within the line's sight) from a seen enemy and no nearer than that to any seen
+    /// enemy. Only an idle ship moves; it never closes inside its reach. rule: §16.4.5 (hexes, T88)
+    /// </summary>
+    private void Reach(SideView view, List<UnitView> line, List<UnitView> seen, int ourReach, IOrderSink orders, int tick) =>
+        ReachFrom(view, line, seen.SelectMany(e => e.Tiles).ToList(), true, orders, tick);
+
+    /// <summary>
+    /// Each ship (only idle ones when <paramref name="idleOnly"/>) with no enemy tile within its reach (capped at the line's sight) moves to the
+    /// open tile nearest it at exactly that distance from the nearest enemy tile, never nearer to any. Used by the out-ranging line (seen enemies)
+    /// and its search (fresh markers). rule: §16.4.5 (hexes, T88)
+    /// </summary>
+    private void ReachFrom(SideView view, List<UnitView> line, List<Tile> enemyTiles, bool idleOnly, IOrderSink orders, int tick)
+    {
+        if (enemyTiles.Count == 0) return;
+        int R = view.D / 2;
+        var debris = new HashSet<Tile>(view.KnownDebris); // membership only
+        var taken = new HashSet<Tile>(view.Own.Where(u => !u.IsSquadron).SelectMany(u => u.Tiles)); // membership only
+        foreach (var u in line.OrderBy(x => x.Id))
+        {
+            if ((idleOnly && u.Order != OrderKind.None) || !Free(u, tick) || u.Tiles.Count != 1) continue;
+            int r = Math.Min(Math.Max(1, C(u.ClassName).LongestReach), LineSight(line));
+            if (enemyTiles.Any(t => Field.Steps(t, u.Anchor) <= r)) continue;
+            Tile best = u.Anchor; long bd = long.MaxValue;
+            foreach (var c in Field.DiscTiles(R))
+            {
+                if (debris.Contains(c) || taken.Contains(c) || !(_ctx?.In(c) ?? true)) continue;
+                int near = enemyTiles.Min(t => Field.Steps(t, c));
+                if (near != r) continue;
+                long dd = Field.Dist2(c, u.Anchor);
+                if (dd < bd || (dd == bd && Field.Order(c) < Field.Order(best))) { bd = dd; best = c; }
+            }
+            if (best == u.Anchor) continue;
+            taken.Add(best);
+            var aim = enemyTiles.OrderBy(t => Field.Dist2(t, best)).ThenBy(Field.Order).First();
+            if (u.Order == OrderKind.Move && u.Waypoints is { Count: > 0 } w && w[^1] == best) continue; // already on its way there
+            Give(orders, new MoveOrder(new[] { u.Id }, new[] { best }, Dirs.Toward(best, aim)), new[] { u }, tick);
+        }
     }
 
     /// <summary>The longest sight in the line (at least 1). rule: §16.4.5</summary>
@@ -504,6 +545,14 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var known = new HashSet<Tile>(view.KnownDebris); // membership only
         var route = SearchRoute(view);
         Tile goal;
+        if (newest != null && shortBy > 0)
+        {
+            // out-ranging: every ship to its own tile at its reach from the markers, never inside it (a group move keeps offsets and would
+            // carry the leading ships inside). rule: §16.4.5 (hexes, T88)
+            var marks = view.Markers.Where(mk => !mk.Side.Equals(_side)).SelectMany(mk => mk.Tiles).ToList();
+            ReachFrom(view, movers, marks, false, orders, tick);
+            return;
+        }
         if (newest != null)
         {
             goal = newest.Anchor;

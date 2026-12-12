@@ -143,7 +143,7 @@ public sealed partial class TacticalBattle
         {
             if (v.S != s || !v.OnField) continue;
             int r = v.C.Sight;
-            foreach (var o in v.Tiles)
+            foreach (var o in v.Tiles) // every footprint tile sees (QA-151 for big ships, main)
                 for (int dy = -r - 1; dy <= r + 1; dy++)
                     for (int dx = -r - 1; dx <= r + 1; dx++)
                     {
@@ -233,7 +233,7 @@ public sealed partial class TacticalBattle
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
             M(u.AutoLaunched ? 1 : 0);
-            M(u.HasEdge ? 1 : 0); M(u.Edge.X); M(u.Edge.Y);
+            M(u.HasEdge ? 1 : 0); M(u.Edge.X); M(u.Edge.Y); M(u.EdgeTries);
             M(u.Interdicting ? 1 : 0); M(u.FieldLive ? 1 : 0); M((int)u.Hint); M(u.HintTick); M(u.HeldBy); M(u.Holding); M(u.HoldTick); M(u.CountBlocked ? 1 : 0);
         }
         return h;

@@ -157,6 +157,21 @@ public static class TacticalLook
         im.SurfaceAddVertex(tip); im.SurfaceAddVertex(back + side * (T * size * 0.75f));
     }
 
+    // ---------------------------------------------------------------- key names
+
+    /// <summary>The letter printed on the key in this place on the player's keyboard (camera keys work by place: Paul's AZERTY Mac shows Z Q S D
+    /// for the slide and A E for the turn). Falls back to the QWERTY name when the system gives no label.</summary>
+    public static string KeyLabel(Key physical)
+    {
+        var k = DisplayServer.KeyboardGetLabelFromPhysical(physical);
+        return k == Key.None ? OS.GetKeycodeString(physical) : OS.GetKeycodeString(k);
+    }
+
+    /// <summary>"W A S D" in the player's layout (Z Q S D on AZERTY).</summary>
+    public static string SlideKeys => $"{KeyLabel(Key.W)} {KeyLabel(Key.A)} {KeyLabel(Key.S)} {KeyLabel(Key.D)}";
+    /// <summary>"Q E" in the player's layout (A E on AZERTY).</summary>
+    public static string TurnKeys => $"{KeyLabel(Key.Q)} {KeyLabel(Key.E)}";
+
     // ---------------------------------------------------------------- the size cue of a side marker
     /// <summary>Half-size in pixels of a unit's side marker by its class size: the class-size cue the Admiral asked for (review of step 1).</summary>
     public static float MarkerSize(SizeClass s) => s switch { SizeClass.Fighter => 6f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f };
