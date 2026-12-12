@@ -93,7 +93,8 @@ public partial class TacticalScreen
 
     void FogFromView()
     {
-        bool on = !_fogOff && _view.Phase != Phase.Ended;
+        // no veil once hiding has ended: every ship is in sight of both sides until the end (m7-battle-tactical §17.2a)
+        bool on = !_fogOff && _view.Phase != Phase.Ended && !_view.HidingEnded;
         long key = on ? 17 : 0;
         if (on) foreach (var u in _view.Own) key = unchecked(key * 1_000_003 + (u.Anchor.X + 500) * 1009 + u.Anchor.Y + 500 + u.Id * 7919L);
         if (on) key = unchecked(key * 31 + _view.Own.Count);
