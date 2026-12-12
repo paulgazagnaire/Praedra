@@ -4,7 +4,7 @@ using Praedra.Core.Data;
 namespace Praedra.Core.TacticalBattle;
 
 /// <summary>How many tiles a hull covers. rule: m7-battle-tactical §4.1</summary>
-public enum Footprint { Single = 0, Line3 = 1, Block3 = 2 }
+public enum Footprint { Single = 0, Line3 = 1, Ring7 = 2 }
 
 /// <summary>One battery in thousandths: arc, weapon, guns, shot damage (milli), reload (beats), reach (tiles). rule: m7-battle-tactical §3, §10.</summary>
 public sealed record TBattery(Arc Arc, WeaponKind Weapon, int Guns, long ShotMilli, int Reload, int Reach);
@@ -56,7 +56,7 @@ public sealed class TClass
 
     public bool IsSquadron => Size == SizeClass.Fighter;
     public int ManeuverOrOne => Math.Max(1, Maneuver);
-    public int FootprintTiles => Footprint switch { Footprint.Line3 => 3, Footprint.Block3 => 9, _ => 1 };
+    public int FootprintTiles => Footprint switch { Footprint.Line3 => 3, Footprint.Ring7 => 7, _ => 1 };
     public bool HasWeapon => Batteries.Count > 0 || Torpedoes > 0;
     public int LongestReach
     {
@@ -134,7 +134,7 @@ public sealed class TacticalData
         for (int r = 0; r < feet.RowCount; r++)
             foot[feet.Get(r, "name").Trim()] = feet.Get(r, "footprint").Trim() switch
             {
-                "single" => Footprint.Single, "line3" => Footprint.Line3, "block3" => Footprint.Block3,
+                "single" => Footprint.Single, "line3" => Footprint.Line3, "ring7" => Footprint.Ring7,
                 var x => throw new DataLoadException($"{feet.Where(r)}: unknown footprint '{x}'."),
             };
 

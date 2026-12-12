@@ -118,7 +118,7 @@ public sealed record ForcedOut(int Tick, int Unit) : TacticalEvent(Tick);
 /// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). rule: m7-battle-tactical §16.4</summary>
 public sealed record BreakingOff(int Tick, Side Side) : TacticalEvent(Tick);
 public enum BlockCause { Interdiction = 0, Held = 1 }
-/// <summary>The compass sector of the field (45 degree slices around the centre tile, north = smallest y), or the centre tile itself. rule: m7-battle-tactical §15.1</summary>
+/// <summary>The sector of the field around the centre hex: on hexes only the 6 hex directions N, NE, SE, S, SW, NW are used (E and W never), or the centre hex itself. rule: m7-battle-tactical §15.1</summary>
 public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7, Centre = 8 }
 /// <summary>An enemy interdiction field on against this side: the interdictor (-1 if unseen) and the sector it stood in at the last refresh. rule: m7-battle-tactical §15.1</summary>
 public sealed record InterdictionHint(int Unit, Compass Hint, int HintTick);
@@ -204,7 +204,8 @@ public sealed record UnitView
 }
 
 /// <summary>A last-seen marker: where and how an enemy unit was when last seen (hull and shield as last seen). rule: m7-battle-tactical §6.5</summary>
-public sealed record MarkerView(int Id, string ClassName, Side Side, Tile Anchor, int Facing, IReadOnlyList<Tile> Tiles, int LastSeenTick, long Hull, long HullMax, long Shield);
+/// <summary>A last-seen marker: what the side saw, including the shield maximum the ship had (scaled like its hull), so an unseen damaged ship never reads stronger. rule: m7-battle-tactical §6.4</summary>
+public sealed record MarkerView(int Id, string ClassName, Side Side, Tile Anchor, int Facing, IReadOnlyList<Tile> Tiles, int LastSeenTick, long Hull, long HullMax, long Shield, long ShieldMax);
 
 /// <summary>What a ship would reach and see from a tile, on its side's knowledge. rule: m7-battle-tactical §18.2 (PreviewReach)</summary>
 public sealed record ReachPreview(IReadOnlyList<IReadOnlyList<Tile>> ArcTiles, IReadOnlyList<int> EnemiesInSight);

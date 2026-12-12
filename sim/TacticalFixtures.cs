@@ -284,9 +284,9 @@ internal static class TacticalFixtures
         if (pin != null)
         {
             var hv = b.View(Side.Hand).Own.Where(u => !u.IsSquadron).ToList();
-            pin.Centre = new Tile((int)Math.Round(hv.Average(u => u.Anchor.X)), (int)Math.Round(hv.Average(u => u.Anchor.Y)));
+            pin.Centre = Dirs.At((int)Math.Round(hv.Average(u => u.Anchor.X)), (int)Math.Round(hv.Average(u => u.Anchor.South)));
             pin.F = b.Field;
-            pin.Front = hv.Min(u => u.Anchor.Y); pin.East = hv.Max(u => u.Anchor.X);
+            pin.Front = hv.Min(u => u.Anchor.South); pin.East = hv.Max(u => u.Anchor.X);
         }
         if (hold != null)
         {
@@ -324,9 +324,10 @@ internal static class TacticalFixtures
                     foreach (var x in fresh.OfType<Salvo>().Where(x => x.Hits > 0 && x.Shooter >= 0))
                     {
                         if (!ov.TryGetValue(x.Target, out var tv) || !ov.TryGetValue(x.Shooter, out var sv)) continue;
-                        long fx = Dirs.Dx[tv.Facing], fy = Dirs.Dy[tv.Facing], dx = sv.Anchor.X - tv.Anchor.X, dy = sv.Anchor.Y - tv.Anchor.Y;
-                        long aa = fx * dx + fy * dy, bb = fx * dy - fy * dx;
-                        hitsAll += x.Hits; if (-aa > Math.Abs(bb)) hitsAft += x.Hits;
+                        // the hex arc test (sheet §6.2): aft when the bearing is more than 135 degrees off the bow
+                        var fv = Dirs.Vec(tv.Facing); var off = sv.Anchor - tv.Anchor;
+                        long aa = Dirs.Dot2(fv, off), bb = Dirs.Cross(fv, off);
+                        hitsAll += x.Hits; if (aa < 0 && aa * aa > 3 * bb * bb) hitsAft += x.Hits;
                     }
                 }
             }
@@ -379,25 +380,25 @@ internal static class TacticalFixtures
     private static Tile AmbushSpot(TacticalBattle b, bool open)
     {
         var f = b.Field; int R = f.Radius, z = ZoneDepth(f.D);
-        // the defender (Hand) is south: its half is y > 0; the zone rows y >= R - z + 1 are clear of debris
-        var pieces = f.DebrisTiles.Where(t => t.Y >= 2 && t.Y <= R - z && Math.Abs(t.X) <= R / 2).GroupBy(t => f.PieceOf(t))
-            .Select(g => (Tiles: g.ToList(), Size: g.Count(), Cx: (int)Math.Round(g.Average(t => t.X)), MaxY: g.Max(t => t.Y)))
+        // the defender (Hand) is south: its half is South > 0 (half rows); the zone rows South >= 2(R - z) + 1 are clear of debris
+        var pieces = f.DebrisTiles.Where(t => t.South >= 4 && t.South <= 2 * (R - z) && Math.Abs(t.X) <= R / 2).GroupBy(t => f.PieceOf(t))
+            .Select(g => (Tiles: g.ToList(), Size: g.Count(), Cx: (int)Math.Round(g.Average(t => t.X)), MaxS: g.Max(t => t.South)))
             .OrderByDescending(x => x.Size).ThenBy(x => Math.Abs(x.Cx)).ToList();
-        Tile spot = pieces.Count == 0 ? new Tile(0, R - z - 2) : new Tile(pieces[0].Cx, Math.Min(R - 2, pieces[0].MaxY + 3));
+        Tile spot = pieces.Count == 0 ? Dirs.At(0, 2 * (R - z - 2)) : Dirs.At(pieces[0].Cx, Math.Min(2 * (R - 2), pieces[0].MaxS + 6));
         if (!open) return Nearest(f, spot);
-        int Near(Tile t) => f.DebrisTiles.Count(d => Math.Abs(d.X - t.X) <= 4 && Math.Abs(d.Y - t.Y) <= 4);
-        var best = f.Tiles.Where(t => t.Y == spot.Y && f.Open(t) && Math.Abs(t.X) <= R / 2).OrderBy(Near).ThenBy(t => Math.Abs(t.X)).FirstOrDefault();
+        int Near(Tile t) => f.DebrisTiles.Count(d => Field.Steps(d, t) <= 4);
+        var best = f.Tiles.Where(t => t.South == spot.South && f.Open(t) && Math.Abs(t.X) <= R / 2).OrderBy(Near).ThenBy(t => Math.Abs(t.X)).FirstOrDefault();
         return best == default ? spot : best;
     }
 
-    private static Tile Nearest(Field f, Tile t) => f.Tiles.Where(f.Open).OrderBy(x => Field.Dist2(x, t)).ThenBy(x => x.Y).ThenBy(x => x.X).First();
+    private static Tile Nearest(Field f, Tile t) => f.Tiles.Where(f.Open).OrderBy(x => Field.Dist2(x, t)).ThenBy(x => Field.Order(x)).First();
 
     /// <summary>The defender's ships to distinct open tiles nearest the spot (largest ships nearest).</summary>
     private static Dictionary<int, Tile> Cluster(TacticalBattle b, Side s, Tile spot)
     {
         var f = b.Field;
         var own = b.View(s).Own.OrderByDescending(u => TacticalData.Default.Class(u.ClassName).Cost).ThenBy(u => u.Id).ToList();
-        var tiles = f.Tiles.Where(f.Open).OrderBy(t => Field.Dist2(t, spot)).ThenBy(t => t.Y).ThenBy(t => t.X).Take(own.Count).ToList();
+        var tiles = f.Tiles.Where(f.Open).OrderBy(t => Field.Dist2(t, spot)).ThenBy(t => Field.Order(t)).Take(own.Count).ToList();
         return own.Select((u, i) => (u.Id, tiles[i])).ToDictionary(x => x.Id, x => x.Item2);
     }
 
@@ -438,13 +439,12 @@ internal static class TacticalFixtures
         {
             var t = tiles[i];
             Edge(2 * i, 2 * i + 1, 1);
-            if (t.Y <= -R + z - 1) Edge(S, 2 * i, 100);
-            if (t.Y >= R - z + 1) Edge(2 * i + 1, T, 100);
-            for (int d = 0; d < 8; d++)
+            if (t.South <= -2 * R + 2 * z - 1) Edge(S, 2 * i, 100);
+            if (t.South >= 2 * R - 2 * z + 1) Edge(2 * i + 1, T, 100);
+            for (int d = 0; d < Dirs.Count; d++)
             {
                 var nt = t.Step(d);
                 if (!idx.TryGetValue(nt, out int j)) continue;
-                if (Dirs.Diagonal(d) && (!f.Open(new Tile(nt.X, t.Y)) || !f.Open(new Tile(t.X, nt.Y)))) continue;
                 Edge(2 * i + 1, 2 * j, 100);
             }
         }
@@ -464,16 +464,16 @@ internal static class TacticalFixtures
         while (q2.Count > 0) { int u = q2.Dequeue(); foreach (int v in adj[u]) if (!seen[v] && cap[(u, v)] > 0) { seen[v] = true; q2.Enqueue(v); } }
         var gap = new List<Tile>();
         for (int i = 0; i < N; i++) if (seen[2 * i] && !seen[2 * i + 1]) gap.Add(tiles[i]);
-        if (gap.Count == 0 || gap.Any(t => t.Y < -R + z + 5 || t.Y > R - z - 6)) return null;
+        if (gap.Count == 0 || gap.Any(t => t.South < -2 * R + 2 * z + 10 || t.South > 2 * R - 2 * z - 12)) return null;
         return gap;
     }
 
     private static Tile ChokeSpot(TacticalBattle b, bool behind)
     {
         var gap = Gap(b.Field)!;
-        int cx = (int)Math.Round(gap.Average(t => t.X)), cy = (int)Math.Round(gap.Average(t => t.Y));
-        // the defender (south) behind the gap = 5 rows south of it; in front = 5 rows north (the attacker's side)
-        var spot = new Tile(cx, cy + (behind ? 5 : -5));
+        int cx = (int)Math.Round(gap.Average(t => t.X)), cs = (int)Math.Round(gap.Average(t => t.South));
+        // the defender (south) behind the gap = 5 rows (10 half rows) south of it; in front = 5 rows north (the attacker's side)
+        var spot = Dirs.At(cx, cs + (behind ? 10 : -10));
         // the spot must be on the right side of the cut: walk from the spot without crossing the gap and check it reaches the right zone
         return Nearest(b.Field, spot);
     }
@@ -498,13 +498,13 @@ internal static class TacticalFixtures
             {
                 _started = true;
                 o.Submit(new SetBehaviourOrder(own.Select(u => u.Id).ToList(), _passive ? Behaviour.Passive : Behaviour.Defensive));
-                foreach (var u in own) if (Targets.TryGetValue(u.Id, out var t)) o.Submit(new MoveOrder(new[] { u.Id }, new[] { t }, v.North ? 4 : 0));
+                foreach (var u in own) if (Targets.TryGetValue(u.Id, out var t)) o.Submit(new MoveOrder(new[] { u.Id }, new[] { t }, v.North ? 3 : 0));
                 return;
             }
             if (SpringTick >= 0) { _inner.Think(v, o); return; }
             int half = (own.Count + 1) / 2;
             int inReach = v.Enemies.Count(e => own.Count(u => u.Reach != null && Field.Within(u.Anchor, e.Anchor, u.Reach.Max())) >= half);
-            bool adjacent = v.Enemies.Any(e => own.Any(u => Math.Abs(u.Anchor.X - e.Anchor.X) <= 1 && Math.Abs(u.Anchor.Y - e.Anchor.Y) <= 1));
+            bool adjacent = v.Enemies.Any(e => own.Any(u => Field.Steps(u.Anchor, e.Anchor) <= 1));
             bool hit = own.Any(u => u.Hull < u.HullMax || (u.Hits?.Any(h => h > 0) ?? false));
             if (inReach >= Math.Min(3, Math.Max(1, v.Enemies.Count)) && v.Enemies.Count > 0 || adjacent || hit)
             {
@@ -562,7 +562,7 @@ internal static class TacticalFixtures
         private int _phase;
         public List<int> Flank = new();
         public Tile Centre;
-        public int Front, East; // the defender's northernmost row and easternmost column
+        public int Front, East; // the defender's northernmost half row (South) and easternmost column
         public Field? F;
         public int AttackTick = -1;
         private readonly bool _split;
@@ -578,11 +578,11 @@ internal static class TacticalFixtures
                 var front = own.Where((u, i) => !_split || i % 2 == 0).Select(u => u.Id).ToList();
                 Flank = own.Where((u, i) => _split && i % 2 == 1).Select(u => u.Id).ToList();
                 // the attacker is north (12 o'clock) and y grows to the south; stages 10 tiles from the defender's nearest ship
-                var frontStage = Near(new Tile(Centre.X, Front - 10));
-                var flankStage = Near(new Tile(East + 10, Centre.Y));
+                var frontStage = Near(Dirs.At(Centre.X, Front - 20));
+                var flankStage = Near(Dirs.At(East + 10, Centre.South));
                 o.Submit(new SetBehaviourOrder(own.Select(u => u.Id).ToList(), Behaviour.Defensive));
-                o.Submit(new MoveOrder(front, new[] { frontStage }, v.North ? 4 : 0));
-                if (Flank.Count > 0) o.Submit(new MoveOrder(Flank, new[] { Near(new Tile(R - 3, 0)), flankStage }, 6));
+                o.Submit(new MoveOrder(front, new[] { frontStage }, v.North ? 3 : 0));
+                if (Flank.Count > 0) o.Submit(new MoveOrder(Flank, new[] { Near(Dirs.At(R - 3, 0)), flankStage }, 4));
                 return;
             }
             if (_phase == 1)
@@ -595,6 +595,6 @@ internal static class TacticalFixtures
             _inner.Think(v, o);
         }
 
-        private Tile Near(Tile t) => F!.Tiles.Where(F.Open).OrderBy(x => Field.Dist2(x, t)).ThenBy(x => x.Y).ThenBy(x => x.X).First();
+        private Tile Near(Tile t) => F!.Tiles.Where(F.Open).OrderBy(x => Field.Dist2(x, t)).ThenBy(x => Field.Order(x)).First();
     }
 }

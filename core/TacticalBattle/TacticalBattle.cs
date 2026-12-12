@@ -89,6 +89,10 @@ public sealed partial class TacticalBattle
     private readonly bool[] _blockedByInterdiction = new bool[2];
     private readonly bool[] _brokeOff = new bool[2];   // the side announced it is breaking off (told to itself)
     private readonly bool[] _breakSeen = new bool[2];  // ...and the enemy has been told, on first sight of one of its leaving ships
+    private readonly int[] _trapUnit = { -1, -1 };      // per trapped side: the enemy field its single interdiction entry points to (-1 none). rule: §15.4
+    private readonly Compass[] _trapHint = new Compass[2];
+    private readonly int[] _trapTick = new int[2];
+    private readonly int[] _trapStart = new int[2];   // tick the first field came on against the side: refreshes count from here
     private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
@@ -229,7 +233,7 @@ public sealed partial class TacticalBattle
         var master = DebrisMaster.Build(_setup.FieldSeed, pct, _p);
         int R = dia / 2, z = Math.Max(_p.ZoneMin, (dia + _p.ZoneDivisor - 1) / _p.ZoneDivisor);
         _zoneDepth[Hand] = _zoneDepth[Coll] = z;
-        var crop = master.Where(m => m.T.X * m.T.X + m.T.Y * m.T.Y <= R * R && !InZoneRows(m.T, R, z, true) && !InZoneRows(m.T, R, z, false)).ToList();
+        var crop = master.Where(m => Field.InDisc(m.T, R) && !InZoneRows(m.T, R, z, true) && !InZoneRows(m.T, R, z, false)).ToList();
         // the two zones must be joined: remove whole pieces, highest number first. rule: m7-battle-tactical §5.3
         while (true)
         {
@@ -238,7 +242,7 @@ public sealed partial class TacticalBattle
             int top = crop.Max(c => c.Piece);
             crop = crop.Where(c => c.Piece != top).ToList();
         }
-        int n = (dia + 1) * (dia + 1);
+        int n = _field.Size;
         _occ = new int[n]; _res = new int[n];
         _knownDebris = new[] { new bool[n], new bool[n] };
         for (int s = 0; s < 2; s++)
@@ -267,25 +271,25 @@ public sealed partial class TacticalBattle
         if (_setup.Owner == null) Begin();
     }
 
-    private static bool InZoneRows(Tile t, int R, int z, bool north) => north ? t.Y <= -R + z - 1 : t.Y >= R - z + 1;
+    /// <summary>Within z hex rows of the side's edge: a row is two half rows of the centre's southing 2r + q (the edge hex at 2R). rule: m7-battle-tactical §9.3</summary>
+    private static bool InZoneRows(Tile t, int R, int z, bool north) => north ? t.South <= -2 * R + 2 * z - 1 : t.South >= 2 * R - 2 * z + 1;
 
     private bool InZone(int s, Tile t, int z) => _field.In(t) && InZoneRows(t, _field.Radius, z, _north[s]);
 
     private static bool ZonesJoined(Field f, int z)
     {
         int R = f.Radius;
-        var seen = new bool[(f.D + 1) * (f.D + 1)];
+        var seen = new bool[f.Size];
         var q = new Queue<Tile>();
         foreach (var t in f.Tiles) if (InZoneRows(t, R, z, true) && f.Open(t)) { seen[f.Idx(t)] = true; q.Enqueue(t); }
         while (q.Count > 0)
         {
             var t = q.Dequeue();
             if (InZoneRows(t, R, z, false)) return true;
-            for (int d = 0; d < 8; d++)
+            for (int d = 0; d < Dirs.Count; d++)
             {
                 var nt = t.Step(d);
                 if (!f.Open(nt) || seen[f.Idx(nt)]) continue;
-                if (Dirs.Diagonal(d) && (!f.Open(new Tile(nt.X, t.Y)) || !f.Open(new Tile(t.X, nt.Y)))) continue;
                 seen[f.Idx(nt)] = true; q.Enqueue(nt);
             }
         }
@@ -301,7 +305,7 @@ public sealed partial class TacticalBattle
     {
         bool north = _north[s];
         int R = _field.Radius, z = _zoneDepth[s];
-        int facing = north ? 4 : 0;
+        int facing = north ? 3 : 0; // S for the north side, N for the south side
         var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
         var used = new HashSet<Tile>(); // membership only
         foreach (var u in ships)
@@ -309,13 +313,13 @@ public sealed partial class TacticalBattle
             while (true)
             {
                 var cands = _field.Tiles.Where(t => InZone(s, t, z))
-                    .OrderBy(t => north ? t.Y : -t.Y).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X).ToList();
+                    .OrderBy(t => north ? t.South : -t.South).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X).ToList();
                 bool placed = false;
                 foreach (var a in cands)
                 {
                     var foot = Foot(u.C, a, facing);
                     if (foot.Any(t => !InZone(s, t, z) || !_field.Open(t))) continue;
-                    if (foot.Any(t => used.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1))) continue;
+                    if (foot.Any(t => used.Any(x => Field.Steps(x, t) <= 1))) continue;
                     u.Anchor = a; u.Facing = facing; u.Tiles = foot;
                     foreach (var t in foot) used.Add(t);
                     placed = true; break;
@@ -333,7 +337,7 @@ public sealed partial class TacticalBattle
             while (true)
             {
                 bool placed = false;
-                foreach (var a in _field.Tiles.Where(t => InZone(s, t, z)).OrderBy(t => north ? t.Y : -t.Y).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X))
+                foreach (var a in _field.Tiles.Where(t => InZone(s, t, z)).OrderBy(t => north ? t.South : -t.South).ThenBy(t => Math.Abs(t.X)).ThenBy(t => north ? -t.X : t.X))
                 {
                     if (!_field.Open(a)) continue;
                     int room = used.Contains(a) ? _p.SquadronsWithCapital : _p.SquadronsAlone;
@@ -351,16 +355,16 @@ public sealed partial class TacticalBattle
         _zoneDepth[s] = z;
     }
 
-    /// <summary>The tiles a hull covers with its anchor and facing: Edict a line of 3 along the facing, harvester 3 x 3. rule: m7-battle-tactical §4.1</summary>
+    /// <summary>The hexes a hull covers with its anchor and facing: Edict a line of 3 along the facing, harvester its hex and the ring of 6. rule: m7-battle-tactical §4.1</summary>
     private static List<Tile> Foot(TClass c, Tile a, int facing)
     {
         switch (c.Footprint)
         {
             case Footprint.Line3:
-                return new List<Tile> { new(a.X - Dirs.Dx[facing], a.Y - Dirs.Dy[facing]), a, a.Step(facing) };
-            case Footprint.Block3:
-                var l = new List<Tile>(9);
-                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) l.Add(new Tile(a.X + dx, a.Y + dy));
+                return new List<Tile> { a.Step(Dirs.Opposite(facing)), a, a.Step(facing) };
+            case Footprint.Ring7:
+                var l = new List<Tile>(7) { a };
+                for (int d = 0; d < Dirs.Count; d++) l.Add(a.Step(d));
                 return l;
             default:
                 return new List<Tile> { a };
@@ -421,7 +425,7 @@ public sealed partial class TacticalBattle
     {
         if (rows <= 0) return false;
         int R = _field.Radius;
-        return _north[s] ? t.Y <= -R + rows - 1 : t.Y >= R - rows + 1;
+        return InZoneRows(t, R, rows, _north[s]); // closed hex rows from the side's edge. rule: m7-battle-tactical §17.2
     }
 
     /// <summary>
@@ -586,7 +590,7 @@ public sealed partial class TacticalBattle
                     if (!_field.In(w)) return Reject.OffField;
                     if (_knownDebris[s][_field.Idx(w)]) return Reject.KnownDebris;
                 }
-                if (mo.Facing < -1 || mo.Facing > 7) return Reject.BadFacing;
+                if (mo.Facing < -1 || mo.Facing >= Dirs.Count) return Reject.BadFacing;
                 foreach (int id in mo.Units) if (SpeedOf(_u[id]) <= _p.SpeedBase && SublightNow(_u[id]) <= 0) return Reject.CannotMove;
                 foreach (int id in mo.Units) if (HeldNow(_u[id])) return Reject.Held; // rule: m7-battle-tactical §11 (Move), §15.2
                 return null;
@@ -612,7 +616,7 @@ public sealed partial class TacticalBattle
                 {
                     if (Phase != Phase.Deployment) return Reject.NotDeployment;
                     if (_setup.Owner is not Side ow || Si(ow) != s) return Reject.NotDefender;
-                    if (po.Facing < 0 || po.Facing > 7) return Reject.BadFacing;
+                    if (po.Facing < 0 || po.Facing >= Dirs.Count) return Reject.BadFacing;
                     var u = _u[po.Unit];
                     if (u.C.IsSquadron) return Reject.Squadron;
                     var foot = Foot(u.C, po.Anchor, po.Facing);
@@ -679,7 +683,8 @@ public sealed partial class TacticalBattle
         long mx = 0, my = 0;
         foreach (var u in units) { mx += u.Anchor.X; my += u.Anchor.Y; }
         long n = units.Count;
-        return units.OrderBy(u => (u.Anchor.X * n - mx) * (u.Anchor.X * n - mx) + (u.Anchor.Y * n - my) * (u.Anchor.Y * n - my)).ThenBy(u => u.Id).First().Anchor;
+        // true squared distance on hexes: dq² + dq dr + dr²
+        return units.OrderBy(u => { long a = u.Anchor.X * n - mx, b = u.Anchor.Y * n - my; return a * a + a * b + b * b; }).ThenBy(u => u.Id).First().Anchor;
     }
 
     /// <summary>A member's tile for a group waypoint: its offset from the anchor, or the nearest free tile when that is blocked or taken. rule: m7-battle-tactical §7.7</summary>
