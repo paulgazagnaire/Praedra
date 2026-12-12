@@ -389,10 +389,10 @@ public sealed partial class TacticalBattle
     private MarkerView LastSeenMarker(int s, U u)
     {
         var l = _lastSeen[s][u.Id];
-        return new(u.Id, u.C.Name, SideOf(u.S), l.Anchor, l.Facing, Foot(u.C, l.Anchor, l.Facing), l.Tick, l.Hull, u.HullMax, l.Shield);
+        return new(u.Id, u.C.Name, SideOf(u.S), l.Anchor, l.Facing, Foot(u.C, l.Anchor, l.Facing), l.Tick, l.Hull, u.HullMax, l.Shield, ShieldMaxOf(u));
     }
 
-    private MarkerView Marker(U u, int tick) => new(u.Id, u.C.Name, SideOf(u.S), u.Anchor, u.Facing, u.Tiles.ToList(), tick, u.Hull, u.HullMax, u.Shield);
+    private MarkerView Marker(U u, int tick) => new(u.Id, u.C.Name, SideOf(u.S), u.Anchor, u.Facing, u.Tiles.ToList(), tick, u.Hull, u.HullMax, u.Shield, ShieldMaxOf(u));
 
     // ================================================================== the combat beat. rule: m7-battle-tactical §10
 

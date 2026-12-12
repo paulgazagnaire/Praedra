@@ -201,18 +201,18 @@ public class ComputerAdmiralTests
     {
         // draft 1's case (a), "leave after any hit": CollectiveHitDropPoints 0 (the DEFAULT is now 15, T89b)
         const int DropPoints = 0;
-        // a Rake against three Decrees and a Writ already at 32% hull, all in sight: weaker (ratio under 110, not under 60), it cripples the Writ
+        // a Rake against two Decrees and a Writ already at 32% hull, all in sight: weaker (ratio under 110, not under 60), it cripples the Writ
         var setup = new TacticalSetup
         {
             Collective = Side_(Commander.Computer, "Rake"),
-            Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
+            Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
         var adm = new ComputerAdmiral(TacticalData.Default, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints });
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 4);
         // the Decrees stand in the Rake's sight (7) but out of their own reach of it (6); the Writ is near
-        b.PutForTest(1, new Tile(-7, -6), 2); b.PutForTest(2, new Tile(7, -6), 6); b.PutForTest(3, new Tile(0, -13), 4); b.PutForTest(4, new Tile(0, -2), 0);
+        b.PutForTest(1, new Tile(-7, -6), 2); b.PutForTest(2, new Tile(7, -6), 6); b.PutForTest(3, new Tile(0, -2), 0);
         b.Begin();
         int crippled = -1;
         bool told = false;
@@ -220,7 +220,7 @@ public class ComputerAdmiralTests
         {
             b.Step();
             if (b.Tick == 11) Assert.InRange(adm.Ratio, 60, 109);
-            if (crippled < 0 && (!In(b, 4) || U(b, 4).Hull * 100 < U(b, 4).HullMax * 30)) crippled = b.Tick;
+            if (crippled < 0 && (!In(b, 3) || U(b, 3).Hull * 100 < U(b, 3).HullMax * 30)) crippled = b.Tick;
             told |= b.DrainEvents(Side.Hand).OfType<BreakingOff>().Any(e => e.Side == Side.Collective);
         }
         Assert.Equal(LeaveCase.CollectiveAfterHit, adm.Left);
@@ -240,7 +240,7 @@ public class ComputerAdmiralTests
             // two Decrees within their reach of the Rake and a Writ already crippled (20%): the Rake has "hit something" from the start
             ? new[] { (new ShipSetup("Decree"), new Tile(-2, 0)), (new ShipSetup("Decree"), new Tile(2, 0)), (new ShipSetup("Writ", 200), new Tile(0, -2)) }
             // T89's field: the Decrees out of their reach, the Writ at 32% near; the Rake cripples and kills it untouched
-            : new[] { (new ShipSetup("Decree"), new Tile(-7, -6)), (new ShipSetup("Decree"), new Tile(7, -6)), (new ShipSetup("Decree"), new Tile(0, -13)), (new ShipSetup("Writ", 320), new Tile(0, -2)) };
+            : new[] { (new ShipSetup("Decree"), new Tile(-7, -6)), (new ShipSetup("Decree"), new Tile(7, -6)), (new ShipSetup("Writ", 320), new Tile(0, -2)) };
         var setup = new TacticalSetup
         {
             Collective = Side_(Commander.Computer, "Rake"),
@@ -264,7 +264,7 @@ public class ComputerAdmiralTests
         {
             // the Writ is crippled and gone, nothing hit the Rake: it stays (draft 1 left here, T89). The ratio still dips
             // under contact - 15 before the cripple (the Writ's shield regenerating), which case (a) ignores until something is hit
-            Assert.False(In(b, 4));
+            Assert.False(In(b, 3));
             Assert.Equal(LeaveCase.None, adm.Left);
             Assert.Equal(U(b, 0).HullMax, U(b, 0).Hull);
         }

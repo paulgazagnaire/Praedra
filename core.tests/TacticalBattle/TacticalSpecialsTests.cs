@@ -44,6 +44,45 @@ public class TacticalSpecialsTests
     private static string? Rejected(TB b, Side s, long seq) =>
         b.DrainEvents(s).OfType<OrderRejected>().Where(r => r.Seq == seq).Select(r => r.Reason).FirstOrDefault();
 
+    [Fact] // m7-battle-tactical T41b (one entry, toward the nearest live field: the trapped side is not told how many)
+    public void TwoFieldsShowAsOneEntryTowardTheNearest()
+    {
+        var b = Fix(new[] { "Snare", "Snare" }, new[] { "Writ" });
+        b.PutForTest(0, new Tile(0, -10), 4);  // north, far from the Writ
+        b.PutForTest(1, new Tile(10, 0), 6);   // east, nearer the Writ
+        b.PutForTest(2, new Tile(4, 4), 6);
+        Passive(b, 0, 1, 2);
+        b.DrainEvents(Side.Hand);
+        b.Submit(Side.Collective, new InterdictionOrder(0, true));
+        b.Submit(Side.Collective, new InterdictionOrder(1, true));
+        b.Step();
+        // one event and one entry, with the east field's hint, however many fields are on
+        var on = Assert.Single(b.DrainEvents(Side.Hand).OfType<InterdictionOn>());
+        Assert.Equal(Compass.E, on.Hint);
+        Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+        // its own side and the observer still get one event per field
+        Assert.Equal(2, b.DrainEvents(Side.Collective).OfType<InterdictionOn>().Count());
+        int on0 = on.Tick;
+        // the east field off: nothing is told and the entry stays until the next refresh, HintTicks after the first field came on
+        // (its timing must not tell when the nearest field changed); then it turns to the north one, once; no InterdictionOff while a field is on
+        b.Submit(Side.Collective, new InterdictionOrder(1, false));
+        var ev = new List<TacticalEvent>();
+        while (!ev.OfType<InterdictionOn>().Any() && b.Tick < on0 + 200)
+        {
+            b.Step(); ev.AddRange(b.DrainEvents(Side.Hand));
+            if (!ev.OfType<InterdictionOn>().Any()) Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+        }
+        var turned = Assert.Single(ev.OfType<InterdictionOn>());
+        Assert.Equal((Compass.N, on0 + 100), (turned.Hint, turned.Tick));
+        Assert.Empty(ev.OfType<InterdictionOff>());
+        Assert.Equal(Compass.N, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+        // the last field off: one InterdictionOff, no entry
+        b.Submit(Side.Collective, new InterdictionOrder(0, false));
+        b.Step();
+        Assert.Single(b.DrainEvents(Side.Hand).OfType<InterdictionOff>());
+        Assert.Empty(b.View(Side.Hand).Interdicted);
+    }
+
     [Fact] // m7-battle-tactical T41
     public void InterdictionResetsAndStopsTheCountdown()
     {

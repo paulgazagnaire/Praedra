@@ -39,6 +39,7 @@ public sealed partial class TacticalBattle
             else if (!live && u.FieldLive) EmitInterdiction(u, false);
             u.FieldLive = live;
         }
+        for (int s = 0; s < 2; s++) TrapHint(s);
 
         // 15.2 Hold beams: holds that end, then holds that start, then pulls
         foreach (var h in _u)
@@ -66,20 +67,49 @@ public sealed partial class TacticalBattle
         }
     }
 
+    /// <summary>Own side and observer: one event per field. The trapped side hears only of its single entry (TrapHint). rule: m7-battle-tactical §15.4</summary>
     private void EmitInterdiction(U u, bool on)
     {
-        int enemy = 1 - u.S;
-        int seenId = _seen[enemy][u.Id] ? u.Id : -1;
-        if (on)
+        if (on) Emit(new InterdictionOn(Tick, u.Id, SideOf(u.S), u.Hint), MaskOf(u.S));
+        else Emit(new InterdictionOff(Tick, u.Id, SideOf(u.S)), MaskOf(u.S));
+    }
+
+    /// <summary>
+    /// The trapped side's single entry (Admiral on #585 and #587): the live enemy field nearest its capital ships on the field (squared anchor
+    /// distance, the smallest over its ships; with none, to the centre; ties lowest id) and the sector of that field's anchor. It is chosen when
+    /// the first field comes on and chosen again only every HintTicks counted from that tick, never when the nearest field changes in between,
+    /// so its timing tells nothing; the direction may flip at a refresh. The trapped side hears InterdictionOn when the entry appears or a
+    /// refresh changes its hint, InterdictionOff when the last field goes. rule: m7-battle-tactical §15.1, §15.4
+    /// </summary>
+    private void TrapHint(int s)
+    {
+        int o = 1 - s;
+        bool any = false;
+        foreach (var f in _u) if (f.S == o && f.FieldLive) { any = true; break; }
+        if (!any)
         {
-            Emit(new InterdictionOn(Tick, u.Id, SideOf(u.S), u.Hint), MaskOf(u.S));
-            Emit(new InterdictionOn(Tick, seenId, SideOf(u.S), u.Hint), 1 << enemy);
+            if (_trapUnit[s] >= 0) Emit(new InterdictionOff(Tick, _seen[s][_trapUnit[s]] ? _trapUnit[s] : -1, SideOf(o)), 1 << s);
+            _trapUnit[s] = -1;
+            return;
         }
-        else
+        bool fresh = _trapUnit[s] < 0;
+        if (fresh) _trapStart[s] = Tick;
+        else if ((Tick - _trapStart[s]) % _p.HintTicks != 0) return;
+        int best = -1;
+        long bestD = long.MaxValue;
+        foreach (var f in _u)
         {
-            Emit(new InterdictionOff(Tick, u.Id, SideOf(u.S)), MaskOf(u.S));
-            Emit(new InterdictionOff(Tick, seenId, SideOf(u.S)), 1 << enemy);
+            if (f.S != o || !f.FieldLive) continue;
+            long d = long.MaxValue;
+            foreach (var m in _u)
+                if (m.S == s && m.OnField && !m.C.IsSquadron) { long dx = m.Anchor.X - f.Anchor.X, dy = m.Anchor.Y - f.Anchor.Y; d = Math.Min(d, dx * dx + dy * dy); }
+            if (d == long.MaxValue) d = (long)f.Anchor.X * f.Anchor.X + (long)f.Anchor.Y * f.Anchor.Y;
+            if (d < bestD) { bestD = d; best = f.Id; } // id order: ties keep the lowest id
         }
+        var h = HintOf(_u[best].Anchor);
+        bool tell = fresh || h != _trapHint[s];
+        _trapUnit[s] = best; _trapHint[s] = h; _trapTick[s] = Tick;
+        if (tell) Emit(new InterdictionOn(Tick, _seen[s][best] ? best : -1, SideOf(o), h), 1 << s);
     }
 
     /// <summary>The target is in sight of the holder's side and within beam reach, nearest footprint tiles with a line clear of debris (QA-151). rule: m7-battle-tactical §4.8, §15.2</summary>

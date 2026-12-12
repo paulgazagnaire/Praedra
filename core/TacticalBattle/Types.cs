@@ -204,7 +204,8 @@ public sealed record UnitView
 }
 
 /// <summary>A last-seen marker: where and how an enemy unit was when last seen (hull and shield as last seen). rule: m7-battle-tactical §6.5</summary>
-public sealed record MarkerView(int Id, string ClassName, Side Side, Tile Anchor, int Facing, IReadOnlyList<Tile> Tiles, int LastSeenTick, long Hull, long HullMax, long Shield);
+/// <summary>A last-seen marker: what the side saw, including the shield maximum the ship had (scaled like its hull), so an unseen damaged ship never reads stronger. rule: m7-battle-tactical §6.4</summary>
+public sealed record MarkerView(int Id, string ClassName, Side Side, Tile Anchor, int Facing, IReadOnlyList<Tile> Tiles, int LastSeenTick, long Hull, long HullMax, long Shield, long ShieldMax);
 
 /// <summary>What a ship would reach and see from a tile, on its side's knowledge. rule: m7-battle-tactical §18.2 (PreviewReach)</summary>
 public sealed record ReachPreview(IReadOnlyList<IReadOnlyList<Tile>> ArcTiles, IReadOnlyList<int> EnemiesInSight);
