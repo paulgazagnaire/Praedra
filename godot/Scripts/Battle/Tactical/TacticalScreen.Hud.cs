@@ -361,8 +361,9 @@ public partial class TacticalScreen
             acts.AddChild(Ui.Button("Make one wing", OrderWing, "The picked squadrons fly as one wing from now on: a click on any of them picks them all."));
         if (ships > 0)
         {
-            // before a retreat order: the squadrons it would leave with no carrier to land on (StrandedIfLeaves, per carrier)
-            int strand = picked.Where(u => !u.IsSquadron).Sum(u => u.StrandedIfLeaves);
+            // before a retreat order: the squadrons the picked ships leaving together would leave with no carrier to land on (engine, §13.6)
+            var leaving = picked.Where(u => !u.IsSquadron).Select(u => u.Id).ToList();
+            int strand = ships == 1 ? picked.First(u => !u.IsSquadron).StrandedIfLeaves : _b.StrandedIfTheseLeave(_you!.Value, leaving);
             acts.AddChild(Ui.Button(_retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again") : "Retreat", () =>
             {
                 if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
@@ -370,7 +371,7 @@ public partial class TacticalScreen
             }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident."));
             if (_retreatArmed && strand > 0)
                 _unitBox.AddChild(Ui.Label($"Warning: if {(ships == 1 ? "it leaves" : "they leave")}, {strand} squadron{(strand == 1 ? "" : "s")} will have no carrier with room to land on and will be lost at the end. Recall them first, or click again to leave anyway."
-                    + (picked.Count(u => u.StrandedIfLeaves > 0) > 1 ? " (Counted carrier by carrier: with several leaving it can be more.)" : ""), null, TacticalLook.Danger, 13));
+                    , null, TacticalLook.Danger, 13));
         }
         acts.AddChild(Ui.Button("Centre (F)", () => FocusOn(_sel)));
         _unitBox.AddChild(acts);
@@ -406,7 +407,7 @@ public partial class TacticalScreen
             _unitBox.AddChild(Ui.Label($"Hangar: {aboard.Count} aboard, {outNow.Count} out, room {room}" + (c.LaunchTicksLeft >= 0 ? $". Launching in {c.LaunchTicksLeft / 10 + 1} s" : ""), null, Look.Text, 14));
             foreach (var q in aboard)
             {
-                long cap = Math.Min(q.HullMax, (long)CraftOf(q) * _p.CraftHullMilli);
+                long cap = _p.DockReplacesCraft ? q.HullMax : Math.Min(q.HullMax, (long)CraftOf(q) * _p.CraftHullMilli); // §13.4
                 bool mending = q.Hull < cap;
                 var row = Ui.HBox(8);
                 var n = Ui.Label(NameOf(q.Id), null, TacticalLook.YouLight, 13, wrap: false);

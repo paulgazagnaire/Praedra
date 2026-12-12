@@ -104,9 +104,8 @@ public partial class TacticalScreen
         return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = root, Height = 60, Length = Math.Max(len, 400), Squad = true, Craft = craft };
     }
 
-    /// <summary>Craft still flying: the view's count for your own; for an enemy the same count from the hull you see (hull / craft hull,
-    /// rounded up, as the engine counts it, m7-battle-tactical §10.8): the enemy's view carries hull, not craft.</summary>
-    int CraftOf(UnitView u) => u.Own ? u.Craft : u.Hull <= 0 ? 0 : (int)Math.Min(CraftShown, (u.Hull + _p.CraftHullMilli - 1) / _p.CraftHullMilli);
+    /// <summary>Craft still flying, from the view (own and seen enemy squadrons alike, m7-battle-tactical §18.2).</summary>
+    static int CraftOf(UnitView u) => u.Craft;
 
     /// <summary>
     /// Squadrons sharing a tile (up to 4 beside a ship, 8 alone, per side; m7-battle-tactical §4.5) are drawn apart so each stays readable:
