@@ -319,6 +319,7 @@ public partial class TacticalScreen : Control
         long seq = _b.Submit(y, o);
         _orderWords[seq] = words;
         SoundOrder(o);
+        Ping(o);
         // during deployment orders apply at once: show it now
         if (_b.Phase == Phase.Deployment) AfterTick();
         return seq;

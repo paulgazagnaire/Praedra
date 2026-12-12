@@ -174,7 +174,17 @@ public static class TacticalLook
 
     // ---------------------------------------------------------------- the size cue of a side marker
     /// <summary>Half-size in pixels of a unit's side marker by its class size: the class-size cue the Admiral asked for (review of step 1).</summary>
-    public static float MarkerSize(SizeClass s) => s switch { SizeClass.Fighter => 6f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f };
+    public static float MarkerSize(SizeClass s) => MarkerScale * (s switch { SizeClass.Fighter => 6f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f });
+
+    /// <summary>Side markers a third smaller than the first builds, so the hull is what you see at play zoom (feel pass, Admiral item 1).
+    /// DEFAULT 0.67; 1 gives the old size (the A/B pictures).</summary>
+    public static float MarkerScale = 0.67f;
+
+    /// <summary>Markers fade and shrink as a hull grows on screen (it reads by itself); picked and hovered ones stay full. DEFAULT on.</summary>
+    public static bool MarkerFade = true;
+
+    /// <summary>The opening view is this much closer than the first builds' (one + button step), so hulls read at once. DEFAULT 0.7; 1 = old.</summary>
+    public static float PlayZoomScale = 0.7f;
 
     // ---------------------------------------------------------------- cursors (drawn in code)
     public enum Cursor { Arrow, Move, Attack, Blocked, Place, Defend }

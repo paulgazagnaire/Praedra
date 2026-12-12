@@ -39,7 +39,7 @@ public partial class TacticalScreen
         var centre = mine.Count == 0 ? Vector3.Zero : mine.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / mine.Count;
         float spread = mine.Count == 0 ? 0 : mine.Max(u => (TacticalLook.World(u.Anchor) - centre).Length());
         _pivot = _pivotGoal = centre + new Vector3(0, 0, north ? 1 : -1) * TacticalLook.T * 4;
-        _dist = _distGoal = Math.Clamp(spread * 2.2f + 12000f, MinDist, MaxDist);
+        _dist = _distGoal = Math.Clamp((spread * 2.2f + 12000f) * TacticalLook.PlayZoomScale, MinDist, MaxDist);
         CameraApply();
     }
 

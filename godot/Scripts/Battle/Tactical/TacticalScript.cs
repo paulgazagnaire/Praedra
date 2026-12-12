@@ -798,6 +798,25 @@ public partial class TacticalScreen
         _speed = 1;
         await Frames(20);
         await Shot(sc, $"look-{tag}-whole.png");
+        // feel pass A: the opening view as the first builds drew it (markers full size, no fade, 22 km) and as now; then an order's ping
+        _paused = true;
+        TacticalLook.MarkerScale = 1f; TacticalLook.MarkerFade = false; TacticalLook.PlayZoomScale = 1f;
+        CameraStart(); await Frames(20);
+        await Shot(sc, $"feel-a-{tag}-old.png");
+        TacticalLook.MarkerScale = 0.67f; TacticalLook.MarkerFade = true; TacticalLook.PlayZoomScale = 0.7f;
+        CameraStart(); await Frames(20);
+        await Shot(sc, $"feel-a-{tag}-new.png");
+        var pinger = _own.Where(Mine).FirstOrDefault(u => !u.IsSquadron);
+        if (pinger != null && _you != null)
+        {
+            var to = _b.Field.Tiles.Where(t => !_view.KnownDebris.Contains(t) && Field.Steps(t, pinger.Anchor) == 2).OrderBy(t => t.South).ThenBy(t => t.X).First();
+            SelectIds(new[] { pinger.Id }); OrderMove(new List<int> { pinger.Id }, to, -1, false);
+            await Frames(2);
+            sc.Check(PingsShown > 0, $"a move order shows its ping on the tile ({PingsShown} ring)");
+            await Shot(sc, $"feel-a-{tag}-ping.png");
+            await Frames(40);
+            sc.Check(PingsShown == 0, "the ping is gone after a moment");
+        }
         // the grid at three distances, paused, with two ships picked and the mouse on a tile (hover 30%, picked outlines): the hex pass pictures
         _paused = true;
         ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
