@@ -625,12 +625,28 @@ public sealed partial class TacticalBattle
         if (units.Count == 0) return list;
         Tile anchor = GroupAnchor(units);
         var taken = new HashSet<Tile>();
-        foreach (var u in units)
+        // squadrons as ApplyMove places them: the group's shape, stacked, then the room overflow in id order, each member's end counting for
+        // the next (§4.6). That needs their move ends (Dest) set one by one as the order would: done here and put back before returning.
+        var saved = units.Where(u => u.C.IsSquadron).Select(u => (u, u.Dest)).ToList();
+        try
         {
-            var t = GroupTile(s, u, anchor, dest, units.Count > 1, taken);
-            taken.Add(t);
-            list.Add((u.Id, t));
+            foreach (var u in units)
+            {
+                if (u.C.IsSquadron)
+                {
+                    var st = new Tile(dest.X + u.Anchor.X - anchor.X, dest.Y + u.Anchor.Y - anchor.Y);
+                    if (!_field.In(st) || _knownDebris[s][_field.Idx(st)]) st = NearestFreeTile(s, st, new HashSet<Tile>());
+                    u.Dest = u.Stepping ? u.StepTo : u.Anchor; // as ClearOrder leaves it
+                    u.Dest = RoomTile(u, st);
+                    list.Add((u.Id, u.Dest));
+                    continue;
+                }
+                var t = GroupTile(s, u, anchor, dest, units.Count > 1, taken);
+                taken.Add(t);
+                list.Add((u.Id, t));
+            }
         }
+        finally { foreach (var (u, d) in saved) u.Dest = d; }
         return list;
     }
 

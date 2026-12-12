@@ -29,7 +29,7 @@ public partial class TacticalScreen
         // close enough to read the hulls. Home shows the whole field.
         bool north = _b.View(_eyes).North;
         _yaw = _yawGoal = north ? Mathf.Pi : 0f;
-        var mine = _view.Own.Where(u => u.Side == _eyes).ToList();
+        var mine = _own.Where(u => u.Side == _eyes).ToList();
         var centre = mine.Count == 0 ? Vector3.Zero : mine.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / mine.Count;
         float spread = mine.Count == 0 ? 0 : mine.Max(u => (TacticalLook.World(u.Anchor) - centre).Length());
         _pivot = _pivotGoal = centre + new Vector3(0, 0, north ? 1 : -1) * TacticalLook.T * 4;

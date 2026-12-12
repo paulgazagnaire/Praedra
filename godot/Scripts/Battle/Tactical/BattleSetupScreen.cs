@@ -51,8 +51,10 @@ public partial class BattleSetupScreen : Control
         var blurb = Ui.Label("The played space battle on its own: pick both fleets, fight, fight again. The normal game keeps its instant battles.", null, Look.Muted, 14);
         blurb.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         head.AddChild(blurb);
-        bool ok = _s.ShipTotal(Side.Hand) > 0 && _s.ShipTotal(Side.Collective) > 0;
-        var go = Ui.Button("Fight", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs at least one ship.", "Primary", !ok);
+        // a side of squadrons only is allowed, but somebody must bring a ship (m7-battle-tactical §13.1)
+        bool ok = _s.ShipTotal(Side.Hand) + _s.SquadronTotal(Side.Hand) > 0 && _s.ShipTotal(Side.Collective) + _s.SquadronTotal(Side.Collective) > 0
+            && _s.ShipTotal(Side.Hand) + _s.ShipTotal(Side.Collective) > 0;
+        var go = Ui.Button("Fight", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs a ship or a squadron, and one side a ship.", "Primary", !ok);
         go.CustomMinimumSize = new Vector2(160, 44);
         head.AddChild(go);
         head.AddChild(Ui.Button("Battle drawing test", () => DrawingTest?.Invoke(), "How big a battle this computer draws smoothly: 20, 40 and 80 ships, about two minutes."));
@@ -77,7 +79,8 @@ public partial class BattleSetupScreen : Control
         bool you = _s.YouSide == side;
         string who = you ? "you command it" : _s.YouSide == null || _s.Enemy == "Computer" ? "the computer admiral" : "stands still";
         v.AddChild(Ui.Label((side == Side.Hand ? "The Hand" : "The Collective") + $"  ({who})", null, you ? Ui.You : Ui.Enemy, 20, wrap: false));
-        v.AddChild(Ui.Label($"{_s.ShipTotal(side)} ships", null, Look.Muted, 13, wrap: false));
+        int sq = _s.SquadronTotal(side);
+        v.AddChild(Ui.Label($"{_s.ShipTotal(side)} ships" + (sq > 0 ? $", {sq} squadron{(sq == 1 ? "" : "s")}" : ""), null, Look.Muted, 13, wrap: false));
 
         var lead = Ui.HBox(6);
         lead.AddChild(Ui.Label("Admiral leadership", null, Look.Text, 14, wrap: false));
@@ -98,17 +101,14 @@ public partial class BattleSetupScreen : Control
         foreach (var c in classes)
         {
             var row = Ui.HBox(6);
-            var name = Ui.Label(c.Name, null, c.IsSquadron ? Look.Dim : Look.Text, 15, wrap: false);
+            if (c.IsSquadron && c == classes.First(x => x.IsSquadron))
+                v.AddChild(Ui.Label("Squadrons (12 craft each)", null, Look.Muted, 13, wrap: false));
+            var name = Ui.Label(c.Name, null, Look.Text, 15, wrap: false);
             name.CustomMinimumSize = new Vector2(130, 0);
             row.AddChild(name);
-            if (c.IsSquadron)
-            {
-                row.AddChild(Ui.Label("fighters arrive with step 3", null, Look.Dim, 12, wrap: false));
-                v.AddChild(row);
-                continue;
-            }
-            string size = c.Size switch { SizeClass.Small => "small", SizeClass.Medium => "medium", SizeClass.Large => "large", _ => "huge" };
-            var info = Ui.Label($"{size}{(c.FootprintTiles > 1 ? $", {c.FootprintTiles} tiles" : "")}{(ShipModels.Find(c.Name)?.StandIn ?? true ? ", stand-in" : "")}", null, Look.Soft, 12, wrap: false);
+            string size = c.Size switch { SizeClass.Fighter => "squadron", SizeClass.Small => "small", SizeClass.Medium => "medium", SizeClass.Large => "large", _ => "huge" };
+            string carries = !c.IsSquadron && c.FighterSquadrons > 0 ? $", carries {c.FighterSquadrons}" : "";
+            var info = Ui.Label($"{size}{(c.FootprintTiles > 1 ? $", {c.FootprintTiles} tiles" : "")}{carries}{(ShipModels.Find(c.Name)?.StandIn ?? true ? ", stand-in" : "")}", null, Look.Soft, 12, wrap: false);
             info.CustomMinimumSize = new Vector2(120, 0);
             row.AddChild(info);
             int n = _s.Count(side, c.Name);
@@ -120,6 +120,18 @@ public partial class BattleSetupScreen : Control
             row.AddChild(count);
             row.AddChild(Ui.Button("+", () => { _s.SetCount(side, cls, _s.Count(side, cls) + 1); Rebuild(); }));
             v.AddChild(row);
+        }
+        // where the squadrons start: which carrier takes which, and what does not fit (BattleTestSetup.Loadout, the same split the battle gets)
+        if (_s.SquadronTotal(side) > 0)
+        {
+            var (berths, launched) = _s.Loadout(side);
+            var lines = berths.Where(b => b.Squadrons.Count > 0).Select(b =>
+                $"{b.Carrier}{(_s.Count(side, b.Carrier) > 1 ? $" {b.Number}" : "")} ({b.Squadrons.Count}/{b.Room}): " +
+                string.Join(", ", b.Squadrons.GroupBy(x => x).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key))).ToList();
+            if (launched.Count > 0)
+                lines.Add((_s.SquadronsStart == "Aboard" ? "No room, start launched: " : "Start launched: ") +
+                    string.Join(", ", launched.GroupBy(x => x).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key)));
+            v.AddChild(Ui.Label("Aboard:\n" + string.Join("\n", lines), null, launched.Count > 0 && _s.SquadronsStart == "Aboard" ? Ui.Warn : Look.Soft, 12));
         }
         var clear = Ui.Button("Clear this fleet", () => { _s.Of(side).Clear(); Rebuild(); });
         v.AddChild(clear);
@@ -171,6 +183,8 @@ public partial class BattleSetupScreen : Control
         var sizes = new List<(string, string)> { ($"Auto ({auto})", "0") };
         foreach (int d in new[] { 20, 24, 30, 36, 42, 48 }) sizes.Add((d.ToString(), d.ToString()));
         Choice(v, "Field across (tiles)", sizes.ToArray(), _s.Diameter.ToString(), x => { _s.Diameter = int.Parse(x); }, "Auto follows the fleets: bigger fleets, bigger field (rule sheet m7 §2.6).");
+        Choice(v, "Squadrons start", new[] { ("Aboard their carriers", "Aboard"), ("Launched", "Launched") }, _s.SquadronsStart, x => { _s.SquadronsStart = x; Rebuild(); },
+            "Aboard: each carrier takes squadrons up to its room, in fleet order; the rest start launched. Launched: every squadron starts in its side's zone.");
         Choice(v, "Debris", new[] { ("none", "0"), ("4%", "4"), ("8%", "8"), ("14%", "14") }, _s.Debris.ToString(), x => { _s.Debris = int.Parse(x); });
 
         var nums = Ui.HBox(8);

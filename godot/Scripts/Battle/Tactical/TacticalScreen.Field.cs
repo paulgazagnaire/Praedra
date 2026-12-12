@@ -96,8 +96,8 @@ public partial class TacticalScreen
         // no veil once hiding has ended: every ship is in sight of both sides until the end (m7-battle-tactical §17.2a)
         bool on = !_fogOff && _view.Phase != Phase.Ended && !_view.HidingEnded;
         long key = on ? 17 : 0;
-        if (on) foreach (var u in _view.Own) key = unchecked(key * 1_000_003 + (u.Anchor.X + 500) * 1009 + u.Anchor.Y + 500 + u.Id * 7919L);
-        if (on) key = unchecked(key * 31 + _view.Own.Count);
+        if (on) foreach (var u in _own) key = unchecked(key * 1_000_003 + (u.Anchor.X + 500) * 1009 + u.Anchor.Y + 500 + u.Id * 7919L);
+        if (on) key = unchecked(key * 31 + _own.Count);
         if (key == _fogKey) return;
         _fogKey = key;
         var im = (ImmediateMesh)_fogMesh.Mesh;
@@ -280,10 +280,19 @@ public partial class TacticalScreen
         _over.ClearSurfaces();
         _occ.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Lines);
         int occLines = 0;
+        var shipTiles = new HashSet<Tile>(AllUnits.Where(u => !u.IsSquadron).SelectMany(u => u.Tiles));
         foreach (var u in AllUnits)
         {
             bool sel = _sel.Contains(u.Id);
             var c = SideColor(u.Side);
+            if (u.IsSquadron)
+            {
+                // a squadron's tile: a smaller, fainter octagon inside, so a tile shared with a ship still reads as the ship's
+                if (shipTiles.Contains(u.Anchor) && !sel) continue;
+                TacticalLook.Octagon(_occ, TacticalLook.World(u.Anchor), new Color(c, sel ? 0.9f : 0.35f), 0.62f, 3f);
+                occLines++;
+                continue;
+            }
             foreach (var t in u.Tiles)
             {
                 TacticalLook.Octagon(_occ, TacticalLook.World(t), new Color(c, sel ? 0.95f : 0.5f), 1f, 3f);
@@ -300,7 +309,7 @@ public partial class TacticalScreen
         // the tile under the mouse at 30%
         if (_hover is Tile h && _b.Field.In(h)) TacticalLook.Octagon(_over, TacticalLook.World(h), new Color(1, 1, 1, HoverAlpha), 1f, 5f);
         // paths and attack lines of your ships: 100% for the picked ones, 20% for the rest (Paul's design)
-        foreach (var u in _view.Own)
+        foreach (var u in _own)
         {
             if (u.Path == null || !_draw.TryGetValue(u.Id, out var d)) continue;
             bool sel = _sel.Contains(u.Id);
@@ -329,9 +338,9 @@ public partial class TacticalScreen
             if (sel && u.Waypoints != null)
                 foreach (var w in u.Waypoints) TacticalLook.Octagon(_over, TacticalLook.World(w), new Color(TacticalLook.You, 0.9f), 0.3f, 6f);
             // a target line only for the picked ships: nine ships' lines at once were a web across the screen (Admiral)
-            if (sel && u.Order == OrderKind.Attack && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
+            if (sel && u.Order is (OrderKind.Attack or OrderKind.Defend) && u.OrderTarget >= 0 && TargetPoint(u.OrderTarget) is Vector3 tp)
             {
-                _over.SurfaceSetColor(new Color(TacticalLook.Enemy, 0.9f));
+                _over.SurfaceSetColor(u.Order == OrderKind.Defend ? new Color(TacticalLook.YouLight, 0.7f) : new Color(TacticalLook.Enemy, 0.9f));
                 _over.SurfaceAddVertex(d.Shown with { Y = 8 }); _over.SurfaceAddVertex(tp with { Y = 8 });
             }
         }
@@ -352,6 +361,14 @@ public partial class TacticalScreen
     {
         var picked = PickedOwn().ToList();
         if (picked.Count == 0 || g.Attack >= 0) return;
+        if (g.Defend >= 0 && TargetPoint(g.Defend) is Vector3 sp)
+        {
+            // defend: a line from each picked squadron to the ship, no ghosts (they fly with it)
+            _over.SurfaceSetColor(new Color(TacticalLook.YouLight, 0.9f));
+            foreach (var u in picked.Where(u => u.IsSquadron))
+                if (_draw.TryGetValue(u.Id, out var dq)) { _over.SurfaceAddVertex(dq.Shown with { Y = 8 }); _over.SurfaceAddVertex(sp with { Y = 8 }); }
+            return;
+        }
         // where the engine will send each member (TacticalBattle.PreviewMove: the same placement the order uses, m7-battle-tactical §7.7), so
         // the ghost never lies about the group's shape or a member pushed off a blocked tile
         if (!_b.Field.In(g.Tile)) return;
@@ -383,7 +400,7 @@ public partial class TacticalScreen
     {
         _fill.ClearSurfaces();
         _arcs = null;
-        var picked = _view.Own.Where(u => _sel.Contains(u.Id) && !u.IsSquadron).ToList();
+        var picked = _own.Where(u => _sel.Contains(u.Id) && !u.IsSquadron).ToList();
         if (picked.Count != 1 || _ended || picked[0].FirepowerMilli == null) { _preview = null; return; }
         var u = picked[0];
         Tile at = u.Anchor; int facing = u.TurnTo;

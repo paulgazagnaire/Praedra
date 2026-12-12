@@ -38,6 +38,16 @@ public sealed class TacticalScript
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         },
+        // carriers and squadrons (screen step 3): you attack, so the battle starts at once; the Mandate and the Decree are full, so the Mandate
+        // leaving would strand its squadrons (the warning before a retreat)
+        "fighters" => new BattleTestSetup
+        {
+            Name = "script-fighters", You = "Hand", Owner = "Collective", FieldNumber = 3, Seed = 1, Debris = 8,
+            Hand = { new() { Class = "Mandate", Count = 1 }, new() { Class = "Decree", Count = 1 }, new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 },
+                new() { Class = "Sickle", Count = 4 }, new() { Class = "Gleaner", Count = 2 }, new() { Class = "Thresher", Count = 2 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 },
+                new() { Class = "Fang", Count = 4 }, new() { Class = "Swift", Count = 3 } },
+        },
         _ => new BattleTestSetup
         {
             Name = "script-orders", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
@@ -50,7 +60,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : s.ScriptOrders(this);
+        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "fighters" ? s.ScriptFighters(this) : s.ScriptOrders(this);
     }
 
     public void Process(float dt) { }
@@ -145,13 +155,13 @@ public partial class TacticalScreen
         await Shot(sc, "script-1-deployment.png");
 
         // 1. pick a ship by clicking its marker; place it on a free tile of the zone with a dragged facing (east)
-        var own = _view.Own.OrderBy(u => u.Id).ToList();
+        var own = _own.OrderBy(u => u.Id).ToList();
         var a = own[0];
         await Reveal(a.Anchor);
         if (_draw.TryGetValue(a.Id, out var da) && MarkerAt(da) is Vector2 ma) await Click(MouseButton.Left, ma);
         sc.Check(_sel.Count == 1 && _sel.Contains(a.Id), $"left click on a marker picks {NameOf(a.Id)}");
         var zone = _b.View(you).Zone;
-        var used = new HashSet<Tile>(_view.Own.SelectMany(u => u.Tiles));
+        var used = new HashSet<Tile>(_own.SelectMany(u => u.Tiles));
         var debris = new HashSet<Tile>(_view.KnownDebris);
         var spot = zone.Where(t => !used.Contains(t) && !debris.Contains(t) && !used.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1))
             .OrderBy(t => Math.Abs(t.X - 3)).ThenBy(t => t.Y).First();
@@ -169,7 +179,7 @@ public partial class TacticalScreen
 
         // fog you can see: the shaded area is the engine's sight, every own ship stands in it, and some of the field is not seen
         await Ticks(1);
-        sc.Check(_sight != null && _view.Own.All(u => _sight.Contains(u.Anchor)) && _sight.Count < _b.Field.Tiles.Count,
+        sc.Check(_sight != null && _own.All(u => _sight.Contains(u.Anchor)) && _sight.Count < _b.Field.Tiles.Count,
             $"fog: {_sight?.Count ?? 0} of {_b.Field.Tiles.Count} tiles seen, every own ship inside");
         ShowWholeField(); await Frames(40);
         await Shot(sc, "script-fog-whole.png");
@@ -237,7 +247,7 @@ public partial class TacticalScreen
         sc.Check(cEnd != null && cEnd.Anchor == dest3 && cEnd.Facing == 6, $"it arrives at {dest3} facing west (engine: {cEnd?.Anchor}, facing {cEnd?.Facing})");
 
         // 7b. a group order: while the right button is held the ghosts show where each ship goes; after release the engine sends them exactly there
-        var grp = _view.Own.Where(Mine).OrderBy(u => u.Id).Take(3).ToList();
+        var grp = _own.Where(Mine).OrderBy(u => u.Id).Take(3).ToList();
         SelectIds(grp.Select(u => u.Id));
         var gdest = Free(new Tile(grp[0].Anchor.X + 1, grp[0].Anchor.Y + toward * 3));
         await Reveal(gdest);
@@ -275,7 +285,7 @@ public partial class TacticalScreen
         while (!_ended && Time.GetTicksMsec() / 1000.0 - started < 240)
         {
             await Frames(1);
-            if (!midShot && _bolts.Count > 30) { _speed = 1; FocusOn(_view.Own.Select(u => u.Id)); await Frames(30); await Shot(sc, "script-5-fight.png"); midShot = true; _speed = 16; }
+            if (!midShot && _bolts.Count > 30) { _speed = 1; FocusOn(_own.Select(u => u.Id)); await Frames(30); await Shot(sc, "script-5-fight.png"); midShot = true; _speed = 16; }
         }
         sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
         await Frames(5);
@@ -290,6 +300,164 @@ public partial class TacticalScreen
         sc.Finish(GetTree());
     }
 
+    static IEnumerable<Node> Tree(Node n) { foreach (Node c in n.GetChildren()) { yield return c; foreach (var d in Tree(c)) yield return d; } }
+
+    Button PanelButton(string startsWith) => Tree(_unitBox).OfType<Button>().FirstOrDefault(b => b.Text.StartsWith(startsWith) && !b.IsQueuedForDeletion());
+    bool PanelSays(string part) => Tree(_unitBox).OfType<Label>().Any(l => !l.IsQueuedForDeletion() && l.Text.Contains(part));
+
+    async Task Refresh() { _viewDirty = true; await Frames(3); }
+
+    static void HoldKey(Godot.Key k, bool down) => Input.ParseInputEvent(new InputEventKey { Keycode = k, Pressed = down });
+
+    /// <summary>Squadrons through the screen (step 3): the hangar, Launch, a wing picked by one click, one squadron by Ctrl+click, the crowded
+    /// tile's list with Shift, the shield cursor and Defend, the stranded warning before a retreat, Recall and docking, then the fight.</summary>
+    public async Task ScriptFighters(TacticalScript sc)
+    {
+        await Frames(10);
+        sc.Check(_b.Phase == Phase.Running, "you attack: the battle starts at once");
+        _paused = true;
+        var docked = _view.Own.Where(u => u.Docked).Select(u => u.Id).ToList();
+        sc.Check(docked.Count == 8, $"8 squadrons start aboard their carriers (engine: {docked.Count})");
+        sc.Check(docked.All(id => !_draw.ContainsKey(id)) && !_rosterRows.Keys.Any(k => k.StartsWith("w")), "docked squadrons are not drawn and have no roster row");
+        var mandate = _own.First(u => u.ClassName == "Mandate");
+        var decree = _own.First(u => u.ClassName == "Decree");
+
+        // 1. the carrier's panel: its hangar
+        await Reveal(mandate.Anchor);
+        _distGoal = 9000; await Frames(30);
+        if (_draw.TryGetValue(mandate.Id, out var dm) && MarkerAt(dm) is Vector2 mm) await Click(MouseButton.Left, mm);
+        await Refresh();
+        sc.Check(_sel.SetEquals(new[] { mandate.Id }) && PanelSays("Hangar: 6 aboard"), "a click on the Mandate shows its hangar: 6 aboard");
+        sc.Check(PanelButton("Launch") is Button lb && !lb.Disabled && PanelButton("Recall") is Button rb0 && rb0.Disabled, "Launch is offered, Recall is not (none out)");
+        await Shot(sc, "fighters-1-hangar.png");
+
+        // 2. Launch: in 5 s the six squadrons are on the field, drawn, with markers
+        PanelButton("Launch")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Ticks(1);
+        sc.Check(Own(mandate.Id).LaunchTicksLeft >= 0, $"Launch reaches the engine (launching, {Own(mandate.Id).LaunchTicksLeft} ticks left)");
+        await Ticks(55);
+        var out1 = _own.Where(u => u.IsSquadron && u.Carrier == mandate.Id).ToList();
+        sc.Check(out1.Count == 6, $"6 squadrons launched (engine: {out1.Count} out)");
+        sc.Check(out1.All(u => _draw.TryGetValue(u.Id, out var d) && d.Visible && d.Craft.Count(c => c.Visible) == 12 && MarkerAt(d) != null), "each is drawn with its 12 craft and has a marker");
+        sc.Check(_feed.Any(f => f.l.Text.Contains("launched 6 squadrons")), "the messages say: launched 6 squadrons");
+        sc.Check(_rosterRows.Keys.Count(k => k.StartsWith("w")) == 1, "the roster shows the wing as one row");
+        await Frames(5);
+        await Shot(sc, "fighters-2-launched.png");
+
+        // 3. a click on one squadron picks its wing; Ctrl+click picks that squadron alone
+        var q0 = out1[0];
+        _sel.Clear(); HudSelectionChanged();
+        await Reveal(TacticalLook.World(q0.Anchor));
+        if (_draw.TryGetValue(q0.Id, out var dq) && MarkerAt(dq) is Vector2 mq) await Click(MouseButton.Left, mq);
+        sc.Check(_sel.SetEquals(out1.Select(u => u.Id)), $"a click on a squadron picks its whole wing ({_sel.Count} picked)");
+        await Refresh();
+        sc.Check(PanelSays("'s wing"), "the panel names the wing");
+        await Shot(sc, "fighters-3-wing.png");
+        if (_draw.TryGetValue(q0.Id, out dq) && MarkerAt(dq) is Vector2 mq2)
+        {
+            MoveMouse(mq2, Vector2.Zero); await Frames(1);
+            Push(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mq2, GlobalPosition = mq2, CtrlPressed = true }); await Frames(1);
+            Push(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mq2, GlobalPosition = mq2, CtrlPressed = true }); await Frames(2);
+        }
+        sc.Check(_sel.SetEquals(new[] { q0.Id }), $"Ctrl+click picks that squadron alone ({_sel.Count} picked)");
+
+        // 4. the crowded tile: its list, and Shift+click picks several from it
+        var crowded = _own.GroupBy(u => u.Anchor).OrderByDescending(g => g.Count()).First();
+        await Reveal(crowded.Key);
+        _distGoal = 7000; await Frames(30);
+        var at = ScreenOf(crowded.Key);
+        MoveMouse(at, Vector2.Zero); await Frames(3);
+        var rows = Tree(_hoverBox).OfType<Button>().Where(b => b.HasMeta("unit") && !b.IsQueuedForDeletion()).ToList();
+        sc.Check(_hoverPanel.Visible && rows.Count == crowded.Count(), $"the tile {crowded.Key} lists its {crowded.Count()} units ({rows.Count} rows)");
+        var squadRows = rows.Where(b => Unit((int)b.GetMeta("unit"))?.IsSquadron == true).Take(2).ToList();
+        _sel.Clear(); HudSelectionChanged();
+        HoldKey(Godot.Key.Shift, true);
+        foreach (var b in squadRows) { b.EmitSignal(BaseButton.SignalName.Pressed); await Frames(1); }
+        HoldKey(Godot.Key.Shift, false);
+        var two = squadRows.Select(b => (int)b.GetMeta("unit")).ToList();
+        sc.Check(two.Count == 2 && _sel.SetEquals(two) && squadRows.All(b => b.Text.StartsWith("> ")), $"Shift+click in the list picks two squadrons, marked in the list ({_sel.Count} picked)");
+        await Shot(sc, "fighters-4-tile-list.png");
+
+        // 5. the wing over the Decree: the shield cursor; a right click sends it to defend the Decree
+        SelectIds(out1.Select(u => u.Id));
+        decree = Own(decree.Id);
+        await Reveal(decree.Anchor);
+        _distGoal = 12000; await Frames(30);
+        if (_draw.TryGetValue(decree.Id, out var dd) && MarkerAt(dd) is Vector2 md)
+        {
+            MoveMouse(md, Vector2.Zero); await Frames(2);
+            sc.Check(TacticalLook.Current == TacticalLook.Cursor.Defend, $"the cursor over the Decree is the shield ({TacticalLook.Current})");
+            MoveMouse(ScreenOf(_b.Field.Tiles.First(t => !_own.Any(u => u.Tiles.Contains(t)) && !_view.KnownDebris.Contains(t) && Field.Dist2(t, decree.Anchor) > 8 && Field.Dist2(t, decree.Anchor) < 30)), Vector2.Zero); await Frames(2);
+            sc.Check(TacticalLook.Current == TacticalLook.Cursor.Move, $"over an empty tile it is the move cursor again ({TacticalLook.Current})");
+            await Click(MouseButton.Right, md);
+        }
+        await Ticks(1);
+        sc.Check(out1.All(u => Own(u.Id) is UnitView v && v.Order == OrderKind.Defend && v.OrderTarget == decree.Id), "a right click on the Decree: the wing defends it (engine: Defend)");
+        await Ticks(30);
+        await Shot(sc, "fighters-5-defend.png");
+
+        // 6. before a retreat: the Mandate's squadrons would have nowhere to land (the Decree is full)
+        SelectIds(new[] { mandate.Id });
+        await Reveal(Own(mandate.Id).Anchor);
+        await Refresh();
+        int strand = Own(mandate.Id).StrandedIfLeaves;
+        PanelButton("Retreat")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Refresh();
+        sc.Check(strand == 6 && PanelSays("6 squadrons will have no carrier") && PanelButton("Retreat: click again (6 stranded)") != null,
+            $"the first Retreat click warns: 6 squadrons stranded (engine: {strand})");
+        await Shot(sc, "fighters-6-retreat-warning.png");
+        sc.Check(Own(mandate.Id).Order != OrderKind.Retreat, "one click gives no retreat");
+
+        // 7. Recall: the squadrons fly home and dock; the hangar shows them again
+        SelectIds(new[] { mandate.Id });
+        await Refresh();
+        PanelButton("Recall")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Ticks(1);
+        sc.Check(out1.All(u => Own(u.Id)?.Order == OrderKind.Recall), "Recall reaches the engine (each squadron: Recall)");
+        for (int i = 0; i < 600 && _own.Any(u => u.IsSquadron && u.Carrier == mandate.Id); i++) await Ticks(1);
+        await Refresh();
+        int home = Own(mandate.Id).DockedSquadrons?.Count ?? 0;
+        sc.Check(home == 6 && out1.All(u => !_draw.ContainsKey(u.Id) || Own(u.Id)?.Docked == false), $"all 6 docked again, gone from the picture (engine: {home} docked)");
+        sc.Check(_feed.Any(f => f.l.Text.Contains("docked on")) && PanelSays($"Hangar: {home} aboard"), $"the messages and the hangar say so (hangar: {home} aboard)");
+        sc.Check(out1.Where(u => Own(u.Id)?.Docked == true).All(u => !_draw.ContainsKey(u.Id)), "every docked squadron left the picture");
+
+        // 8. launch again, take the fleet to the middle and fight; pictures of squadrons at work, then the whole field
+        PanelButton("Launch")?.EmitSignal(BaseButton.SignalName.Pressed);
+        await Ticks(60);
+        var all = _own.Where(Mine).Select(u => u.Id).ToList();
+        SelectIds(all);
+        OrderBehaviour(Behaviour.Aggressive);
+        var mid = _b.Field.Tiles.Where(t => !_view.KnownDebris.Contains(t)).OrderBy(t => Field.Dist2(t, new Tile(0, 0))).First();
+        OrderMove(all, mid, -1, false);
+        _sel.Clear();
+        _paused = false; _speed = 8;
+        double started = Time.GetTicksMsec() / 1000.0;
+        bool shot = false;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - started < 240)
+        {
+            await Frames(1);
+            var firing = _draw.Values.Where(d => d.Squad && d.Visible && !d.Gone).ToList();
+            if (!shot && _bolts.Count > 40 && firing.Count > 0 && _view.Enemies.Count > 0)
+            {
+                _speed = 1; _paused = true;
+                var f = firing.OrderBy(d => _view.Enemies.Min(e => (TacticalLook.World(e.Anchor) - d.Shown).Length())).First();
+                _pivotGoal = _pivot = f.Shown with { Y = 0 }; _distGoal = _dist = 6000;
+                await Frames(25);
+                await Shot(sc, "fighters-7-fight-close.png");
+                ShowWholeField(); await Frames(45);
+                await Shot(sc, "fighters-8-fight-whole.png");
+                shot = true; _paused = false; _speed = 16;
+            }
+        }
+        sc.Check(shot, "squadrons fought on screen (pictures taken)");
+        sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
+        await Frames(5);
+        await Shot(sc, "fighters-9-report.png");
+        sc.Log("sounds played: " + string.Join(", ", SoundsPlayed.Select(kv => $"{kv.Key} {kv.Value}")));
+        sc.Check(SoundsPlayed.GetValueOrDefault("fighter-pass") > 0, "the fighter fly-by sound played");
+        sc.Finish(GetTree());
+    }
+
     /// <summary>Pictures of a running battle (the slant comparison, the look).</summary>
     public async Task ScriptLook(TacticalScript sc)
     {
@@ -298,7 +466,7 @@ public partial class TacticalScreen
         await Shot(sc, $"look-{tag}-start.png");
         // you defend in the set formation; the computer admiral attacks you
         if (_b.Phase == Phase.Deployment) BeginBattle();
-        SelectIds(_view.Own.Where(Mine).Select(u => u.Id));
+        SelectIds(_own.Where(Mine).Select(u => u.Id));
         OrderBehaviour(Behaviour.Aggressive);
         _sel.Clear();
         _paused = false; _speed = 8;
@@ -307,14 +475,14 @@ public partial class TacticalScreen
         _speed = 1;
         await Frames(20);
         await Shot(sc, $"look-{tag}-whole.png");
-        FocusOn(_view.Own.Select(u => u.Id));
+        FocusOn(_own.Select(u => u.Id));
         _distGoal = 9000; _dist = 9000; _pivot = _pivotGoal;
         await Frames(20);
         await Shot(sc, $"look-{tag}-close.png");
         // the debris up close: wreckage, in the ships' light
         if (_view.KnownDebris.Count > 0)
         {
-            var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, _view.Own.First().Anchor)).First();
+            var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, _own.First().Anchor)).First();
             _pivotGoal = _pivot = TacticalLook.World(rock); _distGoal = 5500; _dist = 5500;
             await Frames(20);
             await Shot(sc, $"look-{tag}-debris.png");

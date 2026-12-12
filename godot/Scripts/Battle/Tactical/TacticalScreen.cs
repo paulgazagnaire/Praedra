@@ -168,12 +168,20 @@ public partial class TacticalScreen : Control
     {
         RefreshView();
         foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
+        FlushSquadronLines();
         if (_b.Phase == Phase.Ended && !_ended) { _ended = true; WriteLog(); ShowReport(); }
     }
 
     void RefreshView()
     {
         _view = ReadView();
+        // the view's own units include the squadrons in their hangars (m7-battle-tactical §18.2): they are not on the field, so nothing
+        // draws, outlines or picks them; the carrier's panel lists them
+        _own = _view.Own.Where(u => !u.Docked).ToList();
+        // kept after the squadron leaves the view, so the event of its going (after this refresh) still knows it was aboard
+        foreach (var u in _view.Own.OrderBy(u => u.Id))
+            if (u.Docked) { NameNew(u); _lastSide[u.Id] = u.Side; _aboard.Add(u.Id); }
+            else _aboard.Remove(u.Id);
         SyncUnits();
         FieldFromView();
         _viewDirty = true;
@@ -183,7 +191,11 @@ public partial class TacticalScreen : Control
 
     // ---------------------------------------------------------------- what the screen knows about a unit (from the view only)
 
-    IEnumerable<UnitView> AllUnits => _view.Own.Concat(_view.Enemies);
+    /// <summary>Your units on the field (the view's own units without the docked squadrons).</summary>
+    List<UnitView> _own = new();
+    /// <summary>Squadrons in a hangar at the last view: one that "jumps out" left aboard its carrier.</summary>
+    readonly HashSet<int> _aboard = new();
+    IEnumerable<UnitView> AllUnits => _own.Concat(_view.Enemies);
     bool Mine(UnitView u) => _you is Side y && u.Side == y;
     bool Blue(Side s) => s == _eyes;
     Color SideColor(Side s) => Blue(s) ? TacticalLook.You : TacticalLook.Enemy;
@@ -224,7 +236,7 @@ public partial class TacticalScreen : Control
     {
         switch (e)
         {
-            case Salvo s: OnSalvo(s); SoundSalvo(s); break;
+            case Salvo s: OnSalvo(s); SoundSalvo(s); SoundSquadron(s); break;
             case Damage d: OnDamage(d); SoundDamage(d); break;
             case UnitDestroyed d:
                 SoundDestroyed(d.Unit);
@@ -244,17 +256,50 @@ public partial class TacticalScreen : Control
             case EnemySighted s: SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
             case RetreatStarted r: Feed($"{NameOf(r.Unit)} heads for the edge to jump out.", Ui.Text2); break;
             case CountdownStarted c: Feed($"{NameOf(c.Unit)} at the edge: jump in {_p.JumpTicks / 10} s.", Ui.Text2); break;
+            case UnitRetreated r when _aboard.Contains(r.Unit): Feed($"{NameOf(r.Unit)} left aboard its carrier.", Ui.Text3); break;
             case UnitRetreated r: SoundJump(r.Unit); OnLeft(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
             case ForcedOut f: SoundJump(f.Unit); OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
             case ClosingWarning c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
             case RowClosed c: if (Blue(c.Side)) PlayUi("alarm-closing", -12); Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
             case FlagshipChanged f: if (f.To >= 0) Feed($"Flagship of {TacticalLook.SideName(f.Side)}: {NameOf(f.To)}.", Ui.Text2); break;
+            case SquadronLaunched l:
+                _launched[l.Carrier] = _launched.GetValueOrDefault(l.Carrier) + 1;
+                break;
+            case SquadronDocked k:
+                _docked[k.Carrier] = _docked.GetValueOrDefault(k.Carrier) + 1;
+                OnLeft(k.Squadron, quiet: true);
+                break;
+            case SquadronLost q:
+                OnLeft(q.Squadron, quiet: true);
+                Feed(q.Reason == UnitEnd.LostWithCarrier ? $"{NameOf(q.Squadron)} was lost with its carrier."
+                    : $"{NameOf(q.Squadron)} had no carrier with room to land on: lost.", IsYours(q.Squadron) ? TacticalLook.Danger : Ui.Good);
+                break;
+            case DebrisFound f:
+                // your ships came upon debris you did not know: it is on your map now (one line at most every 20 s)
+                if (_view.Tick - _lastDebrisLine >= 200) { _lastDebrisLine = _view.Tick; Feed($"{NameOf(f.Unit)} found debris: it is on your map now.", Ui.Text3); }
+                break;
             case HidingEnded:
                 PlayUi("alarm-sighted", -4);
                 Feed("No more hiding: every ship on the field is in sight of both sides until the end.", TacticalLook.Warn);
                 break;
             case BattleEnded: break;
         }
+    }
+
+    readonly SortedDictionary<int, int> _launched = new(), _docked = new();
+    int _lastDebrisLine = -1000;
+
+    /// <summary>Launches and dockings of one tick, one line a carrier ("Mandate launched 4 squadrons"), not one a squadron.</summary>
+    void FlushSquadronLines()
+    {
+        foreach (var (c, n) in _launched)
+        {
+            SoundLaunch(c);
+            Feed($"{NameOf(c)} launched {n} squadron{(n == 1 ? "" : "s")}.", IsYours(c) ? Ui.Text2 : TacticalLook.Enemy);
+        }
+        foreach (var (c, n) in _docked)
+            if (IsYours(c)) Feed($"{n} squadron{(n == 1 ? "" : "s")} docked on {NameOf(c)}: repairing.", Ui.Text2);
+        _launched.Clear(); _docked.Clear();
     }
 
     bool IsYours(int id) => Unit(id) is UnitView u ? Blue(u.Side) : _lastSide.TryGetValue(id, out var s) && Blue(s);

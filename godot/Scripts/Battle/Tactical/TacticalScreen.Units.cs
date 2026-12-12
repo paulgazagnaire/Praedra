@@ -19,7 +19,12 @@ public partial class TacticalScreen
         public int Id; public string Cls; public Side Side; public TClass C; public Node3D Node;
         public Vector3 Prev, Cur, Shown; public float PrevF, CurF, ShownF;
         public bool Visible, Gone; public float Height, Length;
+        // a squadron: its craft (shown as many as still fly), its place among the squadrons sharing its tile, and whether a ship is there too
+        public bool Squad; public MeshInstance3D[] Craft; public int Slot, SlotN; public bool WithShip;
     }
+
+    /// <summary>Craft drawn per squadron (weapons.csv: a squadron's batteries have 12 guns, one a craft).</summary>
+    const int CraftShown = 12;
 
     readonly Dictionary<int, Draw> _draw = new();
     Node3D _ships;
@@ -34,6 +39,7 @@ public partial class TacticalScreen
     void SyncUnits()
     {
         var seen = new HashSet<int>();
+        var slots = SquadSlots();
         foreach (var u in AllUnits.OrderBy(x => x.Id))
         {
             seen.Add(u.Id);
@@ -41,15 +47,20 @@ public partial class TacticalScreen
             _lastSide[u.Id] = u.Side;
             if (!_draw.TryGetValue(u.Id, out var d))
             {
-                var model = ShipModels.Get(u.ClassName);
-                var size = model?.Size ?? ShipModels.StandInSize(u.ClassName);
-                d = new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = ShipModels.Spawn(u.ClassName, far: true), Height = size.Y, Length = size.Z };
+                d = u.IsSquadron ? NewSquadron(u) : NewShip(u);
                 _ships.AddChild(d.Node);
                 _draw[u.Id] = d;
             }
             if (d.Gone) continue;
             var pos = u.StepFrom == u.StepTo ? TacticalLook.World(u.Anchor)
                 : TacticalLook.World(u.StepFrom).Lerp(TacticalLook.World(u.StepTo), u.StepPermille / 1000f);
+            if (d.Squad)
+            {
+                (d.Slot, d.SlotN, d.WithShip) = slots.GetValueOrDefault(u.Id, (0, 1, false));
+                pos += SquadOffset(d);
+                int craft = CraftOf(u);
+                for (int i = 0; i < d.Craft.Length; i++) d.Craft[i].Visible = i < craft;
+            }
             // a multi-tile ship's model centre is its anchor tile (m7-battle-tactical §18.5); while stepping all its tiles slide together
             float f = u.TurnFrom == u.TurnTo ? u.Facing : TacticalLook.FacingBetween(u.TurnFrom, u.TurnTo, u.TurnPermille / 1000f);
             if (d.Visible) { while (f - d.CurF > 4) f -= 8; while (f - d.CurF < -4) f += 8; }
@@ -60,6 +71,66 @@ public partial class TacticalScreen
         }
         foreach (var d in _draw.Values)
             if (!seen.Contains(d.Id) && d.Visible) { d.Visible = false; d.Node.Visible = false; }
+    }
+
+    Draw NewShip(UnitView u)
+    {
+        var model = ShipModels.Get(u.ClassName);
+        var size = model?.Size ?? ShipModels.StandInSize(u.ClassName);
+        return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = ShipModels.Spawn(u.ClassName, far: true), Height = size.Y, Length = size.Z };
+    }
+
+    /// <summary>A squadron: twelve craft in three loose fours, drawn FighterScale times true size (Admiral: 6x, a 10 m craft reads as a speck
+    /// at battle zoom; the marker carries it), 110 m apart whatever the scale so the squadron keeps its true spread inside its tile.</summary>
+    Draw NewSquadron(UnitView u)
+    {
+        var root = new Node3D { Name = u.ClassName.Replace(' ', '_') + "_squadron" };
+        var m = ShipModels.Get(u.ClassName);
+        Mesh mesh = m == null ? new BoxMesh { Size = new Vector3(6, 2, 10) } : m.Far.Length > 0 ? m.Far[0] : m.Mesh;
+        var craft = new MeshInstance3D[CraftShown];
+        const float gap = 110f;
+        for (int g = 0; g < 3; g++)
+            for (int k = 0; k < 4; k++)
+            {
+                // the lead four in the middle, the other two fours behind it to the sides
+                var lead = new Vector3((g - 1) * gap * 2.4f, g * 30, Math.Abs(g - 1) * gap * 1.2f);
+                var off = k == 0 ? Vector3.Zero : new Vector3((k % 2 == 0 ? 1 : -1) * gap * 0.6f * ((k + 1) / 2), 0, gap * 0.7f * ((k + 1) / 2) + (k == 3 ? gap * 0.7f : 0));
+                // index order = the order craft are lost: the wings of the formation go first, the lead four last
+                int i = g == 1 ? k : g == 0 ? 4 + k : 8 + k;
+                craft[11 - i] = new MeshInstance3D { Mesh = mesh, Position = lead + off, Scale = Vector3.One * TacticalLook.FighterScale };
+                root.AddChild(craft[11 - i]);
+            }
+        float len = (m?.Size.Z ?? 10) * TacticalLook.FighterScale;
+        return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = root, Height = 60, Length = Math.Max(len, 400), Squad = true, Craft = craft };
+    }
+
+    /// <summary>Craft still flying: the view's count for your own; for an enemy the same count from the hull you see (hull / craft hull,
+    /// rounded up, as the engine counts it, m7-battle-tactical §10.8): the enemy's view carries hull, not craft.</summary>
+    int CraftOf(UnitView u) => u.Own ? u.Craft : u.Hull <= 0 ? 0 : (int)Math.Min(CraftShown, (u.Hull + _p.CraftHullMilli - 1) / _p.CraftHullMilli);
+
+    /// <summary>
+    /// Squadrons sharing a tile (up to 4 beside a ship, 8 alone, per side; m7-battle-tactical §4.5) are drawn apart so each stays readable:
+    /// round the tile centre, outside the ship's hull when one stands there. Their markers are spread the same way on screen (MarkerAt).
+    /// </summary>
+    Dictionary<int, (int Slot, int N, bool WithShip)> SquadSlots()
+    {
+        var slots = new Dictionary<int, (int, int, bool)>();
+        var squads = AllUnits.Where(u => u.IsSquadron).OrderBy(u => u.Side != _eyes).ThenBy(u => u.Id).GroupBy(u => u.Anchor);
+        var ships = new HashSet<Tile>(AllUnits.Where(u => !u.IsSquadron).SelectMany(u => u.Tiles));
+        foreach (var g in squads)
+        {
+            var list = g.ToList();
+            for (int i = 0; i < list.Count; i++) slots[list[i].Id] = (i, list.Count, ships.Contains(g.Key));
+        }
+        return slots;
+    }
+
+    static Vector3 SquadOffset(Draw d)
+    {
+        if (d.SlotN <= 1 && !d.WithShip) return Vector3.Zero;
+        float r = d.WithShip ? 330f : 260f;
+        float a = (d.Slot + 0.5f) * Mathf.Tau / Math.Max(d.SlotN, 2) + (d.WithShip ? Mathf.Pi / 2 : 0);
+        return new Vector3(Mathf.Cos(a) * r, d.WithShip ? 120 : 0, Mathf.Sin(a) * r);
     }
 
     void SnapshotPrev()
@@ -187,7 +258,7 @@ public partial class TacticalScreen
     void OnDestroyed(int id)
     {
         if (!_draw.TryGetValue(id, out var d)) return;
-        float L = Math.Max(150, d.Length);
+        float L = d.Squad ? 220 : Math.Max(150, d.Length); // a squadron going down is a cluster of small bursts, not a ship's
         for (int i = 0; i < 14; i++)
             _flashes.Add(new Flash { At = d.Shown + Jitter(L * 0.4f), Delay = i * 0.08f + _fx.Randf() * 0.1f, Life = 0.9f, Size = L * _fx.RandfRange(0.25f, 0.6f), C = new Color("ffd9a0") });
         _flashes.Add(new Flash { At = d.Shown, Delay = 0.05f, Life = 1.6f, Size = L * 1.1f, C = new Color("fff2dc") });
@@ -196,11 +267,14 @@ public partial class TacticalScreen
         d.Visible = false;
     }
 
-    void OnLeft(int id)
+    /// <summary>A unit leaves the field: a jump flash, or none (<paramref name="quiet"/>) for a squadron that docks or is lost. A docked squadron
+    /// may launch again later: it comes back as a new drawing.</summary>
+    void OnLeft(int id, bool quiet = false)
     {
         if (!_draw.TryGetValue(id, out var d)) return;
-        _flashes.Add(new Flash { At = d.Shown, Life = 0.7f, Size = Math.Max(300, d.Length) * 0.8f, C = new Color("e8f2ff") });
-        d.Gone = true; d.Node.Visible = false; d.Visible = false;
+        if (!quiet) _flashes.Add(new Flash { At = d.Shown, Life = 0.7f, Size = Math.Max(300, d.Length) * 0.8f, C = new Color("e8f2ff") });
+        d.Node.QueueFree();
+        _draw.Remove(id);
     }
 
     void EffectsProcess(float dt)
@@ -295,7 +369,15 @@ public partial class TacticalScreen
     {
         var p = d.Shown + Vector3.Up * (d.Height * 0.5f + 60);
         if (_cam.IsPositionBehind(p)) return null;
-        return _cam.UnprojectPosition(p);
+        var at = _cam.UnprojectPosition(p);
+        if (!d.Squad || (d.SlotN <= 1 && !d.WithShip)) return at;
+        // squadrons sharing a tile: over their craft when the camera is close enough to keep the markers apart, else in a row under the
+        // tile's centre (under the ship's marker when a ship is there), so every squadron keeps a marker you can click at every zoom
+        var c3 = d.Shown - SquadOffset(d) + Vector3.Up * 120;
+        if (_cam.IsPositionBehind(c3)) return at;
+        var centre = _cam.UnprojectPosition(c3);
+        if ((at - centre).Length() >= 16) return at;
+        return centre + new Vector2((d.Slot - (d.SlotN - 1) / 2f) * 11, d.WithShip ? 18 : 0);
     }
 
     void PaintMarkers(CanvasItem ci)
@@ -326,6 +408,7 @@ public partial class TacticalScreen
             var col = SideColor(d.Side);
             bool sel = _sel.Contains(d.Id) || _inspect == d.Id;
             bool hov = _hoverUnit == d.Id;
+            if (d.Squad) { PaintSquadron(ci, font, d, u, p, col, edge, sel, hov, names); continue; }
             // the facing tick: which way the bow points, readable at the whole-field zoom
             var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF) & 7).Normalized() * Math.Max(500, d.Length * 0.6f) + Vector3.Up * (d.Height * 0.5f + 60);
             if (!_cam.IsPositionBehind(tip3))
@@ -371,6 +454,47 @@ public partial class TacticalScreen
                 }
         // the box being dragged
         if (_box is Rect2 box) { ci.DrawRect(box, new Color(TacticalLook.You, 0.08f)); ci.DrawRect(box, new Color(TacticalLook.You, 0.8f), false, 1); }
+    }
+
+    /// <summary>A squadron's marker: an arrowhead in its side's colour pointing where it flies (a ship's is a diamond), the same size at every
+    /// zoom; brackets when picked, its bars and "Sickle, 9 craft" when picked or under the mouse.</summary>
+    void PaintSquadron(CanvasItem ci, Font font, Draw d, UnitView u, Vector2 p, Color col, Color edge, bool sel, bool hov, bool names)
+    {
+        const float r = 6;
+        var dir = new Vector2(0, -1);
+        var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF) & 7).Normalized() * 600 + Vector3.Up * (d.Height * 0.5f + 60);
+        var base3 = d.Shown + Vector3.Up * (d.Height * 0.5f + 60);
+        if (!_cam.IsPositionBehind(tip3) && !_cam.IsPositionBehind(base3))
+        {
+            var dd = _cam.UnprojectPosition(tip3) - _cam.UnprojectPosition(base3);
+            if (dd.LengthSquared() > 0.01f) dir = dd.Normalized();
+        }
+        var side = new Vector2(-dir.Y, dir.X);
+        Vector2[] Arrow(float k) => new[] { p + dir * r * 1.3f * k, p - dir * r * 0.9f * k + side * r * k, p - dir * r * 0.3f * k, p - dir * r * 0.9f * k - side * r * k };
+        var outer = Arrow(1.35f);
+        ci.DrawColoredPolygon(outer, edge);
+        ci.DrawColoredPolygon(Arrow(1f), col);
+        if (sel)
+        {
+            float b = r + 5, k = 4;
+            foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+            {
+                var c = p + new Vector2(sx * b, sy * b);
+                ci.DrawLine(c, c - new Vector2(sx * k, 0), Colors.White, 2);
+                ci.DrawLine(c, c - new Vector2(0, sy * k), Colors.White, 2);
+            }
+        }
+        if (sel || hov)
+        {
+            float w = 22, x0 = p.X - w / 2, y0 = p.Y + r + 6;
+            float hs = u.HullMax <= 0 ? 0 : (float)u.Hull / u.HullMax;
+            float ss = u.ShieldMax <= 0 ? 0 : (float)u.Shield / u.ShieldMax;
+            ci.DrawRect(new Rect2(x0 - 1, y0 - 1, w + 2, u.ShieldMax > 0 ? 8 : 5), edge);
+            if (u.ShieldMax > 0) { ci.DrawRect(new Rect2(x0, y0, w * ss, 2), new Color("9fd8ff")); y0 += 3; }
+            ci.DrawRect(new Rect2(x0, y0, w * hs, 3), hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger);
+        }
+        if (names || hov)
+            Text(ci, font, p + new Vector2(r + 8, 5), $"{NameOf(d.Id)}, {CraftOf(u)} craft", col.Lerp(Colors.White, 0.35f));
     }
 
     static void Diamond(CanvasItem ci, Vector2 p, float r, Color c, bool filled, float width = 1)

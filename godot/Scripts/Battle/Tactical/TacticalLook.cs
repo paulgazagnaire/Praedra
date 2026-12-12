@@ -111,10 +111,10 @@ public static class TacticalLook
 
     // ---------------------------------------------------------------- the size cue of a side marker
     /// <summary>Half-size in pixels of a unit's side marker by its class size: the class-size cue the Admiral asked for (review of step 1).</summary>
-    public static float MarkerSize(SizeClass s) => s switch { SizeClass.Fighter => 4f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f };
+    public static float MarkerSize(SizeClass s) => s switch { SizeClass.Fighter => 6f, SizeClass.Small => 5f, SizeClass.Medium => 7f, SizeClass.Large => 9f, _ => 12f };
 
     // ---------------------------------------------------------------- cursors (drawn in code)
-    public enum Cursor { Arrow, Move, Attack, Blocked, Place }
+    public enum Cursor { Arrow, Move, Attack, Blocked, Place, Defend }
     static readonly Dictionary<Cursor, ImageTexture> _cursors = new();
     static Cursor _current = Cursor.Arrow;
 
@@ -127,10 +127,13 @@ public static class TacticalLook
         Input.SetCustomMouseCursor(tex, Input.CursorShape.Arrow, new Vector2(16, 16));
     }
 
+    /// <summary>The cursor shown now (the scripted run checks it).</summary>
+    public static Cursor Current => _current;
+
     public static void ResetCursor() { _current = Cursor.Move; SetCursor(Cursor.Arrow); }
 
     /// <summary>32 x 32 cursors: move = a blue octagon ring with a centre dot, place = the same with a cross, attack = an orange cross-hair,
-    /// blocked = a red ring with a bar. Each has a dark edge so it reads on the grid and on a hull.</summary>
+    /// blocked = a red ring with a bar, defend = a blue shield (picked squadrons over a ship of yours: Paul's design). Each has a dark edge so it reads on the grid and on a hull.</summary>
     static ImageTexture DrawCursor(Cursor c)
     {
         var img = Image.CreateEmpty(32, 32, false, Image.Format.Rgba8);
@@ -147,6 +150,10 @@ public static class TacticalLook
             case Cursor.Place: Ring(9); Line(16, 10, 16, 22); Line(10, 16, 22, 16); break;
             case Cursor.Attack: Ring(8); Line(16, 2, 16, 11); Line(16, 21, 16, 30); Line(2, 16, 11, 16); Line(21, 16, 30, 16); break;
             case Cursor.Blocked: Ring(10); Line(9, 23, 23, 9); break;
+            case Cursor.Defend:
+                // a heater shield: flat top, straight sides, a point at the bottom, a bar across the middle
+                Line(8, 6, 24, 6); Line(8, 6, 8, 16); Line(24, 6, 24, 16); Line(8, 16, 16, 27); Line(24, 16, 16, 27); Line(16, 9, 16, 22); Line(11, 13, 21, 13);
+                break;
         }
         foreach (var (x, y) in pts) Thick(x, y);
         foreach (var (x, y) in pts) Dot(x, y, ink);
@@ -184,6 +191,11 @@ public static class TacticalLook
         Reject.NotInThisSlice => "this order comes in a later step",
         Reject.NoUnits => "no unit picked",
         Reject.BadFacing => "bad facing",
+        Reject.NotSquadron => "only squadrons take that order",
+        Reject.NotFriendlyCapital => "squadrons defend a ship of yours on the field",
+        Reject.NotCarrier => "that ship carries no squadrons",
+        Reject.NoneOut => "none of its squadrons is out",
+        Reject.NoneDocked => "no squadron is aboard",
         _ => reason,
     };
 }

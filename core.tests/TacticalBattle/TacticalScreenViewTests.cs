@@ -92,4 +92,41 @@ public class TacticalScreenViewTests
             }
         }
     }
+
+    // m7-battle-tactical SV4: the move preview gives squadrons the tiles the order then sets (shape kept, stacked, room overflow in id order,
+    // each member's end counting for the next), and leaves the battle as it was
+    [Fact]
+    public void SV4_MovePreviewOfSquadronsEqualsTheOrdersWaypoints()
+    {
+        var b = TB.Create(new TacticalSetup
+        {
+            Collective = new(new[] { new FleetSetup(new[] { new ShipSetup("Rake") }, 40) }, Commander.None),
+            Hand = new(new[] { new FleetSetup(new[] { new ShipSetup("Mandate", Squadrons: new[] { "Sickle", "Sickle", "Sickle", "Gleaner", "Gleaner", "Thresher" }),
+                new ShipSetup("Decree", Squadrons: new[] { "Sickle", "Gleaner" }), new ShipSetup("Warrant") }, 40) }, Commander.None),
+            Diameter = 30, DebrisPercent = 10, BattleSeed = 1, FieldSeed = 2,
+        }, null, new TacticalParams { ClosingField = false });
+        b.Begin();
+        foreach (var c in b.View(Side.Hand).Own.Where(u => u.DockedSquadrons is { Count: > 0 })) b.Submit(Side.Hand, new LaunchOrder(c.Id));
+        for (int i = 0; i < 80; i++) b.Step();
+        var squads = b.View(Side.Hand).Own.Where(u => u.IsSquadron && !u.Docked).Select(u => u.Id).ToList();
+        Assert.Equal(8, squads.Count);
+        var ships = b.View(Side.Hand).Own.Where(u => !u.IsSquadron).ToList();
+        var all = squads.Concat(ships.Select(u => u.Id)).ToList();
+        int checkedMoves = 0;
+        // to an empty tile, onto a ship's tile (room 4, the rest overflow), and squadrons with ships in one order
+        foreach (var (ids, dest) in new[] { (squads, new Tile(0, 0)), (squads, ships[1].Anchor), (all, new Tile(2, -1)), (squads.Take(3).ToList(), ships[0].Anchor) })
+        {
+            if (!b.Field.In(dest) || b.View(Side.Hand).KnownDebris.Contains(dest)) continue;
+            ulong before = b.StateHash();
+            var preview = b.PreviewMove(Side.Hand, ids, dest);
+            Assert.Equal(before, b.StateHash());
+            b.Submit(Side.Hand, new MoveOrder(ids, new[] { dest }));
+            b.Step();
+            var after = b.View(Side.Hand).Own.ToDictionary(u => u.Id);
+            foreach (var (id, t) in preview) Assert.Equal(t, after[id].Waypoints![^1]);
+            checkedMoves++;
+            for (int i = 0; i < 20; i++) b.Step();
+        }
+        Assert.True(checkedMoves >= 3);
+    }
 }
