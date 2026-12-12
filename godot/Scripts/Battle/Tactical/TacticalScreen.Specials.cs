@@ -353,7 +353,8 @@ public partial class TacticalScreen
             ci.DrawArc(p, r, 0, Mathf.Tau, 40, new Color(0, 0, 0, 0.8f), 5);
             ci.DrawArc(p, r, 0, Mathf.Tau, 40, new Color(col, 0.25f), 3);
             if (!blocked) ci.DrawArc(p, r, -Mathf.Pi / 2, -Mathf.Pi / 2 + Mathf.Tau * Math.Clamp(done, 0, 1), 40, col, 3);
-            string text = blocked ? "jump blocked" : $"jump {Countdown(u.CountdownTicksLeft)}";
+            // a carrier whose countdown is over waits up to 10 s for its recalled wing (§14.3, QA-152)
+            string text = blocked ? "jump blocked" : u.CountdownTicksLeft == 0 && Blue(u.Side) ? "waiting for wing" : $"jump {Countdown(u.CountdownTicksLeft)}";
             Text(ci, font, p + new Vector2(-30, -r - 8), text, col);
             CountdownsShown.Add($"{NameOf(u.Id)}: {text}");
         }

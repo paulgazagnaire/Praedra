@@ -265,7 +265,7 @@ public partial class TacticalScreen
     }
 
     static string StateShort(UnitView u) =>
-        u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        u.CountdownTicksLeft == 0 ? "waiting for wing" : u.CountdownTicksLeft > 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
         : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships
@@ -351,11 +351,18 @@ public partial class TacticalScreen
             // before a retreat order: the squadrons the picked ships leaving together would leave with no carrier to land on (engine, §13.6)
             var leaving = picked.Where(u => !u.IsSquadron).Select(u => u.Id).ToList();
             int strand = ships == 1 ? picked.First(u => !u.IsSquadron).StrandedIfLeaves : _b.StrandedIfTheseLeave(_you!.Value, leaving);
-            acts.AddChild(Ui.Button(_retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat", () =>
+            // already retreating: a second retreat order makes a carrier that waits for its wing jump now (rules lead, QA-152)
+            bool leavingAll = picked.Where(u => !u.IsSquadron).All(u => u.Order == OrderKind.Retreat);
+            string label = leavingAll
+                ? (_retreatArmed ? "Jump now: click again" : "Jump now")
+                : _retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat";
+            acts.AddChild(Ui.Button(label, () =>
             {
                 if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
                 _retreatArmed = false; OrderRetreat();
-            }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
+            }, leavingAll
+                ? "These ships are already leaving. A carrier waits up to 10 s for its squadrons to land before it jumps. Jump now leaves without the ones still out. Click twice."
+                : "The picked ships head for the nearest edge and jump out after a 15 s countdown. A carrier calls its squadrons back and waits up to 10 s for them. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
             if (_retreatArmed && strand > 0)
                 _unitBox.AddChild(Ui.Label($"Warning: if {(ships == 1 ? "it leaves" : "they leave")}, {strand} squadron{(strand == 1 ? "" : "s")} will have no carrier with room to land on and will be lost at the end. Recall them first, or click again to leave anyway."
                     , null, TacticalLook.Danger, 13));
@@ -444,6 +451,7 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
+        if (u.CountdownTicksLeft == 0 && !JumpBlocked(u)) return "At the edge: waiting up to 10 s for its squadrons to land (Jump now leaves without them).";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
         {
