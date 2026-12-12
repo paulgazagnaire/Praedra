@@ -48,9 +48,17 @@ public sealed partial class TacticalBattle
         };
         if (!full) return v;
         var reach = new int[4];
-        foreach (var b in u.C.Batteries) if (TacticalMath.GunsActive(b, u.Hits[1]) > 0) reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
+        var fire = new long[4];
+        foreach (var b in u.C.Batteries)
+        {
+            int guns = TacticalMath.GunsActive(b, u.Hits[1]);
+            if (guns <= 0) continue;
+            reach[(int)b.Arc] = Math.Max(reach[(int)b.Arc], b.Reach);
+            fire[(int)b.Arc] += guns * b.ShotMilli / Math.Max(1, b.Reload);
+        }
         return v with
         {
+            FirepowerMilli = fire,
             Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), CountdownTicksLeft = u.Countdown, Reach = reach, Sight = u.C.Sight,
         };
@@ -97,6 +105,33 @@ public sealed partial class TacticalBattle
         ClosedRows = new[] { _closed[Hand], _closed[Coll] },
         TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
     };
+
+    /// <summary>
+    /// The tiles this side sees right now: within a unit's sight radius with a line clear of debris, or next to the unit (§6.4). An enemy on such a
+    /// tile is shown unless it hides (passive and quiet, §6.3). For the screen's fog shading; read-only. rule: m7-battle-tactical §6, §18.2
+    /// </summary>
+    public IReadOnlyList<Tile> SightTiles(Side side)
+    {
+        int s = Si(side);
+        var seen = new bool[_field.Tiles.Max(t => _field.Idx(t)) + 1];
+        foreach (var v in _u)
+        {
+            if (v.S != s || !v.OnField) continue;
+            int r = v.C.Sight;
+            for (int dy = -r - 1; dy <= r + 1; dy++)
+                for (int dx = -r - 1; dx <= r + 1; dx++)
+                {
+                    var t = new Tile(v.Anchor.X + dx, v.Anchor.Y + dy);
+                    if (!_field.In(t)) continue;
+                    int i = _field.Idx(t);
+                    if (seen[i]) continue;
+                    if ((Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1) || (Field.Within(v.Anchor, t, r) && _field.Clear(v.Anchor, t))) seen[i] = true;
+                }
+        }
+        var list = new List<Tile>();
+        foreach (var t in _field.Tiles) if (seen[_field.Idx(t)]) list.Add(t);
+        return list;
+    }
 
     /// <summary>
     /// For the order help on screen: per side of the ship (fore, aft, port, starboard), the tiles its batteries would reach from that anchor and facing

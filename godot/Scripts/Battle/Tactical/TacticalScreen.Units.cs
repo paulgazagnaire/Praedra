@@ -278,6 +278,7 @@ public partial class TacticalScreen
         var font = Ui.WinFace ?? ThemeDB.FallbackFont;
         bool names = Input.IsKeyPressed(Key.Alt);
         var edge = new Color(0, 0, 0, 0.85f);
+        PaintArcLabels(ci, font);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {
