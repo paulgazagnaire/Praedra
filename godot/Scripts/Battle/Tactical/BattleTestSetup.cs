@@ -41,6 +41,8 @@ public sealed class BattleTestSetup
     public bool HandRetreating { get; set; }
     public bool CollectiveRetreating { get; set; }
     public float Speed { get; set; } = 1f;
+    /// <summary>Camera slant in degrees from the ground (Admiral 2026-12-12: DEFAULT 55; 45 and 60 to compare).</summary>
+    public float Pitch { get; set; } = 55f;
 
     public List<ShipCount> Of(Side s) => s == Side.Hand ? Hand : Collective;
     public Side? YouSide => You switch { "Hand" => Side.Hand, "Collective" => Side.Collective, _ => null };

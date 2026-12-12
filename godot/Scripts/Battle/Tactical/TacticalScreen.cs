@@ -59,6 +59,7 @@ public partial class TacticalScreen : Control
         _eyes = _you ?? Side.Hand;
         _fogOff = !Setup.Fog || (_you == null && !Setup.Fog);
         _speed = Setup.Speed <= 0 ? 1f : Setup.Speed;
+        Pitch = PitchOverride ?? (Setup.Pitch is >= 20 and <= 89 ? Setup.Pitch : 55f);
 
         _world = new Node3D { Name = "BattleWorld" };
         AddChild(_world);
