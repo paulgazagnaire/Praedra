@@ -1,0 +1,978 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.TacticalBattle;
+using TB = Praedra.Core.TacticalBattle.TacticalBattle;
+using OrderRejected = Praedra.Core.TacticalBattle.OrderRejected;
+
+namespace Praedra.Core.Tests.TacticalBattle;
+
+/// <summary>
+/// The played space battle, first slice (rules lead Step 2). Each test names its sheet test id. Fixtures: neutral system (no deployment) unless
+/// stated, D 30, no debris, both sides without an admiral (Commander.None), closing field off unless the test is about it.
+/// </summary>
+public class TacticalBattleTests
+{
+    private static readonly TacticalParams NoClose = new() { ClosingField = false };
+
+    private static SideSetup Side_(Commander c, params string[] ships) =>
+        new(new[] { new FleetSetup(ships.Select(s => new ShipSetup(s)).ToList(), 40) }, c);
+
+    /// <summary>A fixture battle: Collective ships get ids 0.., then the Hand's.</summary>
+    private static TB Fix(string[] coll, string[] hand, TacticalParams? p = null, Side? owner = null, int d = 30, Commander cmd = Commander.None,
+        ulong battleSeed = 1, ulong fieldSeed = 1, int debris = 0)
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(cmd, coll), Hand = Side_(cmd, hand), Owner = owner, Diameter = d, DebrisPercent = debris,
+            BattleSeed = battleSeed, FieldSeed = fieldSeed,
+        };
+        return TB.Create(setup, null, p ?? NoClose);
+    }
+
+    private static UnitView U(TB b, int id) => b.ObserverView().Own.Single(u => u.Id == id);
+
+    private static int StepUntil(TB b, Func<bool> done, int max = 20000)
+    {
+        for (int i = 0; i < max && b.Phase == Phase.Running; i++)
+        {
+            if (done()) return b.Tick;
+            b.Step();
+        }
+        return done() ? b.Tick : -1;
+    }
+
+    // ---------------------------------------------------------------- scale
+
+    [Fact] // m7-battle-tactical T1
+    public void RangeConversion()
+    {
+        var p = new TacticalParams();
+        var expect = new Dictionary<int, int> { [7] = 1, [10] = 1, [12] = 1, [17] = 2, [18] = 2, [20] = 2, [24] = 3, [25] = 3, [35] = 4, [40] = 5, [50] = 6, [60] = 8, [65] = 8, [70] = 9, [75] = 10 };
+        foreach (var (range, tiles) in expect) Assert.Equal(tiles, TacticalData.Reach(range, p));
+        var t = Praedra.Core.Data.CsvTable.Load(Path.Combine(TestData.DesignDir, "weapons.csv"));
+        for (int r = 0; r < t.RowCount; r++) Assert.True(expect.ContainsKey(t.GetInt(r, "range_dat")), $"range {t.GetInt(r, "range_dat")} not in the T1 table");
+    }
+
+    [Fact] // m7-battle-tactical T2
+    public void WithinR()
+    {
+        var o = new Tile(0, 0);
+        for (int d = 0; d < 8; d++) Assert.True(Field.Within(o, o.Step(d), 1));
+        Assert.False(Field.Within(o, new Tile(2, 0), 1));
+        Assert.True(Field.Within(o, new Tile(2, 1), 2));
+        Assert.False(Field.Within(o, new Tile(2, 2), 2));
+    }
+
+    [Fact] // m7-battle-tactical T3
+    public void FieldSize()
+    {
+        var p = new TacticalParams();
+        Assert.Equal(22, Field.DiameterFor(1, p));
+        Assert.Equal(30, Field.DiameterFor(10, p));
+        Assert.Equal(709, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count);
+        Assert.Equal(34, Field.DiameterFor(20, p));
+        Assert.Equal(48, Field.DiameterFor(80, p));
+        Assert.Equal(48, Field.DiameterFor(200, p));
+    }
+
+    // ---------------------------------------------------------------- movement
+
+    private static int ArriveTicks(string cls, int dir, int steps)
+    {
+        var b = Fix(new[] { cls }, new[] { "Writ" });
+        b.PutForTest(0, new Tile(-6, 0), dir);
+        var goal = new Tile(-6 + steps * Dirs.Dx[dir], steps * Dirs.Dy[dir]);
+        b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { goal }));
+        int start = b.Tick;
+        int at = StepUntil(b, () => U(b, 0).Anchor == goal);
+        return at - start; // ticks of movement, the order's tick included
+    }
+
+    [Fact] // m7-battle-tactical T4
+    public void SpeedEdgeSteps()
+    {
+        Assert.Equal(100, ArriveTicks("Wasp", 2, 10));
+        Assert.Equal(172, ArriveTicks("Rake", 2, 10)); // sublight 5 (the sheet's Mandate example; same speed class)
+        Assert.Equal(400, ArriveTicks("Barge", 2, 10));
+    }
+
+    [Fact] // m7-battle-tactical T5
+    public void SpeedDiagonal() => Assert.Equal(140, ArriveTicks("Wasp", 3, 10));
+
+    [Fact] // m7-battle-tactical T6
+    public void TurnInPlace()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 4));
+        int start = b.Tick;
+        var seen = new List<int>();
+        int at = StepUntil(b, () =>
+        {
+            var f = U(b, 1).Facing;
+            if (seen.Count == 0 || seen[^1] != f) seen.Add(f);
+            return f == 4;
+        });
+        Assert.Equal(200, at - start);
+        Assert.Equal(new[] { 0, 1, 2, 3, 4 }, seen);
+    }
+
+    [Fact] // m7-battle-tactical T7
+    public void HarvesterCannotTurn()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "harvester" });
+        b.PutForTest(1, new Tile(0, 0), 4);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(3, 0) }, 2));
+        b.Step();
+        var ev = b.DrainEvents(Side.Hand);
+        Assert.Contains(ev, e => e is CannotTurn c && c.Unit == 1);
+        Assert.DoesNotContain(ev, e => e is OrderRejected);
+        StepUntil(b, () => U(b, 1).Anchor == new Tile(3, 0), 3000);
+        Assert.Equal(new Tile(3, 0), U(b, 1).Anchor);
+        Assert.Equal(4, U(b, 1).Facing);
+    }
+
+    [Fact] // m7-battle-tactical T8
+    public void SublightHits()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.PutForTest(1, new Tile(-5, 0), 2);
+        b.SetHitsForTest(1, 3, 2);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(-4, 0) }));
+        int start = b.Tick;
+        int at = StepUntil(b, () => U(b, 1).Anchor == new Tile(-4, 0));
+        Assert.Equal(30, at - start); // 20 + 10 x floor(5 x 2 / 4) = 40 per tick: 1,200 / 40 = 30 ticks
+        b.SetHitsForTest(1, 3, 4);
+        long seq = b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(-3, 0) }));
+        b.Step();
+        Assert.Contains(b.DrainEvents(Side.Hand), e => e is OrderRejected r && r.Seq == seq && r.Reason == Reject.CannotMove);
+    }
+
+    [Fact] // m7-battle-tactical T9
+    public void EdictPivot()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Edict" });
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 1));
+        int start = b.Tick;
+        int at = StepUntil(b, () => U(b, 1).Facing == 1, 500);
+        Assert.Equal(50, at - start);
+        var tiles = U(b, 1).Tiles.OrderBy(t => t.X).ToList();
+        Assert.Equal(new[] { new Tile(-1, 1), new Tile(0, 0), new Tile(1, -1) }, tiles);
+
+        var b2 = Fix(new[] { "Writ" }, new[] { "Edict" });
+        b2.PutForTest(1, new Tile(0, 0), 0);
+        b2.SetDebrisForTest(new[] { new Tile(1, -1) });
+        b2.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 1));
+        for (int i = 0; i < 300; i++) b2.Step();
+        Assert.Equal(0, U(b2, 1).Facing); // the turn is refused while (1,-1) is debris
+    }
+
+    [Fact] // m7-battle-tactical T10
+    public void EdictSlidesAndIsBlocked()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Edict", "Decree" });
+        b.PutForTest(1, new Tile(0, 0), 2);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(1, 0) }));
+        StepUntil(b, () => U(b, 1).Anchor == new Tile(1, 0), 500);
+        Assert.Equal(new[] { new Tile(0, 0), new Tile(1, 0), new Tile(2, 0) }, U(b, 1).Tiles.OrderBy(t => t.X).ToList());
+        // a capital ship on the new front tile blocks the step
+        b.PutForTest(2, new Tile(4, 0), 0);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(2, 0) }));
+        for (int i = 0; i < 15; i++) b.Step();
+        Assert.Equal(new Tile(1, 0), U(b, 1).Anchor);
+        Assert.Equal(new Tile(4, 0), U(b, 2).Anchor);
+    }
+
+    [Fact] // m7-battle-tactical T11
+    public void OneCapitalPerTile()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(1, new Tile(-4, 0), 2);
+        b.PutForTest(2, new Tile(4, 0), 6);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(0, 0) }));
+        for (int i = 0; i < 1500; i++)
+        {
+            b.Step();
+            var a = U(b, 1); var c = U(b, 2);
+            Assert.Empty(a.Tiles.Intersect(c.Tiles));
+        }
+        Assert.Equal(new Tile(0, 0), U(b, 1).Anchor);
+        Assert.True(Field.Within(U(b, 2).Anchor, new Tile(0, 0), 1) && U(b, 2).Anchor != new Tile(0, 0));
+    }
+
+    [Fact] // m7-battle-tactical T12
+    public void NoCrossingDiagonals()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(1, new Tile(0, 0), 3);
+        b.PutForTest(2, new Tile(1, 1), 7);
+        // swap the other diagonal of the same 2 x 2 block: (1,0) <-> (0,1) is the crossing; use ships on (1,0) and (0,1)
+        b.PutForTest(1, new Tile(1, 0), 5);
+        b.PutForTest(2, new Tile(0, 1), 1);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 1) }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { 2 }, new[] { new Tile(1, 0) }));
+        for (int i = 0; i < 600; i++)
+        {
+            b.Step();
+            var a = U(b, 1); var c = U(b, 2);
+            bool aCross = a.StepPermille > 0 && a.StepFrom == new Tile(1, 0) && a.StepTo == new Tile(0, 1);
+            bool cCross = c.StepPermille > 0 && c.StepFrom == new Tile(0, 1) && c.StepTo == new Tile(1, 0);
+            Assert.False(aCross && cCross);
+            Assert.Empty(a.Tiles.Intersect(c.Tiles));
+        }
+    }
+
+    // ---------------------------------------------------------------- debris and lines
+
+    [Fact] // m7-battle-tactical T16
+    public void DebrisMasterLayout()
+    {
+        var p = new TacticalParams();
+        var a = DebrisMaster.Build(7, 8, p);
+        var b = DebrisMaster.Build(7, 8, p);
+        Assert.Equal(a, b);
+        Assert.True(a.Count >= 1793 * 8 / 100);
+        var byPiece = a.GroupBy(x => x.Piece).ToList();
+        Assert.All(byPiece, g => Assert.InRange(g.Count(), 1, 7));
+        var piece = a.ToDictionary(x => x.T, x => x.Piece);
+        foreach (var (t, pc) in a)
+            foreach (int d in new[] { 0, 2, 4, 6 })
+                if (piece.TryGetValue(t.Step(d), out var q)) Assert.Equal(pc, q);
+    }
+
+    [Fact] // m7-battle-tactical T17
+    public void DebrisCropIsTheSameLayout()
+    {
+        var small = Fix(new[] { "Writ" }, new[] { "Writ" }, d: 22, debris: 8, fieldSeed: 5);
+        var big = Fix(new[] { "Writ" }, new[] { "Writ" }, d: 40, debris: 8, fieldSeed: 5);
+        var s = small.Field.DebrisTiles.ToHashSet();
+        int R = 11, z = 4;
+        bool Zone(Tile t) => t.Y <= -R + z - 1 || t.Y >= R - z + 1;
+        var expected = big.Field.DebrisTiles.Where(t => small.Field.In(t) && !Zone(t)).ToHashSet();
+        // pieces may also be removed to join the zones; every small-field debris tile must be in the big one
+        Assert.Subset(expected, s);
+        Assert.True(s.Count * 10 >= expected.Count * 7, "most of the layout survives the crop");
+    }
+
+    [Fact] // m7-battle-tactical T18
+    public void ZonesAreAlwaysJoined()
+    {
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var b = Fix(new[] { "Writ" }, new[] { "Writ" }, d: 24, debris: 30, fieldSeed: seed);
+            // a 1-tile path from the north zone to the south zone exists (diagonals need both side tiles open)
+            var f = b.Field;
+            int R = f.Radius;
+            var seen = new HashSet<Tile>();
+            var q = new Queue<Tile>(f.Tiles.Where(t => t.Y <= -R + 3 && f.Open(t)));
+            foreach (var t in q) seen.Add(t);
+            bool reached = false;
+            while (q.Count > 0 && !reached)
+            {
+                var t = q.Dequeue();
+                if (t.Y >= R - 3) { reached = true; break; }
+                for (int d = 0; d < 8; d++)
+                {
+                    var n = t.Step(d);
+                    if (!f.Open(n) || seen.Contains(n)) continue;
+                    if (Dirs.Diagonal(d) && (!f.Open(new Tile(n.X, t.Y)) || !f.Open(new Tile(t.X, n.Y)))) continue;
+                    seen.Add(n); q.Enqueue(n);
+                }
+            }
+            Assert.True(reached, $"field seed {seed}: zones not joined");
+        }
+    }
+
+    [Fact] // m7-battle-tactical T19
+    public void LineThroughACorner()
+    {
+        var one = new Field(30, new[] { (new Tile(1, 0), 0) });
+        Assert.True(one.Clear(new Tile(0, 0), new Tile(2, 2)));
+        var two = new Field(30, new[] { (new Tile(1, 0), 0), (new Tile(0, 1), 1) });
+        Assert.False(two.Clear(new Tile(0, 0), new Tile(2, 2)));
+    }
+
+    // ---------------------------------------------------------------- sight
+
+    [Fact] // m7-battle-tactical T20
+    public void SightRadiusAndDebris()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(1, new Tile(0, 0), 2);
+        b.PutForTest(0, new Tile(6, 0), 6);
+        b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+        b.PutForTest(0, new Tile(7, 0), 6);
+        b.Step();
+        Assert.False(b.SeenForTest(Side.Hand, 0));
+        b.PutForTest(0, new Tile(5, 0), 6);
+        b.SetDebrisForTest(new[] { new Tile(3, 0) });
+        b.Step();
+        Assert.False(b.SeenForTest(Side.Hand, 0));
+    }
+
+    [Fact] // m7-battle-tactical T21
+    public void SharedSightLetsALongGunFire()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Wasp", "Edict" }); // a Hand-side Wasp as the spotter (fixture)
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.PutForTest(0, new Tile(0, -8), 4);  // enemy
+        b.PutForTest(1, new Tile(0, -2), 0);  // spotter, 6 tiles away, sight 10
+        b.PutForTest(2, new Tile(8, -8), 6);  // Edict (sight 5) facing W: the enemy 8 tiles fore, heavy cannon reach 9
+        b.Step();
+        var ev = b.DrainEvents(null);
+        Assert.Contains(ev, e => e is Salvo s && s.Shooter == 2 && s.Target == 0 && s.Weapon == WeaponKind.HeavyCannon);
+    }
+
+    [Fact] // m7-battle-tactical T22
+    public void PassiveIsHarderToSee()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(1, new Tile(0, 0), 2);
+        b.PutForTest(0, new Tile(-6, 0), 2);
+        b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0)); // before 10 s of quiet: seen at 6
+        for (int i = 0; i < 100; i++) b.Step();
+        Assert.False(b.SeenForTest(Side.Hand, 0)); // quiet: only within 3
+        b.PutForTest(0, new Tile(-3, 0), 2);
+        b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+    }
+
+    [Fact] // m7-battle-tactical T23
+    public void LastSeenMarker()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(1, new Tile(0, 0), 2);
+        b.PutForTest(0, new Tile(5, 0), 2);
+        b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+        b.PutForTest(0, new Tile(10, 0), 2);
+        b.Step();
+        var m = Assert.Single(b.View(Side.Hand).Markers);
+        Assert.Equal((0, "Writ", new Tile(5, 0)), (m.Id, m.ClassName, m.Anchor));
+        // still there while the Mandate only looks at the tile from afar
+        for (int i = 0; i < 5; i++) b.Step();
+        Assert.Single(b.View(Side.Hand).Markers);
+        // the Mandate goes next to the marker's tile: the Writ is not there, the marker goes
+        b.PutForTest(0, new Tile(12, 6), 2);
+        b.PutForTest(1, new Tile(4, 0), 2);
+        b.Step();
+        Assert.Empty(b.View(Side.Hand).Markers);
+    }
+
+    [Fact] // m7-battle-tactical T24
+    public void DebrisKnowledge()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, owner: Side.Hand, debris: 8, fieldSeed: 3);
+        Assert.Equal(b.Field.DebrisTiles.Count, b.View(Side.Hand).KnownDebris.Count);
+        Assert.True(b.Field.DebrisTiles.Count > 0);
+        var att = b.View(Side.Collective).KnownDebris.Count;
+        Assert.True(att < b.Field.DebrisTiles.Count);
+        var n = Fix(new[] { "Writ" }, new[] { "Writ" }, owner: null, debris: 8, fieldSeed: 3);
+        Assert.Empty(n.View(Side.Hand).KnownDebris.Where(t => !Field.Within(n.View(Side.Hand).Own[0].Anchor, t, 10)));
+    }
+
+    // ---------------------------------------------------------------- arcs and guns
+
+    private static Arc FiringArc(TB b, int shooter, int target)
+    {
+        var ev = b.DrainEvents(null);
+        return ev.OfType<Salvo>().First(s => s.Shooter == shooter && s.Target == target).Arc;
+    }
+
+    private static TB ArcFixture(string shooter, int facing, Tile target, out int t)
+    {
+        var b = Fix(new[] { "Mender" }, new[] { shooter });
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.SetShieldForTest(0, 0);
+        b.PutForTest(1, new Tile(0, 0), facing);
+        b.PutForTest(0, target, 0);
+        b.SetBehaviourForTest(1, Behaviour.Defensive);
+        t = 0;
+        b.DrainEvents(null);
+        StepUntil(b, () => b.Tick % 10 == 1, 20);
+        return b;
+    }
+
+    [Fact] // m7-battle-tactical T25
+    public void ArcsFacingNorth()
+    {
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 0, new Tile(0, -3), out _), 1, 0));
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Mandate", 0, new Tile(3, 0), out _), 1, 0));
+        Assert.Equal(Arc.Aft, FiringArc(ArcFixture("Mandate", 0, new Tile(0, 3), out _), 1, 0));
+        Assert.Equal(Arc.Port, FiringArc(ArcFixture("Mandate", 0, new Tile(-3, 0), out _), 1, 0));
+    }
+
+    [Fact] // m7-battle-tactical T26, T27
+    public void ArcBoundaryGoesToTheStrongerSide()
+    {
+        // Mandate: fore 10 heavy + 10 ion beats starboard 6 + 4: on the boundary (2,-2) the fore fires
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 0, new Tile(2, -2), out _), 1, 0));
+        // Grudge (a Collective class on the Hand side, fixture): starboard 7 heavy beats fore 4
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Grudge", 0, new Tile(2, -2), out _), 1, 0));
+        // T27: facing NE, target (3,0): a = 3, b = 3, the same boundary rule
+        Assert.Equal(Arc.Starboard, FiringArc(ArcFixture("Grudge", 1, new Tile(3, 0), out _), 1, 0));
+        Assert.Equal(Arc.Fore, FiringArc(ArcFixture("Mandate", 1, new Tile(3, 0), out _), 1, 0));
+    }
+
+    [Fact] // m7-battle-tactical T28
+    public void EverySideFiresOnItsOwn()
+    {
+        var b = Fix(new[] { "Mender", "Mender" }, new[] { "Mandate" });
+        foreach (int id in new[] { 0, 1 }) { b.SetBehaviourForTest(id, Behaviour.Passive); b.SetShieldForTest(id, 0); }
+        b.PutForTest(2, new Tile(0, 0), 0);
+        b.PutForTest(0, new Tile(-3, 0), 0);
+        b.PutForTest(1, new Tile(3, 0), 0);
+        b.DrainEvents(null);
+        StepUntil(b, () => b.Tick % 10 == 1, 20);
+        var salvos = b.DrainEvents(null).OfType<Salvo>().Where(s => s.Shooter == 2).ToList();
+        Assert.Contains(salvos, s => s.Arc == Arc.Port && s.Target == 0);
+        Assert.Contains(salvos, s => s.Arc == Arc.Starboard && s.Target == 1);
+        // StrongestSideOnly: one side only
+        var p = NoClose with { StrongestSideOnly = true };
+        var c = Fix(new[] { "Mender", "Mender" }, new[] { "Mandate" }, p);
+        foreach (int id in new[] { 0, 1 }) { c.SetBehaviourForTest(id, Behaviour.Passive); c.SetShieldForTest(id, 0); }
+        c.PutForTest(2, new Tile(0, 0), 0); c.PutForTest(0, new Tile(-3, 0), 0); c.PutForTest(1, new Tile(3, 0), 0);
+        c.DrainEvents(null);
+        StepUntil(c, () => c.Tick % 10 == 1, 20);
+        Assert.Single(c.DrainEvents(null).OfType<Salvo>().Where(s => s.Shooter == 2).Select(s => s.Arc).Distinct());
+    }
+
+    [Fact] // m7-battle-tactical T29
+    public void DebrisBlocksShots()
+    {
+        var b = Fix(new[] { "Mender" }, new[] { "Mandate", "Wasp" });
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetShieldForTest(0, 0);
+        b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.PutForTest(0, new Tile(0, -4), 4);
+        b.PutForTest(2, new Tile(2, -5), 6); // spotter with a clear view
+        b.SetDebrisForTest(new[] { new Tile(0, -2) });
+        for (int i = 0; i < 25; i++) b.Step();
+        Assert.True(b.SeenForTest(Side.Hand, 0));
+        Assert.DoesNotContain(b.DrainEvents(null), e => e is Salvo s && s.Shooter == 1);
+    }
+
+    [Fact] // m7-battle-tactical T30
+    public void GunModelParity()
+    {
+        // a Decree (Collective side, fixture) and a Mandate 4 tiles apart, each with its strongest side (fore) on the other, defensive, no movement
+        var setup = new TacticalSetup { Collective = Side_(Commander.None, "Decree"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, DebrisPercent = 0, BattleSeed = 1 };
+        var b = TB.Create(setup, null, NoClose);
+        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(1, new Tile(0, 2), 0);
+        b.Step();
+        var data = TacticalData.Default; var p = NoClose; var m = new TacticalMath(data, p);
+        var dc = data.Class("Decree"); var mc = data.Class("Mandate");
+        long[] hull = { dc.HullMilli, mc.HullMilli }, shield = { dc.ShieldPoolMilli, mc.ShieldPoolMilli };
+        int[][] hits = { new int[5], new int[5] };
+        int[][] cool = { new int[dc.Batteries.Count], new int[mc.Batteries.Count] };
+        int[] lastHit = { int.MinValue / 2, int.MinValue / 2 };
+        var rng = new GameRng(1);
+        var cls = new[] { dc, mc };
+        var arcs = new[] { Arc.Fore, Arc.Fore };
+        var bp = new BattleParams();
+        for (int beat = 0; beat < 300 && b.Phase == Phase.Running; beat++)
+        {
+            // engine: run to the end of this beat
+            if (beat > 0) for (int i = 0; i < 10; i++) b.Step();
+            // reference beat
+            var recs = new List<(int Shooter, WeaponKind W, long Dmg)>[] { new(), new() };
+            for (int s = 0; s < 2; s++)
+            {
+                int o = 1 - s; if (hull[s] <= 0 || hull[o] <= 0) continue;
+                long hr = Math.Clamp(hull[s] * 1000 / cls[s].HullMilli, 0, 1000);
+                for (int bi = 0; bi < cls[s].Batteries.Count; bi++)
+                {
+                    var bat = cls[s].Batteries[bi];
+                    if (bat.Arc != arcs[s] || cool[s][bi] > 0 || !Field.Within(new Tile(0, 0), new Tile(0, 4), bat.Reach)) continue;
+                    int guns = TacticalMath.GunsActive(bat, hits[s][1]);
+                    if (guns <= 0 || m.ShotValue(bat.Weapon, bat.ShotMilli, cls[s], cls[o], shield[o] > 0) <= 0) continue;
+                    cool[s][bi] = bat.Reload;
+                    uint thr = data.Weapon(bat.Weapon).Threshold[(int)cls[o].Size];
+                    for (int g = 0; g < guns; g++) if (rng.NextUInt() < thr) recs[o].Add((s, bat.Weapon, bat.ShotMilli * hr / 1000));
+                }
+            }
+            for (int v = 0; v < 2; v++)
+            {
+                if (recs[v].Count == 0) continue;
+                lastHit[v] = beat;
+                long sl = 0, hl = 0;
+                foreach (var r in recs[v])
+                {
+                    var row = data.Weapon(r.W);
+                    if (shield[v] > 0)
+                    {
+                        long x = r.Dmg * row.VsShield / 1000;
+                        if ((r.W == WeaponKind.LaserCannon && !p.LaserPenetratesShield) || x <= cls[v].DeflectionMilli) continue;
+                        if (x <= shield[v]) { shield[v] -= x; sl += x; }
+                        else { hl += r.Dmg * row.VsHull / 1000 * (x - shield[v]) / x; sl += shield[v]; shield[v] = 0; }
+                    }
+                    else hl += r.Dmg * row.VsHull / 1000;
+                }
+                hull[v] -= hl;
+                bool dead = hull[v] <= 0;
+                if (sl > 0)
+                {
+                    int i = rng.NextInt(0, 99);
+                    if (i < 1 || (long)i * cls[v].ShieldPoolMilli < 100 * sl) { if (hits[v][0] < 4) hits[v][0]++; }
+                }
+                if (hl > 0 && !dead)
+                {
+                    long n = rng.NextInt(0, 100), hm = cls[v].HullMilli, sc = n * hm + 100 * hl;
+                    if (sc > bp.SubsystemScoreAbove * hm)
+                    {
+                        int idx = sc <= bp.ShieldGeneratorUpTo * hm ? 0 : sc <= bp.WeaponsUpTo * hm ? 1 : sc <= bp.HoldBeamUpTo * hm ? 2 : sc <= bp.SubLightUpTo * hm ? 3 : 4;
+                        int cap = idx == 4 ? cls[v].HyperdriveComponents : 4;
+                        if (hits[v][idx] < cap) hits[v][idx]++;
+                    }
+                }
+            }
+            for (int v = 0; v < 2; v++)
+            {
+                for (int i = 0; i < cool[v].Length; i++) cool[v][i] = Math.Max(0, cool[v][i] - 1);
+                if (hull[v] <= 0 || beat - lastHit[v] < p.ShieldRegenPause) continue;
+                long hr = Math.Clamp(hull[v] * 1000 / cls[v].HullMilli, 0, 1000), cap = cls[v].ShieldPoolMilli * hr / 1000;
+                if (shield[v] >= cap) continue;
+                shield[v] = Math.Min(cap, shield[v] + cls[v].RegenMilli * hr / 1000 * (4 - Math.Min(hits[v][0], 4)) / 4);
+            }
+            var view = b.ObserverView().Own;
+            for (int v = 0; v < 2; v++)
+            {
+                var uv = view.FirstOrDefault(x => x.Id == v);
+                if (uv == null) { Assert.True(hull[v] <= 0, $"beat {beat}: unit {v} gone in the engine only"); continue; }
+                Assert.True(hull[v] == uv.Hull && shield[v] == uv.Shield, $"beat {beat}: unit {v} engine {uv.Hull}/{uv.Shield} reference {hull[v]}/{shield[v]}");
+            }
+            Assert.Equal(rng.Draws, b.Draws);
+        }
+    }
+
+    // ---------------------------------------------------------------- deployment and orders
+
+    [Fact] // m7-battle-tactical T31
+    public void SetFormation()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate", "Mandate", "Mandate", "Mandate", "Edict" }, owner: Side.Collective);
+        var own = b.View(Side.Hand).Own;
+        var edict = own.Single(u => u.ClassName == "Edict");
+        Assert.True(own.All(u => u.Facing == 4)); // north attacker faces south
+        Assert.Equal(0, edict.Anchor.X);
+        Assert.True(own.Where(u => u != edict).All(u => u.Anchor.Y >= edict.Anchor.Y));
+        foreach (var a in own) foreach (var c in own) if (a != c)
+            Assert.DoesNotContain(a.Tiles, t => c.Tiles.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1));
+    }
+
+    [Fact] // m7-battle-tactical T32
+    public void DefenderPlacement()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate", "Mandate" }, owner: Side.Hand);
+        Assert.Equal(Phase.Deployment, b.Phase);
+        long s1 = b.Submit(Side.Hand, new PlaceOrder(1, new Tile(0, 0), 0));
+        var other = b.View(Side.Hand).Own.Single(u => u.Id == 2).Anchor;
+        long s2 = b.Submit(Side.Hand, new PlaceOrder(1, other, 0));
+        var ev = b.DrainEvents(Side.Hand);
+        Assert.Contains(ev, e => e is OrderRejected r && r.Seq == s1 && r.Reason == Reject.OutsideZone);
+        Assert.Contains(ev, e => e is OrderRejected r && r.Seq == s2 && r.Reason == Reject.Overlaps);
+        var zone = b.View(Side.Hand).Zone;
+        var free = zone.First(t => b.View(Side.Hand).Own.All(u => !u.Tiles.Contains(t)) && Math.Abs(t.X) > 4);
+        b.Submit(Side.Hand, new PlaceOrder(1, free, 1));
+        Assert.Equal(free, b.View(Side.Hand).Own.Single(u => u.Id == 1).Anchor);
+        b.Begin();
+        Assert.Equal(Phase.Running, b.Phase);
+    }
+
+    [Fact] // m7-battle-tactical T33
+    public void NeutralSystem()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, owner: null, debris: 8, fieldSeed: 4);
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.Equal(0, b.Tick);
+        Assert.True(b.View(Side.Hand).IsAttacker && b.View(Side.Collective).IsAttacker);
+    }
+
+    [Fact] // m7-battle-tactical T34
+    public void OrdersWhilePausedAndReplay()
+    {
+        var b = Fix(new[] { "Writ", "Writ" }, new[] { "Mandate" }, NoClose);
+        b.PutForTest(2, new Tile(0, 13), 0); b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { new Tile(-3, 0) }));
+        b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { new Tile(3, 0) }));
+        b.Submit(Side.Collective, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 2) }));
+        for (int i = 0; i < 800; i++) b.Step();
+        Assert.Equal(new Tile(3, 0), U(b, 0).Anchor); // the later order replaced the earlier one
+        Assert.Equal(3, b.OrderLog.Count);
+        // replay from the log
+        var r = Fix(new[] { "Writ", "Writ" }, new[] { "Mandate" }, NoClose);
+        r.PutForTest(2, new Tile(0, 13), 0); r.SetBehaviourForTest(2, Behaviour.Passive);
+        int k = 0;
+        for (int i = 0; i < 800; i++)
+        {
+            while (k < b.OrderLog.Count && b.OrderLog[k].Tick == r.Tick) { r.Submit(b.OrderLog[k].Side, b.OrderLog[k].Order); k++; }
+            r.Step();
+        }
+        Assert.Equal(b.StateHash(), r.StateHash());
+    }
+
+    [Fact] // m7-battle-tactical T35
+    public void AttackOrderGoesToBestRangeAndFires()
+    {
+        var b = Fix(new[] { "Decree" }, new[] { "Mandate" }, NoClose);
+        b.PutForTest(0, new Tile(0, -8), 4); // the Collective-side Decree (fixture)
+        b.PutForTest(1, new Tile(0, 7), 0);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.SetBehaviourForTest(1, Behaviour.Passive);
+        // the Hand cannot see it at 15 tiles: let a marker exist by sight first
+        b.PutForTest(0, new Tile(0, 2), 4);
+        b.Step();
+        b.Submit(Side.Hand, new AttackOrder(new[] { 1 }, 0));
+        b.Step();
+        StepUntil(b, () => !U(b, 1).Path!.Any() && b.DrainEvents(null).OfType<Salvo>().Any(s => s.Shooter == 1 && s.Weapon == WeaponKind.HeavyCannon), 2000);
+        var mv = U(b, 1);
+        Assert.True(Field.Within(mv.Anchor, new Tile(0, 2), 4), $"at {mv.Anchor}"); // best range: the ion batteries hold most of the fore dps (90% rule)
+        Assert.Equal(0, mv.Facing);
+    }
+
+    [Fact] // m7-battle-tactical T36
+    public void AttackOnATargetNotHurtableYet()
+    {
+        var b = Fix(new[] { "Mandate", "Mule" }, new[] { "Writ" }, NoClose);
+        b.PutForTest(0, new Tile(0, -3), 4);
+        b.PutForTest(2, new Tile(0, 3), 0);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.Step();
+        long seq = b.Submit(Side.Hand, new AttackOrder(new[] { 2 }, 0));
+        b.Step();
+        var ev = b.DrainEvents(Side.Hand);
+        Assert.DoesNotContain(ev, e => e is OrderRejected r && r.Seq == seq);
+        Assert.Contains(ev, e => e is CannotHurtYet c && c.Unit == 2 && c.Target == 0);
+        for (int i = 0; i < 200; i++) b.Step();
+        Assert.True(Field.Within(U(b, 2).Anchor, U(b, 0).Anchor, 2));
+        Assert.DoesNotContain(b.DrainEvents(null), e => e is Salvo s && s.Shooter == 2);
+        b.SetShieldForTest(0, 0);
+        for (int i = 0; i < 11; i++) b.Step();
+        Assert.Contains(b.DrainEvents(null), e => e is Salvo s && s.Shooter == 2 && s.Target == 0);
+        // a unit with no weapon at all (a Mule) cannot attack
+        var mule = Fix(new[] { "Writ" }, new[] { "Bond" }, NoClose);
+        mule.PutForTest(0, new Tile(0, -2), 4); mule.PutForTest(1, new Tile(0, 1), 0);
+        mule.Step();
+        long s2 = mule.Submit(Side.Hand, new AttackOrder(new[] { 1 }, 0));
+        mule.Step();
+        Assert.Contains(mule.DrainEvents(Side.Hand), e => e is OrderRejected r && r.Seq == s2 && r.Reason == Reject.NoWeapon);
+    }
+
+    // ---------------------------------------------------------------- the admiral and fog
+
+    private sealed class Recorder : ITacticalAdmiral
+    {
+        private readonly ScriptedAdmiral _inner;
+        public readonly List<string> Orders = new();
+        public int FirstSeen = -1;
+        public Recorder(ScriptedAdmiral inner) { _inner = inner; }
+        public void Think(SideView view, IOrderSink orders)
+        {
+            if (FirstSeen < 0 && view.Enemies.Count > 0) FirstSeen = view.Tick;
+            _inner.Think(view, new Sink(this, orders, view.Tick));
+        }
+        private sealed class Sink : IOrderSink
+        {
+            private readonly Recorder _r; private readonly IOrderSink _o; private readonly int _t;
+            public Sink(Recorder r, IOrderSink o, int t) { _r = r; _o = o; _t = t; }
+            public void Submit(TacticalOrder order)
+            {
+                _r.Orders.Add($"{_t}:{order.GetType().Name}:{string.Join(",", order.Units)}:{order switch { MoveOrder m => string.Join(";", m.Waypoints), AttackOrder a => a.Target.ToString(), SetBehaviourOrder s => s.Behaviour.ToString(), _ => "" }}");
+                _o.Submit(order);
+            }
+        }
+    }
+
+    [Fact] // m7-battle-tactical T37
+    public void AdmiralSeesOnlyItsFog()
+    {
+        (List<string> Orders, int FirstSeen) Run(Tile hidden)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.Scripted, "Rake", "Rake"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, BattleSeed = 2 };
+            var rec = new Recorder(new ScriptedAdmiral(TacticalData.Default, NoClose));
+            var b = TB.Create(setup, null, NoClose, null, rec);
+            // the Hand's ship hides behind a debris wall; moved between two hidden tiles in the two runs
+            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => new Tile(x, 9)));
+            b.PutForTest(2, hidden, 0);
+            b.SetBehaviourForTest(2, Behaviour.Passive);
+            for (int i = 0; i < 1500 && b.Phase == Phase.Running && rec.FirstSeen < 0; i++) b.Step();
+            int cut = rec.FirstSeen < 0 ? int.MaxValue : rec.FirstSeen;
+            return (rec.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut).ToList(), cut);
+        }
+        var a = Run(new Tile(-2, 12));
+        var c = Run(new Tile(3, 12));
+        int cut = Math.Min(a.FirstSeen, c.FirstSeen);
+        Assert.Equal(a.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut), c.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut));
+        Assert.NotEmpty(a.Orders);
+    }
+
+    [Fact] // m7-battle-tactical T38
+    public void AdmiralHasNoBattleReference()
+    {
+        var fields = typeof(ScriptedAdmiral).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        Assert.DoesNotContain(fields, f => f.FieldType == typeof(TB));
+        var mfields = typeof(TacticalMath).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        Assert.DoesNotContain(mfields, f => f.FieldType == typeof(TB));
+        // SideView shows no hidden unit: a hidden enemy is in no member
+        var b = Fix(new[] { "Writ" }, new[] { "Mandate" });
+        b.PutForTest(0, new Tile(0, -14), 4);
+        b.PutForTest(1, new Tile(0, 14), 0);
+        b.Step();
+        var v = b.View(Side.Hand);
+        Assert.Empty(v.Enemies);
+        Assert.Empty(v.Markers);
+        foreach (var pr in typeof(SideView).GetProperties())
+        {
+            if (pr.GetValue(v) is IEnumerable<UnitView> l) Assert.DoesNotContain(l, u => u.Side == Side.Collective);
+        }
+        Assert.All(b.View(Side.Collective).Enemies, e => Assert.Null(e.Path));
+    }
+
+    [Fact] // m7-battle-tactical T58
+    public void IntegerRetreatCheck()
+    {
+        var m = new TacticalMath(TacticalData.Default, new TacticalParams());
+        foreach (var (own, enemy) in new (long, long)[] { (0, 0), (0, 1), (32, 100), (33, 100), (34, 100), (329, 1000), (330, 1000), (1_000_000, 3_030_304), (1, 3) })
+            Assert.Equal(enemy > 0 && own * 100 < 33 * enemy, m.ShouldRetreat(own, enemy));
+    }
+
+    // ---------------------------------------------------------------- retreat, closing, flagship, end
+
+    [Fact] // m7-battle-tactical T39
+    public void RetreatByOrder()
+    {
+        var b = Fix(new[] { "Mandate" }, new[] { "Writ" }, NoClose);
+        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(1, new Tile(12, 0), 6);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        int start = b.Tick;
+        int edge = StepUntil(b, () => b.CountdownForTest(1) >= 0, 500);
+        Assert.True(b.Field.IsEdge(U(b, 1).Anchor));
+        int gone = StepUntil(b, () => b.Phase == Phase.Ended || !b.ObserverView().Own.Any(u => u.Id == 1), 500);
+        Assert.Equal(150, gone - edge);
+        Assert.Equal(UnitEnd.Retreated, b.Result!.Units[1].End);
+        Assert.Equal(BattleOutcome.Retreated, b.Result.Summary.HandOutcome);
+        Assert.True(start >= 0);
+    }
+
+    [Fact] // m7-battle-tactical T40
+    public void NoRetreatWithoutTheOrder()
+    {
+        var b = Fix(new[] { "Mandate" }, new[] { "Writ" }, NoClose);
+        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(1, new Tile(10, 0), 6);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(15, 0) }));
+        for (int i = 0; i < 600; i++) b.Step();
+        Assert.Equal(new Tile(15, 0), U(b, 1).Anchor);
+        Assert.Equal(-1, U(b, 1).CountdownTicksLeft);
+        Assert.Equal(Phase.Running, b.Phase);
+    }
+
+    [Fact] // m7-battle-tactical T45
+    public void ClosingField()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        b.Begin();
+        foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.PutForTest(0, new Tile(0, -13), 4); // the attacker's Writ on the third row from its edge
+        b.PutForTest(1, new Tile(0, 15), 0);  // the defender's Writ on its own edge row
+        var ev = new List<TacticalEvent>();
+        while (b.Tick < 900) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        Assert.Empty(ev.OfType<RowClosed>());
+        Assert.Contains(ev, e => e is ClosingWarning w && w.TicksLeft == 300 && w.Tick == 600);
+        b.Step(); ev.AddRange(b.DrainEvents(null));
+        var first = Assert.Single(ev.OfType<RowClosed>());
+        Assert.Equal((900, Side.Collective, -15), (first.Tick, first.Side, first.Row));
+        while (b.Phase == Phase.Running && b.Tick <= 1000) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        Assert.Equal(new[] { 900, 950, 1000 }, ev.OfType<RowClosed>().Select(r => r.Tick));
+        Assert.DoesNotContain(ev, e => e is RowClosed r && r.Side == Side.Hand); // the defender's half never closes
+        var f = Assert.Single(ev.OfType<ForcedOut>());
+        Assert.Equal((1000, 0), (f.Tick, f.Unit));
+        Assert.Equal(Phase.Ended, b.Phase);
+        Assert.Equal(BattleOutcome.Retreated, b.Result!.Summary.CollectiveOutcome);
+        Assert.Equal(UnitEnd.ForcedOut, b.Result.Units[0].End);
+    }
+
+    [Fact] // m7-battle-tactical T45 (closing stops on a shot)
+    public void ClosingStopsWhenTheAttackerFires()
+    {
+        var b = Fix(new[] { "Mandate" }, new[] { "Mender" }, new TacticalParams(), owner: Side.Hand);
+        b.Begin();
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(1, new Tile(0, 12), 0);
+        while (b.Tick < 960) b.Step();
+        Assert.Equal(2, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
+        b.SetShieldForTest(1, 0);
+        b.PutForTest(1, new Tile(0, 2), 0);
+        b.SetBehaviourForTest(0, Behaviour.Defensive);
+        b.SetBehaviourForTest(1, Behaviour.Defensive); // a quiet passive Mender would be seen only within 3 tiles
+        for (int i = 0; i < 20; i++) b.Step();
+        Assert.Contains(b.DrainEvents(null), e => e is ClosingStopped);
+        for (int i = 0; i < 300; i++) b.Step();
+        Assert.Equal(2, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
+    }
+
+    [Fact] // m7-battle-tactical T47 (ships only; the fighter bonus is Step 3)
+    public void FlagshipHops()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.None, "Barricade"),
+            Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Edict"), new ShipSetup("Mandate") }, 60) }, Commander.None),
+            Diameter = 30,
+        };
+        var b = TB.Create(setup, null, NoClose);
+        Assert.True(U(b, 1).IsFlagship);
+        Assert.False(U(b, 2).IsFlagship);
+        b.PutForTest(1, new Tile(0, 0), 4);
+        b.PutForTest(0, new Tile(0, -3), 4);
+        b.PutForTest(2, new Tile(8, 8), 0);
+        b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.SetHitsForTest(1, 1, 4);
+        b.SetShieldForTest(1, 0);
+        int at = StepUntil(b, () => !b.ObserverView().Own.Any(u => u.Id == 1), 5000);
+        Assert.True(at > 0);
+        Assert.True(U(b, 2).IsFlagship);
+        Assert.Contains(b.DrainEvents(Side.Hand), e => e is FlagshipChanged f && f.From == 1 && f.To == 2);
+    }
+
+    [Fact] // m7-battle-tactical T48
+    public void EndWhenTheLastCapitalGoes()
+    {
+        var b = Fix(new[] { "Barricade" }, new[] { "Writ" }, NoClose);
+        b.PutForTest(0, new Tile(0, -2), 4);
+        b.PutForTest(1, new Tile(0, 2), 0);
+        b.SetShieldForTest(1, 0);
+        int at = StepUntil(b, () => b.Phase == Phase.Ended, 3000);
+        Assert.True(at > 0);
+        Assert.Equal(BattleOutcome.Annihilated, b.Result!.Summary.HandOutcome);
+        Assert.Equal(BattleOutcome.Victorious, b.Result.Summary.CollectiveOutcome);
+        Assert.Equal(b.Result.Ticks, b.Tick);
+        Assert.Equal(UnitEnd.Destroyed, b.Result.Units[1].End);
+    }
+
+    [Fact] // m7-battle-tactical T49
+    public void CapIsIndecisive()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, NoClose);
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        var r = b.Run();
+        Assert.Equal(12000, r.Ticks);
+        Assert.True(r.EndedByCap);
+        Assert.Equal(BattleOutcome.Indecisive, r.Summary.HandOutcome);
+        Assert.Equal(BattleOutcome.Indecisive, r.Summary.CollectiveOutcome);
+        Assert.All(r.Units, u => Assert.Equal(UnitEnd.OnField, u.End));
+        Assert.Equal(1200, r.Summary.Seconds);
+    }
+
+    private static TacticalSetup T50Setup(ulong seed = 9) => new()
+    {
+        Hand = Side_(Commander.Scripted, "Mandate", "Mandate", "Mandate", "Mandate", "Mandate", "Mandate"),
+        Collective = Side_(Commander.Scripted, "Ark", "Ark", "Ark", "Barricade", "Barricade"),
+        Owner = Side.Hand, FieldSeed = 3, BattleSeed = seed, DebrisPercent = 8,
+    };
+
+    [Fact] // m7-battle-tactical T50 (capital ships only; squadrons arrive with Step 3)
+    public void Determinism()
+    {
+        var a = TB.Create(T50Setup()); var b = TB.Create(T50Setup());
+        a.Begin(); b.Begin();
+        while (a.Phase == Phase.Running)
+        {
+            a.Step(); b.Step();
+            Assert.Equal(a.StateHash(), b.StateHash());
+        }
+        Assert.Equal(Phase.Ended, b.Phase);
+        Assert.Equal(a.Result!.Hash, b.Result!.Hash);
+        Assert.Equal(a.Result.Summary.Draws, b.Result.Summary.Draws);
+        Assert.True(a.Result.Summary.Draws > 0);
+        Assert.NotEqual(TB.Create(T50Setup(10)).Run().Hash, a.Result.Hash);
+    }
+
+    [Fact] // m7-battle-tactical T51
+    public void NoBannedCallsInTheFolder()
+    {
+        var dir = Path.Combine(TestData.RepoRoot, "core", "TacticalBattle");
+        var files = Directory.EnumerateFiles(dir, "*.cs").ToList();
+        Assert.NotEmpty(files);
+        foreach (var f in files)
+        {
+            var text = File.ReadAllText(f);
+            foreach (var bad in new[] { @"\bSystem\.Random\b", @"\bnew\s+Random\b", @"\bDateTime\b", @"\bStopwatch\b", @"\bGuid\.NewGuid\b", @"\bfloat\b", @"\bdouble\b", @"\bdecimal\b" })
+                Assert.False(Regex.IsMatch(text, bad), $"{Path.GetFileName(f)} uses {bad}");
+        }
+    }
+
+    [Fact] // m7-battle-tactical T52
+    public void ResultRecordAddsUp()
+    {
+        var r = TB.Create(T50Setup(4)).Run();
+        foreach (var s in new[] { Side.Hand, Side.Collective })
+        {
+            var mine = r.Units.Where(u => u.Side == s).ToList();
+            var theirs = r.Units.Where(u => u.Side != s).ToList();
+            Assert.Equal(mine.Sum(u => u.DealtHull + u.DealtShield), theirs.Sum(u => u.TakenHull + u.TakenShield));
+            int lost = mine.Count(u => u.End == UnitEnd.Destroyed);
+            Assert.Equal(lost, s == Side.Hand ? r.Summary.HandLosses : r.Summary.CollectiveLosses);
+            Assert.Equal(mine.Count - lost, s == Side.Hand ? r.Summary.HandSurvivors : r.Summary.CollectiveSurvivors);
+        }
+        Assert.Equal(r.Units.Count(u => u.End == UnitEnd.Destroyed), r.Units.Sum(u => u.Kills));
+    }
+
+    [Fact, Trait("Category", "Play")] // m7-battle-tactical T53
+    public void Speed20v20()
+    {
+        var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
+        var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
+        var setup = new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9 };
+        TB.Create(setup, null, NoClose).Run(); // warm up
+        var b = TB.Create(setup, null, NoClose);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int ticks = 0;
+        while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
+        sw.Stop();
+        double ms = sw.Elapsed.TotalMilliseconds / (ticks / 10.0);
+        Assert.True(ms < 10, $"{ms:F2} ms per battle second");
+    }
+
+    [Fact] // m7-battle-tactical T54
+    public void DataFilePinned()
+    {
+        var loaded = TacticalParams.Load(TestData.DesignDir);
+        var def = new TacticalParams();
+        foreach (var pr in TacticalParams.Props()) Assert.Equal(pr.GetValue(def), pr.GetValue(loaded));
+        var t = Praedra.Core.Data.CsvTable.Load(Path.Combine(TestData.DesignDir, TacticalParams.File));
+        for (int r = 0; r < t.RowCount; r++) Assert.False(string.IsNullOrWhiteSpace(t.Get(r, "tag")));
+        Assert.Equal(TacticalParams.Props().Count, t.RowCount);
+    }
+
+    [Fact] // m7-battle-tactical §4.1 footprints
+    public void Footprints()
+    {
+        Assert.Equal(Footprint.Line3, TacticalData.Default.Class("Edict").Footprint);
+        Assert.Equal(Footprint.Block3, TacticalData.Default.Class("harvester").Footprint);
+        Assert.Equal(Footprint.Single, TacticalData.Default.Class("Mandate").Footprint);
+    }
+
+    [Fact] // m7-battle-tactical §11 (slice): later orders are refused, not ignored
+    public void LaterOrdersAreRefused()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Subpoena" }, NoClose);
+        long seq = b.Submit(Side.Hand, new InterdictionOrder(1, true));
+        b.Step();
+        Assert.Contains(b.DrainEvents(Side.Hand), e => e is OrderRejected r && r.Seq == seq && r.Reason == Reject.NotInThisSlice);
+    }
+}

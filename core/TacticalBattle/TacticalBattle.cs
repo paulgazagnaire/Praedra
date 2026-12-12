@@ -175,6 +175,7 @@ public sealed partial class TacticalBattle
         for (int s = 0; s < 2; s++)
         {
             _seen[s] = new bool[_u.Count];
+            _lastSeen[s] = new (Tile, int, long, long, int)[_u.Count];
             // the owner knows the whole layout. rule: m7-battle-tactical §6.6
             if (_setup.Owner is Side o && Si(o) == s) foreach (var t in _field.DebrisTiles) _knownDebris[s][_field.Idx(t)] = true;
         }

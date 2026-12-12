@@ -242,9 +242,6 @@ public sealed partial class TacticalBattle
         return false;
     }
 
-    private bool SeesTile(U v, Tile t) =>
-        (Math.Abs(t.X - v.Anchor.X) <= 1 && Math.Abs(t.Y - v.Anchor.Y) <= 1) || (Field.Within(v.Anchor, t, v.C.Sight) && _field.Clear(v.Anchor, t));
-
     private void UpdateSight()
     {
         for (int s = 0; s < 2; s++)
@@ -275,6 +272,7 @@ public sealed partial class TacticalBattle
                 bool now = false;
                 foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
                 bool was = _seen[s][e.Id];
+                if (now) _lastSeen[s][e.Id] = (e.Anchor, e.Facing, e.Hull, e.Shield, Tick);
                 if (now == was) continue;
                 _seen[s][e.Id] = now;
                 if (now)
@@ -285,11 +283,12 @@ public sealed partial class TacticalBattle
                 }
                 else
                 {
-                    if (_p.LastSeenMarkers) _markers[s][e.Id] = Marker(e, Tick);
+                    if (_p.LastSeenMarkers) _markers[s][e.Id] = LastSeenMarker(s, e);
                     Emit(new EnemyLost(Tick, e.Id), MaskOf(s));
                 }
             }
-            // a marker goes when a unit of the side sees its tile empty of that unit. rule: m7-battle-tactical §6.5
+            // a marker goes when a unit of the side comes onto or next to its tile and the unit is not there (draft 2 said "sees the tile empty":
+            // that removed every marker the tick it was made, since a ship leaving sight leaves from a tile still in sight). rule: m7-battle-tactical §6.5
             if (_markers[s].Count > 0)
             {
                 List<int>? drop = null;
@@ -297,11 +296,20 @@ public sealed partial class TacticalBattle
                 {
                     if (_seen[s][m.Id]) { (drop ??= new()).Add(m.Id); continue; }
                     foreach (var v in _u)
-                        if (v.S == s && v.OnField && SeesTile(v, m.Anchor)) { (drop ??= new()).Add(m.Id); break; }
+                        if (v.S == s && v.OnField && Math.Abs(v.Anchor.X - m.Anchor.X) <= 1 && Math.Abs(v.Anchor.Y - m.Anchor.Y) <= 1) { (drop ??= new()).Add(m.Id); break; }
                 }
                 if (drop != null) foreach (int id in drop) _markers[s].Remove(id);
             }
         }
+    }
+
+    // per side, per unit: where and how it was the last tick the side saw it
+    private (Tile Anchor, int Facing, long Hull, long Shield, int Tick)[][] _lastSeen = { Array.Empty<(Tile, int, long, long, int)>(), Array.Empty<(Tile, int, long, long, int)>() };
+
+    private MarkerView LastSeenMarker(int s, U u)
+    {
+        var l = _lastSeen[s][u.Id];
+        return new(u.Id, u.C.Name, SideOf(u.S), l.Anchor, l.Facing, Foot(u.C, l.Anchor, l.Facing), l.Tick, l.Hull, u.HullMax, l.Shield);
     }
 
     private MarkerView Marker(U u, int tick) => new(u.Id, u.C.Name, SideOf(u.S), u.Anchor, u.Facing, u.Tiles.ToList(), tick, u.Hull, u.HullMax, u.Shield);

@@ -207,7 +207,7 @@ internal static class TacticalCmd
         int n = 50;
         for (int i = 0; i < a.Length; i++) if (a[i] == "--battles") n = int.Parse(a[++i]);
         var sw = Stopwatch.StartNew();
-        var main = new Opts { Collective = Ships("Ark:2,Rake:3,Grudge:3,Wasp:4"), Hand = Ships("Mandate:2,Decree:3,Writ:4"), Battles = n };
+        var main = new Opts { Collective = Ships("Ark:2,Rake:2,Grudge:2,Wasp:2"), Hand = Ships("Mandate:2,Decree:3,Writ:4"), Battles = n };
         var flankBig = new Opts { Collective = Ships("Rake:5,Grudge:3"), Hand = Ships("Mandate:2,Decree:4,Writ:4"), Battles = n };
         Console.WriteLine($"Main matchup: Collective (attacker, north) {Show(main.Collective)} v Hand (defender) {Show(main.Hand)}; both scripted; {n} battle seeds each, field seed = battle seed.");
         foreach (bool sso in new[] { false, true })
