@@ -40,7 +40,7 @@ public sealed partial class TacticalBattle
             NextAction(u, 0, 0);
             return;
         }
-        NextAction(u, gain, 0);
+        NextAction(u, gain, 0, true); // idle at the start of the tick: an action started now uses this tick
     }
 
     private void CompleteStep(U u)
@@ -64,7 +64,7 @@ public sealed partial class TacticalBattle
         u.Turning = false;
     }
 
-    private void NextAction(U u, int progress, int depth)
+    private void NextAction(U u, int progress, int depth, bool fresh = false)
     {
         if (depth > 3) return;
         if (u.PathIdx < u.Path.Count)
@@ -74,7 +74,7 @@ public sealed partial class TacticalBattle
             if (d < 0) { Replan(u, false); return; }
             bool turns = CanTurn(u);
             // ships face where they go: turn first, 45 degrees at a time. rule: m7-battle-tactical §7.3
-            if (turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d)); return; }
+            if (turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d), fresh); return; }
             int fac = turns ? d : u.Facing;
             var foot = Foot(u.C, n, fac);
             if (foot.Any(t => !_field.Open(t))) { Learn(u.S, foot); Replan(u, false); return; } // debris met on the way: re-plan at once (§7.5)
@@ -94,16 +94,17 @@ public sealed partial class TacticalBattle
             if (u.Waypoints.Count > 0)
             {
                 PlanLeg(u, false);
-                if (u.PathIdx < u.Path.Count) NextAction(u, progress, depth + 1);
+                NextAction(u, progress, depth + 1, fresh);
                 return;
             }
         }
         // at the last waypoint: turn to the ordered facing. rule: m7-battle-tactical §7.6
-        if (u.FinalFacing >= 0 && u.FinalFacing != u.Facing && CanTurn(u)) { TryTurn(u, Dirs.TurnStep(u.Facing, u.FinalFacing)); return; }
+        if (u.FinalFacing >= 0 && u.FinalFacing != u.Facing && CanTurn(u)) { TryTurn(u, Dirs.TurnStep(u.Facing, u.FinalFacing), fresh); return; }
         if (u.Kind == OrderKind.Move) { u.Kind = OrderKind.None; u.SpeedCap = 0; u.FinalFacing = -1; }
     }
 
-    private void TryTurn(U u, int nf)
+    /// <summary>Starts a 45 degree turn; a turn started by a unit that was idle at the start of the tick counts this tick (as a step does). rule: m7-battle-tactical §3 (turn)</summary>
+    private void TryTurn(U u, int nf, bool fresh)
     {
         var foot = Foot(u.C, u.Anchor, nf);
         // an Edict pivots on its middle tile: the two new end tiles must be free. rule: m7-battle-tactical §4.3
@@ -111,6 +112,7 @@ public sealed partial class TacticalBattle
         u.Wait = 0; u.BlockedNoted = false;
         Reserve(u, foot.Where(t => !u.Tiles.Contains(t)).ToList());
         u.Turning = true; u.TurnFrom = u.Facing; u.TurnTo = nf; u.TurnTotal = u.TurnLeft = TurnTicks(u);
+        if (fresh) u.TurnLeft--;
     }
 
     /// <summary>Waits; after WaitTicks plans again treating every seen capital ship as blocking; if no way, holds and tries every WaitTicks. rule: m7-battle-tactical §7.5</summary>
@@ -130,7 +132,7 @@ public sealed partial class TacticalBattle
     {
         switch (u.Kind)
         {
-            case OrderKind.Move: PlanLeg(u, blockAll); break;
+            case OrderKind.Move: if (u.Waypoints.Count > 0) PlanLeg(u, blockAll); else { u.Path.Clear(); u.PathIdx = 0; } break;
             case OrderKind.Attack: u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; AttackPlan(u, blockAll); break;
             case OrderKind.Retreat: PlanRetreat(u, blockAll); break;
             default: u.Path.Clear(); u.PathIdx = 0; break;

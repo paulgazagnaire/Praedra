@@ -53,6 +53,10 @@ public sealed partial class TacticalBattle
     private readonly TacticalData _d;
     private readonly TacticalMath _m;
     private readonly BattleParams _bp = new();
+    // today's dice and thresholds, read from the same sources as the New battle. rule: m4-battle-new §8 step 4b.6
+    private readonly NewBattleParams _np = new();
+    /// <summary>NewBattleParams.ShieldGeneratorMinPercent as a whole percent (the floor of the shield-generator roll). A test checks it is whole.</summary>
+    private int ShieldGeneratorMinPercent => (int)_np.ShieldGeneratorMinPercent;
     private readonly TacticalSetup _setup;
     private readonly GameRng _rng;
     private Field _field = null!;
@@ -175,6 +179,7 @@ public sealed partial class TacticalBattle
         for (int s = 0; s < 2; s++)
         {
             _seen[s] = new bool[_u.Count];
+            _lastSeen[s] = new (Tile, int, long, long, int)[_u.Count];
             // the owner knows the whole layout. rule: m7-battle-tactical §6.6
             if (_setup.Owner is Side o && Si(o) == s) foreach (var t in _field.DebrisTiles) _knownDebris[s][_field.Idx(t)] = true;
         }
