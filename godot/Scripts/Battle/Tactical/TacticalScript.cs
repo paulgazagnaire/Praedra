@@ -1,0 +1,271 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Praedra.Core.TacticalBattle;
+
+namespace PraedraViewer.Battle;
+
+/// <summary>
+/// A scripted run of the battle screen from the command line, for checks and review pictures (02-brief-battle-screen-lead step 2: "a scripted run
+/// proving orders reach the engine"). `-- --battle-script orders OUT_DIR` plays a battle through the screen's own mouse and keyboard handling
+/// (events pushed into the viewport, as a player's clicks are), checks after each order that the engine's view shows it, takes pictures, lets
+/// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
+/// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
+/// </summary>
+public sealed class TacticalScript
+{
+    public string Kind = "orders";
+    public string OutDir = "user://battle-script";
+    readonly List<string> _log = new();
+    public int Failures;
+    TacticalScreen _s;
+
+    public static BattleTestSetup SetupFor(string kind) => kind switch
+    {
+        "look" => new BattleTestSetup
+        {
+            Name = "script-look", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 8,
+            Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
+        _ => new BattleTestSetup
+        {
+            Name = "script-orders", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
+            Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 } },
+            Collective = { new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 } },
+        },
+    };
+
+    public void Attach(TacticalScreen s)
+    {
+        _s = s;
+        Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
+        _ = Kind == "look" ? s.ScriptLook(this) : s.ScriptOrders(this);
+    }
+
+    public void Process(float dt) { }
+
+    public void Log(string line) { _log.Add(line); GD.Print(line); }
+
+    public void Check(bool ok, string what)
+    {
+        Log($"{(ok ? "PASS" : "FAIL")} {what}");
+        if (!ok) Failures++;
+    }
+
+    public string Path(string file) => System.IO.Path.Combine(ProjectSettings.GlobalizePath(OutDir), file);
+
+    public void Finish(SceneTree tree)
+    {
+        Directory.CreateDirectory(ProjectSettings.GlobalizePath(OutDir));
+        Log(Failures == 0 ? "ALL PASSED" : $"{Failures} FAILED");
+        File.WriteAllLines(Path("battle-script.log"), _log);
+        tree.Quit(Failures);
+    }
+}
+
+public partial class TacticalScreen
+{
+    async Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); }
+
+    async Task Shot(TacticalScript sc, string file)
+    {
+        await Frames(3);
+        Directory.CreateDirectory(ProjectSettings.GlobalizePath(sc.OutDir));
+        GetViewport().GetTexture().GetImage().SavePng(sc.Path(file));
+        sc.Log($"picture {file}");
+    }
+
+    Vector2 ScreenOf(Tile t) => _cam.UnprojectPosition(TacticalLook.World(t));
+
+    /// <summary>Centres the camera on a point and waits for it to settle, so no panel covers what the script clicks (a player scrolls too).</summary>
+    async Task Reveal(Vector3 at)
+    {
+        _pivotGoal = new Vector3(at.X, 0, at.Z);
+        _distGoal = Math.Min(_distGoal, 16000);
+        await Frames(45);
+    }
+
+    async Task Reveal(Tile t) => await Reveal(TacticalLook.World(t));
+
+    void Push(InputEvent e) => GetViewport().PushInput(e, true);
+
+    void Mouse(MouseButton b, bool pressed, Vector2 at, bool shift = false, bool dbl = false) =>
+        Push(new InputEventMouseButton { ButtonIndex = b, Pressed = pressed, Position = at, GlobalPosition = at, ShiftPressed = shift, DoubleClick = dbl });
+
+    void MoveMouse(Vector2 at, Vector2 rel) => Push(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = rel });
+
+    async Task Click(MouseButton b, Vector2 at, bool shift = false)
+    {
+        MoveMouse(at, Vector2.Zero); await Frames(1);
+        Mouse(b, true, at, shift); await Frames(1);
+        Mouse(b, false, at, shift); await Frames(2);
+    }
+
+    async Task DragRight(Vector2 from, Vector2 to)
+    {
+        MoveMouse(from, Vector2.Zero); await Frames(1);
+        Mouse(MouseButton.Right, true, from); await Frames(1);
+        for (int i = 1; i <= 6; i++) { var p = from.Lerp(to, i / 6f); MoveMouse(p, (to - from) / 6); await Frames(1); }
+        Mouse(MouseButton.Right, false, to); await Frames(2);
+    }
+
+    async Task PressKey(Godot.Key k, bool ctrl = false)
+    {
+        Push(new InputEventKey { Keycode = k, Pressed = true, CtrlPressed = ctrl }); await Frames(1);
+        Push(new InputEventKey { Keycode = k, Pressed = false, CtrlPressed = ctrl }); await Frames(1);
+    }
+
+    async Task Ticks(int n)
+    {
+        bool was = _paused; _paused = true;
+        for (int i = 0; i < n && _b.Phase == Phase.Running; i++) { SnapshotPrev(); _b.Step(); AfterTick(); }
+        _paused = was;
+        await Frames(2);
+    }
+
+    UnitView Own(int id) => _view.Own.FirstOrDefault(u => u.Id == id);
+
+    /// <summary>Plays a battle through the screen's input path and checks each order reaches the engine.</summary>
+    public async Task ScriptOrders(TacticalScript sc)
+    {
+        await Frames(10);
+        var you = _you!.Value;
+        sc.Check(_b.Phase == Phase.Deployment, "you defend: the battle opens in deployment");
+        await Shot(sc, "script-1-deployment.png");
+
+        // 1. pick a ship by clicking its marker; place it on a free tile of the zone with a dragged facing (east)
+        var own = _view.Own.OrderBy(u => u.Id).ToList();
+        var a = own[0];
+        await Reveal(a.Anchor);
+        if (_draw.TryGetValue(a.Id, out var da) && MarkerAt(da) is Vector2 ma) await Click(MouseButton.Left, ma);
+        sc.Check(_sel.Count == 1 && _sel.Contains(a.Id), $"left click on a marker picks {NameOf(a.Id)}");
+        var zone = _b.View(you).Zone;
+        var used = new HashSet<Tile>(_view.Own.SelectMany(u => u.Tiles));
+        var debris = new HashSet<Tile>(_view.KnownDebris);
+        var spot = zone.Where(t => !used.Contains(t) && !debris.Contains(t) && !used.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1))
+            .OrderBy(t => Math.Abs(t.X - 3)).ThenBy(t => t.Y).First();
+        await Reveal(spot);
+        await DragRight(ScreenOf(spot), ScreenOf(new Tile(spot.X + 2, spot.Y)));
+        a = Own(a.Id);
+        sc.Check(a.Anchor == spot && a.Facing == 2, $"right drag in the zone places it at {spot} facing east (engine: {a.Anchor}, facing {a.Facing})");
+        await Shot(sc, "script-2-placed.png");
+
+        // 2. Begin
+        _beginBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        await Frames(3);
+        sc.Check(_b.Phase == Phase.Running, "Begin battle starts the clock");
+        _paused = true;
+
+        // 3. right click on an empty tile: a move
+        var b = own[1];
+        await Reveal(b.Anchor);
+        if (_draw.TryGetValue(b.Id, out var db) && MarkerAt(db) is Vector2 mb) await Click(MouseButton.Left, mb);
+        sc.Check(_sel.SetEquals(new[] { b.Id }), $"click picks {NameOf(b.Id)} alone");
+        int toward = _b.View(you).North ? 1 : -1;
+        Tile Free(Tile near) => _b.Field.Tiles.Where(t => !debris.Contains(t) && !used.Contains(t)).OrderBy(t => Field.Dist2(t, near)).ThenBy(t => t.Y).ThenBy(t => t.X).First();
+        var dest1 = Free(new Tile(b.Anchor.X, b.Anchor.Y + toward * 4));
+        await Reveal(dest1);
+        await Click(MouseButton.Right, ScreenOf(dest1));
+        await Ticks(1);
+        var bv = Own(b.Id);
+        sc.Check(bv.Order == OrderKind.Move && bv.Waypoints?.Count == 1 && bv.Waypoints[0] == dest1, $"right click on {dest1} gives a move (engine: {bv.Order}, waypoints {string.Join(" ", bv.Waypoints ?? Array.Empty<Tile>())})");
+        sc.Check(bv.Path != null && bv.Path.Count > 0, $"the engine planned a path of {bv.Path?.Count ?? 0} steps");
+
+        // 4. Shift + right click adds a waypoint
+        var dest2 = Free(new Tile(dest1.X + 3, dest1.Y));
+        await Reveal(dest2);
+        await Click(MouseButton.Right, ScreenOf(dest2), shift: true);
+        await Ticks(1);
+        bv = Own(b.Id);
+        sc.Check(bv.Waypoints?.Count == 2 && bv.Waypoints[1] == dest2, $"Shift + right click adds waypoint {dest2} (engine: {string.Join(" ", bv.Waypoints ?? Array.Empty<Tile>())})");
+        await Shot(sc, "script-3-waypoints.png");
+
+        // 5. behaviour chip and Stop key
+        OrderBehaviour(Behaviour.Passive);
+        await Ticks(1);
+        sc.Check(Own(b.Id).Behaviour == Behaviour.Passive, "behaviour Passive reaches the engine");
+        await PressKey(Godot.Key.X);
+        await Ticks(1);
+        sc.Check(Own(b.Id).Order == OrderKind.None, $"X (Stop) clears the move (engine: {Own(b.Id).Order})");
+        OrderBehaviour(Behaviour.Aggressive);
+
+        // 6. a move onto debris you know is refused by the engine, and the screen says so
+        if (_view.KnownDebris.Count > 0)
+        {
+            var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, b.Anchor)).First();
+            int before = _feed.Count;
+            long seq = OrderMove(new[] { b.Id }, rock, -1, false);
+            await Ticks(1);
+            sc.Check(_feed.Skip(Math.Max(0, before - 1)).Any(f => f.l.Text.Contains("debris")), $"a move onto known debris {rock} is refused and the refusal is shown");
+        }
+
+        // 7. a right drag gives an arrival facing; run until the ship arrives and check it faces west
+        var c = own[2];
+        SelectIds(new[] { c.Id });
+        var dest3 = Free(new Tile(c.Anchor.X - 2, c.Anchor.Y + toward * 2));
+        await Reveal(dest3);
+        await DragRight(ScreenOf(dest3), ScreenOf(new Tile(dest3.X - 2, dest3.Y)));
+        await Ticks(1);
+        sc.Check(Own(c.Id).Order == OrderKind.Move, $"right drag gives {NameOf(c.Id)} a move with a facing");
+        for (int i = 0; i < 1200 && Own(c.Id) is UnitView cv && (cv.Order == OrderKind.Move || cv.TurnFrom != cv.TurnTo); i++) await Ticks(1);
+        var cEnd = Own(c.Id);
+        sc.Check(cEnd != null && cEnd.Anchor == dest3 && cEnd.Facing == 6, $"it arrives at {dest3} facing west (engine: {cEnd?.Anchor}, facing {cEnd?.Facing})");
+
+        // 8. attack an enemy you see or remember: right click on it
+        await Ticks(5);
+        int target = _view.Enemies.Select(e => e.Id).Concat(_view.Markers.Select(m => m.Id)).FirstOrDefault(-1);
+        if (target >= 0)
+        {
+            SelectIds(new[] { a.Id, b.Id });
+            var tTile = Unit(target)?.Anchor ?? Marker(target)!.Anchor;
+            await Reveal(tTile);
+            await Click(MouseButton.Right, _draw.TryGetValue(target, out var dt) && dt.Visible && MarkerAt(dt) is Vector2 mt ? mt : ScreenOf(tTile));
+            await Ticks(1);
+            var av = Own(a.Id);
+            sc.Check(av.Order == OrderKind.Attack && av.OrderTarget == target, $"right click on {NameOf(target)} gives an attack (engine: {av.Order} on {av.OrderTarget})");
+        }
+        else sc.Check(false, "no enemy seen or remembered to attack");
+        await Shot(sc, "script-4-orders.png");
+
+        // 9. let the battle play to its end, with pictures on the way
+        _paused = false; _speed = 16;
+        double started = Time.GetTicksMsec() / 1000.0;
+        bool midShot = false;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - started < 240)
+        {
+            await Frames(1);
+            if (!midShot && _bolts.Count > 30) { _speed = 1; FocusOn(_view.Own.Select(u => u.Id)); await Frames(30); await Shot(sc, "script-5-fight.png"); midShot = true; _speed = 16; }
+        }
+        sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
+        await Shot(sc, "script-6-report.png");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>Pictures of a running battle (the slant comparison, the look).</summary>
+    public async Task ScriptLook(TacticalScript sc)
+    {
+        await Frames(10);
+        string tag = $"pitch{Pitch:0}";
+        await Shot(sc, $"look-{tag}-start.png");
+        // you defend in the set formation; the computer admiral attacks you
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        SelectIds(_view.Own.Where(Mine).Select(u => u.Id));
+        OrderBehaviour(Behaviour.Aggressive);
+        _sel.Clear();
+        _paused = false; _speed = 8;
+        double started = Time.GetTicksMsec() / 1000.0;
+        while (_bolts.Count < 60 && !_ended && Time.GetTicksMsec() / 1000.0 - started < 150) await Frames(1);
+        _speed = 1;
+        await Frames(20);
+        await Shot(sc, $"look-{tag}-whole.png");
+        FocusOn(_view.Own.Select(u => u.Id));
+        _distGoal = 9000; _dist = 9000; _pivot = _pivotGoal;
+        await Frames(20);
+        await Shot(sc, $"look-{tag}-close.png");
+        sc.Finish(GetTree());
+    }
+}

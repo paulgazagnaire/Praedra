@@ -26,7 +26,10 @@ The same input always gives the same bytes (no time stamps), so a re-run with no
   a gun, a plate). Version 1 drops parts under 2% of the ship's length, version 2 under 8%. Nothing is moved or reshaped. The game swaps
   to them by camera distance (`ShipModels.Spawn`).
 - `godot/art/ships/index.json`: every class of `data/design/combat-ship-stats.csv` with its model, triangles, size in metres, the lore
-  length and a flag when the model is more than 15% off it. The harvester has no model: `standIn: true`.
+  length and a flag when the model is more than 15% off it. The flag is a note, not an error: the converter measures over everything
+  (engine bells and bow gear included) while the lore tables give the hull alone, so the Mandate (900 m hull, 1,070 m over everything)
+  and the Writ are flagged and correct (Ship Designer, 2026-12-12). Battle footprints come from the rule sheet, never from model size.
+  The harvester has no model: `standIn: true`.
 
 ## Sizes
 

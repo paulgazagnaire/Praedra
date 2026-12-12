@@ -36,6 +36,16 @@ public partial class Main : Control
         if (Arg("--planet-shots") is string shotDir) { PlanetShots(shotDir); return; }
         // the tactical space battle, step 1: the battle drawing test and the ship model line-up (Scripts/Battle/)
         if (_args.Contains("--battle-bench")) { ShowBench(); return; }
+        // the tactical space battle, step 2: the battle test mode, its scripted checks and review pictures (Scripts/Battle/Tactical/)
+        if (float.TryParse(Arg("--battle-pitch"), NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch)) Battle.TacticalScreen.Pitch = pitch;
+        if (Arg("--battle-script") is string script)
+        {
+            var sc = new Battle.TacticalScript { Kind = script, OutDir = ArgAfter("--battle-script", 2) ?? "user://battle-script" };
+            ShowBattle(Battle.TacticalScript.SetupFor(script), sc);
+            return;
+        }
+        if (Arg("--battle-scene") is string scene) { Swap(new Battle.TacticalShowcase { Kind = scene, OutDir = ArgAfter("--battle-scene", 2) ?? "user://battle-scenes" }); return; }
+        if (_args.Contains("--battle-test")) { ShowBattleSetup(); if (Arg("--screenshot") is string setupShot) ScreenshotLater(setupShot, 45); return; }
         if (Arg("--ship-lineup") is string lineup)
         {
             int at = Array.IndexOf(_args, "--ship-lineup");
@@ -84,16 +94,43 @@ public partial class Main : Control
         menu.NewGameRequested += (side, preset, rules) => StartGame(GameSession.New(GameBoot.LoadData(), side, preset, rules, NewGameSeed()), newGame: true);
         menu.LoadRequested += LoadSave;
         menu.QuitRequested += () => GetTree().Quit();
-        menu.BattleBenchRequested += ShowBench;
+        menu.BattleTestRequested += ShowBattleSetup;
         Swap(menu);
         if (shot != null) ScreenshotLater(shot, shotFrames);
     }
 
-    void ShowBench()
+    void ShowBench() => ShowBench(false);
+
+    void ShowBench(bool fromSetup)
     {
         var bench = new Battle.BattleBench();
-        bench.Done += () => ShowMenu();
+        bench.Done += () => { if (fromSetup) ShowBattleSetup(); else ShowMenu(); };
         Swap(bench);
+    }
+
+    /// <summary>The battle test mode (tactical space battle): the setup screen, then the battle, then back. The normal game is untouched.</summary>
+    void ShowBattleSetup()
+    {
+        var setup = new Battle.BattleSetupScreen();
+        setup.Back += () => ShowMenu();
+        setup.Fight += s => ShowBattle(s);
+        setup.DrawingTest += () => ShowBench(true);
+        Swap(setup);
+    }
+
+    void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)
+    {
+        var screen = new Battle.TacticalScreen { Setup = s, Script = script };
+        screen.Leave += ShowBattleSetup;
+        screen.Again += again => ShowBattle(again);
+        Swap(screen);
+    }
+
+    /// <summary>The value <paramref name="k"/> places after a flag (`--battle-script orders DIR`: k 2 is DIR), or null.</summary>
+    string ArgAfter(string name, int k)
+    {
+        int i = Array.IndexOf(_args, name);
+        return i >= 0 && i + k < _args.Length && !_args[i + k].StartsWith("--") ? _args[i + k] : null;
     }
 
     void ScreenshotLater(string path, int frames)

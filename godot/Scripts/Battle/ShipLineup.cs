@@ -55,18 +55,18 @@ public partial class ShipLineup : Control
             var n = Spawn(e.Class);
             n.Position = new Vector3(x, 0, 0);
             world.AddChild(n);
-            string tag = e.StandIn ? "" : "\n" + Math.Round(e.LengthM) + " m" + (e.Flag != null ? "\nlore " + e.LoreLengthM : "");
+            string tag = e.StandIn ? "" : "\n" + Math.Round(e.LengthM) + " m";
             world.AddChild(new Label3D
             {
                 Text = e.Class + tag, Position = new Vector3(x, 0, size.Z / 2 + (14 + (nth++ % 2) * 52) * px), RotationDegrees = new Vector3(-90, 0, 0),
-                PixelSize = px, FontSize = 16, Modulate = e.Flag != null ? new Color("f0c05a") : Look.Text,
+                PixelSize = px, FontSize = 16, Modulate = Look.Text,
                 VerticalAlignment = VerticalAlignment.Top, OutlineSize = 0, Font = Ui.WinFace, TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest,
             });
             x += size.X / 2 + gap;
         }
 
         var title = Ui.Label((Group == "fighters" ? "Fighters and drones" : Group == "hand" ? "The Hand's ships" : Group == "collective" ? "The Collective's ships" : "All ships")
-            + " at true relative size" + (fighters ? "" : "; the octagon at left is one battle tile, 1,000 m") + ". Amber = length more than 15% off the lore table. The harvester has no model (stand-in).", null, Look.Text, 16);
+            + " at true relative size" + (fighters ? "" : "; the octagon at left is one battle tile, 1,000 m") + ". Lengths are over everything, engine bells included (the lore tables give the hull alone, so they read shorter). The harvester has no model (stand-in).", null, Look.Text, 16);
         title.Position = new Vector2(16, 12);
         title.AutowrapMode = TextServer.AutowrapMode.Off;
         AddChild(title);
@@ -115,7 +115,7 @@ public partial class ShipLineup : Control
             world.AddChild(new Label3D
             {
                 Text = e.Class + tag, Position = at + new Vector3(0, 0, rowStep * 0.36f), RotationDegrees = new Vector3(-90 + 90 - 55, 0, 0),
-                PixelSize = px, FontSize = 16, Modulate = e.Flag != null ? new Color("f0c05a") : Look.Text, OutlineSize = 0, Font = Ui.WinFace,
+                PixelSize = px, FontSize = 16, Modulate = Look.Text, OutlineSize = 0, Font = Ui.WinFace,
                 TextureFilter = BaseMaterial3D.TextureFilterEnum.Nearest, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             });
         }
