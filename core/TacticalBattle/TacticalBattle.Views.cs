@@ -203,6 +203,7 @@ public sealed partial class TacticalBattle
             foreach (int x in u.Hits) M(x);
             M((int)u.Beh); M((int)u.Kind); M(u.Target); M(u.Stepping ? 1 : 0); M(u.Progress); M(u.Turning ? 1 : 0); M(u.TurnLeft);
             M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.LastHitBeat);
+            M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
             foreach (int c in u.Cool) M(c);
             foreach (int t in u.ArcTarget) M(t);
         }

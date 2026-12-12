@@ -141,11 +141,12 @@ public sealed partial class TacticalBattle
             }
         // nearest tiles both ways (QA-151)
         bool Goal(Tile p) => (taken == null || !taken.Contains(p)) && PlanPair(u, p, t, arc) is (Tile f, Tile a) && Field.Within(f, a, reach);
-        var path = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll) ?? Nearest(u, t.Anchor, blockAll);
-        SetPath(u, path);
+        var direct = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll);
+        SetPath(u, direct ?? Nearest(u, t.Anchor, blockAll));
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
-        if (!u.C.IsSquadron && _p.AttackSpread) { u.Claim = end; u.HasClaim = true; }
+        // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
+        if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
         u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
     }
 
