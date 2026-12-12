@@ -1,0 +1,146 @@
+using System.Reflection;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.TacticalBattle;
+
+/// <summary>
+/// Every number and switch of the played space battle, with the sheet's value as the default. The data file <c>data/design/tactical-battle.csv</c>
+/// (key, value, tag, source) carries the same values with their tags; <see cref="Load"/> reads it and a test pins it to these defaults.
+/// rule: m7-battle-tactical §Numbers. No floating point: every value is an integer or a switch (m7-battle-tactical §Where it lives).
+/// </summary>
+public sealed record TacticalParams
+{
+    public const string File = "tactical-battle.csv";
+
+    // ---- time. rule: m7-battle-tactical §1
+    /// <summary>Ticks per combat beat (one battle second). DEFAULT. rule: m7-battle-tactical §1.2</summary>
+    public int BeatTicks { get; init; } = 10;
+    /// <summary>Hard cap in ticks (20 minutes); the battle ends indecisive. DEFAULT (Admiral Q7). rule: m7-battle-tactical §1.4</summary>
+    public int TickCap { get; init; } = 12000;
+
+    // ---- grid. rule: m7-battle-tactical §2
+    /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
+    public int StepOrtho { get; init; } = 1200;
+    /// <summary>Progress points of a diagonal step (1.4 x StepOrtho). rule: m7-battle-tactical §2.3</summary>
+    public int StepDiag { get; init; } = 1680;
+    /// <summary>Smallest field diameter. DEFAULT. rule: m7-battle-tactical §2.6</summary>
+    public int FieldMin { get; init; } = 20;
+    /// <summary>Largest field diameter, and the master debris layout's. DEFAULT. rule: m7-battle-tactical §2.6, §5.1</summary>
+    public int FieldMax { get; init; } = 48;
+    /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT (a fit: F 10 gives 30, the brief's normal battle). rule: m7-battle-tactical §2.6</summary>
+    public int FieldBase { get; init; } = 18;
+    public int FieldPerRoot { get; init; } = 4;
+
+    // ---- scale. rule: m7-battle-tactical §3
+    /// <summary>reach tiles = max(1, floor(range_dat x RangeNum / RangeDen)): 7.5 range units per tile. Brief. rule: m7-battle-tactical §3</summary>
+    public int RangeNum { get; init; } = 2;
+    public int RangeDen { get; init; } = 15;
+    /// <summary>Progress per tick = SpeedBase + SpeedPerSublight x sublight. Brief (30 s and 2 min across 30 tiles), DEFAULT. rule: m7-battle-tactical §3</summary>
+    public int SpeedBase { get; init; } = 20;
+    public int SpeedPerSublight { get; init; } = 10;
+    /// <summary>A 45 degree turn takes ceil(TurnTicks45 / maneuver) ticks. Today (10 s per 90 degrees at maneuver 1). rule: m7-battle-tactical §3</summary>
+    public int TurnTicks45 { get; init; } = 50;
+    /// <summary>Sight tiles = SightBase + floor(detection / SightPerTile). DEFAULT. rule: m7-battle-tactical §3</summary>
+    public int SightBase { get; init; } = 4;
+    public int SightPerTile { get; init; } = 5;
+
+    // ---- stacking. rule: m7-battle-tactical §4.5
+    public int SquadronsWithCapital { get; init; } = 4;
+    public int SquadronsAlone { get; init; } = 8;
+
+    // ---- debris. rule: m7-battle-tactical §5
+    /// <summary>Share of the master layout's tiles that are debris, percent. DEFAULT (test mode 0, 4, 8, 14). rule: m7-battle-tactical §5.2</summary>
+    public int DebrisPercent { get; init; } = 8;
+    public int PieceMin { get; init; } = 1;
+    public int PieceMax { get; init; } = 7;
+    public int DebrisAttempts { get; init; } = 400;
+    /// <summary>Capital ships block lines like debris. Brief ("to be tried"), DEFAULT off. rule: m7-battle-tactical §5.4</summary>
+    public bool ShipsBlockFire { get; init; }
+
+    // ---- sight. rule: m7-battle-tactical §6
+    /// <summary>A passive unit that has not fired for this many ticks is harder to see. DEFAULT. rule: m7-battle-tactical §6.3</summary>
+    public int QuietTicks { get; init; } = 100;
+    /// <summary>How many tiles closer a quiet passive unit must be to be seen. DEFAULT. rule: m7-battle-tactical §6.3</summary>
+    public int StealthTiles { get; init; } = 3;
+    /// <summary>Last-seen markers kept. Brief ("to be tried"), DEFAULT on. rule: m7-battle-tactical §6.5</summary>
+    public bool LastSeenMarkers { get; init; } = true;
+
+    // ---- movement. rule: m7-battle-tactical §7.5
+    public int WaitTicks { get; init; } = 20;
+
+    // ---- deployment. rule: m7-battle-tactical §9.3
+    public int ZoneMin { get; init; } = 4;
+    /// <summary>Zone depth = max(ZoneMin, ceil(D / ZoneDivisor)). DEFAULT. rule: m7-battle-tactical §9.3</summary>
+    public int ZoneDivisor { get; init; } = 6;
+
+    // ---- guns. rule: m7-battle-tactical §10 (today's values otherwise, NewBattleParams / battle-new-tables.csv)
+    public int CommitBeats { get; init; } = 5;
+    public int ExpectedHorizon { get; init; } = 10;
+    /// <summary>Share (percent) of a side's dps that the batteries setting the best range must hold. Today. rule: m7-battle-tactical §11 (Attack)</summary>
+    public int ReachDpsSharePercent { get; init; } = 90;
+    /// <summary>A ship fires only its strongest side against its chosen target. Admiral (Q1 alternative), DEFAULT off. rule: m7-battle-tactical §8.4</summary>
+    public bool StrongestSideOnly { get; init; }
+    /// <summary>Beats without a hit before shields regenerate. Today. rule: m7-battle-tactical §10.9</summary>
+    public int ShieldRegenPause { get; init; } = 5;
+    /// <summary>Today's switches. rule: m4-battle-new Lead updates 3, 4</summary>
+    public bool LaserPenetratesShield { get; init; }
+    public bool TorpedoesVsShields { get; init; }
+    public bool SubsystemRolls { get; init; } = true;
+    /// <summary>Fighter boost step (leadership / step percent). Today. rule: m4-battle-new §8 step 4</summary>
+    public int AdmiralFighterStep { get; init; } = 4;
+
+    // ---- behaviour. rule: m7-battle-tactical §12
+    /// <summary>0 aggressive, 1 defensive, 2 passive. DEFAULT defensive. rule: m7-battle-tactical §12</summary>
+    public int DefaultBehaviour { get; init; } = (int)Behaviour.Defensive;
+
+    // ---- retreat. rule: m7-battle-tactical §14
+    /// <summary>Jump countdown in ticks (15 s). Decided (about 15 s). rule: m7-battle-tactical §14.3</summary>
+    public int JumpTicks { get; init; } = 150;
+    /// <summary>Scripted admiral retreats when own strength x 100 &lt; this x enemy strength. Today (0.33). rule: m7-battle-tactical §16.2</summary>
+    public int RetreatThresholdPercent { get; init; } = 33;
+
+    // ---- closing field. rule: m7-battle-tactical §17.2
+    public int ClosingQuietTicks { get; init; } = 900;
+    public int ClosingStepTicks { get; init; } = 50;
+    /// <summary>An enemy interdiction field stops the closing clock. Admiral, DEFAULT on. rule: m7-battle-tactical §17.2</summary>
+    public bool ClosingPausedByInterdiction { get; init; } = true;
+    /// <summary>The closing field exists at all (fixtures may switch it off). DEFAULT on. rule: m7-battle-tactical §17.2</summary>
+    public bool ClosingField { get; init; } = true;
+
+    /// <summary>Reads <see cref="File"/>: every key must name a property of this record, every property must have a row. rule: m7-battle-tactical §Numbers.</summary>
+    public static TacticalParams Load(string designDir)
+    {
+        var t = CsvTable.Load(Path.Combine(designDir, File));
+        t.Require("key", "value", "tag", "source");
+        var p = new TacticalParams();
+        var props = Props();
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string key = t.Get(r, "key").Trim();
+            var prop = props.FirstOrDefault(x => x.Name == key) ?? throw new DataLoadException($"{t.Where(r)}: unknown key '{key}'.");
+            if (!seen.Add(key)) throw new DataLoadException($"{t.Where(r)}: key '{key}' twice.");
+            if (t.Get(r, "tag").Trim().Length == 0) throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.");
+            string v = t.Get(r, "value").Trim();
+            object val = prop.PropertyType == typeof(bool)
+                ? v switch { "on" or "true" or "1" => true, "off" or "false" or "0" => false, _ => throw new DataLoadException($"{t.Where(r)}: '{key}' must be on or off.") }
+                : int.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var i) ? i
+                : throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number.");
+            p = With(p, prop, val);
+        }
+        foreach (var prop in props)
+            if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
+        return p;
+    }
+
+    /// <summary>The settable properties in name order (for the loader and the pin test).</summary>
+    public static IReadOnlyList<PropertyInfo> Props() => typeof(TacticalParams).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(x => x.CanWrite && (x.PropertyType == typeof(int) || x.PropertyType == typeof(bool))).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+
+    private static TacticalParams With(TacticalParams p, PropertyInfo prop, object value)
+    {
+        var copy = p with { };
+        prop.SetValue(copy, value);
+        return copy;
+    }
+}
