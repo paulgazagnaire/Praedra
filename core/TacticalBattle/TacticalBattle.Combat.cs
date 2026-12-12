@@ -422,12 +422,8 @@ public sealed partial class TacticalBattle
         // hexes: dot = a2 / 2, cross = √3 / 2 x c, so |dot| against |cross| compares a2² with 3 c² (never equal unless both are 0)
         var fv = new Tile(Dirs.Dq[u.Facing], Dirs.Dr[u.Facing]);
         var dv = aim - from;
+        if (Dirs.SideOf(u.Facing, dv) is Arc side) return side;
         long a = Dirs.Dot2(fv, dv), b = Dirs.Cross(fv, dv);
-        long a2 = a * a, b2 = 3 * b * b;
-        if (a > 0 && a2 > b2) return Arc.Fore;
-        if (a < 0 && a2 > b2) return Arc.Aft;
-        if (b > 0 && b2 > a2) return Arc.Starboard;
-        if (b < 0 && b2 > a2) return Arc.Port;
         long dx = dv.X, dy = dv.Y;
         bool up = t.Shield > 0;
         Arc best = Arc.Fore; long bv = -1;

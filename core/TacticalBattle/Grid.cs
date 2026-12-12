@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Praedra.Core.Battle;
 using Praedra.Core.Clock;
 
 namespace Praedra.Core.TacticalBattle;
@@ -53,6 +54,22 @@ public static class Dirs
 
     /// <summary>The sign-carrying cross term q1 r2 - r1 q2: the true cross product is √3 / 2 times it; positive = v lies clockwise of u (y grows south). rule: m7-battle-tactical §8.1</summary>
     public static long Cross(Tile u, Tile v) => (long)u.X * v.Y - (long)u.Y * v.X;
+
+    /// <summary>
+    /// The firing side a target at offset <paramref name="off"/> lies in for a ship facing <paramref name="facing"/>: 90-degree cones on the true
+    /// bearing, in integers (dot = Dot2 / 2, cross = sqrt(3) / 2 x Cross, so the 45-degree boundary is Dot2² = 3 Cross², never met off the
+    /// ship's own tile). Null on the same tile. rule: m7-battle-tactical §8.1
+    /// </summary>
+    public static Arc? SideOf(int facing, Tile off)
+    {
+        long a = Dot2(Vec(facing), off), b = Cross(Vec(facing), off);
+        long a2 = a * a, b2 = 3 * b * b;
+        if (a > 0 && a2 > b2) return Arc.Fore;
+        if (a < 0 && a2 > b2) return Arc.Aft;
+        if (b > 0 && b2 > a2) return Arc.Starboard;
+        if (b < 0 && b2 > a2) return Arc.Port;
+        return null;
+    }
 
     /// <summary>The nearest of the 6 directions to the true bearing from a to b (largest dot product; all directions have the same length; exact ties to the lower index). rule: m7-battle-tactical §2.2, §11</summary>
     public static int Toward(Tile a, Tile b)

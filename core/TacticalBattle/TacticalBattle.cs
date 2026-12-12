@@ -46,7 +46,7 @@ public sealed partial class TacticalBattle
         public bool Turning; public int TurnFrom, TurnTo, TurnLeft, TurnTotal;
         public List<Tile> Reserved = new();
         public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
-        public int Countdown = -1; public Tile Edge; public bool HasEdge;
+        public int Countdown = -1; public Tile Edge; public bool HasEdge; public int EdgeTries;
         // specials. rule: m7-battle-tactical §14.4, §15
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
         public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
@@ -726,6 +726,7 @@ public sealed partial class TacticalBattle
         if (!HyperdriveOk(u)) return;
         ClearOrder(u);
         u.Kind = OrderKind.Retreat;
+        u.EdgeTries = 0;
         if (edge is Tile e) { u.Edge = e; u.HasEdge = true; } // rule: m7-battle-tactical §14.3 (an edge of the player's or admiral's choice)
         Emit(new RetreatStarted(Tick, u.Id), MaskOf(u.S));
         if (!u.Stepping && !AtExit(u)) PlanRetreat(u, false);

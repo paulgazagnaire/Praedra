@@ -117,6 +117,38 @@ public class TacticalSpecialsTests
         Assert.False(b.Result.BlockedByInterdiction[(int)Side.Collective]);
     }
 
+    [Fact] // m7-battle-tactical T94b (Ponytail on #585): a chosen edge tile blocked by a parked ship is retried, not dropped for good
+    public void ChosenEdgeBlockedByAParkedShipIsRetried()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(0, 10), 3);
+        b.PutForTest(2, new Tile(0, 15), 0); // parked on the chosen edge tile
+        Passive(b, 0, 1, 2);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(0, 15) }));
+        Steps(b, 150); // it goes as near as it can and waits there (about 5 failed plans), no countdown elsewhere
+        Assert.Equal(-1, b.CountdownForTest(1));
+        Assert.True(Field.Steps(U(b, 1).Anchor, new Tile(0, 15)) == 1, $"waits next to the tile, at {U(b, 1).Anchor}");
+        b.PutForTest(2, new Tile(6, 6), 0); // the parked ship moves off
+        Assert.True(StepUntil(b, () => b.CountdownForTest(1) >= 0, 200) > 0);
+        Assert.Equal(new Tile(0, 15), U(b, 1).Anchor);
+    }
+
+    [Fact] // m7-battle-tactical T94b: blocked for EdgeRetryBeats plans, it leaves by any edge
+    public void ChosenEdgeBlockedForLongGivesWay()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" });
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(0, 10), 3);
+        b.PutForTest(2, new Tile(0, 15), 0);
+        Passive(b, 0, 1, 2);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(0, 15) }));
+        var ev = new List<TacticalEvent>();
+        for (int i = 0; i < 600 && In(b, 1); i++) { b.Step(); ev.AddRange(b.DrainEvents(Side.Hand)); }
+        Assert.Contains(ev, e => e is UnitRetreated r && r.Unit == 1);
+        Assert.True(ev.OfType<CountdownStarted>().First(e => e.Unit == 1).Tick >= 180); // the walk in (about 10 s) and 10 failed plans first
+    }
+
     [Fact] // m7-battle-tactical T41 (own side never blocked)
     public void OwnFieldNeverBlocksOwnSide()
     {

@@ -716,15 +716,15 @@ public class TacticalBattleTests
             var rec = new Recorder(new ScriptedAdmiral(TacticalData.Default, NoClose));
             var b = TB.Create(setup, null, NoClose, null, rec);
             // the Hand's ship hides behind a debris wall; moved between two hidden tiles in the two runs
-            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => new Tile(x, 9)));
+            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => Dirs.At(x, 18))); // a wall across the way, half rows 17-18
             b.PutForTest(2, hidden, 0);
             b.SetBehaviourForTest(2, Behaviour.Passive);
             for (int i = 0; i < 1500 && b.Phase == Phase.Running && rec.FirstSeen < 0; i++) b.Step();
             int cut = rec.FirstSeen < 0 ? int.MaxValue : rec.FirstSeen;
             return (rec.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut).ToList(), cut);
         }
-        var a = Run(new Tile(-2, 12));
-        var c = Run(new Tile(3, 12));
+        var a = Run(Dirs.At(-2, 24));
+        var c = Run(Dirs.At(3, 24));
         int cut = Math.Min(a.FirstSeen, c.FirstSeen);
         Assert.Equal(a.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut), c.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut));
         Assert.NotEmpty(a.Orders);
@@ -995,10 +995,11 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical §16.2 (blind advance): a search tile on known debris must not park the attacker (Ponytail on #578)
     public void BlindAdvanceGoesRoundKnownDebrisAtTheCentre()
     {
-        // the Hand defends at its edge; the Collective attacks blind; a 3 x 3 rock sits on the centre tile, the first search tile
+        // the Hand defends at its edge; the Collective attacks blind; a 7-hex rock (the centre and its ring) sits on the centre tile, the first
+        // search tile
         var b = Fix(new[] { "Decree", "Decree" }, new[] { "Decree" }, owner: Side.Hand, cmd: Commander.Scripted);
-        var rock = new List<Tile>();
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) rock.Add(new Tile(x, y));
+        var rock = new List<Tile> { new Tile(0, 0) };
+        for (int d = 0; d < Dirs.Count; d++) rock.Add(new Tile(0, 0).Step(d));
         b.SetDebrisForTest(rock);
         b.Begin();
         int seen = StepUntil(b, () => b.SeenForTest(Side.Collective, 2), 6000);

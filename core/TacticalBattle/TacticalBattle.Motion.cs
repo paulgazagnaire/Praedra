@@ -376,8 +376,16 @@ public sealed partial class TacticalBattle
     {
         // the chosen edge tile, else the nearest edge tile by path cost (also when the chosen one cannot be reached). rule: m7-battle-tactical §14.3
         List<Tile>? p = null;
-        if (u.HasEdge && !_knownDebris[u.S][_field.Idx(u.Edge)]) p = FindPath(u, t => t == u.Edge, u.Edge, blockAll);
-        if (u.HasEdge && p == null && !blockAll) u.HasEdge = false; // no way to the chosen edge: any edge
+        // known debris on the chosen tile drops it at once; a way blocked by ships is retried: the ship goes as near as it can and plans again on
+        // each beat, and only after EdgeRetryBeats failed plans leaves by any edge (Ponytail on #585: one parked ship used to drop it for good)
+        if (u.HasEdge && _knownDebris[u.S][_field.Idx(u.Edge)]) u.HasEdge = false;
+        if (u.HasEdge) p = FindPath(u, t => t == u.Edge, u.Edge, blockAll);
+        if (u.HasEdge && p == null && !blockAll)
+        {
+            if (++u.EdgeTries >= _p.EdgeRetryBeats) u.HasEdge = false; // no way to the chosen edge for long: any edge
+            else { SetPath(u, Nearest(u, u.Edge, blockAll)); return; }
+        }
+        if (p != null) u.EdgeTries = 0;
         SetPath(u, p ?? FindPath(u, t => _field.IsEdge(t), null, blockAll) ?? new List<Tile>());
     }
 }
