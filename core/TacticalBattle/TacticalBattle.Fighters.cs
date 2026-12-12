@@ -215,7 +215,12 @@ public sealed partial class TacticalBattle
     private void PlanSquadAttack(U q)
     {
         var t = _u[q.Target];
-        if (!t.OnField) { ClearOrder(q); return; }
+        // gone unseen: the squadron flies on to the marker (no fog leak, Dev lead on #581). rule: m7-battle-tactical §13.7 (Attack), §6.5
+        if (!t.OnField && !_markers[q.S].ContainsKey(t.Id))
+        {
+            if (q.Chase && !q.Auto) Emit(new TargetLost(Tick, q.Id), MaskOf(q.S)); // its marker went stale or was found empty
+            ClearOrder(q); return;
+        }
         if (_seen[q.S][t.Id])
         {
             q.Chase = false;

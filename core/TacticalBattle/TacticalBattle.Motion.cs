@@ -76,6 +76,7 @@ public sealed partial class TacticalBattle
     private void NextAction(U u, int progress, int depth, bool fresh = false)
     {
         if (depth > 3) return;
+        if (HeldNow(u)) return; // a held ship starts no step or turn by itself; one already started finishes. rule: m7-battle-tactical §15.2
         if (u.PathIdx < u.Path.Count)
         {
             var n = u.Path[u.PathIdx];
