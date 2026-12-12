@@ -494,6 +494,57 @@ public class TacticalFightersTests
         Assert.Equal(a.Result.Summary.Draws, c.Result.Summary.Draws);
         Assert.True(a.Result.Units.Where(u => u.ClassName is "Thresher" or "Sickle").Sum(u => u.Shots) > 0);
     }
+
+    [Fact] // m7-battle-tactical T82: a whole wing of 6 recalled onto one carrier, mid-step, all dock (screen lead's Recall repro, Admiral 2026-12-12)
+    public void RecallDocksAWholeWingOfSix()
+    {
+        var b = TB.Create(new TacticalSetup
+        {
+            Collective = Side_(Commander.None, "Rake"),
+            Hand = Side_(Commander.None, "Mandate:Sickle*4,Gleaner*2", "Decree:Thresher*2"),
+            Owner = Side.Collective, BattleSeed = 1, FieldSeed = 3, DebrisPercent = 8, KeepEvents = true,
+        }, null, NoClose);
+        b.Begin();
+        var m = b.View(Side.Hand).Own.First(u => u.ClassName == "Mandate");
+        var d = b.View(Side.Hand).Own.First(u => u.ClassName == "Decree");
+        b.Submit(Side.Hand, new LaunchOrder(m.Id));
+        Steps(b, 60);
+        var sq = b.View(Side.Hand).Own.Where(u => u.IsSquadron && !u.Docked).Select(u => u.Id).ToList();
+        Assert.Equal(6, sq.Count);
+        b.Submit(Side.Hand, new DefendOrder(sq, d.Id));
+        Steps(b, 30);
+        Assert.Contains(b.View(Side.Hand).Own.Where(u => sq.Contains(u.Id)), u => u.StepFrom != u.StepTo); // some are mid-step when recalled
+        b.Submit(Side.Hand, new RecallOrder(m.Id));
+        int done = StepUntil(b, () => U(b, m.Id).DockedSquadrons!.Count == 6, 600);
+        Assert.True(done > 0, "not every squadron docked: " + string.Join(" ", b.View(Side.Hand).Own.Where(u => sq.Contains(u.Id) && !u.Docked).Select(u => $"{u.Id}@{u.Anchor}")));
+    }
+
+    [Fact] // m7-battle-tactical T83: views for the screen (Admiral 2026-12-12): stranded if several ships leave, seen squadrons' craft, own closing clock only
+    public void ScreenViewsForSquadronsAndClosing()
+    {
+        // two carriers each with 2 squadrons out and no other carrier: each alone strands 0 (the other has room), together all 4
+        var b = Fix(new[] { "Rake" }, new[] { "Decree:Sickle*2", "Decree:Sickle*2", "Writ" });
+        b.PutForTest(0, new Tile(0, -12), 4);
+        var hand = b.View(Side.Hand).Own;
+        var decrees = hand.Where(u => u.ClassName == "Decree").Select(u => u.Id).ToList();
+        foreach (int c in decrees) b.Submit(Side.Hand, new LaunchOrder(c));
+        Steps(b, 80);
+        Assert.Equal(4, b.View(Side.Hand).Own.Count(u => u.IsSquadron && !u.Docked));
+        Assert.Equal(4, b.StrandedIfTheseLeave(Side.Hand, decrees));
+        Assert.Equal(b.View(Side.Hand).Own.Single(u => u.Id == decrees[0]).StrandedIfLeaves, b.StrandedIfTheseLeave(Side.Hand, new[] { decrees[0] }));
+        // a seen enemy squadron shows its craft
+        var q = b.View(Side.Hand).Own.First(u => u.IsSquadron && !u.Docked);
+        b.PutForTest(q.Id, new Tile(0, -11), 0);
+        Steps(b, 2);
+        var seen = b.View(Side.Collective).Enemies.Single(e => e.Id == q.Id);
+        Assert.Equal(12, seen.Craft);
+        // closing clock: each side sees only its own entry
+        var c2 = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        c2.Begin();
+        Assert.True(c2.View(Side.Collective).TicksToClose[(int)Side.Collective] > 0);
+        Assert.Equal(-1, c2.View(Side.Hand).TicksToClose[(int)Side.Collective]);
+        Assert.True(c2.ObserverView().TicksToClose[(int)Side.Collective] > 0);
+    }
 }
 
 internal static class UnitViewMoving
