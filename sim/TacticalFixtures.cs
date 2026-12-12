@@ -20,7 +20,7 @@ internal static class TacticalFixtures
     private static readonly string[] MainH = { "Mandate:2", "Decree:3", "Writ:4" };
 
     private sealed record Run(string Name, string[] Coll, string[] Hand, int Debris, string Defender = "scripted", string Attacker = "scripted",
-        TacticalParams? P = null, IReadOnlyList<ulong>? Seeds = null);
+        TacticalParams? P = null, IReadOnlyList<ulong>? Seeds = null, bool Neutral = false);
 
     private sealed class Out
     {
@@ -110,6 +110,48 @@ internal static class TacticalFixtures
                 Row(new Run($"main 14%, TacticalDamagePercent {pct}", MainC, MainH, 14, P: new TacticalParams { TacticalDamagePercent = pct }), seeds);
             }
         }
+        if (only is "G")
+        {
+            // round 2c (Admiral's review of #578): side order, arriving turned, other firing sides at reduced damage
+            Section("G. Round 2c: neutral mirror (no owner, both advance) and SecondarySidePercent 100 / 50 / 0");
+            var many = Enumerable.Range(1, Math.Max(n, 200)).Select(x => (ulong)x).ToList();
+            var idOrder = new TacticalParams { AlternateSideOrder = false, ArriveTurned = false };
+            Row(new Run($"8 v 8 Decree, neutral, id order ({many.Count})", dec8, dec8, 8, "charge", P: idOrder, Neutral: true), many);
+            Row(new Run($"8 v 8 Decree, neutral, alternate ({many.Count})", dec8, dec8, 8, "charge", P: new TacticalParams { ArriveTurned = false }, Neutral: true), many);
+            Row(new Run($"8 v 8 Decree, neutral, alternate+turned ({many.Count})", dec8, dec8, 8, "charge", Neutral: true), many);
+            Row(new Run($"3 v 3 Mandate, neutral, id order ({many.Count})", new[] { "Mandate:3" }, new[] { "Mandate:3" }, 8, "charge", P: idOrder, Neutral: true), many);
+            Row(new Run($"3 v 3 Mandate, neutral, alternate+turned ({many.Count})", new[] { "Mandate:3" }, new[] { "Mandate:3" }, 8, "charge", Neutral: true), many);
+            var plain = new TacticalParams { ArriveTurned = false };
+            Row(new Run("8 v 8 Decree, head on, plain arrival (#578)", dec8, dec8, 8, P: plain), seeds);
+            Row(new Run("8 v 8 Decree, head on, arrive turned", dec8, dec8, 8), seeds);
+            Row(new Run("8 v 8 Decree, defender advances, plain arrival", dec8, dec8, 8, "charge", P: plain), seeds);
+            Row(new Run("8 v 8 Decree, defender advances, arrive turned", dec8, dec8, 8, "charge"), seeds);
+            Row(new Run("main, head on, plain arrival (#578)", MainC, MainH, 8, P: plain), seeds);
+            Row(new Run("main 14%, head on, plain arrival (#578)", MainC, MainH, 14, P: plain), seeds);
+            Row(new Run("main 14%, head on, arrive turned", MainC, MainH, 14), seeds);
+            foreach (int sp in new[] { 100, 50, 0 })
+            {
+                var p = new TacticalParams { SecondarySidePercent = sp };
+                Row(new Run($"8 v 8 Decree, head on, secondary {sp}", dec8, dec8, 8, P: p), seeds);
+                Row(new Run($"8 v 8 Decree, pincer, secondary {sp}", dec8, dec8, 8, Attacker: "pincer", P: p), seeds);
+                Row(new Run($"main, head on, secondary {sp}", MainC, MainH, 8, P: p), seeds);
+                Row(new Run($"main, pincer, secondary {sp}", MainC, MainH, 8, Attacker: "pincer", P: p), seeds);
+            }
+            Row(new Run("8 v 8 Decree, head on, no debris", dec8, dec8, 0), seeds);
+            Row(new Run("8 v 8 Decree, head on, no debris, owner none", dec8, dec8, 0, Neutral: true), seeds);
+            Row(new Run("8 v 8 Decree, head on, no debris, pincer", dec8, dec8, 0, Attacker: "pincer"), seeds);
+            Row(new Run("main, head on, no debris", MainC, MainH, 0), seeds);
+            Row(new Run("main, pincer, no debris", MainC, MainH, 0, Attacker: "pincer"), seeds);
+            Row(new Run("equal cost 412 v 416, head on, no debris", new[] { "Ark:2", "Rake:2", "Grudge:2", "Wasp:2" }, new[] { "Mandate:2", "Decree:2", "Writ:4" }, 0), seeds);
+            Row(new Run("8 v 8 Decree, head on, 8%, owner none", dec8, dec8, 8, Neutral: true), seeds);
+            var sp2 = new TacticalParams { ScriptedSpreadOnContact = true };
+            Row(new Run("8 v 8 Decree, head on, spread on contact", dec8, dec8, 8, P: sp2), seeds);
+            Row(new Run("main, head on, spread on contact", MainC, MainH, 8, P: sp2), seeds);
+            Row(new Run("8 v 8 Decree, neutral, spread on contact (200)", dec8, dec8, 8, "charge", P: sp2, Neutral: true), Enumerable.Range(1, Math.Max(n, 200)).Select(x => (ulong)x).ToList());
+            var eqC2 = new[] { "Ark:2", "Rake:2", "Grudge:2", "Wasp:2" }; var eqH2 = new[] { "Mandate:2", "Decree:2", "Writ:4" };
+            Row(new Run("equal cost 412 v 416, head on, plain arrival (#578)", eqC2, eqH2, 8, P: plain), seeds);
+            Row(new Run("equal cost 412 v 416, head on, arrive turned", eqC2, eqH2, 8), seeds);
+        }
         if (only is "" or "F")
         {
             Section("F. Closing field against a hiding attacker (passive at its edge all battle, no admiral)");
@@ -168,7 +210,7 @@ internal static class TacticalFixtures
         var data = p.SightBase != new TacticalParams().SightBase ? TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p) : TacticalData.Default;
         var setup = new TacticalSetup
         {
-            Collective = SideOf(run.Coll, run.Attacker == "hide" ? Commander.None : Commander.Scripted), Hand = SideOf(run.Hand), Owner = Side.Hand,
+            Collective = SideOf(run.Coll, run.Attacker == "hide" ? Commander.None : Commander.Scripted), Hand = SideOf(run.Hand), Owner = run.Neutral ? null : Side.Hand,
             FieldSeed = seed, BattleSeed = seed, DebrisPercent = run.Debris, KeepEvents = true,
         };
         HoldAdmiral? hold = null; PincerAdmiral? pin = null;

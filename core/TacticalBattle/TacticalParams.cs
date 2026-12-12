@@ -84,6 +84,9 @@ public sealed record TacticalParams
     public int ReachDpsSharePercent { get; init; } = 90;
     /// <summary>A ship fires only its strongest side against its chosen target. Admiral (Q1 alternative), DEFAULT off. rule: m7-battle-tactical §8.4</summary>
     public bool StrongestSideOnly { get; init; }
+    /// <summary>Damage of every firing side other than the ship's strongest side with a target this beat, in percent (round 2c experiment:
+    /// 100 / 50 / 0; 0 = only the strongest side fires). Admiral 2026-12-12 (review of #578), DEFAULT 100 = today. rule: m7-battle-tactical §8.4</summary>
+    public int SecondarySidePercent { get; init; } = 100;
     /// <summary>Damage of a shot that comes in on the target's aft side, in percent (Step 2b facing lever; Admiral experiment 150). DEFAULT 100 = today. rule: m7-battle-tactical §10.8</summary>
     public int AftHitDamagePercent { get; init; } = 100;
     /// <summary>Every weapon's damage in the played battle, in percent (Step 2b length lever; the number battle is untouched). Admiral 50 (2026-12-12, the only lever that met the 6-minute mark). rule: m7-battle-tactical §10.8</summary>
@@ -100,6 +103,22 @@ public sealed record TacticalParams
     /// <summary>Ships of one side attacking take their own firing positions (no shared goal tile, no parked ship's tile). Admiral 2026-12-12
     /// (Step 2b review, ask 1), DEFAULT on; off = the first slice's queueing approach, kept for comparison. rule: m7-battle-tactical §11 (Attack)</summary>
     public bool AttackSpread { get; init; } = true;
+
+    /// <summary>Neither side plans, claims or moves first by unit id: units take turns side by side (one of each side in id order), and the side
+    /// that leads alternates every tick; the admirals think in the same alternating order. Admiral 2026-12-12 (review of #578, round 2c),
+    /// DEFAULT on; off = id order (the Collective first), kept for comparison. rule: m7-battle-tactical §Tick order</summary>
+    public bool AlternateSideOrder { get; init; } = true;
+    /// <summary>An Attack approach ends along the reach ring so the ship enters reach already showing its strongest side; a Move with an
+    /// arrival facing turns on its last step where the path allows. Admiral 2026-12-12 (review of #578, round 2c), DEFAULT on;
+    /// off = arrive, then turn. rule: m7-battle-tactical §7.4, §11 (Attack)</summary>
+    public bool ArriveTurned { get; init; } = true;
+    /// <summary>How much longer (in diagonal steps of path cost) an arrive-turned path may be than the plain path before the plain path is kept.
+    /// Rules lead's DEFAULT 2 (round 2c). rule: m7-battle-tactical §7.4, §11 (Attack)</summary>
+    public int ArriveTurnedDetourSteps { get; init; } = 2;
+
+    /// <summary>Scripted admiral experiment (round 2c): for 30 s after its line engages, each ship attacks the nearest enemy it can hurt instead of
+    /// the fleet's focus. Rules lead, DEFAULT off. rule: m7-battle-tactical §16.2</summary>
+    public bool ScriptedSpreadOnContact { get; init; }
 
     // ---- behaviour. rule: m7-battle-tactical §12
     /// <summary>0 aggressive, 1 defensive, 2 passive. DEFAULT defensive. rule: m7-battle-tactical §12</summary>

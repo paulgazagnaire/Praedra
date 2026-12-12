@@ -159,7 +159,50 @@ public sealed partial class TacticalBattle
     {
         u.LegPlanned = true;
         var goal = u.Waypoints[0];
-        SetPath(u, FindPath(u, t => t == goal, goal, blockAll) ?? Nearest(u, goal, blockAll));
+        var direct = FindPath(u, t => t == goal, goal, blockAll);
+        var path = direct ?? Nearest(u, goal, blockAll);
+        if (direct is { Count: > 0 } && u.Waypoints.Count == 1 && u.FinalFacing >= 0 && _p.ArriveTurned && CanTurn(u))
+        {
+            // the last leg of a move with an arrival facing: end with a step in that facing where the path allows, so the ship arrives turned.
+            // rule: m7-battle-tactical §7.6 (arrive turned, round 2c)
+            int f = u.FinalFacing;
+            var turned = TurnedPath(u, t => t == goal, _ => f, null, blockAll, goal.Step((f + 4) % 8));
+            if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepDiag) path = turned;
+        }
+        SetPath(u, path);
+    }
+
+    /// <summary>
+    /// Arrive turned: the cheapest path that ends with one step into a goal tile g in the direction facingAt(g), from a tile p that is not
+    /// inReach (when given). Null when there is none. Ties as <see cref="FindPath"/>; the step out of p is the first direction N to NW that fits.
+    /// rule: m7-battle-tactical §7.6, §11 (Attack, arrive turned; round 2c)
+    /// </summary>
+    private List<Tile>? TurnedPath(U u, Func<Tile, bool> goal, Func<Tile, int> facingAt, Func<Tile, bool>? inReach, bool blockAll, Tile? heur = null)
+    {
+        var ships = ShipBlocks(u, blockAll);
+        int Into(Tile p)
+        {
+            if (inReach != null && inReach(p)) return -1;
+            for (int d = 0; d < 8; d++)
+            {
+                var g = p.Step(d);
+                if (_field.In(g) && goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
+            }
+            return -1;
+        }
+        List<Tile>? path = Into(u.Anchor) >= 0 ? new List<Tile>() : FindPath(u, p => Into(p) >= 0, heur, blockAll);
+        if (path == null) return null;
+        var last = path.Count > 0 ? path[^1] : u.Anchor;
+        path.Add(last.Step(Into(last)));
+        return path;
+    }
+
+    /// <summary>Path cost from the unit's anchor (edge 1,200, diagonal 1,680). rule: m7-battle-tactical §2.3</summary>
+    private long PathCost(U u, List<Tile> path)
+    {
+        long c = 0; var a = u.Anchor;
+        foreach (var n in path) { c += Dirs.Diagonal(Dirs.Of(a, n)) ? _p.StepDiag : _p.StepOrtho; a = n; }
+        return c;
     }
 
     private void SetPath(U u, List<Tile>? path)

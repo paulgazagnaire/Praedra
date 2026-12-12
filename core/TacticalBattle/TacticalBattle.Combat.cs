@@ -11,7 +11,7 @@ public sealed partial class TacticalBattle
 
     private void PlanBeat()
     {
-        foreach (var u in _u)
+        foreach (var u in TurnOrder()) // neither side plans or claims first by id (AlternateSideOrder). rule: m7-battle-tactical §Tick order
         {
             if (!u.OnField || u.Countdown >= 0) continue;
             switch (u.Kind)
@@ -140,7 +140,15 @@ public sealed partial class TacticalBattle
                 if (!o.Moving && o.PathIdx >= o.Path.Count) foreach (var x in o.Tiles) (taken ??= new()).Add(x);
             }
         bool Goal(Tile p) { var aim = AimTile(p, t); return Field.Within(p, aim, reach) && KnownClear(u.S, p, aim) && (taken == null || !taken.Contains(p)); }
-        var path = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll) ?? Nearest(u, t.Anchor, blockAll);
+        var direct = Goal(u.Anchor) ? new List<Tile>() : FindPath(u, Goal, null, blockAll);
+        var path = direct ?? Nearest(u, t.Anchor, blockAll);
+        if (direct is { Count: > 0 } && _p.ArriveTurned && CanTurn(u))
+        {
+            // arrive turned (round 2c): the last step runs along the reach ring, from a tile outside reach, in the facing that shows the strongest
+            // side to the target, so the ship turns before it enters reach. rule: m7-battle-tactical §11 (Attack, arrive turned)
+            var turned = TurnedPath(u, Goal, g => FacingFor(arc, Dirs.Toward(g, AimTile(g, t))), p => Field.Within(p, AimTile(p, t), reach), blockAll);
+            if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepDiag) path = turned;
+        }
         SetPath(u, path);
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
@@ -439,26 +447,28 @@ public sealed partial class TacticalBattle
                 long score = threat[e.Id] * Math.Min(1000, expected * 1000 / remaining);
                 if (score > bestScore[ai]) { bestScore[ai] = score; chosen[ai] = e.Id; aims[ai] = aim; }
             }
-            if (_p.StrongestSideOnly)
+            int strong = -1;
+            if (_p.StrongestSideOnly || _p.SecondarySidePercent != 100)
             {
-                // the alternative for comparison (g): only the side with the highest dps against its own pick fires. rule: m7-battle-tactical §8.4
-                int keep = -1; long kv = -1;
+                // the strongest firing side: the highest dps against its own pick (the attack target first). rule: m7-battle-tactical §8.4
+                long kv = -1;
                 foreach (var arc in TieOrder)
                 {
                     int ai = (int)arc;
                     if (chosen[ai] < 0) continue;
                     long v = ArcDpsAt(u, arc, _u[chosen[ai]], aims[ai]);
                     if (chosen[ai] == ordered) v = long.MaxValue;
-                    if (v > kv) { kv = v; keep = ai; }
+                    if (v > kv) { kv = v; strong = ai; }
                 }
-                for (int ai = 0; ai < 4; ai++) if (ai != keep) chosen[ai] = -1;
+                // the alternative for comparison (g), and SecondarySidePercent 0: only that side fires
+                if (_p.StrongestSideOnly || _p.SecondarySidePercent <= 0) for (int ai = 0; ai < 4; ai++) if (ai != strong) chosen[ai] = -1;
             }
             for (int ai = 0; ai < 4; ai++)
             {
                 if (chosen[ai] >= 0 && chosen[ai] != u.ArcTarget[ai]) { u.ArcTarget[ai] = chosen[ai]; u.ArcBeat[ai] = beat; }
                 if (chosen[ai] < 0) u.ArcTarget[ai] = -1;
             }
-            Fire(u, chosen, aims);
+            Fire(u, chosen, aims, strong);
         }
 
         ApplyDamage(beat);
@@ -501,7 +511,9 @@ public sealed partial class TacticalBattle
     }
 
     /// <summary>One hit draw per active gun of every battery that fires (deflected or not). rule: m7-battle-tactical §10.8, §Random draws (a)</summary>
-    private void Fire(U u, int[] chosen, Tile[] aims)
+    /// <summary>Fires every loaded battery of an arc with a target. <paramref name="strong"/>: the strongest firing side when
+    /// SecondarySidePercent is not 100 (the other sides fire at that percent), else -1. rule: m7-battle-tactical §8.4, §10.8</summary>
+    private void Fire(U u, int[] chosen, Tile[] aims, int strong)
     {
         long hr = u.HullRatio;
         for (int bi = 0; bi < u.C.Batteries.Count; bi++)
@@ -519,6 +531,7 @@ public sealed partial class TacticalBattle
             // the played-battle scale and the aft lever apply to what gets through, after the deflection test on the full shot. rule: m7-battle-tactical §10.8
             long pct = _p.TacticalDamagePercent;
             if (_p.AftHitDamagePercent != 100 && OnAft(t, u.Anchor)) pct = pct * _p.AftHitDamagePercent / 100;
+            if (strong >= 0 && ai != strong) pct = pct * _p.SecondarySidePercent / 100; // round 2c: a secondary firing side. rule: m7-battle-tactical §8.4
             int hits = 0;
             for (int g = 0; g < guns; g++)
                 if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg, Pct = pct }); }

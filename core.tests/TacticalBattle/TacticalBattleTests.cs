@@ -1276,4 +1276,95 @@ public class TacticalBattleTests
         // shots that clear deflection on their full value reach the shield at the scaled value
         Assert.Contains(ev, e => e is Damage dm && dm.Target == ti && dm.ShieldLost > 0);
     }
+
+    // ---------------------------------------------------------------- round 2c (Admiral review of #578)
+
+    [Fact] // m7-battle-tactical T65: neither side plans, claims or moves first by id; the leading side alternates
+    public void TurnOrderAlternatesSides()
+    {
+        var b = Fix(new[] { "Rake", "Rake" }, new[] { "Decree", "Decree" });
+        Assert.Equal(new[] { 2, 0, 3, 1 }, b.TurnOrderForTest()); // tick 0: the Hand leads
+        b.Step();
+        Assert.Equal(new[] { 0, 2, 1, 3 }, b.TurnOrderForTest()); // tick 1: the Collective leads
+        var off = Fix(new[] { "Rake", "Rake" }, new[] { "Decree", "Decree" }, NoClose with { AlternateSideOrder = false });
+        Assert.Equal(new[] { 0, 1, 2, 3 }, off.TurnOrderForTest());
+    }
+
+    /// <summary>A Rake (broadside 120 v fore 70) attacks a passive Mandate seen by a Wasp; the Rake's facing on the tick it first has the target
+    /// within its planned range.</summary>
+    private static (int Facing, int Toward) EnterReach(bool turned)
+    {
+        var b = Fix(new[] { "Rake", "Wasp" }, new[] { "Mandate" }, NoClose with { ArriveTurned = turned }, d: 34);
+        b.PutForTest(0, new Tile(0, -14), 4);
+        b.PutForTest(1, new Tile(6, -3), 4);
+        b.PutForTest(2, new Tile(0, 0), 0);
+        b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.Step();
+        b.Submit(Side.Collective, new AttackOrder(new[] { 0 }, 2));
+        // the planned range: against a shielded Mandate the Rake's best range is its ion cannons' reach (90% of the side's dps), §11
+        int reach = TacticalData.Default.Class("Rake").Batteries.Where(x => x.Arc == Arc.Port).Min(x => x.Reach);
+        StepUntil(b, () => Field.Within(U(b, 0).Anchor, new Tile(0, 0), reach), 3000);
+        var r = U(b, 0);
+        Assert.True(Field.Within(r.Anchor, new Tile(0, 0), reach));
+        return (r.Facing, Dirs.Toward(r.Anchor, new Tile(0, 0)));
+    }
+
+    [Fact] // m7-battle-tactical T66: an attack approach enters reach already showing the strongest side
+    public void AttackArrivesTurned()
+    {
+        var (f, d) = EnterReach(true);
+        Assert.True(f == (d + 2) % 8 || f == (d + 6) % 8, $"facing {f}, target bearing {d}: a broadside should face it");
+        var (f0, d0) = EnterReach(false);
+        Assert.Equal(d0, f0); // the plain approach enters bow first and turns in reach
+    }
+
+    private static (int AtArrival, int Final) MoveTurned(bool turned)
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Decree" }, NoClose with { ArriveTurned = turned });
+        b.PutForTest(1, new Tile(-6, 0), 2);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }, 0));
+        StepUntil(b, () => U(b, 1).Anchor == new Tile(0, 0), 3000);
+        int at = U(b, 1).Facing;
+        StepUntil(b, () => U(b, 1).Order == OrderKind.None, 3000);
+        return (at, U(b, 1).Facing);
+    }
+
+    [Fact] // m7-battle-tactical T67: a move with an arrival facing ends with a step in that facing where the path allows
+    public void MoveArrivesTurned()
+    {
+        Assert.Equal((0, 0), MoveTurned(true));
+        Assert.Equal((2, 0), MoveTurned(false)); // plain: arrives facing the way it went, then turns
+    }
+
+    /// <summary>A Decree facing north fires its fore side (the strongest) at a Rake to the north and its starboard side at a Rake to the east.</summary>
+    private static List<TacticalEvent> TwoSides(int secondary)
+    {
+        var b = Fix(new[] { "Rake", "Rake" }, new[] { "Decree" }, NoClose with { SecondarySidePercent = secondary });
+        b.PutForTest(0, new Tile(0, -4), 4);
+        b.PutForTest(1, new Tile(4, 0), 6);
+        b.PutForTest(2, new Tile(0, 0), 0);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.SetBehaviourForTest(2, Behaviour.Defensive);
+        b.DrainEvents(null);
+        var ev = new List<TacticalEvent>();
+        for (int i = 0; i < 60; i++) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        Assert.Equal(0, U(b, 2).Facing);
+        return ev;
+    }
+
+    [Fact] // m7-battle-tactical T68: SecondarySidePercent scales every firing side but the strongest; 0 = only the strongest side fires
+    public void SecondarySideScale()
+    {
+        Damage First(List<TacticalEvent> ev, int t) => ev.OfType<Damage>().First(d => d.Target == t);
+        var full = TwoSides(100); var half = TwoSides(50); var none = TwoSides(0);
+        Assert.Contains(full, e => e is Salvo s && s.Shooter == 2 && s.Arc == Arc.Starboard);
+        Assert.DoesNotContain(none, e => e is Salvo s && s.Shooter == 2 && s.Arc == Arc.Starboard);
+        Assert.Contains(none, e => e is Salvo s && s.Shooter == 2 && s.Arc == Arc.Fore);
+        // the strongest side is untouched, the other side lands half (same dice: the percent draws nothing)
+        Assert.Equal(First(full, 0).ShieldLost + First(full, 0).HullLost, First(half, 0).ShieldLost + First(half, 0).HullLost);
+        long f1 = First(full, 1).ShieldLost + First(full, 1).HullLost, h1 = First(half, 1).ShieldLost + First(half, 1).HullLost;
+        Assert.True(f1 > 0 && Math.Abs(2 * h1 - f1) <= 2, $"starboard: {f1} at 100, {h1} at 50");
+    }
 }
