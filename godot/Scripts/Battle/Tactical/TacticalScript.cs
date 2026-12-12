@@ -366,8 +366,13 @@ public partial class TacticalScreen
         await Reveal(crowded.Key);
         _distGoal = 7000; await Frames(30);
         var at = ScreenOf(crowded.Key);
-        MoveMouse(at, Vector2.Zero); await Frames(3);
-        sc.Check(!_hoverPanel.Visible, "the list waits a moment before it opens (hover delay)");
+        MoveMouse(new Vector2(GetViewportRect().Size.X - 40, GetViewportRect().Size.Y * 0.45f), Vector2.Zero); await Frames(2); // off the tile first (the click before opened its list)
+        sc.Check(!_hoverPanel.Visible, "away from the tile its list closes");
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        MoveMouse(at, Vector2.Zero); await Frames(1);
+        // the cloud renders slowly: check the delay only when this frame came within it
+        if (Time.GetTicksMsec() / 1000.0 - t0 < HoverDelay) sc.Check(!_hoverPanel.Visible, "the list waits a moment before it opens (hover delay)");
+        else sc.Log("hover delay not checked: the frame took longer than the delay");
         for (int i = 0; i < 120 && !_hoverPanel.Visible; i++) await Frames(1);
         var rows = Tree(_hoverBox).OfType<Button>().Where(b => b.HasMeta("unit") && !b.IsQueuedForDeletion()).ToList();
         sc.Check(_hoverPanel.Visible && rows.Count == crowded.Count(), $"the tile {crowded.Key} lists its {crowded.Count()} units ({rows.Count} rows)");
@@ -476,7 +481,7 @@ public partial class TacticalScreen
         sc.Check(_banner.Visible && BannerLines.FirstOrDefault()?.StartsWith("Fire or advance: your edge of the field closes in 0:30") == true,
             $"30 s before the first row: the banner counts down ({BannerLines.FirstOrDefault()})");
         sc.Check(_nextRow.Count > 0 && _nextRow.All(t => !_b.ClosingTiles(_eyes, _view.ClosedRows[H]).Contains(t)), $"the row that closes next is shown ({_nextRow.Count} tiles)");
-        ShowWholeField(); await Frames(45);
+        FocusOn(_own.Select(u => u.Id)); _distGoal = 22000; await Frames(45);
         await Shot(sc, "closing-1-countdown.png");
 
         await Until(() => _view.TicksToClose[H] <= 80, 400);
@@ -502,7 +507,7 @@ public partial class TacticalScreen
         await Until(() => Own(mandate.Id) == null, 3000);
         await Until(() => BannerLines.Any(l => l.Contains("no carrier with room")), 20);
         sc.Check(Own(mandate.Id) == null && BannerLines.Any(l => l.Contains("no carrier with room")), $"the Mandate pushed out: its squadrons out are called out ({BannerLines.LastOrDefault()})");
-        ShowWholeField(); await Frames(45);
+        FocusOn(_own.Select(u => u.Id)); _distGoal = 22000; await Frames(45);
         await Shot(sc, "closing-4-stranded.png");
         sc.Finish(GetTree());
     }

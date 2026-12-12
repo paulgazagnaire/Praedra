@@ -30,10 +30,11 @@ public partial class TacticalScreen
 
     void BuildWarnings()
     {
+        // across the top between the roster and the right edge, under the top bar; as tall as its lines
         _banner = Ui.Hud(14, 8);
-        _banner.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
-        _banner.GrowHorizontal = GrowDirection.Both;
-        _banner.OffsetTop = 62;
+        _banner.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
+        _banner.OffsetLeft = 250; _banner.OffsetRight = -250; _banner.OffsetTop = 62;
+        _banner.GrowVertical = GrowDirection.End;
         _banner.MouseFilter = MouseFilterEnum.Ignore;
         _bannerBox = Ui.VBox(4);
         _bannerBox.MouseFilter = MouseFilterEnum.Ignore;
@@ -112,17 +113,18 @@ public partial class TacticalScreen
         if (key == string.Join("\n", BannerLines)) return;
         BannerLines.Clear();
         BannerLines.AddRange(lines.Select(l => l.text));
-        foreach (Node c in _bannerBox.GetChildren()) c.QueueFree();
+        foreach (Node c in _bannerBox.GetChildren()) { _bannerBox.RemoveChild(c); c.QueueFree(); }
         foreach (var (text, c) in lines)
         {
-            var l = Ui.Label(text, null, c, 18, wrap: false);
+            var l = Ui.Label(text, null, c, 18);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
             l.HorizontalAlignment = HorizontalAlignment.Center;
             l.MouseFilter = MouseFilterEnum.Ignore;
             _bannerBox.AddChild(l);
         }
         _banner.Visible = lines.Count > 0;
         _banner.AddThemeStyleboxOverride("panel", Look.Box(_bannerDanger ? new Color(0.30f, 0.04f, 0.05f, 0.88f) : new Color(0.06f, 0.07f, 0.10f, 0.88f)));
-        _banner.ResetSize();
+        _banner.OffsetBottom = _banner.OffsetTop; // shrink to the new lines (the container grows back to fit them)
     }
 
     /// <summary>The row of your edge that closes next: a red shade while the countdown runs, flashing for its last 10 s.</summary>

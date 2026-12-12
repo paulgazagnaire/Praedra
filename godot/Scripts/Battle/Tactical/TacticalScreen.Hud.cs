@@ -461,7 +461,7 @@ public partial class TacticalScreen
     }
 
     /// <summary>A click on a crowded tile opens its list at once.</summary>
-    void OpenHoverListNow(Vector2 at) { _hoverNow = true; _hoverListTile = int.MinValue; HoverList(at); }
+    void OpenHoverListNow(Vector2 at) { _hoverNow = true; _hoverListTile = int.MinValue; HoverList(at); _hoverNow = false; }
 
     void HoverList(Vector2 at)
     {
@@ -469,6 +469,7 @@ public partial class TacticalScreen
         var units = _hover is Tile t ? AllUnits.Where(u => u.Tiles.Contains(t)).OrderBy(u => !Blue(u.Side)).ThenBy(u => u.IsSquadron).ThenBy(u => u.Id).ToList() : new List<UnitView>();
         var marks = _hover is Tile t2 ? _view.Markers.Where(m => m.Tiles.Contains(t2) && units.All(u => u.Id != m.Id)).ToList() : new List<MarkerView>();
         int key = units.Count + marks.Count > 1 && _hover is Tile k ? k.X * 1000 + k.Y : int.MinValue;
+        if (key != _hoverPendingKey) _hoverPendingKey = int.MinValue; // the mouse left the tile it waited on: the wait starts again
         if (key == _hoverListTile) { if (key != int.MinValue) _hoverPanel.Position = at + new Vector2(18, 12); return; }
         // a crowded tile's list opens after the mouse rests on it a moment (Paul: on hover), or at once on a click (OpenHoverListNow)
         if (key != int.MinValue && !_hoverNow)
