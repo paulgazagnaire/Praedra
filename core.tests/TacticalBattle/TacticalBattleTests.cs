@@ -791,9 +791,13 @@ public class TacticalBattleTests
         b.PutForTest(1, new Tile(0, 15), 0);  // the defender's Writ on its own edge row; never seen (T59 covers the clock start)
         int a = b.ClockStartForTest(Side.Collective), c = a + 900;
         var ev = new List<TacticalEvent>();
-        while (b.Tick < c) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
+        var handEv = new List<TacticalEvent>(); var collEv = new List<TacticalEvent>();
+        while (b.Tick < c) { b.Step(); ev.AddRange(b.DrainEvents(null)); handEv.AddRange(b.DrainEvents(Side.Hand)); collEv.AddRange(b.DrainEvents(Side.Collective)); }
         Assert.Empty(ev.OfType<RowClosed>());
         Assert.Contains(ev, e => e is ClosingWarning w && w.TicksLeft == 300 && w.Tick == c - 300);
+        // the warning is the attacker's own: the defender is not told the attacker's quiet clock (Dev lead on #583)
+        Assert.Contains(collEv, e => e is ClosingWarning);
+        Assert.DoesNotContain(handEv, e => e is ClosingWarning or ClosingStopped);
         b.Step(); ev.AddRange(b.DrainEvents(null));
         var first = Assert.Single(ev.OfType<RowClosed>());
         Assert.Equal((c, Side.Collective, -15), (first.Tick, first.Side, first.Row));
@@ -954,7 +958,7 @@ public class TacticalBattleTests
         Assert.Equal(r.Units.Count(u => u.End == UnitEnd.Destroyed), r.Units.Sum(u => u.Kills));
     }
 
-    [Fact, Trait("Category", "Play")] // m7-battle-tactical T53
+    [Fact, Trait("Category", "Speed")] // m7-battle-tactical T53 (its own CI run: a wall-clock bar must not share the CPU with other tests)
     public void Speed20v20()
     {
         var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();

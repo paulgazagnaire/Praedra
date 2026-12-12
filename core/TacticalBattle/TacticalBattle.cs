@@ -87,7 +87,8 @@ public sealed partial class TacticalBattle
     /// <summary>The closing clock of each attacker side counts from no earlier than this tick (held at the current tick while an enemy interdiction field is on). rule: m7-battle-tactical §17.2</summary>
     private readonly int[] _quietFloor = { int.MinValue / 2, int.MinValue / 2 };
     private readonly bool[] _blockedByInterdiction = new bool[2];
-    private readonly bool[] _brokeOff = new bool[2];
+    private readonly bool[] _brokeOff = new bool[2];   // the side announced it is breaking off (told to itself)
+    private readonly bool[] _breakSeen = new bool[2];  // ...and the enemy has been told, on first sight of one of its leaving ships
     private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never
@@ -479,7 +480,8 @@ public sealed partial class TacticalBattle
                 }
                 break;
             case BreakOffOrder:
-                if (!_brokeOff[s]) { _brokeOff[s] = true; Emit(new BreakingOff(Tick, SideOf(s)), 7); }
+                // under fog: the breaking side is told now; the enemy only when it first sees one of the leaving ships (BreakOffSight; Admiral)
+                if (!_brokeOff[s]) { _brokeOff[s] = true; Emit(new BreakingOff(Tick, SideOf(s)), MaskOf(s)); }
                 break;
             case StopOrder: foreach (var u in units) ClearOrder(u); break;
             case InterdictionOrder io: units[0].Interdicting = io.On; break; // events come with the specials step. rule: m7-battle-tactical §15.1
@@ -592,7 +594,8 @@ public sealed partial class TacticalBattle
                 if (ao.Target < 0 || ao.Target >= _u.Count) return Reject.TargetUnknown;
                 var t = _u[ao.Target];
                 if (t.S == s) return Reject.TargetFriendly;
-                if (!t.OnField || (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id))) return Reject.TargetUnknown;
+                // a marker of a unit that left unseen stays a valid target: refusing it would tell the side it is gone (Dev lead on #581)
+                if (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id)) return Reject.TargetUnknown;
                 foreach (int id in ao.Units) if (!_u[id].C.HasWeapon) return Reject.NoWeapon;
                 return null;
             case RetreatOrder ro2:
@@ -788,6 +791,7 @@ public sealed partial class TacticalBattle
         foreach (var u in TurnOrder()) if (u.OnField) MoveTick(u);
         // 5 sight
         UpdateSight();
+        BreakOffSight();
         // 6 combat beat
         if (beat) CombatBeat(Tick / _p.BeatTicks);
         // 7 retreat
@@ -804,6 +808,26 @@ public sealed partial class TacticalBattle
                 if (_admiral[s] != null) _admiral[s]!.Think(View(SideOf(s)), new Sink(this, SideOf(s)));
             }
         Tick++;
+    }
+
+    /// <summary>
+    /// A break-off is told to the enemy at the first tick it sees one of the breaking side's ships under a retreat order (then or later), never
+    /// while it sees none: the notice must not tell what sight does not (Admiral on #585). rule: m7-battle-tactical §16.4.8
+    /// </summary>
+    private void BreakOffSight()
+    {
+        for (int s = 0; s < 2; s++)
+        {
+            if (!_brokeOff[s] || _breakSeen[s]) continue;
+            int o = 1 - s;
+            foreach (var u in _u)
+                if (u.S == s && u.OnField && !u.C.IsSquadron && u.Kind == OrderKind.Retreat && _seen[o][u.Id])
+                {
+                    _breakSeen[s] = true;
+                    Emit(new BreakingOff(Tick, SideOf(s)), 1 << o);
+                    break;
+                }
+        }
     }
 
     /// <summary>The side that goes first this tick: (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next

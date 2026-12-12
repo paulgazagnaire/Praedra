@@ -1,5 +1,5 @@
 key,value,tag,source
-CollectiveHitDropPoints,0,DEFAULT,"m7-battle-tactical §16.4 (rules lead lever; 0 = spec as written)"
+CollectiveHitDropPoints,15,Admiral,"m7-battle-tactical §16.4 (Admiral on #585: leave when the trade turns)"
 CollectiveHitLeaveRatio,110,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveInterdictRatio,150,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveLateTicks,2400,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
