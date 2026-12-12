@@ -17,24 +17,37 @@ public class TacticalScreenViewTests
         }, null, new TacticalParams { ClosingField = false });
     }
 
-    // m7-battle-tactical SV1: the sight tiles are exactly what an ordinary (not hiding) enemy would be seen on
+    // m7-battle-tactical SV1: an enemy (not hiding) is shown to a side exactly when one of its tiles is among that side's sight tiles. Checked
+    // against the engine's own sighting (the side view's enemy list) while two ships close on each other across debris, not against a copy of
+    // the formula
     [Fact]
-    public void SV1_SightTilesMatchTheEnginesSightTest()
+    public void SV1_SightTilesAgreeWithTheEnginesSighting()
     {
-        var b = Fix(new[] { "Rake" }, new[] { "Mandate", "Warrant" }, debris: 8, fieldSeed: 3);
-        b.Begin();
-        var tiles = b.SightTiles(Side.Hand).ToHashSet();
-        var own = b.View(Side.Hand).Own;
-        Assert.NotEmpty(tiles);
-        foreach (var t in b.Field.Tiles)
+        int seenTicks = 0, unseenTicks = 0;
+        for (ulong seed = 1; seed <= 4; seed++)
         {
-            bool expect = own.Any(u => (Math.Abs(t.X - u.Anchor.X) <= 1 && Math.Abs(t.Y - u.Anchor.Y) <= 1)
-                || (Field.Within(u.Anchor, t, u.Sight) && b.Field.Clear(u.Anchor, t)));
-            Assert.Equal(expect, tiles.Contains(t));
+            var b = Fix(new[] { "Rake" }, new[] { "Mandate" }, debris: 8, fieldSeed: seed);
+            b.Begin();
+            int hand = b.View(Side.Hand).Own.Single().Id, coll = b.View(Side.Collective).Own.Single().Id;
+            b.Submit(Side.Hand, new SetBehaviourOrder(new[] { hand }, Behaviour.Aggressive));
+            b.Submit(Side.Collective, new SetBehaviourOrder(new[] { coll }, Behaviour.Aggressive));
+            var centre = b.Field.Tiles.Where(t => b.Field.Open(t)).OrderBy(t => Field.Dist2(t, new Tile(0, 0))).First();
+            b.Submit(Side.Hand, new MoveOrder(new[] { hand }, new[] { centre }));
+            b.Submit(Side.Collective, new MoveOrder(new[] { coll }, new[] { centre }));
+            for (int i = 0; i < 1500 && b.Phase == Phase.Running; i++)
+            {
+                b.Step();
+                if (i % 5 != 0) continue;
+                var enemy = b.ObserverView().Own.FirstOrDefault(u => u.Id == coll);
+                if (enemy == null) break;
+                bool shown = b.View(Side.Hand).Enemies.Any(u => u.Id == coll);
+                var sight = b.SightTiles(Side.Hand).ToHashSet();
+                Assert.Equal(shown, enemy.Tiles.Any(sight.Contains));
+                if (shown) seenTicks++; else unseenTicks++;
+            }
         }
-        // a line through debris is not seen: with 8% debris at least one tile in radius is hidden behind it
-        var m = own[0];
-        Assert.Contains(b.Field.Tiles, t => Field.Within(m.Anchor, t, m.Sight) && !tiles.Contains(t));
+        // the check covered both cases
+        Assert.True(seenTicks > 0 && unseenTicks > 0, $"seen {seenTicks}, unseen {unseenTicks}");
     }
 
     // m7-battle-tactical SV2: firepower per side = guns x shot damage / reload of the working guns, by side

@@ -50,7 +50,7 @@ public partial class TacticalScreen
         top.OffsetTop = 8;
         var row = Ui.HBox(8);
         top.AddChild(row);
-        row.AddChild(Ui.Button("Leave", () => Leave?.Invoke(), "Back to the battle setup. The battle is lost."));
+        row.AddChild(Ui.Button("Leave", () => Leave?.Invoke(), "Back to the battle setup. This battle is dropped (test mode: nothing is won or lost)."));
         _clock = Ui.Label("0:00", null, Look.Text, 24, wrap: false);
         _clock.CustomMinimumSize = new Vector2(72, 0);
         _clock.HorizontalAlignment = HorizontalAlignment.Center;
@@ -71,7 +71,7 @@ public partial class TacticalScreen
         row.AddChild(Ui.Chip("Sound", () => { _muted = !_muted; if (_engine != null) _engine.VolumeDb = -80; }, "Battle sounds on or off.", true));
         _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
         row.AddChild(_beginBtn);
-        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", true));
+        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", false));
         _phase = Ui.Label("", null, Look.Muted, 14, wrap: false);
         row.AddChild(_phase);
         AddChild(top);
@@ -133,6 +133,7 @@ public partial class TacticalScreen
         keys.GrowHorizontal = GrowDirection.Begin;
         keys.OffsetRight = -12; keys.OffsetTop = 64;
         keys.HorizontalAlignment = HorizontalAlignment.Right;
+        keys.Visible = false; // behind the Keys chip (Admiral: the help ran into the top bar)
         AddChild(keys);
         UpdateHud();
     }

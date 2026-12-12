@@ -204,11 +204,12 @@ public partial class TacticalScreen : Control
     void NameNew(UnitView u)
     {
         if (_names.ContainsKey(u.Id)) return;
-        // your own side is known whole from the start: number by id; the enemy in the order you meet them
-        int total = AllUnits.Count(x => x.Side == u.Side && x.ClassName == u.ClassName);
+        // your own side is known whole from the start: number by id. The enemy in the order you meet them, and only from what you have met:
+        // the first Rake you see is "Rake", the second "Rake 2" (a number from the setup would tell you their fleet through the fog).
         _nameCount.TryGetValue((u.Side, u.ClassName), out int k);
         _nameCount[(u.Side, u.ClassName)] = ++k;
-        bool several = total > 1 || k > 1 || _setupCount(u.Side, u.ClassName) > 1;
+        bool knownWhole = _fogOff || Blue(u.Side);
+        bool several = k > 1 || (knownWhole && _setupCount(u.Side, u.ClassName) > 1);
         _names[u.Id] = several ? $"{u.ClassName} {k}" : u.ClassName;
     }
 

@@ -81,20 +81,22 @@ public partial class TacticalScreen
 
     // ---------------------------------------------------------------- shots and flashes (decoration: the engine already decided every hit)
 
-    sealed class Bolt { public Vector3 From, To; public float Delay, T, Life; public Color C; public float W; public bool Hit; public float HitSize; }
+    sealed class Bolt { public Vector3 From, To; public float Delay, T, Life; public Color C; public float W; public bool Hit; public float HitSize; public WeaponKind Kind; }
     sealed class Flash { public Vector3 At; public float Delay, T, Life, Size; public Color C; }
     readonly List<Bolt> _bolts = new();
     readonly List<Flash> _flashes = new();
     MultiMeshInstance3D _boltMesh, _flashMesh;
     float[] _boltBuf, _flashBuf;
-    const int BoltPool = 6000, FlashPool = 2000;
+    /// <summary>Shots in flight, and the drawn pieces they make (a heavy or torpedo shot draws 2, an ion shot 3): the piece pool is sized
+    /// for the worst case so the newest shots never vanish in a big fight.</summary>
+    const int BoltPool = 6000, BoltPieces = BoltPool * 3, FlashPool = 2000;
     readonly RandomNumberGenerator _fx = new() { Seed = 11 }; // decoration only: never the engine's generator
 
     void BuildEffects()
     {
-        _boltMesh = Instances(BoltMesh(), BoltPool);   // mixed, not added: a bolt keeps its side's colour over another bolt or a hull
+        _boltMesh = Instances(BoltMesh(), BoltPieces);   // mixed, not added: a bolt keeps its side's colour over another bolt or a hull
         _flashMesh = Instances(FlashMesh(true), FlashPool);
-        _boltBuf = new float[BoltPool * 16];
+        _boltBuf = new float[BoltPieces * 16];
         _flashBuf = new float[FlashPool * 16];
     }
 
@@ -160,10 +162,12 @@ public partial class TacticalScreen
         var (w, speed, colour) = s.Weapon switch
         {
             // the shooter's side colour first (who fires at whom must read at a glance); the weapon by its weight
-            WeaponKind.HeavyCannon => (16f, 5000f, light),
-            WeaponKind.IonCannon => (11f, 6000f, deep.Lerp(new Color("c9b8ff"), 0.35f)),
-            WeaponKind.Torpedo => (12f, 2600f, light),
-            _ => (7f, 8000f, deep),
+            // shape tells the weapon (EffectsProcess): laser a long thin beam, heavy cannon a fat short slug with a glow, ion a chain of
+            // violet-tinged dashes, torpedo a bright slow head with a smoky trail
+            WeaponKind.HeavyCannon => (18f, 5000f, light),
+            WeaponKind.IonCannon => (9f, 6000f, deep.Lerp(new Color("c9b8ff"), 0.45f)),
+            WeaponKind.Torpedo => (14f, 2600f, light.Lerp(Colors.White, 0.35f)),
+            _ => (5f, 8000f, deep),
         };
         for (int i = 0; i < n; i++)
         {
@@ -173,7 +177,7 @@ public partial class TacticalScreen
             var dir = (aim - from).Normalized();
             var to = hit ? aim : aim + dir * _fx.RandfRange(1500, 3000) + new Vector3(-dir.Z, 0, dir.X) * _fx.RandfRange(-500, 500);
             float life = Math.Max(0.15f, (to - from).Length() / speed);
-            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon == WeaponKind.HeavyCannon ? 160 : 90 });
+            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon switch { WeaponKind.HeavyCannon => 170, WeaponKind.Torpedo => 220, _ => 90 }, Kind = s.Weapon });
         }
         if (_bolts.Count > BoltPool) _bolts.RemoveRange(0, _bolts.Count - BoltPool);
     }
@@ -216,15 +220,36 @@ public partial class TacticalScreen
         // the bolts: a streak 300 m long (heavy) behind the head
         foreach (var b in _bolts)
         {
-            if (b.Delay > 0 || nb >= BoltPool) continue;
+            if (b.Delay > 0 || nb >= BoltPieces) continue;
             var dir = b.To - b.From;
             float len = dir.Length();
             if (len < 1) continue;
             var head = b.From + dir * (b.T / b.Life);
             var f = dir / len;
-            float streak = Math.Min(len, b.W * 22);
-            var basis = Basis.LookingAt(f, Mathf.Abs(f.Y) > 0.99f ? Vector3.Right : Vector3.Up) * Basis.FromScale(new Vector3(b.W, b.W, streak));
-            Put(_boltBuf, nb++, new Transform3D(basis, head - f * streak), b.C);
+            float flown = len * b.T / b.Life;
+            var look = Basis.LookingAt(f, Mathf.Abs(f.Y) > 0.99f ? Vector3.Right : Vector3.Up);
+            void Seg(Vector3 end, float w, float l, Color c)
+            {
+                if (nb >= BoltPieces || l < 1) return;
+                Put(_boltBuf, nb++, new Transform3D(look * Basis.FromScale(new Vector3(w, w, l)), end - f * l), c);
+            }
+            switch (b.Kind)
+            {
+                case WeaponKind.HeavyCannon:
+                    Seg(head, b.W * 1.6f, Math.Min(flown, 280), new Color(b.C, 0.14f)); // glow
+                    Seg(head, b.W, Math.Min(flown, 190), b.C);
+                    break;
+                case WeaponKind.IonCannon:
+                    for (int k = 0; k < 3; k++) Seg(head - f * (k * 230), b.W, Math.Min(Math.Max(0, flown - k * 230), 120), new Color(b.C, 1f - k * 0.25f));
+                    break;
+                case WeaponKind.Torpedo:
+                    Seg(head, b.W * 0.3f, Math.Min(flown, 1600), new Color(b.C, 0.28f)); // trail
+                    Seg(head, b.W, Math.Min(flown, 70), b.C);
+                    break;
+                default:
+                    Seg(head, b.W, Math.Min(flown, 900), b.C);
+                    break;
+            }
         }
         Push(_boltMesh, _boltBuf, nb);
 
