@@ -88,6 +88,15 @@ internal static class TacticalFixtures
                 Row(new Run($"8 v 8 Decree, head on, {name}", dec8, dec8, 8, P: p), seeds);
                 Row(new Run($"8 v 8 Decree, pincer, {name}", dec8, dec8, 8, Attacker: "pincer", P: p), seeds);
                 if (p == null) Row(new Run($"8 v 8 Decree, formed up 10 tiles off first, {name}", dec8, dec8, 8, Attacker: "formed"), seeds);
+                if (p == null) Row(new Run($"8 v 8 Decree, defender also advances, {name}", dec8, dec8, 8, "charge"), seeds);
+            }
+            var eqC = new[] { "Ark:2", "Rake:2", "Grudge:2", "Wasp:2" }; var eqH = new[] { "Mandate:2", "Decree:2", "Writ:4" };
+            Row(new Run("equal cost 412 v 416, head on, today", eqC, eqH, 8), seeds);
+            foreach (int sb in new[] { 6, 8 })
+            {
+                var sp = new TacticalParams { SightBase = sb };
+                Row(new Run($"8 v 8 Decree, head on, SightBase {sb}", dec8, dec8, 8, P: sp), seeds);
+                Row(new Run($"equal cost 412 v 416, head on, SightBase {sb}", eqC, eqH, 8, P: sp), seeds);
             }
             Row(new Run("7 Decree attack 10, head on (record)", new[] { "Decree:7" }, new[] { "Decree:10" }, 8), seeds);
             Row(new Run("7 Decree attack 10, pincer (record)", new[] { "Decree:7" }, new[] { "Decree:10" }, 8, Attacker: "pincer"), seeds);
@@ -155,16 +164,19 @@ internal static class TacticalFixtures
     private static Out One(Run run, ulong seed)
     {
         var p = run.P ?? new TacticalParams();
-        var data = TacticalData.Default;
+        // classes carry sight and reach worked out from the parameters: load them again when an experiment changes those
+        var data = p.SightBase != new TacticalParams().SightBase ? TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p) : TacticalData.Default;
         var setup = new TacticalSetup
         {
             Collective = SideOf(run.Coll, run.Attacker == "hide" ? Commander.None : Commander.Scripted), Hand = SideOf(run.Hand), Owner = Side.Hand,
             FieldSeed = seed, BattleSeed = seed, DebrisPercent = run.Debris, KeepEvents = true,
         };
         HoldAdmiral? hold = null; PincerAdmiral? pin = null;
-        if (run.Defender != "scripted") hold = new HoldAdmiral(new ScriptedAdmiral(data, p), passive: run.Defender.StartsWith("ambush"));
+        ITacticalAdmiral? defAdm = null;
+        if (run.Defender == "charge") defAdm = new ChargeAdmiral(new ScriptedAdmiral(data, p));
+        else if (run.Defender != "scripted") hold = new HoldAdmiral(new ScriptedAdmiral(data, p), passive: run.Defender.StartsWith("ambush"));
         if (run.Attacker is "pincer" or "formed") pin = new PincerAdmiral(new ScriptedAdmiral(data, p), split: run.Attacker == "pincer");
-        var b = TacticalBattle.Create(setup, data, p, hold, pin);
+        var b = TacticalBattle.Create(setup, data, p, (ITacticalAdmiral?)hold ?? defAdm, pin);
         if (pin != null)
         {
             var hv = b.View(Side.Hand).Own.Where(u => !u.IsSquadron).ToList();
@@ -397,6 +409,14 @@ internal static class TacticalFixtures
                 _inner.Think(v, o);
             }
         }
+    }
+
+    /// <summary>The defender plays as if it were the attacker: aggressive from the start, searching toward the attacker's edge (fixture).</summary>
+    private sealed class ChargeAdmiral : ITacticalAdmiral
+    {
+        private readonly ScriptedAdmiral _inner;
+        public ChargeAdmiral(ScriptedAdmiral inner) { _inner = inner; }
+        public void Think(SideView v, IOrderSink o) => _inner.Think(v with { IsDefender = false, IsAttacker = true }, o);
     }
 
     /// <summary>Attacker pincer (fixture scaffolding; it is told where the defender stands): ships alternate into a front group and a flank group.

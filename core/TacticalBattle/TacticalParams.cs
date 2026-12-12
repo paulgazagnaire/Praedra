@@ -97,6 +97,10 @@ public sealed record TacticalParams
     /// <summary>Fighter boost step (leadership / step percent). Today. rule: m4-battle-new §8 step 4</summary>
     public int AdmiralFighterStep { get; init; } = 4;
 
+    /// <summary>Ships of one side attacking take their own firing positions (no shared goal tile, no parked ship's tile). Admiral 2026-12-12
+    /// (Step 2b review, ask 1), DEFAULT on; off = the first slice's queueing approach, kept for comparison. rule: m7-battle-tactical §11 (Attack)</summary>
+    public bool AttackSpread { get; init; } = true;
+
     // ---- behaviour. rule: m7-battle-tactical §12
     /// <summary>0 aggressive, 1 defensive, 2 passive. DEFAULT defensive. rule: m7-battle-tactical §12</summary>
     public int DefaultBehaviour { get; init; } = (int)Behaviour.Defensive;

@@ -1,6 +1,7 @@
 key,value,tag,source
 AdmiralFighterStep,4,Today,"m7-battle-tactical §10.8 (Paul 2026-11-27)"
 AftHitDamagePercent,100,DEFAULT,"m7-battle-tactical §10.8 (Step 2b facing lever, Admiral review 2026-12-12; experiment 150)"
+AttackSpread,on,Admiral,"m7-battle-tactical §11 (Attack, spread; Admiral review of Step 2b, 2026-12-12)"
 BeatTicks,10,DEFAULT,"m7-battle-tactical §1.2"
 ClosingField,on,DEFAULT,"m7-battle-tactical §17.2 (fixtures may switch it off)"
 ClosingPausedByInterdiction,on,Admiral,"m7-battle-tactical §17.2 (review of draft 1, change 1)"
