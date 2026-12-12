@@ -225,6 +225,7 @@ public sealed partial class TacticalBattle
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
             M(u.AutoLaunched ? 1 : 0);
+            M(u.HasEdge ? 1 : 0); M(u.Edge.X); M(u.Edge.Y);
             M(u.Interdicting ? 1 : 0); M(u.FieldLive ? 1 : 0); M((int)u.Hint); M(u.HintTick); M(u.HeldBy); M(u.Holding); M(u.HoldTick); M(u.CountBlocked ? 1 : 0);
         }
         return h;

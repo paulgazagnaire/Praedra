@@ -1,0 +1,376 @@
+using System.Reflection;
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.Data;
+using Praedra.Core.TacticalBattle;
+using TB = Praedra.Core.TacticalBattle.TacticalBattle;
+using OrderRejected = Praedra.Core.TacticalBattle.OrderRejected;
+
+namespace Praedra.Core.Tests.TacticalBattle;
+
+/// <summary>
+/// The computer admiral (Step 5): the Admiral's spec tests 1 to 9 and draft 2 item 10, the retreat edge and the break-off notice, the data file.
+/// Each test names its sheet test id. rule: m7-battle-tactical §16.4, §14.3
+/// </summary>
+public class ComputerAdmiralTests
+{
+    private static readonly TacticalParams NoClose = new() { ClosingField = false };
+
+    private static SideSetup Side_(Commander c, params string[] ships) =>
+        new(new[] { new FleetSetup(ships.Select(s => new ShipSetup(s)).ToList(), 40) }, c);
+
+    private static UnitView U(TB b, int id) => b.ObserverView().Own.Single(u => u.Id == id);
+    private static bool In(TB b, int id) => b.ObserverView().Own.Any(u => u.Id == id);
+
+    /// <summary>Records every order an admiral gives, with the tick and the view it gave it from.</summary>
+    private sealed class Rec : ITacticalAdmiral
+    {
+        public readonly ITacticalAdmiral Inner;
+        public readonly List<(int Tick, TacticalOrder Order)> Orders = new();
+        public int FirstSeen = -1;
+        public Rec(ITacticalAdmiral inner) { Inner = inner; }
+        public void Think(SideView view, IOrderSink orders)
+        {
+            if (FirstSeen < 0 && view.Enemies.Count > 0) FirstSeen = view.Tick;
+            Inner.Think(view, new Sink(this, view.Tick, orders));
+        }
+        void ITacticalAdmiral.Attach(IAdmiralContext context) => Inner.Attach(context);
+        void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => Inner.Deploy(view, new Sink(this, -1, orders));
+        private sealed class Sink : IOrderSink
+        {
+            private readonly Rec _r; private readonly int _t; private readonly IOrderSink _o;
+            public Sink(Rec r, int t, IOrderSink o) { _r = r; _t = t; _o = o; }
+            public void Submit(TacticalOrder order) { _r.Orders.Add((_t, order)); _o.Submit(order); }
+        }
+    }
+
+    private static string Show(TacticalOrder o) => $"{o.GetType().Name}:{string.Join(",", o.Units)}:" + o switch
+    {
+        MoveOrder m => string.Join(";", m.Waypoints) + "/" + m.Facing, AttackOrder a => a.Target.ToString(), SetBehaviourOrder s => s.Behaviour.ToString(),
+        RetreatOrder r => string.Join(";", r.Edges ?? Array.Empty<Tile>()), _ => "",
+    };
+
+    private static ComputerAdmiral Adm(Side s) => new(TacticalData.Default, NoClose, s);
+
+    [Fact] // m7-battle-tactical T84 (spec test 1: T37 and T38 against the computer admiral)
+    public void ComputerAdmiralSeesOnlyItsFog()
+    {
+        (List<string> Orders, int FirstSeen) Run(Tile hidden)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake", "Rake"), Hand = Side_(Commander.None, "Mandate"), Diameter = 30, BattleSeed = 2 };
+            var rec = new Rec(Adm(Side.Collective));
+            var b = TB.Create(setup, null, NoClose, null, rec);
+            b.SetDebrisForTest(Enumerable.Range(-6, 13).Select(x => new Tile(x, 9)));
+            b.PutForTest(2, hidden, 0);
+            b.SetBehaviourForTest(2, Behaviour.Passive);
+            for (int i = 0; i < 1500 && b.Phase == Phase.Running && rec.FirstSeen < 0; i++) b.Step();
+            int cut = rec.FirstSeen < 0 ? int.MaxValue : rec.FirstSeen;
+            return (rec.Orders.Where(o => o.Tick < cut).Select(o => $"{o.Tick}:{Show(o.Order)}").ToList(), cut);
+        }
+        var a = Run(new Tile(-2, 12));
+        var c = Run(new Tile(3, 12));
+        int cut = Math.Min(a.FirstSeen, c.FirstSeen);
+        Assert.Equal(a.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut), c.Orders.Where(o => int.Parse(o[..o.IndexOf(':')]) < cut));
+        Assert.NotEmpty(a.Orders);
+        // no reference to the battle, its generator or the field's debris: only the context's read-only queries
+        var fields = typeof(ComputerAdmiral).GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+        Assert.DoesNotContain(fields, f => f.FieldType == typeof(TB) || f.FieldType == typeof(Field) || f.FieldType == typeof(GameRng));
+        Assert.DoesNotContain(typeof(IAdmiralContext).GetProperties(), p => p.PropertyType == typeof(Field) || p.PropertyType == typeof(TB));
+    }
+
+    private static TB Mirror(ulong seed, Commander c, Commander h, int debris = 0, Side? owner = null, string ship = "Decree", int n = 8,
+        ITacticalAdmiral? ha = null, ITacticalAdmiral? ca = null, TacticalParams? p = null) =>
+        TB.Create(new TacticalSetup
+        {
+            Collective = Side_(c, Enumerable.Repeat(ship, n).ToArray()), Hand = Side_(h, Enumerable.Repeat(ship, n).ToArray()), Owner = owner,
+            DebrisPercent = debris, BattleSeed = seed, FieldSeed = seed, KeepEvents = true,
+        }, null, p ?? new TacticalParams(), ha, ca);
+
+    [Fact] // m7-battle-tactical T85 (spec test 2: one body)
+    public void TheLineMovesAsOneBody()
+    {
+        foreach (ulong seed in new ulong[] { 1, 2, 3 })
+        {
+            var b = Mirror(seed, Commander.Computer, Commander.Computer, debris: 8, owner: Side.Hand);
+            b.Begin();
+            int worst = 0;
+            while (b.Phase == Phase.Running && b.Result == null)
+            {
+                b.Step();
+                if (b.Tick % 10 != 0) continue;
+                if (b.DrainEvents(null).OfType<Salvo>().Any()) break;
+                foreach (var s in new[] { Side.Collective, Side.Hand })
+                {
+                    var caps = b.ObserverView().Own.Where(u => u.Side == s && !u.IsSquadron).ToList();
+                    long mx = caps.Sum(u => (long)u.Anchor.X), my = caps.Sum(u => (long)u.Anchor.Y), k = caps.Count;
+                    var mean = new Tile((int)(mx / k), (int)(my / k));
+                    worst = Math.Max(worst, caps.Max(u => Math.Max(Math.Abs(u.Anchor.X - mean.X), Math.Abs(u.Anchor.Y - mean.Y))));
+                }
+            }
+            // 8 ships abreast two tiles apart span 14 tiles: none is ever more than 9 tiles (half the line and two tiles) from the line's centre
+            // (the spec's 6 tiles cannot hold for 8 ships abreast; rules lead's reading, told to the Admiral)
+            Assert.True(worst <= 9, $"seed {seed}: a ship {worst} tiles from the line's centre");
+        }
+    }
+
+    [Fact] // m7-battle-tactical T86 (spec test 3: entering reach together)
+    public void TheLineEntersReachTogether()
+    {
+        // the Collective attacks a Hand computer defender, Decree 8 mirror, no debris: 6 of its 8 fire within 5 s of its first shot
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5 })
+        {
+            var b = Mirror(seed, Commander.Computer, Commander.Computer, owner: Side.Hand);
+            b.Begin();
+            var shots = new Dictionary<int, int>(); // shooter -> first salvo tick (lookup only)
+            int first = -1;
+            while (b.Phase == Phase.Running && (first < 0 || b.Tick < first + 60))
+            {
+                b.Step();
+                foreach (var s in b.DrainEvents(null).OfType<Salvo>())
+                {
+                    if (s.Shooter < 0 || s.Shooter >= 8) continue; // the Collective's ships are ids 0 to 7
+                    if (first < 0) first = s.Tick;
+                    shots.TryAdd(s.Shooter, s.Tick);
+                }
+            }
+            Assert.True(shots.Values.Count(t => t <= first + 50) >= 6, $"seed {seed}: " + string.Join(" ", shots.OrderBy(k => k.Key).Select(k => $"{k.Key}:{k.Value - first}")));
+        }
+    }
+
+    [Fact] // m7-battle-tactical T87 (spec test 4: the defender does not chase scouts)
+    public void DefenderDoesNotChaseScouts()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.None, "Decree", "Fang", "Fang"), Hand = Side_(Commander.Computer, "Decree", "Decree", "Decree"),
+            Owner = Side.Hand, Diameter = 30, DebrisPercent = 0, BattleSeed = 1,
+        };
+        var b = TB.Create(setup, null, NoClose);
+        b.Begin();
+        var before = b.ObserverView().Own.Where(u => u.Side == Side.Hand).Select(u => u.Anchor).ToList();
+        var line = before[0];
+        b.PutForTest(0, new Tile(0, -14), 4);
+        // as far out as the Decree sees a passive squadron (sight less the stealth tiles), at most 10 tiles
+        int far = Math.Min(10, TacticalData.Default.Class("Decree").Sight - new TacticalParams().StealthTiles);
+        b.PutForTest(4, new Tile(line.X, line.Y - far), 4); // ids: Collective capital ships, the Hand's, then squadrons
+        b.PutForTest(5, new Tile(line.X + 1, line.Y - far), 4);
+        foreach (int id in new[] { 0, 4, 5 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        for (int i = 0; i < 600 && b.Phase == Phase.Running; i++) b.Step();
+        var v = b.View(Side.Hand);
+        Assert.Contains(v.Enemies, e => e.IsSquadron);
+        Assert.DoesNotContain(v.Enemies, e => !e.IsSquadron);
+        Assert.Equal(before, v.Own.Select(u => u.Anchor).ToList());
+    }
+
+    [Fact] // m7-battle-tactical T88 (spec test 5 as changed by draft 2 item 1: the longer guns do not close once in their own reach)
+    public void LongerGunsDoNotCloseInsideTheirOwnReach()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge", "Grudge"), Hand = Side_(Commander.None, "Decree", "Decree", "Decree", "Decree"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var b = TB.Create(setup, null, NoClose);
+        b.Begin();
+        var hand = b.ObserverView().Own.Where(u => u.Side == Side.Hand).SelectMany(u => u.Tiles).ToList(); // the Decrees stand still
+        long Near2(UnitView c) => c.Tiles.Min(t => hand.Min(x => Field.Dist2(t, x)));
+        var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
+        int fired = 0;
+        while (b.Phase == Phase.Running && b.Tick < 1800)
+        {
+            b.Step();
+            fired += b.DrainEvents(null).OfType<Salvo>().Count(s => s.Shooter >= 0 && s.Shooter < 4);
+            foreach (var c in b.ObserverView().Own.Where(u => u.Side == Side.Collective))
+            {
+                long d2 = Near2(c);
+                int r = TacticalData.Default.Class(c.ClassName).LongestReach;
+                // from the first tick its side sees an enemy within its reach (a Rake sees 7 tiles and reaches 8: it learns late)
+                bool seen = b.View(Side.Collective).Enemies.Any(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r))));
+                if (!inReach.ContainsKey(c.Id)) { if (seen) inReach[c.Id] = (b.Tick, d2); continue; }
+                // a ship caught mid-step finishes that step (2 s grace); after that it never comes nearer than one tile closer
+                var (t0, first) = inReach[c.Id];
+                if (b.Tick - t0 > 20) Assert.True(Field.ISqrt((int)d2) >= Field.ISqrt((int)first) - 1, $"tick {b.Tick}: {c.ClassName} {c.Id} closed from {first} to {d2}");
+            }
+        }
+        Assert.True(fired > 0);
+        Assert.Equal(4, inReach.Count);
+    }
+
+    [Fact] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit)
+    public void CollectiveLeavesAfterAHit()
+    {
+        // a Rake against three Decrees and a Writ already at 32% hull, all in sight: weaker (ratio under 110, not under 60), it cripples the Writ
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"),
+            Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var adm = Adm(Side.Collective);
+        var b = TB.Create(setup, null, NoClose, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 4);
+        // the Decrees stand in the Rake's sight (7) but out of their own reach of it (6); the Writ is near
+        b.PutForTest(1, new Tile(-7, -6), 2); b.PutForTest(2, new Tile(7, -6), 6); b.PutForTest(3, new Tile(0, -13), 4); b.PutForTest(4, new Tile(0, -2), 0);
+        b.Begin();
+        int crippled = -1;
+        bool told = false;
+        while (b.Phase == Phase.Running && b.Tick < 3000)
+        {
+            b.Step();
+            if (b.Tick == 11) Assert.InRange(adm.Ratio, 60, 109);
+            if (crippled < 0 && (!In(b, 4) || U(b, 4).Hull * 100 < U(b, 4).HullMax * 30)) crippled = b.Tick;
+            told |= b.DrainEvents(Side.Hand).OfType<BreakingOff>().Any(e => e.Side == Side.Collective);
+        }
+        Assert.Equal(LeaveCase.CollectiveAfterHit, adm.Left);
+        Assert.True(crippled >= 0 && adm.LeaveTick - crippled <= 50, $"crippled {crippled}, leave {adm.LeaveTick}");
+        Assert.True(told);
+        Assert.Equal(Phase.Ended, b.Phase);
+        Assert.True(b.Result!.Ticks - adm.LeaveTick <= 900, $"ended {b.Result.Ticks - adm.LeaveTick} ticks after the leave order");
+        Assert.All(b.Result.Units.Where(u => u.Side == Side.Collective), u => Assert.Contains(u.End, new[] { UnitEnd.Retreated, UnitEnd.Destroyed }));
+    }
+
+    [Fact] // m7-battle-tactical T90 (spec test 7: interdicted while wanting out)
+    public void InterdictedLineTurnsOnTheInterdictor()
+    {
+        // a Rake outmatched at first sight (case b) by two Mandates, with a Subpoena's field on: it turns on the Subpoena
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Subpoena", "Mandate", "Mandate"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var adm = Adm(Side.Collective);
+        var b = TB.Create(setup, null, NoClose, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 4);
+        b.PutForTest(1, new Tile(0, -1), 0); b.PutForTest(2, new Tile(-4, -1), 0); b.PutForTest(3, new Tile(4, -1), 0);
+        b.Submit(Side.Hand, new InterdictionOrder(1, true));
+        b.Begin();
+        int turned = -1;
+        while (b.Phase == Phase.Running && b.Tick < 1200 && turned < 0)
+        {
+            b.Step();
+            if (adm.LeaveTick >= 0 && b.View(Side.Collective).Own.Where(u => !u.IsSquadron).All(u => u.Order == OrderKind.Attack && u.OrderTarget == 1)) turned = b.Tick;
+        }
+        Assert.Equal(LeaveCase.CollectiveOutmatched, adm.Left);
+        Assert.True(turned >= 0 && turned - adm.LeaveTick <= 50, $"leave {adm.LeaveTick}, turned {turned}");
+    }
+
+    [Fact] // m7-battle-tactical T91 (spec test 8, draft 2 item 11: never twitches)
+    public void NoUnitGetsTwoOrdersWithinThreeSeconds()
+    {
+        foreach (ulong seed in new ulong[] { 1, 2 })
+        {
+            var hc = Adm(Side.Hand); var cc = Adm(Side.Collective);
+            var b = TB.Create(new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp"),
+                Hand = Side_(Commander.Computer, "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ"),
+                Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = seed,
+            }, null, new TacticalParams(), hc, cc);
+            b.Begin();
+            while (b.Phase == Phase.Running) b.Step();
+            foreach (var a in new[] { hc, cc })
+                foreach (var g in a.Replaced.GroupBy(x => x.Unit))
+                {
+                    var ts = g.Select(x => x.Tick).OrderBy(t => t).ToList();
+                    for (int i = 1; i < ts.Count; i++) Assert.True(ts[i] - ts[i - 1] >= 30, $"seed {seed}, unit {g.Key}: orders at {ts[i - 1]} and {ts[i]}");
+                }
+        }
+    }
+
+    [Fact] // m7-battle-tactical T92 (spec test 9: seed variety)
+    public void OpeningsAndHoldPositionsVaryWithTheSeed()
+    {
+        var routes = new SortedSet<int>(); var holds = new SortedSet<(int, int)>();
+        for (ulong seed = 1; seed <= 20; seed++)
+        {
+            var hc = Adm(Side.Hand); var cc = Adm(Side.Collective);
+            var b = TB.Create(new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Decree", "Decree", "Decree"), Hand = Side_(Commander.Computer, "Decree", "Decree", "Decree"),
+                Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = 7,
+            }, null, new TacticalParams(), hc, cc);
+            b.Begin();
+            b.Step();
+            for (int i = 0; i < 10; i++) b.Step();
+            routes.Add(cc.Route); holds.Add((hc.HoldShift.X, hc.HoldShift.Y));
+        }
+        Assert.True(routes.Count >= 2);
+        Assert.True(holds.Count >= 2);
+    }
+
+    [Fact] // m7-battle-tactical T93 (draft 2 item 10: a held ship)
+    public void EveryShipTurnsOnTheHolder()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.None, "Barricade", "Rake"), Hand = Side_(Commander.Computer, "Mandate", "Decree", "Decree", "Decree"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var b = TB.Create(setup, null, NoClose);
+        int reach = TacticalData.Default.Class("Barricade").HoldBeamReach;
+        b.PutForTest(0, new Tile(0, -4), 4);
+        b.PutForTest(1, new Tile(-12, -8), 4);
+        b.PutForTest(2, new Tile(0, -4 + Math.Max(2, reach - 1)), 0);
+        b.PutForTest(3, new Tile(-4, 10), 0); b.PutForTest(4, new Tile(4, 10), 0); b.PutForTest(5, new Tile(0, 12), 0);
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.Begin();
+        b.Step(); // the Barricade sees the Mandate
+        b.Submit(Side.Collective, new HoldBeamOrder(0, 2));
+        int held = -1, all = -1;
+        while (b.Phase == Phase.Running && b.Tick < 1500)
+        {
+            b.Step();
+            if (held < 0 && In(b, 2) && U(b, 2).HeldBy == 0) held = b.Tick;
+            if (held >= 0 && all < 0 && b.View(Side.Hand).Own.Where(u => !u.IsSquadron && u.HeldBy < 0).All(u => u.Order == OrderKind.Attack && u.OrderTarget == 0)) all = b.Tick;
+            if (held >= 0 && (!In(b, 2) || U(b, 2).HeldBy < 0)) break;
+        }
+        Assert.True(held >= 0);
+        Assert.True(all >= 0 && all - held <= 50, $"held {held}, all on the holder {all}");
+        Assert.True(b.Tick - held <= 600, $"still held after {b.Tick - held} ticks");
+    }
+
+    [Fact] // m7-battle-tactical T94 (retreat by a chosen edge tile; the break-off notice)
+    public void RetreatByAChosenEdgeAndBreakOffNotice()
+    {
+        var b = TB.Create(new TacticalSetup { Collective = Side_(Commander.None, "Rake"), Hand = Side_(Commander.None, "Writ", "Writ"), Diameter = 30, DebrisPercent = 0, KeepEvents = true }, null, NoClose);
+        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(1, new Tile(10, 0), 6); b.PutForTest(2, new Tile(-10, 4), 2);
+        foreach (int id in new[] { 0, 1, 2 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.Begin();
+        b.DrainEvents(Side.Hand);
+        // a tile that is not an edge, and a list of the wrong length: refused
+        long s1 = b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(5, 0) }));
+        long s2 = b.Submit(Side.Hand, new RetreatOrder(new[] { 1, 2 }, new[] { new Tile(15, 0) }));
+        b.Step();
+        var rej = b.DrainEvents(Side.Hand).OfType<OrderRejected>().ToList();
+        Assert.Equal(Reject.NotEdge, rej.Single(r => r.Seq == s1).Reason);
+        Assert.Equal(Reject.NotEdge, rej.Single(r => r.Seq == s2).Reason);
+        // the Writ at (10,0) leaves by (0,15), the south edge, not the nearer east one
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }, new[] { new Tile(0, 15) }));
+        int started = -1;
+        while (b.Phase == Phase.Running && b.Tick < 3000 && In(b, 1))
+        {
+            b.Step();
+            if (started < 0 && b.DrainEvents(Side.Hand).OfType<CountdownStarted>().Any(e => e.Unit == 1)) { started = b.Tick; Assert.Equal(new Tile(0, 15), U(b, 1).Anchor); }
+        }
+        Assert.True(started > 0);
+        Assert.False(In(b, 1));
+        // the break-off notice: once, to both sides
+        b.Submit(Side.Collective, new BreakOffOrder());
+        b.Submit(Side.Collective, new BreakOffOrder());
+        b.Step();
+        Assert.Single(b.DrainEvents(Side.Hand).OfType<BreakingOff>());
+        Assert.Single(b.DrainEvents(Side.Collective).OfType<BreakingOff>());
+    }
+
+    [Fact] // m7-battle-tactical T95 (the data file carries the sheet's values)
+    public void AdmiralDataFileMatchesTheSheet()
+    {
+        var loaded = ComputerAdmiralParams.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data", "design"));
+        Assert.Equal(new ComputerAdmiralParams(), loaded);
+        var t = CsvTable.Parse(File.ReadAllText(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data", "design", ComputerAdmiralParams.File)), ComputerAdmiralParams.File);
+        var keys = Enumerable.Range(0, t.RowCount).Select(r => t.Get(r, "key")).ToList();
+        Assert.Equal(keys.OrderBy(k => k, StringComparer.Ordinal), keys);
+        Assert.Equal(ComputerAdmiralParams.Props().Count, keys.Count);
+    }
+}

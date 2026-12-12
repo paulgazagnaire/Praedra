@@ -20,7 +20,7 @@ public sealed partial class TacticalBattle
                 case OrderKind.Attack: PlanAttackBeat(u); break;
                 case OrderKind.HoldBeam: PlanAttackBeat(u); break; // closes like an attack, to beam reach. rule: m7-battle-tactical §15.2
                 case OrderKind.Retreat:
-                    if (!u.Moving && !_field.IsEdge(u.Anchor)) PlanRetreat(u, false);
+                    if (!u.Moving && !AtExit(u)) PlanRetreat(u, false);
                     break;
                 case OrderKind.None: Behave(u); break;
             }
@@ -775,7 +775,7 @@ public sealed partial class TacticalBattle
             if (u.Countdown < 0)
             {
                 // on an edge tile and standing: the jump countdown starts
-                if (u.Stepping || u.Turning || !_field.IsEdge(u.Anchor)) continue;
+                if (u.Stepping || u.Turning || !_field.IsEdge(u.Anchor) || !AtExit(u)) continue; // a chosen edge: on arrival
                 u.Countdown = _p.JumpTicks; u.Path.Clear(); u.PathIdx = 0; u.CountBlocked = false;
                 Emit(new CountdownStarted(Tick, u.Id), MaskOf(u.S));
                 started = true;
