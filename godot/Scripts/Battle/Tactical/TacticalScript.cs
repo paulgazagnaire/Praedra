@@ -531,7 +531,7 @@ public partial class TacticalScreen
         _paused = true;
         var them = _you == Side.Hand ? Side.Collective : Side.Hand;
         long Enemy(TacticalOrder o) => _b.Submit(them, o);
-        async Task Until(Func<bool> done, int max) { for (int i = 0; i < max && !done() && _b.Phase == Phase.Running; i++) await Ticks(1); await Frames(3); }
+        async Task Until(Func<bool> done, int max) { for (int i = 0; i < max && !done() && _b.Phase == Phase.Running; i += 3) await Ticks(3); await Frames(3); }
         bool Said(string part) => _said.Any(l => l.Contains(part));
         int Id(Side s, string cls) => _b.ObserverView().Own.First(u => u.Side == s && u.ClassName == cls).Id;
         int edict = Id(_eyes, "Edict"), subpoena = Id(_eyes, "Subpoena"), mandate = Id(_eyes, "Mandate"), decree = Id(_eyes, "Decree");
@@ -549,7 +549,7 @@ public partial class TacticalScreen
         OrderMove(_own.Where(Mine).Select(u => u.Id).ToList(), new Tile(0, sy * 3), -1, false);
         Enemy(new MoveOrder(theirs, new[] { new Tile(0, -sy * 3) }));
         _sel.Clear();
-        await Until(() => _view.Enemies.Count >= 4 && _own.Where(Mine).All(u => u.Order == OrderKind.None), 2500);
+        await Until(() => _view.Enemies.Count >= 3, 900);
         sc.Check(_view.Enemies.Count >= 3, $"the fleets meet in the middle ({_view.Enemies.Count} enemies in sight)");
 
         // 1. your interdiction field: the panel's switch, the rim of the whole field

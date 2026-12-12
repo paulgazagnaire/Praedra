@@ -56,6 +56,8 @@ public partial class TacticalScreen : Control
         Setup ??= BattleTestSetup.Last;
         // the test mode's damage choice (Admiral: 100 / 70 / 50 so Paul can feel it); none = the data's DEFAULT
         _p = Setup.DamagePercent is int dp and > 0 ? TacticalBoot.Params with { TacticalDamagePercent = dp } : TacticalBoot.Params;
+        // the specials script makes every special happen with both sides passive: no closing field, or it would push them all out first
+        if (Script?.Kind == "specials") _p = _p with { ClosingField = false };
         _you = Setup.YouSide;
         _eyes = _you ?? Side.Hand;
         _fogOff = !Setup.Fog || (_you == null && !Setup.Fog);
