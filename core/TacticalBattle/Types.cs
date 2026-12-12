@@ -170,6 +170,8 @@ public sealed record UnitView
     public bool Interdicting { get; init; }
     /// <summary>Ticks left on the jump countdown, -1 when none runs (a jump spooling up is seen by the enemy too). rule: m7-battle-tactical §14.3, §18.2</summary>
     public int CountdownTicksLeft { get; init; } = -1;
+    /// <summary>The countdown is over and the carrier waits for its recalled squadrons (at most JumpWaitTicks); a second Retreat order jumps now. rule: m7-battle-tactical §14.3 (QA-152)</summary>
+    public bool WaitingForWing { get; init; }
     /// <summary>Held by an enemy Hold beam (the holder's id, -1 none; an unseen holder shows as -2 to the enemy). rule: m7-battle-tactical §15.2, §18.2</summary>
     public int HeldBy { get; init; } = -1;
     /// <summary>The enemy ship this ship's Hold beam holds now (-1 none). rule: m7-battle-tactical §15.2, §18.2</summary>

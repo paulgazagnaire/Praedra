@@ -47,6 +47,7 @@ public sealed partial class TacticalBattle
             IsFlagship = fs,
             // specials, seen by both sides: a field that is on, a jump spooling up, a Hold beam on or off. rule: m7-battle-tactical §15, §18.2
             Interdicting = u.Interdicting, CountdownTicksLeft = u.Countdown,
+            WaitingForWing = u.Countdown == 0 && u.JumpWait > 0 && !u.JumpNow,
             HeldBy = u.HeldBy < 0 || !_u[u.HeldBy].OnField ? -1 : observer || u.S != viewer || _seen[viewer][u.HeldBy] ? u.HeldBy : -2,
             Holding = u.Holding,
             // a seen squadron's craft are what the eye counts (Admiral, screen lead's Step 3). rule: m7-battle-tactical §18.2
