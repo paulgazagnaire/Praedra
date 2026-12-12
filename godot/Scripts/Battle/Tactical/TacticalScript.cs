@@ -27,14 +27,14 @@ public sealed class TacticalScript
     {
         "look" => new BattleTestSetup
         {
-            Name = "script-look", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 8,
+            Name = "script-look", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         },
         // the whole field with heavy debris: wreckage must read as an obstacle, not a unit, at a glance
         "debris" => new BattleTestSetup
         {
-            Name = "script-debris", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 14,
+            Name = "script-debris", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 14,
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         },
@@ -42,7 +42,7 @@ public sealed class TacticalScript
         // leaving would strand its squadrons (the warning before a retreat)
         "fighters" or "closing" => new BattleTestSetup
         {
-            Name = "script-fighters", You = "Hand", Owner = "Collective", FieldNumber = 3, Seed = 1, Debris = 8,
+            Name = "script-fighters", Enemy = "Scripted", You = "Hand", Owner = "Collective", FieldNumber = 3, Seed = 1, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 1 }, new() { Class = "Decree", Count = 1 }, new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 },
                 new() { Class = "Sickle", Count = 4 }, new() { Class = "Gleaner", Count = 2 }, new() { Class = "Thresher", Count = 2 } },
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 },
@@ -50,7 +50,7 @@ public sealed class TacticalScript
         },
         _ => new BattleTestSetup
         {
-            Name = "script-orders", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
+            Name = "script-orders", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 1, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 } },
             Collective = { new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 } },
         },

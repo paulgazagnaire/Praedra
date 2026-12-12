@@ -159,7 +159,7 @@ public partial class TacticalScreen
             if (age > 14) { _feed[i].l.QueueFree(); _feed.RemoveAt(i); continue; }
             _feed[i].l.Modulate = new Color(1, 1, 1, age < 10 ? 1 : (float)(1 - (age - 10) / 4));
         }
-        if (_retreatArmed && now - _retreatArmedAt > 3) { _retreatArmed = false; _viewDirty = true; }
+        if (_retreatArmed && now - _retreatArmedAt > 8) { _retreatArmed = false; _viewDirty = true; }
     }
 
     /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
@@ -263,7 +263,7 @@ public partial class TacticalScreen
 
     // ---------------------------------------------------------------- the panel of the picked ships
 
-    void HudSelectionChanged() { _retreatArmed = false; _viewDirty = true; }
+    void HudSelectionChanged() { _retreatArmed = false; _holdArmed = false; _viewDirty = true; }
 
     void UnitPanelRefresh()
     {
@@ -316,6 +316,7 @@ public partial class TacticalScreen
         else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
             _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, Look.Text, 14)); // one order for the lot (a wing defending a ship)
         if (_you != null) CarrierRows(picked);
+        if (_you != null) SpecialRows(picked);
         if (_you == null) return;
         // behaviour: what a ship does with no order (m7-battle-tactical §12)
         var beh = Ui.HBox(6);
@@ -343,11 +344,11 @@ public partial class TacticalScreen
             // before a retreat order: the squadrons the picked ships leaving together would leave with no carrier to land on (engine, §13.6)
             var leaving = picked.Where(u => !u.IsSquadron).Select(u => u.Id).ToList();
             int strand = ships == 1 ? picked.First(u => !u.IsSquadron).StrandedIfLeaves : _b.StrandedIfTheseLeave(_you!.Value, leaving);
-            acts.AddChild(Ui.Button(_retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again") : "Retreat", () =>
+            acts.AddChild(Ui.Button(_retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat", () =>
             {
                 if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
                 _retreatArmed = false; OrderRetreat();
-            }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident."));
+            }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
             if (_retreatArmed && strand > 0)
                 _unitBox.AddChild(Ui.Label($"Warning: if {(ships == 1 ? "it leaves" : "they leave")}, {strand} squadron{(strand == 1 ? "" : "s")} will have no carrier with room to land on and will be lost at the end. Recall them first, or click again to leave anyway."
                     , null, TacticalLook.Danger, 13));
@@ -436,13 +437,14 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
-        if (u.CountdownTicksLeft >= 0) return $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
+        if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
         {
             OrderKind.Move => $"Moving{(u.Path?.Count > 0 ? $", {u.Path.Count} tile{(u.Path.Count == 1 ? "" : "s")} to the next waypoint" : ", planning its path")}{(u.Waypoints?.Count > 1 ? $" ({u.Waypoints.Count} waypoints)" : "")}.",
             OrderKind.Attack => $"Attacking {NameOf(u.OrderTarget)}.",
             OrderKind.Retreat => "Retreating: heading for the edge.",
             OrderKind.Defend => $"Defending {NameOf(u.OrderTarget)}.",
+            OrderKind.HoldBeam => u.Holding >= 0 ? $"Hold beam on {NameOf(u.Holding)}: pulling it in." : $"Hold beam: closing on {NameOf(u.OrderTarget)}.",
             OrderKind.Recall => u.DockTicksLeft >= 0 ? $"Docking in {u.DockTicksLeft / 10 + 1} s." : $"Recalled: flying home to {NameOf(u.Carrier)}.",
             _ => $"No order: {u.Behaviour.ToString().ToLowerInvariant()}.",
         };

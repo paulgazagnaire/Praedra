@@ -74,6 +74,8 @@ public partial class TacticalScreen
         bool blocked = _view.KnownDebris.Contains(t);
         if (_b.Phase == Phase.Deployment)
             TacticalLook.SetCursor(_b.View(_eyes).Zone.Contains(t) && !blocked ? TacticalLook.Cursor.Place : TacticalLook.Cursor.Blocked);
+        else if (_holdArmed) TacticalLook.SetCursor(enemy ? TacticalLook.Cursor.Attack : TacticalLook.Cursor.Blocked);
+        else if (_retreatArmed && _b.Field.IsEdge(t)) TacticalLook.SetCursor(blocked ? TacticalLook.Cursor.Blocked : TacticalLook.Cursor.Move);
         else if (DefendTarget(t) >= 0) TacticalLook.SetCursor(TacticalLook.Cursor.Defend);
         else TacticalLook.SetCursor(enemy ? TacticalLook.Cursor.Attack : blocked ? TacticalLook.Cursor.Blocked : TacticalLook.Cursor.Move);
     }
@@ -108,7 +110,7 @@ public partial class TacticalScreen
                 }
                 break;
             case MouseButton.Right:
-                if (mb.Pressed) StartOrder(mb.Position, mb.ShiftPressed);
+                if (mb.Pressed) { if (!SpecialRightClick(mb.Position)) StartOrder(mb.Position, mb.ShiftPressed); }
                 else if (_drag != null) { FinishOrder(_drag); _drag = null; }
                 break;
         }
@@ -125,7 +127,9 @@ public partial class TacticalScreen
             case Key.E: Turn(1); break;
             case Key.F: FocusOn(_sel.Count > 0 ? _sel : _inspect >= 0 ? new[] { _inspect } : Array.Empty<int>()); break;
             case Key.Home: ShowWholeField(); break;
-            case Key.Escape: _sel.Clear(); _inspect = -1; _drag = null; HudSelectionChanged(); break;
+            case Key.Escape:
+                if (_holdArmed || _retreatArmed) { _holdArmed = false; _retreatArmed = false; _viewDirty = true; break; }
+                _sel.Clear(); _inspect = -1; _drag = null; HudSelectionChanged(); break;
             case Key.X: OrderStop(); break;
             case >= Key.Key1 and <= Key.Key9:
                 int n = (int)(k.Keycode - Key.Key1) + 1;

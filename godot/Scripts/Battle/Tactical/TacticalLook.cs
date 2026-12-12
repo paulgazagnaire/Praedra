@@ -97,6 +97,11 @@ public static class TacticalLook
         for (int i = 1; i < 7; i++) { im.SurfaceAddVertex(p[0]); im.SurfaceAddVertex(p[i]); im.SurfaceAddVertex(p[i + 1]); }
     }
 
+    /// <summary>A tile's outline, whatever the tile's shape (the six-sided grid replaces only these two).</summary>
+    public static void TileOutline(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f) => Octagon(im, c, col, scale, y);
+    /// <summary>A tile filled, whatever the tile's shape.</summary>
+    public static void TileFill(ImmediateMesh im, Vector3 c, Color col, float scale = 1f, float y = 0f) => OctagonFill(im, c, col, scale, y);
+
     /// <summary>A bow chevron on a tile, pointing along a facing: the arrival-facing preview (Paul's doc comment: "ship outline with a bow chevron").</summary>
     public static void Chevron(ImmediateMesh im, Vector3 c, int facing, Color col, float size = 0.32f, float y = 0f)
     {
@@ -196,6 +201,12 @@ public static class TacticalLook
         Reject.NotCarrier => "that ship carries no squadrons",
         Reject.NoneOut => "none of its squadrons is out",
         Reject.NoneDocked => "no squadron is aboard",
+        Reject.NoGravityWell => "it has no gravity well",
+        Reject.PowerTooLow => "its Hold beam is too weak to hold a ship",
+        Reject.BeamDamaged => "its Hold beam is damaged",
+        Reject.TargetSquadron => "a Hold beam cannot hold a squadron",
+        Reject.TargetNotSmaller => "a Hold beam holds only a smaller ship",
+        Reject.NotEdge => "that tile is not a free edge tile",
         _ => reason,
     };
 }

@@ -25,7 +25,8 @@ public sealed class BattleTestSetup
     public List<ShipCount> Collective { get; set; } = new();
     /// <summary>"Hand", "Collective" or "Watch" (two computer admirals).</summary>
     public string You { get; set; } = "Hand";
-    /// <summary>The other side: "Computer" (the scripted admiral) or "Still" (stands still, for tests).</summary>
+    /// <summary>The other side: "Computer" (the computer admiral, m7-battle-tactical §16.4; DEFAULT, Admiral 2026-12-12), "Scripted" (the
+    /// crude version-1 opponent, §16.2) or "Still" (stands still, for tests). Watching: both sides get it (Still = computer admirals).</summary>
     public string Enemy { get; set; } = "Computer";
     /// <summary>Whose system: "Hand", "Collective" or "Neutral". The owner defends and deploys second (m7-battle-tactical §9).</summary>
     public string Owner { get; set; } = "Collective";
@@ -101,10 +102,11 @@ public sealed class BattleTestSetup
         list.RemoveAll(x => x.Count <= 0);
     }
 
-    /// <summary>The engine's setup. The side you command is Player; the other is the scripted admiral or stands still; watching = both scripted.</summary>
+    /// <summary>The engine's setup. The side you command is Player; the other is the computer admiral, the scripted one, or stands still.</summary>
     public TacticalSetup ToCore()
     {
-        Commander Cmd(Side s) => YouSide == s ? Commander.Player : YouSide == null || Enemy == "Computer" ? Commander.Scripted : Commander.None;
+        Commander Admiral() => Enemy == "Scripted" ? Commander.Scripted : Commander.Computer;
+        Commander Cmd(Side s) => YouSide == s ? Commander.Player : YouSide == null || Enemy != "Still" ? Admiral() : Commander.None;
         SideSetup SideOf(Side s)
         {
             // the ships in fleet order, each carrier with its squadrons aboard; squadrons that start launched are ships of their own (§13.1)

@@ -75,6 +75,7 @@ public partial class TacticalScreen : Control
         BuildHud();
         BuildAudio();
         BuildOverlay();
+        BuildSpecials();
         RefreshView();
         CameraStart();
         BattleTestSetup.Last = Setup;
@@ -158,6 +159,7 @@ public partial class TacticalScreen : Control
         EffectsProcess(dt * (_paused ? 0 : _speed));
         AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
+        DrawSpecials();
         _overlay.QueueRedraw();
         HudProcess(dt);
         Script?.Process(dt);
@@ -283,6 +285,7 @@ public partial class TacticalScreen : Control
                 Feed("No more hiding: every ship on the field is in sight of both sides until the end.", TacticalLook.Warn);
                 break;
             case BattleEnded: break;
+            default: OnSpecialEvent(e); break;
         }
     }
 

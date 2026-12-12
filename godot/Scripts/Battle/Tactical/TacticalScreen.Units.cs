@@ -21,6 +21,8 @@ public partial class TacticalScreen
         public bool Visible, Gone; public float Height, Length;
         // a squadron: its craft (shown as many as still fly), its place among the squadrons sharing its tile, and whether a ship is there too
         public bool Squad; public MeshInstance3D[] Craft; public int Slot, SlotN; public bool WithShip;
+        // a Hold beam pull moves the anchor one tile in one tick: the screen slides it from where it was shown (SlideAt -1 = no slide)
+        public Vector3 SlideFrom; public double SlideAt = -1;
     }
 
     /// <summary>Craft drawn per squadron (weapons.csv: a squadron's batteries have 12 guns, one a craft).</summary>
@@ -64,6 +66,8 @@ public partial class TacticalScreen
             // a multi-tile ship's model centre is its anchor tile (m7-battle-tactical §18.5); while stepping all its tiles slide together
             float f = u.TurnFrom == u.TurnTo ? u.Facing : TacticalLook.FacingBetween(u.TurnFrom, u.TurnTo, u.TurnPermille / 1000f);
             if (d.Visible) { while (f - d.CurF > 4) f -= 8; while (f - d.CurF < -4) f += 8; }
+            if (d.Visible && u.HeldBy != -1 && u.StepFrom == u.StepTo && (pos - d.Cur).LengthSquared() > 300f * 300f)
+            { d.SlideFrom = d.Shown; d.SlideAt = Time.GetTicksMsec() / 1000.0; } // rule: m7-battle-tactical §15.2 (pulled one tile)
             d.Cur = pos; d.CurF = f;
             if (!d.Visible) { d.Prev = pos; d.PrevF = f; d.Shown = pos; d.ShownF = f; }
             d.Visible = true;
@@ -143,6 +147,12 @@ public partial class TacticalScreen
         {
             if (!d.Visible || d.Gone) continue;
             d.Shown = d.Prev.Lerp(d.Cur, frac);
+            if (d.SlideAt >= 0)
+            {
+                float k = (float)((Time.GetTicksMsec() / 1000.0 - d.SlideAt) * Math.Max(1f, _speed) / SlideSeconds);
+                if (k >= 1) d.SlideAt = -1;
+                else d.Shown = d.SlideFrom.Lerp(d.Cur, k * k * (3 - 2 * k));
+            }
             d.ShownF = Mathf.Lerp(d.PrevF, d.CurF, frac);
             d.Node.Position = d.Shown;
             d.Node.Rotation = new Vector3(0, TacticalLook.Yaw(d.ShownF), 0);
@@ -385,6 +395,7 @@ public partial class TacticalScreen
         bool names = Input.IsKeyPressed(Key.Alt);
         var edge = new Color(0, 0, 0, 0.85f);
         PaintArcLabels(ci, font);
+        PaintSpecials(ci, font);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {

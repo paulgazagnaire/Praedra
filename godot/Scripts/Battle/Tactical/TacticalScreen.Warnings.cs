@@ -109,6 +109,7 @@ public partial class TacticalScreen
             _bannerDanger = true;
         }
 
+        SpecialBannerLines(lines, ref _bannerDanger);
         string key = string.Join("\n", lines.Select(l => l.text));
         if (key == string.Join("\n", BannerLines)) return;
         BannerLines.Clear();

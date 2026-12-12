@@ -77,7 +77,7 @@ public partial class BattleSetupScreen : Control
         var v = Ui.VBox(4);
         panel.AddChild(v);
         bool you = _s.YouSide == side;
-        string who = you ? "you command it" : _s.YouSide == null || _s.Enemy == "Computer" ? "the computer admiral" : "stands still";
+        string who = you ? "you command it" : _s.Enemy == "Scripted" ? "the scripted admiral" : _s.YouSide == null || _s.Enemy != "Still" ? "the computer admiral" : "stands still";
         v.AddChild(Ui.Label((side == Side.Hand ? "The Hand" : "The Collective") + $"  ({who})", null, you ? Ui.You : Ui.Enemy, 20, wrap: false));
         int sq = _s.SquadronTotal(side);
         v.AddChild(Ui.Label($"{_s.ShipTotal(side)} ships" + (sq > 0 ? $", {sq} squadron{(sq == 1 ? "" : "s")}" : ""), null, Look.Muted, 13, wrap: false));
@@ -173,8 +173,8 @@ public partial class BattleSetupScreen : Control
 
         Choice(v, "You command", new[] { ("The Hand", "Hand"), ("The Collective", "Collective"), ("Nobody: watch", "Watch") }, _s.You, x => { _s.You = x; if (x == "Watch") _s.Fog = false; Rebuild(); },
             "Watch = two computer admirals fight; fog is off so you see both.");
-        Choice(v, "The other side", new[] { ("Computer admiral", "Computer"), ("Stands still", "Still") }, _s.Enemy, x => { _s.Enemy = x; Rebuild(); },
-            "Stands still: it gives no orders (to test yours).");
+        Choice(v, "The other side", new[] { ("Computer admiral", "Computer"), ("Scripted (simple)", "Scripted"), ("Stands still", "Still") }, _s.Enemy, x => { _s.Enemy = x; Rebuild(); },
+            "Computer admiral: the real opponent (the Hand fights like a machine, the Collective hits first then leaves). Scripted: the simple first opponent. Stands still: it gives no orders (to test yours).");
         Choice(v, "Whose system", new[] { ("The Hand's", "Hand"), ("The Collective's", "Collective"), ("Nobody's", "Neutral") }, _s.Owner, x => { _s.Owner = x; Rebuild(); },
             "The owner defends: it knows the debris and places its ships after seeing the attacker arrive. Nobody's: both arrive in formation.");
         Choice(v, "Attacker arrives at", new[] { ("12 o'clock", "N"), ("6 o'clock", "S") }, _s.AttackerNorth ? "N" : "S", x => { _s.AttackerNorth = x == "N"; });
