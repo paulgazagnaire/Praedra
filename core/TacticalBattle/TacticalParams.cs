@@ -120,6 +120,24 @@ public sealed record TacticalParams
     /// the fleet's focus. Rules lead, DEFAULT off. rule: m7-battle-tactical §16.2</summary>
     public bool ScriptedSpreadOnContact { get; init; }
 
+    // ---- fighters, carriers and wings. rule: m7-battle-tactical §13
+    /// <summary>Ticks from a launch order (or automatic launch) until the carrier's docked squadrons appear (5 s). Today (launch second). rule: m7-battle-tactical §13.1</summary>
+    public int LaunchTicks { get; init; } = 50;
+    /// <summary>Ticks a squadron on its carrier's tile needs to dock (2 s). DEFAULT. rule: m7-battle-tactical §13.4</summary>
+    public int DockTicks { get; init; } = 20;
+    /// <summary>Hull a docked squadron repairs per beat, milli (1 hull point). DEFAULT. rule: m7-battle-tactical §13.4</summary>
+    public int DockRepairPerBeat { get; init; } = 1000;
+    /// <summary>Docked repair may rebuild lost craft (up to full hull). DEFAULT off (Admiral's proposal). rule: m7-battle-tactical §13.4</summary>
+    public bool DockReplacesCraft { get; init; }
+    /// <summary>Docking rearms torpedoes. DEFAULT off. rule: m7-battle-tactical §13.4</summary>
+    public bool DockRearmsTorpedoes { get; init; }
+    /// <summary>Hull of one craft, milli (a squadron's craft = ceil(hull / this)). Today (NewBattleParams.SquadronCraftHull 8). rule: m7-battle-tactical §10.8</summary>
+    public int CraftHullMilli { get; init; } = 8000;
+    /// <summary>Fighters with a hyperdrive may jump alone. Admiral (Q11), DEFAULT off. rule: m7-battle-tactical §13.6</summary>
+    public bool FightersJumpAlone { get; init; }
+    /// <summary>Scripted admiral: wings attack enemy squadrons seen within this many tiles of its capital ships. DEFAULT 6. rule: m7-battle-tactical §16.2</summary>
+    public int ScriptedWingGuardTiles { get; init; } = 6;
+
     // ---- behaviour. rule: m7-battle-tactical §12
     /// <summary>0 aggressive, 1 defensive, 2 passive. DEFAULT defensive. rule: m7-battle-tactical §12</summary>
     public int DefaultBehaviour { get; init; } = (int)Behaviour.Defensive;

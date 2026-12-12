@@ -9,7 +9,7 @@ using Praedra.Core.TacticalBattle;
 internal static class TacticalFixtures
 {
     public const string Usage = """
-          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F] [--row "<text in the case name>"] [--trace]
+          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F|G|S] [--row "<text in the case name>"] [--trace]
         positioning runs the Step 2b table: (A) ambush behind debris v the same group in the open, (B) choke point, (C) pincer with equal fleets,
         (D) the facing levers TurnTicksPercent (large 200, huge 300) and AftHitDamagePercent 150, (E) TacticalDamagePercent 100/70/50,
         (F) the closing field against a passive attacker at its edge; every row also counts targets under fire per beat (G). --trace prints battle 1
@@ -152,6 +152,33 @@ internal static class TacticalFixtures
             Row(new Run("equal cost 412 v 416, head on, plain arrival (#578)", eqC2, eqH2, 8, P: plain), seeds);
             Row(new Run("equal cost 412 v 416, head on, arrive turned", eqC2, eqH2, 8), seeds);
         }
+        if (only is "S")
+        {
+            // Step 3 (Admiral, review of #579): what scouting is worth against home ground. Each side has 4 squadrons of its fastest fighter
+            // (Collective Fang, Hand Sickle) aboard 2 of its 8 Decrees (2 berths each).
+            Section("S. Scouts: 8 v 8 Decree, the Collective attacks the Hand's home ground (debris 8%), with and without 4 fighter squadrons a side");
+            var big = Enumerable.Range(1, Math.Max(n, 100)).Select(x => (ulong)x).ToList();
+            var dC = new[] { "Decree:2:Fang*2", "Decree:6" }; var dH = new[] { "Decree:2:Sickle*2", "Decree:6" };
+            foreach (var ss in new[] { big })
+            {
+                string k = $" ({ss.Count})";
+                Row(new Run("no fighters" + k, dec8, dec8, 8), ss);
+                Row(new Run("fighters, launch on sight" + k, dC, dH, 8), ss);
+                Row(new Run("fighters sent ahead, both sides" + k, dC, dH, 8, "scouts", "scouts"), ss);
+                Row(new Run("fighters sent ahead, attacker only" + k, dC, dH, 8, Attacker: "scouts"), ss);
+                Row(new Run("fighters sent ahead, defender only" + k, dC, dH, 8, "scouts"), ss);
+                // mirror fighters (Fangs on both sides: the test mode lets any squadron ride any carrier) to take the Fang's edge over the Sickle out
+                var fH = new[] { "Decree:2:Fang*2", "Decree:6" };
+                Row(new Run("Fang mirror, launch on sight" + k, dC, fH, 8), ss);
+                Row(new Run("Fang mirror, sent ahead, attacker only" + k, dC, fH, 8, Attacker: "scouts"), ss);
+                Row(new Run("Fang mirror, sent ahead, both sides" + k, dC, fH, 8, "scouts", "scouts"), ss);
+                Row(new Run("fighters, launch on sight, no debris" + k, dC, dH, 0), ss);
+                Row(new Run("fighters, launch on sight, no debris, neutral" + k, dC, dH, 0, Neutral: true), ss);
+                Row(new Run("no fighters, no debris, neutral" + k, dec8, dec8, 0, Neutral: true), ss);
+                Row(new Run("no fighters, no debris" + k, dec8, dec8, 0), ss);
+                Row(new Run("fighters sent ahead, both, no debris" + k, dC, dH, 0, "scouts", "scouts"), ss);
+            }
+        }
         if (only is "" or "F")
         {
             Section("F. Closing field against a hiding attacker (passive at its edge all battle, no admiral)");
@@ -200,8 +227,15 @@ internal static class TacticalFixtures
         Console.WriteLine($"| {run.Name,-46} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {med,8:F0} | {shotEnd,10:F0} | {first,10:F0} | {clost,6:F1} | {hlost,6:F1} | {tpb,14:F2} | {tpbH,4:F2} | {trap,20} |{lag}{aftShare}");
     }
 
+    /// <summary>"Decree:8" = 8 Decrees; "Decree:2:Fang*2" = 2 Decrees, each carrying 2 Fang squadrons (Step 3).</summary>
     private static SideSetup SideOf(string[] ships, Commander c = Commander.Scripted) =>
-        new(new[] { new FleetSetup(ships.SelectMany(x => { var p = x.Split(':'); return Enumerable.Repeat(new ShipSetup(p[0]), int.Parse(p[1])); }).ToList(), 40) }, c);
+        new(new[] { new FleetSetup(ships.SelectMany(x =>
+        {
+            var p = x.Split(':');
+            IReadOnlyList<string>? sq = null;
+            if (p.Length > 2) { var k = p[2].Split('*'); sq = Enumerable.Repeat(k[0], k.Length > 1 ? int.Parse(k[1]) : 1).ToList(); }
+            return Enumerable.Repeat(new ShipSetup(p[0], 1000, sq), int.Parse(p[1]));
+        }).ToList(), 40) }, c);
 
     private static Out One(Run run, ulong seed)
     {
@@ -214,11 +248,13 @@ internal static class TacticalFixtures
             FieldSeed = seed, BattleSeed = seed, DebrisPercent = run.Debris, KeepEvents = true,
         };
         HoldAdmiral? hold = null; PincerAdmiral? pin = null;
-        ITacticalAdmiral? defAdm = null;
+        ITacticalAdmiral? defAdm = null, attAdm = null;
         if (run.Defender == "charge") defAdm = new ChargeAdmiral(new ScriptedAdmiral(data, p));
-        else if (run.Defender != "scripted") hold = new HoldAdmiral(new ScriptedAdmiral(data, p), passive: run.Defender.StartsWith("ambush"));
+        else if (run.Defender == "scouts") defAdm = new ScoutAdmiral(new ScriptedAdmiral(data, p));
+        if (run.Attacker == "scouts") attAdm = new ScoutAdmiral(new ScriptedAdmiral(data, p));
+        else if (run.Defender is not ("scripted" or "scouts")) hold = new HoldAdmiral(new ScriptedAdmiral(data, p), passive: run.Defender.StartsWith("ambush"));
         if (run.Attacker is "pincer" or "formed") pin = new PincerAdmiral(new ScriptedAdmiral(data, p), split: run.Attacker == "pincer");
-        var b = TacticalBattle.Create(setup, data, p, (ITacticalAdmiral?)hold ?? defAdm, pin);
+        var b = TacticalBattle.Create(setup, data, p, (ITacticalAdmiral?)hold ?? defAdm, (ITacticalAdmiral?)pin ?? attAdm);
         if (pin != null)
         {
             var hv = b.View(Side.Hand).Own.Where(u => !u.IsSquadron).ToList();
@@ -454,6 +490,35 @@ internal static class TacticalFixtures
     }
 
     /// <summary>The defender plays as if it were the attacker: aggressive from the start, searching toward the attacker's edge (fixture).</summary>
+    /// <summary>Scouts (fixture scaffolding): at the start every carrier launches; once out, the squadrons fly ahead as one group through the field
+    /// centre to the middle of the enemy's deployment edge (a Move with two waypoints). The scripted admiral runs as usual, so on contact its wings
+    /// take over (they attack enemy squadrons near its ships, else its focus).</summary>
+    private sealed class ScoutAdmiral : ITacticalAdmiral
+    {
+        private readonly ScriptedAdmiral _inner;
+        private bool _launched, _sent;
+        public ScoutAdmiral(ScriptedAdmiral inner) { _inner = inner; }
+        public void Think(SideView v, IOrderSink o)
+        {
+            if (!_launched)
+            {
+                _launched = true;
+                foreach (var c in v.Own.Where(u => u.DockedSquadrons is { Count: > 0 })) o.Submit(new LaunchOrder(c.Id));
+            }
+            else if (!_sent)
+            {
+                var out_ = v.Own.Where(u => u.IsSquadron && !u.Docked).Select(u => u.Id).ToList();
+                if (out_.Count > 0 && !v.Own.Any(u => u.IsSquadron && u.Docked))
+                {
+                    _sent = true;
+                    int R = v.D / 2, y = (v.North ? 1 : -1) * (R - 3);
+                    o.Submit(new MoveOrder(out_, new[] { new Tile(0, 0), new Tile(0, y) }));
+                }
+            }
+            _inner.Think(v, o);
+        }
+    }
+
     private sealed class ChargeAdmiral : ITacticalAdmiral
     {
         private readonly ScriptedAdmiral _inner;

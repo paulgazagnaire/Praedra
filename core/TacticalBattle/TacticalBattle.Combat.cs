@@ -14,6 +14,7 @@ public sealed partial class TacticalBattle
         foreach (var u in TurnOrder()) // neither side plans or claims first by id (AlternateSideOrder). rule: m7-battle-tactical §Tick order
         {
             if (!u.OnField || u.Countdown >= 0) continue;
+            if (u.C.IsSquadron) { PlanSquadron(u); continue; }
             switch (u.Kind)
             {
                 case OrderKind.Attack: PlanAttackBeat(u); break;
@@ -458,7 +459,9 @@ public sealed partial class TacticalBattle
         var froms = new Tile[4];
         foreach (var u in _u)
         {
-            if (!u.OnField || u.C.Batteries.Count == 0) continue;
+            if (!u.OnField) continue;
+            if (u.C.IsSquadron) { SquadronFire(u, beat, threat); continue; } // rule: m7-battle-tactical §10.7
+            if (u.C.Batteries.Count == 0) continue;
             int s = u.S;
             for (int a = 0; a < 4; a++) chosen[a] = -1;
             bool passive = u.Beh == Behaviour.Passive;
@@ -517,10 +520,10 @@ public sealed partial class TacticalBattle
 
         ApplyDamage(beat);
 
-        // 10.9 cooldowns and shields
+        // 10.9 cooldowns and shields (docked squadrons too: their shields regenerate as normal, 13.4)
         foreach (var u in _u)
         {
-            if (!u.OnField) continue;
+            if (!u.InBattle) continue;
             for (int i = 0; i < u.Cool.Length; i++) u.Cool[i] = Math.Max(0, u.Cool[i] - 1);
             if (beat - u.LastHitBeat < _p.ShieldRegenPause) continue;
             long hr = u.HullRatio, cap = u.C.ShieldPoolMilli * hr / Milli.One;
@@ -605,6 +608,27 @@ public sealed partial class TacticalBattle
             if (v.Recs.Count == 0) continue;
             v.LastHitBeat = beat;
             long shieldLost = 0, hullLost = 0; int deflected = 0; int by = -1;
+            int craftBefore = v.C.IsSquadron ? Craft(v) : 0;
+            if (v.C.IsSquadron)
+            {
+                // a squadron: the fighter multiplier (times the maneuver ratio where the weapon has it), the shield soaks first, no deflection,
+                // no subsystems. rule: m7-battle-tactical §10.8 (today's m4-battle-new §8 step 4b, squadron targets)
+                foreach (var r in v.Recs)
+                {
+                    var row = _d.Weapon(r.W);
+                    long dmg = r.Dmg * row.VsFighter / Milli.One;
+                    if (row.FighterUsesManeuverRatio) dmg = dmg * TacticalMath.ManeuverRatio(r.A.C, v.C) / Milli.One;
+                    dmg = dmg * r.Pct / 100;
+                    if (dmg <= 0) continue;
+                    if (v.Shield > 0) { long take = Math.Min(v.Shield, dmg); v.Shield -= take; shieldLost += take; r.A.DealtShield += take; v.TakenShield += take; dmg -= take; }
+                    if (dmg > 0)
+                    {
+                        if (by < 0 && v.Hull - hullLost > 0 && v.Hull - hullLost - dmg <= 0) by = r.A.Id;
+                        hullLost += dmg; r.A.DealtHull += dmg; v.TakenHull += dmg;
+                    }
+                }
+                v.Recs.Clear();
+            }
             foreach (var r in v.Recs)
             {
                 var row = _d.Weapon(r.W);
@@ -633,7 +657,7 @@ public sealed partial class TacticalBattle
             v.Hull -= hullLost;
             v.Recs.Clear();
             bool dead = v.Hull <= 0;
-            if (_bp.SubsystemRolls)
+            if (_bp.SubsystemRolls && !v.C.IsSquadron) // capital ships only (today)
             {
                 // rule: m4-battle-new §8 step 4b.6 in integers: shield draw i < max(1, 100 x lost / pool); hull score n + 100 x lost / hullMax vs 50/65/80/90/95
                 if (shieldLost > 0)
@@ -654,7 +678,7 @@ public sealed partial class TacticalBattle
                     }
                 }
             }
-            Emit(new Damage(Tick, v.Id, shieldLost, hullLost, deflected, 0), 7);
+            Emit(new Damage(Tick, v.Id, shieldLost, hullLost, deflected, v.C.IsSquadron ? craftBefore - Craft(v) : 0), 7);
             if (dead) (died ??= new()).Add((v, by));
         }
         if (died != null) foreach (var (v, by) in died) Kill(v, by);
@@ -684,6 +708,7 @@ public sealed partial class TacticalBattle
         v.End = end; v.LeftTick = Tick; v.Countdown = -1; v.HasClaim = false;
         v.Stepping = v.Turning = false;
         Unmark(v);
+        if (IsCarrier(v)) CarrierGone(v, end); // rule: m7-battle-tactical §13.5, §13.6
         if (_flagship.TryGetValue((v.S, v.Fleet), out int f) && f == v.Id) PickFlagship(v.S, v.Fleet, v.Id);
     }
 
@@ -743,6 +768,14 @@ public sealed partial class TacticalBattle
             foreach (var u in _u)
             {
                 if (u.S != s || !u.OnField || !ClosedFor(s, u.Anchor)) continue;
+                if (u.C.IsSquadron)
+                {
+                    // launched squadrons on closed rows are lost. rule: m7-battle-tactical §17.2
+                    int m2 = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                    Gone(u, UnitEnd.LostNoBerth);
+                    Emit(new SquadronLost(Tick, u.Id, UnitEnd.LostNoBerth), m2);
+                    continue;
+                }
                 int mask = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
                 Gone(u, UnitEnd.ForcedOut);
                 _forcedOut++;
@@ -802,6 +835,8 @@ public sealed partial class TacticalBattle
 
     // ================================================================== the end. rule: m7-battle-tactical §17.3, §17.4
 
+    private static bool Lost(U x) => x.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier;
+
     private bool Out(int s) => _startedWithShips[s] ? !_u.Any(x => x.S == s && x.OnField && !x.C.IsSquadron) : !_u.Any(x => x.S == s && x.OnField);
 
     private void EndCheck()
@@ -814,8 +849,9 @@ public sealed partial class TacticalBattle
     private void Finish(bool cap)
     {
         _endedByCap = cap;
-        Phase = Phase.Ended;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
+        FinishSquadrons(); // launched squadrons dock or are lost. rule: m7-battle-tactical §13.5, §13.6, §17.3
+        Phase = Phase.Ended;
         bool Left(int s) => _u.Any(x => x.S == s && (x.End == UnitEnd.Retreated || x.End == UnitEnd.ForcedOut));
         BattleOutcome O(int s, bool alive, bool otherAlive) =>
             cap ? BattleOutcome.Indecisive
@@ -827,10 +863,10 @@ public sealed partial class TacticalBattle
         {
             Seconds = (ticks + _p.BeatTicks - 1) / _p.BeatTicks,
             CollectiveOutcome = O(Coll, aliveC, aliveH), HandOutcome = O(Hand, aliveH, aliveC),
-            CollectiveLosses = _u.Count(x => x.S == Coll && x.End == UnitEnd.Destroyed),
-            HandLosses = _u.Count(x => x.S == Hand && x.End == UnitEnd.Destroyed),
-            CollectiveSurvivors = _u.Count(x => x.S == Coll && x.End != UnitEnd.Destroyed),
-            HandSurvivors = _u.Count(x => x.S == Hand && x.End != UnitEnd.Destroyed),
+            CollectiveLosses = _u.Count(x => x.S == Coll && Lost(x)),
+            HandLosses = _u.Count(x => x.S == Hand && Lost(x)),
+            CollectiveSurvivors = _u.Count(x => x.S == Coll && !Lost(x)),
+            HandSurvivors = _u.Count(x => x.S == Hand && !Lost(x)),
             CollectiveRetreated = Left(Coll), HandRetreated = Left(Hand),
             Draws = _rng.Draws,
         };

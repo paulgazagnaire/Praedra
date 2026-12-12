@@ -61,6 +61,11 @@ public sealed partial class TacticalBattle
             FirepowerMilli = fire,
             Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), CountdownTicksLeft = u.Countdown, Reach = reach, Sight = u.C.Sight,
+            // fighters. rule: m7-battle-tactical §13, §18.2
+            Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, Craft = u.C.IsSquadron ? Craft(u) : 0, TorpedoesLeft = u.Torps,
+            DockedSquadrons = IsCarrier(u) ? _u.Where(q => q.Docked && q.InBattle && q.Carrier == u.Id).Select(q => q.Id).ToList() : null,
+            LaunchTicksLeft = u.LaunchLeft, DockTicksLeft = u.DockLeft,
+            StrandedIfLeaves = IsCarrier(u) ? Stranded(u.S, u) : 0,
         };
     }
 
@@ -85,7 +90,8 @@ public sealed partial class TacticalBattle
             Side = side, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = def, IsAttacker = _attacker[s], North = _north[s],
             Zone = ZoneOf(s),
             KnownDebris = _field.DebrisTiles.Where(t => _knownDebris[s][_field.Idx(t)]).ToList(),
-            Own = _u.Where(u => u.S == s && u.OnField).Select(u => ViewOf(u, true)).ToList(),
+            Own = _u.Where(u => u.S == s && u.InBattle).Select(u => ViewOf(u, true)).ToList(), // docked squadrons included
+            StrandedNow = Stranded(s, null),
             Enemies = _u.Where(u => u.S != s && u.OnField && _seen[s][u.Id]).Select(u => ViewOf(u, false)).ToList(),
             Markers = _markers[s].Values.ToList(),
             ClosedRows = new[] { _closed[Hand], _closed[Coll] },
@@ -100,7 +106,7 @@ public sealed partial class TacticalBattle
         Side = null, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = false, IsAttacker = false, North = false,
         Zone = Array.Empty<Tile>(),
         KnownDebris = _field.DebrisTiles.ToList(),
-        Own = _u.Where(u => u.OnField).Select(u => ViewOf(u, true)).ToList(),
+        Own = _u.Where(u => u.InBattle).Select(u => ViewOf(u, true)).ToList(),
         Enemies = Array.Empty<UnitView>(),
         Markers = _markers[Hand].Values.Concat(_markers[Coll].Values).ToList(),
         ClosedRows = new[] { _closed[Hand], _closed[Coll] },
@@ -205,6 +211,8 @@ public sealed partial class TacticalBattle
             M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.LastHitBeat);
             foreach (int c in u.Cool) M(c);
             foreach (int t in u.ArcTarget) M(t);
+            M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
+            M(u.AutoLaunched ? 1 : 0);
         }
         return h;
     }
@@ -221,8 +229,13 @@ public sealed partial class TacticalBattle
         var foot = Foot(u.C, anchor, facing);
         if (foot.Any(t => !_field.Open(t) || (_occ[_field.Idx(t)] != 0 && _occ[_field.Idx(t)] != u.Id + 1))) throw new InvalidOperationException($"fixture: {anchor} not free for #{id}");
         u.Anchor = anchor; u.Facing = facing; u.Tiles = foot; u.SightAnchor = new Tile(int.MinValue, 0);
+        if (u.C.IsSquadron) u.Dest = anchor;
         Mark(u);
     }
+
+    /// <summary>Destroys a unit at once (fixture), as a kill with no shooter.</summary>
+    internal void KillForTest(int id) => Kill(_u[id], -1);
+    internal void SetHullForTest(int id, long hull) => _u[id].Hull = hull;
 
     /// <summary>Replaces the field's debris with exactly these tiles (fixture, before or during the battle); the owner learns them.</summary>
     internal void SetDebrisForTest(IEnumerable<Tile> tiles)

@@ -947,7 +947,7 @@ public class TacticalBattleTests
             var mine = r.Units.Where(u => u.Side == s).ToList();
             var theirs = r.Units.Where(u => u.Side != s).ToList();
             Assert.Equal(mine.Sum(u => u.DealtHull + u.DealtShield), theirs.Sum(u => u.TakenHull + u.TakenShield));
-            int lost = mine.Count(u => u.End == UnitEnd.Destroyed);
+            int lost = mine.Count(u => u.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
             Assert.Equal(lost, s == Side.Hand ? r.Summary.HandLosses : r.Summary.CollectiveLosses);
             Assert.Equal(mine.Count - lost, s == Side.Hand ? r.Summary.HandSurvivors : r.Summary.CollectiveSurvivors);
         }

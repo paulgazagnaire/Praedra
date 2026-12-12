@@ -35,7 +35,16 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
     public void Think(SideView view, IOrderSink orders)
     {
         var own = view.Own.Where(u => !u.IsSquadron).ToList();
-        if (own.Count == 0) return;
+        if (own.Count == 0)
+        {
+            // a side of squadrons only: they go in aggressive (nearest enemy, squadrons first). rule: m7-battle-tactical §12, §16.2
+            if (!_started && view.Own.Count > 0)
+            {
+                _started = true;
+                orders.Submit(new SetBehaviourOrder(view.Own.Select(u => u.Id).ToList(), Behaviour.Aggressive));
+            }
+            return;
+        }
         if (!_started)
         {
             _started = true;
@@ -44,7 +53,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
             orders.Submit(new SetBehaviourOrder(own.Select(u => u.Id).ToList(), _aggressive ? Behaviour.Aggressive : Behaviour.Defensive));
         }
 
-        if (_retreating) { OrderOut(own, orders); return; }
+        if (_retreating) { OrderOut(view, own, orders); return; }
 
         // morale: own x 100 < threshold x enemy, both from what the view shows. rule: m7-battle-tactical §16.2 (retreat)
         var mine = own.Select(u => new Fighting(C(u.ClassName), Ratio(u.Hull, u.HullMax), u.Shield, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
@@ -53,7 +62,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         if (theirs.Count > 0 && _m.ShouldRetreat(_m.Strength(mine, theirs), _m.Strength(theirs, mine)))
         {
             _retreating = true;
-            OrderOut(own, orders);
+            OrderOut(view, own, orders);
             return;
         }
 
@@ -68,6 +77,7 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         if (!focusOk) _focus = -1;
         if (seen.Count == 0 && view.Markers.Count == 0) { _engaged = false; _formStart = -1; } // nobody known: the next contact starts with a line again
         if (_focus < 0 && seen.Count > 0) _focus = Best(seen, mine, theirs).First().Id;
+        Wings(view, own, orders);
 
         if (_focus >= 0)
         {
@@ -164,10 +174,36 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         return new[] { new Tile(0, 0), new Tile(0, y), new Tile(x, y * 3 / 4), new Tile(-x, y * 3 / 4) };
     }
 
-    private void OrderOut(List<UnitView> own, IOrderSink orders)
+    private void OrderOut(SideView view, List<UnitView> own, IOrderSink orders)
     {
         var ids = own.Where(u => u.Order != OrderKind.Retreat && C(u.ClassName).Hyperdrive > 0).Select(u => u.Id).ToList();
         if (ids.Count > 0) orders.Submit(new RetreatOrder(ids));
+        // squadrons leave only inside a carrier: recall every carrier's launched squadrons (once). rule: m7-battle-tactical §13.6
+        foreach (var c in own.Where(c => view.Own.Any(q => q.IsSquadron && !q.Docked && q.Carrier == c.Id && q.Order != OrderKind.Recall)))
+            orders.Submit(new RecallOrder(c.Id));
+    }
+
+    /// <summary>
+    /// Fighters: carriers launch on first sight (their behaviour does it). Each wing attacks the nearest seen enemy squadron within
+    /// ScriptedWingGuardTiles of the admiral's capital ships, else the focus target; with neither it keeps its behaviour (defends its carrier).
+    /// rule: m7-battle-tactical §16.2 (fighters)
+    /// </summary>
+    private void Wings(SideView view, List<UnitView> own, IOrderSink orders)
+    {
+        var squads = view.Own.Where(q => q.IsSquadron && !q.Docked && q.Order != OrderKind.Recall).ToList();
+        if (squads.Count == 0) return;
+        long g = _p.ScriptedWingGuardTiles;
+        var threats = view.Enemies.Where(e => e.IsSquadron && own.Any(c => c.Tiles.Any(t => Field.Dist2(t, e.Anchor) <= g * g + g))).ToList();
+        bool focusKnown = _focus >= 0 && (view.Enemies.Any(e => e.Id == _focus) || view.Markers.Any(m => m.Id == _focus));
+        foreach (var wing in squads.GroupBy(q => q.Wing).OrderBy(w => w.Key))
+        {
+            var lead = wing.OrderBy(q => q.Id).First();
+            int target = threats.OrderBy(e => Field.Dist2(lead.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(-1).First();
+            if (target < 0 && focusKnown) target = _focus;
+            if (target < 0) continue;
+            var ids = wing.Where(q => !(q.Order == OrderKind.Attack && q.OrderTarget == target)).Select(q => q.Id).ToList();
+            if (ids.Count > 0) orders.Submit(new AttackOrder(ids, target));
+        }
     }
 
     /// <summary>

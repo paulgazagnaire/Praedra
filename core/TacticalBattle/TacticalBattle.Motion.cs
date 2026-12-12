@@ -79,9 +79,11 @@ public sealed partial class TacticalBattle
             var n = u.Path[u.PathIdx];
             int d = Dirs.Of(u.Anchor, n);
             if (d < 0) { Replan(u, false); return; }
+            bool sq = u.C.IsSquadron;
+            if (sq) u.Facing = d; // squadrons turn instantly. rule: m7-battle-tactical §13.3
             bool turns = CanTurn(u);
             // ships face where they go: turn first, 45 degrees at a time. rule: m7-battle-tactical §7.3
-            if (turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d), fresh); return; }
+            if (!sq && turns && u.Facing != d) { TryTurn(u, Dirs.TurnStep(u.Facing, d), fresh); return; }
             int fac = turns ? d : u.Facing;
             var foot = Foot(u.C, n, fac);
             // debris met on the way (the footprint, or a corner of a diagonal step): the side learns it, gets a notice, and the ship re-plans
@@ -94,10 +96,11 @@ public sealed partial class TacticalBattle
                 Replan(u, false);
                 return;
             }
-            bool ok = foot.All(t => FreeFor(u, t)) && (!Dirs.Diagonal(d) || CornerOk(u.Anchor, n)) && !Crossing(u, u.Anchor, n);
+            // squadrons ignore other units (only debris and closed rows stop them). rule: m7-battle-tactical §4.7, §13.3
+            bool ok = sq ? !ClosedFor(u.S, n) : foot.All(t => FreeFor(u, t)) && (!Dirs.Diagonal(d) || CornerOk(u.Anchor, n)) && !Crossing(u, u.Anchor, n);
             if (!ok) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;
-            Reserve(u, foot.Where(t => !u.Tiles.Contains(t)).ToList());
+            if (!sq) Reserve(u, foot.Where(t => !u.Tiles.Contains(t)).ToList());
             u.Stepping = true; u.StepFrom = u.Anchor; u.StepTo = n;
             u.StepCost = Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho; // rule: m7-battle-tactical §2.3
             u.Progress = progress;
@@ -115,7 +118,7 @@ public sealed partial class TacticalBattle
             }
         }
         // at the last waypoint: turn to the ordered facing. rule: m7-battle-tactical §7.6
-        if (u.FinalFacing >= 0 && u.FinalFacing != u.Facing && CanTurn(u)) { TryTurn(u, Dirs.TurnStep(u.Facing, u.FinalFacing), fresh); return; }
+        if (!u.C.IsSquadron && u.FinalFacing >= 0 && u.FinalFacing != u.Facing && CanTurn(u)) { TryTurn(u, Dirs.TurnStep(u.Facing, u.FinalFacing), fresh); return; }
         if (u.Kind == OrderKind.Move) { u.Kind = OrderKind.None; u.SpeedCap = 0; u.FinalFacing = -1; }
     }
 
@@ -158,6 +161,8 @@ public sealed partial class TacticalBattle
     private void PlanLeg(U u, bool blockAll)
     {
         u.LegPlanned = true;
+        // a squadron's last leg ends on a tile with room for its side (taken since the order: the nearest with room). rule: m7-battle-tactical §4.6
+        if (u.C.IsSquadron && u.Waypoints.Count == 1 && !HasRoom(u, u.Waypoints[0])) u.Waypoints[0] = RoomTile(u, u.Waypoints[0]);
         var goal = u.Waypoints[0];
         var direct = FindPath(u, t => t == goal, goal, blockAll);
         var path = direct ?? Nearest(u, goal, blockAll);
@@ -209,6 +214,9 @@ public sealed partial class TacticalBattle
     {
         u.Path = path ?? new List<Tile>();
         u.PathIdx = 0;
+        // a squadron's room is counted where its move ends. rule: m7-battle-tactical §4.6
+        if (u.C.IsSquadron)
+            u.Dest = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Path.Count > 0 ? u.Path[^1] : u.Stepping ? u.StepTo : u.Anchor;
     }
 
     private bool CornerOk(Tile a, Tile n) => _field.Open(new Tile(n.X, a.Y)) && _field.Open(new Tile(a.X, n.Y)); // rule: m7-battle-tactical §7.2
@@ -234,6 +242,7 @@ public sealed partial class TacticalBattle
     private bool[] ShipBlocks(U u, bool blockAll)
     {
         var b = new bool[_occ.Length];
+        if (u.C.IsSquadron) return b; // squadrons ignore other units. rule: m7-battle-tactical §4.7
         foreach (var o in _u)
         {
             if (o == u || !o.OnField || o.C.IsSquadron) continue;
