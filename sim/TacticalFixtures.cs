@@ -9,7 +9,7 @@ using Praedra.Core.TacticalBattle;
 internal static class TacticalFixtures
 {
     public const string Usage = """
-          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F|G|S|T] [--row "<text in the case name>"] [--trace]
+          dotnet run --project sim -- tactical positioning [--battles 50] [--only A|B|C|D|E|F|G|S|T|M] [--row "<text in the case name>"] [--trace]
         positioning runs the Step 2b table: (A) ambush behind debris v the same group in the open, (B) choke point, (C) pincer with equal fleets,
         (D) the facing levers TurnTicksPercent (large 200, huge 300) and AftHitDamagePercent 150, (E) TacticalDamagePercent 100/70/50,
         (F) the closing field against a passive attacker at its edge; every row also counts targets under fire per beat (G). --trace prints battle 1
@@ -55,6 +55,7 @@ internal static class TacticalFixtures
         var turn = new TacticalParams { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300 };
         var aft = new TacticalParams { AftHitDamagePercent = 150 };
         var both = new TacticalParams { TurnTicksPercentLarge = 200, TurnTicksPercentHuge = 300, AftHitDamagePercent = 150 };
+        if (only is "M") return TacticalMarks.Run(n, RowFilter);
         Console.WriteLine($"Main matchup: Collective attacks from 12 o'clock with {string.Join(", ", MainC)}; the Hand defends with {string.Join(", ", MainH)}. {n} seeds a row (battle seed = field seed = row seed).");
 
         if (only is "" or "A")
