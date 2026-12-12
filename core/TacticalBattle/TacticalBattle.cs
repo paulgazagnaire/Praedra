@@ -15,7 +15,7 @@ public sealed partial class TacticalBattle
     private static Side SideOf(int s) => s == Hand ? Side.Hand : Side.Collective;
     private static int Si(Side s) => s == Side.Hand ? Hand : Coll;
 
-    private sealed class Rec { public U A = null!; public WeaponKind W; public long Dmg; }
+    private sealed class Rec { public U A = null!; public WeaponKind W; public long Dmg; public long Pct = 100; } // Pct: the played-battle scale, applied after deflection
 
     private sealed class U
     {
