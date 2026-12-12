@@ -66,7 +66,7 @@ public sealed partial class TacticalBattle
                         long d = Field.Dist2(u.Anchor, e.Anchor);
                         if (d < bd) { bd = d; best = e; }
                     }
-                    u.FinalFacing = best == null || !CanTurn(u) ? -1 : FacingFor(StrongestArc(u, best), Dirs.Toward(u.Anchor, AimTile(u.Anchor, best)));
+                    u.FinalFacing = best == null || !CanTurn(u) ? -1 : FacingFor(StrongestArc(u, best), u.Anchor, AimTile(u.Anchor, best), u.Facing);
                     return;
                 }
             default:
@@ -103,7 +103,7 @@ public sealed partial class TacticalBattle
             {
                 // in position: keep the strongest side turned to the target
                 u.Path.Clear(); u.PathIdx = 0;
-                u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, aim)) : -1;
+                u.FinalFacing = CanTurn(u) ? FacingFor(arc, end, aim, u.Facing) : -1;
                 return;
             }
             if (ok && u.HasPlanAim) return; // the plan still holds
@@ -156,15 +156,15 @@ public sealed partial class TacticalBattle
         {
             // arrive turned (round 2c): the last step runs along the reach ring, from a tile outside reach, in the facing that shows the strongest
             // side to the target, so the ship turns before it enters reach. rule: m7-battle-tactical §11 (Attack, arrive turned)
-            var turned = TurnedPath(u, Goal, g => FacingFor(arc, Dirs.Toward(g, AimTile(g, t))), InReach, blockAll);
-            if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepDiag) path = turned;
+            var turned = TurnedPath(u, Goal, g => FacingFor(arc, g, AimTile(g, t), u.Facing), InReach, blockAll);
+            if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepOrtho) path = turned;
         }
         SetPath(u, path);
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
         // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
         if (!u.C.IsSquadron && _p.AttackSpread && direct != null) { u.Claim = end; u.HasClaim = true; }
-        u.FinalFacing = CanTurn(u) ? FacingFor(arc, Dirs.Toward(end, AimTile(end, t))) : -1;
+        u.FinalFacing = CanTurn(u) ? FacingFor(arc, end, AimTile(end, t), u.Facing) : -1;
     }
 
     /// <summary>How close an Attack plan goes: the best range; a Hold beam order goes to beam reach. rule: m7-battle-tactical §11 (Attack), §15.2</summary>
@@ -173,14 +173,31 @@ public sealed partial class TacticalBattle
     /// <summary>The unit's guns favour its ordered target: an Attack's, or the ship its Hold beam is ordered onto. rule: m7-battle-tactical §10.5, §15.2</summary>
     private static bool HasOrderedTarget(U u) => u.Kind is OrderKind.Attack or OrderKind.HoldBeam;
 
-    /// <summary>The facing that puts bearing <paramref name="dir"/> in <paramref name="arc"/>. rule: m7-battle-tactical §8.1</summary>
-    private static int FacingFor(Arc arc, int dir) => arc switch
+    /// <summary>
+    /// The facing that shows <paramref name="arc"/> to the aim tile most squarely (fore: largest dot product; aft: smallest; starboard: largest
+    /// cross term; port: smallest); ties the fewer 60 degree turns from <paramref name="current"/>, then the lower index. With 6 facings a side
+    /// can only be 30 degrees off square, so both candidates keep the aim inside the quarter. rule: m7-battle-tactical §8.1
+    /// </summary>
+    private static int FacingFor(Arc arc, Tile from, Tile aim, int current)
     {
-        Arc.Aft => (dir + 4) % 8,
-        Arc.Port => (dir + 2) % 8,
-        Arc.Starboard => (dir + 6) % 8,
-        _ => dir,
-    };
+        var d = aim - from;
+        if (d == default) return current;
+        int best = current; long bv = long.MinValue; int bt = int.MaxValue;
+        for (int f = 0; f < Dirs.Count; f++)
+        {
+            var fv = new Tile(Dirs.Dq[f], Dirs.Dr[f]);
+            long v = arc switch
+            {
+                Arc.Fore => Dirs.Dot2(fv, d),
+                Arc.Aft => -Dirs.Dot2(fv, d),
+                Arc.Starboard => Dirs.Cross(fv, d),
+                _ => -Dirs.Cross(fv, d),
+            };
+            int turns = Dirs.TurnsBetween(current, f);
+            if (v > bv || (v == bv && turns < bt)) { best = f; bv = v; bt = turns; }
+        }
+        return best;
+    }
 
     private static readonly Arc[] TieOrder = { Arc.Fore, Arc.Port, Arc.Starboard, Arc.Aft };
 
@@ -234,7 +251,7 @@ public sealed partial class TacticalBattle
     private static Tile AimTile(Tile from, U t)
     {
         Tile best = t.Anchor; long bd = long.MaxValue;
-        foreach (var x in t.Tiles.OrderBy(x => x.Y).ThenBy(x => x.X))
+        foreach (var x in t.Tiles.OrderBy(Field.Order))
         {
             long d = Field.Dist2(from, x);
             if (d < bd) { bd = d; best = x; }
@@ -250,7 +267,7 @@ public sealed partial class TacticalBattle
     /// </summary>
     private static (Tile From, Tile To)? NearPair(IReadOnlyList<Tile> a, int aId, IReadOnlyList<Tile> b, int bId, Func<Tile, Tile, bool>? clear)
     {
-        (Tile, Tile)? best = null; long bd = long.MaxValue; (int, int, int, int) bk = default;
+        (Tile, Tile)? best = null; long bd = long.MaxValue; (long, long) bk = default;
         foreach (var x in a)
             foreach (var y in b)
             {
@@ -258,7 +275,7 @@ public sealed partial class TacticalBattle
                 if (d > bd) continue;
                 // the tie key in a fixed order of the two units, so A to B and B to A pick the same pair
                 var (lo, hi) = aId <= bId ? (x, y) : (y, x);
-                var k = (lo.Y, lo.X, hi.Y, hi.X);
+                var k = (Field.Order(lo), Field.Order(hi));
                 if (d == bd && k.CompareTo(bk) >= 0) continue;
                 if (clear != null && !clear(x, y)) continue;
                 best = (x, y); bd = d; bk = k;
@@ -273,7 +290,7 @@ public sealed partial class TacticalBattle
         IReadOnlyList<Tile> foot = new[] { p };
         if (u.C.Footprint != Footprint.Single)
         {
-            int f = CanTurn(u) ? FacingFor(arc, Dirs.Toward(p, AimTile(p, t))) : u.Facing;
+            int f = CanTurn(u) ? FacingFor(arc, p, AimTile(p, t), u.Facing) : u.Facing;
             foot = p == u.Anchor && f == u.Facing ? u.Tiles : Foot(u.C, p, f);
         }
         return NearPair(foot, u.Id, t.Tiles, t.Id, (x, y) => KnownClear(u.S, x, y));
@@ -314,7 +331,7 @@ public sealed partial class TacticalBattle
             foreach (var t in e.Tiles)
             {
                 // adjacent is always seen. rule: m7-battle-tactical §6.4
-                if (Math.Abs(t.X - o.X) <= 1 && Math.Abs(t.Y - o.Y) <= 1) return true;
+                if (Field.Steps(t, o) <= 1) return true;
                 if (Field.Within(o, t, r) && _field.Clear(o, t)) return true;
             }
         return false;
@@ -376,7 +393,7 @@ public sealed partial class TacticalBattle
                 {
                     if (_seen[s][m.Id]) { (drop ??= new()).Add(m.Id); continue; }
                     foreach (var v in _u)
-                        if (v.S == s && v.OnField && Math.Abs(v.Anchor.X - m.Anchor.X) <= 1 && Math.Abs(v.Anchor.Y - m.Anchor.Y) <= 1) { (drop ??= new()).Add(m.Id); break; }
+                        if (v.S == s && v.OnField && Field.Steps(v.Anchor, m.Anchor) <= 1) { (drop ??= new()).Add(m.Id); break; }
                 }
                 if (drop != null) foreach (int id in drop) _markers[s].Remove(id);
             }
@@ -402,14 +419,16 @@ public sealed partial class TacticalBattle
     /// </summary>
     private Arc ArcOf(U u, Tile from, Tile aim, U t)
     {
-        long fx = Dirs.Dx[u.Facing], fy = Dirs.Dy[u.Facing];
-        long dx = aim.X - from.X, dy = aim.Y - from.Y;
-        long a = fx * dx + fy * dy, b = fx * dy - fy * dx;
-        long aa = Math.Abs(a), ab = Math.Abs(b);
-        if (a > ab) return Arc.Fore;
-        if (-a > ab) return Arc.Aft;
-        if (b > aa) return Arc.Starboard;
-        if (-b > aa) return Arc.Port;
+        // hexes: dot = a2 / 2, cross = √3 / 2 x c, so |dot| against |cross| compares a2² with 3 c² (never equal unless both are 0)
+        var fv = new Tile(Dirs.Dq[u.Facing], Dirs.Dr[u.Facing]);
+        var dv = aim - from;
+        long a = Dirs.Dot2(fv, dv), b = Dirs.Cross(fv, dv);
+        long a2 = a * a, b2 = 3 * b * b;
+        if (a > 0 && a2 > b2) return Arc.Fore;
+        if (a < 0 && a2 > b2) return Arc.Aft;
+        if (b > 0 && b2 > a2) return Arc.Starboard;
+        if (b < 0 && b2 > a2) return Arc.Port;
+        long dx = dv.X, dy = dv.Y;
         bool up = t.Shield > 0;
         Arc best = Arc.Fore; long bv = -1;
         foreach (var arc in TieOrder)
@@ -587,10 +606,10 @@ public sealed partial class TacticalBattle
     /// <summary>The shooter's tile lies in the target's aft quarter (strictly; a boundary is not aft). rule: m7-battle-tactical §8.1, §10.8 (Step 2b)</summary>
     private static bool OnAft(U t, Tile from)
     {
-        long fx = Dirs.Dx[t.Facing], fy = Dirs.Dy[t.Facing];
-        long dx = from.X - t.Anchor.X, dy = from.Y - t.Anchor.Y;
-        long a = fx * dx + fy * dy, b = fx * dy - fy * dx;
-        return -a > Math.Abs(b);
+        var fv = new Tile(Dirs.Dq[t.Facing], Dirs.Dr[t.Facing]);
+        var dv = from - t.Anchor;
+        long a = Dirs.Dot2(fv, dv), b = Dirs.Cross(fv, dv);
+        return a < 0 && a * a > 3 * b * b;
     }
 
     private static int LongestArcReach(U u)
@@ -883,9 +902,7 @@ public sealed partial class TacticalBattle
         foreach (var u in _u)
         {
             if (u.S != s || !u.OnField || (caps && u.C.IsSquadron)) continue;
-            int ax = Math.Abs(u.Anchor.X), ay = Math.Abs(u.Anchor.Y);
-            int diag = Math.Min(ax, ay), straight = Math.Max(ax, ay) - diag;
-            int cost = diag * _p.StepDiag + straight * _p.StepOrtho;
+            int cost = Field.Steps(u.Anchor, new Tile(0, 0)) * _p.StepOrtho; // hex steps to the centre, every step the same cost
             int speed = Math.Max(1, SpeedOf(u));
             worst = Math.Max(worst, (cost + speed - 1) / speed);
         }

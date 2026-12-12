@@ -21,8 +21,6 @@ public sealed record TacticalParams
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
     public int StepOrtho { get; init; } = 1200;
-    /// <summary>Progress points of a diagonal step (1.4 x StepOrtho). rule: m7-battle-tactical §2.3</summary>
-    public int StepDiag { get; init; } = 1680;
     /// <summary>Smallest field diameter. DEFAULT. rule: m7-battle-tactical §2.6</summary>
     public int FieldMin { get; init; } = 20;
     /// <summary>Largest field diameter, and the master debris layout's. DEFAULT. rule: m7-battle-tactical §2.6, §5.1</summary>
@@ -38,7 +36,7 @@ public sealed record TacticalParams
     /// <summary>Progress per tick = SpeedBase + SpeedPerSublight x sublight. Brief (30 s and 2 min across 30 tiles), DEFAULT. rule: m7-battle-tactical §3</summary>
     public int SpeedBase { get; init; } = 20;
     public int SpeedPerSublight { get; init; } = 10;
-    /// <summary>A 45 degree turn takes ceil(TurnTicks45 / maneuver) ticks. Today (10 s per 90 degrees at maneuver 1). rule: m7-battle-tactical §3</summary>
+    /// <summary>The octagon grid's 45 degree turn, ceil(TurnTicks45 / maneuver) ticks; on hexes a 60 degree turn takes that times 4/3, rounded up (same angular rate). Today (10 s per 90 degrees at maneuver 1). rule: m7-battle-tactical §3</summary>
     public int TurnTicks45 { get; init; } = 50;
     /// <summary>Turn time of large hulls in percent of the table (Step 2b facing lever; Admiral experiment 200). DEFAULT 100 = today. rule: m7-battle-tactical §3</summary>
     public int TurnTicksPercentLarge { get; init; } = 100;

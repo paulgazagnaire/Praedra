@@ -109,7 +109,7 @@ public class TacticalFightersTests
         b.Begin();
         Steps(b, 30);
         Assert.True(U(b, 3).Docked); // nobody seen yet
-        b.PutForTest(0, new Tile(U(b, 1).Anchor.X, U(b, 1).Anchor.Y - 4), 4);
+        b.PutForTest(0, new Tile(U(b, 1).Anchor.X, U(b, 1).Anchor.Y - 4), 3);
         int seen = StepUntil(b, () => b.SeenForTest(Side.Hand, 0));
         Assert.True(seen >= 0);
         int out_ = StepUntil(b, () => !U(b, 3).Docked);
@@ -149,7 +149,7 @@ public class TacticalFightersTests
         Steps(b, 52);
         var m = U(b, 0).Anchor;
         Assert.Equal(4, Squads(b, Side.Hand).Count(id => U(b, id).Anchor == m));
-        foreach (int f in fangs) b.PutForTest(f, new Tile(m.X, m.Y - 3), 4);
+        foreach (int f in fangs) b.PutForTest(f, new Tile(m.X, m.Y - 3), 3);
         Steps(b, 2);
         Assert.True(b.SeenForTest(Side.Collective, 0));
         b.Submit(Side.Collective, new AttackOrder(fangs, 0));
@@ -276,7 +276,7 @@ public class TacticalFightersTests
         Steps(b, 12);
         Assert.Equal(OrderKind.Defend, U(b, 2).Order);
         // a Fang comes next to the Mandate: the defenders go for it
-        b.PutForTest(1, new Tile(m.X + 1, m.Y - 1), 4);
+        b.PutForTest(1, new Tile(m.X + 1, m.Y - 1), 3);
         int t = StepUntil(b, () => U(b, 2).Anchor == U(b, 1).Anchor && U(b, 3).Anchor == U(b, 1).Anchor, 200);
         Assert.True(t > 0); // the one with no order (defensive behaviour) defends its carrier too
     }
@@ -294,7 +294,7 @@ public class TacticalFightersTests
         Steps(b, 52);
         var m = U(b, 0).Anchor;
         b.SetBehaviourForTest(2, Behaviour.Passive);
-        b.PutForTest(1, new Tile(m.X, m.Y - 1), 4);
+        b.PutForTest(1, new Tile(m.X, m.Y - 1), 3);
         Assert.True(U(b, 1).TorpedoesLeft > 0);
         b.DrainEvents(null);
         Steps(b, 12);
@@ -321,8 +321,8 @@ public class TacticalFightersTests
             Passive(b, new[] { 0, 2 });
             b.Begin();
             b.PutForTest(1, new Tile(0, 2), 0);
-            b.PutForTest(2, new Tile(0, 1), 4);
-            b.PutForTest(0, new Tile(0, -1), 4);
+            b.PutForTest(2, new Tile(0, 1), 3);
+            b.PutForTest(0, new Tile(0, -1), 3);
             b.DrainEvents(null);
             Steps(b, 31);
             var salvos = b.DrainEvents(null).OfType<Salvo>().Where(x => x.Shooter == 1).ToList();
@@ -360,7 +360,7 @@ public class TacticalFightersTests
         Assert.NotEqual(OrderKind.Attack, U(b, 1).Order);
         // the Ark comes within the Mandate's own sight: now it goes in
         var m = U(b, 1).Anchor;
-        b.PutForTest(0, new Tile(m.X, m.Y - 2), 4); // close enough to see through its passive stealth
+        b.PutForTest(0, new Tile(m.X, m.Y - 2), 3); // close enough to see through its passive stealth
         Steps(b, 30);
         Assert.Equal(Behaviour.Aggressive, U(b, 1).Behaviour);
     }
@@ -524,7 +524,7 @@ public class TacticalFightersTests
     {
         // two carriers each with 2 squadrons out and no other carrier: each alone strands 0 (the other has room), together all 4
         var b = Fix(new[] { "Rake" }, new[] { "Decree:Sickle*2", "Decree:Sickle*2", "Writ" });
-        b.PutForTest(0, new Tile(0, -12), 4);
+        b.PutForTest(0, new Tile(0, -12), 3);
         var hand = b.View(Side.Hand).Own;
         var decrees = hand.Where(u => u.ClassName == "Decree").Select(u => u.Id).ToList();
         foreach (int c in decrees) b.Submit(Side.Hand, new LaunchOrder(c));
@@ -551,8 +551,8 @@ public class TacticalFightersTests
     {
         // ids: Rake 0; Writs 1 and 2; the Fang squadron 3
         var b = Fix(new[] { "Rake", "Fang" }, new[] { "Writ", "Writ" });
-        b.PutForTest(0, new Tile(0, -14), 4);
-        b.PutForTest(3, new Tile(0, -5), 4);
+        b.PutForTest(0, new Tile(0, -14), 3);
+        b.PutForTest(3, new Tile(0, -5), 3);
         b.PutForTest(1, new Tile(0, 0), 0);
         b.PutForTest(2, new Tile(-12, 8), 0);
         foreach (int id in new[] { 0, 1, 2, 3 }) b.SetBehaviourForTest(id, Behaviour.Passive);
@@ -562,7 +562,7 @@ public class TacticalFightersTests
         b.Submit(Side.Collective, new AttackOrder(new[] { 0 }, 1));
         b.Step();
         // the Writ slips out of sight, then is destroyed where the Collective cannot see it
-        b.PutForTest(1, new Tile(13, 6), 0);
+        b.PutForTest(1, new Tile(13, -1), 0);
         for (int i = 0; i < 10 && b.SeenForTest(Side.Collective, 1); i++) b.Step();
         Assert.False(b.SeenForTest(Side.Collective, 1));
         Assert.Contains(b.View(Side.Collective).Markers, m => m.Id == 1);

@@ -58,8 +58,8 @@ public sealed partial class TacticalBattle
         int n = _occ.Length;
         var g = new long[n]; Array.Fill(g, long.MaxValue);
         var closed = new bool[n];
-        var pq = new PriorityQueue<Tile, (long, int, int)>();
-        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, want.Y, want.X));
+        var pq = new PriorityQueue<Tile, (long, long)>();
+        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, Field.Order(want)));
         while (pq.Count > 0)
         {
             var p = pq.Dequeue();
@@ -67,14 +67,14 @@ public sealed partial class TacticalBattle
             if (closed[pi]) continue;
             closed[pi] = true;
             if (HasRoom(q, p)) return p;
-            for (int d = 0; d < 8; d++)
+            for (int d = 0; d < Dirs.Count; d++)
             {
                 var nt = p.Step(d);
                 if (!_field.In(nt) || _knownDebris[q.S][_field.Idx(nt)]) continue;
                 int ni = _field.Idx(nt);
-                long ng = g[pi] + (Dirs.Diagonal(d) ? _p.StepDiag : _p.StepOrtho);
+                long ng = g[pi] + _p.StepOrtho;
                 if (closed[ni] || ng >= g[ni]) continue;
-                g[ni] = ng; pq.Enqueue(nt, (ng, nt.Y, nt.X));
+                g[ni] = ng; pq.Enqueue(nt, (ng, Field.Order(nt)));
             }
         }
         return q.Anchor;
@@ -148,7 +148,7 @@ public sealed partial class TacticalBattle
             if (!q.Docked || !q.InBattle || q.Carrier != c.Id) continue;
             q.Docked = false; q.DockLeft = -1;
             Tile at = c.Anchor; bool found = false;
-            foreach (var t in c.Tiles.OrderBy(x => x.Y).ThenBy(x => x.X)) if (HasRoom(q, t)) { at = t; found = true; break; }
+            foreach (var t in c.Tiles.OrderBy(Field.Order)) if (HasRoom(q, t)) { at = t; found = true; break; }
             if (!found) at = RoomTile(q, c.Anchor);
             q.Anchor = at; q.Tiles = new List<Tile> { at }; q.Dest = at; q.Facing = c.Facing;
             q.Wing = c.Id; q.FireBeat = Tick / _p.BeatTicks + 1;
@@ -279,7 +279,7 @@ public sealed partial class TacticalBattle
 
     private static bool NearShip(U ship, Tile t)
     {
-        foreach (var x in ship.Tiles) if (Math.Abs(x.X - t.X) <= 1 && Math.Abs(x.Y - t.Y) <= 1) return true;
+        foreach (var x in ship.Tiles) if (Field.Steps(x, t) <= 1) return true;
         return false;
     }
 

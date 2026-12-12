@@ -127,8 +127,13 @@ internal static class TacticalCmd
         int toward = v.North ? 1 : -1; // the enemy is the other way
         int Score(Tile t)
         {
+            // debris up to 3 steps away on the enemy's side, nearer counts more
             int s = 0;
-            for (int dy = 1; dy <= 3; dy++) for (int dx = -1; dx <= 1; dx++) if (debris.Contains(new Tile(t.X + dx, t.Y + toward * dy))) s += 4 - dy;
+            foreach (var d in debris)
+            {
+                int k = Field.Steps(t, d);
+                if (k >= 1 && k <= 3 && (d.South - t.South) * toward > 0) s += 4 - k;
+            }
             return s;
         }
         var used = new HashSet<Tile>();
@@ -136,11 +141,11 @@ internal static class TacticalCmd
         var zone = v.Zone.Where(t => !debris.Contains(t)).ToList();
         foreach (var u in v.Own.Where(x => x.Tiles.Count == 1).OrderBy(x => x.Id))
         {
-            var pick = zone.Where(t => !used.Any(x => Math.Max(Math.Abs(x.X - t.X), Math.Abs(x.Y - t.Y)) <= 1))
-                .OrderBy(t => cover ? -Score(t) : Score(t)).ThenBy(t => Math.Abs(t.X)).ThenBy(t => t.Y * toward).FirstOrDefault();
+            var pick = zone.Where(t => !used.Any(x => Field.Steps(x, t) <= 1))
+                .OrderBy(t => cover ? -Score(t) : Score(t)).ThenBy(t => Math.Abs(t.X)).ThenBy(t => t.South * toward).ThenBy(t => t.X).FirstOrDefault();
             if (pick == default) continue;
             foreach (var t in u.Tiles) used.Remove(t);
-            b.Submit(def, new PlaceOrder(u.Id, pick, v.North ? 4 : 0));
+            b.Submit(def, new PlaceOrder(u.Id, pick, v.North ? 3 : 0));
             used.Add(pick);
         }
     }
@@ -159,7 +164,7 @@ internal static class TacticalCmd
             if (_phase == 0)
             {
                 _phase = 1;
-                var wps = new[] { new Tile(R - 3, -sgn * (R / 2)), new Tile(R - 3, sgn * (R / 3)) };
+                var wps = new[] { Dirs.At(R - 3, -sgn * R), Dirs.At(R - 3, sgn * 2 * (R / 3)) };
                 orders.Submit(new MoveOrder(own.Select(u => u.Id).ToList(), wps));
                 return;
             }
