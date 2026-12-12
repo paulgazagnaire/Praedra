@@ -83,7 +83,13 @@ public sealed partial class TacticalBattle
     private void PlanAttackBeat(U u)
     {
         var t = _u[u.Target];
-        if (!t.OnField) { ClearOrder(u); return; } // destroyed or gone: the order ends
+        // destroyed or gone where the side saw it: the order ends; gone unseen, the side still chases its marker until reached or stale (no fog leak,
+        // Dev lead on #581). rule: m7-battle-tactical §11 (Attack), §6.5
+        if (!t.OnField && !_markers[u.S].ContainsKey(t.Id))
+        {
+            if (u.Chase && !u.Auto) Emit(new TargetLost(Tick, u.Id), MaskOf(u.S)); // its marker went stale or was found empty
+            ClearOrder(u); return;
+        }
         if (_seen[u.S][t.Id])
         {
             u.Chase = false;

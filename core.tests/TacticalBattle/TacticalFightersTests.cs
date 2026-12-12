@@ -545,6 +545,50 @@ public class TacticalFightersTests
         Assert.Equal(-1, c2.View(Side.Hand).TicksToClose[(int)Side.Collective]);
         Assert.True(c2.ObserverView().TicksToClose[(int)Side.Collective] > 0);
     }
+
+    [Fact] // m7-battle-tactical T83b: a target that leaves the field unseen (Dev lead on #581: no fog leak)
+    public void TargetGoneUnseenIsChasedToItsMarker()
+    {
+        // ids: Rake 0; Writs 1 and 2; the Fang squadron 3
+        var b = Fix(new[] { "Rake", "Fang" }, new[] { "Writ", "Writ" });
+        b.PutForTest(0, new Tile(0, -14), 4);
+        b.PutForTest(3, new Tile(0, -5), 4);
+        b.PutForTest(1, new Tile(0, 0), 0);
+        b.PutForTest(2, new Tile(-12, 8), 0);
+        foreach (int id in new[] { 0, 1, 2, 3 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.Step();
+        Assert.True(b.SeenForTest(Side.Collective, 1));
+        b.Submit(Side.Collective, new AttackOrder(new[] { 3 }, 1));
+        b.Submit(Side.Collective, new AttackOrder(new[] { 0 }, 1));
+        b.Step();
+        // the Writ slips out of sight, then is destroyed where the Collective cannot see it
+        b.PutForTest(1, new Tile(13, 6), 0);
+        for (int i = 0; i < 10 && b.SeenForTest(Side.Collective, 1); i++) b.Step();
+        Assert.False(b.SeenForTest(Side.Collective, 1));
+        Assert.Contains(b.View(Side.Collective).Markers, m => m.Id == 1);
+        b.KillForTest(1);
+        b.DrainEvents(Side.Collective);
+        for (int i = 0; i < 10; i++) b.Step();
+        var v = b.View(Side.Collective);
+        Assert.Contains(v.Markers, m => m.Id == 1);
+        Assert.All(v.Own.Where(u => u.Id is 0 or 3), u => Assert.Equal((OrderKind.Attack, 1), (u.Order, u.OrderTarget)));
+        Assert.DoesNotContain(b.DrainEvents(Side.Collective), e => e is Praedra.Core.TacticalBattle.UnitDestroyed d && d.Unit == 1);
+        // a new attack order on that marker is accepted, as it would be if the Writ were still there
+        long seq = b.Submit(Side.Collective, new AttackOrder(new[] { 0 }, 1));
+        b.Step();
+        Assert.DoesNotContain(b.DrainEvents(Side.Collective).OfType<OrderRejected>(), r => r.Seq == seq);
+        // the squadron reaches the marker and reports the target lost
+        int lost = -1;
+        for (int i = 0; i < 1200 && b.Phase == Phase.Running && lost < 0; i++)
+        {
+            b.Step();
+            if (b.DrainEvents(Side.Collective).OfType<TargetLost>().Any(e => e.Unit == 3)) lost = b.Tick;
+        }
+        Assert.True(lost > 0, $"phase {b.Phase} tick {b.Tick} sq {U(b, 3).Anchor} {U(b, 3).Order} {U(b, 3).OrderTarget} markers {string.Join(",", b.View(Side.Collective).Markers.Select(m => m.Id + "@" + m.Anchor))}");
+        Assert.True(Field.Within(U(b, 3).Anchor, new Tile(0, 0), 1)); // at the marker, or next to it when it saw the tile empty
+        Assert.Equal(OrderKind.None, U(b, 3).Order);
+    }
+
 }
 
 internal static class UnitViewMoving

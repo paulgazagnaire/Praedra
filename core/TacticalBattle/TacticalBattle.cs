@@ -556,7 +556,8 @@ public sealed partial class TacticalBattle
                 if (ao.Target < 0 || ao.Target >= _u.Count) return Reject.TargetUnknown;
                 var t = _u[ao.Target];
                 if (t.S == s) return Reject.TargetFriendly;
-                if (!t.OnField || (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id))) return Reject.TargetUnknown;
+                // a marker of a unit that left unseen stays a valid target: refusing it would tell the side it is gone (Dev lead on #581)
+                if (!_seen[s][t.Id] && !_markers[s].ContainsKey(t.Id)) return Reject.TargetUnknown;
                 foreach (int id in ao.Units) if (!_u[id].C.HasWeapon) return Reject.NoWeapon;
                 return null;
             case RetreatOrder:
