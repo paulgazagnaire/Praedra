@@ -289,7 +289,7 @@ public sealed partial class TacticalBattle
         }
         var cr = _u[q.Carrier];
         if (cr.Tiles.Contains(q.Anchor) && !q.Stepping) { q.Path.Clear(); q.PathIdx = 0; q.Dest = q.Anchor; return; }
-        if (cr.Tiles.Contains(q.Dest)) return;
+        if (cr.Tiles.Contains(q.Dest) && (q.PathIdx < q.Path.Count || q.Stepping)) return; // on its way
         SquadGo(q, AimTile(q.Anchor, cr), true);
     }
 
@@ -430,15 +430,23 @@ public sealed partial class TacticalBattle
     // ------------------------------------------------------------------ stranded squadrons and the end. rule: m7-battle-tactical §13.6, §17.3
 
     /// <summary>Launched squadrons of side s that would have no berth if <paramref name="leaving"/> left now (null: as things stand). rule: m7-battle-tactical §13.6</summary>
-    private int Stranded(int s, U? leaving)
+    private int Stranded(int s, U? leaving) => Stranded(s, leaving == null ? null : new HashSet<int> { leaving.Id });
+
+    /// <summary>Launched squadrons of side s left without a berth if the given ships all left now (their carriers gone, the rest's free berths
+    /// counted once). rule: m7-battle-tactical §13.6, §18.2</summary>
+    private int Stranded(int s, HashSet<int>? leaving)
     {
         int need = 0, free = 0;
         foreach (var q in _u)
-            if (q.S == s && q.C.IsSquadron && q.OnField && (q.Carrier < 0 || !CarrierUp(_u[q.Carrier]) || _u[q.Carrier] == leaving)) need++;
+            if (q.S == s && q.C.IsSquadron && q.OnField && (q.Carrier < 0 || !CarrierUp(_u[q.Carrier]) || (leaving?.Contains(q.Carrier) ?? false))) need++;
         foreach (var c in _u)
-            if (c.S == s && c != leaving && CarrierUp(c)) free += Math.Max(0, FreeBerths(c));
+            if (c.S == s && !(leaving?.Contains(c.Id) ?? false) && CarrierUp(c)) free += Math.Max(0, FreeBerths(c));
         return Math.Max(0, need - free);
     }
+
+    /// <summary>For the screen's retreat warning: how many of the side's launched squadrons would be stranded if these ships all retreated
+    /// together (several carriers counted once, unlike the per-carrier StrandedIfLeaves). Read-only. rule: m7-battle-tactical §13.6, §18.2</summary>
+    public int StrandedIfTheseLeave(Praedra.Core.Clock.Side side, IReadOnlyList<int> ships) => Stranded(Si(side), new HashSet<int>(ships));
 
     /// <summary>At the end: launched squadrons of a side with ships dock on their carrier, else on the lowest-id carrier with a free berth, else are
     /// lost (no berth); a side with no ship left loses them; squadrons that never had a carrier stay as they are. rule: m7-battle-tactical §13.5, §13.6, §17.3</summary>
