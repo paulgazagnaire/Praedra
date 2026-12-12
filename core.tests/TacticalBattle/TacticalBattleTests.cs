@@ -927,6 +927,11 @@ public class TacticalBattleTests
             var text = File.ReadAllText(f);
             foreach (var bad in new[] { @"\bSystem\.Random\b", @"\bnew\s+Random\b", @"\bDateTime\b", @"\bStopwatch\b", @"\bGuid\.NewGuid\b", @"\bfloat\b", @"\bdouble\b", @"\bdecimal\b" })
                 Assert.False(Regex.IsMatch(text, bad), $"{Path.GetFileName(f)} uses {bad}");
+            // code only (comments and string literals removed): floating-point maths and literals
+            var code = Regex.Replace(Regex.Replace(text, @"""(?:[^""\\\n]|\\.)*""", "\"\""), @"//[^\n]*", "");
+            foreach (var bad in new[] { @"\bMath(F)?\.(Sqrt|Pow|Exp|Log|Log10|Log2|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Sinh|Cosh|Tanh|Cbrt|Round|Ceiling|Floor)\b",
+                @"\b\d+\.\d+([eE][-+]?\d+)?[fFdDmM]?\b", @"\b\d+[fFdDmM]\b", @"\b\d+[eE][-+]?\d+\b" })
+                Assert.False(Regex.IsMatch(code, bad), $"{Path.GetFileName(f)} uses {bad}");
         }
     }
 
@@ -960,6 +965,13 @@ public class TacticalBattleTests
         sw.Stop();
         double ms = sw.Elapsed.TotalMilliseconds / (ticks / 10.0);
         Assert.True(ms < 10, $"{ms:F2} ms per battle second");
+    }
+
+    [Fact] // m7-battle-tactical T30 (dice sources): the shield-generator floor the engine reads as a whole percent is whole
+    public void SubsystemDiceComeFromTheNewBattle()
+    {
+        var np = new NewBattleParams();
+        Assert.Equal(System.Math.Truncate(np.ShieldGeneratorMinPercent), np.ShieldGeneratorMinPercent);
     }
 
     [Fact] // m7-battle-tactical T54

@@ -53,6 +53,10 @@ public sealed partial class TacticalBattle
     private readonly TacticalData _d;
     private readonly TacticalMath _m;
     private readonly BattleParams _bp = new();
+    // today's dice and thresholds, read from the same sources as the New battle. rule: m4-battle-new §8 step 4b.6
+    private readonly NewBattleParams _np = new();
+    /// <summary>NewBattleParams.ShieldGeneratorMinPercent as a whole percent (the floor of the shield-generator roll). A test checks it is whole.</summary>
+    private int ShieldGeneratorMinPercent => (int)_np.ShieldGeneratorMinPercent;
     private readonly TacticalSetup _setup;
     private readonly GameRng _rng;
     private Field _field = null!;

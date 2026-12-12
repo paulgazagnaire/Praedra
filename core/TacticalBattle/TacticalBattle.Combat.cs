@@ -1,5 +1,6 @@
 using Praedra.Core.Battle;
 using Praedra.Core.Clock;
+using Praedra.Core.Economy;
 
 namespace Praedra.Core.TacticalBattle;
 
@@ -554,18 +555,18 @@ public sealed partial class TacticalBattle
                 // rule: m4-battle-new §8 step 4b.6 in integers: shield draw i < max(1, 100 x lost / pool); hull score n + 100 x lost / hullMax vs 50/65/80/90/95
                 if (shieldLost > 0)
                 {
-                    int i = _rng.NextInt(0, 99);
+                    int i = _rng.NextInt(0, _np.ShieldRollSides - 1);
                     long pool = v.C.ShieldPoolMilli;
-                    if (i < 1 || (pool > 0 && (long)i * pool < 100 * shieldLost)) Bump(v, 0);
+                    if (i < ShieldGeneratorMinPercent || (pool > 0 && (long)i * pool < 100 * shieldLost)) Bump(v, 0);
                 }
                 if (hullLost > 0 && !dead)
                 {
-                    long n = _rng.NextInt(0, 100);
+                    long n = _rng.NextInt(0, _np.HullRollSides - 1);
                     long hm = Math.Max(1, v.HullMax);
                     long score = n * hm + 100 * hullLost; // score x hullMax
                     if (score > _bp.SubsystemScoreAbove * hm)
                     {
-                        int idx = score <= _bp.ShieldGeneratorUpTo * hm ? 0 : score <= _bp.WeaponsUpTo * hm ? 1 : score <= _bp.HoldBeamUpTo * hm ? 2 : score <= _bp.SubLightUpTo * hm ? 3 : 4;
+                        int idx = score <= _bp.ShieldGeneratorUpTo * hm ? 0 : score <= _bp.WeaponsUpTo * hm ? 1 : score <= _bp.HoldBeamUpTo * hm ? 2 : score <= _bp.SubLightUpTo * hm ? 3 : ObjectRegistry.HyperdriveCounter;
                         Bump(v, idx);
                     }
                 }
@@ -578,7 +579,7 @@ public sealed partial class TacticalBattle
 
     private void Bump(U v, int idx)
     {
-        int cap = idx == 4 ? Math.Max(1, v.C.HyperdriveComponents) : _bp.SubsystemCap;
+        int cap = idx == ObjectRegistry.HyperdriveCounter ? Math.Max(1, v.C.HyperdriveComponents) : _bp.SubsystemCap;
         if (v.Hits[idx] < cap) { v.Hits[idx]++; Emit(new SubsystemHit(Tick, v.Id, idx), MaskOf(v.S)); }
     }
 
