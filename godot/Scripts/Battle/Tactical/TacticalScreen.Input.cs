@@ -158,6 +158,7 @@ public partial class TacticalScreen
             _inspect = -1;
             if (add) { if (!_sel.Remove(id)) _sel.Add(id); }
             else { _sel.Clear(); _sel.Add(id); }
+            PlayUi("ui-select", -14);
         }
         else if (u != null) { if (!add) _sel.Clear(); _inspect = id; }
         else if (!add) { _sel.Clear(); _inspect = -1; }
