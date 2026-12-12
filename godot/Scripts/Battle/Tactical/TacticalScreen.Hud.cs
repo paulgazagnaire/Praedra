@@ -21,7 +21,7 @@ public partial class TacticalScreen
     VBoxContainer _rosterBox;
     ScrollContainer _rosterScroll;
     Label _keys;
-    PanelContainer _rosterPanel, _unitPanel, _hoverPanel;
+    PanelContainer _rosterPanel, _unitPanel, _hoverPanel, _topBar;
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
     readonly List<(Label l, double at)> _feed = new();
@@ -44,6 +44,7 @@ public partial class TacticalScreen
     {
         // ---- top bar
         var top = Ui.Hud(10, 6);
+        _topBar = top;
         top.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
         top.GrowHorizontal = GrowDirection.Both;
         top.OffsetTop = 8;
@@ -67,6 +68,7 @@ public partial class TacticalScreen
         }
         _fogBtn = Ui.Chip("Fog", () => { _fogOff = !_fogOff; RefreshView(); UpdateHud(); }, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
         row.AddChild(_fogBtn);
+        row.AddChild(Ui.Chip("Sound", () => { _muted = !_muted; if (_engine != null) _engine.VolumeDb = -80; }, "Battle sounds on or off.", true));
         _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
         row.AddChild(_beginBtn);
         row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", true));

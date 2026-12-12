@@ -72,6 +72,7 @@ public partial class TacticalScreen : Control
         BuildField();
         BuildUnits();
         BuildHud();
+        BuildAudio();
         BuildOverlay();
         RefreshView();
         CameraStart();
@@ -154,6 +155,7 @@ public partial class TacticalScreen : Control
         CameraProcess(dt);
         PlaceUnits(frac);
         EffectsProcess(dt * (_paused ? 0 : _speed));
+        AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
         _overlay.QueueRedraw();
         HudProcess(dt);
@@ -220,13 +222,15 @@ public partial class TacticalScreen : Control
     {
         switch (e)
         {
-            case Salvo s: OnSalvo(s); break;
-            case Damage d: OnDamage(d); break;
+            case Salvo s: OnSalvo(s); SoundSalvo(s); break;
+            case Damage d: OnDamage(d); SoundDamage(d); break;
             case UnitDestroyed d:
+                SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
                 Feed($"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good);
                 break;
             case OrderRejected r:
+                PlayUi("ui-refused", -8);
                 Feed($"Order refused{(_orderWords.TryGetValue(r.Seq, out var w) ? $" ({w})" : "")}: {TacticalLook.RejectWords(r.Reason)}.", TacticalLook.Danger);
                 break;
             case CannotHurtYet c:
@@ -235,13 +239,13 @@ public partial class TacticalScreen : Control
             case CannotTurn c: Feed($"{NameOf(c.Unit)} cannot turn: the facing you gave is dropped, the move stands.", TacticalLook.Warn); break;
             case PathBlocked p: if (IsYours(p.Unit)) Feed($"{NameOf(p.Unit)} is blocked and looks for another way.", Ui.Text3); break;
             case TargetLost t: if (IsYours(t.Unit)) Feed($"{NameOf(t.Unit)} lost its target.", Ui.Text3); break;
-            case EnemySighted s: if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
+            case EnemySighted s: SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
             case RetreatStarted r: Feed($"{NameOf(r.Unit)} heads for the edge to jump out.", Ui.Text2); break;
             case CountdownStarted c: Feed($"{NameOf(c.Unit)} at the edge: jump in {_p.JumpTicks / 10} s.", Ui.Text2); break;
-            case UnitRetreated r: OnLeft(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
-            case ForcedOut f: OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
-            case ClosingWarning c: Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
-            case RowClosed c: Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
+            case UnitRetreated r: SoundJump(r.Unit); OnLeft(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
+            case ForcedOut f: SoundJump(f.Unit); OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
+            case ClosingWarning c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
+            case RowClosed c: if (Blue(c.Side)) PlayUi("alarm-closing", -12); Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
             case FlagshipChanged f: if (f.To >= 0) Feed($"Flagship of {TacticalLook.SideName(f.Side)}: {NameOf(f.To)}.", Ui.Text2); break;
             case BattleEnded: break;
         }
@@ -258,6 +262,7 @@ public partial class TacticalScreen : Control
         if (_you is not Side y) { Feed("You are watching: the computer admirals give the orders.", Ui.Text3); return -1; }
         long seq = _b.Submit(y, o);
         _orderWords[seq] = words;
+        SoundOrder(o);
         // during deployment orders apply at once: show it now
         if (_b.Phase == Phase.Deployment) AfterTick();
         return seq;

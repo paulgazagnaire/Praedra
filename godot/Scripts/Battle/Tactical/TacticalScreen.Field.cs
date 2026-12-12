@@ -328,7 +328,8 @@ public partial class TacticalScreen
     /// <summary>What the arcs on screen show now: the ship, the tile and facing they are drawn from, and its firepower and reach per side.</summary>
     (int id, Tile at, int facing, IReadOnlyList<long> fire, IReadOnlyList<int> reach)? _arcs;
 
-    static readonly Color[] ArcTone = { new("eef2fa"), new("8a8f99"), TacticalLook.You, TacticalLook.You };
+    /// <summary>One hue for all four firing sides, brightness by strength only, apart from the blue-grey sight floor (Admiral, #575 review).</summary>
+    static readonly Color ArcHue = new("5fe0c8");
 
     void DrawPreviewFill()
     {
@@ -353,7 +354,7 @@ public partial class TacticalScreen
         for (int k = 0; k < 4; k++)
         {
             if (u.FirepowerMilli[k] <= 0) continue;
-            var col = new Color(ArcTone[k], 0.05f + 0.17f * u.FirepowerMilli[k] / max);
+            var col = new Color(ArcHue, 0.04f + 0.24f * u.FirepowerMilli[k] / max);
             foreach (var t in _preview.ArcTiles[k]) TacticalLook.OctagonFill(_fill, TacticalLook.World(t), col, 0.96f, 1f);
         }
         _fill.SurfaceSetColor(Colors.Transparent); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero); _fill.SurfaceAddVertex(Vector3.Zero);
@@ -368,19 +369,33 @@ public partial class TacticalScreen
     {
         if (_arcs is not var (id, at, facing, fire, reach)) return;
         long max = Math.Max(1, fire.Max());
+        // HUD panels a label must never sit under: try spots out along the side, nearest the middle of its reach first
+        var hud = new List<Rect2>();
+        foreach (Control c in new Control[] { _unitPanel, _rosterPanel, _hoverPanel, _feedBox, _topBar, _keys })
+            if (c != null && c.Visible) hud.Add(c.GetGlobalRect().Grow(6));
+        var screen = GetViewportRect().Grow(-8);
+        var placed = new List<Rect2>();
         for (int k = 0; k < 4; k++)
         {
-            float dist = Math.Max(1.6f, (reach?[k] ?? 0) * 0.55f);
-            var p3 = TacticalLook.World(at) + ArcDir(facing, k) * dist * TacticalLook.T + Vector3.Up * 60;
-            if (_cam.IsPositionBehind(p3)) continue;
-            var p = _cam.UnprojectPosition(p3);
             string name = TacticalLook.ArcName((Arc)k);
             string text = fire[k] <= 0 ? $"{name}: no guns" : $"{name} {TacticalLook.PerSecond(fire[k])}/s, {reach[k]} tiles";
-            var col = fire[k] <= 0 ? Ui.Text3 : fire[k] == max ? Colors.White : Ui.Text2;
+            var col = fire[k] <= 0 ? Ui.Text3 : new Color(ArcHue.Lightened(0.55f), 0.55f + 0.45f * fire[k] / max);
             var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
-            var tl = p - new Vector2(size.X / 2, -size.Y / 2);
-            ci.DrawRect(new Rect2(tl - new Vector2(4, size.Y + 1), size + new Vector2(8, 6)), new Color(0, 0, 0, 0.62f));
-            ci.DrawString(font, tl, text, HorizontalAlignment.Left, -1, 14, col);
+            int r = Math.Max(2, reach?[k] ?? 0);
+            Rect2? best = null;
+            foreach (float f in new[] { 0.55f, 0.4f, 0.7f, 0.3f, 0.85f, 0.2f, 1.0f })
+            {
+                var p3 = TacticalLook.World(at) + ArcDir(facing, k) * Math.Max(1.2f, r * f) * TacticalLook.T + Vector3.Up * 60;
+                if (_cam.IsPositionBehind(p3)) continue;
+                var p = _cam.UnprojectPosition(p3);
+                var box = new Rect2(p - new Vector2(size.X / 2 + 4, size.Y / 2 + 2), size + new Vector2(8, 5));
+                if (!screen.Encloses(box) || hud.Any(h => h.Intersects(box)) || placed.Any(q => q.Intersects(box))) continue;
+                best = box; break;
+            }
+            if (best is not Rect2 b) continue; // nowhere clear on screen: the unit panel still lists all four sides
+            placed.Add(b);
+            ci.DrawRect(b, new Color(0, 0, 0, 0.62f));
+            ci.DrawString(font, b.Position + new Vector2(4, 2 + font.GetAscent(14)), text, HorizontalAlignment.Left, -1, 14, col);
         }
     }
 }
