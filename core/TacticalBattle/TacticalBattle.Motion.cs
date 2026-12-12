@@ -58,7 +58,9 @@ public sealed partial class TacticalBattle
         Unreserve(u);
         Mark(u);
         u.Stepping = false; u.Progress = 0;
-        u.PathIdx++;
+        // the step was the path's next tile, unless the path was replaced during the step (a squadron's new order): then the new path is
+        // walked from here, and a first tile that is not next to it re-plans (Ponytail-style guard; screen lead's Recall repro)
+        if (u.PathIdx < u.Path.Count && u.Path[u.PathIdx] == u.Anchor) u.PathIdx++;
     }
 
     private void CompleteTurn(U u)
@@ -150,6 +152,15 @@ public sealed partial class TacticalBattle
 
     private void Replan(U u, bool blockAll)
     {
+        // a squadron's Attack, Defend and Recall re-plan through their own planners (the destination is dropped so they choose afresh); without
+        // this a squadron whose path broke kept a destination it never reached (screen lead's Recall repro). rule: m7-battle-tactical §13.3, §13.4
+        if (u.C.IsSquadron && u.Kind is OrderKind.Attack or OrderKind.Defend or OrderKind.Recall)
+        {
+            u.Path.Clear(); u.PathIdx = 0;
+            u.Dest = u.Stepping ? u.StepTo : u.Anchor;
+            PlanSquadron(u);
+            return;
+        }
         switch (u.Kind)
         {
             case OrderKind.Move: if (u.Waypoints.Count > 0) PlanLeg(u, blockAll); else { u.Path.Clear(); u.PathIdx = 0; } break;

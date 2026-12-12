@@ -49,6 +49,8 @@ public sealed partial class TacticalBattle
             Interdicting = u.Interdicting, CountdownTicksLeft = u.Countdown,
             HeldBy = u.HeldBy < 0 || !_u[u.HeldBy].OnField ? -1 : observer || u.S != viewer || _seen[viewer][u.HeldBy] ? u.HeldBy : -2,
             Holding = u.Holding,
+            // a seen squadron's craft are what the eye counts (Admiral, screen lead's Step 3). rule: m7-battle-tactical §18.2
+            Craft = u.C.IsSquadron ? Craft(u) : 0,
         };
         if (!full) return v;
         var reach = new int[4];
@@ -66,7 +68,7 @@ public sealed partial class TacticalBattle
             Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), Reach = reach, Sight = u.C.Sight,
             // fighters. rule: m7-battle-tactical §13, §18.2
-            Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, Craft = u.C.IsSquadron ? Craft(u) : 0, TorpedoesLeft = u.Torps,
+            Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, TorpedoesLeft = u.Torps,
             DockedSquadrons = IsCarrier(u) ? _u.Where(q => q.Docked && q.InBattle && q.Carrier == u.Id).Select(q => q.Id).ToList() : null,
             LaunchTicksLeft = u.LaunchLeft, DockTicksLeft = u.DockLeft,
             StrandedIfLeaves = IsCarrier(u) ? Stranded(u.S, u) : 0,
@@ -96,11 +98,12 @@ public sealed partial class TacticalBattle
             Zone = ZoneOf(s),
             KnownDebris = _field.DebrisTiles.Where(t => _knownDebris[s][_field.Idx(t)]).ToList(),
             Own = _u.Where(u => u.S == s && u.InBattle).Select(u => ViewOf(u, true, s)).ToList(), // docked squadrons included
-            StrandedNow = Stranded(s, null),
+            StrandedNow = Stranded(s, (HashSet<int>?)null),
             Enemies = _u.Where(u => u.S != s && u.OnField && _seen[s][u.Id]).Select(u => ViewOf(u, false, s)).ToList(),
             Markers = _markers[s].Values.ToList(),
             ClosedRows = new[] { _closed[Hand], _closed[Coll] },
-            TicksToClose = new[] { TicksToClose(Hand), TicksToClose(Coll) },
+            // only this side's own closing clock: the enemy's quiet time would tell when it last fired (Admiral, screen lead's Step 3)
+            TicksToClose = new[] { s == Hand ? TicksToClose(Hand) : -1, s == Coll ? TicksToClose(Coll) : -1 },
             HidingEnded = _hidingEnded,
             Interdicted = _u.Where(u => u.S != s && u.OnField && u.Interdicting && u.FieldLive)
                 .Select(u => new InterdictionHint(_seen[s][u.Id] ? u.Id : -1, u.Hint, u.HintTick)).ToList(),
