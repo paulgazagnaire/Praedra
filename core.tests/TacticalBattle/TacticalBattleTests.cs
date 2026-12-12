@@ -954,7 +954,7 @@ public class TacticalBattleTests
         Assert.Equal(r.Units.Count(u => u.End == UnitEnd.Destroyed), r.Units.Sum(u => u.Kills));
     }
 
-    [Fact, Trait("Category", "Play")] // m7-battle-tactical T53
+    [Fact, Trait("Category", "Speed")] // m7-battle-tactical T53 (its own CI run: a wall-clock bar must not share the CPU with other tests)
     public void Speed20v20()
     {
         var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
