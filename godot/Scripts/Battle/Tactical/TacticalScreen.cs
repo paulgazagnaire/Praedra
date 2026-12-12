@@ -53,9 +53,9 @@ public partial class TacticalScreen : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop; // the battle picture takes the mouse (see _GuiInput)
         _data = TacticalBoot.Data;
+        Setup ??= BattleTestSetup.Last;
         // the test mode's damage choice (Admiral: 100 / 70 / 50 so Paul can feel it); none = the data's DEFAULT
         _p = Setup.DamagePercent is int dp and > 0 ? TacticalBoot.Params with { TacticalDamagePercent = dp } : TacticalBoot.Params;
-        Setup ??= BattleTestSetup.Last;
         _you = Setup.YouSide;
         _eyes = _you ?? Side.Hand;
         _fogOff = !Setup.Fog || (_you == null && !Setup.Fog);
