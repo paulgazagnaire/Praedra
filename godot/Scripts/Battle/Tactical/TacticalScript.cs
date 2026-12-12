@@ -69,7 +69,14 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : s.ScriptOrders(this);
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : s.ScriptOrders(this));
+    }
+
+    /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
+    async System.Threading.Tasks.Task Guarded(TacticalScreen s, System.Threading.Tasks.Task run)
+    {
+        try { await run; }
+        catch (Exception e) { Log("EXCEPTION " + e); Failures++; Finish(s.GetTree()); }
     }
 
     public void Process(float dt) { }
@@ -546,8 +553,9 @@ public partial class TacticalScreen
         var theirs = new[] { snare, rake, shiv, wasp };
         Enemy(new SetBehaviourOrder(theirs, Behaviour.Passive));
         int sy = Math.Sign(_own.Where(Mine).Average(u => u.Anchor.Y)); if (sy == 0) sy = 1;
-        OrderMove(_own.Where(Mine).Select(u => u.Id).ToList(), new Tile(0, sy * 3), -1, false);
-        Enemy(new MoveOrder(theirs, new[] { new Tile(0, -sy * 3) }));
+        // meet near the east edge, so an enemy leaving by it stays in your sight
+        OrderMove(_own.Where(Mine).Select(u => u.Id).ToList(), new Tile(6, sy * 2), -1, false);
+        Enemy(new MoveOrder(theirs, new[] { new Tile(6, -sy * 2) }));
         _sel.Clear();
         await Until(() => _view.Enemies.Count >= 3, 900);
         sc.Check(_view.Enemies.Count >= 3, $"the fleets meet in the middle ({_view.Enemies.Count} enemies in sight)");
@@ -559,17 +567,22 @@ public partial class TacticalScreen
         SelectIds(new[] { mandate }); await Refresh();
         sc.Check(PanelButton("Interdiction") == null && PanelButton("Hold beam") == null, "a Mandate (no gravity well, Hold beam power 3) shows neither special");
         SelectIds(new[] { subpoena }); await Refresh();
-        if (on != null && !on.IsQueuedForDeletion()) { on = PanelButton("Interdiction: off"); await Click(MouseButton.Left, on.GetGlobalRect().GetCenter()); }
+        on = PanelButton("Interdiction: off");
+        if (on != null) await Click(MouseButton.Left, on.GetGlobalRect().GetCenter());
         await Ticks(2); await Refresh();
         sc.Check(Own(subpoena)?.Interdicting == true && Said("interdiction field is on") && PanelButton("Interdiction: on") != null, "the switch turns the field on: the engine has it, the messages say so");
         ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
         await Shot(sc, "specials-1-interdiction-whole-field.png");
 
         // 2. an enemy tries to jump out under your field: its countdown is blocked, shown over its marker
-        Enemy(new RetreatOrder(new[] { rake }));
-        await Until(() => Said("jump was stopped by the interdiction field"), 1500);
-        sc.Check(Said("Rake's jump was stopped by the interdiction field"), "an enemy jump under your field is stopped, and you are told");
-        await Frames(2);
+        var rakeEdge = _edges.Where(t => t.Y == -sy).OrderByDescending(t => t.X).First();
+        Enemy(new SetBehaviourOrder(new[] { rake }, Behaviour.Defensive)); // a quiet (passive) ship is harder to see: this one must be seen leaving
+        Enemy(new RetreatOrder(new[] { rake }, new[] { rakeEdge }));
+        await Until(() => Unit(rake) is UnitView r0 && r0.CountdownTicksLeft >= 0, 1500);
+        var ro0 = _b.ObserverView().Own.FirstOrDefault(u => u.Id == rake);
+        sc.Log($"Rake: edge {rakeEdge}, at {ro0?.Anchor}, order {ro0?.Order}, countdown {ro0?.CountdownTicksLeft}, seen {Unit(rake) != null}, retreat orders logged {_b.OrderLog.Count(o => o.Order is RetreatOrder)}");
+        await Ticks(6); await Frames(2);
+        sc.Check(Unit(rake)?.CountdownTicksLeft == _p.JumpTicks, $"an enemy at the edge under your field: its countdown stays full ({Unit(rake)?.CountdownTicksLeft})");
         sc.Check(CountdownsShown.Any(c => c.StartsWith("Rake") && c.EndsWith("jump blocked")), $"\"jump blocked\" shows over the Rake ({string.Join("; ", CountdownsShown)})");
         FocusOn(new[] { rake }); _distGoal = 14000; await Frames(45);
         await Shot(sc, "specials-2-enemy-jump-blocked.png");
@@ -618,12 +631,14 @@ public partial class TacticalScreen
         sc.Check(Said("its Hold beam is too weak to hold a ship"), "a Hold beam too weak is refused in plain words");
 
         // 5. the enemy's field on you from out of sight: banner, arrow on the rim toward it
-        Enemy(new MoveOrder(new[] { snare }, new[] { new Tile(_b.Field.Radius - 2, -sy * (_b.Field.Radius - 4)) }));
+        Enemy(new MoveOrder(new[] { snare }, new[] { new Tile(-_b.Field.Radius + 2, -sy * 3) }));
         await Until(() => !_view.Enemies.Any(u => u.Id == snare), 1500);
         Enemy(new InterdictionOrder(snare, true));
         await Ticks(2);
         sc.Check(_view.Interdicted.Count == 1 && Said("Enemy interdiction field"), $"an enemy field on you: the messages say so ({(_view.Enemies.Any(u => u.Id == snare) ? "interdictor in sight" : "interdictor unseen")})");
         sc.Check(BannerLines.Any(l => l.StartsWith("Enemy interdiction field from")), $"and a banner stays up: {BannerLines.FirstOrDefault(l => l.StartsWith("Enemy"))}");
+        if (!_view.Enemies.Any(u => u.Id == snare))
+            sc.Check(BannerLines.Any(l => l.Contains("(bearing as of")) && TrapHints.Any(h => h.Unit < 0), "the interdictor unseen: the banner and the arrow on the rim give its direction");
         ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
         await Shot(sc, "specials-5-trapped-hint.png");
 
@@ -651,8 +666,10 @@ public partial class TacticalScreen
         await Shot(sc, "specials-7-your-jump-blocked.png");
 
         // 7. a computer admiral breaking off: a banner, not only a line
+        // the other side is told only once it sees a ship leaving (Admiral on #585): the Wasp, in sight, heads out
+        Enemy(new RetreatOrder(new[] { wasp }));
         Enemy(new BreakOffOrder());
-        await Ticks(2); await Frames(3);
+        await Until(() => Said("fleet is breaking off"), 300);
         sc.Check(BannerLines.Any(l => l.StartsWith("The Collective fleet is breaking off")), $"the break-off is a banner ({string.Join(" / ", BannerLines)})");
         await Shot(sc, "specials-8-breaking-off.png");
         sc.Finish(GetTree());

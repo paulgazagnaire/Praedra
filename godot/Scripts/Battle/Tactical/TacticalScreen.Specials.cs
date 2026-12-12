@@ -180,7 +180,7 @@ public partial class TacticalScreen
         if (hints.Count > 0)
         {
             var h = hints.OrderByDescending(x => x.Unit).First();
-            string from = h.Unit >= 0 ? $"from {NameOf(h.Unit)}" : $"from the {CompassWords(h.Hint)} (as of {TacticalLook.Clock(_view.Tick - h.HintTick)} ago)";
+            string from = h.Unit >= 0 ? $"from {NameOf(h.Unit)}" : $"from the {CompassWords(h.Hint)} (bearing as of {TacticalLook.Clock(_view.Tick - h.HintTick)} ago)";
             bool waiting = _own.Any(u => Mine(u) && u.CountdownTicksLeft >= 0);
             lines.Add(($"Enemy interdiction field {from}: none of your ships can jump out until it is off or destroyed.", waiting ? TacticalLook.Danger : Ui.Warn));
             danger |= waiting;
