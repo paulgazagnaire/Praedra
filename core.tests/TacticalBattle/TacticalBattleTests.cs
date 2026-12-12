@@ -1241,6 +1241,23 @@ public class TacticalBattleTests
         Assert.NotEqual(new Tile(1, -2), U(b, 2).Anchor);
     }
 
+    [Fact] // m7-battle-tactical T64 (Ponytail on #575): the screen's move preview places a group on known debris only, as the order does
+    public void PreviewMoveUsesOnlyKnownDebris()
+    {
+        var b = Fix(new[] { "Mender" }, new[] { "Writ", "Writ" }, NoClose);
+        b.SetBehaviourForTest(0, Behaviour.Passive);
+        b.PutForTest(0, new Tile(14, 0), 0);
+        b.PutForTest(1, new Tile(-1, 12), 0);
+        b.PutForTest(2, new Tile(1, 12), 0);
+        b.SetDebrisForTest(new[] { new Tile(1, -2) }); // an unseen rock where member 2's place falls
+        b.Step();
+        var ghost = b.PreviewMove(Side.Hand, new[] { 1, 2 }, new Tile(-1, -2));
+        Assert.Contains((2, new Tile(1, -2)), ghost); // no hint of the rock in the preview
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1, 2 }, new[] { new Tile(-1, -2) }));
+        b.Step();
+        Assert.Equal(new Tile(1, -2), U(b, 2).Path![^1]); // the preview matches the order
+    }
+
     [Fact] // m7-battle-tactical §10.8: the played-battle scale applies after the deflection test (Development lead's finding on #574)
     public void ScaleAppliesAfterDeflection()
     {
