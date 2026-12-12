@@ -416,15 +416,23 @@ public sealed partial class TacticalBattle
         int i = _field.Idx(t);
         if (_occ[i] != 0 && _occ[i] != u.Id + 1) return false;
         if (_res[i] != 0 && _res[i] != u.Id + 1) return false;
-        return !ClosedFor(u.S, t);
+        return !Closed(t);
     }
 
-    private bool ClosedFor(int s, Tile t)
-    {
-        if (!_attacker[s] || _closed[s] == 0) return false;
-        int R = _field.Radius;
-        return InZoneRows(t, R, _closed[s], _north[s]); // closed hex rows from the side's edge. rule: m7-battle-tactical §17.2
-    }
+    /// <summary>A closed row of half h (the attacker side h's half, counted from its edge). rule: m7-battle-tactical §17.2</summary>
+    private bool ClosedIn(int h, Tile t) =>
+        _attacker[h] && _closed[h] > 0 && InZoneRows(t, _field.Radius, _closed[h], _north[h]); // closed hex rows from the side's edge
+
+    /// <summary>A closed row is out of bounds for every unit of either side: nobody enters it or plans a path through it (Admiral, QA-154).
+    /// rule: m7-battle-tactical §17.2</summary>
+    private bool Closed(Tile t) => ClosedIn(0, t) || ClosedIn(1, t);
+
+    /// <summary>The row of half h that closes next: closed rows + 1 from that side's edge, not yet closed. rule: m7-battle-tactical §17.2 (QA-154)</summary>
+    private bool NextRowIn(int h, Tile t) =>
+        _attacker[h] && _closed[h] < _field.Radius && InZoneRows(t, _field.Radius, _closed[h] + 1, _north[h]) && !ClosedIn(h, t);
+
+    /// <summary>A unit of side s stands (anchor) on the row of half h that closes next: s is told that row's countdown. rule: §17.2, §18.2 (QA-154)</summary>
+    private bool OnNextRow(int s, int h) => _u.Any(x => x.S == s && x.OnField && NextRowIn(h, x.Anchor));
 
     // ================================================================== orders in. rule: m7-battle-tactical §11
 
@@ -736,8 +744,13 @@ public sealed partial class TacticalBattle
         if (!u.Stepping && !AtExit(u)) PlanRetreat(u, false);
         // a retreating carrier recalls its own launched squadrons; they dock on it as it goes (Admiral on QA-152). rule: m7-battle-tactical §13.4, §14.3
         if (IsCarrier(u))
+        {
             foreach (var q in _u)
                 if (q.Carrier == u.Id && q.OnField && q.C.IsSquadron && q.Kind != OrderKind.Recall) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
+            // and launches nothing more by itself: a launch under way stops, the automatic one never comes (an Edict that saw the enemy and
+            // left at once put its wing out after the recall and jumped without it; T96d seed 257). A Launch order still launches. rule: §13.1, §14.3
+            u.LaunchLeft = -1; u.AutoLaunched = true;
+        }
     }
 
     /// <summary>Where a retreating ship may start its countdown: its chosen edge tile, else any edge tile (a chosen edge it cannot reach: any). rule: m7-battle-tactical §14.3</summary>
@@ -878,6 +891,31 @@ public sealed partial class TacticalBattle
         public ReachPreview PreviewReach(int unitId, Tile anchor, int facing) => Own(unitId) == null ? new ReachPreview(Array.Empty<IReadOnlyList<Tile>>(), Array.Empty<int>()) : _b.PreviewReach(unitId, anchor, facing);
         // today the attacker knows no debris at deployment (§6.6); the home-ground rule will change this. rule: m7-battle-tactical §6.6
         public bool AttackerKnowsAtDeployment(Tile t) => false;
+        public int TicksUntilClosed(Tile t) => _b.TicksUntilClosed(_s, t);
+        public bool KnownClear(Tile a, Tile b) => _b._field.In(a) && _b._field.In(b) && _b._field.ClearBy(a, b, t => _b._knownDebris[_s][_b._field.Idx(t)]);
+    }
+
+    /// <summary>For side s: ticks until the tile's row closes, from the countdowns s is told only (0 closed, -1 not due or not told); the k-th
+    /// row after the next closes ClosingStepTicks after the one before. rule: m7-battle-tactical §16.4.10 (QA-154)</summary>
+    private int TicksUntilClosed(int s, Tile t)
+    {
+        if (!_field.In(t)) return -1;
+        if (Closed(t)) return 0;
+        int best = -1, R = _field.Radius;
+        for (int h = 0; h < 2; h++)
+        {
+            if (!_attacker[h] || !CloseSeen(s, h)) continue;
+            int left = TicksToClose(h);
+            if (left < 0) continue;
+            for (int k = _closed[h] + 1; k <= R; k++)
+            {
+                if (!InZoneRows(t, R, k, _north[h])) continue;
+                int at = left + (k - _closed[h] - 1) * _p.ClosingStepTicks;
+                if (best < 0 || at < best) best = at;
+                break;
+            }
+        }
+        return best;
     }
 
     private sealed class Sink : IOrderSink

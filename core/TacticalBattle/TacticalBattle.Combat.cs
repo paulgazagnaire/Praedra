@@ -858,7 +858,8 @@ public sealed partial class TacticalBattle
             if (_closed[s] < R)
             {
                 int left = _p.ClosingQuietTicks - quiet;
-                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), MaskOf(s));
+                // the warning also goes to the other side when one of its units stands on the row that closes next (Admiral, QA-154)
+                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), MaskOf(s) | (OnNextRow(1 - s, s) ? MaskOf(1 - s) : 0));
                 if (quiet >= _p.ClosingQuietTicks && (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks == 0)
                 {
                     _closingActive[s] = true;
@@ -868,18 +869,20 @@ public sealed partial class TacticalBattle
                 }
             }
             if (_closed[s] == 0 || trapped) continue;
+            // a closed row is out of bounds for everyone: a unit of either side standing on it is forced out (capital ships, counted as
+            // retreated) or lost (launched squadrons) (Admiral, QA-154). rule: m7-battle-tactical §17.2
             foreach (var u in _u)
             {
-                if (u.S != s || !u.OnField || !ClosedFor(s, u.Anchor)) continue;
+                if (!u.OnField || !ClosedIn(s, u.Anchor)) continue;
                 if (u.C.IsSquadron)
                 {
                     // launched squadrons on closed rows are lost. rule: m7-battle-tactical §17.2
-                    int m2 = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                    int m2 = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
                     Gone(u, UnitEnd.LostNoBerth);
                     Emit(new SquadronLost(Tick, u.Id, UnitEnd.LostNoBerth), m2);
                     continue;
                 }
-                int mask = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                int mask = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
                 Gone(u, UnitEnd.ForcedOut);
                 _forcedOut++;
                 Emit(new ForcedOut(Tick, u.Id), mask);

@@ -13,6 +13,8 @@ public sealed record ComputerAdmiralParams
     public const string File = "tactical-admiral.csv";
 
     /// <summary>A unit gets a new order at most once in this many ticks (3 s). rule: §16.4 (limits)</summary>
+    /// <summary>The admiral never parks on or moves through a row due to close within this many ticks (Admiral, QA-154). rule: §16.4.10</summary>
+    public int CloseAvoidTicks { get; init; } = 300;
     public int OrderGapTicks { get; init; } = 30;
     /// <summary>Last-seen markers count in the read for this long (30 s). rule: §16.4 (read)</summary>
     public int MarkerMemoryTicks { get; init; } = 300;

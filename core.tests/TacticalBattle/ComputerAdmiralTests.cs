@@ -445,4 +445,41 @@ public class ComputerAdmiralTests
         Assert.Equal(keys.OrderBy(k => k, StringComparer.Ordinal), keys);
         Assert.Equal(ComputerAdmiralParams.Props().Count, keys.Count);
     }
+
+    // ---------------------------------------------------------------- QA-154: no computer battle sits to the cap
+
+    private static SideSetup Fleet(params string[] n) => new(new[] { new FleetSetup(n.Select(x => x.Contains(':')
+        ? new ShipSetup(x.Split(':')[0], 1000, x.Split(':')[1].Split('+').ToList()) : new ShipSetup(x)).ToList(), 40) }, Commander.Computer);
+
+    private static readonly (string Name, string[] Coll, string[] Hand, Side? Owner)[] CapSet =
+    {
+        ("Snare+2 Barricade v Edict, Hand home", new[] { "Snare", "Barricade", "Barricade" }, new[] { "Edict" }, Side.Hand),
+        ("Edict wing v 2 Barricade, Hand home", new[] { "Barricade", "Barricade" }, new[] { "Edict:Thresher+Thresher+Thresher+Thresher" }, Side.Hand),
+        ("Decree 8 mirror, Hand home", Enumerable.Repeat("Decree", 8).ToArray(), Enumerable.Repeat("Decree", 8).ToArray(), Side.Hand),
+        ("mixed, Collective home", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, Side.Collective),
+        ("mixed, neutral", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, null),
+        ("mixed, Hand home", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, Side.Hand),
+        ("carriers, Hand home", new[] { "Barricade", "Rake", "Grudge", "Ark:Fang+Fang+Fang" }, new[] { "Mandate:Thresher+Thresher", "Decree", "Decree", "Writ" }, Side.Hand),
+        ("big, Collective home", new[] { "Barricade", "Barricade", "Rake", "Rake", "Grudge", "Grudge", "Snare", "Snare" }, new[] { "Edict", "Mandate", "Mandate", "Decree", "Decree", "Decree" }, Side.Collective),
+    };
+
+    private static TacticalResult CapRun(int set, int seed)
+    {
+        var (_, c, h, own) = CapSet[set];
+        var b = TB.Create(new TacticalSetup { Collective = Fleet(c), Hand = Fleet(h), Owner = own, BattleSeed = (ulong)seed, FieldSeed = (ulong)seed,
+            DebrisPercent = seed % 2 == 0 ? 8 : 14, KeepEvents = false }, null, new TacticalParams());
+        return b.Run();
+    }
+
+    [Fact] // m7-battle-tactical T100, §17.2, §16.4.10 (QA-154: the battles that sat 20 minutes to the cap before the fix)
+    public void FormerStallsEndBeforeTheCap()
+    {
+        // (set, seed) pairs that reached the cap with both sides alive before QA-154: a closed row the defender stood on, an Edict nose-in at
+        // the edge, an out-ranging line behind a rock it knew
+        foreach (var (set, seed) in new[] { (4, 71), (4, 181), (7, 68), (7, 101), (5, 146), (3, 247) })
+        {
+            var r = CapRun(set, seed);
+            Assert.False(r.EndedByCap, $"{CapSet[set].Name} seed {seed} reached the cap");
+        }
+    }
 }

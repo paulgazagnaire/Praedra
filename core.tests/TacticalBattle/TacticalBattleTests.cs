@@ -845,6 +845,71 @@ public class TacticalBattleTests
         Assert.Equal(2, b.View(Side.Hand).ClosedRows[(int)Side.Collective]);
     }
 
+    [Fact] // m7-battle-tactical T98, §17.2 (QA-154: a closed row is out of bounds for everyone)
+    public void ClosedRowsAreOutOfBoundsForEveryone()
+    {
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" }, new TacticalParams(), owner: Side.Hand); // the Collective attacks from the north
+        b.Begin();
+        foreach (int id in new[] { 0, 1, 2 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.PutForTest(0, new Tile(0, 0), 3);   // the attacker on the centre row, which never closes
+        b.PutForTest(1, new Tile(0, 12), 0);  // a defender on its own half
+        int a = b.ClockStartForTest(Side.Collective), c = a + 900;
+        while (b.Tick < c - 301) b.Step();
+        Assert.Equal(-1, b.View(Side.Hand).TicksToClose[(int)Side.Collective]); // the attacker's clock is its own
+        b.PutForTest(2, new Tile(0, -15), 0); // a defender on the attacker's edge row, the row that closes first
+        b.Step();
+        Assert.Equal(300, b.View(Side.Hand).TicksToClose[(int)Side.Collective]); // told while it stands on the row that closes next
+        b.Step();
+        var handEv = new List<TacticalEvent>(b.DrainEvents(Side.Hand));
+        Assert.Contains(handEv, e => e is ClosingWarning { TicksLeft: 300, Side: Side.Collective });
+        while (b.Tick <= c) { b.Step(); handEv.AddRange(b.DrainEvents(Side.Hand)); }
+        // forced out like an attacker's ship, counted as retreated
+        Assert.Contains(handEv, e => e is ForcedOut { Unit: 2 });
+        Assert.Equal(Phase.Running, b.Phase);
+        // nobody enters a closed row: the defender's other Writ, sent deep into the attacker's half, stops short of every closed row
+        while (b.View(Side.Hand).ClosedRows[(int)Side.Collective] < 15) b.Step(); // the whole half up to the centre row
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, -12) }));
+        for (int i = 0; i < 1200 && b.Phase == Phase.Running; i++)
+        {
+            b.Step();
+            var w = U(b, 1);
+            Assert.True(w.Anchor.South > -2 * 15 + 2 * b.View(Side.Hand).ClosedRows[(int)Side.Collective] - 1, $"tick {b.Tick}: {w.Anchor} on a closed row");
+        }
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.True(Field.Steps(U(b, 1).Anchor, new Tile(0, 0)) <= 3, $"it went as near as it could: {U(b, 1).Anchor}");
+        Assert.DoesNotContain(b.ObserverView().Own, u => u.Id == 2);
+    }
+
+    [Fact] // m7-battle-tactical T99, §4.3, §7.1 (QA-154: an Edict never plans a turn it cannot make, nor drives into a pose with no way out)
+    public void EdictNeverPlansATurnItCannotMake()
+    {
+        // nose-in at the edge facing NE at (-7, -10): nothing ahead, and both 60 degree turns need a tile off the field
+        var b = Fix(new[] { "Writ" }, new[] { "Edict" });
+        b.Begin();
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(1, new Tile(-7, -10), 1);
+        b.PutForTest(0, new Tile(0, 14), 0);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }));
+        for (int i = 0; i < 100; i++) b.Step();
+        var e = U(b, 1);
+        Assert.Equal(new Tile(-7, -10), e.Anchor);
+        Assert.True(e.Path == null || e.Path.Count == 0, "no path through a turn it cannot make");
+        // an Edict sent to the field's edge beside that corner never ends its trip in a pose it cannot leave
+        foreach (var (from, to) in new[] { (new Tile(-2, -6), new Tile(-8, -8)), (new Tile(3, 2), new Tile(10, -15)), (new Tile(0, 5), new Tile(-15, 1)) })
+        {
+            var c = Fix(new[] { "Writ" }, new[] { "Edict" });
+            c.Begin();
+            c.SetBehaviourForTest(0, Behaviour.Passive); c.SetBehaviourForTest(1, Behaviour.Passive);
+            c.PutForTest(1, from, 0);
+            c.PutForTest(0, new Tile(0, 14), 0);
+            c.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { to }));
+            for (int i = 0; i < 3000 && U(c, 1).Order == OrderKind.Move; i++) c.Step();
+            c.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(0, 0) }));
+            for (int i = 0; i < 600; i++) c.Step();
+            Assert.NotEqual(to, U(c, 1).Anchor); // it got out again
+        }
+    }
+
     [Fact] // m7-battle-tactical T46
     public void NeutralClosingBothHalves()
     {
