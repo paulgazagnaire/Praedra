@@ -14,6 +14,7 @@ namespace PraedraViewer.Battle;
 /// proving orders reach the engine"). `-- --battle-script orders OUT_DIR` plays a battle through the screen's own mouse and keyboard handling
 /// (events pushed into the viewport, as a player's clicks are), checks after each order that the engine's view shows it, takes pictures, lets
 /// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
+/// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
 public sealed class TacticalScript
@@ -26,7 +27,7 @@ public sealed class TacticalScript
 
     public static BattleTestSetup SetupFor(string kind) => kind switch
     {
-        "look" => new BattleTestSetup
+        "look" or "feel" => new BattleTestSetup
         {
             Name = "script-look", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
@@ -69,7 +70,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -840,6 +841,89 @@ public partial class TacticalScreen
             await Frames(20);
             await Shot(sc, $"look-{tag}-debris.png");
         }
+        sc.Finish(GetTree());
+    }
+}
+
+public partial class TacticalScreen
+{
+    /// <summary>Feel pass B pictures: a shot on a shield, a shot on bare hull, a burning ship, a death (the blast), its wreck a few seconds
+    /// later and up close, and the wreck gone after WreckSeconds. The battle runs at one speed; each picture pauses on the moment.</summary>
+    public async Task ScriptFeel(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        SelectIds(_own.Where(Mine).Select(u => u.Id));
+        OrderBehaviour(Behaviour.Aggressive);
+        _sel.Clear();
+        double Now() => Time.GetTicksMsec() / 1000.0;
+        async Task<bool> RunUntil(Func<bool> done, float speed, double seconds)
+        {
+            _paused = false; _speed = speed;
+            double t0 = Now();
+            while (!done() && !_ended && Now() - t0 < seconds) await Frames(1);
+            _paused = true;
+            return done();
+        }
+        async Task Look(Vector3 at, float dist, string file)
+        {
+            _pivotGoal = _pivot = new Vector3(at.X, 0, at.Z); _distGoal = _dist = dist;
+            await Frames(6);
+            await Shot(sc, file);
+        }
+        // the fleets close at speed; then one speed so each hit is drawn
+        await RunUntil(() => _bolts.Count > 40, 8, 150);
+        LastShieldHit = LastHullHit = LastBreakUp = (-1, default);
+        bool shield = await RunUntil(() => LastShieldHit.unit >= 0, 1, 60);
+        sc.Check(shield && PuffsShown > 0, $"a shot on a shield draws a flare ({PuffsShown} puffs)");
+        if (shield) await Look(LastShieldHit.at, 4500, "feel-b-1-shield-hit.png");
+        bool hull = await RunUntil(() => LastHullHit.unit >= 0 && _draw.TryGetValue(LastHullHit.unit, out var d) && d.Visible, 1, 90);
+        sc.Check(hull, "a shot on bare hull draws sparks, fire and smoke");
+        if (hull) await Look(LastHullHit.at, 4500, "feel-b-2-hull-hit.png");
+        // a ship under half its hull burns, under a quarter it vents and lists
+        bool Hurt(float below) => _draw.Values.Any(d => d.Visible && !d.Gone && !d.Squad && Unit(d.Id) is { } u && u.HullMax > 0 && u.Hull < u.HullMax * below);
+        Draw Worst() => _draw.Values.Where(d => d.Visible && !d.Gone && !d.Squad && Unit(d.Id) is { HullMax: > 0 }).OrderBy(d => (float)Unit(d.Id).Hull / Unit(d.Id).HullMax).ThenBy(d => d.Id).First();
+        for (int tries = 0; tries < 4; tries++)
+        {
+            // wait for a ship under half, let its fires grow for a moment, and picture it if it is still alive and still under half
+            if (!await RunUntil(() => Hurt(0.5f), 2, 150)) break;
+            await RunUntil(() => false, 1, 1.5);
+            if (!Hurt(0.5f)) continue;
+            var w = Worst(); await Look(w.Shown, 5000, "feel-b-3-burning.png"); break;
+        }
+        sc.Check(Hurt(0.5f) || LastBreakUp.unit >= 0, "a ship fell under half its hull (burning drawn)");
+        if (await RunUntil(() => Hurt(0.25f), 2, 120))
+        {
+            await RunUntil(() => false, 1, 2);
+            var w = Worst();
+            sc.Check(Math.Abs(w.Node.Rotation.Z) > 0.001f, $"a ship under a quarter hull lists ({Mathf.RadToDeg(w.Node.Rotation.Z):0.0} degrees)");
+            await Look(w.Shown, 4000, "feel-b-4-venting-listing.png");
+        }
+        // a death: the blast, then the wreck
+        LastBreakUp = (-1, default);
+        bool died = await RunUntil(() => LastBreakUp.unit >= 0, 2, 200);
+        sc.Check(died, "a ship was destroyed and broke up");
+        if (died)
+        {
+            var at = LastBreakUp.at;
+            _paused = false; _speed = 1; await Frames(8); _paused = true;
+            await Look(at, 5500, "feel-b-5-death-blast.png");
+            sc.Check(WrecksShown >= 1, $"the destroyed ship leaves a wreck ({WrecksShown} pieces)");
+            await RunUntil(() => false, 1, 5);
+            await Look(at, 5500, "feel-b-6-wreck-5s.png");
+            await Look(at, 2600, "feel-b-7-wreck-close.png");
+            // the wreck goes after WreckSeconds (battle seconds): run at 4x and check
+            int before = WrecksShown;
+            float old = WreckSeconds; WreckSeconds = 12; // shortened only for the check (the setting, not a rule)
+            await RunUntil(() => WrecksShown < before, 4, 30);
+            WreckSeconds = old;
+            sc.Check(WrecksShown < before, $"wrecks shrink away after their time ({before} -> {WrecksShown})");
+        }
+        // the whole battle: wrecks and burning ships at play zoom
+        await RunUntil(() => false, 4, 10);
+        FocusOn(_own.Select(u => u.Id)); _distGoal = _dist = 14000; _pivot = _pivotGoal;
+        await Frames(10);
+        await Shot(sc, "feel-b-8-play-zoom.png");
         sc.Finish(GetTree());
     }
 }
