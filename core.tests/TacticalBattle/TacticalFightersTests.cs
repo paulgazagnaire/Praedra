@@ -493,8 +493,14 @@ public class TacticalFightersTests
             Assert.True(dist.All(d => near ? d <= p.JumpWaitTiles : d > p.JumpWaitTiles), $"m {U(b, 1).Anchor} steps {string.Join(",", dist)} " + string.Join(" ", Enumerable.Range(3, 6).Select(id => U(b, id).Anchor + U(b, id).Order.ToString())));
             int t0 = b.Tick;
             b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
-            int gone = StepUntil(b, () => !In(b, 1), 3000);
+            bool sawWait = false;
+            int gone = StepUntil(b, () =>
+            {
+                sawWait |= b.View(Side.Hand).Own.Any(u => u.Id == 1 && u.WaitingForWing);
+                return !In(b, 1);
+            }, 3000);
             Assert.True(gone > 0);
+            Assert.Equal(near, sawWait); // the screen can show "waiting for wing"
             var r = EndNow(b);
             if (near)
             {
