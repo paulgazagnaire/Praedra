@@ -575,7 +575,8 @@ public sealed partial class TacticalBattle
         Tick++;
     }
 
-    /// <summary>The side that goes first this tick: alternates every beat on beat ticks and every tick between them. rule: m7-battle-tactical §Tick order</summary>
+    /// <summary>The side that goes first this tick: (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next
+    /// (plain tick mod 2 would give the same side every beat, since beats fall on even ticks). rule: m7-battle-tactical §Tick order</summary>
     private int Lead() => (Tick + Tick / _p.BeatTicks) & 1;
 
     private readonly List<U>?[] _turn = new List<U>?[2];

@@ -105,7 +105,7 @@ public sealed record TacticalParams
     public bool AttackSpread { get; init; } = true;
 
     /// <summary>Neither side plans, claims or moves first by unit id: units take turns side by side (one of each side in id order), and the side
-    /// that leads alternates every tick; the admirals think in the same alternating order. Admiral 2026-12-12 (review of #578, round 2c),
+    /// that leads is (tick + tick / BeatTicks) mod 2, so it changes every tick and also from one beat tick to the next; the admirals think in the same alternating order. Admiral 2026-12-12 (review of #578, round 2c),
     /// DEFAULT on; off = id order (the Collective first), kept for comparison. rule: m7-battle-tactical §Tick order</summary>
     public bool AlternateSideOrder { get; init; } = true;
     /// <summary>An Attack approach ends along the reach ring so the ship enters reach already showing its strongest side; a Move with an
