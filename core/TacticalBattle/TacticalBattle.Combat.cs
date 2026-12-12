@@ -825,12 +825,12 @@ public sealed partial class TacticalBattle
             if (_closingActive[s] && quiet < _p.ClosingQuietTicks)
             {
                 _closingActive[s] = false;
-                Emit(new ClosingStopped(Tick, SideOf(s)), 7);
+                Emit(new ClosingStopped(Tick, SideOf(s)), MaskOf(s)); // own side only: the enemy would learn the quiet clock and that a field holds it (Dev lead on #583)
             }
             if (_closed[s] < R)
             {
                 int left = _p.ClosingQuietTicks - quiet;
-                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), 7);
+                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), MaskOf(s));
                 if (quiet >= _p.ClosingQuietTicks && (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks == 0)
                 {
                     _closingActive[s] = true;
