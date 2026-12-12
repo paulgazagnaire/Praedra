@@ -164,7 +164,7 @@ public sealed record UnitView
     public bool Docked { get; init; }
     /// <summary>The squadron's carrier (-1: none, stranded or based).</summary>
     public int Carrier { get; init; } = -1;
-    /// <summary>Living craft of a squadron (hull / craft hull, rounded up).</summary>
+    /// <summary>Living craft of a squadron (hull / craft hull, rounded up); seen enemy squadrons too.</summary>
     public int Craft { get; init; }
     public int TorpedoesLeft { get; init; }
     /// <summary>A carrier's docked squadrons (ids).</summary>
@@ -199,7 +199,7 @@ public sealed record SideView
     public required IReadOnlyList<MarkerView> Markers { get; init; }
     /// <summary>Rows closed on each side's half (index by (int)Side); the closed rows are the k rows nearest that side's edge.</summary>
     public required IReadOnlyList<int> ClosedRows { get; init; }
-    /// <summary>Ticks until the next row of each attacker side closes (-1 = not an attacker).</summary>
+    /// <summary>Ticks until the next row of each attacker side closes (-1 = not an attacker; in a side's view only its own entry is filled, the other is -1).</summary>
     public required IReadOnlyList<int> TicksToClose { get; init; }
     /// <summary>True once hiding has ended (§17.2a): everyone on the field is seen by both sides.</summary>
     public bool HidingEnded { get; init; }
