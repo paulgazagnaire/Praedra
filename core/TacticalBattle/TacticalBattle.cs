@@ -92,6 +92,7 @@ public sealed partial class TacticalBattle
     private readonly int[] _trapUnit = { -1, -1 };      // per trapped side: the enemy field its single interdiction entry points to (-1 none). rule: §15.4
     private readonly Compass[] _trapHint = new Compass[2];
     private readonly int[] _trapTick = new int[2];
+    private readonly int[] _trapStart = new int[2];   // tick the first field came on against the side: refreshes count from here
     private bool _hidingEnded;
     private readonly List<(int Fleet, int Side, int Leadership)> _fleets = new();
     private readonly Dictionary<(int, int), int> _flagship = new(); // (side, fleet) -> unit id; lookup only, iterated never

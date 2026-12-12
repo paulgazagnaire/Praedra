@@ -62,11 +62,18 @@ public class TacticalSpecialsTests
         Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
         // its own side and the observer still get one event per field
         Assert.Equal(2, b.DrainEvents(Side.Collective).OfType<InterdictionOn>().Count());
-        // the east field off: the entry turns to the north one and says so once; no InterdictionOff while a field is on
+        int on0 = on.Tick;
+        // the east field off: nothing is told and the entry stays until the next refresh, HintTicks after the first field came on
+        // (its timing must not tell when the nearest field changed); then it turns to the north one, once; no InterdictionOff while a field is on
         b.Submit(Side.Collective, new InterdictionOrder(1, false));
-        b.Step();
-        var ev = b.DrainEvents(Side.Hand);
-        Assert.Equal(Compass.N, Assert.Single(ev.OfType<InterdictionOn>()).Hint);
+        var ev = new List<TacticalEvent>();
+        while (!ev.OfType<InterdictionOn>().Any() && b.Tick < on0 + 200)
+        {
+            b.Step(); ev.AddRange(b.DrainEvents(Side.Hand));
+            if (!ev.OfType<InterdictionOn>().Any()) Assert.Equal(Compass.E, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
+        }
+        var turned = Assert.Single(ev.OfType<InterdictionOn>());
+        Assert.Equal((Compass.N, on0 + 100), (turned.Hint, turned.Tick));
         Assert.Empty(ev.OfType<InterdictionOff>());
         Assert.Equal(Compass.N, Assert.Single(b.View(Side.Hand).Interdicted).Hint);
         // the last field off: one InterdictionOff, no entry

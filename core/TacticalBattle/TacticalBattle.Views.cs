@@ -39,7 +39,7 @@ public sealed partial class TacticalBattle
         var v = new UnitView
         {
             Id = u.Id, ClassName = u.C.Name, Side = SideOf(u.S), IsSquadron = u.C.IsSquadron, Anchor = u.Anchor, Facing = u.Facing,
-            Tiles = u.Tiles.ToList(), Hull = u.Hull, HullMax = u.HullMax, Shield = u.Shield, ShieldMax = u.C.ShieldPoolMilli * u.HullRatio / Milli.One,
+            Tiles = u.Tiles.ToList(), Hull = u.Hull, HullMax = u.HullMax, Shield = u.Shield, ShieldMax = ShieldMaxOf(u),
             StepFrom = u.Stepping ? u.StepFrom : u.Anchor, StepTo = u.Stepping ? u.StepTo : u.Anchor,
             StepPermille = u.Stepping && u.StepCost > 0 ? Math.Min(999, u.Progress * 1000 / u.StepCost) : 0,
             TurnFrom = u.Turning ? u.TurnFrom : u.Facing, TurnTo = u.Turning ? u.TurnTo : u.Facing,
@@ -110,6 +110,9 @@ public sealed partial class TacticalBattle
                 : new[] { new InterdictionHint(_seen[s][_trapUnit[s]] ? _trapUnit[s] : -1, _trapHint[s], _trapTick[s]) },
         };
     }
+
+    /// <summary>A ship's shield pool: the class pool scaled by its starting hull ratio. rule: m7-battle-tactical §10.9</summary>
+    private static long ShieldMaxOf(U u) => u.C.ShieldPoolMilli * u.HullRatio / Milli.One;
 
     /// <summary>Everything, both sides, every unit in full under Own (fog off, two computer admirals). Never for an admiral. rule: m7-battle-tactical §18.3</summary>
     public SideView ObserverView() => new()
@@ -208,7 +211,7 @@ public sealed partial class TacticalBattle
         M(_hidingEnded ? 1 : 0);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]); M(_trapStart[s]);
             for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;
