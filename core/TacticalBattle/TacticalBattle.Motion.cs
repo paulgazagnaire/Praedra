@@ -204,8 +204,9 @@ public sealed partial class TacticalBattle
         int Into(Tile p)
         {
             if (inReach != null && inReach(p)) return -1;
-            for (int d = 0; d < Dirs.Count; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(u.S, k);
                 var g = p.Step(d);
                 if (_field.In(g) && goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
             }
@@ -297,36 +298,64 @@ public sealed partial class TacticalBattle
     {
         if (isGoal(u.Anchor)) return new List<Tile>();
         var ships = ShipBlocks(u, blockAll);
-        int n = _occ.Length;
-        var g = new long[n]; Array.Fill(g, long.MaxValue);
-        var parent = new int[n]; Array.Fill(parent, -1);
-        var closed = new bool[n];
-        var q = new PriorityQueue<Tile, (long, long, int)>();
+        // the fewest steps; among those the fewest 60-degree turns (a hex field has many shortest paths, and every zigzag costs a large ship
+        // two turns); then the side-relative tile and direction order. A state is a tile and the heading the ship arrives with.
+        // rule: m7-battle-tactical §7.1 (hexes)
+        int n = _occ.Length, D = Dirs.Count;
+        var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
+        var gt = new int[n * D];
+        var parent = new int[n * D]; Array.Fill(parent, -1);
+        var closed = new bool[n * D];
+        var q = new PriorityQueue<int, (long, int, long, int, int)>();
         int si = _field.Idx(u.Anchor);
-        g[si] = 0;
-        q.Enqueue(u.Anchor, (H(u.Anchor, heur), H(u.Anchor, heur), si));
+        int s0 = si * D + u.Facing;
+        gs[s0] = 0;
+        q.Enqueue(s0, (H(u.Anchor, heur), 0, H(u.Anchor, heur), SIdx(u.S, si), 0));
         while (q.Count > 0)
         {
-            var p = q.Dequeue();
-            int pi = _field.Idx(p);
-            if (closed[pi]) continue;
-            closed[pi] = true;
-            if (pi != si && isGoal(p)) return Trace(parent, pi, si);
-            for (int d = 0; d < Dirs.Count; d++)
+            int st = q.Dequeue();
+            if (closed[st]) continue;
+            closed[st] = true;
+            int pi = st / D, hd = st % D;
+            var p = _field.At(pi);
+            if (pi != si && isGoal(p)) return TraceStates(parent, st, s0);
+            for (int k = 0; k < D; k++)
             {
+                int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
-                int ni = _field.Idx(nt);
-                if (closed[ni] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships)) continue;
-                long ng = g[pi] + _p.StepOrtho;
-                if (ng >= g[ni]) continue;
-                g[ni] = ng; parent[ni] = pi;
+                int ni = _field.Idx(nt), ns = ni * D + d;
+                if (closed[ns] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships)) continue;
+                long ng = gs[st] + _p.StepOrtho;
+                int nturn = gt[st] + Dirs.TurnsBetween(hd, d);
+                if (ng > gs[ns] || (ng == gs[ns] && nturn >= gt[ns])) continue;
+                gs[ns] = ng; gt[ns] = nturn; parent[ns] = st;
                 long h = H(nt, heur);
-                q.Enqueue(nt, (ng + h, h, ni));
+                q.Enqueue(ns, (ng + h, nturn, h, SIdx(u.S, ni), k));
             }
         }
         return null;
     }
+
+    private List<Tile> TraceStates(int[] parent, int gs, int s0)
+    {
+        var idx = new List<int>();
+        for (int i = gs; i != s0; i = parent[i]) idx.Add(i / Dirs.Count);
+        idx.Reverse();
+        return idx.Select(_field.At).ToList();
+    }
+
+    // ---- side-relative tie-breaks: every tie between equal choices is broken the same way for both sides, seen from each side's own edge
+    // (the south side's choices are the north side's turned 180 degrees), so a mirror battle is a mirror. rule: m7-battle-tactical §7.1 (hexes)
+
+    /// <summary>A tile index as side s ranks it in ties: the north side's own order, the south side's turned 180 degrees.</summary>
+    private int SIdx(int s, int idx) => _north[s] ? idx : _field.Size - 1 - idx;
+
+    /// <summary>The k-th direction side s tries in ties: N first for the north side, S first for the south side.</summary>
+    private int SDir(int s, int k) => _north[s] ? k : (k + 3) % Dirs.Count;
+
+    /// <summary>Tile order as side s ranks it in ties (see <see cref="SIdx"/>).</summary>
+    private long SOrder(int s, Tile t) => Field.Order(_north[s] ? t : -t);
 
     private long H(Tile t, Tile? goal) => goal is Tile gl ? (long)_p.StepOrtho * Field.Steps(t, gl) : 0;
 
@@ -348,7 +377,7 @@ public sealed partial class TacticalBattle
         var closed = new bool[n];
         var q = new PriorityQueue<Tile, (long, int)>();
         int si = _field.Idx(u.Anchor);
-        g[si] = 0; q.Enqueue(u.Anchor, (0, si));
+        g[si] = 0; q.Enqueue(u.Anchor, (0, SIdx(u.S, si)));
         int best = si; long bd = Field.Dist2(u.Anchor, goal), bg = 0;
         while (q.Count > 0)
         {
@@ -358,15 +387,16 @@ public sealed partial class TacticalBattle
             closed[pi] = true;
             long dd = Field.Dist2(p, goal);
             if (dd < bd || (dd == bd && g[pi] < bg)) { best = pi; bd = dd; bg = g[pi]; }
-            for (int d = 0; d < Dirs.Count; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
                 int ni = _field.Idx(nt);
                 if (closed[ni] || !EdgeOk(u, p, nt, d, ships)) continue;
                 long ng = g[pi] + _p.StepOrtho;
                 if (ng >= g[ni]) continue;
-                g[ni] = ng; parent[ni] = pi; q.Enqueue(nt, (ng, ni));
+                g[ni] = ng; parent[ni] = pi; q.Enqueue(nt, (ng, SIdx(u.S, ni)));
             }
         }
         return best == si ? new List<Tile>() : Trace(parent, best, si);

@@ -7,7 +7,7 @@ using Praedra.Core.TacticalBattle;
 // the admirals' own read-only records; the runtime is the runner's own clock (the speed mark times Think only).
 internal static class TacticalMarks
 {
-    private sealed record Case(string Name, string[] Coll, string[] Hand, int Debris, Commander C, Commander H, Side? Owner, ComputerAdmiralParams? A = null);
+    private sealed record Case(string Name, string[] Coll, string[] Hand, int Debris, Commander C, Commander H, Side? Owner, ComputerAdmiralParams? A = null, Side? CStyle = null);
 
     private sealed class Timed : ITacticalAdmiral
     {
@@ -45,7 +45,7 @@ internal static class TacticalMarks
             Collective = SideOf(k.Coll, k.C), Hand = SideOf(k.Hand, k.H), Owner = k.Owner,
             FieldSeed = seed, BattleSeed = seed, DebrisPercent = k.Debris, KeepEvents = true,
         };
-        Timed? tc = k.C == Commander.Computer ? new Timed(new ComputerAdmiral(data, p, Side.Collective, k.A)) : null;
+        Timed? tc = k.C == Commander.Computer ? new Timed(new ComputerAdmiral(data, p, Side.Collective, k.A, k.CStyle)) : null;
         Timed? th = k.H == Commander.Computer ? new Timed(new ComputerAdmiral(data, p, Side.Hand, k.A)) : null;
         var b = TacticalBattle.Create(setup, data, p, th, tc);
         b.Begin();
@@ -114,6 +114,11 @@ internal static class TacticalMarks
         Row(new Case("2b Decree 8 mirror, open neutral, both computer", dec8, dec8, 0, M, M, null), n, filter);
         Row(new Case("3 main matchup, Hand home 8%, both computer", mainC, mainH, 8, M, M, Side.Hand), n, filter);
         Row(new Case("3b main matchup, open neutral, both computer", mainC, mainH, 0, M, M, null), n, filter);
+        // the same admiral on both sides (the Collective fleet fights in the Hand's style): the field alone, for the grid checks
+        Row(new Case("2c Decree 8 mirror, open neutral, Hand style both", dec8, dec8, 0, M, M, null, null, Side.Hand), n, filter);
+        Row(new Case("2d Decree 8 mirror, open neutral, scripted both", dec8, dec8, 0, S, S, null), n, filter);
+        Row(new Case("2e Decree 8 mirror, Hand home 8%, Hand style both", dec8, dec8, 8, M, M, Side.Hand, null, Side.Hand), n, filter);
+        Row(new Case("3c main matchup, open neutral, Hand style both", mainC, mainH, 0, M, M, null, null, Side.Hand), n, filter);
         var any = new ComputerAdmiralParams { CollectiveHitDropPoints = 0 };
         Row(new Case("X2 = 1c, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, S, Side.Hand, any), n, filter);
         Row(new Case("X4 = 3b, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, M, null, any), n, filter);

@@ -52,14 +52,18 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private readonly Dictionary<int, long> _enemyPool = new();
     private readonly SortedSet<int> _recalled = new();
 
-    public ComputerAdmiral(TacticalData data, TacticalParams p, Side side, ComputerAdmiralParams? a = null)
+    /// <param name="style">Whose way of fighting it follows (DEFAULT its own side's): a Collective fleet with the Hand's style stands and fights.
+    /// For the mirror checks where the same admiral must lead both sides (rules lead, hex grid re-runs); never set in the game.</param>
+    public ComputerAdmiral(TacticalData data, TacticalParams p, Side side, ComputerAdmiralParams? a = null, Side? style = null)
     {
-        _m = new TacticalMath(data, p); _p = p; _side = side; _a = a ?? new ComputerAdmiralParams();
+        _m = new TacticalMath(data, p); _p = p; _side = side; _a = a ?? new ComputerAdmiralParams(); _style = style ?? side;
     }
+
+    private readonly Side _style;
 
     public void Attach(IAdmiralContext context) => _ctx = context;
 
-    private bool Hand => _side == Side.Hand;
+    private bool Hand => _style == Side.Hand;
     private TClass C(string name) => _m.Data.Class(name);
     private static long Share(long hull, long max) => max <= 0 ? 0 : Math.Clamp(hull * 1000 / max, 0, 1000);
 
@@ -284,7 +288,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 // out-ranging, the line stands at our reach but never beyond the line's best sight: a line out of its own sight loses the enemy,
                 // then the search walks it into their guns (hexes, T88). rule: §16.4.5
                 int L = reachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : ourReach + 1;
-                FormLine(view, caps, seen, L, orders, tick);
+                FormLine(view, caps, seen, L, orders, tick, reachEdge >= _a.ReachEdgeTiles);
                 Wings(view, caps, seen, orders, tick, false);
                 return;
             }
@@ -315,7 +319,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
         if (line.Any(u => u.Order == OrderKind.Move) || tick - _formStart < _a.FormWaitTicks) return;
         _formStart = tick;
-        FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick);
+        FormLine(view, caps, seen, Math.Min(ourReach, LineSight(caps)), orders, tick, true);
     }
 
     /// <summary>
@@ -631,7 +635,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     /// RowGapTiles behind holds the rest, the flagship always in the back row; the front row holds the ceil(2n/3) highest-firepower ships. Ships keep
     /// their order along the line (no crossing); a tile off the field, on known debris or taken moves to the nearest free one. rule: §16.4.5
     /// </summary>
-    private void FormLine(SideView view, List<UnitView> caps, List<UnitView> seen, int L, IOrderSink orders, int tick)
+    private void FormLine(SideView view, List<UnitView> caps, List<UnitView> seen, int L, IOrderSink orders, int tick, bool keepOut = false)
     {
         var ships = caps.Where(u => u.Order != OrderKind.Retreat && u.Order != OrderKind.HoldBeam).ToList();
         if (ships.Count == 0 || seen.Count == 0) return;
@@ -664,9 +668,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             {
                 int k = i - order.Count / 2;
                 var t = new Tile(mid.X + perp.X * k, mid.Y + perp.Y * k);
-                // a slot never stands nearer than the row's distance to any seen enemy (a wide or slanted enemy line): it steps back along
-                // the way until it does (at most `back` steps). rule: §16.4.5
-                for (int g = 0; g < back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
+                // out-ranging, a slot never stands nearer than the row's distance to any seen enemy (a wide or slanted enemy line): it steps
+                // back along the way until it does (at most `back` steps). rule: §16.4.5
+                if (keepOut) for (int g = 0; g < back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
                 if (!Ok(t))
                 {
                     Tile best = t; long bd = long.MaxValue;

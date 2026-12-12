@@ -59,7 +59,7 @@ public sealed partial class TacticalBattle
         var g = new long[n]; Array.Fill(g, long.MaxValue);
         var closed = new bool[n];
         var pq = new PriorityQueue<Tile, (long, long)>();
-        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, Field.Order(want)));
+        g[_field.Idx(want)] = 0; pq.Enqueue(want, (0, SOrder(q.S, want)));
         while (pq.Count > 0)
         {
             var p = pq.Dequeue();
@@ -67,14 +67,15 @@ public sealed partial class TacticalBattle
             if (closed[pi]) continue;
             closed[pi] = true;
             if (HasRoom(q, p)) return p;
-            for (int d = 0; d < Dirs.Count; d++)
+            for (int k = 0; k < Dirs.Count; k++)
             {
+                int d = SDir(q.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt) || _knownDebris[q.S][_field.Idx(nt)]) continue;
                 int ni = _field.Idx(nt);
                 long ng = g[pi] + _p.StepOrtho;
                 if (closed[ni] || ng >= g[ni]) continue;
-                g[ni] = ng; pq.Enqueue(nt, (ng, Field.Order(nt)));
+                g[ni] = ng; pq.Enqueue(nt, (ng, SOrder(q.S, nt)));
             }
         }
         return q.Anchor;

@@ -131,8 +131,11 @@ public class TacticalFightersTests
         Assert.Equal(4, q.Count(x => x.Anchor == m));
         var rest = q.Where(x => x.Anchor != m).ToList();
         Assert.Equal(2, rest.Count);
-        // the nearest tile with room by path cost, then tile order: the tile north of the Mandate (y - 1)
-        Assert.All(rest, x => Assert.Equal(new Tile(m.X, m.Y - 1), x.Anchor));
+        // the nearest tile with room by path cost, then tile order as the side sees it from its own edge (the Hand stands south: the most
+        // southerly first, then the larger q). The Mandate stands on the field's edge at (0,15): the three tiles behind it are off the disc,
+        // so the two sideways neighbours tie on southing and (1,14) comes first
+        Assert.Equal(new Tile(0, 15), m);
+        Assert.All(rest, x => Assert.Equal(new Tile(1, 14), x.Anchor));
         Assert.Equal(new[] { 2, 3, 4, 5 }, q.Where(x => x.Anchor == m).Select(x => x.Id)); // the first in id order get the carrier's tile
     }
 
