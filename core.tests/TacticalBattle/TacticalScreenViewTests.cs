@@ -143,8 +143,14 @@ public class TacticalScreenViewTests
         }, null, new TacticalParams());
         b.Begin();
         Assert.Empty(b.ClosingTiles(Side.Collective, 1)); // the defender's edge never closes
+        // the attacker's ships go and park well inside their half (hexes: the first closed rows take the whole deployment zone, so ships left
+        // there are pushed out by the first closing and the battle ends after one; parked deeper, at least two closings pass before they go)
+        var hand = b.View(Side.Hand).Own.Select(u => u.Id).OrderBy(id => id).ToList();
+        b.Submit(Side.Hand, new SetBehaviourOrder(hand, Behaviour.Passive));
+        b.Submit(Side.Hand, new MoveOrder(new[] { hand[0] }, new[] { new Tile(0, -4) }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { hand[1] }, new[] { new Tile(2, -5) }));
         int rowsSeen = 0, pushed = 0;
-        for (int i = 0; i < 3000 && b.Phase == Phase.Running && rowsSeen < 3; i++)
+        for (int i = 0; i < 6000 && b.Phase == Phase.Running && (rowsSeen < 2 || pushed == 0); i++)
         {
             var v = b.View(Side.Hand);
             var now = b.ClosingTiles(Side.Hand, v.ClosedRows[(int)Side.Hand]).ToHashSet();
@@ -162,7 +168,8 @@ public class TacticalScreenViewTests
             foreach (int id in onNext) Assert.DoesNotContain(after.Own, u => u.Id == id);
             pushed += onNext.Count;
         }
-        // the ships stand still in their zone: the rows reach them and the battle ends with them pushed out
-        Assert.True(rowsSeen >= 1 && pushed > 0, $"rows {rowsSeen}, pushed {pushed}");
+        // the ships stand still where they parked: later rows reach them and the battle ends with them pushed out; at least two closings
+        // were seen, so the announcement moved on from one closing row to the next
+        Assert.True(rowsSeen >= 2 && pushed > 0, $"rows {rowsSeen}, pushed {pushed}");
     }
 }
