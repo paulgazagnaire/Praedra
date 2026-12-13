@@ -53,7 +53,8 @@ public sealed partial class TacticalBattle
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
         public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
         // guns
-        public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
+        public bool Covering; public bool CoverSeen; // covering its fleet's withdrawal; the enemy has been told (rule: §16.4.11)
+        public int LastShot; public int RevealUntil = -1; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
         public int[] ArcTarget = { -1, -1, -1, -1 }; public int[] ArcBeat = new int[4];
         public List<Rec> Recs = new();
         // stats
@@ -105,6 +106,7 @@ public sealed partial class TacticalBattle
     private long _seq;
     private int _firstSight = -1, _firstShot = -1, _forcedOut;
     private bool _endedByCap;
+    private int _hulksFrom = -1, _hulkSide = -1; // the stretch in which one side has only hulks left and the other can hurt them (QA-155)
     private int _noFightFrom = -1; // first beat of the current stretch in which no unit can hurt any enemy (Admiral on QA-154 B)
     private int[] _zoneDepth = new int[2];
     // wing ids: a carrier's launched squadrons take the carrier's id; squadrons that start launched take WingBase + side; SetWing takes new ones
@@ -112,6 +114,12 @@ public sealed partial class TacticalBattle
     private int _nextWing;
 
     public int Tick { get; private set; }
+    /// <summary>Work done by the path searches so far: searches started and tile-heading states taken off their queues. A deterministic
+    /// cost measure for the suite (QA-156: the wall-clock speed test runs alone). Never part of the state hash.</summary>
+    public long PathSearches { get; private set; }
+    public long PathStates { get; private set; }
+    /// <summary>Goal tests the path searches ran (each tile once per search; an attack's goal test is the dearest part of a search).</summary>
+    public long PathGoalTests { get; private set; }
     public Phase Phase { get; private set; } = Phase.Deployment;
     public TacticalResult? Result { get; private set; }
     public int D => _field.D;
@@ -309,7 +317,9 @@ public sealed partial class TacticalBattle
         bool north = _north[s];
         int R = _field.Radius, z = _zoneDepth[s];
         int facing = north ? 3 : 0; // S for the north side, N for the south side
-        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
+        // unarmed hulls (troop and cargo ships) first, so they stand at the back (Admiral, Step 6.2: the cheapest-last order put a Bond in the
+        // front row, where it died before anyone else); then footprint, cost, id. rule: m7-battle-tactical §9.4 (set formation)
+        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderBy(x => x.C.HasWeapon ? 1 : 0).ThenByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
         var used = new HashSet<Tile>(); // membership only
         foreach (var u in ships)
         {
@@ -496,6 +506,15 @@ public sealed partial class TacticalBattle
             case BreakOffOrder:
                 // under fog: the breaking side is told now; the enemy only when it first sees one of the leaving ships (BreakOffSight; Admiral)
                 if (!_brokeOff[s]) { _brokeOff[s] = true; Emit(new BreakingOff(Tick, SideOf(s)), MaskOf(s)); }
+                break;
+            case CoverWithdrawalOrder:
+                foreach (var u in units)
+                {
+                    if (u.Covering) continue;
+                    if (u.Kind == OrderKind.Retreat) ClearOrder(u);
+                    u.Beh = Behaviour.Aggressive; u.Covering = true;
+                    Emit(new CoveringWithdrawal(Tick, u.Id), MaskOf(s));
+                }
                 break;
             case StopOrder: foreach (var u in units) ClearOrder(u); break;
             case InterdictionOrder io: units[0].Interdicting = io.On; break; // events come with the specials step. rule: m7-battle-tactical §15.1
@@ -776,6 +795,17 @@ public sealed partial class TacticalBattle
         {
             foreach (var q in _u)
                 if (q.Carrier == u.Id && q.OnField && q.C.IsSquadron && q.Kind != OrderKind.Recall) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
+            // and, when no other carrier of the side is up with a free berth, the side's carrier-less squadrons it has berths for, lowest id
+            // first: they would be stranded and lost the moment it jumps (QA-152 seed 204: four based Breakers beside a leaving Edict). rule: §13.6, §14.3
+            bool other = false;
+            foreach (var c in _u) if (c != u && c.S == u.S && CarrierUp(c) && FreeBerths(c) > 0) { other = true; break; }
+            if (!other)
+                foreach (var q in _u)
+                {
+                    if (FreeBerths(u) <= 0) break;
+                    if (q.S != u.S || !q.C.IsSquadron || !q.OnField || (q.Carrier >= 0 && Takes(_u[q.Carrier]))) continue;
+                    ClearOrder(q); q.Carrier = u.Id; q.HadCarrier = true; q.Kind = OrderKind.Recall; PlanRecall(q);
+                }
             // and launches nothing more by itself: a launch under way stops, the automatic one never comes (an Edict that saw the enemy and
             // left at once put its wing out after the recall and jumped without it; T96d seed 257). A Launch order still launches. rule: §13.1, §14.3
             u.LaunchLeft = -1; u.AutoLaunched = true;
@@ -818,6 +848,7 @@ public sealed partial class TacticalBattle
         // 5 sight
         UpdateSight();
         BreakOffSight();
+        CoverSight();
         // 6 combat beat
         if (beat) CombatBeat(Tick / _p.BeatTicks);
         // 7 retreat
@@ -853,6 +884,17 @@ public sealed partial class TacticalBattle
                     Emit(new BreakingOff(Tick, SideOf(s)), 1 << o);
                     break;
                 }
+        }
+    }
+
+    /// <summary>The enemy is told a ship covers the withdrawal the first time it sees it covering. rule: m7-battle-tactical §16.4.11</summary>
+    private void CoverSight()
+    {
+        foreach (var u in _u)
+        {
+            if (!u.Covering || u.CoverSeen || !u.OnField || !_seen[1 - u.S][u.Id]) continue;
+            u.CoverSeen = true;
+            Emit(new CoveringWithdrawal(Tick, u.Id), 1 << (1 - u.S));
         }
     }
 
