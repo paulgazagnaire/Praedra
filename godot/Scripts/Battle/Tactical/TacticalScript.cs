@@ -277,8 +277,14 @@ public partial class TacticalScreen
         SelectIds(new[] { a.Id });
         await Reveal(a.Anchor);
         _distGoal = 14000; await Frames(30);
-        sc.Check(_arcs is { } arcs && arcs.id == a.Id && arcs.fire.Count == 4 && arcs.fire.Any(f => f > 0), $"picking {NameOf(a.Id)} shows its four firing sides");
+        sc.Check(_arcs == null, $"a plain pick does not draw {NameOf(a.Id)}'s firing sides (Admiral, after the orders film)");
+        HoldKey(Godot.Key.R, true); await Frames(3);
+        sc.Check(_arcs is { } arcs && arcs.id == a.Id && arcs.fire.Count == 4 && arcs.fire.Any(f => f > 0), $"R held: {NameOf(a.Id)}'s four firing sides");
         await Shot(sc, "script-arcs.png");
+        HoldKey(Godot.Key.R, false); await Frames(2);
+        if (_draw.TryGetValue(a.Id, out var dArc) && MarkerAt(dArc) is Vector2 mArc) { MoveMouse(mArc, Vector2.Zero); await Frames(3); }
+        sc.Check(_arcs is { } arcsH && arcsH.id == a.Id, "the mouse on the picked ship: its firing sides too");
+        MoveMouse(new Vector2(20, 400), Vector2.Zero); await Frames(2);
 
         // 3. right click on an empty tile: a move
         var b = own[1];
@@ -935,8 +941,10 @@ public partial class TacticalScreen
         var cardShip = _own.Where(Mine).First(u => !u.IsSquadron);
         SelectIds(new[] { cardShip.Id });
         FocusOn(new[] { cardShip.Id }); _distGoal = _dist = 14000; _pivot = _pivotGoal; await Frames(20);
-        sc.Check(_arcs is { } arcs0 && arcs0.id == cardShip.Id, "picking a ship shows its four firing-side cards");
+        HoldKey(Godot.Key.R, true); await Frames(3);
+        sc.Check(_arcs is { } arcs0 && arcs0.id == cardShip.Id, "R held on a picked ship shows its four firing-side cards");
         await Shot(sc, "feel-c-2-firing-cards.png");
+        HoldKey(Godot.Key.R, false);
         _sel.Clear(); await Frames(3);
         if (_b.Phase == Phase.Deployment) BeginBattle();
         SelectIds(_own.Where(Mine).Select(u => u.Id));

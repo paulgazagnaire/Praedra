@@ -113,7 +113,7 @@ public partial class TacticalScreen
                 return true;
             }
             // armed: a right click that finds no enemy ship stays an aim (it never becomes a move); Esc or a new pick drops it (Admiral, #604)
-            Feed("Hold beam: right-click an enemy ship (Esc cancels).", TacticalLook.Danger, FeedRank.Notice);
+            CursorNote("Hold beam: right-click an enemy ship (Esc cancels)", TacticalLook.Danger);
             return true;
         }
         if (_retreatArmed && Ground(at) is Vector3 g && TacticalLook.TileAt(g) is var t && _b.Field.In(t) && _b.Field.IsEdge(t))
@@ -397,7 +397,7 @@ public partial class TacticalScreen
         foreach (var u in picked.Where(u => u.HeldBy != -1))
             _unitBox.AddChild(Ui.Label($"{NameOf(u.Id)} is held by {(u.HeldBy >= 0 ? NameOf(u.HeldBy) + "'s" : "an unseen ship's")} Hold beam: it cannot move or jump out.", null, TacticalLook.Danger, 13));
         if (wells.Count == 0 && beams.Count == 0) return;
-        var row = Ui.HBox(8);
+        var row = _actionRow;
         if (wells.Count > 0)
         {
             bool on = wells.All(u => u.Interdicting);
@@ -411,8 +411,13 @@ public partial class TacticalScreen
                 $"Then right-click an enemy ship smaller than this one (no squadrons). It closes to {BeamReach(beams[0])} tiles, holds it (no moving, no jumping out) and pulls it in, one tile every {_p.PullTicks / 10} s."));
             if (holding.Count > 0) row.AddChild(Ui.Button("Let go", () => { foreach (var u in holding) OrderHoldBeam(u.Id, -1); }, "Switch the Hold beam off."));
         }
-        _unitBox.AddChild(row);
-        if (_holdArmed) _unitBox.AddChild(Ui.Label("Hold beam ready: right-click an enemy ship. Esc to cancel.", null, Beam, 13));
+    }
+
+    /// <summary>The notes under the action row: Hold beam armed, interdiction field on.</summary>
+    void SpecialNotes(List<UnitView> picked)
+    {
+        var wells = picked.Where(HasWell).ToList();
+        if (_holdArmed && picked.Any(HasHoldBeam)) _unitBox.AddChild(Ui.Label("Hold beam ready: right-click an enemy ship. Esc to cancel.", null, Beam, 13));
         if (wells.Any(u => u.Interdicting)) _unitBox.AddChild(Ui.Label("Interdiction field on: no enemy ship can jump out.", null, Violet, 13));
     }
 }

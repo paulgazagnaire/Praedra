@@ -289,8 +289,9 @@ public partial class TacticalScreen
             }
             foreach (var t in u.Tiles)
             {
-                TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, sel ? 0.95f : 0.5f), 1f, 3f);
-                if (sel) TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.6f), 0.9f, 3f);
+                // picked: a bright line (your colour toward white) and a second one inside (Admiral, after the orders film: the pick was weak)
+                TacticalLook.TileOutline(_occ, TacticalLook.World(t), sel ? c.Lerp(Colors.White, 0.55f) : new Color(c, 0.5f), 1f, 3f);
+                if (sel) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), c.Lerp(Colors.White, 0.3f), 0.93f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.7f), 0.86f, 3f); }
                 // an enemy's hex carries a double line (Admiral, after the film strips: orange must win over a white hull)
                 else if (!Blue(u.Side)) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.5f), 0.96f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.35f), 0.92f, 3f); }
                 occLines++;
@@ -342,6 +343,7 @@ public partial class TacticalScreen
         }
         // the order being given: the ghost of each picked ship at its destination, with a bow chevron when a facing is dragged
         if (_drag is DragOrder g) DrawOrderGhosts(g);
+        DrawArrivalFacings();
         _over.SurfaceSetColor(Colors.Transparent); _over.SurfaceAddVertex(Vector3.Zero); _over.SurfaceAddVertex(Vector3.Zero);
         _over.SurfaceEnd();
         DrawPreviewFill();
@@ -378,6 +380,10 @@ public partial class TacticalScreen
             bool ok = !_view.KnownDebris.Contains(dest);
             var col = ok ? new Color(TacticalLook.YouLight, 0.9f) : new Color(TacticalLook.Danger, 0.9f);
             TacticalLook.TileOutline(_over, c, col, 0.86f, 8f);
+            // which ship goes where, before the button is let go (Admiral, after the orders film): a thin line from the ship to its ghost, a small
+            // inner hex as the ghost itself, its name beside it (PaintGhostNames)
+            TacticalLook.TileOutline(_over, c, new Color(col, 0.6f), 0.4f, 8f);
+            if (_draw.TryGetValue(id, out var dm)) { _over.SurfaceSetColor(new Color(col, 0.45f)); _over.SurfaceAddVertex(dm.Shown with { Y = 8 }); _over.SurfaceAddVertex(c with { Y = 8 }); }
             if (g.Facing >= 0) TacticalLook.Chevron(_over, c, g.Facing, col, 0.34f, 8f);
         }
     }
@@ -400,8 +406,11 @@ public partial class TacticalScreen
         _arcs = null;
         var picked = _own.Where(u => _sel.Contains(u.Id) && !u.IsSquadron).ToList();
         _arcLines.Clear();
-        if (picked.Count != 1 || _ended || picked[0].FirepowerMilli == null) { _preview = null; return; }
+        if (picked.Count != 1 || _ended || picked[0].FirepowerMilli == null) { _preview = null; _previewFor = (-1, default, -1, -1); return; }
         var u = picked[0];
+        // the firing sides only when asked for (Admiral, after the orders film: a plain pick flooded the view): R held, the mouse on the ship,
+        // or a facing being dragged
+        if (!(_drag is { Facing: >= 0 } || _hoverUnit == u.Id || ReachKeyHeld)) { _preview = null; _previewFor = (-1, default, -1, -1); return; }
         Tile at = u.Anchor; int facing = u.TurnTo;
         if (_drag is DragOrder g)
         {

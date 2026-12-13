@@ -257,7 +257,8 @@ public partial class TacticalScreen : Control
             case OrderRejected when _you == null: break;
             case OrderRejected r:
                 PlayUi("ui-refused", -8);
-                Feed($"Order refused{(_orderWords.TryGetValue(r.Seq, out var w) ? $" ({w})" : "")}: {TacticalLook.RejectWords(r.Reason)}.", TacticalLook.Danger, FeedRank.Notice);
+                Feed($"Order refused{(_orderWords.TryGetValue(r.Seq, out var w) ? $" ({w})" : "")}: {TacticalLook.RejectWords(r.Reason)}.", TacticalLook.Danger);
+                CursorNote($"Refused: {TacticalLook.RejectWords(r.Reason)}", TacticalLook.Danger);
                 break;
             case CannotHurtYet c:
                 Feed($"{NameOf(c.Unit)} cannot hurt {NameOf(c.Target)} yet: no gun of it gets through. It closes to range and holds fire.", TacticalLook.Warn, FeedRank.Notice);
@@ -265,7 +266,8 @@ public partial class TacticalScreen : Control
             case CannotTurn c: Feed($"{NameOf(c.Unit)} cannot turn: the facing you gave is dropped, the move stands.", TacticalLook.Warn, FeedRank.Notice); break;
             case PathBlocked p: if (IsYours(p.Unit)) Feed($"{NameOf(p.Unit)} is blocked and looks for another way.", Ui.Text3, FeedRank.Notice); break;
             case TargetLost t: if (IsYours(t.Unit)) Feed($"{NameOf(t.Unit)} lost its target.", Ui.Text3, FeedRank.Notice); break;
-            case EnemySighted s: SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
+            case EnemySighted s when FirstSighting(s.Unit): SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
+            case EnemySighted: break; // seen again after slipping out of sight: the marker shows it, the messages stay quiet
             case RetreatStarted r: Feed($"{NameOf(r.Unit)} heads for the edge to jump out.", Ui.Text2); break;
             case CountdownStarted c: Feed($"{NameOf(c.Unit)} at the edge: jump in {_p.JumpTicks / 10} s.", Ui.Text2); break;
             case UnitRetreated r when _aboard.Contains(r.Unit): Feed($"{NameOf(r.Unit)} left aboard its carrier.", Ui.Text3); break;

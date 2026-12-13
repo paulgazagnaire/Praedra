@@ -19,7 +19,10 @@ public partial class TacticalScreen
     Button _pauseBtn, _beginBtn, _fogBtn;
     readonly List<Button> _speedBtns = new();
     VBoxContainer _rosterBox;
-    ScrollContainer _rosterScroll;
+    ScrollContainer _rosterScroll, _unitScroll;
+    int _rosterRowCount;
+    /// <summary>The unit panel's greatest height, frame included (Admiral, after the orders film).</summary>
+    public const float UnitPanelMaxHeight = 280;
     Label _keys;
     PanelContainer _rosterPanel, _unitPanel, _hoverPanel, _topBar;
     VBoxContainer _unitBox, _hoverBox;
@@ -105,8 +108,12 @@ public partial class TacticalScreen
         _unitPanel.GrowVertical = GrowDirection.Begin;
         _unitPanel.OffsetBottom = -8;
         _unitPanel.CustomMinimumSize = new Vector2(560, 0);
-        _unitBox = Ui.VBox(6);
-        _unitPanel.AddChild(_unitBox);
+        _unitBox = Ui.VBox(4);
+        // at most UnitPanelMaxHeight tall: a long hangar list scrolls (Admiral, after #604: the Edict's panel was 440 px and covered the roster)
+        _unitScroll = new ScrollContainer { HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(536, 0) };
+        _unitBox.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        _unitScroll.AddChild(_unitBox);
+        _unitPanel.AddChild(_unitScroll);
         _unitPanel.Visible = false;
         AddChild(_unitPanel);
 
@@ -128,7 +135,7 @@ public partial class TacticalScreen
         AddChild(_hoverPanel);
 
         // ---- keys (top right)
-        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
+        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause · hold R firing sides\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
             null, Look.Soft, 12, wrap: false);
         keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         keys.GrowHorizontal = GrowDirection.Begin;
@@ -147,7 +154,8 @@ public partial class TacticalScreen
         _pauseBtn.Text = _paused ? "Play" : "Pause";
         _pauseBtn.Disabled = deploy || _ended;
         _fogBtn.ButtonPressed = !_fogOff;
-        _phase.Text = deploy ? "Deployment" : _ended ? "Over" : _paused ? "Paused" : "";
+        // paused: one big word over the field instead of a small one in the bar (Admiral, after the orders film; PaintPaused)
+        _phase.Text = deploy ? "Deployment" : _ended ? "Over" : "";
         // the panel shows the new state; an armed Retreat or Hold beam stays armed through pause and play (Admiral, after #604: only Esc,
         // a new pick or the order itself clears it)
         _viewDirty = true;
@@ -158,6 +166,14 @@ public partial class TacticalScreen
         _clock.Text = TacticalLook.Clock(_view.Tick);
         if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
         WarningsProcess(dt);
+        CursorNoteProcess();
+        LayoutPanels();
+        // the mouse over a panel hovers nothing on the field: the last ship the mouse crossed kept its firing cards up (orders film after #605)
+        if (GetViewport().GuiGetHoveredControl() is Control hc && hc != this && !_hoverPanel.IsAncestorOf(hc) && hc != _hoverPanel)
+        {
+            _hoverUnit = -1; _hover = null; _hoverPendingKey = int.MinValue;
+            if (_hoverListTile != int.MinValue) { _hoverListTile = int.MinValue; foreach (Node c in _hoverBox.GetChildren()) c.QueueFree(); _hoverPanel.Visible = false; }
+        }
         HoverListProcess();
         if (_viewDirty) { _viewDirty = false; RosterRefresh(); UnitPanelRefresh(); }
         double now = Time.GetTicksMsec() / 1000.0;
@@ -168,6 +184,32 @@ public partial class TacticalScreen
             if (age > hold + fade) { _feed[i].L.QueueFree(); _feed.RemoveAt(i); continue; }
             _feed[i].L.Modulate = new Color(1, 1, 1, age < hold ? 1 : (float)(1 - (age - hold) / fade));
         }
+    }
+
+    /// <summary>
+    /// The unit panel at most UnitPanelMaxHeight tall (its list scrolls), and the roster never reaching under it: the roster's list ends above the
+    /// panel's top, and scrolls if the rows do not fit.
+    /// </summary>
+    float _unitContentWas;
+
+    void LayoutPanels()
+    {
+        float view = GetViewportRect().Size.Y;
+        float frame = 16; // the panel's own margins, top and bottom
+        float content = _unitBox.GetCombinedMinimumSize().Y;
+        float h = Math.Min(content, UnitPanelMaxHeight - frame);
+        if (Math.Abs(_unitScroll.CustomMinimumSize.Y - h) > 0.5f) _unitScroll.CustomMinimumSize = new Vector2(536, h);
+        // a panel taller than the cap shows its bottom, where the order buttons are; the player can still scroll up to the bars
+        if (content > h && Math.Abs(content - _unitContentWas) > 0.5f) _unitScroll.ScrollVertical = (int)Math.Ceiling(content - h);
+        _unitContentWas = content;
+        // anchored to the bottom: the panel's top follows its height (a Size reset would keep the top and push the bottom off screen)
+        float ph = _unitPanel.GetCombinedMinimumSize().Y;
+        if (Math.Abs(_unitPanel.OffsetTop - (-8 - ph)) > 0.5f || Math.Abs(_unitPanel.OffsetBottom + 8) > 0.5f) { _unitPanel.OffsetBottom = -8; _unitPanel.OffsetTop = -8 - ph; }
+        float panelTop = _unitPanel.Visible ? view - 8 - ph : view;
+        float rosterTop = _rosterPanel.Position.Y + 16 + 24; // the panel's margin and its title line
+        float room = Math.Max(37, panelTop - 10 - rosterTop - 8);
+        float want = Math.Min(_rosterRowCount * 37, room);
+        if (Math.Abs(_rosterScroll.CustomMinimumSize.Y - want) > 0.5f) { _rosterScroll.CustomMinimumSize = new Vector2(220, want); _rosterPanel.Size = Vector2.Zero; }
     }
 
     /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
@@ -228,7 +270,9 @@ public partial class TacticalScreen
             foreach (var r in rows)
             {
                 var ids = r.ids;
-                var b = new Button { FocusMode = FocusModeEnum.None, Flat = true, CustomMinimumSize = new Vector2(210, 34), MouseDefaultCursorShape = CursorShape.PointingHand };
+                // not flat: a flat button draws no box, so the picked rows and the hit flash never showed (orders film, #604)
+                var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(210, 34), MouseDefaultCursorShape = CursorShape.PointingHand };
+                b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
                 b.GuiInput += ev =>
                 {
                     if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
@@ -257,7 +301,7 @@ public partial class TacticalScreen
                 _rosterBox.AddChild(b);
                 _rosterRows[r.key] = (b, sh, hu, state, ids);
             }
-            _rosterScroll.CustomMinimumSize = new Vector2(220, Math.Min(rows.Count * 37, GetViewportRect().Size.Y - 320));
+            _rosterRowCount = rows.Count;
         }
         foreach (var (_, r) in _rosterRows)
         {
@@ -273,9 +317,17 @@ public partial class TacticalScreen
             ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
             // a row flashes red for half a second when its ship or wing is hit (Admiral, after the film strips)
             double hit = r.ids.Min(SinceHit);
-            var back = r.ids.Any(_sel.Contains) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0);
+            // picked: a lit row with a bar of your colour on its left (Admiral, after the orders film: the roster showed nothing)
+            bool inSel = r.ids.Any(_sel.Contains);
+            var back = inSel ? new Color(TacticalLook.You, 0.26f) : new Color(0, 0, 0, 0);
             if (hit < 0.6) back = back.Lerp(new Color(TacticalLook.Danger, 0.45f), (float)(1 - hit / 0.6));
-            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(back));
+            if (r.row is Button rb)
+            {
+                StyleBoxFlat Row(Color bg) => new() { BgColor = bg, BorderColor = TacticalLook.You, BorderWidthLeft = inSel ? 3 : 0, CornerRadiusTopLeft = 2, CornerRadiusBottomLeft = 2 };
+                rb.AddThemeStyleboxOverride("normal", Row(back));
+                rb.AddThemeStyleboxOverride("hover", Row(back.A > 0 ? back.Lightened(0.08f) : new Color(1, 1, 1, 0.05f)));
+                rb.AddThemeStyleboxOverride("pressed", Row(back));
+            }
         }
         _rosterPanel.Visible = own.Count > 0;
     }
@@ -310,12 +362,14 @@ public partial class TacticalScreen
     void UnitPanelRefresh()
     {
         var live = _unitBox;
-        var fresh = Ui.VBox(6);
+        var fresh = Ui.VBox(4);
         _unitBox = fresh;
         Ui.PressByMeta = true;
         try { UnitPanelBuild(); }
         finally { Ui.PressByMeta = false; _unitBox = live; }
         if (SameShape(live, fresh)) { CopyValues(live, fresh); fresh.Free(); return; }
+        // a button held down keeps its panel until the release, so the click lands (orders film after #605: Launch lost while a squadron docked)
+        if (HeldButton(live)) { fresh.Free(); _viewDirty = true; return; }
         foreach (Node c in live.GetChildren()) { live.RemoveChild(c); c.QueueFree(); }
         foreach (Node c in fresh.GetChildren()) { fresh.RemoveChild(c); live.AddChild(c); }
         fresh.Free();
@@ -324,6 +378,13 @@ public partial class TacticalScreen
 
     /// <summary>How often the panel's controls were replaced (the orders film logs it: it should move only when the buttons change).</summary>
     internal int PanelRebuilds;
+
+    static bool HeldButton(Node n)
+    {
+        if (n is BaseButton b && !b.ToggleMode && b.ButtonPressed) return true;
+        foreach (Node c in n.GetChildren()) if (HeldButton(c)) return true;
+        return false;
+    }
 
     static bool SameShape(Node a, Node b)
     {
@@ -374,7 +435,9 @@ public partial class TacticalScreen
         string title = picked.Count == 1 ? NameOf(first.Id) + (first.IsFlagship ? ", flagship" : "") + (first.IsSquadron ? $", {CraftOf(first)} craft" : "")
             : oneWing && squads.Count > 1 ? WingTitle(squads)
             : string.Join(", ", new[] { ships > 0 ? Count(ships, "ship") : null, squads.Count > 0 ? Count(squads.Count, "squadron") : null }.Where(x => x != null)) + ": "
-                + string.Join(", ", picked.GroupBy(u => u.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
+                // up to four: each by its own name ("Decree 1, Decree 2"), so the panel says which (orders film: "2 ships: 2 Decree")
+                + (picked.Count <= 4 ? string.Join(", ", picked.Select(u => NameOf(u.Id)))
+                    : string.Join(", ", picked.GroupBy(u => u.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key)));
         _unitBox.AddChild(Ui.Label(title, null, TacticalLook.You, 18, wrap: false));
         long hull = picked.Sum(u => u.Hull), hullMax = picked.Sum(u => u.HullMax), sh = picked.Sum(u => u.Shield), shMax = picked.Sum(u => u.ShieldMax);
         _unitBox.AddChild(BarRow("Shield", sh, shMax, new Color("9fd8ff")));
@@ -407,8 +470,14 @@ public partial class TacticalScreen
         }
         else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
             _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, Look.Text, 14)); // one order for the lot (a wing defending a ship)
+        // carrier and special buttons share one row that wraps, so the panel stays short (Admiral, after #604: max 280 px)
+        _actionRow = new HFlowContainer();
+        _actionRow.AddThemeConstantOverride("h_separation", 8);
+        _actionRow.AddThemeConstantOverride("v_separation", 4);
         if (_you != null) CarrierRows(picked);
         if (_you != null) SpecialRows(picked);
+        if (_actionRow.GetChildCount() > 0) _unitBox.AddChild(_actionRow); else _actionRow.QueueFree();
+        if (_you != null) SpecialNotes(picked);
         if (_you == null) return;
         // behaviour: what a ship does with no order (m7-battle-tactical §12)
         var beh = Ui.HBox(6);
@@ -438,16 +507,26 @@ public partial class TacticalScreen
             int strand = ships == 1 ? picked.First(u => !u.IsSquadron).StrandedIfLeaves : _b.StrandedIfTheseLeave(_you!.Value, leaving);
             // already retreating: a second retreat order makes a carrier that waits for its wing jump now (rules lead, QA-152)
             bool leavingAll = picked.Where(u => !u.IsSquadron).All(u => u.Order == OrderKind.Retreat);
-            string label = leavingAll
-                ? (_retreatArmed ? "Jump now: click again" : "Jump now")
-                : _retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat";
-            acts.AddChild(Ui.Button(label, () =>
+            // Jump now only while a carrier waits at the edge for its wing (Admiral, after the orders film: it was offered when nothing waited
+            // and did nothing); otherwise a leaving ship's slot just says it is leaving
+            bool waiting = picked.Any(u => !u.IsSquadron && u.WaitingForWing);
+            if (leavingAll && !waiting)
+                acts.AddChild(Ui.Button("Retreating", null, "These ships are heading for the edge to jump out. Stop (X) cancels the retreat.", null, disabled: true));
+            else
             {
-                if (!_retreatArmed) { _retreatArmed = true; _viewDirty = true; return; }
-                _retreatArmed = false; OrderRetreat();
-            }, leavingAll
-                ? "These ships are already leaving. A carrier waits up to 10 s for its squadrons to land before it jumps. Jump now leaves without the ones still out. Click twice."
-                : "The picked ships head for the nearest edge and jump out after a 15 s countdown. A carrier calls its squadrons back and waits up to 10 s for them. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
+                string label = leavingAll
+                    ? (_retreatArmed ? "Jump now: click again" : "Jump now")
+                    : _retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat";
+                acts.AddChild(Ui.Button(label, () =>
+                {
+                    if (!_retreatArmed) { _retreatArmed = true; _viewDirty = true; return; }
+                    _retreatArmed = false;
+                    if (leavingAll) JumpNowSaid(picked.Where(u => !u.IsSquadron && u.WaitingForWing).Select(u => u.Id));
+                    OrderRetreat();
+                }, leavingAll
+                    ? "A carrier at the edge waits up to 10 s for its squadrons to land before it jumps. Jump now leaves without the ones still out. Click twice."
+                    : "The picked ships head for the nearest edge and jump out after a 15 s countdown. A carrier calls its squadrons back and waits up to 10 s for them. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
+            }
             if (_retreatArmed && strand > 0)
                 _unitBox.AddChild(Ui.Label($"Warning: if {(ships == 1 ? "it leaves" : "they leave")}, {strand} squadron{(strand == 1 ? "" : "s")} will have no carrier with room to land on and will be lost at the end. Recall them first, or click again to leave anyway."
                     , null, TacticalLook.Danger, 13));
@@ -473,6 +552,8 @@ public partial class TacticalScreen
     /// The picked carriers (m7-battle-tactical §13): Launch and Recall for all of them; with one carrier picked, its hangar too: each squadron
     /// aboard with its craft and its repair (in the hangar a squadron mends up to its living craft's full hull; lost craft are not replaced, §13.4).
     /// </summary>
+    HFlowContainer _actionRow;
+
     void CarrierRows(List<UnitView> picked)
     {
         var carriers = picked.Where(u => !u.IsSquadron && Class(u.ClassName)?.FighterSquadrons > 0).ToList();
@@ -483,32 +564,39 @@ public partial class TacticalScreen
             int room = Class(c.ClassName).FighterSquadrons;
             var aboard = (c.DockedSquadrons ?? Array.Empty<int>()).Select(Unit).Where(x => x != null).ToList();
             var outNow = _own.Where(x => x.IsSquadron && x.Carrier == c.Id).ToList();
-            _unitBox.AddChild(Ui.Label($"Hangar: {aboard.Count} aboard, {outNow.Count} out, room {room}" + (c.LaunchTicksLeft >= 0 ? $". Launching in {c.LaunchTicksLeft / 10 + 1} s" : ""), null, Look.Text, 14));
+            // one line for the hangar, the squadrons in its tooltip: the Edict's 12 rows pushed the buttons out of the panel (Admiral, after #604: max 280 px)
+            int mendingN = 0, readyN = 0;
+            var tip = new System.Text.StringBuilder();
             foreach (var q in aboard)
             {
                 long cap = _p.DockReplacesCraft ? q.HullMax : Math.Min(q.HullMax, (long)CraftOf(q) * _p.CraftHullMilli); // §13.4
                 bool mending = q.Hull < cap;
-                var row = Ui.HBox(8);
-                var n = Ui.Label(NameOf(q.Id), null, TacticalLook.YouLight, 13, wrap: false);
-                n.CustomMinimumSize = new Vector2(110, 0);
-                row.AddChild(n);
-                row.AddChild(Ui.Label($"{CraftOf(q)}/12 craft", null, Look.Text, 13, wrap: false));
-                var bar = Ui.Bar(q.HullMax <= 0 ? 0 : (float)q.Hull / q.HullMax, mending ? Ui.Warn : Ui.Good, 5, new Color(1, 1, 1, 0.06f));
-                bar.CustomMinimumSize = new Vector2(90, 5);
-                bar.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-                row.AddChild(bar);
-                row.AddChild(Ui.Label(mending ? $"repairing, {q.Hull / 1000}/{cap / 1000}" : CraftOf(q) < 12 ? "repaired (lost craft are not replaced)" : "ready", null, mending ? Ui.Warn : Look.Soft, 12, wrap: false));
-                _unitBox.AddChild(row);
+                if (mending) mendingN++; else readyN++;
+                tip.AppendLine($"{NameOf(q.Id)}: {CraftOf(q)}/12 craft, " + (mending ? $"repairing, {q.Hull / 1000}/{cap / 1000}" : CraftOf(q) < 12 ? "repaired (lost craft are not replaced)" : "ready"));
             }
+            // one line: "Hangar: 6 aboard, 0 out, room 12 (4 ready, 2 repairing)", each squadron in its tooltip
+            var hl = Ui.Label($"Hangar: {aboard.Count} aboard, {outNow.Count} out, room {room}"
+                + (aboard.Count > 0 ? $" ({readyN} ready" + (mendingN > 0 ? $", {mendingN} repairing" : "") + ")" : ""), null, mendingN > 0 ? Ui.Warn : Look.Text, 14);
+            if (aboard.Count > 0) { hl.MouseFilter = MouseFilterEnum.Stop; hl.TooltipText = tip.ToString().TrimEnd(); }
+            _unitBox.AddChild(hl);
         }
-        var row2 = Ui.HBox(8);
+        var row2 = _actionRow;
         bool anyAboard = carriers.Any(c => c.DockedSquadrons is { Count: > 0 });
         bool anyOut = _own.Any(x => x.IsSquadron && carriers.Any(c => c.Id == x.Carrier));
-        row2.AddChild(Ui.Button("Launch", () => OrderLaunch(carriers.Where(c => c.DockedSquadrons is { Count: > 0 }).Select(c => c.Id)),
-            anyAboard ? "Put every squadron aboard out on the field, as one wing, in 5 s." : "No squadron is aboard.", null, !anyAboard));
-        row2.AddChild(Ui.Button("Recall", () => OrderRecall(carriers.Where(c => _own.Any(x => x.IsSquadron && x.Carrier == c.Id)).Select(c => c.Id)),
-            anyOut ? "Call this carrier's squadrons home: they fly back and dock 2 s after reaching it, then repair." : "None of its squadrons is out.", null, !anyOut));
-        _unitBox.AddChild(row2);
+        // the buttons say what is under way (Admiral, after the orders film: Launch and Recall barely answered)
+        int launchLeft = carriers.Where(c => c.LaunchTicksLeft >= 0).Select(c => c.LaunchTicksLeft).DefaultIfEmpty(-1).Max();
+        int launching = carriers.Where(c => c.LaunchTicksLeft >= 0).Sum(c => c.DockedSquadrons?.Count ?? 0);
+        int homing = _own.Count(x => x.IsSquadron && x.Order == OrderKind.Recall && carriers.Any(c => c.Id == x.Carrier));
+        if (launchLeft >= 0)
+            row2.AddChild(Ui.Button($"Launching {launching}: {launchLeft / 10 + 1} s", null, "The squadrons aboard go out together when the count ends.", null, disabled: true));
+        else
+            row2.AddChild(Ui.Button("Launch", () => OrderLaunch(carriers.Where(c => c.DockedSquadrons is { Count: > 0 }).Select(c => c.Id)),
+                anyAboard ? "Put every squadron aboard out on the field, as one wing, in 5 s." : "No squadron is aboard.", null, !anyAboard));
+        if (homing > 0)
+            row2.AddChild(Ui.Button($"Recalled: {homing} flying home", null, "They dock 2 s after reaching the carrier, then repair.", null, disabled: true));
+        else
+            row2.AddChild(Ui.Button("Recall", () => OrderRecall(carriers.Where(c => _own.Any(x => x.IsSquadron && x.Carrier == c.Id)).Select(c => c.Id)),
+                anyOut ? "Call this carrier's squadrons home: they fly back and dock 2 s after reaching it, then repair." : "None of its squadrons is out.", null, !anyOut));
     }
 
     void InspectPanel(UnitView u)
@@ -536,7 +624,7 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
-        if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land (Jump now leaves without them).";
+        if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land.";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
         {
