@@ -24,7 +24,9 @@ public partial class TacticalScreen
     PanelContainer _rosterPanel, _unitPanel, _hoverPanel, _topBar;
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
-    readonly List<(Label l, double at)> _feed = new();
+    /// <summary>A line of the messages: its label, when it was said (or last repeated), how often, and its rank.</summary>
+    sealed class FeedLine { public Label L; public double At; public string Text; public int Count = 1; public FeedRank Rank; }
+    readonly List<FeedLine> _feed = new();
     string _rosterKey = "";
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
     readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
@@ -76,6 +78,7 @@ public partial class TacticalScreen
         _phase = Ui.Label("", null, Look.Muted, 14, wrap: false);
         row.AddChild(_phase);
         AddChild(top);
+        BuildFightBar();
 
         BuildWarnings();
 
@@ -158,9 +161,10 @@ public partial class TacticalScreen
         double now = Time.GetTicksMsec() / 1000.0;
         for (int i = _feed.Count - 1; i >= 0; i--)
         {
-            double age = now - _feed[i].at;
-            if (age > 14) { _feed[i].l.QueueFree(); _feed.RemoveAt(i); continue; }
-            _feed[i].l.Modulate = new Color(1, 1, 1, age < 10 ? 1 : (float)(1 - (age - 10) / 4));
+            var (hold, fade) = FeedLife(_feed[i].Rank);
+            double age = now - _feed[i].At;
+            if (age > hold + fade) { _feed[i].L.QueueFree(); _feed.RemoveAt(i); continue; }
+            _feed[i].L.Modulate = new Color(1, 1, 1, age < hold ? 1 : (float)(1 - (age - hold) / fade));
         }
         if (_retreatArmed && now - _retreatArmedAt > 8) { _retreatArmed = false; _viewDirty = true; }
     }
@@ -169,19 +173,37 @@ public partial class TacticalScreen
     /// <summary>Every message shown since the battle began (the scripted run checks them after they fade).</summary>
     readonly List<string> _said = new();
 
-    void Feed(string text, Color c)
+    /// <summary>The messages in three ranks (Admiral, after the film strips): kills and losses large and lasting; warnings as before; notices
+    /// (refused orders, "cannot hurt yet", debris found...) small and grey, a repeat folded into the line before as "x3".</summary>
+    public enum FeedRank { Notice, Normal, Loss }
+
+    static (double Hold, double Fade) FeedLife(FeedRank r) => r switch { FeedRank.Loss => (8, 3), FeedRank.Notice => (5, 2), _ => (10, 4) };
+
+    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal)
     {
-        var l = Ui.Label(text, null, c, 14);
+        double now = Time.GetTicksMsec() / 1000.0;
+        Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
+        _said.Add(text);
+        if (rank == FeedRank.Notice && _feed.LastOrDefault(f => f.Rank == FeedRank.Notice && f.Text == text) is FeedLine same && now - same.At < 6)
+        {
+            same.Count++; same.At = now;
+            same.L.Text = $"{text}  x{same.Count}";
+            return;
+        }
+        var l = Ui.Label(text, null, rank == FeedRank.Notice ? Look.Muted : c, rank switch { FeedRank.Loss => 19, FeedRank.Notice => 12, _ => 14 });
         l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         l.CustomMinimumSize = new Vector2(420, 0);
         l.HorizontalAlignment = HorizontalAlignment.Right;
-        l.AddThemeConstantOverride("outline_size", 4);
+        l.AddThemeConstantOverride("outline_size", rank == FeedRank.Loss ? 6 : 4);
         l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
         _feedBox.AddChild(l);
-        _feed.Add((l, Time.GetTicksMsec() / 1000.0));
-        while (_feed.Count > 7) { _feed[0].l.QueueFree(); _feed.RemoveAt(0); }
-        Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
-        _said.Add(text);
+        _feed.Add(new FeedLine { L = l, At = now, Text = text, Rank = rank });
+        // too many lines: the oldest notice goes first, then the oldest warning; a loss only when nothing else is left
+        while (_feed.Count > 7)
+        {
+            var drop = _feed.FirstOrDefault(f => f.Rank == FeedRank.Notice) ?? _feed.FirstOrDefault(f => f.Rank == FeedRank.Normal) ?? _feed[0];
+            drop.L.QueueFree(); _feed.Remove(drop);
+        }
     }
 
     // ---------------------------------------------------------------- roster
@@ -190,7 +212,9 @@ public partial class TacticalScreen
     {
         var own = (_you == null ? _own : _own.Where(Mine)).OrderBy(u => u.Side).ThenBy(u => u.Id).ToList();
         // ships one row each; squadrons one row per wing (a wing is picked as one unit), after the ships
-        var rows = own.Where(u => !u.IsSquadron).Select(u => (key: "s" + u.Id, ids: new[] { u.Id }, side: u.Side, name: NameOf(u.Id)))
+        // the hurt ships on top (Admiral, after the film strips), by tenths of hull left so a row does not hop at every hit
+        static int Hurt(UnitView u) => u.HullMax <= 0 ? 10 : (int)Math.Ceiling(10.0 * u.Hull / u.HullMax);
+        var rows = own.Where(u => !u.IsSquadron).OrderBy(u => u.Side).ThenBy(Hurt).ThenBy(u => u.Id).Select(u => (key: "s" + u.Id, ids: new[] { u.Id }, side: u.Side, name: NameOf(u.Id)))
             .Concat(own.Where(u => u.IsSquadron).GroupBy(u => (u.Side, u.Wing)).Select(g => g.OrderBy(x => x.Id).ToList())
                 .Select(g => (key: "w" + g[0].Wing + "_" + (int)g[0].Side, ids: g.Select(x => x.Id).ToArray(), side: g[0].Side, name: WingTitle(g, true))))
             .ToList();
@@ -246,7 +270,11 @@ public partial class TacticalScreen
             r.state.Text = us[0].IsSquadron ? $"{us.Sum(CraftOf)} craft" : StateShort(us[0]) + Hangar(us[0]);
             bool picked = r.ids.Any(_sel.Contains) || r.ids.Contains(_inspect);
             ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
-            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(r.ids.Any(_sel.Contains) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0)));
+            // a row flashes red for half a second when its ship or wing is hit (Admiral, after the film strips)
+            double hit = r.ids.Min(SinceHit);
+            var back = r.ids.Any(_sel.Contains) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0);
+            if (hit < 0.6) back = back.Lerp(new Color(TacticalLook.Danger, 0.45f), (float)(1 - hit / 0.6));
+            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(back));
         }
         _rosterPanel.Visible = own.Count > 0;
     }
@@ -661,6 +689,7 @@ public partial class TacticalScreen
         Add("right", ">", () => Turn(1), $"Turn the view right ({TacticalLook.KeyLabel(Key.E)}, or Option + two-finger scroll).");
         Add("centre", "F", CentreKey, "Centre on the picked ships, or on your fleet (F).");
         Add("whole", "All", ShowWholeField, "The whole field (Home).");
+        Add("fight", "Fight", GoToFight, "Go to the fight: centre on the latest exchange of fire you saw (G).");
         AddChild(panel);
     }
 }

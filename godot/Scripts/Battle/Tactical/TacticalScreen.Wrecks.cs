@@ -104,11 +104,17 @@ public partial class TacticalScreen
         {
             var dir = from - d.Shown; dir.Y = 0;
             dir = dir.LengthSquared() < 1 ? Vector3.Forward : dir.Normalized();
-            var p = d.Shown + dir * (L * 0.55f) + (at - d.Shown) * 0.3f + Vector3.Up * (d.Height * 0.3f);
+            // the flare sits on the shield's skin toward the shooter: the hull's own ellipse (a long ship's beam is far less than its length,
+            // so a broadside hit lands at its flank, not out in space), and it is sized by the ship's breadth, not its length
+            var fwd = TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)); var beamDir = new Vector3(-fwd.Z, 0, fwd.X);
+            float B = Math.Max(d.Beam > 0 ? d.Beam : L * 0.3f, 60);
+            var p = d.Shown + fwd * (dir.Dot(fwd) * L * 0.5f) + beamDir * (dir.Dot(beamDir) * B * 0.6f) + Vector3.Up * (d.Height * 0.3f);
+            L = Math.Min(L, B * 2.2f);
             var sideTint = Blue(d.Side) ? ShieldGlow : ShieldGlow.Lerp(TacticalLook.EnemyLight, 0.35f);
-            AddGlow(p, L * 0.12f + size * 0.5f, L * 0.4f + size, 0.45f, new Color(sideTint, 1f), new Color(sideTint, 0));
-            AddGlow(p, size * 0.3f, size * 0.9f, 0.18f, new Color(1, 1, 1, 1), new Color(sideTint, 0)); // the white point where it lands
-            AddGlow(d.Shown, L * 0.9f, L * 1.2f, 0.35f, new Color(sideTint, 0.16f), new Color(sideTint, 0)); // the bubble lights up, faintly
+            // never bigger than the ship it lands on (Admiral, after the film strips: at play zoom a flare hid its ship)
+            AddGlow(p, Math.Min(L * 0.12f + size * 0.5f, L * 0.3f), Math.Min(L * 0.4f + size, L * 0.5f), 0.45f, new Color(sideTint, 1f), new Color(sideTint, 0));
+            AddGlow(p, Math.Min(size * 0.3f, L * 0.12f), Math.Min(size * 0.9f, L * 0.3f), 0.18f, new Color(1, 1, 1, 1), new Color(sideTint, 0)); // the white point where it lands
+            AddGlow(d.Shown, L * 0.5f, L * 0.6f, 0.35f, new Color(sideTint, 0.12f), new Color(sideTint, 0)); // the bubble lights up, faintly
             LastShieldHit = (target, p);
             return;
         }
@@ -307,6 +313,13 @@ public partial class TacticalScreen
     void WrecksProcess(float dt)
     {
         DamageEffects(dt);
+        // at play zoom a wreck goes dark grey (Admiral, after the film strips: whole hulls of the dead read as live ships at that distance);
+        // close in, the charred hull keeps some of its colour
+        if (_wrecks.Count > 0)
+        {
+            float k = Mathf.Clamp((_dist - 7000f) / 6000f, 0f, 1f);
+            Charred.SetShaderParameter("tint", new Color(0.09f, 0.075f, 0.065f).Lerp(new Color(0.05f, 0.05f, 0.055f), k) with { A = Mathf.Lerp(0.62f, 0.9f, k) });
+        }
         for (int i = _wrecks.Count - 1; i >= 0; i--)
         {
             var w = _wrecks[i];

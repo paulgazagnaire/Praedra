@@ -280,7 +280,7 @@ public partial class TacticalScreen
             int before = _feed.Count;
             long seq = OrderMove(new[] { b.Id }, rock, -1, false);
             await Ticks(1);
-            sc.Check(_feed.Skip(Math.Max(0, before - 1)).Any(f => f.l.Text.Contains("debris")), $"a move onto known debris {rock} is refused and the refusal is shown");
+            sc.Check(_feed.Skip(Math.Max(0, before - 1)).Any(f => f.L.Text.Contains("debris")), $"a move onto known debris {rock} is refused and the refusal is shown");
         }
 
         // 7. a right drag gives an arrival facing; run until the ship arrives and check it faces north-west
@@ -387,8 +387,14 @@ public partial class TacticalScreen
         await Ticks(55);
         var out1 = _own.Where(u => u.IsSquadron && u.Carrier == mandate.Id).ToList();
         sc.Check(out1.Count == 6, $"6 squadrons launched (engine: {out1.Count} out)");
-        sc.Check(out1.All(u => _draw.TryGetValue(u.Id, out var d) && d.Visible && d.Craft.Count(c => c.Visible) == 12 && MarkerAt(d) != null), "each is drawn with its 12 craft and has a marker");
-        sc.Check(_feed.Any(f => f.l.Text.Contains("launched 6 squadrons")), "the messages say: launched 6 squadrons");
+        // at play zoom the marker alone stands for a squadron (Admiral, after the film strips); its craft show when the camera is close
+        sc.Check(out1.All(u => _draw.TryGetValue(u.Id, out var d) && d.Visible && d.CraftNow == 12 && d.Craft.Count(c => c.Visible) == (CraftClose ? 12 : 0) && MarkerAt(d) != null),
+            $"each has 12 craft and a marker ({(CraftClose ? "close: craft drawn" : "play zoom: craft hidden, marker with its count")})");
+        float wasDist = _dist;
+        _dist = _distGoal = TacticalLook.SquadCraftDist * 0.6f; await Frames(3);
+        sc.Check(out1.All(u => _draw.TryGetValue(u.Id, out var d) && d.Craft.Count(c => c.Visible) == 12), "zoomed in, each squadron shows its 12 craft");
+        _dist = _distGoal = wasDist; await Frames(3);
+        sc.Check(_feed.Any(f => f.L.Text.Contains("launched 6 squadrons")), "the messages say: launched 6 squadrons");
         sc.Check(_rosterRows.Keys.Count(k => k.StartsWith("w")) == 1, "the roster shows the wing as one row");
         await Frames(5);
         await Shot(sc, "fighters-2-launched.png");
@@ -474,7 +480,7 @@ public partial class TacticalScreen
         await Refresh();
         int home = Own(mandate.Id).DockedSquadrons?.Count ?? 0;
         sc.Check(home == 6 && out1.All(u => !_draw.ContainsKey(u.Id) || Own(u.Id)?.Docked == false), $"all 6 docked again, gone from the picture (engine: {home} docked)");
-        sc.Check(_feed.Any(f => f.l.Text.Contains("docked on")) && PanelSays($"Hangar: {home} aboard"), $"the messages and the hangar say so (hangar: {home} aboard)");
+        sc.Check(_feed.Any(f => f.L.Text.Contains("docked on")) && PanelSays($"Hangar: {home} aboard"), $"the messages and the hangar say so (hangar: {home} aboard)");
         sc.Check(out1.Where(u => Own(u.Id)?.Docked == true).All(u => !_draw.ContainsKey(u.Id)), "every docked squadron left the picture");
 
         // 8. launch again, take the fleet to the middle and fight; pictures of squadrons at work, then the whole field

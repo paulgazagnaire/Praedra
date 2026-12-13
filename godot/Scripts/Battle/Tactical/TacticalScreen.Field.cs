@@ -291,6 +291,8 @@ public partial class TacticalScreen
             {
                 TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, sel ? 0.95f : 0.5f), 1f, 3f);
                 if (sel) TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.6f), 0.9f, 3f);
+                // an enemy's hex carries a double line (Admiral, after the film strips: orange must win over a white hull)
+                else if (!Blue(u.Side)) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.5f), 0.96f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.35f), 0.92f, 3f); }
                 occLines++;
             }
         }
