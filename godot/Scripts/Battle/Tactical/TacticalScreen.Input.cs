@@ -133,6 +133,7 @@ public partial class TacticalScreen
             case Key.E: Turn(1); return;
         }
         if (k.Keycode == Key.F) { CentreKey(); return; }
+        if (k.Keycode == Key.G) { GoToFight(); return; }
         switch (k.Keycode)
         {
             case Key.Space: TogglePause(); break;

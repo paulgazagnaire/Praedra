@@ -37,8 +37,9 @@ public partial class TacticalScreen
         _filmStamp.AddThemeColorOverride("font_outline_color", Colors.Black);
         _filmStamp.AddThemeConstantOverride("outline_size", 8);
         if (Ui.Operator != null) _filmStamp.AddThemeFontOverride("font", Ui.Operator);
-        _filmStamp.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
-        _filmStamp.OffsetTop = 46; _filmStamp.OffsetLeft = -400; _filmStamp.OffsetRight = 400;
+        // bottom centre: the top holds the clock, the fight bar and the banner
+        _filmStamp.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
+        _filmStamp.OffsetTop = -44; _filmStamp.OffsetBottom = -8; _filmStamp.OffsetLeft = -400; _filmStamp.OffsetRight = 400;
         layer.AddChild(_filmStamp);
 
         sc.Log($"film {strip}: Hand {string.Join(", ", Setup.Hand.Select(x => $"{x.Class} x{x.Count}"))}; Collective {string.Join(", ", Setup.Collective.Select(x => $"{x.Class} x{x.Count}"))}; " +

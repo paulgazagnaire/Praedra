@@ -27,6 +27,12 @@ public static class TacticalLook
     /// <summary>Feel pass C (Admiral item 6): how long, in battle seconds, a drawn ship takes to catch up with its engine place (a short
     /// ease at starts and stops; DEFAULT 0.35), and its facing (DEFAULT 0.3). Drawing settings, 0 = none.</summary>
     public static float EaseSeconds = 0.35f, TurnEaseSeconds = 0.3f;
+    /// <summary>Camera distance (m) under which a squadron shows its single craft; farther, its marker alone stands for it (Admiral, after the
+    /// film strips: the fighter furball read as one blob at play zoom).</summary>
+    public static float SquadCraftDist = 9000f;
+    /// <summary>How much of the side's colour is mixed into the hulls (Admiral, after the film strips: a hull must tell its side with the
+    /// outlines off; the Collective's near-white hulls read as "yours" otherwise, so orange is mixed in more).</summary>
+    public static float YouHullTint = 0.16f, EnemyHullTint = 0.32f;
 
     /// <summary>A tile's centre on the battle plane: hex (q, r) at (1.5 q S, 0, sqrt3 (r + q/2) S), north is -z. rule: m7-battle-tactical §18.5</summary>
     public static Vector3 World(Tile t) => World((float)t.X, t.Y);

@@ -18,7 +18,7 @@ public partial class TacticalScreen
     {
         public int Id; public string Cls; public Side Side; public TClass C; public Node3D Node;
         public Vector3 Prev, Cur, Shown; public float PrevF, CurF, ShownF;
-        public bool Visible, Gone; public float Height, Length;
+        public bool Visible, Gone; public float Height, Length, Beam;
         // a squadron: its craft (shown as many as still fly), its place among the squadrons sharing its tile, and whether a ship is there too
         public bool Squad; public MeshInstance3D[] Craft; public int Slot, SlotN; public bool WithShip;
         // a Hold beam pull moves the anchor one tile in one tick: the screen slides it from where it was shown (SlideAt -1 = no slide)
@@ -26,6 +26,8 @@ public partial class TacticalScreen
         // feel pass C: the drawn place follows the engine's place with a short ease (starts and stops are not instant), and the drawn speed
         // lights the drives (Drive 0 idle .. 1 full speed)
         public bool Eased; public Vector3 Vel; public float Drive;
+        // a squadron's craft at the last view, and the last drop of it (the count flashes "-3" on its marker)
+        public int CraftNow = -1, CraftDrop; public double CraftDropAt = -99;
     }
 
     /// <summary>Craft drawn per squadron (weapons.csv: a squadron's batteries have 12 guns, one a craft).</summary>
@@ -64,7 +66,14 @@ public partial class TacticalScreen
                 (d.Slot, d.SlotN, d.WithShip) = slots.GetValueOrDefault(u.Id, (0, 1, false));
                 pos += SquadOffset(d);
                 int craft = CraftOf(u);
-                for (int i = 0; i < d.Craft.Length; i++) d.Craft[i].Visible = i < craft;
+                if (d.CraftNow >= 0 && craft < d.CraftNow)
+                {
+                    double now = Time.GetTicksMsec() / 1000.0;
+                    d.CraftDrop = (now - d.CraftDropAt < 1.5 ? d.CraftDrop : 0) + d.CraftNow - craft;
+                    d.CraftDropAt = now;
+                }
+                d.CraftNow = craft;
+                for (int i = 0; i < d.Craft.Length; i++) d.Craft[i].Visible = CraftClose && i < craft;
             }
             // a multi-tile ship's model centre is its anchor tile (m7-battle-tactical §18.5); while stepping all its tiles slide together
             float f = u.TurnFrom == u.TurnTo ? u.Facing : TacticalLook.FacingBetween(u.TurnFrom, u.TurnTo, u.TurnPermille / 1000f);
@@ -84,7 +93,9 @@ public partial class TacticalScreen
     {
         var model = ShipModels.Get(u.ClassName);
         var size = model?.Size ?? ShipModels.StandInSize(u.ClassName);
-        return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = ShipModels.Spawn(u.ClassName, far: true), Height = size.Y, Length = size.Z };
+        var node = ShipModels.Spawn(u.ClassName, far: true);
+        TintSide(node, u.Side);
+        return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = node, Height = size.Y, Length = size.Z, Beam = size.X };
     }
 
     /// <summary>A squadron: twelve craft in three loose fours, drawn FighterScale times true size (Admiral: 6x, a 10 m craft reads as a speck
@@ -107,6 +118,7 @@ public partial class TacticalScreen
                 craft[11 - i] = new MeshInstance3D { Mesh = mesh, Position = lead + off, Scale = Vector3.One * TacticalLook.FighterScale };
                 root.AddChild(craft[11 - i]);
             }
+        TintSide(root, u.Side);
         float len = (m?.Size.Z ?? 10) * TacticalLook.FighterScale;
         return new Draw { Id = u.Id, Cls = u.ClassName, Side = u.Side, C = Class(u.ClassName), Node = root, Height = 60, Length = Math.Max(len, 400), Squad = true, Craft = craft };
     }
@@ -260,9 +272,8 @@ public partial class TacticalScreen
         if (s.Shooter >= 0 && _draw.TryGetValue(s.Shooter, out var sh) && sh.Visible) { origin = sh.Shown; spreadFrom = sh.Length * 0.35f; }
         else
         {
-            // a shooter you cannot see: the shots come out of the dark toward the target
-            float a = _fx.Randf() * Mathf.Tau;
-            origin = tgt.Shown + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 5000; spreadFrom = 400;
+            // a shooter you cannot see: the shots fall out of the dark from above; the view gives no bearing, and a made-up side would lie
+            origin = tgt.Shown + Vector3.Up * 4500 + Jitter(500); spreadFrom = 300;
         }
         int n = Math.Min(s.Guns, 10);
         int hits = s.Guns <= 0 ? 0 : (int)Math.Round((double)s.Hits * n / s.Guns);
@@ -300,6 +311,7 @@ public partial class TacticalScreen
     {
         if (!_draw.TryGetValue(id, out var d)) return;
         KillsSeen++; LastKill = (NameOf(id), d.Side, d.Squad);
+        if (d.Squad) SquadronBurst(d);
         BreakUp(d); // feel pass B: a blast, then the hull in charred pieces that drift for WreckSeconds (a squadron: small bursts only)
         d.Gone = true;
         d.Node.Visible = false;
@@ -466,7 +478,10 @@ public partial class TacticalScreen
         if (_cam.IsPositionBehind(c3)) return at;
         var centre = _cam.UnprojectPosition(c3);
         if ((at - centre).Length() >= 16) return at;
-        return centre + new Vector2((d.Slot - (d.SlotN - 1) / 2f) * 11, d.WithShip ? 18 : 0);
+        if (CraftClose) return centre + new Vector2((d.Slot - (d.SlotN - 1) / 2f) * 11, d.WithShip ? 18 : 0);
+        // at play zoom each squadron's marker carries its count: rows of four, 34 px apart; the enemy's row under yours
+        int perRow = Math.Min(4, d.SlotN);
+        return centre + new Vector2((d.Slot % 4 - (perRow - 1) / 2f) * 34, (d.WithShip ? 20 : 0) + d.Slot / 4 * 18 + (Blue(d.Side) ? 0 : 22));
     }
 
     void PaintMarkers(CanvasItem ci)
@@ -477,6 +492,8 @@ public partial class TacticalScreen
         PaintArcLabels(ci, font);
         PaintSpecials(ci, font);
         PaintPings(ci);
+        PaintDarkFire(ci);
+        PaintSquadBursts(ci);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {
@@ -556,7 +573,8 @@ public partial class TacticalScreen
     /// zoom; brackets when picked, its bars and "Sickle, 9 craft" when picked or under the mouse.</summary>
     void PaintSquadron(CanvasItem ci, Font font, Draw d, UnitView u, Vector2 p, Color col, Color edge, bool sel, bool hov, bool names)
     {
-        const float r = 6;
+        bool far = !CraftClose;
+        float r = far ? 7.5f : 6;
         var dir = new Vector2(0, -1);
         var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * 600 + Vector3.Up * (d.Height * 0.5f + 60);
         var base3 = d.Shown + Vector3.Up * (d.Height * 0.5f + 60);
@@ -580,9 +598,24 @@ public partial class TacticalScreen
                 ci.DrawLine(c, c - new Vector2(0, sy * k), Colors.White, 2);
             }
         }
+        bool bomber = d.C?.Torpedoes > 0;
+        // a bomber (torpedoes) carries a bar across its arrow: the type at a glance
+        if (bomber) { ci.DrawLine(p - side * r * 1.1f, p + side * r * 1.1f, edge, 4); ci.DrawLine(p - side * r, p + side * r, col.Lerp(Colors.White, 0.5f), 2); }
+        if (far)
+        {
+            // at play zoom the marker is the squadron: its craft count beside it (red with the drop for a moment after a loss), its bar under it
+            double since = Time.GetTicksMsec() / 1000.0 - d.CraftDropAt;
+            bool dropped = since < 1.5 && d.CraftDrop > 0;
+            string count = dropped ? $"{CraftOf(u)} -{d.CraftDrop}" : CraftOf(u).ToString();
+            Text(ci, font, p + new Vector2(r + 4, 5), count, dropped ? TacticalLook.Danger.Lerp(Colors.White, 0.2f) : col.Lerp(Colors.White, 0.45f));
+            float bw = 18, bx = p.X - bw / 2, by = p.Y + r + 4;
+            float hs = u.HullMax <= 0 ? 0 : (float)u.Hull / u.HullMax;
+            ci.DrawRect(new Rect2(bx - 1, by - 1, bw + 2, 4), edge);
+            ci.DrawRect(new Rect2(bx, by, bw * hs, 2), hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger);
+        }
         if (sel || hov)
         {
-            float w = 22, x0 = p.X - w / 2, y0 = p.Y + r + 6;
+            float w = 22, x0 = p.X - w / 2, y0 = p.Y + r + (far ? 10 : 6);
             float hs = u.HullMax <= 0 ? 0 : (float)u.Hull / u.HullMax;
             float ss = u.ShieldMax <= 0 ? 0 : (float)u.Shield / u.ShieldMax;
             ci.DrawRect(new Rect2(x0 - 1, y0 - 1, w + 2, u.ShieldMax > 0 ? 8 : 5), edge);
