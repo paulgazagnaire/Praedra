@@ -17,6 +17,10 @@ public sealed record TacticalParams
     public int BeatTicks { get; init; } = 10;
     /// <summary>Hard cap in ticks (20 minutes); the battle ends indecisive. DEFAULT (Admiral Q7). rule: m7-battle-tactical §1.4</summary>
     public int TickCap { get; init; } = 12000;
+    /// <summary>After this many ticks in which no unit on the field can hurt any enemy unit, the battle ends indecisive. Admiral (QA-154 B). rule: m7-battle-tactical §17.3</summary>
+    public int NoFightTicks { get; init; } = 300;
+    /// <summary>Backing astern costs this many times a forward step (half speed). Admiral (QA-154 A). rule: m7-battle-tactical §7.8</summary>
+    public int BackStepFactor { get; init; } = 2;
 
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>

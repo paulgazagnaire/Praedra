@@ -160,6 +160,7 @@ public sealed partial class TacticalBattle
             if (turned != null && PathCost(u, turned) <= PathCost(u, direct) + (long)_p.ArriveTurnedDetourSteps * _p.StepOrtho) path = turned;
         }
         SetPath(u, path);
+        if (direct == null) BackPlan(u, Goal, null); // no forward way to a firing tile: one that may back astern. rule: m7-battle-tactical §7.8
         u.PlanAim = t.Anchor; u.HasPlanAim = true;
         var end = u.Path.Count > 0 ? u.Path[^1] : u.Anchor;
         // only a real firing tile is claimed: the nearest-tile fallback (no way into reach) claims nothing (Ponytail on #578)
@@ -858,7 +859,8 @@ public sealed partial class TacticalBattle
             if (_closed[s] < R)
             {
                 int left = _p.ClosingQuietTicks - quiet;
-                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), MaskOf(s));
+                // the warning also goes to the other side when one of its units stands on the row that closes next (Admiral, QA-154)
+                if (left == 300 || left == 100) Emit(new ClosingWarning(Tick, SideOf(s), left), MaskOf(s) | (OnNextRow(1 - s, s) ? MaskOf(1 - s) : 0));
                 if (quiet >= _p.ClosingQuietTicks && (quiet - _p.ClosingQuietTicks) % _p.ClosingStepTicks == 0)
                 {
                     _closingActive[s] = true;
@@ -868,18 +870,20 @@ public sealed partial class TacticalBattle
                 }
             }
             if (_closed[s] == 0 || trapped) continue;
+            // a closed row is out of bounds for everyone: a unit of either side standing on it is forced out (capital ships, counted as
+            // retreated) or lost (launched squadrons) (Admiral, QA-154). rule: m7-battle-tactical §17.2
             foreach (var u in _u)
             {
-                if (u.S != s || !u.OnField || !ClosedFor(s, u.Anchor)) continue;
+                if (!u.OnField || !ClosedIn(s, u.Anchor)) continue;
                 if (u.C.IsSquadron)
                 {
                     // launched squadrons on closed rows are lost. rule: m7-battle-tactical §17.2
-                    int m2 = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                    int m2 = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
                     Gone(u, UnitEnd.LostNoBerth);
                     Emit(new SquadronLost(Tick, u.Id, UnitEnd.LostNoBerth), m2);
                     continue;
                 }
-                int mask = MaskOf(s) | (_seen[1 - s][u.Id] ? 1 << (1 - s) : 0);
+                int mask = MaskOf(u.S) | (_seen[1 - u.S][u.Id] ? 1 << (1 - u.S) : 0);
                 Gone(u, UnitEnd.ForcedOut);
                 _forcedOut++;
                 Emit(new ForcedOut(Tick, u.Id), mask);
@@ -944,10 +948,37 @@ public sealed partial class TacticalBattle
     {
         bool outH = Out(Hand), outC = Out(Coll);
         if (outH || outC) { Finish(false); return; }
+        // nobody can hurt anybody: after NoFightTicks the battle ends indecisive, both sides told why (Admiral on QA-154 B). rule: §17.3
+        if (Tick % _p.BeatTicks == 0)
+        {
+            if (AnyCanHurt()) _noFightFrom = -1;
+            else if (_noFightFrom < 0) _noFightFrom = Tick;
+            else if (Tick - _noFightFrom >= _p.NoFightTicks) { Emit(new NoFightLeft(Tick), 7); Finish(false, true); return; }
+        }
         if (Tick + 1 >= _p.TickCap) Finish(true);
     }
 
-    private void Finish(bool cap)
+    /// <summary>Some unit can damage some enemy unit on the field: a working weapon whose shot hurts it with its shield as it is now, or a
+    /// squadron's torpedoes left. Docked squadrons of a carrier on the field count (they can launch). rule: m7-battle-tactical §17.3</summary>
+    private bool AnyCanHurt()
+    {
+        foreach (var u in _u)
+        {
+            bool present = u.OnField || (u.Docked && u.Carrier >= 0 && _u[u.Carrier].OnField);
+            if (!present || u.End != UnitEnd.OnField) continue;
+            foreach (var t in _u)
+            {
+                if (t.S == u.S || !t.OnField) continue;
+                bool up = t.Shield > 0;
+                var per = _m.PerBattery(u.C, t.C, up);
+                for (int i = 0; i < per.Length; i++) if (per[i] > 0 && Guns(u, u.C.Batteries[i]) > 0) return true;
+                if (u.C.IsSquadron && u.Torps > 0 && !t.C.IsSquadron && _m.ShotValue(WeaponKind.Torpedo, u.C.TorpedoMilli, u.C, t.C, up) > 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private void Finish(bool cap, bool noFight = false)
     {
         _endedByCap = cap;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
@@ -955,7 +986,7 @@ public sealed partial class TacticalBattle
         Phase = Phase.Ended;
         bool Left(int s) => _u.Any(x => x.S == s && (x.End == UnitEnd.Retreated || x.End == UnitEnd.ForcedOut));
         BattleOutcome O(int s, bool alive, bool otherAlive) =>
-            cap ? BattleOutcome.Indecisive
+            cap || noFight ? BattleOutcome.Indecisive
             : alive && !otherAlive ? BattleOutcome.Victorious
             : !alive ? (Left(s) ? BattleOutcome.Retreated : BattleOutcome.Annihilated)
             : BattleOutcome.Indecisive;
@@ -983,7 +1014,7 @@ public sealed partial class TacticalBattle
         {
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
-            EndedByCap = cap, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
+            EndedByCap = cap, EndedNoFight = noFight, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
         };
         Emit(new BattleEnded(Tick, Result), 7);
     }

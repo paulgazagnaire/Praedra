@@ -1,4 +1,5 @@
 key,value,tag,source
+CloseAvoidTicks,300,Admiral,"m7-battle-tactical §16.4.10 (Admiral on QA-154: never park on or move through a row due to close within 30 s)"
 CollectiveHitDropPoints,15,Admiral,"m7-battle-tactical §16.4 (Admiral on #585: leave when the trade turns)"
 CollectiveHitLeaveRatio,110,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveInterdictRatio,150,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"

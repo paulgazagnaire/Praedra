@@ -405,7 +405,7 @@ public class TacticalFightersTests
     [Fact] // m7-battle-tactical T56
     public void SquadronOnlySide()
     {
-        var b = Fix(new[] { "Fang", "Fang", "Fang", "Fang" }, new[] { "Mandate" }, new TacticalParams(), cmd: Commander.Scripted);
+        var b = Fix(new[] { "Fang", "Fang", "Fang", "Fang" }, new[] { "Mandate" }, new TacticalParams(), owner: Side.Hand, cmd: Commander.Scripted); // Hand home: in a neutral system the Mandate chased the Fangs into their half and its closing rows forced it out (QA-154)
         b.Begin();
         b.Step();
         Assert.Equal(Phase.Running, b.Phase);
@@ -546,12 +546,12 @@ public class TacticalFightersTests
         Assert.Equal(UnitEnd.OnField, r.Units[1].End);
     }
 
-    [Fact] // m7-battle-tactical T96d (QA-152 mark: QA's set-up, both computer, seeds 201 to 300)
+    [Fact] // m7-battle-tactical T96d (QA-152 mark: QA's set-up, both computer, seeds 201 to 400)
     public void TheEdictKeepsItsWingWhenItLeaves()
     {
         static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
         int left = 0, kept = 0;
-        for (ulong seed = 201; seed <= 300; seed++)
+        for (ulong seed = 201; seed <= 400; seed++)
         {
             var b = TB.Create(new TacticalSetup
             {
@@ -568,6 +568,22 @@ public class TacticalFightersTests
         }
         Assert.True(left >= 10, $"only {left} retreats");
         Assert.True(kept * 10 >= left * 9, $"kept 3 of 4 in {kept} of {left} retreats");
+    }
+
+    [Fact] // m7-battle-tactical T96e, §13.1, §14.3 (a Retreat order stops a launch under way; T96d seed 257)
+    public void RetreatStopsALaunchUnderWay()
+    {
+        var b = Fix(new[] { "Ark" }, new[] { "Mandate:Thresher*2", "Writ" });
+        Passive(b, Enumerable.Range(0, 5));
+        b.Begin();
+        b.Submit(Side.Hand, new LaunchOrder(1));
+        Steps(b, 10);
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Assert.True(StepUntil(b, () => !In(b, 1), 3000) > 0);
+        b.KillForTest(0);
+        Steps(b, 2);
+        Assert.Equal(UnitEnd.Retreated, b.Result!.Units[3].End);
+        Assert.Equal(UnitEnd.Retreated, b.Result.Units[4].End);
     }
 
     [Fact] // m7-battle-tactical T77, §13.6 (a retreating carrier takes its docked squadrons)
@@ -668,7 +684,7 @@ public class TacticalFightersTests
         var seen = b.View(Side.Collective).Enemies.Single(e => e.Id == q.Id);
         Assert.Equal(12, seen.Craft);
         // closing clock: each side sees only its own entry
-        var c2 = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        var c2 = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         c2.Begin();
         Assert.True(c2.View(Side.Collective).TicksToClose[(int)Side.Collective] > 0);
         Assert.Equal(-1, c2.View(Side.Hand).TicksToClose[(int)Side.Collective]);
