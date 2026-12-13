@@ -133,7 +133,7 @@ public partial class BattleSetupScreen : Control
     Control Card(string name, string line)
     {
         bool picked = _s.Name == name;
-        var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(300, 74), SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = line };
+        var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(300, 100), SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = line }; // four cards: three lines of words fit (first-five film on #610)
         b.Pressed += () => { var keep = _s.You; _s = BattleTestSetup.Preset(name).Copy(); if (keep is "Hand" or "Collective" && keep != _s.You) { bool def = Defending; _s.You = keep; SetRole(def); } Rebuild(); };
         var v = Ui.VBox(4);
         v.MouseFilter = MouseFilterEnum.Ignore;
