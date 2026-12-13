@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <!-- the plain dotnet test skips Play and Speed tests (QA-156); a command-line filter replaces it -->
+    <!-- the plain dotnet test skips Play and Speed tests (QA-156); a command-line filter is added to it (ANDed), so the Play and Speed CI jobs pass all.runsettings instead -->
     <RunSettingsFilePath>$(MSBuildThisFileDirectory)test.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 </Project>
