@@ -102,7 +102,24 @@ public partial class TacticalScreen
         int other = 1 - eyes;
         int oleft = _view.TicksToClose[other];
         if (running && oleft >= 0 && oleft <= BannerTicks)
+        {
             lines.Add(($"The enemy's edge closes in {Countdown(oleft)}: they must attack.", Ui.Text2));
+            // a closed row is out of bounds for everyone (QA-154): your units on the enemy's next row are pushed off too
+            var oside = (Side)other;
+            int oclosed = _view.ClosedRows[other];
+            var onow = new HashSet<Tile>(Rows(oside, oclosed));
+            var orow = Rows(oside, oclosed + 1).Where(t => !onow.Contains(t)).ToList();
+            var orowSet = new HashSet<Tile>(orow);
+            var mineThere = _own.Where(u => (_you == null || Mine(u)) && orowSet.Contains(u.Anchor)).OrderBy(u => u.IsSquadron).ThenBy(u => u.Id).ToList();
+            if (mineThere.Count > 0)
+            {
+                string names = mineThere.Count <= 3 ? string.Join(", ", mineThere.Select(u => NameOf(u.Id))) : $"{string.Join(", ", mineThere.Take(2).Select(u => NameOf(u.Id)))} and {mineThere.Count - 2} more";
+                bool one = mineThere.Count == 1;
+                lines.Add(($"{names} {(one ? "stands" : "stand")} on the enemy's closing row: move {(one ? "it" : "them")} or {(one ? "it is" : "they are")} pushed off the field in {Countdown(oleft)}.", TacticalLook.Danger));
+                _nextRow.AddRange(orow);
+                _bannerDanger = true;
+            }
+        }
         // squadrons with no carrier to land on: lost at the end unless a berth frees (m7-battle-tactical §13.6)
         int stranded = _you is not Side me ? 0 : _fogOff ? _b.View(me).StrandedNow : _view.StrandedNow; // the observer view (fog off) has no side
         if (running && stranded > 0)

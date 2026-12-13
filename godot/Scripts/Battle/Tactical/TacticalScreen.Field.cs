@@ -167,6 +167,17 @@ public partial class TacticalScreen
         im.SurfaceEnd();
     }
 
+    /// <summary>Wreck pieces stay inside their hex (feel pass, Admiral item 5): a piece reaching past 90% of the hex's flat-side radius is drawn
+    /// toward the centre and smaller, so the pile never spills onto a clear tile.</summary>
+    static void KeepInside(List<Vector3> v, int first, Vector3 c)
+    {
+        float limit = TacticalLook.T * 0.5f * 0.9f, far = 0;
+        for (int i = first; i < v.Count; i++) far = Math.Max(far, new Vector2(v[i].X - c.X, v[i].Z - c.Z).Length());
+        if (far <= limit) return;
+        float f = limit / far;
+        for (int i = first; i < v.Count; i++) v[i] = new Vector3(c.X + (v[i].X - c.X) * f, v[i].Y, c.Z + (v[i].Z - c.Z) * f);
+    }
+
     /// <summary>Triangles of a box from its 8 corners (corner i: x by bit 0, y by bit 1, z by bit 2).</summary>
     static readonly int[] BoxIdx = { 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3 };
 
@@ -216,7 +227,9 @@ public partial class TacticalScreen
                     tone = TacticalLook.Debris.Lerp(new Color("7a7066"), rng.Randf()).Darkened(rng.RandfRange(0, 0.25f));
                     var jitter = new Vector3[ico.v.Length];
                     for (int i = 0; i < jitter.Length; i++) jitter[i] = ico.v[i] * rng.RandfRange(0.8f, 1.15f);
+                    int first = v.Count;
                     foreach (int i in ico.idx) { v.Add(at + basis * (jitter[i] * scale)); col.Add(tone); }
+                    KeepInside(v, first, c);
                     continue;
                 }
                 // a box with its corners pushed a little: bent, not machined
@@ -224,7 +237,9 @@ public partial class TacticalScreen
                 for (int i = 0; i < 8; i++)
                     corner[i] = new Vector3((i & 1) == 0 ? -0.5f : 0.5f, (i & 2) == 0 ? -0.5f : 0.5f, (i & 4) == 0 ? -0.5f : 0.5f)
                         + new Vector3(rng.RandfRange(-0.08f, 0.08f), rng.RandfRange(-0.15f, 0.15f), rng.RandfRange(-0.06f, 0.06f));
+                int first2 = v.Count;
                 foreach (int i in BoxIdx) { v.Add(at + basis * (corner[i] * scale)); col.Add(tone); }
+                KeepInside(v, first2, c);
             }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);

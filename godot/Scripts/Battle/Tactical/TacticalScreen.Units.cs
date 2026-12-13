@@ -374,6 +374,53 @@ public partial class TacticalScreen
     // ---------------------------------------------------------------- side markers and labels (2D, over the picture)
 
     /// <summary>Where a unit's marker sits on screen: over its hull, or null when behind the camera.</summary>
+    // ---------------------------------------------------------------- order pings (feel pass, Admiral item 7): a ring opens on the tile or
+    // the ship an order names, so you see at once that it was taken and where it goes. Drawn, not a rule.
+    readonly List<(Vector3 at, int unit, double t0, Color col)> _pings = new();
+    const double PingSeconds = 0.8;
+    /// <summary>The pings drawn now (the scripted run checks them).</summary>
+    public int PingsShown { get; private set; }
+
+    void Ping(TacticalOrder o)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        switch (o)
+        {
+            case MoveOrder m when m.Waypoints.Count > 0: _pings.Add((TacticalLook.World(m.Waypoints[^1]), -1, now, TacticalLook.YouLight)); break;
+            case PlaceOrder pl: _pings.Add((TacticalLook.World(pl.Anchor), -1, now, TacticalLook.YouLight)); break;
+            case AttackOrder a: _pings.Add((Vector3.Zero, a.Target, now, TacticalLook.Enemy)); break;
+            case HoldBeamOrder h when h.Target >= 0: _pings.Add((Vector3.Zero, h.Target, now, Beam)); break;
+            case DefendOrder df: _pings.Add((Vector3.Zero, df.Ship, now, TacticalLook.YouLight)); break;
+        }
+    }
+
+    void PaintPings(CanvasItem ci)
+    {
+        double now = Time.GetTicksMsec() / 1000.0;
+        _pings.RemoveAll(x => now - x.t0 > PingSeconds);
+        PingsShown = 0;
+        foreach (var (at, unit, t0, col) in _pings)
+        {
+            Vector2 p;
+            if (unit >= 0) { if (!_draw.TryGetValue(unit, out var d) || !d.Visible || MarkerAt(d) is not Vector2 mp) continue; p = mp; }
+            else { if (_cam.IsPositionBehind(at)) continue; p = _cam.UnprojectPosition(at); }
+            float k = (float)((now - t0) / PingSeconds), e = 1 - (1 - k) * (1 - k);
+            float r = 8 + 30 * e;
+            ci.DrawArc(p, r, 0, Mathf.Tau, 40, new Color(0, 0, 0, 0.6f * (1 - k)), 5);
+            ci.DrawArc(p, r, 0, Mathf.Tau, 40, new Color(col, 1 - k * k), 3);
+            PingsShown++;
+        }
+    }
+
+    /// <summary>How long a hull looks on screen now, in pixels (bow to stern along its facing).</summary>
+    float HullPixels(Draw d)
+    {
+        var f = TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * (Math.Max(d.Length, 50f) * 0.5f);
+        var a = d.Shown + f; var b = d.Shown - f;
+        if (_cam.IsPositionBehind(a) || _cam.IsPositionBehind(b)) return 0;
+        return (_cam.UnprojectPosition(a) - _cam.UnprojectPosition(b)).Length();
+    }
+
     Vector2? MarkerAt(Draw d)
     {
         var p = d.Shown + Vector3.Up * (d.Height * 0.5f + 60);
@@ -396,6 +443,7 @@ public partial class TacticalScreen
         var edge = new Color(0, 0, 0, 0.85f);
         PaintArcLabels(ci, font);
         PaintSpecials(ci, font);
+        PaintPings(ci);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {
@@ -419,17 +467,22 @@ public partial class TacticalScreen
             bool sel = _sel.Contains(d.Id) || _inspect == d.Id;
             bool hov = _hoverUnit == d.Id;
             if (d.Squad) { PaintSquadron(ci, font, d, u, p, col, edge, sel, hov, names); continue; }
+            // a hull long enough on screen to read by itself: the marker steps back (smaller, fainter), unless picked or under the mouse
+            float big = sel || hov || !TacticalLook.MarkerFade ? 0f : Mathf.Clamp((HullPixels(d) - 30f) / 70f, 0f, 1f);
+            r *= 1f - 0.4f * big;
+            col.A = 1f - 0.5f * big;
+            var markEdge = new Color(edge, edge.A * col.A);
             // the facing tick: which way the bow points, readable at the whole-field zoom
             var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * Math.Max(500, d.Length * 0.6f) + Vector3.Up * (d.Height * 0.5f + 60);
             if (!_cam.IsPositionBehind(tip3))
             {
                 var dir = (_cam.UnprojectPosition(tip3) - p).Normalized();
-                ci.DrawLine(p + dir * r, p + dir * (r + 7), edge, 4);
+                ci.DrawLine(p + dir * r, p + dir * (r + 7), markEdge, 4);
                 ci.DrawLine(p + dir * r, p + dir * (r + 6), col, 2);
             }
-            Diamond(ci, p, r + 1.5f, edge, true);
+            Diamond(ci, p, r + 1.5f, markEdge, true);
             Diamond(ci, p, r, col, true);
-            if (d.C?.Size == SizeClass.Huge) Diamond(ci, p, r * 0.5f, edge, true); // the huge ships: a hollow centre
+            if (d.C?.Size == SizeClass.Huge) Diamond(ci, p, r * 0.5f, markEdge, true); // the huge ships: a hollow centre
             if (u.IsFlagship) ci.DrawRect(new Rect2(p.X - r * 0.6f, p.Y - r - 6, r * 1.2f, 3), Ui.Gold);
             if (sel)
             {
