@@ -578,7 +578,7 @@ public partial class TacticalScreen
         if (_you == null) head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}";
         v.AddChild(Ui.Label(head, null, mine == BattleOutcome.Victorious ? Ui.Good : mine == BattleOutcome.Annihilated ? Ui.Danger : Ui.Warn, 28, wrap: false));
         v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)} (target about 6:00). Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
-            (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
+            (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
         // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
         var tot = new System.Text.StringBuilder();
         tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Left",6}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");

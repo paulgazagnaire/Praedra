@@ -446,14 +446,6 @@ public sealed partial class TacticalBattle
     /// <summary>A unit of side s stands (anchor) on the row of half h that closes next: s is told that row's countdown. rule: §17.2, §18.2 (QA-154)</summary>
     private bool OnNextRow(int s, int h) => _u.Any(x => x.S == s && x.OnField && NextRowIn(h, x.Anchor));
 
-    /// <summary>Whether tile t is closed to side s once <paramref name="rows"/> rows of its edge have closed. rule: m7-battle-tactical §17.2</summary>
-    private bool ClosedAfter(int s, int rows, Tile t)
-    {
-        if (rows <= 0) return false;
-        int R = _field.Radius;
-        return InZoneRows(t, R, rows, _north[s]); // closed hex rows from the side's edge. rule: m7-battle-tactical §17.2
-    }
-
     /// <summary>
     /// For the screen: the tiles of a side's edge closed once <paramref name="rows"/> rows have closed (the view's ClosedRows gives the rows closed
     /// now; ClosedRows + 1 adds the row that closes next). Empty for a side that does not attack. Read-only. rule: m7-battle-tactical §17.2, §18.2
@@ -461,8 +453,8 @@ public sealed partial class TacticalBattle
     public IReadOnlyList<Tile> ClosingTiles(Side side, int rows)
     {
         int s = Si(side);
-        if (!_attacker[s]) return Array.Empty<Tile>();
-        return _field.Tiles.Where(t => ClosedAfter(s, rows, t)).ToList();
+        if (!_attacker[s] || rows <= 0) return Array.Empty<Tile>();
+        return _field.Tiles.Where(t => InZoneRows(t, _field.Radius, rows, _north[s])).ToList(); // closed hex rows from the side's edge
     }
 
     // ================================================================== orders in. rule: m7-battle-tactical §11
