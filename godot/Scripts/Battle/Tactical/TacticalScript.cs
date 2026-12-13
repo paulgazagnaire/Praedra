@@ -1229,9 +1229,11 @@ public partial class TacticalScreen
         var label = AllLabels(_unitBox).FirstOrDefault(l => l.Text.StartsWith("Closing on"));
         sc.Check(label != null && label.Text == want, $"the panel says \"{want}\" (panel: \"{label?.Text ?? string.Join(" / ", AllLabels(_unitBox).Select(l => l.Text))}\")");
         sc.Check(label != null && label.GetThemeColor("font_color") == AutoTone, $"in the own-decision tone, not the white of an order ({label?.GetThemeColor("font_color")})");
+        var tag = AllLabels(_unitBox).FirstOrDefault(l => l.Text == AutoTag);
+        sc.Check(tag != null && tag.IsVisibleInTree() && label != null && tag.GetParent() == label.GetParent(), $"with a boxed \"{AutoTag}\" tag before the words (colour alone fails anyone who does not see violet well)");
         var row = _rosterRows.Values.FirstOrDefault(r => r.ids.Contains(mandate));
-        sc.Check(row.state != null && row.state.Text.StartsWith("self-defence") && row.state.GetThemeColor("font_color") == AutoTone,
-            $"the roster says \"self-defence\" in the same tone (roster: \"{row.state?.Text}\")");
+        sc.Check(row.state != null && row.state.Text == $"{AutoTag} · self-defence" && row.state.GetThemeColor("font_color") == AutoTone,
+            $"the roster says \"{AutoTag} · self-defence\" in the same tone (roster: \"{row.state?.Text}\")");
         await Frames(3);
         sc.Check(Own(mandate)?.Path is { Count: > 0 } ? DashesPainted > 0 : true, $"its path is drawn dashed ({DashesPainted} dashes, path {Own(mandate)?.Path?.Count ?? 0} tiles)");
         if (Own(mandate)?.Path is not { Count: > 0 }) sc.Log("no path at this moment (already in reach): the dashes are not checked here");
@@ -1245,6 +1247,7 @@ public partial class TacticalScreen
         sc.Check(v is { Order: OrderKind.Move, OrderAuto: false }, $"a right click on {away} gives the player's own move (engine: {v?.Order}, auto {v?.OrderAuto}, self-defence {v?.SelfDefence})");
         var words = AllLabels(_unitBox).FirstOrDefault(l => l.Text.StartsWith("Moving"));
         sc.Check(words != null && words.GetThemeColor("font_color") == Look.Text, $"the panel says \"{words?.Text}\" in white ({words?.GetThemeColor("font_color")})");
+        sc.Check(!AllLabels(_unitBox).Any(l => l.Text == AutoTag) && row.state.Text == "moving", $"no \"{AutoTag}\" tag on the player's order, in the panel or the roster (roster: \"{row.state.Text}\")");
         await Frames(3);
         sc.Check(DashesPainted == 0, $"and its path is solid ({DashesPainted} dashes)");
         sc.Check(!_paused, "the battle kept running through both clicks");

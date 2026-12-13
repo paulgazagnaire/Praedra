@@ -318,7 +318,8 @@ public partial class TacticalScreen
             r.hull.Value = hs * 1000;
             r.hull.AddThemeStyleboxOverride("fill", Look.Box(hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger));
             r.state.Text = us[0].IsSquadron ? $"{us.Sum(CraftOf)} craft" : StateShort(us[0]) + Hangar(us[0]);
-            bool decided = !us[0].IsSquadron && DecidedItself(us[0]); // the ship's own decision in its own tone (Admiral, 2026-12-13)
+            bool decided = !us[0].IsSquadron && DecidedItself(us[0]); // the ship's own decision in its own tone and tagged (Admiral, 2026-12-13)
+            if (decided) r.state.Text = $"{AutoTag} · {r.state.Text}";
             if (decided) r.state.AddThemeColorOverride("font_color", AutoTone); else r.state.AddThemeColorOverride("font_color", Look.Soft);
             bool picked = r.ids.Any(_sel.Contains) || r.ids.Contains(_inspect);
             ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
@@ -459,7 +460,7 @@ public partial class TacticalScreen
         if (picked.Count == 1)
         {
             var u = first;
-            _unitBox.AddChild(Ui.Label(OrderWords(u), null, OrderTone(u), 14));
+            _unitBox.AddChild(OrderLine(u));
             if (u.Reach != null)
             {
                 // the four firing sides: damage a second (working guns, before hits and shields) and reach; the strongest side in white
@@ -483,7 +484,7 @@ public partial class TacticalScreen
             if (u.IsSquadron) _unitBox.AddChild(Ui.Label(SquadronLine(u), null, Look.Soft, 13));
         }
         else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
-            _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, OrderTone(first), 14)); // one order for the lot (a wing defending a ship)
+            _unitBox.AddChild(OrderLine(first, "All: ")); // one order for the lot (a wing defending a ship)
         // carrier and special buttons share one row that wraps, so the panel stays short (Admiral, after #604: max 280 px)
         _actionRow = new HFlowContainer();
         _actionRow.AddThemeConstantOverride("h_separation", 8);
@@ -620,7 +621,7 @@ public partial class TacticalScreen
         _unitBox.AddChild(Ui.Label(NameOf(u.Id) + (u.IsFlagship ? ", flagship" : "") + $"  ({TacticalLook.SideName(u.Side)})", null, SideColor(u.Side), 18, wrap: false));
         _unitBox.AddChild(BarRow("Shield", u.Shield, u.ShieldMax, new Color("9fd8ff")));
         _unitBox.AddChild(BarRow("Hull", u.Hull, u.HullMax, u.HullMax > 0 && u.Hull * 10 > u.HullMax * 6 ? Ui.Good : Ui.Warn));
-        if (u.Own) _unitBox.AddChild(Ui.Label(OrderWords(u), null, OrderTone(u), 14));
+        if (u.Own) _unitBox.AddChild(OrderLine(u));
         else if (_you != null) _unitBox.AddChild(Ui.Label("Right-click it with your ships picked to attack it.", null, Look.Muted, 13));
     }
 
@@ -647,6 +648,26 @@ public partial class TacticalScreen
         OrderedWords(u) == null && !u.WaitingForWing && u.CountdownTicksLeft < 0 && (u.OrderAuto || u.SelfDefence);
 
     Color OrderTone(UnitView u) => DecidedItself(u) ? AutoTone : Look.Text;
+
+    /// <summary>The order line of the panel. What the ship decided itself carries a small boxed "auto" tag before the words as well as
+    /// the violet tone: a difference carried by hue alone fails anyone who does not see violet well (Admiral, 2026-12-13).</summary>
+    Control OrderLine(UnitView u, string prefix = "")
+    {
+        var words = Ui.Label(prefix + OrderWords(u), null, OrderTone(u), 14);
+        if (!DecidedItself(u)) return words;
+        var row = Ui.HBox(6);
+        var tag = Ui.Label(AutoTag, null, AutoTone, 11, wrap: false);
+        tag.AddThemeStyleboxOverride("normal", Ui.Box(new Color(0, 0, 0, 0), 2, AutoTone, 1, 4, 0));
+        tag.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        tag.TooltipText = "The ship decided this itself. Give it an order to take it back.";
+        row.AddChild(tag);
+        words.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(words);
+        return row;
+    }
+
+    /// <summary>The tag of a ship's own decision, in the panel (boxed) and at the start of its roster state.</summary>
+    public const string AutoTag = "auto";
 
     string OrderWords(UnitView u)
     {
