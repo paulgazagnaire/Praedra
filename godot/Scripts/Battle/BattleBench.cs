@@ -284,7 +284,7 @@ public partial class BattleBench : Control
             _feelPuffPeak = Math.Max(_feelPuffPeak, _feel.PuffsShown);
         }
         float limit = measuring ? Measure : _feelPhase == 0 ? FeelSettle : Settle;
-        _status.Text = $"Battle drawing test: the battle screen, 20 v 20, a third of the ships burning, backdrop {_feel.BackdropMode}, {(measuring ? "measuring" : "settling")} ({(int)(limit - _clock) + 1} s). Last step.";
+        _status.Text = $"Battle drawing test: the battle screen, 20 v 20, fog off, a third of the ships burning, backdrop {_feel.BackdropMode}, {(measuring ? "measuring" : "settling")} ({(int)(limit - _clock) + 1} s). Last step.";
         if (_clock < limit) return;
         _clock = 0;
         if (!measuring)
