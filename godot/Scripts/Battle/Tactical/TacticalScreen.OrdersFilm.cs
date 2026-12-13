@@ -131,6 +131,7 @@ public partial class TacticalScreen
             bool same = IsInstanceValid(b) && !b.IsQueuedForDeletion();
             Mouse(MouseButton.Left, false, at); await WaitSeconds(0.3);
             bool ok = took != null ? took() : same;
+            if (!_paused) { _ofRunClicks++; if (ok) _ofRunTaken++; }
             _ofClicks.Add($"{startsWith} click {n}: {(ok ? "TAKEN" : "did nothing")}{(same ? "" : " (the panel was built again between press and release)")}{(wasOn ? "" : " (button greyed)")}");
             if (ok) return n;
             if (!wasOn) return 0;
@@ -157,6 +158,7 @@ public partial class TacticalScreen
         return pok ? 5 : 0;
     }
     readonly List<string> _ofClicks = new();
+    int _ofRunClicks, _ofRunTaken;
 
     async Task PlayOn(string hands) { if (!_paused) return; Hands(hands); await WaitSeconds(0.4); await PressKey(Godot.Key.Space); }
 
@@ -347,6 +349,11 @@ public partial class TacticalScreen
             await SlowClick(MouseButton.Left, MarkerOf(edict), "LEFT CLICK the Edict");
             await ClickButton("Hold beam", "LEFT CLICK Hold beam in the panel", () => _holdArmed, keepPaused: true);
             if (held >= 0) await SlowClick(MouseButton.Right, MarkerOf(held), $"RIGHT CLICK on the enemy {NameOf(held)}");
+            for (int k = 0; k < 2 && held >= 0 && _holdArmed && Unit(held) != null; k++)
+            {
+                _ofClicks.Add($"the aim at the {NameOf(held)} missed (it moves): still armed, aim again");
+                await SlowClick(MouseButton.Right, MarkerOf(held), $"MISSED: RIGHT CLICK on the {NameOf(held)} again");
+            }
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { edict }) + (held >= 0 ? $" (target {NameOf(held)}, {Field.Steps(Unit(edict)?.Anchor ?? default, Unit(held)?.Anchor ?? default)} hexes)" : " (no enemy ship in sight)"), () => held >= 0 ? Look(new[] { edict, held }) : Look(new[] { edict }));
 
@@ -377,7 +384,10 @@ public partial class TacticalScreen
         {
             await SlowClick(MouseButton.Left, MarkerOf(carrier), $"LEFT CLICK the {NameOf(carrier)}");
             await ClickButton("Retreat", "LEFT CLICK Retreat (first click arms it)", () => _retreatArmed, keepPaused: true);
-            await WaitSeconds(0.5);
+            await WaitSeconds(0.3);
+            // an armed Retreat survives a pause (Admiral, after #604)
+            if (!_paused) { Hands("SPACE, SPACE: pause and play (Retreat stays armed)"); await PressKey(Godot.Key.Space); await WaitSeconds(0.6); await PressKey(Godot.Key.Space); await WaitSeconds(0.3); }
+            _ofClicks.Add($"after pause and play: Retreat armed {_retreatArmed}");
             await ClickButton("Retreat", "LEFT CLICK Retreat again: it leaves", () => !_retreatArmed, keepPaused: true);
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { carrier }), () => Look(new[] { carrier }));
@@ -389,6 +399,7 @@ public partial class TacticalScreen
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { carrier }), () => Look(new[] { carrier }));
 
+        sc.Log($"PANEL CLICKS WHILE RUNNING: {_ofRunTaken} of {_ofRunClicks} taken; panel controls replaced {PanelRebuilds} times");
         _ofDone = true;
         await Frames(3);
         sc.Log($"end of the orders film at battle {TacticalLook.Clock(_view.Tick)}, phase {_b.Phase}");

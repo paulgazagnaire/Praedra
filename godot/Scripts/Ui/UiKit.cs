@@ -715,9 +715,18 @@ public static class Ui
         var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None, Disabled = disabled, MouseDefaultCursorShape = Control.CursorShape.PointingHand };
         if (tip != null) b.TooltipText = Wrap(tip);
         if (variation != null) b.ThemeTypeVariation = variation;
-        if (onPressed != null) b.Pressed += onPressed;
+        if (onPressed != null)
+        {
+            // a panel that is built again and then matched against the one on screen keeps its old buttons; the click then runs the newest
+            // build's action, kept on the button (the battle's unit panel: TacticalScreen.UnitPanelRefresh)
+            if (PressByMeta) { b.SetMeta("press", Callable.From(onPressed)); b.Pressed += () => ((Callable)b.GetMeta("press")).Call(); }
+            else b.Pressed += onPressed;
+        }
         return b;
     }
+
+    /// <summary>While true, Button keeps its action on the button ("press" meta) so a panel matched against a newer build can take it over.</summary>
+    public static bool PressByMeta;
 
     /// <summary>A link: underlined words that do something (the windows' links, Paul 2026-11-14), in the theme's link colour.</summary>
     public static LinkButton Link(string text, Action onPressed, string tip = null)

@@ -32,7 +32,7 @@ public partial class TacticalScreen
     readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
     int _hoverListTile = int.MinValue;
     bool _keysAutoHidden;
-    bool _retreatArmed; double _retreatArmedAt;
+    bool _retreatArmed;
 
     static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f };
 
@@ -148,7 +148,9 @@ public partial class TacticalScreen
         _pauseBtn.Disabled = deploy || _ended;
         _fogBtn.ButtonPressed = !_fogOff;
         _phase.Text = deploy ? "Deployment" : _ended ? "Over" : _paused ? "Paused" : "";
-        HudSelectionChanged();
+        // the panel shows the new state; an armed Retreat or Hold beam stays armed through pause and play (Admiral, after #604: only Esc,
+        // a new pick or the order itself clears it)
+        _viewDirty = true;
     }
 
     void HudProcess(float dt)
@@ -166,7 +168,6 @@ public partial class TacticalScreen
             if (age > hold + fade) { _feed[i].L.QueueFree(); _feed.RemoveAt(i); continue; }
             _feed[i].L.Modulate = new Color(1, 1, 1, age < hold ? 1 : (float)(1 - (age - hold) / fade));
         }
-        if (_retreatArmed && now - _retreatArmedAt > 8) { _retreatArmed = false; _viewDirty = true; }
     }
 
     /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
@@ -300,9 +301,65 @@ public partial class TacticalScreen
 
     void HudSelectionChanged() { _retreatArmed = false; _holdArmed = false; _viewDirty = true; }
 
+    /// <summary>
+    /// The panel of the picked ships. It is worked out again at every view change (10 a second while the battle runs), but the controls on the
+    /// screen stay: when the new build has the same controls and buttons (same texts, same greyed or lit states), only the values are copied
+    /// across (bars, numbers, words, tooltips, the buttons' actions). The controls are replaced only when the buttons change. A panel replaced
+    /// at every tick lost the clicks: the button pressed was gone before the release (orders film, #604: 0 clicks of 24 taken while running).
+    /// </summary>
     void UnitPanelRefresh()
     {
-        foreach (Node c in _unitBox.GetChildren()) c.QueueFree();
+        var live = _unitBox;
+        var fresh = Ui.VBox(6);
+        _unitBox = fresh;
+        Ui.PressByMeta = true;
+        try { UnitPanelBuild(); }
+        finally { Ui.PressByMeta = false; _unitBox = live; }
+        if (SameShape(live, fresh)) { CopyValues(live, fresh); fresh.Free(); return; }
+        foreach (Node c in live.GetChildren()) { live.RemoveChild(c); c.QueueFree(); }
+        foreach (Node c in fresh.GetChildren()) { fresh.RemoveChild(c); live.AddChild(c); }
+        fresh.Free();
+        PanelRebuilds++;
+    }
+
+    /// <summary>How often the panel's controls were replaced (the orders film logs it: it should move only when the buttons change).</summary>
+    internal int PanelRebuilds;
+
+    static bool SameShape(Node a, Node b)
+    {
+        if (a.GetType() != b.GetType() || a.GetChildCount() != b.GetChildCount()) return false;
+        if (a is BaseButton x && b is BaseButton y)
+        {
+            // a plain button reads as pressed while the mouse holds it down: only a toggle's state is part of the shape
+            if (x.Disabled != y.Disabled || x.ToggleMode != y.ToggleMode || (x.ToggleMode && x.ButtonPressed != y.ButtonPressed)) return false;
+            if (x is Button bx && y is Button by && bx.Text != by.Text) return false;
+        }
+        for (int i = 0; i < a.GetChildCount(); i++) if (!SameShape(a.GetChild(i), b.GetChild(i))) return false;
+        return true;
+    }
+
+    static void CopyValues(Node old, Node neu)
+    {
+        if (old is Control co && neu is Control cn) { co.TooltipText = cn.TooltipText; co.Visible = cn.Visible; co.Modulate = cn.Modulate; }
+        switch (old)
+        {
+            case Label lo when neu is Label ln:
+                lo.Text = ln.Text;
+                if (ln.HasThemeColorOverride("font_color")) lo.AddThemeColorOverride("font_color", ln.GetThemeColor("font_color"));
+                break;
+            case ProgressBar po when neu is ProgressBar pn:
+                po.MaxValue = pn.MaxValue; po.Value = pn.Value;
+                if (pn.HasThemeStyleboxOverride("fill")) po.AddThemeStyleboxOverride("fill", pn.GetThemeStylebox("fill"));
+                break;
+            case BaseButton bo when neu is BaseButton bn:
+                if (bn.HasMeta("press")) bo.SetMeta("press", bn.GetMeta("press"));
+                break;
+        }
+        for (int i = 0; i < old.GetChildCount(); i++) CopyValues(old.GetChild(i), neu.GetChild(i));
+    }
+
+    void UnitPanelBuild()
+    {
         var picked = PickedOwn().ToList();
         UnitView shown = picked.Count == 0 && _inspect >= 0 ? Unit(_inspect) : null;
         if (picked.Count == 0 && shown == null) { _unitPanel.Visible = false; return; }
@@ -386,7 +443,7 @@ public partial class TacticalScreen
                 : _retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat";
             acts.AddChild(Ui.Button(label, () =>
             {
-                if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
+                if (!_retreatArmed) { _retreatArmed = true; _viewDirty = true; return; }
                 _retreatArmed = false; OrderRetreat();
             }, leavingAll
                 ? "These ships are already leaving. A carrier waits up to 10 s for its squadrons to land before it jumps. Jump now leaves without the ones still out. Click twice."

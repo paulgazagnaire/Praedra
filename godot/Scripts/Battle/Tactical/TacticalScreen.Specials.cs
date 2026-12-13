@@ -112,7 +112,9 @@ public partial class TacticalScreen
                 _holdArmed = false; _viewDirty = true;
                 return true;
             }
-            return false;
+            // armed: a right click that finds no enemy ship stays an aim (it never becomes a move); Esc or a new pick drops it (Admiral, #604)
+            Feed("Hold beam: right-click an enemy ship (Esc cancels).", TacticalLook.Danger, FeedRank.Notice);
+            return true;
         }
         if (_retreatArmed && Ground(at) is Vector3 g && TacticalLook.TileAt(g) is var t && _b.Field.In(t) && _b.Field.IsEdge(t))
         {
