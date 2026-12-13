@@ -87,6 +87,7 @@ internal static class TacticalSkill
         {
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
             var rl = RaidLen.OrderBy(x => x).ToList();
+            Console.WriteLine($"    OUTCOME policy side: wins by cost {WinsByCost}, field held {FieldHeld}; " + string.Join(", ", Outcomes.Select(kv => kv.Key + " " + kv.Value)));
             Console.WriteLine($"    Collective raids {rl.Count}: with a hit {RaidHit}; from the first shot median {(rl.Count == 0 ? 0 : rl[rl.Count / 2])} s; Collective break-offs: " + string.Join(", ", CollEnds.Select(kv => kv.Key + " " + kv.Value)));
         }
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
@@ -112,7 +113,8 @@ internal static class TacticalSkill
     private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
     private static readonly long[] ShipsLost = new long[2];
     private static readonly List<int> RaidLen = new();
-    private static int RaidHit;
+    private static int RaidHit, WinsByCost, FieldHeld;
+    private static readonly SortedDictionary<string, int> Outcomes = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> CollEnds = new(StringComparer.Ordinal);
     private static readonly List<List<Tile>> Tracks = new();
     private static readonly SortedDictionary<string, int> Zones = new(StringComparer.Ordinal);
@@ -256,6 +258,9 @@ internal static class TacticalSkill
         if (res.BreakOff[(int)Side.Collective] is BreakOffReason.AfterHit or BreakOffReason.Late or BreakOffReason.Beaten && res.FirstShotTick >= 0)
         { RaidLen.Add((res.Ticks - res.FirstShotTick) / 10); if (res.BreakOffHit[(int)Side.Collective] >= 0) RaidHit++; }
         { var bo = res.BreakOff[(int)Side.Collective].ToString(); CollEnds[bo] = CollEnds.GetValueOrDefault(bo) + 1; }
+        // the Admiral's outcome by cost (T120): the policy side's class, and whether it held the field
+        { var oc = res.Outcome[(int)ps]; Outcomes[oc.ToString()] = Outcomes.GetValueOrDefault(oc.ToString()) + 1; if (oc.IsWin()) WinsByCost++;
+          if (oc is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused) FieldHeld++; }
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
         return (res, Left(ps), Left(os));
     }
