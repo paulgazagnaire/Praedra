@@ -42,7 +42,7 @@ public partial class TacticalScreen
             BreakOffReason.Refused => $"{Cap(who)} refuses battle",
             // it hit something and left (rules lead #611 FiredAndLeft): never "refuses battle" (Admiral)
             BreakOffReason.FiredAndLeft => $"{Cap(who)} breaks off {_firedSaid[(int)b.Side] ??= FiredWordsNow(b.Side)}",
-            // a Beaten leave with no ship lost (the strength-ratio leaves, before contact or after fire): the Admiral's words
+            // a Beaten leave with no ship lost: it fired, then left outmatched (#611; before any shot it is Refused, #616): the Admiral's words
             BreakOffReason.Beaten when LostNoShip(b.Side) => $"{Cap(who)} breaks off: it is badly outmatched",
             BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
             BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
