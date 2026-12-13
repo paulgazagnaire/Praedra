@@ -581,13 +581,15 @@ public partial class TacticalScreen
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
         // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
         var tot = new System.Text.StringBuilder();
-        tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Left",6}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");
+        // "Jumped out" and "On field", never a bare "Left" (Admiral, #599 review: "Left 0" beside End "OnField" read as no ships left)
+        tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Jumped out",11}{"Pushed out",11}{"On field",9}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");
         foreach (var side in new[] { me, me == Side.Hand ? Side.Collective : Side.Hand })
         {
             var us = r.Units.Where(x => x.Side == side).ToList();
             int lost = us.Count(x => x.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
-            int left = us.Count(x => x.End is UnitEnd.Retreated or UnitEnd.ForcedOut);
-            tot.AppendLine($"{(side == Side.Hand ? "Hand" : "Collective"),-12}{us.Count,6}{lost,6}{left,6}{us.Sum(x => x.Hull) / 1000,11:N0}" +
+            int left = us.Count(x => x.End == UnitEnd.Retreated), pushed = us.Count(x => x.End == UnitEnd.ForcedOut); // the ship table's words (Ponytail, #600)
+            int still = us.Count(x => x.End == UnitEnd.OnField);
+            tot.AppendLine($"{(side == Side.Hand ? "Hand" : "Collective"),-12}{us.Count,6}{lost,6}{left,11}{pushed,11}{still,9}{us.Sum(x => x.Hull) / 1000,11:N0}" +
                 $"{us.Sum(x => x.DealtHull + x.DealtShield) / 1000,9:N0}{us.Sum(x => x.TakenHull + x.TakenShield) / 1000,9:N0}" +
                 $"{$"{us.Sum(x => x.ShotsHit)}/{us.Sum(x => x.Shots)}",13}{us.Sum(x => x.Kills),6}");
         }
@@ -596,7 +598,7 @@ public partial class TacticalScreen
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"{"Ship",-22}{"Side",-12}{"End",-11}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
         foreach (var u in r.Units.OrderBy(x => x.Side != me).ThenBy(x => x.Id))
-            sb.AppendLine($"{Short(NameOfRecord(u, r)),-22}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-11}{u.Hull / 1000,10:N0}{(u.DealtHull + u.DealtShield) / 1000,9:N0}{(u.TakenHull + u.TakenShield) / 1000,9:N0}{$"{u.ShotsHit}/{u.Shots}",11}{u.Kills,6}");
+            sb.AppendLine($"{Short(NameOfRecord(u, r)),-22}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{EndWords(u.End),-11}{u.Hull / 1000,10:N0}{(u.DealtHull + u.DealtShield) / 1000,9:N0}{(u.TakenHull + u.TakenShield) / 1000,9:N0}{$"{u.ShotsHit}/{u.Shots}",11}{u.Kills,6}");
         var table = MonoLabel(sb.ToString().TrimEnd(), Look.Text);
         // every row fits: the height comes from the font's real line height; past 60% of the screen it scrolls
         float lineH = (Ui.Mono ?? ThemeDB.FallbackFont).GetHeight(13) + 2;
@@ -615,6 +617,17 @@ public partial class TacticalScreen
     }
 
     static string Short(string s) => s.Length > 21 ? s[..21] : s;
+
+    /// <summary>How a unit's battle ended, in plain words for the report's End column.</summary>
+    static string EndWords(UnitEnd e) => e switch
+    {
+        UnitEnd.OnField => "On field",
+        UnitEnd.Retreated => "Jumped out",
+        UnitEnd.ForcedOut => "Pushed out",
+        UnitEnd.LostNoBerth => "No berth",
+        UnitEnd.LostWithCarrier => "Lost aboard",
+        _ => e.ToString(),
+    };
 
     static string NameOfRecord(UnitRecord u, TacticalResult r)
     {

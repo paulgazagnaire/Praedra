@@ -292,9 +292,14 @@ public partial class TacticalScreen
 
     void OnDamage(Damage d) { }
 
+    /// <summary>Deaths the screen has shown, and the last one (the film strip takes a picture at each).</summary>
+    public int KillsSeen;
+    public (string Name, Side Side, bool Squad) LastKill;
+
     void OnDestroyed(int id)
     {
         if (!_draw.TryGetValue(id, out var d)) return;
+        KillsSeen++; LastKill = (NameOf(id), d.Side, d.Squad);
         BreakUp(d); // feel pass B: a blast, then the hull in charred pieces that drift for WreckSeconds (a squadron: small bursts only)
         d.Gone = true;
         d.Node.Visible = false;

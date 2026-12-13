@@ -16,6 +16,7 @@ namespace PraedraViewer.Battle;
 /// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
 /// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
 /// `-- --battle-script after-bench OUT_DIR` runs the drawing test into its feel case, leaves it there, and checks no real battle draws a ship burning.
+/// `-- --battle-script film-open|film-edict|film-carriers OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
 public sealed class TacticalScript
@@ -60,6 +61,18 @@ public sealed class TacticalScript
             Hand = { new() { Class = "Bond", Count = 1 } },
             Collective = { new() { Class = "Barge", Count = 1 } },
         },
+        // battle film strips (Admiral, after #599): the computer admiral on both sides, fog on through the Hand's eyes, 1x, whole battles
+        // 1. the main open matchup: the test mode's "Normal, 10 against 7" (the Hand attacks into the Collective's system)
+        "film-open" => Film(BattleTestSetup.Presets[1]),
+        // 2. the Hand defends with an Edict and escorts against a Collective line led by a Barricade, 8% debris
+        "film-edict" => Film(new BattleTestSetup
+        {
+            Name = "film-edict", Owner = "Hand", Debris = 8, FieldNumber = 2, Seed = 1,
+            Hand = { new() { Class = "Edict", Count = 1 }, new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Rake", Count = 3 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        }),
+        // 3. carriers on both sides, fighters heavy: the test mode's "Carriers and fighters, 4 against 4" (every carrier full or nearly)
+        "film-carriers" => Film(BattleTestSetup.Presets[3]),
         "specials" => new BattleTestSetup
         {
             Name = "script-specials", Enemy = "Still", You = "Hand", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
@@ -74,11 +87,19 @@ public sealed class TacticalScript
         },
     };
 
+    /// <summary>A film strip's battle: the setup as given, watched (two computer admirals) with fog on through the Hand's eyes, at 1x.</summary>
+    static BattleTestSetup Film(BattleTestSetup from)
+    {
+        var s = from.Copy();
+        s.You = "Watch"; s.Enemy = "Computer"; s.Fog = true; s.Speed = 1; s.Backdrop = "planet";
+        return s;
+    }
+
     public void Attach(TacticalScreen s)
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
