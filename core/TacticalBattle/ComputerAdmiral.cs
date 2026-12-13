@@ -197,7 +197,8 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 _breakWhy = why switch
                 {
                     LeaveCase.CollectiveAfterHit or LeaveCase.CollectiveAhead => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
-                    LeaveCase.CollectiveOutmatched => BreakOffReason.Refused, _ => BreakOffReason.Beaten,
+                    LeaveCase.CollectiveOutmatched => BreakOffReason.Refused,
+                    _ => _firstShot < 0 ? BreakOffReason.Refused : BreakOffReason.Beaten, // no shot yet: a refusal, however hopeless (Ponytail on #614)
                 };
                 _breakHit = HitShip(view);
             }
