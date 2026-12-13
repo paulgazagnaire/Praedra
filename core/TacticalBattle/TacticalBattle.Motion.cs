@@ -296,6 +296,8 @@ public sealed partial class TacticalBattle
     private List<Tile>? TurnedPath(U u, Func<Tile, bool> goal, Func<Tile, int> facingAt, Func<Tile, bool>? inReach, bool blockAll, Tile? heur = null)
     {
         var ships = ShipBlocks(u, blockAll);
+        var memo = new sbyte[_occ.Length]; // goal(g) once per tile: each tile is a neighbour of six others
+        bool Goal(Tile g) { int i = _field.Idx(g); if (memo[i] == 0) { PathGoalTests++; memo[i] = goal(g) ? (sbyte)1 : (sbyte)2; } return memo[i] == 1; }
         int Into(Tile p)
         {
             if (inReach != null && inReach(p)) return -1;
@@ -303,7 +305,7 @@ public sealed partial class TacticalBattle
             {
                 int d = SDir(u.S, k);
                 var g = p.Step(d);
-                if (_field.In(g) && goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
+                if (_field.In(g) && Goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
             }
             return -1;
         }
@@ -415,11 +417,15 @@ public sealed partial class TacticalBattle
     private List<Tile>? FindPath(U u, Func<Tile, bool> isGoal, Tile? heur, bool blockAll, Func<Tile, bool>? avoid = null)
     {
         if (isGoal(u.Anchor)) return new List<Tile>();
+        PathSearches++;
         var ships = ShipBlocks(u, blockAll);
         // the fewest steps; among those the fewest 60-degree turns (a hex field has many shortest paths, and every zigzag costs a large ship
         // two turns); then the side-relative tile and direction order. A state is a tile and the heading the ship arrives with.
         // rule: m7-battle-tactical §7.1 (hexes)
         int n = _occ.Length, D = Dirs.Count;
+        // the goal test depends on the tile only and is dear (an attack's reach and line tests): asked once per tile, not once per heading
+        var memo = new sbyte[n];
+        bool Goal(Tile t) { int i = _field.Idx(t); if (memo[i] == 0) { PathGoalTests++; memo[i] = isGoal(t) ? (sbyte)1 : (sbyte)2; } return memo[i] == 1; }
         var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
         var gt = new int[n * D];
         var parent = new int[n * D]; Array.Fill(parent, -1);
@@ -433,10 +439,10 @@ public sealed partial class TacticalBattle
         {
             int st = q.Dequeue();
             if (closed[st]) continue;
-            closed[st] = true;
+            closed[st] = true; PathStates++;
             int pi = st / D, hd = st % D;
             var p = _field.At(pi);
-            if (pi != si && isGoal(p)) return TraceStates(parent, st, s0);
+            if (pi != si && Goal(p)) return TraceStates(parent, st, s0);
             for (int k = 0; k < D; k++)
             {
                 int d = SDir(u.S, k);
@@ -444,7 +450,7 @@ public sealed partial class TacticalBattle
                 if (!_field.In(nt)) continue;
                 int ni = _field.Idx(nt), ns = ni * D + d;
                 if (closed[ns] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships) || !SweepOk(u, p, hd, d, ships)) continue;
-                if (!isGoal(nt) && DeadEnd(u, nt, d)) continue;
+                if (DeadEnd(u, nt, d) && !Goal(nt)) continue; // DeadEnd first: false at once for every ship but an Edict
                 long ng = gs[st] + _p.StepOrtho;
                 int nturn = gt[st] + Dirs.TurnsBetween(hd, d);
                 if (ng > gs[ns] || (ng == gs[ns] && nturn >= gt[ns])) continue;
@@ -482,6 +488,7 @@ public sealed partial class TacticalBattle
     /// heading like <see cref="FindPath"/> so an Edict's turns are ones it can make (QA-154). rule: m7-battle-tactical §7.1 (T11)</summary>
     private List<Tile>? Nearest(U u, Tile goal, bool blockAll)
     {
+        PathSearches++;
         var ships = ShipBlocks(u, blockAll);
         int n = _occ.Length, D = Dirs.Count;
         var g = new long[n * D]; Array.Fill(g, long.MaxValue);
@@ -495,7 +502,7 @@ public sealed partial class TacticalBattle
         {
             int st = q.Dequeue();
             if (closed[st]) continue;
-            closed[st] = true;
+            closed[st] = true; PathStates++;
             int pi = st / D, hd = st % D;
             var p = _field.At(pi);
             long dd = Field.Dist2(p, goal);
