@@ -537,7 +537,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         // rule: §16.4.11 (Admiral, Step 6 B2)
         if (Hand && _a.HandRearguard > 0)
         {
-            var cover = caps.Where(u => !_cover.Contains(u.Id) && Armed(u) && u.CountdownTicksLeft < 0 && CannotGetOut(u, seen)).ToList();
+            // never a ship already on its way out: stopping one whose hyperdrive died on the way cost the Hand 6 points of escaped cost over
+            // 400 battles (it ran with the fleet and drew fire; stopped, it did not). rule: §16.4.11 (#608 review)
+            var cover = caps.Where(u => !_cover.Contains(u.Id) && Armed(u) && u.CountdownTicksLeft < 0 && u.Order != OrderKind.Retreat && CannotGetOut(u)).ToList();
             if (cover.Count > 0)
             {
                 foreach (var u in cover) _cover.Add(u.Id);
@@ -557,14 +559,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (stay.Count > 0 && seen.Count > 0) Fight(view, stay, seen, fresh, -1, orders, tick);
     }
 
-    /// <summary>A ship that cannot get out: no working hyperdrive, no working engines, or hull under RearguardHullPercent with a seen enemy that has
-    /// it within that enemy's reach (it will not live through the way to the edge and the jump). rule: §16.4.11</summary>
-    private bool CannotGetOut(UnitView u, List<UnitView> seen)
-    {
-        if (!CanJump(u) || u.Hits is { Count: > 3 } h && h[3] >= 4) return true;
-        if (u.Hull * 100 >= (long)_a.RearguardHullPercent * u.HullMax) return false;
-        return seen.Any(e => !e.IsSquadron && e.Tiles.Any(x => u.Tiles.Any(t => Field.Steps(x, t) <= Math.Max(1, C(e.ClassName).LongestReach))));
-    }
+    /// <summary>A ship that cannot get out: no working hyperdrive or no working engines (Admiral on #608: the low-hull clause is deleted).
+    /// rule: §16.4.11</summary>
+    private bool CannotGetOut(UnitView u) => !CanJump(u) || u.Hits is { Count: > 3 } h && h[3] >= 4;
 
     /// <summary>The ship's retreat edge away from the enemy's mean: an edge tile at 90 degrees or more from the way to it (else farther from
     /// it; else any); with none, a plain retreat. rule: §16.4.7</summary>

@@ -161,6 +161,11 @@ internal static class TacticalPace
         while (b.Phase == Phase.Running)
         {
             b.Step();
+            if (Environment.GetEnvironmentVariable("PACE_RATIO") == seed.ToString() && b.Tick % 10 == 1 && b.Tick > 100 && rc.Inner.LeaveTick < 0)
+            {
+                var ovr = b.ObserverView();
+                Console.WriteLine($"      t{b.Tick} C ratio {rc.Inner.Ratio} contact {rc.Inner.ContactRatio} H ratio {rh.Inner.Ratio} | " + string.Join(" ", ovr.Own.Where(u => !u.IsSquadron).Select(u => $"{u.Side.ToString()[0]}{u.Id}{u.ClassName[..2]}:{u.Hull * 100 / Math.Max(1, u.HullMax)}/{u.Shield * 100 / Math.Max(1, u.ShieldMax)}@{u.Anchor.X},{u.Anchor.Y}f{u.Facing}{u.Order.ToString()[..2]}{u.OrderTarget}")));
+            }
             var ev = b.DrainEvents(null);
             SideView? ov = null;
             foreach (var e in ev.OfType<CoveringWithdrawal>()) o.Cover.Add(e.Unit);
@@ -231,6 +236,8 @@ internal static class TacticalPace
             Console.WriteLine($"      cap seed {seed}: " + string.Join(" ", ovc.Own.Select(u => $"{u.Side.ToString()[0]}{u.Id}:{u.ClassName}@({u.Anchor.X},{u.Anchor.Y})f{u.Facing} {u.Order} hull {u.Hull * 100 / Math.Max(1, u.HullMax)}%")));
         }
         o.HandLeft = rh.Inner.Left > LeaveCase.None; o.CollLeft = rc.Inner.Left > LeaveCase.None;
+        if (Environment.GetEnvironmentVariable("PACE_LEAVES") == "1")
+            Console.WriteLine($"      leaves seed {seed}: C {rc.Inner.Left} contact {rc.Inner.ContactRatio} at {rc.Inner.LeaveRatio} t{rc.Inner.LeaveTick}; H {rh.Inner.Left} contact {rh.Inner.ContactRatio} at {rh.Inner.LeaveRatio} t{rh.Inner.LeaveTick}; first shot {o.R.FirstShotTick} end {o.R.Ticks}");
         for (int si = 0; si < 2; si++)
         {
             if (o.Break[si] < 0) continue;

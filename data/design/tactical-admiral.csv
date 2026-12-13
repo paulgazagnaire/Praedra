@@ -20,7 +20,6 @@ OrderGapTicks,30,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md
 QuietGoTicks,600,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 ReachEdgeTiles,2,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 ReachSharePercent,50,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
-RearguardHullPercent,25,Admiral,"m7-battle-tactical §16.4.11 (Admiral, Step 6 B2: hull under 25% with an enemy in reach cannot get out)"
 RowGapTiles,2,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 SecondRowMin,6,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 SpringShips,3,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
