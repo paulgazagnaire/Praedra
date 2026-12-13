@@ -21,12 +21,14 @@ internal static class TacticalSkill
 
     public static int Run(string[] a)
     {
-        string row = "main", policy = "none", hand = "", coll = ""; int n = 200, debris = -1; Side? owner = null; bool ownerSet = false;
+        string row = "main", policy = "none", hand = "", coll = "", side = ""; int n = 200, debris = -1; Side? owner = null; bool ownerSet = false;
         for (int i = 0; i < a.Length; i++)
             switch (a[i])
             {
                 case "--row": row = a[++i]; break;
                 case "--policy": policy = a[++i]; break;
+                case "--side": side = a[++i]; break;
+                case "--other": OtherPolicy = a[++i]; break;
                 case "--battles": n = int.Parse(a[++i]); break;
                 case "--hand": hand = a[++i]; break;
                 case "--coll": coll = a[++i]; break;
@@ -39,7 +41,7 @@ internal static class TacticalSkill
         if (coll != "") r = r with { Coll = coll };
         if (debris >= 0) r = r with { Debris = debris };
         if (ownerSet) r = r with { Owner = owner };
-        Side ps = policy == "refuse" ? Side.Collective : Side.Hand;
+        Side ps = policy == "refuse" || side == "collective" ? Side.Collective : Side.Hand;
         int pw = 0, ow = 0, nw = 0; double lostP = 0, lostO = 0; var trade = new List<double>(); int caps = 0, pLeft = 0, oLeft = 0;
         for (int s = 1; s <= n; s++)
         {
@@ -52,9 +54,46 @@ internal static class TacticalSkill
             lostP += lp; lostO += lo; trade.Add(lo - lp);
             if (res.EndedByCap) caps++;
             if (pl) pLeft++; if (ol) oLeft++;
+            if (Environment.GetEnvironmentVariable("SKILL_SEEDS") == "1") Console.WriteLine($"    seed {s}: {(pWin ? "policy" : oWin ? "other" : "none")} end {res.Ticks / 10} s ({res.Ticks} ticks, hash {res.Hash:X16}) lost policy {lp:F0} other {lo:F0}");
         }
         trade.Sort();
         Console.WriteLine($"| {row} | {policy} ({ps}) | {n} | {pw} | {ow} | {nw} | {lostO / n:F0} / {lostP / n:F0} | {trade.Average():F0} ({trade[n / 4]:F0} / {trade[n / 2]:F0} / {trade[3 * n / 4]:F0}) | {trade.Count(x => x > 0)} | {pLeft} / {oLeft} | {caps} | {Refused} {string.Join(",", Why.Select(kv => kv.Key + ":" + kv.Value))} | {Beams} | {Acts / Math.Max(1, n)} |");
+        if (Environment.GetEnvironmentVariable("SKILL_VARIETY") == "1")
+        {
+            // pairs of battles whose opening tracks differ by more than 3 hex steps at some sample (same length prefix)
+            int pairs = 0, differ = 0;
+            for (int i = 0; i < Tracks.Count; i++)
+                for (int j = i + 1; j < Tracks.Count; j++)
+                {
+                    int m = Math.Min(Tracks[i].Count, Tracks[j].Count);
+                    pairs++;
+                    if (Enumerable.Range(0, m).Any(k => Field.Steps(Tracks[i][k], Tracks[j][k]) > 3)) differ++;
+                }
+            Console.WriteLine($"    first-salvo zones: " + string.Join(", ", Zones.Select(kv => $"{kv.Key} {kv.Value}")) + $"; opening tracks differing by > 3 hexes: {differ} of {pairs} pairs ({(pairs == 0 ? 0 : differ * 100 / pairs)}%)");
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_OPEN") == "1")
+        {
+            long tot = Math.Max(1, OpenHitClass.Values.Sum());
+            Console.WriteLine($"    opening (first 30 s after the first shot): damage taken policy {OpenTaken[0] / 1000 / Math.Max(1, n)} / other {OpenTaken[1] / 1000 / Math.Max(1, n)} a battle; first salvo by policy {OpenFirstBy[0]}, other {OpenFirstBy[1]}; "
+                + "first capital ship lost: " + string.Join(", ", OpenFirstLost.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))
+                + "; policy damage taken by class: " + string.Join(", ", OpenHitClass.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value * 100 / tot}%")));
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1" && FirstShotAt.Count > 0)
+        {
+            FirstLossAt.Sort(); FirstShotAt.Sort();
+            Console.WriteLine($"    first capital ship lost: policy side {FirstLoss[0]}, other {FirstLoss[1]}; median first loss {(FirstLossAt.Count > 0 ? FirstLossAt[FirstLossAt.Count / 2] : -1)} s, median first shot {FirstShotAt[FirstShotAt.Count / 2]} s");
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
+        {
+            Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
+            var rl = RaidLen.OrderBy(x => x).ToList();
+            Console.WriteLine($"    OUTCOME policy side: wins by cost {WinsByCost}, field held {FieldHeld}; " + string.Join(", ", Outcomes.Select(kv => kv.Key + " " + kv.Value)));
+            Console.WriteLine($"    MARKS: something destroyed {SomethingDies}, Collective left having lost nothing {CollUnhurt} (after fire, nobody lost anything {CollUnhurtNobody})");
+            Console.WriteLine($"    Collective raids {rl.Count}: with a hit {RaidHit}; from the first shot median {(rl.Count == 0 ? 0 : rl[rl.Count / 2])} s; Collective break-offs: " + string.Join(", ", CollEnds.Select(kv => kv.Key + " " + kv.Value)));
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
+            for (int k = 0; k < 2; k++)
+                Console.WriteLine($"    {(k == 0 ? "policy side" : "other side")}: capital salvoes {Salvoes[k] / n} a battle; dealt hull {DealtH[k] / n / 1000} shield {DealtS[k] / n / 1000}; orders a battle " + string.Join(", ", OrderCount[k].Select(kv => $"{kv.Key} {kv.Value / (double)n:F0}")));
         return 0;
     }
 
@@ -63,45 +102,184 @@ internal static class TacticalSkill
 
     private static int Refused, Beams;
     /// <summary>Env SKILL_ASET: ComputerAdmiralParams for the policy side's admiral only (e.g. HandLeaveRatio=0: it never leaves).</summary>
+    private static readonly int[] FirstLoss = new int[2], OpenFirstBy = new int[2];
+    private static readonly long[] OpenTaken = new long[2];
+    private static readonly SortedDictionary<string, int> OpenFirstLost = new();
+    private static readonly SortedDictionary<string, long> OpenHitClass = new();
+    private static readonly List<int> FirstLossAt = new(), FirstShotAt = new();
     private static readonly ComputerAdmiralParams? Aset = Environment.GetEnvironmentVariable("SKILL_ASET") is { Length: > 0 } x ? TacticalPace.With(new ComputerAdmiralParams(), x) : null;
+    /// <summary>Env SKILL_OASET: ComputerAdmiralParams for the other side's computer admiral.</summary>
+    private static readonly ComputerAdmiralParams? OAset = Environment.GetEnvironmentVariable("SKILL_OASET") is { Length: > 0 } y ? TacticalPace.With(new ComputerAdmiralParams(), y) : null;
     private static readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
+    private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
+    private static readonly long[] ShipsLost = new long[2];
+    private static readonly List<int> RaidLen = new();
+    private static int RaidHit, WinsByCost, FieldHeld, SomethingDies, CollUnhurt, CollUnhurtNobody;
+    private static readonly SortedDictionary<string, int> Outcomes = new(StringComparer.Ordinal);
+    private static readonly SortedDictionary<string, int> CollEnds = new(StringComparer.Ordinal);
+    private static readonly List<List<Tile>> Tracks = new();
+    private static readonly SortedDictionary<string, int> Zones = new(StringComparer.Ordinal);
+
+    private static string OtherPolicy = "none";
+    private static readonly long[] Salvoes = new long[2], DealtH = new long[2], DealtS = new long[2];
+    private static readonly SortedDictionary<string, long>[] OrderCount = { new(StringComparer.Ordinal), new(StringComparer.Ordinal) };
+
+    /// <summary>Counts the orders an admiral gives, by kind (index 0 = the policy side).</summary>
+    private sealed class Counting : ITacticalAdmiral
+    {
+        private readonly ITacticalAdmiral _a; private readonly int _i;
+        public Counting(ITacticalAdmiral a, int i) { _a = a; _i = i; }
+        private sealed class S : IOrderSink
+        {
+            private readonly IOrderSink _s; private readonly int _i;
+            public S(IOrderSink s, int i) { _s = s; _i = i; }
+            private static bool Trace => Counting.Trace;
+            public int Tick;
+            public void Submit(TacticalOrder o)
+            {
+                var k = o.GetType().Name.Replace("Order", ""); OrderCount[_i][k] = OrderCount[_i].GetValueOrDefault(k) + 1;
+                if (_i == 0 && Trace) Console.WriteLine($"      t{Tick} {k} [{string.Join(",", o.Units)}] " + o switch { AttackOrder at => "-> " + at.Target, MoveOrder m => string.Join(";", m.Waypoints) + " f" + m.Facing, _ => "" });
+                _s.Submit(o);
+            }
+        }
+        public static bool Trace;
+        public void Think(SideView view, IOrderSink orders) => _a.Think(view, new S(orders, _i) { Tick = view.Tick });
+        void ITacticalAdmiral.Attach(IAdmiralContext context) => _a.Attach(context);
+        void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => _a.Deploy(view, new S(orders, _i));
+    }
+
+    private static (ITacticalAdmiral A, IComputerAdmiral? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
+    {
+        // "focus@v2": a player policy on top of version 2 (Step 7 re-measure: what can a player still add); plain names wrap version 1 (report 20)
+        bool onV2 = policy.EndsWith("@v2", StringComparison.Ordinal);
+        if (onV2) policy = policy[..^3];
+        switch (policy)
+        {
+            case "none": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
+            case "v1": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
+            case "computer": return (new ComputerAdmiral(data, p, side, aset), null);
+            case "scripted": return (new ScriptedAdmiral(data, p), null);
+            case "nearest": return (new Nearest(), null);
+            case "idle": return (new Idle(), null);
+            case "move90": return (new MoveOnce(900), null);
+            case "one75": return (new OneShip(750), null);
+            case "v3": return (new V3(data, p, false), null);
+            case "v3w": return (new V3(data, p, true), null);
+        }
+        IComputerAdmiral inner = onV2 ? new ComputerAdmiral(data, p, side, aset) : new ComputerAdmiralV1(data, p, side, aset);
+        Policy pol = policy switch
+        {
+            "rotate" => new Rotate(), "aggressive" => new Aggro(), "scrwings" => new ScrWings(), "scrfight" => new ScrFight(false), "nrfight" => new NrFight(), "v2" => new V2(), "scrfight-lv" => new ScrFight(true), "pin" => new Pin(), "cover" => new Cover(), "focus" => new Focus(), "refuse" => new Refuse(),
+            "wings-big" => new Wings(0), "wings-squad" => new Wings(1), "wings-hold" => new Wings(2),
+            _ => throw new ArgumentException($"unknown policy {policy}"),
+        };
+        pol.Init(inner, data, p, side);
+        return (new PolicyAdmiral(pol), inner);
+    }
 
     private static (TacticalResult R, bool PLeft, bool OLeft) One(RowDef r, string policy, Side ps, ulong seed)
     {
-        var data = TacticalData.Default; var p = new TacticalParams();
+        Counting.Trace = Environment.GetEnvironmentVariable("SKILL_TRACE") == seed.ToString();
+        var data = TacticalData.Default; var p = TacticalPace.With(new TacticalParams(), Environment.GetEnvironmentVariable("SKILL_SET"));
         var setup = new TacticalSetup
         {
+            Diameter = Environment.GetEnvironmentVariable("SKILL_D") is { Length: > 0 } dd ? int.Parse(dd) : 0, // field size sweep (report 22)
             Collective = TacticalPace.SideOf(r.Coll, Commander.Computer), Hand = TacticalPace.SideOf(r.Hand, Commander.Computer), Owner = r.Owner,
-            FieldSeed = seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
+            FieldSeed = Environment.GetEnvironmentVariable("SKILL_FIELD") is string fs ? ulong.Parse(fs) : seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
         };
         Side os = ps == Side.Hand ? Side.Collective : Side.Hand;
-        var other = new ComputerAdmiral(data, p, os);
-        ComputerAdmiral? inner = null;
-        ITacticalAdmiral pa;
-        switch (policy)
-        {
-            case "none": pa = inner = new ComputerAdmiral(data, p, ps, Aset); break;
-            case "scripted": pa = new ScriptedAdmiral(data, p); break;
-            case "nearest": pa = new Nearest(); break;
-            default:
-                inner = new ComputerAdmiral(data, p, ps, Aset);
-                Policy pol = policy switch
-                {
-                    "rotate" => new Rotate(), "aggressive" => new Aggro(), "pin" => new Pin(), "cover" => new Cover(), "focus" => new Focus(), "refuse" => new Refuse(),
-                    "wings-big" => new Wings(0), "wings-squad" => new Wings(1), "wings-hold" => new Wings(2),
-                    _ => throw new ArgumentException($"unknown policy {policy}"),
-                };
-                pol.Init(inner, data, p, ps);
-                pa = new PolicyAdmiral(pol);
-                break;
-        }
+        var (pa0, inner) = policy == "film" ? (new FilmOne(seed), null) : Make(policy, ps, Aset, data, p);
+        var (other0, _) = Make(OtherPolicy, os, OAset, data, p);
+        ITacticalAdmiral pa = new Counting(pa0, 0), other = new Counting(other0, 1);
         var b = ps == Side.Hand ? TacticalBattle.Create(setup, data, p, pa, other) : TacticalBattle.Create(setup, data, p, other, pa);
-        var res = b.Run();
+        TacticalResult res;
+        if (Environment.GetEnvironmentVariable("SKILL_VARIETY") == "1")
+        {
+            // opening variety (Admiral on #609): the policy side's capital-ship mean every 5 s for the first 60 s, and where the first salvo falls
+            var track = new List<Tile>(); Tile? zone = null;
+            b.Begin();
+            while (b.Phase == Phase.Running)
+            {
+                b.Step();
+                var ov = b.ObserverView();
+                if (b.Tick % 50 == 0 && b.Tick <= 600)
+                {
+                    var caps = ov.Own.Where(u => u.Side == ps && !u.IsSquadron).ToList();
+                    if (caps.Count > 0) track.Add(new Tile((int)caps.Average(u => (double)u.Anchor.X), (int)caps.Average(u => (double)u.Anchor.Y)));
+                }
+                if (zone == null)
+                    foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
+                    {
+                        var sh = ov.Own.FirstOrDefault(u => u.Id == sv.Shooter); var tg = ov.Own.FirstOrDefault(u => u.Id == sv.Target);
+                        if (sh == null || tg == null) continue;
+                        zone = new Tile((sh.Anchor.X + tg.Anchor.X) / 2, (sh.Anchor.Y + tg.Anchor.Y) / 2);
+                        break;
+                    }
+            }
+            res = b.Result!;
+            Tracks.Add(track);
+            int R = res.D / 2;
+            string z = zone is not Tile zt ? "none" : Field.Steps(zt, new Tile(0, 0)) * 3 <= R ? "centre" : Dirs.AsCompass[Dirs.Toward(new Tile(0, 0), zt)].ToString();
+            Zones[z] = Zones.GetValueOrDefault(z) + 1;
+        }
+        else if (pa0 is FilmOne fo && fo.Spec is string[] sp)
+        {
+            // the film's order goes in at its exact tick, not on an admiral's beat (the engine applies it at the start of that tick)
+            b.Begin();
+            int at = int.Parse(sp[1]);
+            while (b.Phase == Phase.Running) { if (b.Tick == at) fo.Give(b, ps); b.Step(); }
+            res = b.Result!;
+        }
+        else res = b.Run();
         var ev = b.DrainEvents(ps);
+        var all = b.DrainEvents(null).ToList();
+        if (Environment.GetEnvironmentVariable("SKILL_OPEN") == "1" && res.FirstShotTick >= 0) // the opening exchange (report 23 dissection)
+        {
+            int f0 = res.FirstShotTick;
+            var cap = res.Units.Where(x => !data.Class(x.ClassName).IsSquadron).ToDictionary(x => x.Id);
+            long[] dmg = new long[2]; // damage taken by each side's capital ships in the first 30 s after the first shot (policy side 0)
+            foreach (var d in all.OfType<Damage>().Where(d => d.Tick <= f0 + 300 && cap.ContainsKey(d.Target)))
+                dmg[cap[d.Target].Side == ps ? 0 : 1] += d.ShieldLost + d.HullLost;
+            OpenTaken[0] += dmg[0]; OpenTaken[1] += dmg[1];
+            var s0 = all.OfType<Salvo>().FirstOrDefault(x => x.Shooter >= 0);
+            if (s0 != null) { if (res.Units[s0.Shooter].Side == ps) OpenFirstBy[0]++; else OpenFirstBy[1]++; }
+            var first = res.Units.Where(x => x.End == UnitEnd.Destroyed && cap.ContainsKey(x.Id)).OrderBy(x => x.SecondsOnField).ThenBy(x => x.Id).FirstOrDefault();
+            if (first != null) { string k = (first.Side == ps ? "policy " : "other ") + first.ClassName; OpenFirstLost[k] = OpenFirstLost.GetValueOrDefault(k) + 1; }
+            // the policy side's ships the enemy hit in the first 30 s: which classes took the fire
+            foreach (var d in all.OfType<Damage>().Where(d => d.Tick <= f0 + 300 && cap.ContainsKey(d.Target) && cap[d.Target].Side == ps))
+                OpenHitClass[cap[d.Target].ClassName] = OpenHitClass.GetValueOrDefault(cap[d.Target].ClassName) + d.ShieldLost + d.HullLost;
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1") // who loses the first capital ship, and when (report 22: why the main row flips)
+        {
+            var first = res.Units.Where(x => x.End == UnitEnd.Destroyed && !data.Class(x.ClassName).IsSquadron).OrderBy(x => x.SecondsOnField).ThenBy(x => x.Id).FirstOrDefault();
+            if (first != null) { FirstLoss[first.Side == ps ? 0 : 1]++; FirstLossAt.Add(first.SecondsOnField); }
+            FirstShotAt.Add(res.FirstShotTick / 10);
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_COVER") == "1") // seeds where a rearguard covers a withdrawal (for the screen's film)
+            foreach (var cw in ev.OfType<CoveringWithdrawal>()) Console.WriteLine($"    seed {seed}: {res.Units[cw.Unit].ClassName} {cw.Unit} covers the withdrawal at {cw.Tick / 10} s, end {res.Ticks / 10} s, its end {res.Units[cw.Unit].End}");
         Refused += ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().Count();
         foreach (var g in ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().GroupBy(x => x.Reason)) Why[g.Key] = Why.GetValueOrDefault(g.Key) + g.Count();
         Beams += b.DrainEvents(os).OfType<HoldBeamOn>().Count();
-        return (res, inner != null && inner.Left > LeaveCase.None, other.Left > LeaveCase.None);
+        foreach (var u in res.Units) { int k = u.Side == ps ? 0 : 1; DealtH[k] += u.DealtHull; DealtS[k] += u.DealtShield; }
+        foreach (var sv in all.OfType<Salvo>())
+            if (sv.Shooter >= 0) { var sh = res.Units[sv.Shooter]; if (!data.Class(sh.ClassName).IsSquadron) Salvoes[sh.Side == ps ? 0 : 1]++; }
+        string why = pa0 is IComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
+        if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
+        foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
+        // the Collective's raids (report 23 appendix): broke off after contact; hit = it named a ship destroyed or crippled; length from the first shot
+        if (res.BreakOff[(int)Side.Collective] is BreakOffReason.AfterHit or BreakOffReason.Late or BreakOffReason.Beaten && res.FirstShotTick >= 0)
+        { RaidLen.Add((res.Ticks - res.FirstShotTick) / 10); if (res.BreakOffHit[(int)Side.Collective] >= 0) RaidHit++; }
+        { var bo = res.BreakOff[(int)Side.Collective].ToString(); CollEnds[bo] = CollEnds.GetValueOrDefault(bo) + 1; }
+        // the Admiral's outcome by cost (T120): the policy side's class, and whether it held the field
+        { var oc = res.Outcome[(int)ps]; Outcomes[oc.ToString()] = Outcomes.GetValueOrDefault(oc.ToString()) + 1; if (oc.IsWin()) WinsByCost++;
+          if (oc is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused) FieldHeld++; }
+        bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
+        // the Admiral's First battle marks (2026-12-13): something destroyed on either side; the Collective leaves having lost nothing (and of
+        // those, after fire was exchanged with nobody losing anything)
+        { long lh = res.CostLost[(int)Side.Hand], lc = res.CostLost[(int)Side.Collective];
+          if (lh + lc > 0) SomethingDies++;
+          if (Left(Side.Collective) && lc == 0) { CollUnhurt++; if (res.FirstShotTick >= 0 && lh == 0) CollUnhurtNobody++; } }
+        return (res, Left(ps), Left(os));
     }
 
     // ------------------------------------------------------------------ helpers
@@ -156,11 +334,11 @@ internal static class TacticalSkill
 
     private abstract class Policy
     {
-        public ComputerAdmiral Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
+        public IComputerAdmiral Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
         public SideView V = null!;
         /// <summary>Units the policy controls now: the inner admiral's orders for them are dropped.</summary>
         public readonly HashSet<int> Held = new();
-        public void Init(ComputerAdmiral inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
+        public void Init(IComputerAdmiral inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
         public virtual void Before(SideView v) { }
         public virtual void After(SideView v, IOrderSink sink) { }
         public virtual TacticalOrder? Filter(TacticalOrder o)
@@ -208,6 +386,71 @@ internal static class TacticalSkill
         }
     }
 
+    // ------------------------------------------------------------------ new-player floors (Admiral 2026-12-13, permanent rows): a player who gives
+    // no order at all ("idle"), and one who gives ONE move order at 1:30 and then watches ("move90"): all capital ships to the nearest seen enemy
+    // capital ship, else its marker, else the field's centre. Both play on the default behaviour (Defensive, with self-defence).
+
+    private sealed class Idle : ITacticalAdmiral
+    {
+        public void Think(SideView v, IOrderSink sink) { }
+    }
+
+    // the screen's filmed one-order play (Admiral 2026-12-13, film-strips/first-battle-seeds-v2/replay): per seed one order, exactly as the
+    // engine's order log has it: SKILL_FILM="seed:tick:unit:A:target;seed:tick:unit:M:x,y;..." (no entry for a seed = no order)
+    private sealed class FilmOne : ITacticalAdmiral
+    {
+        public readonly string[]? Spec;
+        public FilmOne(ulong seed) => Spec = (Environment.GetEnvironmentVariable("SKILL_FILM") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Split(':')).FirstOrDefault(x => x[0] == seed.ToString());
+        public void Think(SideView v, IOrderSink sink) { } // the order is given by the run loop at its exact tick
+        public void Give(TacticalBattle b, Side side)
+        {
+            int u = int.Parse(Spec![2]);
+            if (Spec[3] == "A") b.Submit(side, new AttackOrder(new[] { u }, int.Parse(Spec[4])));
+            else { var xy = Spec[4].Split(','); b.Submit(side, new MoveOrder(new[] { u }, new[] { new Tile(int.Parse(xy[0]), int.Parse(xy[1])) })); }
+        }
+    }
+
+    // the screen's filmed play as a permanent row (Admiral 2026-12-13): at 1:15 the own capital ship nearest the fleet's middle attacks the enemy
+    // nearest it that is seen; with none seen it moves 5 steps toward the field's centre; then nothing
+    private sealed class OneShip : ITacticalAdmiral
+    {
+        private readonly int _at; private bool _done;
+        public OneShip(int at) => _at = at;
+        public void Think(SideView v, IOrderSink sink)
+        {
+            if (_done || v.Tick < _at) return;
+            _done = true;
+            var own = v.Own.Where(u => !u.IsSquadron && u.Order != OrderKind.Retreat).ToList();
+            if (own.Count == 0) return;
+            var c = Mean(own);
+            var u = own.OrderBy(x => Field.Dist2(x.Anchor, c)).ThenBy(x => x.Id).First();
+            var e = v.Enemies.Where(x => !x.IsSquadron).OrderBy(x => Field.Steps(x.Anchor, u.Anchor)).ThenBy(x => x.Id).FirstOrDefault();
+            if (e != null) { sink.Submit(new AttackOrder(new[] { u.Id }, e.Id)); return; }
+            var to = Enumerable.Range(-6, 13).SelectMany(dx => Enumerable.Range(-6, 13).Select(dy => new Tile(u.Anchor.X + dx, u.Anchor.Y + dy)))
+                .Where(t => Field.Steps(u.Anchor, t) == 5).OrderBy(t => Field.Steps(t, new Tile(0, 0))).ThenBy(t => t.X).ThenBy(t => t.Y).First();
+            sink.Submit(new MoveOrder(new[] { u.Id }, new[] { to }));
+        }
+    }
+
+    private sealed class MoveOnce : ITacticalAdmiral
+    {
+        private readonly int _at; private bool _done;
+        public MoveOnce(int at) => _at = at;
+        public void Think(SideView v, IOrderSink sink)
+        {
+            if (_done || v.Tick < _at) return;
+            _done = true;
+            var own = v.Own.Where(u => !u.IsSquadron && u.Order != OrderKind.Retreat).ToList();
+            if (own.Count == 0) return;
+            var c = Mean(own);
+            var to = v.Enemies.Where(e => !e.IsSquadron).Select(e => e.Anchor).Concat(v.Markers.Where(m => !D_.Class(m.ClassName).IsSquadron).Select(m => m.Anchor))
+                .OrderBy(t => Field.Dist2(t, c)).ThenBy(t => t.X).ThenBy(t => t.Y).DefaultIfEmpty(new Tile(0, 0)).First();
+            sink.Submit(new MoveOrder(own.Select(u => u.Id).ToList(), new[] { to }));
+        }
+        private static readonly TacticalData D_ = TacticalData.Default;
+    }
+
     // ------------------------------------------------------------------ floor: select all, attack the enemy nearest the fleet
 
     private sealed class Nearest : ITacticalAdmiral
@@ -244,6 +487,247 @@ internal static class TacticalSkill
             _set = true;
             sink.Submit(new SetBehaviourOrder(v.Own.Select(u => u.Id).ToList(), Behaviour.Aggressive));
         }
+    }
+
+    // ------------------------------------------------------------------ dissection: the scripted admiral's wings on the computer admiral
+    // each wing attacks the nearest enemy squadron within ScriptedWingGuardTiles of own capital ships, else the line's focus (the target most own
+    // capital ships attack); with neither, the computer admiral keeps it
+
+    private sealed class ScrWings : Policy
+    {
+        private readonly Dictionary<int, int> _t = new();
+        public override void Before(SideView v)
+        {
+            Held.Clear(); _t.Clear();
+            var own = v.Own.Where(u => !u.IsSquadron).ToList();
+            var squads = v.Own.Where(q => q.IsSquadron && !q.Docked && q.Order != OrderKind.Recall).ToList();
+            if (squads.Count == 0) return;
+            long g = P.ScriptedWingGuardTiles;
+            var threats = v.Enemies.Where(e => e.IsSquadron && own.Any(c => c.Tiles.Any(t => Field.Steps(t, e.Anchor) <= g))).ToList();
+            int focus = own.Where(u => u.Order == OrderKind.Attack && v.Enemies.Any(e => e.Id == u.OrderTarget && !e.IsSquadron))
+                .GroupBy(u => u.OrderTarget).OrderByDescending(x => x.Count()).ThenBy(x => x.Key).Select(x => x.Key).DefaultIfEmpty(-1).First();
+            foreach (var wing in squads.GroupBy(q => q.Wing).OrderBy(w => w.Key))
+            {
+                var lead = wing.OrderBy(q => q.Id).First();
+                int target = threats.OrderBy(e => Field.Dist2(lead.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(-1).First();
+                if (target < 0) target = focus;
+                if (target < 0) continue;
+                foreach (var q in wing) { Held.Add(q.Id); _t[q.Id] = target; }
+            }
+        }
+        public override void After(SideView v, IOrderSink sink)
+        {
+            foreach (var q in v.Own.Where(q => _t.ContainsKey(q.Id))) Attack(sink, q, _t[q.Id]);
+        }
+    }
+
+    // ------------------------------------------------------------------ dissection: the computer admiral until first contact, the scripted admiral after it
+    // (keepLeave: the computer admiral's leave rules still decide when to go; the scripted admiral's own retreat is dropped)
+
+    private sealed class ScrFight : Policy
+    {
+        private readonly bool _keepLeave; private ScriptedAdmiral? _sa; private bool _contact;
+        public ScrFight(bool keepLeave) { _keepLeave = keepLeave; }
+        public override void Before(SideView v)
+        {
+            Held.Clear();
+            if (!_contact && v.Enemies.Any(e => !e.IsSquadron)) { _contact = true; _sa = new ScriptedAdmiral(D, P); }
+            if (_contact) foreach (var u in v.Own) Held.Add(u.Id);
+        }
+        public override TacticalOrder? Filter(TacticalOrder o)
+        {
+            if (_contact && (o is SetBehaviourOrder || o is LaunchOrder || o is RecallOrder || o is InterdictionOrder || o is HoldBeamOrder)) return null;
+            return base.Filter(o);
+        }
+        private sealed class NoRetreat : IOrderSink
+        {
+            private readonly IOrderSink _s; public NoRetreat(IOrderSink s) { _s = s; }
+            public void Submit(TacticalOrder o) { if (o is RetreatOrder or RecallOrder) return; _s.Submit(o); }
+        }
+        public override void After(SideView v, IOrderSink sink)
+        {
+            if (_sa != null) _sa.Think(v, _keepLeave ? new NoRetreat(sink) : sink);
+        }
+    }
+
+    // ------------------------------------------------------------------ dissection: the computer admiral until first contact, then "select all,
+    // attack the enemy nearest the fleet" (a ship that cannot hurt it takes the nearest it can hurt); squadrons out go with the line
+
+    private sealed class NrFight : Policy
+    {
+        private bool _contact;
+        public override void Before(SideView v)
+        {
+            Held.Clear();
+            if (!_contact && v.Enemies.Any(e => !e.IsSquadron)) _contact = true;
+            if (_contact) foreach (var u in v.Own.Where(u => u.Order != OrderKind.Retreat)) Held.Add(u.Id);
+        }
+        public override void After(SideView v, IOrderSink sink)
+        {
+            if (!_contact) return;
+            var own = v.Own.Where(u => Held.Contains(u.Id) && !(u.IsSquadron && u.Docked)).ToList();
+            var caps = own.Where(u => !u.IsSquadron).ToList();
+            if (caps.Count == 0) return;
+            var c = Mean(caps);
+            var seen = SeenCaps(v);
+            var marks = v.Markers.Where(m => !D.Class(m.ClassName).IsSquadron).ToList();
+            if (seen.Count == 0 && marks.Count == 0) return;
+            int t = seen.Count > 0 ? seen.OrderBy(e => Field.Dist2(e.Anchor, c)).ThenBy(e => e.Id).First().Id
+                                   : marks.OrderBy(m => Field.Dist2(m.Anchor, c)).ThenBy(m => m.Id).First().Id;
+            var te = seen.FirstOrDefault(e => e.Id == t);
+            foreach (var u in own.Where(u => D.Class(u.ClassName).HasWeapon))
+            {
+                int tt = t;
+                if (te != null && !u.IsSquadron && !CanHurt(u, te))
+                {
+                    var alt = seen.Where(e => CanHurt(u, e)).OrderBy(e => Field.Dist2(e.Anchor, u.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (alt != null) tt = alt.Id;
+                }
+                Attack(sink, u, tt);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ candidate fight v2: from first contact, Aggressive, carriers launch; one
+    // target for the whole fleet: the quickest kill among enemies some own ship reaches (switch only for a kill 30% quicker), else the enemy
+    // nearest the fleet; a ship that cannot hurt it takes the nearest it can hurt; wings take enemy squadrons near own capital ships, else the target
+
+    private sealed class V2 : Policy
+    {
+        private bool _contact; private int _t = -1;
+        public override void Before(SideView v)
+        {
+            Held.Clear();
+            if (!_contact && v.Enemies.Any(e => !e.IsSquadron)) _contact = true;
+            if (_contact) foreach (var u in v.Own.Where(u => u.Order != OrderKind.Retreat)) Held.Add(u.Id);
+        }
+        public override TacticalOrder? Filter(TacticalOrder o) => _contact && (o is SetBehaviourOrder || o is LaunchOrder || o is RecallOrder) ? null : base.Filter(o);
+        private bool _set;
+        public override void After(SideView v, IOrderSink sink)
+        {
+            if (!_contact) return;
+            if (!_set) { _set = true; sink.Submit(new SetBehaviourOrder(v.Own.Select(u => u.Id).ToList(), Behaviour.Aggressive)); }
+            foreach (var c in v.Own.Where(c => !c.IsSquadron && c.DockedSquadrons is { Count: > 0 } && c.LaunchTicksLeft < 0 && c.Order != OrderKind.Retreat)) sink.Submit(new LaunchOrder(c.Id));
+            var caps = v.Own.Where(u => Held.Contains(u.Id) && !u.IsSquadron).ToList();
+            var line = caps.Where(u => Armed(u, D)).ToList();
+            var seen = SeenCaps(v);
+            var marks = v.Markers.Where(m => !D.Class(m.ClassName).IsSquadron).ToList();
+            if (line.Count == 0 || (seen.Count == 0 && marks.Count == 0)) return;
+            var c0 = Mean(line);
+            var mine = line.Select(u => new Fighting(D.Class(u.ClassName), u.Hull * 1000 / Math.Max(1, u.HullMax), u.Shield, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
+            long Ttk(UnitView e)
+            {
+                var ef = new Fighting(D.Class(e.ClassName), e.Hull * 1000 / Math.Max(1, e.HullMax), e.Shield, 0);
+                long dps = 0;
+                for (int i = 0; i < line.Count; i++) if (Dist(line[i], e.Tiles) <= Math.Max(1, D.Class(line[i].ClassName).LongestReach)) dps += M.FacingDps(mine[i], ef);
+                return dps <= 0 ? long.MaxValue : (e.Hull + e.Shield) * 1000 / dps;
+            }
+            var inReach = seen.Select(e => (E: e, T: Ttk(e))).Where(x => x.T < long.MaxValue).OrderBy(x => x.T).ThenBy(x => x.E.Id).ToList();
+            var cur = seen.FirstOrDefault(e => e.Id == _t);
+            if (inReach.Count > 0)
+            {
+                long curT = cur == null ? long.MaxValue : Ttk(cur);
+                if (cur == null || curT == long.MaxValue || inReach[0].T * 10 < curT * 7) _t = inReach[0].E.Id;
+            }
+            else if (cur == null)
+                _t = seen.Count > 0 ? seen.OrderBy(e => Field.Dist2(e.Anchor, c0)).ThenBy(e => e.Id).First().Id
+                                    : (v.Markers.Any(m => m.Id == _t) ? _t : marks.OrderBy(m => Field.Dist2(m.Anchor, c0)).ThenBy(m => m.Id).First().Id);
+            var te = seen.FirstOrDefault(e => e.Id == _t);
+            foreach (var u in line)
+            {
+                int tt = _t;
+                if (te != null && !CanHurt(u, te))
+                {
+                    var alt = seen.Where(e => CanHurt(u, e)).OrderBy(e => Field.Dist2(e.Anchor, u.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (alt != null) tt = alt.Id;
+                }
+                Attack(sink, u, tt);
+            }
+            long g = P.ScriptedWingGuardTiles;
+            var threats = v.Enemies.Where(e => e.IsSquadron && caps.Any(c => c.Tiles.Any(t => Field.Steps(t, e.Anchor) <= g))).ToList();
+            foreach (var q in v.Own.Where(q => q.IsSquadron && !q.Docked && q.Order != OrderKind.Recall && Held.Contains(q.Id)))
+            {
+                int qt = threats.OrderBy(e => Field.Dist2(q.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(_t).First();
+                Attack(sink, q, qt);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ candidate v3: the scripted admiral (approach, line, engage, morale, specials),
+    // with its attack orders replaced, once it has engaged, by v2's target choice (quickest kill in reach, else nearest the fleet); with
+    // ownWings the wings follow v2 as well (else the script's wings)
+
+    private sealed class V3 : ITacticalAdmiral
+    {
+        private readonly ScriptedAdmiral _sa; private readonly TacticalData D; private readonly TacticalMath M; private readonly TacticalParams P; private readonly bool _wings;
+        private bool _engaged; private int _t = -1;
+        public V3(TacticalData d, TacticalParams p, bool wings) { _sa = new ScriptedAdmiral(d, p); D = d; P = p; M = new TacticalMath(d, p); _wings = wings; }
+        private sealed class F : IOrderSink
+        {
+            private readonly IOrderSink _s; private readonly V3 _o; private readonly SideView _v;
+            public F(IOrderSink s, V3 o, SideView v) { _s = s; _o = o; _v = v; }
+            public void Submit(TacticalOrder o)
+            {
+                if (o is AttackOrder ao)
+                {
+                    bool caps = ao.Units.Any(id => _v.Own.Any(u => u.Id == id && !u.IsSquadron));
+                    if (caps) _o._engaged = true;
+                    if (_o._engaged && (caps || _o._wings)) return;
+                }
+                _s.Submit(o);
+            }
+        }
+        public void Think(SideView v, IOrderSink sink)
+        {
+            _sa.Think(v, new F(sink, this, v));
+            if (!_engaged || _sa.Retreating) return;
+            var caps = v.Own.Where(u => !u.IsSquadron && u.Order != OrderKind.Retreat && u.Order != OrderKind.HoldBeam).ToList();
+            var line = caps.Where(u => Armed(u, D)).ToList();
+            var seen = v.Enemies.Where(e => !e.IsSquadron).ToList();
+            var marks = v.Markers.Where(m => !D.Class(m.ClassName).IsSquadron).ToList();
+            if (line.Count == 0 || (seen.Count == 0 && marks.Count == 0)) return;
+            var c0 = Mean(line);
+            var mine = line.Select(u => new Fighting(D.Class(u.ClassName), u.Hull * 1000 / Math.Max(1, u.HullMax), u.Shield, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
+            long Ttk(UnitView e)
+            {
+                var ef = new Fighting(D.Class(e.ClassName), e.Hull * 1000 / Math.Max(1, e.HullMax), e.Shield, 0);
+                long dps = 0;
+                for (int i = 0; i < line.Count; i++) if (Dist(line[i], e.Tiles) <= Math.Max(1, D.Class(line[i].ClassName).LongestReach)) dps += M.FacingDps(mine[i], ef);
+                return dps <= 0 ? long.MaxValue : (e.Hull + e.Shield) * 1000 / dps;
+            }
+            bool CanHurt(UnitView u, UnitView e) => M.PerBattery(D.Class(u.ClassName), D.Class(e.ClassName), e.Shield > 0).Any(x => x > 0);
+            var inReach = seen.Select(e => (E: e, T: Ttk(e))).Where(x => x.T < long.MaxValue).OrderBy(x => x.T).ThenBy(x => x.E.Id).ToList();
+            var cur = seen.FirstOrDefault(e => e.Id == _t);
+            if (inReach.Count > 0)
+            {
+                long curT = cur == null ? long.MaxValue : Ttk(cur);
+                if (cur == null || curT == long.MaxValue || inReach[0].T * 10 < curT * 7) _t = inReach[0].E.Id;
+            }
+            else if (cur == null)
+                _t = seen.Count > 0 ? seen.OrderBy(e => Field.Dist2(e.Anchor, c0)).ThenBy(e => e.Id).First().Id
+                                    : (v.Markers.Any(m => m.Id == _t) ? _t : marks.OrderBy(m => Field.Dist2(m.Anchor, c0)).ThenBy(m => m.Id).First().Id);
+            var te = seen.FirstOrDefault(e => e.Id == _t);
+            foreach (var u in line)
+            {
+                int tt = _t;
+                if (te != null && !CanHurt(u, te))
+                {
+                    var alt = seen.Where(e => CanHurt(u, e)).OrderBy(e => Field.Dist2(e.Anchor, u.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (alt != null) tt = alt.Id;
+                }
+                if (!(u.Order == OrderKind.Attack && u.OrderTarget == tt)) sink.Submit(new AttackOrder(new[] { u.Id }, tt));
+            }
+            if (!_wings) return;
+            long g = P.ScriptedWingGuardTiles;
+            var threats = v.Enemies.Where(e => e.IsSquadron && caps.Any(c => c.Tiles.Any(t => Field.Steps(t, e.Anchor) <= g))).ToList();
+            foreach (var q in v.Own.Where(q => q.IsSquadron && !q.Docked && q.Order != OrderKind.Recall))
+            {
+                int qt = threats.OrderBy(e => Field.Dist2(q.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(_t).First();
+                if (!(q.Order == OrderKind.Attack && q.OrderTarget == qt)) sink.Submit(new AttackOrder(new[] { q.Id }, qt));
+            }
+        }
+        void ITacticalAdmiral.Attach(IAdmiralContext context) => ((ITacticalAdmiral)_sa).Attach(context);
+        void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => ((ITacticalAdmiral)_sa).Deploy(view, orders);
     }
 
     // ------------------------------------------------------------------ 1. rotate: shields down and hull under half, pull back until shields are back

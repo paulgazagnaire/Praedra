@@ -40,6 +40,41 @@ public sealed record ComputerAdmiralParams
     public int WingRelaunchPercent { get; init; } = 80;
     /// <summary>A ship under this hull share counts as crippled. rule: §16.4 (Collective leave a)</summary>
     public int CripplePercent { get; init; } = 30;
+
+    /// <summary>Version 2: the Collective's leave layer (its character) on top of the shared fighting core; off = it fights to the floor like the
+    /// Hand. rule: m7-battle-tactical §16.5.8 (Admiral on #609)</summary>
+    public bool CollectiveCharacter { get; init; } = true;
+
+    /// <summary>Version 2: the attacker's search route is drawn per battle (the Hand: centre HandCentreIn5 times in 5, else west or east; the
+    /// Collective: west or east), so openings vary with the seed (spec 10 test 9, T92). rule: m7-battle-tactical §16.5.3</summary>
+    public bool SeedRoutes { get; init; } = true;
+
+    /// <summary>Version 2: a ship whose target stands inside its longest reach and outside the target's own stops there and fires (spec 10's
+    /// "longer guns keep distance"): 0 never (the engine's Attack brings the strongest side's whole broadside into reach), 1 the Hand's style only,
+    /// 2 both. DEFAULT 0 (rules lead, measured: the Hand +16 wins in 200 against the script on the fair matchup, but against "attack nearest"
+    /// 173 to 85 on the main one and 184 to 171 on fair; the Collective loses by it everywhere).
+    /// rule: §16.5.4</summary>
+    public int HoldLongReach { get; init; } = 0;
+
+    /// <summary>Version 2: how far west or east of the centre the drawn route's mid-field tile lies, in percent of half the field's radius
+    /// (version 1: 100). rule: m7-battle-tactical §16.5.3</summary>
+    public int RouteShiftPercent { get; init; } = 100;
+
+    /// <summary>Version 2: how many lanes the drawn route chooses among (odd; 3 = west, centre, east), spaced evenly out to RouteShiftPercent.
+    /// rule: m7-battle-tactical §16.5.2</summary>
+    public int RouteLanes { get; init; } = 3;
+
+    /// <summary>Version 2, the Collective's leave after a hit: 0 = when the strength ratio has dropped CollectiveHitDropPoints under its ratio at
+    /// contact and is under CollectiveHitLeaveRatio (version 1's case a); above 0 = when the cost it has lost reaches this percent of the cost it
+    /// has seen the enemy lose. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveTradeTurnPercent { get; init; } = 100;
+    /// <summary>Version 2, the Collective's hit must be worth the trip (Admiral on report 21: "a raid that kills a 14-cost escort is not a visible
+    /// hit"): the hit counts only once the cost it has destroyed or crippled reaches this percent of the enemy cost it has seen; until then it
+    /// fights on unless outmatched (ratio under CollectiveLeaveRatio). 0 = any hit counts. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveHitMinPercent { get; init; } = 0;
+    /// <summary>Version 2, the Collective's leave after a hit waits this long after its first shot (Admiral on the field-size sweep: the first
+    /// exchange on a short approach should not decide the battle). 0 = no wait. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveTradeGraceTicks { get; init; } = 0;
     /// <summary>With this little quiet left before its field closes, an attacker goes for a marker (60 s). rule: §16.4 (find)</summary>
     public int QuietGoTicks { get; init; } = 600;
     /// <summary>The Hand's admiral takes the centre route this many times in 5. rule: §16.4 (characters)</summary>
@@ -65,6 +100,43 @@ public sealed record ComputerAdmiralParams
     public int CollectiveLeaveRatio { get; init; } = 60;
     public int CollectiveLateTicks { get; init; } = 2400;
     public int CollectiveStayRatio { get; init; } = 130;
+
+    /// <summary>Version 2, the Collective's character: the trade has turned only when the cost it has lost exceeds the cost it has seen the enemy
+    /// lose by more than this percent of its own starting cost; with it on, a hit side under CollectiveLeaveRatio leaves at once (0 = off: any
+    /// deficit turns it). rule: m7-battle-tactical §16.5.8 (Admiral on report 23)</summary>
+    public int CollectiveTradeMarginPercent { get; init; } = 0;
+    /// <summary>Version 2, the Collective's character: once fire has been exchanged it does not leave under HandLeaveRatio until it has lost a
+    /// capital ship; refusing battle happens before the first shot or not at all (Admiral 2026-12-13: a First battle where the Collective leaves
+    /// unhurt half the time is the fleeing AI the Steam data punishes). Admiral DEFAULT on (2026-12-13, report 23 appendix E). rule: m7-battle-tactical §16.5.8</summary>
+    public bool CollectiveStaysOnceFired { get; init; } = true;
+    /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
+    public int TargetMemoryTicks { get; init; } = 100;
+    /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
+    public int RetargetPercent { get; init; } = 70;
+    /// <summary>Version 2's blind advance moves in bounds of this many tiles (the script's 4). rule: §16.4.4</summary>
+    public int BoundTiles { get; init; } = 4;
+    /// <summary>Version 2's defender takes version 1's hold position at deployment (switch; Step 7 measures it). rule: §16.4.3</summary>
+    public bool DefenderHoldPosition { get; init; }
+    /// <summary>Version 2: a free Hold-beam ship holds the best enemy it may hold once the line engages, and the line kills it (switch; Step 7
+    /// add-on a). rule: §16.4.6</summary>
+    public bool OffensivePin { get; init; }
+    /// <summary>Version 2: with no enemy squadron near our capital ships, the wings go for the biggest enemy capital ship (switch; Step 7 add-on b).
+    /// rule: §16.4.9</summary>
+    public bool WingsOnBiggest { get; init; }
+    /// <summary>Version 2: squadrons handled as the script does, a wing as one body on the threat nearest its lead squadron (switch; Admiral on
+    /// report 21, fair Hand seat dissection, report 22). rule: §16.5.5</summary>
+    public bool WingsAsWings { get; init; }
+    /// <summary>Version 2: a capital ship whose class hull + shield is under this percent of its side's mean stands back with the unarmed hulls
+    /// while a sturdier ship holds the line (0 = off; report 23 dissection). rule: §16.5.9</summary>
+    public int FragileBackPercent { get; init; } = 0;
+
+    /// <summary>A line ship does not come into its reach of the target more than this many ticks before the line's slowest ship; it waits
+    /// unless an enemy has it in reach (0 = off). rule: §16.5.9 (report 23)</summary>
+    public int EnterTogetherTicks { get; init; } = 0;
+    /// <summary>Version 2's target rule: 0 quickest kill in reach (v3w), 1 the script's focus, 2 the script's score re-ranked, 3 value rate,
+    /// 4 the script's score in reach else the nearest, 5 rule 2 when stronger else 0, 6 cost destroyed per second in reach (report 23)
+    /// (Step 7 measures them). rule: §16.5</summary>
+    public int TargetRule { get; init; }
     /// <summary>A defender picks its hold position among this many best by its generator. rule: §16.4 (deploy)</summary>
     public int DeployChoices { get; init; } = 3;
 

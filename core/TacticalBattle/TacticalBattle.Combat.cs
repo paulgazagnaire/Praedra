@@ -17,8 +17,11 @@ public sealed partial class TacticalBattle
             if (u.C.IsSquadron) { PlanSquadron(u); continue; }
             switch (u.Kind)
             {
-                case OrderKind.Attack: PlanAttackBeat(u); break;
+                case OrderKind.Attack:
+                    if (u.SelfDefence && (SelfDefenceEnds(u) || AtLeash(u) && StopAtLeash(u))) break;
+                    PlanAttackBeat(u); break;
                 case OrderKind.HoldBeam: PlanAttackBeat(u); break; // closes like an attack, to beam reach. rule: m7-battle-tactical §15.2
+                case OrderKind.Move when u.Auto && u.Beh == Behaviour.Defensive: SelfDefend(u); break; // going back to its post
                 case OrderKind.Retreat:
                     if (!u.Moving && !AtExit(u)) PlanRetreat(u, false);
                     break;
@@ -57,6 +60,7 @@ public sealed partial class TacticalBattle
                 }
             case Behaviour.Defensive:
                 {
+                    if (SelfDefend(u)) return;
                     if (u.Moving) return;
                     // turn so the nearest seen enemy capital ship falls in the strongest side against it
                     U? best = null; long bd = long.MaxValue;
@@ -73,6 +77,75 @@ public sealed partial class TacticalBattle
                 u.FinalFacing = -1;
                 return;
         }
+    }
+
+    /// <summary>
+    /// Self-defence (Admiral 2026-12-13, the screen lead's one-order First battle: Defensive Mandates stood still while an out-ranging Grudge
+    /// dealt 1,420 and took 13): a Defensive ship hit within SelfDefenceQuietTicks by an enemy capital ship it sees (firing reveals it) that no
+    /// side of it can reach from where it stands closes on it as an Attack until one side can reply, then holds (the Attack's own rule). It never
+    /// chases: the defence ends when the assailant is out of sight, gone, or has not hit it for SelfDefenceQuietTicks, and the ship then goes
+    /// back to where it stood, facing as it faced. A ship that cannot move or has no weapon does nothing. Returns true when it acted.
+    /// rule: m7-battle-tactical §12
+    /// </summary>
+    private bool SelfDefend(U u)
+    {
+        if (!_p.SelfDefence || u.C.IsSquadron || !u.C.HasWeapon) return false;
+        if (!_p.SelfDefenceOnOwnGround && _setup.Owner is Side ow && Si(ow) == u.S) return false; // measured lever: the home side keeps its posts
+        bool hit = UnderFire(u);
+        if (u.OrderedUnderFire) { if (hit) return false; u.OrderedUnderFire = false; } // its own order holds until it is quiet again
+        if (hit && _u[u.Assailant] is var a && a.OnField && _seen[u.S][a.Id] && SublightNow(u) > 0 && !CanReply(u, a) && !AtLeash(u))
+        {
+            // the leash's centre is where the defence began; hit again on its way back, it keeps that centre
+            if (!u.HasPost) { if (!(u.Auto && u.Kind == OrderKind.Move)) u.DefenceFrom = u.Anchor; u.HasPost = true; u.Post = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Anchor; u.PostFacing = u.Kind == OrderKind.Move ? u.FinalFacing : u.Facing; }
+            ClearOrder(u);
+            u.Kind = OrderKind.Attack; u.Target = a.Id; u.Auto = true; u.SelfDefence = true;
+            PlanAttackBeat(u);
+            return true;
+        }
+        if (u.Kind == OrderKind.None && u.HasPost && !hit && !u.Moving)
+        {
+            // quiet again: back to its post
+            u.HasPost = false;
+            if (u.Anchor == u.Post) { u.FinalFacing = u.PostFacing >= 0 && CanTurn(u) ? u.PostFacing : -1; return u.FinalFacing >= 0; }
+            u.Kind = OrderKind.Move; u.Auto = true; u.Waypoints = new List<Tile> { u.Post };
+            u.FinalFacing = u.PostFacing >= 0 && CanTurn(u) ? u.PostFacing : -1;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>A ship on self-defence has gone SelfDefenceLeashSteps from where its defence began. rule: m7-battle-tactical §12</summary>
+    private bool AtLeash(U u) => _p.SelfDefenceLeashSteps > 0 && u.HasPost && Field.Steps(u.Anchor, u.DefenceFrom) >= _p.SelfDefenceLeashSteps;
+
+    /// <summary>At the leash it stops (the post is kept) and waits for quiet. rule: m7-battle-tactical §12</summary>
+    private bool StopAtLeash(U u)
+    {
+        bool post = u.HasPost; var at = u.Post; int pf = u.PostFacing; var from = u.DefenceFrom;
+        ClearOrder(u);
+        u.HasPost = post; u.Post = at; u.PostFacing = pf; u.DefenceFrom = from;
+        return true;
+    }
+
+    /// <summary>An enemy capital ship it saw has hit it within SelfDefenceQuietTicks. rule: m7-battle-tactical §12</summary>
+    private bool UnderFire(U u) => u.Assailant >= 0 && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks;
+
+    /// <summary>The self-defence Attack is over: the assailant is gone or unseen (no chase), or it has not hit us for SelfDefenceQuietTicks. The
+    /// ship stops (its post is kept; Behave takes it back once quiet). rule: m7-battle-tactical §12</summary>
+    private bool SelfDefenceEnds(U u)
+    {
+        var t = _u[u.Target];
+        if (t.OnField && _seen[u.S][t.Id] && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks) return false;
+        bool post = u.HasPost; var at = u.Post; int pf = u.PostFacing;
+        ClearOrder(u);
+        u.HasPost = post; u.Post = at; u.PostFacing = pf;
+        return true;
+    }
+
+    /// <summary>Some side of u reaches a from where u stands (the Attack's in-position test, without moving). rule: m7-battle-tactical §12</summary>
+    private bool CanReply(U u, U a)
+    {
+        var arc = StrongestArc(u, a);
+        return PlanPair(u, u.Anchor, a, arc) is (Tile pf, Tile pt) && Field.Within(pf, pt, ReachFor(u, a, arc));
     }
 
     /// <summary>
@@ -375,6 +448,7 @@ public sealed partial class TacticalBattle
                 _seen[s][e.Id] = now;
                 if (now)
                 {
+                    _everSeen[s][e.Id] = true;
                     _markers[s].Remove(e.Id);
                     if (_firstSight < 0) _firstSight = Tick;
                     if (Tick < _clockFrom[s]) _clockFrom[s] = Tick; // the quiet clock starts at the side's first sighting. rule: m7-battle-tactical §17.2
@@ -680,6 +754,18 @@ public sealed partial class TacticalBattle
         {
             if (v.Recs.Count == 0) continue;
             v.LastHitBeat = beat;
+            if (!v.C.IsSquadron)
+            {
+                // who hit it hardest this beat among the enemy capital ships its side sees or that firing reveals (ties lowest id): its
+                // self-defence target; an unseen shooter is never one (Ponytail on #609). rule: m7-battle-tactical §12
+                U? hardest = null; long most = 0;
+                foreach (var r in v.Recs.Where(r => !r.A.C.IsSquadron && r.A.S != v.S && (_seen[v.S][r.A.Id] || r.A.RevealUntil >= Tick)).GroupBy(r => r.A.Id).OrderBy(g => g.Key))
+                {
+                    long d = r.Sum(x => x.Dmg);
+                    if (d > most) { most = d; hardest = r.First().A; }
+                }
+                if (hardest != null) { v.Assailant = hardest.Id; v.AssailedTick = Tick; }
+            }
             long shieldLost = 0, hullLost = 0; int deflected = 0; int by = -1;
             int craftBefore = v.C.IsSquadron ? Craft(v) : 0;
             if (v.C.IsSquadron)
@@ -774,7 +860,7 @@ public sealed partial class TacticalBattle
         // unseen shooter's salvo is (Ponytail on #607: a "destroyed by" line must never name an unseen ship). rule: m7-battle-tactical §18.4
         var to = new (int Mask, int By)[2];
         for (int s = 0; s < 2; s++)
-            if (s == v.S || _seen[s][v.Id]) to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1);
+            if (s == v.S || _seen[s][v.Id]) { to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1); if (s != v.S) _sawDestroyed[s][v.Id] = true; }
         Gone(v, UnitEnd.Destroyed);
         Emit(new UnitDestroyed(Tick, v.Id, by), ObserverBit);
         for (int s = 0; s < 2; s++) if (to[s].Mask != 0) Emit(new UnitDestroyed(Tick, v.Id, to[s].By), to[s].Mask);
@@ -1037,6 +1123,22 @@ public sealed partial class TacticalBattle
             : alive && !otherAlive ? BattleOutcome.Victorious
             : !alive ? (Left(s) ? BattleOutcome.Retreated : BattleOutcome.Annihilated)
             : BattleOutcome.Indecisive;
+        // the outcome by cost (Admiral 2026-12-13): destroyed units and hulks left on the field count as lost. rule: m7-battle-tactical §17.4
+        var start = new long[2]; var lost = new long[2];
+        foreach (var x in _u)
+        {
+            start[x.S] += x.C.Cost;
+            if (Lost(x) || (x.End == UnitEnd.OnField && x.OnField && Hulk(x))) lost[x.S] += x.C.Cost;
+        }
+        var outcome = new[] { TacticalOutcome.Indecisive, TacticalOutcome.Indecisive };
+        int holder = cap || noFight ? -1 : aliveH && !aliveC ? Hand : aliveC && !aliveH ? Coll : -1;
+        if (holder >= 0)
+        {
+            int e = 1 - holder;
+            bool refused = _breakReason[e] == BreakOffReason.Refused || _firstShot < 0;
+            outcome[holder] = TacticalOutcomes.ForHolder(lost[holder], start[e], lost[e], Left(e), refused, _p.ExchangeEvenPercent);
+            outcome[e] = TacticalOutcomes.Mirror(outcome[holder]);
+        }
         int ticks = Tick + 1;
         var summary = new ClassicBattleResult
         {
@@ -1062,7 +1164,15 @@ public sealed partial class TacticalBattle
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
             EndedByCap = cap, EndedNoFight = noFight, EndedHulks = hulks, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
+            BreakOff = new[] { _breakReason[Hand], _breakReason[Coll] },
+            BreakOffHit = new[] { _breakHit[Hand], _breakHit[Coll] },
+            BreakOffHitClass = new[] { _breakHit[Hand] >= 0 ? _u[_breakHit[Hand]].C.Name : null, _breakHit[Coll] >= 0 ? _u[_breakHit[Coll]].C.Name : null },
+            Cause = cap ? EndCause.Cap : noFight ? EndCause.NoFight : hulks ? EndCause.Hulks : EndCause.SideOut,
+            Outcome = outcome, CostStart = start, CostLost = lost,
         };
+        // a battle never ends silently (Admiral on #610): a break-off the enemy never saw during play is told to it now, with its true reason
+        for (int s = 0; s < 2; s++)
+            if (_brokeOff[s] && !_breakSeen[s]) { _breakSeen[s] = true; Emit(Notice(s, 1 - s, atEnd: true), 1 << (1 - s)); }
         Emit(new BattleEnded(Tick, Result), 7);
     }
 }

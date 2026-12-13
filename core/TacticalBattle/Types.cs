@@ -8,7 +8,7 @@ public enum Behaviour { Aggressive = 0, Defensive = 1, Passive = 2 }
 
 /// <summary>Who gives a side's orders. rule: m7-battle-tactical §18.1</summary>
 /// <summary>Scripted = the crude version-1 opponent (§16.2); Computer = the computer admiral (§16.4).</summary>
-public enum Commander { None = 0, Player = 1, Scripted = 2, Computer = 3 }
+public enum Commander { None = 0, Player = 1, Scripted = 2, Computer = 3, ComputerV1 = 4 }
 
 public enum Phase { Deployment = 0, Running = 1, Ended = 2 }
 
@@ -58,8 +58,9 @@ public sealed record AttackOrder(IReadOnlyList<int> Units, int Target) : Tactica
 public sealed record SetBehaviourOrder(IReadOnlyList<int> Units, Behaviour Behaviour) : TacticalOrder(Units);
 /// <summary>Retreat; Edges (optional, one per unit in the same order) names the edge tile each unit leaves by (Admiral, spec draft 2). rule: m7-battle-tactical §14.3</summary>
 public sealed record RetreatOrder(IReadOnlyList<int> Units, IReadOnlyList<Tile>? Edges = null) : TacticalOrder(Units);
-/// <summary>An admiral announces that its fleet is breaking off: event BreakingOff to both sides, once (Steam: the player is told). rule: m7-battle-tactical §16.4</summary>
-public sealed record BreakOffOrder() : TacticalOrder(Array.Empty<int>());
+/// <summary>An admiral announces that its fleet is breaking off: event BreakingOff to both sides, once (Steam: the player is told). Reason, and
+/// Hit: the enemy capital ship it destroyed or crippled (-1 none; any other id is ignored). rule: m7-battle-tactical §16.5.8</summary>
+public sealed record BreakOffOrder(BreakOffReason Reason = BreakOffReason.None, int Hit = -1) : TacticalOrder(Array.Empty<int>());
 /// <summary>A ship that cannot get out turns to fight while the rest of its fleet leaves: it is set Aggressive (its retreat, if any, is
 /// cancelled) and both sides are told, the enemy when it sees the ship. rule: m7-battle-tactical §16.4.11 (Admiral, Step 6 B2)</summary>
 public sealed record CoverWithdrawalOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
@@ -127,8 +128,12 @@ public sealed record NoFightLeft(int Tick) : TacticalEvent(Tick);
 /// <summary>Every remaining unit of this side is a hulk (no working weapon, no working engines) and the other side can hurt it: after HulkTicks
 /// the side loses and its hulks count as destroyed (told to both sides). rule: m7-battle-tactical §17.3 (QA-155)</summary>
 public sealed record HulksLost(int Tick, Side Side) : TacticalEvent(Tick);
-/// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). rule: m7-battle-tactical §16.4</summary>
-public sealed record BreakingOff(int Tick, Side Side) : TacticalEvent(Tick);
+/// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). Reason and Hit come from its order: after a hit the notice
+/// names the enemy capital ship it destroyed or crippled (Hit, HitClass: "after destroying the Warrant, the Collective breaks off"); Refused
+/// is told as "the Collective refuses battle" (Admiral on #609). rule: m7-battle-tactical §16.4, §16.5.8</summary>
+public sealed record BreakingOff(int Tick, Side Side, BreakOffReason Reason = BreakOffReason.None, int Hit = -1, string? HitClass = null, bool HitDestroyed = false) : TacticalEvent(Tick);
+/// <summary>Why a side broke off. rule: m7-battle-tactical §16.5.8</summary>
+public enum BreakOffReason { None = 0, AfterHit = 1, Refused = 2, Beaten = 3, Late = 4 }
 public enum BlockCause { Interdiction = 0, Held = 1 }
 /// <summary>The sector of the field around the centre hex: on hexes only the 6 hex directions N, NE, SE, S, SW, NW are used (E and W never), or the centre hex itself. rule: m7-battle-tactical §15.1</summary>
 public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7, Centre = 8 }
@@ -153,7 +158,79 @@ public sealed record SquadronDocked(int Tick, int Squadron, int Carrier) : Tacti
 public sealed record SquadronLost(int Tick, int Squadron, UnitEnd Reason) : TacticalEvent(Tick);
 public sealed record FlagshipChanged(int Tick, Side Side, int Fleet, int From, int To) : TacticalEvent(Tick);
 public sealed record PhaseChanged(int Tick, Phase Phase) : TacticalEvent(Tick);
+/// <summary>The end, told to both sides (and the observer) at the end tick with the whole result: why it ended, each side's break-off reason
+/// and the ship it named, whatever the side saw during play (Admiral on #610). rule: m7-battle-tactical §17.4</summary>
 public sealed record BattleEnded(int Tick, TacticalResult Result) : TacticalEvent(Tick);
+/// <summary>Why a battle ended. rule: m7-battle-tactical §17.3</summary>
+public enum EndCause { SideOut, Cap, NoFight, Hulks }
+
+/// <summary>
+/// What the battle was for one side, by cost (Admiral 2026-12-13: the screen's end report and every "win" count mean the same thing). Cost lost
+/// counts destroyed units (squadrons lost with no berth or with their carrier included) and hulks left on the field. The side holding the field
+/// is the one still on it when the other is out (not after the cap or "nobody can hurt anybody"). A WIN is Victory, CostlyVictory or
+/// EnemyDrivenOff; everything else is not. rule: m7-battle-tactical §17.4
+/// </summary>
+public enum TacticalOutcome
+{
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost no more than it did (within the even band, ExchangeEvenPercent).</summary>
+    Victory = 0,
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost more than it did, beyond the even band.</summary>
+    CostlyVictory = 1,
+    /// <summary>Holds the field; the enemy left having lost under half, but more than we did, beyond the even band.</summary>
+    EnemyDrivenOff = 2,
+    /// <summary>Holds the field; the enemy left after contact having lost under half, the exchange even (within the band).</summary>
+    EnemyWithdrew = 3,
+    /// <summary>Holds the field; the enemy left after contact having lost under half and less than we did beyond the band (it won the exchange).</summary>
+    EnemyWithdrewWinningExchange = 4,
+    /// <summary>Holds the field; the enemy left before contact (refused battle).</summary>
+    EnemyRefused = 5,
+    /// <summary>The other side's Victory.</summary>
+    Defeat = 6,
+    /// <summary>The other side's CostlyVictory (we lost the field but won the exchange).</summary>
+    DefeatWinningExchange = 7,
+    /// <summary>The other side's EnemyDrivenOff.</summary>
+    DrivenOff = 8,
+    /// <summary>The other side's EnemyWithdrew.</summary>
+    Withdrew = 9,
+    /// <summary>The other side's EnemyWithdrewWinningExchange.</summary>
+    WithdrewWinningExchange = 10,
+    /// <summary>The other side's EnemyRefused.</summary>
+    RefusedBattle = 11,
+    /// <summary>Nobody holds the field alone: the cap, "nobody can hurt anybody", or both out.</summary>
+    Indecisive = 12,
+}
+
+/// <summary>The outcome classes, computed once (the result carries them; the screen reads them). rule: m7-battle-tactical §17.4</summary>
+public static class TacticalOutcomes
+{
+    public static bool IsWin(this TacticalOutcome o) => o is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff;
+
+    /// <summary>a lost more than b beyond the even band: by more than evenPercent of the larger of the two (both zero is even).</summary>
+    public static bool MoreThan(long a, long b, int evenPercent) => a > b && (a - b) * 100 > (long)evenPercent * Math.Max(a, b);
+
+    /// <summary>The outcome for the side holding the field (the other side's is <see cref="Mirror"/>). enemyLeft: some enemy unit jumped out or
+    /// was pushed out; enemyRefused: the enemy broke off before contact (no shot fired, or its break-off reason is Refused). Losses within
+    /// evenPercent of the larger are an even exchange (Admiral: Victory, not Costly; Withdrew, not driven off or winning the exchange).</summary>
+    public static TacticalOutcome ForHolder(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool enemyRefused, int evenPercent = 10)
+    {
+        if (enemyLost * 2 >= enemyStart) return MoreThan(ownLost, enemyLost, evenPercent) ? TacticalOutcome.CostlyVictory : TacticalOutcome.Victory;
+        if (enemyLeft && MoreThan(enemyLost, ownLost, evenPercent)) return TacticalOutcome.EnemyDrivenOff;
+        if (enemyRefused) return TacticalOutcome.EnemyRefused;
+        return MoreThan(ownLost, enemyLost, evenPercent) ? TacticalOutcome.EnemyWithdrewWinningExchange : TacticalOutcome.EnemyWithdrew;
+    }
+
+    /// <summary>The losing side's class for a holder's class.</summary>
+    public static TacticalOutcome Mirror(TacticalOutcome o) => o switch
+    {
+        TacticalOutcome.Victory => TacticalOutcome.Defeat,
+        TacticalOutcome.CostlyVictory => TacticalOutcome.DefeatWinningExchange,
+        TacticalOutcome.EnemyDrivenOff => TacticalOutcome.DrivenOff,
+        TacticalOutcome.EnemyWithdrew => TacticalOutcome.Withdrew,
+        TacticalOutcome.EnemyWithdrewWinningExchange => TacticalOutcome.WithdrewWinningExchange,
+        TacticalOutcome.EnemyRefused => TacticalOutcome.RefusedBattle,
+        _ => TacticalOutcome.Indecisive,
+    };
+}
 
 // ============================================================== views. rule: m7-battle-tactical §18.2, §18.3
 
@@ -194,6 +271,11 @@ public sealed record UnitView
     public Behaviour Behaviour { get; init; }
     public OrderKind Order { get; init; }
     public int OrderTarget { get; init; } = -1;
+    /// <summary>Own (and observer) view: out on self-defence (§12): closing on the ship hitting it, waiting for quiet, or going back to its post.</summary>
+    public bool SelfDefence { get; init; }
+    /// <summary>Own (and observer) view: its current order is one the ship took itself (self-defence, the way back to its post, an automatic
+    /// attack of its behaviour), not one the player gave. For the screen's tone and dashed path.</summary>
+    public bool OrderAuto { get; init; }
     public IReadOnlyList<Tile>? Waypoints { get; init; }
     public IReadOnlyList<Tile>? Path { get; init; }
     /// <summary>Reach in tiles per side (fore, aft, port, starboard), longest battery of that side.</summary>
@@ -239,6 +321,8 @@ public sealed record SideView
     public required int D { get; init; }
     public required bool IsDefender { get; init; }
     public required bool IsAttacker { get; init; }
+    /// <summary>The enemy owns this system and defends it (public: whose system it is). rule: m7-battle-tactical §16.5.2</summary>
+    public bool EnemyDefends { get; init; }
     /// <summary>True when this side deploys at 12 o'clock.</summary>
     public required bool North { get; init; }
     public required IReadOnlyList<Tile> Zone { get; init; }
@@ -302,6 +386,26 @@ public sealed record TacticalResult
     public required int ForcedOutCount { get; init; }
     /// <summary>Per side (index by (int)Side): one of its jump countdowns was blocked by an enemy interdiction field. rule: m7-battle-tactical §17.4</summary>
     public IReadOnlyList<bool> BlockedByInterdiction { get; init; } = new[] { false, false };
+    /// <summary>Per side (index by (int)Side): why it broke off (None: it never did). A side whose enemy broke off with Refused reports
+    /// "Enemy withdrew", never a victory (Admiral on #609). rule: m7-battle-tactical §16.5.8, §17.4</summary>
+    public IReadOnlyList<BreakOffReason> BreakOff { get; init; } = new[] { BreakOffReason.None, BreakOffReason.None };
+    /// <summary>Per side (index by (int)Side): the enemy capital ship its break-off named (-1 none), and its class (null none). Told to both
+    /// sides at the end, whatever they saw (Admiral on #610: a battle never ends silently). rule: m7-battle-tactical §16.5.8, §17.4</summary>
+    public IReadOnlyList<int> BreakOffHit { get; init; } = new[] { -1, -1 };
+    public IReadOnlyList<string?> BreakOffHitClass { get; init; } = new string?[] { null, null };
+    /// <summary>Why the battle ended: a side was out (destroyed, left or pushed out: see Summary and the units' ends), the cap, nobody could hurt
+    /// anybody, or hulks. rule: m7-battle-tactical §17.3, §17.4</summary>
+    public EndCause Cause { get; init; }
+    /// <summary>Per side (index by (int)Side): what the battle was for it, by cost (Victory ... Indecisive). The one place a "win" is decided:
+    /// <c>Outcome[s].IsWin()</c>. rule: m7-battle-tactical §17.4</summary>
+    public IReadOnlyList<TacticalOutcome> Outcome { get; init; } = new[] { TacticalOutcome.Indecisive, TacticalOutcome.Indecisive };
+    /// <summary>Per side: the class cost of every unit it brought, and of those destroyed or left as hulks (the outcome's numbers).
+    /// rule: m7-battle-tactical §17.4</summary>
+    public IReadOnlyList<long> CostStart { get; init; } = new long[] { 0, 0 };
+    public IReadOnlyList<long> CostLost { get; init; } = new long[] { 0, 0 };
+    /// <summary>The enemy refused battle before contact: the side's report says "Enemy withdrew" (its Summary outcome is unchanged for the
+    /// strategic game). rule: m7-battle-tactical §16.5.8</summary>
+    public bool EnemyWithdrew(Side s) => BreakOff[1 - (int)s] == BreakOffReason.Refused;
 }
 
 /// <summary>Where an admiral sends its orders. rule: m7-battle-tactical §16.1</summary>

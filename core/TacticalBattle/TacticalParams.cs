@@ -27,6 +27,24 @@ public sealed record TacticalParams
     /// <summary>Ticks the hulk side waits before it is counted destroyed (10 s). Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
     public int HulkTicks { get; init; } = 100;
 
+    /// <summary>The outcome's exchange band: two costs lost are EVEN when they differ by no more than this percent of the larger (both zero is
+    /// even); "costly", "driven off" and "winning the exchange" need more. Admiral (2026-12-13). rule: m7-battle-tactical §17.4</summary>
+    public int ExchangeEvenPercent { get; init; } = 10;
+
+    /// <summary>A Defensive ship hit by a seen enemy capital ship none of its sides can reach closes until one can reply, then holds; it goes back
+    /// to where it stood once nobody has hit it for SelfDefenceQuietTicks. Switch, Admiral (2026-12-13: a ship never sits and dies without
+    /// replying). rule: m7-battle-tactical §12</summary>
+    public bool SelfDefence { get; init; } = true;
+    public int SelfDefenceQuietTicks { get; init; } = 200;
+    /// <summary>How far, in hex steps from where its defence began, a ship on self-defence may go (0 = no limit). At the limit it stops and waits
+    /// for quiet, then goes back. Measured lever (rules lead, Ponytail on #609: a do-nothing defender on its home ground was drawn out ship by
+    /// ship). rule: m7-battle-tactical §12</summary>
+    public int SelfDefenceLeashSteps { get; init; } = 0;
+    /// <summary>Self-defence also for the side fighting on its own home ground. Admiral DEFAULT off (2026-12-13, report 23 appendix D: a
+    /// do-nothing Hand at home in the main matchup wins 57 keeping its posts, 36 drawn out by self-defence); the defender keeps its posts, the
+    /// attacker and both sides in open battles keep the reflex. rule: m7-battle-tactical §12</summary>
+    public bool SelfDefenceOnOwnGround { get; init; } = false;
+
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
     public int StepOrtho { get; init; } = 1200;
@@ -36,6 +54,9 @@ public sealed record TacticalParams
     public int FieldMax { get; init; } = 48;
     /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT 14 + 3 (Admiral, deploy closer: first home-ground lever; F 17 gives 26). rule: m7-battle-tactical §2.6</summary>
     public int FieldBase { get; init; } = 14;
+    /// <summary>FieldBase for a battle in an owned system (the defender has had time to choose where to meet the attacker); -1 = FieldBase.
+    /// Measured in report 22 (Admiral: allowed as a rule to measure). rule: m7-battle-tactical §2.6</summary>
+    public int FieldBaseOwned { get; init; } = -1;
     public int FieldPerRoot { get; init; } = 3;
 
     // ---- scale. rule: m7-battle-tactical §3

@@ -67,7 +67,7 @@ public sealed partial class TacticalBattle
         return v with
         {
             FirepowerMilli = fire,
-            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
+            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, SelfDefence = u.SelfDefence || u.HasPost || (u.Auto && u.Kind == OrderKind.Move && !u.C.IsSquadron), OrderAuto = u.Auto && u.Kind != OrderKind.None, Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), Reach = reach, Sight = u.C.Sight,
             // fighters. rule: m7-battle-tactical §13, §18.2
             Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, TorpedoesLeft = u.Torps,
@@ -100,7 +100,7 @@ public sealed partial class TacticalBattle
         bool def = _setup.Owner is Side o && Si(o) == s;
         return new SideView
         {
-            Side = side, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = def, IsAttacker = _attacker[s], North = _north[s],
+            Side = side, Tick = Tick, Phase = Phase, D = _field.D, IsDefender = def, IsAttacker = _attacker[s], EnemyDefends = !def && _setup.Owner != null, North = _north[s],
             Zone = ZoneOf(s),
             KnownDebris = _field.DebrisTiles.Where(t => _knownDebris[s][_field.Idx(t)]).ToList(),
             Own = _u.Where(u => u.S == s && u.InBattle).Select(u => ViewOf(u, true, s)).ToList(), // docked squadrons included
@@ -225,8 +225,8 @@ public sealed partial class TacticalBattle
         M(_hidingEnded ? 1 : 0); M(_noFightFrom); M(_hulksFrom); M(_hulkSide);
         for (int s = 0; s < 2; s++)
         {
-            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]); M(_trapStart[s]);
-            for (int i = 0; i < _u.Count; i++) M(_seen[s][i] ? 1 : 0);
+            M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M((int)_breakReason[s]); M(_breakHit[s]); M(_breakHitDead[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]); M(_trapStart[s]);
+            for (int i = 0; i < _u.Count; i++) { M(_seen[s][i] ? 1 : 0); M(_everSeen[s][i] ? 1 : 0); M(_sawDestroyed[s][i] ? 1 : 0); }
             foreach (var m in _markers[s].Values) { M(m.Id); M(m.Anchor.X); M(m.Anchor.Y); M(m.LastSeenTick); }
             int known = 0;
             foreach (var t in _field.DebrisTiles) if (_knownDebris[s][_field.Idx(t)]) known++;
@@ -238,7 +238,7 @@ public sealed partial class TacticalBattle
             foreach (int x in u.Hits) M(x);
             M((int)u.Beh); M((int)u.Kind); M(u.Target); M(u.Stepping ? 1 : 0); M(u.Progress); M(u.Turning ? 1 : 0); M(u.TurnLeft);
             M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.RevealUntil); M(u.LastHitBeat); M(u.Covering ? 1 : 0); M(u.CoverSeen ? 1 : 0);
-            M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
+            M(u.WaitedForGoal ? 1 : 0); M(u.Assailant); M(u.AssailedTick); M(u.SelfDefence ? 1 : 0); M(u.OrderedUnderFire ? 1 : 0); M(u.DefenceFrom.X); M(u.DefenceFrom.Y); M(u.HasPost ? 1 : 0); M(u.Post.X); M(u.Post.Y); M(u.PostFacing); M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
             foreach (int c in u.Cool) M(c);
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);
