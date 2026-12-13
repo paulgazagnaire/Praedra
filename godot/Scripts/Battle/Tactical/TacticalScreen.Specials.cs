@@ -40,13 +40,17 @@ public partial class TacticalScreen
         return b.Reason switch
         {
             BreakOffReason.Refused => $"{Cap(who)} refuses battle",
-            // the strength-ratio leave with no ship lost (rules lead #611, CollectiveStayBreakRatio): the Admiral's words
-            BreakOffReason.Beaten when !_killLog.Any(k => IsYours(k.Unit) == Blue(b.Side)) => $"{Cap(who)} breaks off: it is badly outmatched",
+            // a Beaten leave with no ship lost (the strength-ratio leaves, before contact or after fire): the Admiral's words
+            BreakOffReason.Beaten when LostNoShip(b.Side) => $"{Cap(who)} breaks off: it is badly outmatched",
             BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
             BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
             _ => $"{Cap(who)} breaks off",
         };
     }
+    /// <summary>Side s has lost no ship. Once the battle has ended (an enemy's Beaten reaches you only then, §16.5.8) the engine's CostLost
+    /// answers, the same source as the ending banner and the report, so the three never disagree; during play (your own fleet's break-off,
+    /// or watching) the kills this screen was told of: every loss of your own side is told to you.</summary>
+    bool LostNoShip(Side s) => _b.Result is TacticalResult r ? r.CostLost[(int)s] == 0 : !_killLog.Any(k => IsYours(k.Unit) == Blue(s));
     const int BreakOffShown = 150;
     /// <summary>Seconds a pulled ship takes to slide one tile on screen (the engine moves it in one tick, every 3 s).</summary>
     const float SlideSeconds = 1.2f;

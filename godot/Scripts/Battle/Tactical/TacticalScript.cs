@@ -102,7 +102,8 @@ public sealed class TacticalScript
         },
         // a ship under fire that cannot reply (Admiral on #610): a Passive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
         // but sight only 6), spotted by a passive Wasp (sight 10) close by
-        // a Collective that has fired, badly outmatched, breaks off with no ship lost (rules lead #611, CollectiveStayBreakRatio 25)
+        // a badly outmatched Collective breaks off with no ship lost: the pre-contact floor leave (ratio under 35, Beaten); not #611's leave
+        // after firing (CollectiveStayBreakRatio), which no fixture here reaches yet
         "outmatched" => new BattleTestSetup
         {
             Name = "script-outmatched", You = "Hand", Enemy = "Computer", Owner = "Neutral", Diameter = 16, Seed = 1, FieldNumber = 1, Debris = 0,
@@ -1270,9 +1271,10 @@ public partial class TacticalScreen
     }
 
     /// <summary>
-    /// "The Collective breaks off: it is badly outmatched." (Admiral, on the rules lead's #611): ten Hand ships against one Wasp on a small
-    /// open field. The Wasp leaves Beaten without a loss (it does not get to fire: a Shiv or Rake that fires here is caught on its way out, or
-    /// leaves "Refused" because the Hand has not fired back yet). Beaten is not told to the enemy during play (sheet §16.5.8), so the
+    /// "The Collective breaks off: it is badly outmatched." (Admiral): ten Hand ships against one Wasp on a small
+    /// open field. The Wasp takes the pre-contact floor leave (ratio under 35, Beaten) without a loss, before it fires. This does NOT test the
+    /// rules lead's leave after firing (#611, CollectiveStayBreakRatio): a Shiv or Rake that fires here is caught on its way out, or leaves
+    /// "Refused" because the Hand has not fired back yet. The words are the same for both leaves. Beaten is not told to the enemy during play (sheet §16.5.8), so the
     /// words show at the end: the banner, and the report's line under the headline.
     /// </summary>
     public async Task ScriptOutmatched(TacticalScript sc)
@@ -1303,8 +1305,8 @@ public partial class TacticalScreen
         sc.Check(EndBannerText.Contains("They broke off: they were badly outmatched."), $"the ending banner: \"{EndBannerText}\"");
         await Shot(sc, "outmatched-1-banner.png");
         await AwaitReport(sc);
-        bool inReport = AllLabels(this).Any(l => l.Text.Contains("The Collective broke off unhurt: it was badly outmatched."));
-        sc.Check(inReport, "the report says \"The Collective broke off unhurt: it was badly outmatched.\"");
+        bool inReport = AllLabels(this).Any(l => l.Text.Contains("The Collective broke off without losing a ship: it was badly outmatched."));
+        sc.Check(inReport, "the report says \"The Collective broke off without losing a ship: it was badly outmatched.\"");
         // the engine tells the whole truth at the end (Beaten reaches the enemy as a plain break-off during play, §16.5.8): the feed's words
         sc.Check(_said.Any(l => l == "The Collective breaks off: it is badly outmatched."), $"the feed line at the end: \"{_said.LastOrDefault()}\"");
         await Shot(sc, "outmatched-2-report.png");

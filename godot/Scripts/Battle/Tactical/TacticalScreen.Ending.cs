@@ -130,7 +130,8 @@ public partial class TacticalScreen
                 BreakOffReason.Refused => "They refused battle.",
                 // "beaten" only when they lost more than you, so the banner agrees with the headline (Ponytail on #610)
                 BreakOffReason.Beaten when TheyLostMore(r, me) => "They were beaten and broke off.",
-                // a Beaten leave with no ship lost is the strength-ratio rule (rules lead #611): "badly outmatched" (Admiral)
+                // a Beaten leave with no ship lost (the strength-ratio leaves, before contact or after fire): "badly outmatched" (Admiral).
+                // Ships lost = the engine's CostLost; the feed reads the same once the battle has ended (BreakOffWords)
                 BreakOffReason.Beaten when r.CostLost[1 - (int)me] == 0 => "They broke off: they were badly outmatched.",
                 BreakOffReason.Beaten => "They broke off.",
                 BreakOffReason.AfterHit or BreakOffReason.Late when hit is { } h => $"They broke off after {(h.Sunk ? "destroying" : "crippling")} {h.Words}.",
