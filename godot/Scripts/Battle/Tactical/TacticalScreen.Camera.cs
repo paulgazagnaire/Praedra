@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle;
 // - a Mac trackpad (Paul plays on a laptop, Admiral 2026-12-12): pinch zooms toward the fingers, two-finger scroll slides the view, Option +
 //   two-finger scroll turns it;
 // - a mouse: the wheel zooms toward the pointer, the middle button drags to turn;
-// - keys, by their place on the keyboard (an AZERTY board works the same): W A S D or arrows slide, Q and E turn by 45 degrees, F centres on
+// - keys, by their place on the keyboard (an AZERTY board works the same): W A S D or arrows slide, Q and E turn by 60 degrees (one hex side), F centres on
 //   the picked ships (on your fleet when none is picked), Home shows the whole field; - and = zoom;
 // - buttons on screen, right edge: zoom in, zoom out, turn left, turn right, centre, whole field (so the camera never depends on a gesture).
 // The mouse at a window edge slides too.
@@ -35,11 +35,11 @@ public partial class TacticalScreen
         // close enough to read the hulls. Home shows the whole field.
         bool north = _b.View(_eyes).North;
         _yaw = _yawGoal = north ? Mathf.Pi : 0f;
-        var mine = _view.Own.Where(u => u.Side == _eyes).ToList();
+        var mine = _own.Where(u => u.Side == _eyes).ToList();
         var centre = mine.Count == 0 ? Vector3.Zero : mine.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / mine.Count;
         float spread = mine.Count == 0 ? 0 : mine.Max(u => (TacticalLook.World(u.Anchor) - centre).Length());
         _pivot = _pivotGoal = centre + new Vector3(0, 0, north ? 1 : -1) * TacticalLook.T * 4;
-        _dist = _distGoal = Math.Clamp(spread * 2.2f + 12000f, MinDist, MaxDist);
+        _dist = _distGoal = Math.Clamp((spread * 2.2f + 12000f) * TacticalLook.PlayZoomScale, MinDist, MaxDist);
         CameraApply();
     }
 
@@ -117,7 +117,8 @@ public partial class TacticalScreen
     /// <summary>Ground slid per unit of pan delta, as a share of the camera distance; radians turned per unit with Option.</summary>
     const float PanSlide = 0.005f, PanTurn = 0.03f;
 
-    void Turn(int eighths) => _yawGoal += eighths * Mathf.Pi / 4;
+    /// <summary>Q / E turn the view by 60 degrees, one hex side, so the grid lies the same way on screen after a turn.</summary>
+    void Turn(int sixths) => _yawGoal += sixths * Mathf.Pi / 3;
 
     /// <summary>F: the picked ships, or the one shown in the panel, or your whole fleet when nothing is picked (Paul: "F did nothing").</summary>
     void CentreKey()
