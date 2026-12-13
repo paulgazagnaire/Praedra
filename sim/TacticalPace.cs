@@ -171,6 +171,13 @@ internal static class TacticalPace
                     }
                 }
             }
+            if (Environment.GetEnvironmentVariable("PACE_TRACE") is { } tr && tr == seed.ToString() && b.Tick % 50 == 0)
+            {
+                var ovt = b.ObserverView();
+                var cs = ovt.Own.Where(u => !u.IsSquadron).ToList();
+                if (cs.Count <= 3)
+                    Console.WriteLine($"      t{b.Tick} " + string.Join(" ", cs.Select(u => $"{u.Side.ToString()[0]}{u.Id}@({u.Anchor.X},{u.Anchor.Y})f{u.Facing} {u.Order}>{u.OrderTarget} hull {u.Hull * 100 / Math.Max(1, u.HullMax)}% sh {u.Shield * 100 / Math.Max(1, u.ShieldMax)}% hits [{string.Join(",", u.Hits ?? new List<int>())}]")) + $" salvos C{o.Salvoes[1]} H{o.Salvoes[0]}");
+            }
             if (b.Tick % 10 == 0 || (first >= 0 && (b.Tick == first + 100 || b.Tick == first + 300 || b.Tick == first + 600)))
             {
                 ov ??= b.ObserverView();
@@ -183,6 +190,11 @@ internal static class TacticalPace
             }
         }
         o.R = b.Result!;
+        if (o.R.EndedByCap && Environment.GetEnvironmentVariable("PACE_CAPS") == "1")
+        {
+            var ovc = b.ObserverView();
+            Console.WriteLine($"      cap seed {seed}: " + string.Join(" ", ovc.Own.Select(u => $"{u.Side.ToString()[0]}{u.Id}:{u.ClassName}@({u.Anchor.X},{u.Anchor.Y})f{u.Facing} {u.Order} hull {u.Hull * 100 / Math.Max(1, u.HullMax)}%")));
+        }
         o.HandLeft = rh.Inner.Left > LeaveCase.None; o.CollLeft = rc.Inner.Left > LeaveCase.None;
         return o;
     }

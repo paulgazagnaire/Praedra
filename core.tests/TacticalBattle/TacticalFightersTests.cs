@@ -652,6 +652,25 @@ public class TacticalFightersTests
         Assert.Equal(Phase.Running, off.Phase);
     }
 
+    [Fact] // m7-battle-tactical T104c, §17.3 (deploy-closer PR: a gunless ship with engines but no hyperdrive can neither hurt nor leave)
+    public void AGunlessShipThatCannotJumpIsAHulk()
+    {
+        foreach (bool hyper in new[] { true, false })
+        {
+            var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+            b.Begin();
+            Passive(b, new[] { 0, 1 });
+            b.SetHitsForTest(0, 1, 4); // guns out, engines working
+            if (!hyper) b.SetHitsForTest(0, 4, Math.Max(1, TacticalData.Default.Class("Rake").HyperdriveComponents));
+            Steps(b, 400);
+            if (hyper) { Assert.Equal(Phase.Running, b.Phase); continue; } // it can still leave: not a hulk
+            Assert.Equal(Phase.Ended, b.Phase);
+            Assert.True(b.Result!.EndedHulks);
+            Assert.InRange(b.Result.Ticks, 100, 112);
+            Assert.Equal(UnitEnd.Destroyed, b.Result.Units[0].End);
+        }
+    }
+
     [Fact] // m7-battle-tactical T104b, §17.3 (Admiral on Ponytail's #601 finding: a hulk already jumping out is leaving, not lost)
     public void AHulkJumpingOutIsNotLost()
     {
