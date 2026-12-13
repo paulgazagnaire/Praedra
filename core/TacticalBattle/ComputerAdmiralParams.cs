@@ -120,6 +120,21 @@ public sealed record ComputerAdmiralParams
     /// cost traded (enemy cost seen lost minus own cost lost) by at least this percent of the enemy's starting cost as seen, it leaves, once and
     /// completely, the notice naming the hit (0 = off: it leaves only when the trade turns against it). DEFAULT 0 while measured. rule: §16.5.8</summary>
     public int CollectiveLeadLeavePercent { get; init; } = 0;
+    /// <summary>Covered withdrawal (Admiral on report 23 appendix G: two thirds of the Collective's losses come after its leave order): on the leave
+    /// decision its hurt ships (hull under CoverHurtPercent) and slow ones (below the fleet's fastest) go first; the healthy fast ones keep
+    /// fighting until every goer is within CoverJumpWaitTicks of jumping, gone or unable to get out, or CoverMaxTicks have passed, then go
+    /// themselves. Off = everyone goes at once. DEFAULT off while measured. rule: §16.5.8</summary>
+    public bool CollectiveCoverWithdrawal { get; init; } = false;
+    public int CoverHurtPercent { get; init; } = 75;
+    public int CoverJumpWaitTicks { get; init; } = 50;
+    public int CoverMaxTicks { get; init; } = 600;
+    /// <summary>Leave behind debris (the cheap variant of the covered withdrawal): every ship takes the nearest edge away from the enemy whose line
+    /// to the enemy's mean crosses known debris, when its path is no more than this percent longer than the plain nearest edge away (0 = off).
+    /// DEFAULT off while measured. rule: §16.5.8</summary>
+    public int LeaveBehindDebrisPercent { get; init; } = 0;
+    /// <summary>The trade read on capital ships only (Admiral on appendix G, candidate b): own and enemy losses count only ships destroyed or
+    /// crippled (under CripplePercent), not hull scratches. DEFAULT off while measured. rule: §16.5.8</summary>
+    public bool CollectiveTradeShipsOnly { get; init; } = false;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
