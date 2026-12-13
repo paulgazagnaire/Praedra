@@ -17,6 +17,7 @@ namespace PraedraViewer.Battle;
 /// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
 /// `-- --battle-script after-bench OUT_DIR` runs the drawing test into its feel case, leaves it there, and checks no real battle draws a ship burning.
 /// `-- --battle-script film-open|film-edict|film-carriers OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
+/// `-- --battle-script film-orders OUT_DIR` films the player's hands: every kind of order, 4 pictures a second around each (TacticalScreen.OrdersFilm.cs).
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
 public sealed class TacticalScript
@@ -73,6 +74,15 @@ public sealed class TacticalScript
         }),
         // 3. carriers on both sides, fighters heavy: the test mode's "Carriers and fighters, 4 against 4" (every carrier full or nearly)
         "film-carriers" => Film(BattleTestSetup.Presets[3]),
+        // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
+        "film-orders" => new BattleTestSetup
+        {
+            Name = "film-orders", You = "Hand", Enemy = "Computer", Owner = "Collective", Fog = true, Speed = 1, Diameter = 22, Debris = 8, FieldNumber = 3, Seed = 2,
+            Hand = { new() { Class = "Edict", Count = 1 }, new() { Class = "Subpoena", Count = 1 }, new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 },
+                new() { Class = "Writ", Count = 1 }, new() { Class = "Warrant", Count = 1 }, new() { Class = "Sickle", Count = 4 }, new() { Class = "Gleaner", Count = 2 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 },
+                new() { Class = "Dodger", Count = 1 }, new() { Class = "Fang", Count = 3 }, new() { Class = "Swift", Count = 2 } },
+        },
         "specials" => new BattleTestSetup
         {
             Name = "script-specials", Enemy = "Still", You = "Hand", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
@@ -99,7 +109,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -159,10 +169,22 @@ public partial class TacticalScreen
 
     void Push(InputEvent e) => GetViewport().PushInput(e, true);
 
-    void Mouse(MouseButton b, bool pressed, Vector2 at, bool shift = false, bool dbl = false) =>
+    void Mouse(MouseButton b, bool pressed, Vector2 at, bool shift = false, bool dbl = false)
+    {
+        _scriptMouse = at; _scriptButton = pressed ? b : MouseButton.None; _scriptShift = shift && pressed;
         Push(new InputEventMouseButton { ButtonIndex = b, Pressed = pressed, Position = at, GlobalPosition = at, ShiftPressed = shift, DoubleClick = dbl });
+    }
 
-    void MoveMouse(Vector2 at, Vector2 rel) => Push(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = rel });
+    void MoveMouse(Vector2 at, Vector2 rel)
+    {
+        _scriptMouse = at;
+        Push(new InputEventMouseMotion { Position = at, GlobalPosition = at, Relative = rel, ButtonMask = _scriptButton switch { MouseButton.Left => MouseButtonMask.Left, MouseButton.Right => MouseButtonMask.Right, _ => 0 } });
+    }
+
+    /// <summary>Where the script's mouse is and what it holds (the orders film draws it: a screenshot has no cursor).</summary>
+    Vector2 _scriptMouse = new(-100, -100);
+    MouseButton _scriptButton = MouseButton.None;
+    bool _scriptShift;
 
     async Task Click(MouseButton b, Vector2 at, bool shift = false)
     {
