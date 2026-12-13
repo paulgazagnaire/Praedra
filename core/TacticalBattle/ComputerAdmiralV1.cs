@@ -3,7 +3,7 @@ using Praedra.Core.Clock;
 namespace Praedra.Core.TacticalBattle;
 
 /// <summary>Why a computer admiral ordered its fleet out (balance tables and tests). rule: m7-battle-tactical §16.4.8</summary>
-public enum LeaveCase { None = 0, HandBeaten = 1, Beaten = 2, CollectiveAfterHit = 3, CollectiveOutmatched = 4, CollectiveLate = 5 }
+public enum LeaveCase { None = 0, HandBeaten = 1, Beaten = 2, CollectiveAfterHit = 3, CollectiveOutmatched = 4, CollectiveLate = 5, CollectiveAhead = 6 }
 
 /// <summary>
 /// The computer admiral (Admiral's spec 10-computer-admiral-spec.md, drafts 1 and 2). It reads only its side's view and the read-only queries of

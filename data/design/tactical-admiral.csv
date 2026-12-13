@@ -7,6 +7,7 @@ CollectiveHitLeaveRatio,110,Admiral,"m7-battle-tactical §16.4 (10-computer-admi
 CollectiveHitMinPercent,0,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on report 21: the hit counts once the cost destroyed or crippled reaches this percent of the enemy cost seen; 0 = any hit; report 22)"
 CollectiveInterdictRatio,150,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveLateTicks,2400,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
+CollectiveLeadLeavePercent,0,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on the QA r362 mirrors: hit first, then leave; leave once ahead in cost traded by this percent of the enemy's starting cost, 0 = off)"
 CollectiveLeaveRatio,60,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveStayBreakRatio,25,Admiral,"m7-battle-tactical §16.5.8 (Admiral on the #609 follow-up: once fired it still leaves as Beaten under this read; highest of 15-35 keeping the First battle marks, report 23 E5)"
 CollectiveStayMaxTicks,0,DEFAULT,"m7-battle-tactical §16.5.8 (measured lever: after this long from the first shot the Beaten leave opens again; 0 = no limit)"

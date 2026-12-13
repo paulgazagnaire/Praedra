@@ -160,7 +160,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why;
                 _breakWhy = why switch
                 {
-                    LeaveCase.CollectiveAfterHit => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
+                    LeaveCase.CollectiveAfterHit or LeaveCase.CollectiveAhead => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
                     LeaveCase.CollectiveOutmatched => BreakOffReason.Refused, _ => BreakOffReason.Beaten,
                 };
                 _breakHit = HitShip(view);
@@ -612,6 +612,12 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         if (_a.CollectiveHitMinPercent > 0 && HitCost(view) * 100 < (long)_a.CollectiveHitMinPercent * _enemyCost.Values.Sum())
             // the hit is not yet worth the trip: fight on unless outmatched (Admiral on report 21)
             return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveAfterHit : tick - _firstShot >= _a.CollectiveLateTicks ? LeaveCase.CollectiveLate : LeaveCase.None;
+        // hit first, then leave (Paul; Admiral on the QA r362 mirrors): after a kill or cripple that puts it ahead in cost traded by at least
+        // CollectiveLeadLeavePercent of the enemy's starting cost (as seen), it takes the lead and goes; the trade-turned exit below stays the
+        // other door. rule: §16.5.8
+        if (_a.CollectiveLeadLeavePercent > 0
+            && (EnemyLost(view) - OwnLost(view)) * 100 >= (long)_a.CollectiveLeadLeavePercent * _enemyCost.Values.Sum())
+            return LeaveCase.CollectiveAhead;
         if (_a.CollectiveTradeTurnPercent > 0)
         {
             // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose

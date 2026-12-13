@@ -116,6 +116,10 @@ public sealed record ComputerAdmiralParams
     /// once as Beaten when its read falls under this ratio, a fleet it has no business fighting (0 = never). Admiral DEFAULT 25 (2026-12-13: the
     /// highest of 15-35 that keeps the First battle marks; report 23 appendix E5). rule: §16.5.8</summary>
     public int CollectiveStayBreakRatio { get; init; } = 25;
+    /// <summary>Hit first, then leave (Paul's wording; Admiral on the QA r362 mirrors): after a kill or cripple that puts the Collective ahead in
+    /// cost traded (enemy cost seen lost minus own cost lost) by at least this percent of the enemy's starting cost as seen, it leaves, once and
+    /// completely, the notice naming the hit (0 = off: it leaves only when the trade turns against it). DEFAULT 0 while measured. rule: §16.5.8</summary>
+    public int CollectiveLeadLeavePercent { get; init; } = 0;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
