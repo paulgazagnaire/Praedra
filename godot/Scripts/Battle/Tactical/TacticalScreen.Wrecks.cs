@@ -29,6 +29,12 @@ public partial class TacticalScreen
     /// <summary>How long a wreck stays before it shrinks away (seconds of battle time). A drawing setting, DEFAULT 30 (Admiral's item 3).</summary>
     public static float WreckSeconds = 30f;
 
+    /// <summary>The drawing test's feel case only: every third ship is drawn as if under a fifth of its hull (fires, smoke, vapour). Never set in play.</summary>
+    public static bool BenchBurnThird;
+    internal int BoltsInFlight => _bolts.Count;
+    internal int SquadronsShown => _draw.Values.Count(d => d.Squad && d.Visible && !d.Gone);
+    internal void BenchSpeed(float speed) => _speed = speed;
+
     /// <summary>Wrecks drawn now (the scripted run checks them).</summary>
     public int WrecksShown => _wrecks.Count;
     /// <summary>Puffs drawn now, glowing and smoky.</summary>
@@ -132,6 +138,7 @@ public partial class TacticalScreen
             var u = Unit(d.Id);
             if (u == null || u.HullMax <= 0) continue;
             float h = (float)u.Hull / u.HullMax;
+            if (BenchBurnThird && d.Id % 3 == 0) h = Math.Min(h, 0.18f); // the drawing test's feel case: a third of the ships drawn burning
             if (h >= 0.5f) continue;
             float L = Math.Max(d.Length, 80);
             // fires burn in fixed spots on the hull (placed by the ship's id): one under half hull, two under a third, three under a fifth,

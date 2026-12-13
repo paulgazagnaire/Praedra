@@ -33,6 +33,8 @@ public sealed class BattleTestSetup
     public bool AttackerNorth { get; set; } = true;
     /// <summary>The system whose planet is drawn far below the field (drawing only); empty = one picked by the field number.</summary>
     public string System { get; set; } = "";
+    /// <summary>What is drawn behind the battle: "planet" (stars and the system's planet, DEFAULT), "stars" or "off" (plain black).</summary>
+    public string Backdrop { get; set; } = "planet";
     /// <summary>Field diameter, 0 = from the fleets (m7-battle-tactical §2.6), else 20 to 48.</summary>
     public int Diameter { get; set; }
     public int Debris { get; set; } = 8;
