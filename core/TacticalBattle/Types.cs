@@ -133,7 +133,9 @@ public sealed record HulksLost(int Tick, Side Side) : TacticalEvent(Tick);
 /// is told as "the Collective refuses battle" (Admiral on #609). rule: m7-battle-tactical §16.4, §16.5.8</summary>
 public sealed record BreakingOff(int Tick, Side Side, BreakOffReason Reason = BreakOffReason.None, int Hit = -1, string? HitClass = null, bool HitDestroyed = false) : TacticalEvent(Tick);
 /// <summary>Why a side broke off. rule: m7-battle-tactical §16.5.8</summary>
-public enum BreakOffReason { None = 0, AfterHit = 1, Refused = 2, Beaten = 3, Late = 4 }
+/// <summary>Why a side broke off. Refused = it never hit anything; FiredAndLeft = it had hit something (a ship of the other side took damage from
+/// it) and then left on a refusal (Admiral 2026-12-13: a side that shot first did not refuse battle). rule: m7-battle-tactical §16.5.8</summary>
+public enum BreakOffReason { None = 0, AfterHit = 1, Refused = 2, Beaten = 3, Late = 4, FiredAndLeft = 5 }
 public enum BlockCause { Interdiction = 0, Held = 1 }
 /// <summary>The sector of the field around the centre hex: on hexes only the 6 hex directions N, NE, SE, S, SW, NW are used (E and W never), or the centre hex itself. rule: m7-battle-tactical §15.1</summary>
 public enum Compass { N = 0, NE = 1, E = 2, SE = 3, S = 4, SW = 5, W = 6, NW = 7, Centre = 8 }
@@ -403,9 +405,9 @@ public sealed record TacticalResult
     /// rule: m7-battle-tactical §17.4</summary>
     public IReadOnlyList<long> CostStart { get; init; } = new long[] { 0, 0 };
     public IReadOnlyList<long> CostLost { get; init; } = new long[] { 0, 0 };
-    /// <summary>The enemy refused battle before contact: the side's report says "Enemy withdrew" (its Summary outcome is unchanged for the
+    /// <summary>The enemy refused battle, or fired and left on a refusal: the side's report says "Enemy withdrew" (its Summary outcome is unchanged for the
     /// strategic game). rule: m7-battle-tactical §16.5.8</summary>
-    public bool EnemyWithdrew(Side s) => BreakOff[1 - (int)s] == BreakOffReason.Refused;
+    public bool EnemyWithdrew(Side s) => BreakOff[1 - (int)s] is BreakOffReason.Refused or BreakOffReason.FiredAndLeft;
 }
 
 /// <summary>Where an admiral sends its orders. rule: m7-battle-tactical §16.1</summary>
@@ -443,7 +445,7 @@ public interface IAdmiralContext
     bool AttackerKnowsAtDeployment(Tile t);
     /// <summary>The side knows its own losses: true when its own unit was destroyed (not when it jumped out or was pushed off the field by the
     /// closing field). Ponytail on #609. rule: m7-battle-tactical §16.5.8</summary>
-    bool OwnDestroyed(int unit) => false;
+    bool OwnDestroyed(int unit);
     /// <summary>The field's shape only (never its debris): on the field, and an edge tile. rule: m7-battle-tactical §2.5</summary>
     bool In(Tile t);
     bool IsEdge(Tile t);
