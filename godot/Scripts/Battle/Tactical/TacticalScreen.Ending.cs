@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Praedra.Core.Battle;
@@ -98,7 +99,7 @@ public partial class TacticalScreen
         var mine = me == Side.Hand ? r.Summary.HandOutcome : r.Summary.CollectiveOutcome;
         var theirs = me == Side.Hand ? r.Summary.CollectiveOutcome : r.Summary.HandOutcome;
         var my = r.Units.Where(u => u.Side == me).ToList();
-        bool iOrderedRetreat = _b.OrderLog.Any(o => o.Side == me && o.Order is RetreatOrder);
+        bool iOrderedRetreat = JumpedOnYourOrder(r, me) > 0;
         bool pushed = my.Any(u => u.End == UnitEnd.ForcedOut && !SquadronClass(u.ClassName));
         var reason = r.BreakOff[(int)them];
 
@@ -122,8 +123,10 @@ public partial class TacticalScreen
             string why = reason switch
             {
                 BreakOffReason.Refused => "They refused battle.",
-                BreakOffReason.Beaten => "They were beaten and broke off.",
-                BreakOffReason.AfterHit or BreakOffReason.Late when hit is { } h => $"They broke off after {(h.Sunk ? "sinking" : "crippling")} {h.Words}.",
+                // "beaten" only when they lost more than you, so the banner agrees with the headline (Ponytail on #610)
+                BreakOffReason.Beaten when TheyLostMore(r, me) => "They were beaten and broke off.",
+                BreakOffReason.Beaten => "They broke off.",
+                BreakOffReason.AfterHit or BreakOffReason.Late when hit is { } h => $"They broke off after {(h.Sunk ? "destroying" : "crippling")} {h.Words}.",
                 BreakOffReason.AfterHit or BreakOffReason.Late => "They broke off.",
                 _ => "",
             };
@@ -156,4 +159,18 @@ public partial class TacticalScreen
         sc.Check(ReportOpen, "the report opens after the banner");
         for (int i = 0; i < 5; i++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
+
+    /// <summary>Your capital ships that jumped out while their last order from you was Retreat (Ponytail on #610: a Retreat order later
+    /// cancelled, or another ship's, does not make "on your order" true).</summary>
+    int JumpedOnYourOrder(TacticalResult r, Side me)
+    {
+        var last = new Dictionary<int, TacticalOrder>();
+        foreach (var o in _b.OrderLog.Where(o => o.Side == me))
+            foreach (int id in o.Order.Units) last[id] = o.Order;
+        return r.Units.Count(u => u.Side == me && u.End == UnitEnd.Retreated && !SquadronClass(u.ClassName) && last.GetValueOrDefault(u.Id) is RetreatOrder);
+    }
+
+    /// <summary>The enemy lost more cost than you (what "beaten" and the headline's exchange both go by).</summary>
+    static bool TheyLostMore(TacticalResult r, Side me) =>
+        r.Units.Where(u => u.Side != me && Lost(u.End)).Sum(u => CostOf(u.ClassName)) > r.Units.Where(u => u.Side == me && Lost(u.End)).Sum(u => CostOf(u.ClassName));
 }

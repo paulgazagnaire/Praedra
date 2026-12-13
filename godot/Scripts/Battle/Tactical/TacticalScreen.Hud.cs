@@ -780,10 +780,10 @@ public partial class TacticalScreen
         v.AddChild(MonoLabel(tot.ToString().TrimEnd(), Look.Text));
 
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"{"Ship",-24}{"Side",-12}{"End",-12}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
+        sb.AppendLine($"{"Ship",-24}{"Side",-12}{"End",-15}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
         var rows = ReportRows(r, me).ToList();
         foreach (var u in rows)
-            sb.AppendLine($"{(u.Name.Length > 23 ? u.Name[..23] : u.Name),-24}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-12}{u.Hull / 1000,10:N0}{u.Dealt / 1000,9:N0}{u.Taken / 1000,9:N0}{$"{u.Hit}/{u.Shots}",11}{u.Kills,6}");
+            sb.AppendLine($"{(u.Name.Length > 23 ? u.Name[..23] : u.Name),-24}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-15}{u.Hull / 1000,10:N0}{u.Dealt / 1000,9:N0}{u.Taken / 1000,9:N0}{$"{u.Hit}/{u.Shots}",11}{u.Kills,6}");
         var table = MonoLabel(sb.ToString().TrimEnd(), Look.Text);
         // every row fits: the height comes from the font's real line height; past 60% of the screen it scrolls
         float lineH = (Ui.Mono ?? ThemeDB.FallbackFont).GetHeight(13) + 2;

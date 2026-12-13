@@ -33,52 +33,65 @@ public partial class TacticalScreen
         var their = r.Units.Where(u => u.Side == them).ToList();
         int myLostCost = my.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
         int theirLostCost = their.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
-        bool iOrderedRetreat = _b.OrderLog.Any(o => o.Side == me && o.Order is RetreatOrder);
+        int jumpedOnOrder = JumpedOnYourOrder(r, me);
+        bool iOrderedRetreat = jumpedOnOrder > 0;
         int myPushed = my.Count(u => u.End == UnitEnd.ForcedOut && !SquadronClass(u.ClassName));
         int myNoBerth = my.Count(u => u.End is UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
         string Them = TacticalLook.SideName(them); // "the Collective"
         string ThemCap = char.ToUpperInvariant(Them[0]) + Them[1..]; // at the start of a sentence
         string theyLostWords = LostWords(r, their);
 
+        int myStartCost = my.Sum(u => CostOf(u.ClassName)), theirStartCost = their.Sum(u => CostOf(u.ClassName));
+        bool theyHalf = theirLostCost * 2 >= theirStartCost && theirStartCost > 0, iHalf = myLostCost * 2 >= myStartCost && myStartCost > 0;
+        var theirReason = r.BreakOff[(int)them];
+        var hit = BreakOffHit(r, me);
+        // what the enemy did as it left (shared by every "enemy gone" headline)
+        string TheyLeft() => theirReason == BreakOffReason.Refused ? "They refused battle: they left before any contact."
+            : hit is { } h && theirReason is BreakOffReason.AfterHit or BreakOffReason.Late ? $"They left after {(h.Sunk ? "destroying" : "crippling")} {h.Words}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
+            : theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing."
+            : $"{ThemCap} jumped out after losing {theyLostWords}.";
+
+        // THE HEADLINE RULE (Admiral, final, on #610). Losses are by cost; destroyed ships and hulks count. A side that lost half or more of
+        // its starting cost is beaten; otherwise the exchange (10% band) names how it left. The cards' "wins" count the same three words:
+        // Victory, Costly victory, Enemy driven off.
         string head; int mood; string line1;
         if (mine == BattleOutcome.Annihilated)
         {
             head = "Defeat: your fleet is destroyed"; mood = -1;
             line1 = r.EndedHulks ? "Your last ships were hulks, without guns or engines: they count as destroyed." : "Your fleet was destroyed.";
         }
-        else if (mine == BattleOutcome.Retreated && iOrderedRetreat)
-        {
-            head = "You withdrew"; mood = 0;
-            line1 = $"You ordered the retreat: {Ships(my.Count(u => u.End == UnitEnd.Retreated && !SquadronClass(u.ClassName)))} jumped out.";
-        }
-        else if (mine == BattleOutcome.Retreated && myPushed > 0)
+        else if (mine == BattleOutcome.Retreated && myPushed > 0 && !iOrderedRetreat)
         {
             head = "Pushed out by the closing field"; mood = -1;
             line1 = $"Your edge of the field closed on you: {Ships(myPushed)} pushed out" + (myNoBerth > 0 ? $", and {myNoBerth} squadron{(myNoBerth == 1 ? "" : "s")} lost with no carrier to land on." : ".");
         }
-        else if (mine == BattleOutcome.Retreated) { head = "You left the field"; mood = -1; line1 = "Your fleet left the field."; }
-        // the computer admiral broke off on purpose (rules lead #609): after a hit, late, or refusing battle, it is always "Enemy withdrew",
-        // never a victory, whatever the strategic Summary says (Admiral on #609); a beaten fleet leaving goes by the trade below
-        else if (r.EnemyWithdrew(me) || r.BreakOff[(int)them] is BreakOffReason.AfterHit or BreakOffReason.Late)
+        else if (mine == BattleOutcome.Retreated)
         {
-            // the headline carries the exchange (Admiral on #610): driven off, withdrew, or withdrew after winning the exchange
-            (head, mood) = EnemyLeftHead(myLostCost, theirLostCost);
-            var hit = BreakOffHit(r, me);
-            line1 = r.BreakOff[(int)them] == BreakOffReason.Refused
-                ? "They refused battle: they left before any contact."
-                : hit is { } h ? $"They left after {(h.Sunk ? "sinking" : "crippling")} {h.Words}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
-                : $"They broke off and jumped out{(theirLostCost > 0 ? $" after losing {theyLostWords}" : "")}.";
+            // your side left: the mirror of the enemy's rule
+            (head, mood) = iHalf ? ("Defeat", -1)
+                : 10 * (theirLostCost - myLostCost) > Math.Max(myLostCost, theirLostCost) ? ("You withdrew after winning the exchange", 2)
+                : ("You withdrew", 0);
+            line1 = iOrderedRetreat ? $"You ordered the retreat: {Ships(jumpedOnOrder)} jumped out" + (myLostCost > 0 ? $", after losing {LostWords(r, my)}." : ".")
+                : $"Your fleet left the field" + (myLostCost > 0 ? $" after losing {LostWords(r, my)}." : ".");
         }
-        else if (theirs is BattleOutcome.Annihilated or BattleOutcome.Retreated && theirLostCost > myLostCost)
+        else if (theirReason == BreakOffReason.Refused && theirLostCost == 0 && myLostCost == 0)
         {
-            head = "Victory"; mood = 1;
-            line1 = theirs == BattleOutcome.Annihilated ? (r.EndedHulks ? $"{ThemCap}'s last ships were left as hulks: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.") : $"{ThemCap} jumped out after losing {theyLostWords}.";
+            head = "Enemy withdrew"; mood = 2;
+            line1 = TheyLeft();
         }
-        else if (theirs == BattleOutcome.Annihilated) { head = "Enemy destroyed, at a heavy price"; mood = 0; line1 = $"{ThemCap}'s fleet was destroyed, but you lost more than it was worth."; }
-        else if (theirs == BattleOutcome.Retreated)
+        else if (theirs == BattleOutcome.Annihilated || ((theirs == BattleOutcome.Retreated || theirReason != BreakOffReason.None) && theyHalf))
         {
+            // the enemy is wiped out or lost half or more: a victory, costly when you lost more than they did
+            (head, mood) = myLostCost < theirLostCost ? ("Victory", 1) : ("Costly victory", 1);
+            line1 = theirs == BattleOutcome.Annihilated
+                ? (r.EndedHulks ? $"{ThemCap}'s last ships were left as hulks: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.")
+                : TheyLeft();
+        }
+        else if (theirs == BattleOutcome.Retreated || theirReason != BreakOffReason.None)
+        {
+            // the enemy left having lost less than half: driven off, withdrew, or withdrew after winning the exchange
             (head, mood) = EnemyLeftHead(myLostCost, theirLostCost);
-            line1 = theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing." : $"{ThemCap} jumped out after losing {theyLostWords}, less than you lost.";
+            line1 = TheyLeft();
         }
         else
         {
@@ -127,7 +140,7 @@ public partial class TacticalScreen
     static IEnumerable<(string Name, Side Side, string End, long Hull, long Dealt, long Taken, int Hit, int Shots, int Kills)> ReportRows(TacticalResult r, Side me)
     {
         foreach (var u in r.Units.Where(x => !SquadronClass(x.ClassName)).OrderBy(x => x.Side != me).ThenBy(x => x.Id))
-            yield return (NameOfRecord(u, r), u.Side, EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
+            yield return (NameOfRecord(u, r), u.Side, u.End == UnitEnd.Destroyed && u.Hull > 0 ? "Dead in space" : EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
         foreach (var g in r.Units.Where(x => SquadronClass(x.ClassName)).GroupBy(x => (x.Side, x.ClassName)).OrderBy(g => g.Key.Side != me).ThenBy(g => g.Min(x => x.Id)))
         {
             int n = g.Count(), lost = g.Count(x => Lost(x.End));
