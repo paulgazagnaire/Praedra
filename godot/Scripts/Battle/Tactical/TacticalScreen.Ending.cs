@@ -112,6 +112,7 @@ public partial class TacticalScreen
             return ("Your fleet has left the field.", r.BreakOff[(int)me] switch
             {
                 BreakOffReason.Refused => "It refused battle.",
+                BreakOffReason.FiredAndLeft => $"It broke off {FiredWords(me)}.",
                 BreakOffReason.Beaten when r.CostLost[(int)me] == 0 => "It broke off: it was badly outmatched.",
                 BreakOffReason.Beaten => "It was beaten and broke off.",
                 BreakOffReason.AfterHit => "It broke off after a hit.",
@@ -128,6 +129,8 @@ public partial class TacticalScreen
             string why = reason switch
             {
                 BreakOffReason.Refused => "They refused battle.",
+                // the result's reason: a side told "refused" during play that hit something on its way out is FiredAndLeft here (#611)
+                BreakOffReason.FiredAndLeft => $"They broke off {FiredWords(them)}.",
                 // "beaten" only when they lost more than you, so the banner agrees with the headline (Ponytail on #610)
                 BreakOffReason.Beaten when TheyLostMore(r, me) => "They were beaten and broke off.",
                 // a Beaten leave with no ship lost (the strength-ratio leaves, before contact or after fire): "badly outmatched" (Admiral).
