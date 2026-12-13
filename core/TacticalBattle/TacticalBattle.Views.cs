@@ -67,7 +67,7 @@ public sealed partial class TacticalBattle
         return v with
         {
             FirepowerMilli = fire,
-            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, Waypoints = u.Waypoints.ToList(),
+            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, SelfDefence = u.SelfDefence || u.HasPost || (u.Auto && u.Kind == OrderKind.Move && !u.C.IsSquadron), Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), Reach = reach, Sight = u.C.Sight,
             // fighters. rule: m7-battle-tactical §13, §18.2
             Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, TorpedoesLeft = u.Torps,
@@ -238,7 +238,7 @@ public sealed partial class TacticalBattle
             foreach (int x in u.Hits) M(x);
             M((int)u.Beh); M((int)u.Kind); M(u.Target); M(u.Stepping ? 1 : 0); M(u.Progress); M(u.Turning ? 1 : 0); M(u.TurnLeft);
             M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.RevealUntil); M(u.LastHitBeat); M(u.Covering ? 1 : 0); M(u.CoverSeen ? 1 : 0);
-            M(u.WaitedForGoal ? 1 : 0); M(u.Assailant); M(u.AssailedTick); M(u.SelfDefence ? 1 : 0); M(u.HasPost ? 1 : 0); M(u.Post.X); M(u.Post.Y); M(u.PostFacing); M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
+            M(u.WaitedForGoal ? 1 : 0); M(u.Assailant); M(u.AssailedTick); M(u.SelfDefence ? 1 : 0); M(u.OrderedUnderFire ? 1 : 0); M(u.DefenceFrom.X); M(u.DefenceFrom.Y); M(u.HasPost ? 1 : 0); M(u.Post.X); M(u.Post.Y); M(u.PostFacing); M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
             foreach (int c in u.Cool) M(c);
             foreach (int t in u.ArcTarget) M(t);
             M(u.Docked ? 1 : 0); M(u.Carrier); M(u.Wing); M(u.Torps); M(u.FireBeat); M(u.LaunchLeft); M(u.DockLeft); M(u.Dest.X); M(u.Dest.Y); M(u.Engage);

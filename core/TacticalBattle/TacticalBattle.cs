@@ -42,6 +42,8 @@ public sealed partial class TacticalBattle
         public bool WaitedForGoal; // its Move waited for an own ship passing over its goal (§7.5)
         public int Assailant = -1, AssailedTick = int.MinValue / 2; // the enemy capital ship that last hit it hardest, and when (§12 self-defence)
         public bool SelfDefence; public bool HasPost; public Tile Post; public int PostFacing = -1; // a Defensive ship closing on its assailant, and where it stood
+        public Tile DefenceFrom; // where its self-defence began (the leash's centre)
+        public bool OrderedUnderFire; // an order of its own while being hit: self-defence waits until the ship is quiet again (§12)
         public Tile Claim; public bool HasClaim; // the firing position this ship's Attack plan has taken (no other ship of its side plans it)
         public int SpeedCap;
         // motion
@@ -498,7 +500,13 @@ public sealed partial class TacticalBattle
         if (why != null) { Emit(new OrderRejected(Tick, seq, why), MaskOf(s)); return; }
         if (Phase == Phase.Running && _admiral[s] == null) _log.Add((Tick, SideOf(s), o));
         var units = o.Units.Distinct().OrderBy(x => x).Select(x => _u[x]).ToList();
-        foreach (var u in units) u.HasPost = false; // an order of its own: the self-defence post is forgotten. rule: m7-battle-tactical §12
+        foreach (var u in units)
+        {
+            u.HasPost = false; // an order of its own: the self-defence post is forgotten. rule: m7-battle-tactical §12
+            // given while it is being hit, the order wins over self-defence until the ship is quiet again (a Stop means stop; without this
+            // the reflex came back the next beat and a ship stopped by its admiral crept on, beat by beat). rule: m7-battle-tactical §12
+            if (o is not SetBehaviourOrder && !u.C.IsSquadron && UnderFire(u)) u.OrderedUnderFire = true;
+        }
         switch (o)
         {
             case MoveOrder mo: ApplyMove(s, units, mo); break;

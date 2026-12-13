@@ -271,6 +271,8 @@ public sealed record UnitView
     public Behaviour Behaviour { get; init; }
     public OrderKind Order { get; init; }
     public int OrderTarget { get; init; } = -1;
+    /// <summary>Own (and observer) view: out on self-defence (§12): closing on the ship hitting it, waiting for quiet, or going back to its post.</summary>
+    public bool SelfDefence { get; init; }
     public IReadOnlyList<Tile>? Waypoints { get; init; }
     public IReadOnlyList<Tile>? Path { get; init; }
     /// <summary>Reach in tiles per side (fore, aft, port, starboard), longest battery of that side.</summary>

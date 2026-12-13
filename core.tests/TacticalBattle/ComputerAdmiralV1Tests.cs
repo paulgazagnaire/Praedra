@@ -665,10 +665,11 @@ public class ComputerAdmiralV1Tests
                     var coll = caps.Where(u => u.Side == Side.Collective).ToList();
                     var bd = caps.FirstOrDefault(u => u.Id == bond);
                     if (bd == null || coll.Count == 0 || bd.Order == OrderKind.Retreat || caps.All(u => u.Order != OrderKind.Attack)) continue;
-                    // distance to the enemy's main body (its capital ships' mean tile), not its nearest ship: with self-defence (§12, T121) a
-                    // Defensive Wasp hit from beyond its reach dives into the Hand's formation (seed 17), which says nothing about the Bond's place
-                    var body = new Tile((int)Math.Round(coll.Average(e => (double)e.Anchor.X)), (int)Math.Round(coll.Average(e => (double)e.Anchor.Y)));
-                    int D(UnitView u) => Field.Steps(body, u.Anchor);
+                    // distance to the nearest enemy ship, leaving out one out on self-defence (§12, T121): it goes where whoever hits it stands,
+                    // which says nothing about the Bond's place; a flanking pair still counts
+                    var near = coll.Where(e => !e.SelfDefence).ToList();
+                    if (near.Count == 0) continue;
+                    int D(UnitView u) => near.Min(e => Field.Steps(e.Anchor, u.Anchor));
                     if (caps.Where(u => u.Side == Side.Hand && u.Id != bond).All(u => D(u) > D(bd))) front = true;
                 }
                 if (first == bond) firsts++;
@@ -681,7 +682,7 @@ public class ComputerAdmiralV1Tests
         if (!v2)
         {
             Assert.Equal((0, 0), on);
-            Assert.True(off.FirstLost + off.Front > 0, $"switch off: {off}");
+            Assert.True(off.Front > 0, $"switch off: {off}"); // the front measure itself is not empty (Ponytail on #609)
             return;
         }
         // version 2 (Step 7): the enemy's fleet target is the quickest kill in its reach, and once the lines break up its ships come to the

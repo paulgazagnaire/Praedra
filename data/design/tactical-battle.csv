@@ -56,6 +56,8 @@ ScriptedWingGuardTiles,6,DEFAULT,"m7-battle-tactical §16.2 (wings guard within 
 SecondarySidePercent,100,Admiral,"m7-battle-tactical §8.4 (round 2c experiment 100 / 50 / 0; Admiral review of #578, 2026-12-12)"
 SelfDefence,on,Admiral,"m7-battle-tactical §12 (2026-12-13: a Defensive ship hit from beyond its reach closes until it can reply)"
 SelfDefenceQuietTicks,200,Admiral,"m7-battle-tactical §12 (2026-12-13: back to its post 20 s after the last hit)"
+SelfDefenceLeashSteps,0,rules lead,"m7-battle-tactical §12 (measured lever: furthest a ship on self-defence goes from where it began; 0 no limit)"
+SelfDefenceOnOwnGround,on,rules lead,"m7-battle-tactical §12 (measured lever: off = the home-ground side keeps its posts)"
 ShieldRegenPause,5,Today,"m7-battle-tactical §10.9 (m4-battle-new §9)"
 ShieldRegenPercent,100,Admiral,"m7-battle-tactical §10.9 (pace report lever, Admiral 2026-12-13; 100 = today)"
 FiringRevealsTicks,30,Admiral,"m7-battle-tactical §6.7 (pace and fairness report A, Admiral 2026-12-13: a firer is seen 3 s after each shot)"
