@@ -138,7 +138,7 @@ public partial class TacticalScreen
         switch (k.Keycode)
         {
             case Key.Space: TogglePause(); break;
-            case Key.Home: ShowWholeField(); break;
+            case Key.Home or Key.H: ShowWholeField(); break;
             case Key.Minus or Key.KpSubtract: ZoomBy(1 / 0.8f, GetViewportRect().Size / 2); break;
             case Key.Equal or Key.Plus or Key.KpAdd: ZoomBy(0.8f, GetViewportRect().Size / 2); break;
             case Key.Escape when _drag is { Aim: true }: _drag = null; break;

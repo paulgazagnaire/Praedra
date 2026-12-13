@@ -209,6 +209,28 @@ public class TacticalFightersTests
 
     // ---------------------------------------------------------------- orders
 
+    [Fact] // m7-battle-tactical §11 (reject reasons): the screen asks before a paused order shows; asking changes nothing
+    public void WouldRejectAnswersAsStepWould()
+    {
+        var b = Fix(new[] { "Ark" }, new[] { "Mandate:Thresher*2", "Writ" });
+        b.Begin();
+        var orders = new TacticalOrder[]
+        {
+            new MoveOrder(new[] { 3 }, new[] { new Tile(0, 0) }),
+            new DefendOrder(new[] { 1 }, 2),
+            new LaunchOrder(2),
+            new MoveOrder(new[] { 1 }, new[] { new Tile(0, 2) }),
+        };
+        var asked = orders.Select(o => b.WouldReject(Side.Hand, o)).ToList();
+        Assert.Equal(new[] { Reject.Docked, Reject.NotSquadron, Reject.NotCarrier, null }, asked);
+        Assert.Empty(b.OrderLog);
+        var seqs = orders.Select(o => b.Submit(Side.Hand, o)).ToList();
+        b.Step();
+        var ev = b.DrainEvents(Side.Hand).OfType<OrderRejected>().ToList();
+        for (int i = 0; i < orders.Length; i++)
+            Assert.Equal(asked[i], ev.FirstOrDefault(r => r.Seq == seqs[i])?.Reason);
+    }
+
     [Fact] // m7-battle-tactical T73, §11 (Defend, Recall, Launch, SetWing, Retreat: reject reasons)
     public void FighterOrderRejects()
     {

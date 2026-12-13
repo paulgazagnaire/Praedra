@@ -42,32 +42,115 @@ public partial class BattleSetupScreen : Control
 
     void Rebuild() => Callable.From(Build).CallDeferred();
 
+    /// <summary>"More settings" open or closed; closed when the test mode opens (Admiral, after the first-five film: one click to play).</summary>
+    static bool _more;
+
+    /// <summary>The three measured battles a newcomer picks from; the rest of the ready-made battles live under More settings.</summary>
+    static readonly (string Name, string Line)[] Cards =
+    {
+        // one line each, nothing claimed that is not measured yet (the rules lead's re-measured fleets come with the deploy closer)
+        ("Fair fight, open ground", "Matched fleets, and nobody owns the field."),
+        ("Attack their home ground (winnable)", "Their system: they know the debris and place second; the attackers bring more ships."),
+        ("Hard: outgunned on their ground", "Fewer ships against their home ground."),
+    };
+
     void Build()
     {
         foreach (Node c in _root.GetChildren()) c.QueueFree();
-        // the title and the buttons stay at the top, always in view
+        // the title, Play and the way back stay at the top, always in view
         var head = Ui.HBox(12);
         head.AddChild(Ui.Label("Battle test mode", null, Look.Text, 32, wrap: false));
-        var blurb = Ui.Label("The played space battle on its own: pick both fleets, fight, fight again. The normal game keeps its instant battles.", null, Look.Muted, 14);
+        var blurb = Ui.Label("The played space battle on its own. Pick a battle, then Play.", null, Look.Muted, 14);
         blurb.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        blurb.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(blurb);
         // a side of squadrons only is allowed, but somebody must bring a ship (m7-battle-tactical §13.1)
         bool ok = _s.ShipTotal(Side.Hand) + _s.SquadronTotal(Side.Hand) > 0 && _s.ShipTotal(Side.Collective) + _s.SquadronTotal(Side.Collective) > 0
             && _s.ShipTotal(Side.Hand) + _s.ShipTotal(Side.Collective) > 0;
-        var go = Ui.Button("Fight", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs a ship or a squadron, and one side a ship.", "Primary", !ok);
-        go.CustomMinimumSize = new Vector2(160, 44);
+        var go = Ui.Button("Play", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs a ship or a squadron, and one side a ship.", "Primary", !ok);
+        go.CustomMinimumSize = new Vector2(220, 52);
+        go.AddThemeFontSizeOverride("font_size", 22);
+        if (ok) Lit(go, Ui.You);
         head.AddChild(go);
-        head.AddChild(Ui.Button("Battle drawing test", () => DrawingTest?.Invoke(), "How big a battle this computer draws smoothly: 20, 40 and 80 ships, about two minutes."));
         head.AddChild(Ui.Button("Main menu", () => Back?.Invoke()));
         _root.AddChild(head);
 
+        // the battle: three cards, the picked one lit
+        _root.AddChild(Ui.Label("Pick a battle", null, Look.Text, 16, wrap: false));
+        var cards = Ui.HBox(12);
+        foreach (var (name, line) in Cards) cards.AddChild(Card(name, line));
+        _root.AddChild(cards);
+
+        // who you are, said out loud: no silent side swap (Admiral, after the first-five film)
+        var roles = Ui.HBox(36);
+        var left = Ui.VBox(6); var right = Ui.VBox(6);
+        roles.AddChild(left); roles.AddChild(right);
+        Choice(left, "You play", new[] { ("The Hand", "Hand"), ("The Collective", "Collective") }, _s.You, x => { bool def = Defending; _s.You = x; if (x is "Hand" or "Collective") _s.Fog = true; SetRole(def); Rebuild(); },
+            "Which fleet you command. The other is the computer admiral.");
+        Choice(right, "You", new[] { ("Attack", "attack"), ("Defend", "defend") }, Defending ? "defend" : "attack", x => { SetRole(x == "defend"); Rebuild(); },
+            "Defend: the battle is in your system; you know its debris and place your ships after seeing the attacker arrive, and the attacker must come to you. Attack: you must engage before your edge of the field closes.");
+        _root.AddChild(roles);
+        _root.AddChild(Ui.Label(Summary(), null, Look.Soft, 14));
+
+        // everything else, folded
+        var more = Ui.Button(_more ? "Hide more settings" : "More settings: fleets, field, fog, speed and other battles", () => { _more = !_more; Rebuild(); });
+        more.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
+        _root.AddChild(more);
+        if (!_more) return;
+
+        _root.AddChild(MiddleColumn());
         var cols = Ui.HBox(18);
         cols.SizeFlagsVertical = SizeFlags.ExpandFill;
         cols.AddChild(FleetColumn(Side.Hand));
-        cols.AddChild(MiddleColumn());
         cols.AddChild(FleetColumn(Side.Collective));
         _root.AddChild(cols);
+    }
 
+    /// <summary>You defend when the battle is in your own system (the owner defends, m7-battle-tactical §9).</summary>
+    bool Defending => _s.YouSide is Side y && _s.OwnerSide == y;
+
+    /// <summary>Defend: your system. Attack: theirs, or nobody's when the battle was on open ground.</summary>
+    void SetRole(bool defend)
+    {
+        if (_s.YouSide is not Side y) return;
+        var other = y == Side.Hand ? "Collective" : "Hand";
+        if (defend) _s.Owner = y.ToString();
+        else if (_s.OwnerSide == y || (_s.Owner != "Neutral" && _s.Owner != other)) _s.Owner = other;
+    }
+
+    string Summary()
+    {
+        if (_s.YouSide is not Side y) return "You watch two computer admirals fight.";
+        var them = y == Side.Hand ? Side.Collective : Side.Hand;
+        string Fleet(Side s) { int sq = _s.SquadronTotal(s); return $"{(s == Side.Hand ? "the Hand" : "the Collective")} ({_s.ShipTotal(s)} ships{(sq > 0 ? $", {sq} squadrons" : "")})"; }
+        string where = _s.OwnerSide == null ? "on open ground" : _s.OwnerSide == y ? "in your system" : "in their system";
+        string foe = _s.Enemy switch { "Scripted" => "the scripted opponent", "Still" => "a fleet that stands still", _ => "the computer admiral" };
+        return $"You command {Fleet(y)} against {Fleet(them)}, {foe}, {where}.";
+    }
+
+    Control Card(string name, string line)
+    {
+        bool picked = _s.Name == name;
+        var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(300, 74), SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = line };
+        b.Pressed += () => { var keep = _s.You; _s = BattleTestSetup.Preset(name).Copy(); if (keep is "Hand" or "Collective" && keep != _s.You) { bool def = Defending; _s.You = keep; SetRole(def); } Rebuild(); };
+        var v = Ui.VBox(4);
+        v.MouseFilter = MouseFilterEnum.Ignore;
+        v.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        v.OffsetLeft = 14; v.OffsetRight = -14; v.OffsetTop = 10; v.OffsetBottom = -8;
+        var n = Ui.Label(name, null, picked ? Look.Text : Look.Text, 17, wrap: false);
+        var l = Ui.Label(line, null, Look.Soft, 13);
+        l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        foreach (var x in new[] { n, l }) { x.MouseFilter = MouseFilterEnum.Ignore; v.AddChild(x); }
+        b.AddChild(v);
+        if (picked) Lit(b, Ui.You);
+        return b;
+    }
+
+    /// <summary>A lit button: the side colour's outline and a tint (the picked card, Play).</summary>
+    internal static void Lit(Button b, Color c)
+    {
+        foreach (var st in new[] { "normal", "hover", "pressed", "focus" })
+            b.AddThemeStyleboxOverride(st, Ui.Box(new Color(c, st == "hover" ? 0.30f : 0.20f), 6, c, 2, 12, 8));
     }
 
     Control FleetColumn(Side side)
@@ -141,13 +224,17 @@ public partial class BattleSetupScreen : Control
     Control MiddleColumn()
     {
         var panel = Ui.Hud(12, 10);
-        panel.CustomMinimumSize = new Vector2(470, 0);
+        var two = Ui.HBox(30);
+        panel.AddChild(two);
         var v = Ui.VBox(8);
-        panel.AddChild(v);
+        two.AddChild(v);
+        var v2 = Ui.VBox(8);
+        two.AddChild(v2);
 
-        v.AddChild(Ui.Label("Ready-made battles", null, Look.Text, 16, wrap: false));
+        v.AddChild(Ui.Label("All ready-made battles", null, Look.Text, 16, wrap: false));
         var pre = new HFlowContainer();
         pre.AddThemeConstantOverride("h_separation", 6); pre.AddThemeConstantOverride("v_separation", 6);
+        pre.CustomMinimumSize = new Vector2(520, 0);
         foreach (var p in BattleTestSetup.Presets)
         {
             var pp = p;
@@ -169,7 +256,8 @@ public partial class BattleSetupScreen : Control
             save.AddChild(pick);
         }
         v.AddChild(save);
-        v.AddChild(Ui.Space(4));
+        v.AddChild(Ui.Button("Battle drawing test", () => DrawingTest?.Invoke(), "How big a battle this computer draws smoothly: 20, 40 and 80 ships, about two minutes."));
+        v = v2;
 
         Choice(v, "You command", new[] { ("The Hand", "Hand"), ("The Collective", "Collective"), ("Nobody: watch", "Watch") }, _s.You, x => { _s.You = x; if (x == "Watch") _s.Fog = false; Rebuild(); },
             "Watch = two computer admirals fight; fog is off so you see both.");

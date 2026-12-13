@@ -845,7 +845,7 @@ public partial class TacticalScreen
         Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = true }); await Frames(1);
         Push(new InputEventKey { Keycode = Godot.Key.A, PhysicalKeycode = Godot.Key.Q, Pressed = false }); await Frames(1);
         sc.Check(Math.Abs(_yawGoal - (y2 - Mathf.Pi / 3)) < 1e-3f, "the key in Q's place turns the view on an AZERTY board");
-        string help = _keys.Text;
+        string help = _keysText;
         sc.Check(help.Contains($"{TacticalLook.SlideKeys} slide") && help.Contains($"{TacticalLook.TurnKeys} turn") && CameraButtons["left"].TooltipText.Contains($"({TacticalLook.KeyLabel(Godot.Key.Q)},"),
             $"the help and the turn buttons name the keys as this keyboard prints them ({TacticalLook.SlideKeys} slide, {TacticalLook.TurnKeys} turn)");
 

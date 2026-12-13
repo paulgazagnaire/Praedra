@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle;
 /// <summary>
 /// The first five minutes of a new player, on film (Admiral, after #605). `-- --first-five DIR`: from the main menu, with no setup remembered,
 /// the hands click what a newcomer would: Battle test mode, Fight with the setup untouched, watch the first minute, pause, give one order, play
-/// to the end, read the report, Fight again; then, because the default path never deploys, Leave and the "You defend" preset for deployment.
+/// to the end, read the report, Fight again; then, because the default path never deploys, Leave and the "You: Defend" switch for deployment.
 /// Real input only (the viewport's own events, like a mouse and keyboard). A picture at every screen change, before and after every click, and
 /// every 5 s inside a screen, with the hands' mouse drawn in; one sheet per stage; a log of what each screen offered and said. Facts and
 /// pictures only, no checks: the ranked list is written by a person reading them.
@@ -38,6 +38,7 @@ public partial class FirstFiveFilm : CanvasLayer
     {
         string f = Path.Combine(ProjectSettings.GlobalizePath(BattleTestSetup.SaveDir), "_last.json");
         if (File.Exists(f)) File.Delete(f);
+        TacticalScreen.ForgetKeysSeen();
     }
 
     public override void _Ready()
@@ -93,6 +94,8 @@ public partial class FirstFiveFilm : CanvasLayer
     {
         Sheet();
         _stageNo++; _stage = $"{_stageNo}. {name}"; _stageShots.Clear();
+        // FIRST_FIVE_STAGES=N stops after N stages (a quick look while working on one screen)
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_STAGES"), out int stop) && _stageNo > stop) throw new OperationCanceledException($"stopped after {stop} stages");
         Log($"STAGE {_stage}");
     }
 
@@ -240,7 +243,16 @@ public partial class FirstFiveFilm : CanvasLayer
         await Shot("the setup screen as it opens");
         Census();
         await Watch(5, what: "reading");
-        await ClickButton("Fight", "LEFT CLICK Fight (nothing changed)");
+        if (await ClickButton("More settings", "LEFT CLICK More settings (to see that the folded page fits too)"))
+        {
+            await Frames(10); _lastScreen = Screen();
+            await Shot("More settings open");
+            Census();
+            await ClickButton("Hide more settings", "LEFT CLICK Hide more settings");
+            await Frames(10); _lastScreen = Screen();
+        }
+        if (System.Environment.GetEnvironmentVariable("FIRST_FIVE_ONLY") == "deployment") { await Deployment(); return; } // a quick look at one stage
+        await ClickButton("Play", "LEFT CLICK Play (nothing changed)");
         await Frames(20); _lastScreen = Screen();
 
         var b = Battle;
@@ -255,23 +267,25 @@ public partial class FirstFiveFilm : CanvasLayer
 
         Stage("First 60 seconds, hands off");
         int said0 = b.FfSaid.Count;
-        int keysGoneAt = -1;
+        int keysGoneAt = -1, keysUpAt = b.FfKeysShown ? b.FfTick : -1;
         double next = Now;
         while (b.FfTick < 600 && !b.FfEnded)
         {
             await Frames(1);
-            if (keysGoneAt < 0 && !b.FfKeysShown) { keysGoneAt = b.FfTick; await Shot("the keys help hides itself"); }
+            if (keysUpAt < 0 && b.FfKeysShown) { keysUpAt = b.FfTick; await Shot("the keys help comes up by itself"); }
+            if (keysUpAt >= 0 && keysGoneAt < 0 && !b.FfKeysShown) { keysGoneAt = b.FfTick; await Shot("the keys help hides itself"); }
             if (Now >= next) { await Shot("hands off"); next += 5; }
         }
+        Log($"KEYS HELP came up by itself at {(keysUpAt < 0 ? "never" : TacticalLook.Clock(keysUpAt))}");
         Log($"KEYS HELP hid itself at {(keysGoneAt < 0 ? "never" : TacticalLook.Clock(keysGoneAt))}");
         Log($"FEED in the first minute: {string.Join(" | ", b.FfSaid.Skip(said0))}");
         Log($"ENEMIES SEEN at 1:00: {string.Join(", ", b.FfEnemiesSeen().Select(e => e.Name))}");
 
         Stage("Keys help");
-        if (await ClickButton("Keys", "LEFT CLICK Keys (the help is hidden until asked for)"))
+        if (await ClickButton("?", "LEFT CLICK ? (the help comes back)"))
         {
             await Watch(10, what: "reading the keys for 10 s");
-            await ClickButton("Keys", "LEFT CLICK Keys again: hide it");
+            await ClickButton("Close", "LEFT CLICK Close on the help");
         }
 
         Stage("Pause");
@@ -314,7 +328,7 @@ public partial class FirstFiveFilm : CanvasLayer
         await Shot("the end report");
         Report(b);
         await Watch(5, what: "reading the report");
-        await ClickButton("Fight again", "LEFT CLICK Fight again");
+        await ClickButton("Fight again", "LEFT CLICK Fight again (same fleets, same dice)");
         await Frames(20); _lastScreen = Screen();
 
         Stage("Fight again");
@@ -323,10 +337,17 @@ public partial class FirstFiveFilm : CanvasLayer
         await ClickButton("Leave", "LEFT CLICK Leave");
         await Frames(20); _lastScreen = Screen();
 
-        Stage("Deployment, You defend preset");
+        await Deployment();
+    }
+
+    async Task Deployment()
+    {
+        Stage("Deployment, you defend");
         await Shot("back on the setup screen");
-        if (!await ClickButton("You defend", "LEFT CLICK the ready-made battle 'You defend'")) return;
-        await ClickButton("Fight", "LEFT CLICK Fight");
+        if (!await ClickButton("Defend", "LEFT CLICK the switch 'You: Defend'")) return;
+        await Frames(10); _lastScreen = Screen();
+        await Shot("after picking Defend");
+        await ClickButton("Play", "LEFT CLICK Play");
         await Frames(20); _lastScreen = Screen();
         var d = Battle;
         if (d == null) return;

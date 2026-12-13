@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Praedra.Core.Battle;
+using Praedra.Core.TacticalBattle;
+using Side = Praedra.Core.Clock.Side;
+
+namespace PraedraViewer.Battle;
+
+// The end report's headline and two-line verdict (Admiral, after the first-five film, #607). Built only from what the engine reported: the
+// outcome, each kill and its shooter, each unit's end, hits and shots, and your own orders. The headline word comes from what ended the
+// battle, never from the outcome alone: "Victory" only when the enemy was destroyed or driven off after losing more than you.
+public partial class TacticalScreen
+{
+    /// <summary>Every kill as the engine reported it (tick, unit, by whom; -1 = no shooter, e.g. the closing field).</summary>
+    readonly List<(int Tick, int Unit, int By)> _killLog = new();
+
+    static int CostOf(string cls) => TacticalBoot.Data.TryClass(cls, out var c) ? c.Cost : 0;
+    static bool SquadronClass(string cls) => TacticalBoot.Data.TryClass(cls, out var c) && c.IsSquadron;
+    static bool Lost(UnitEnd e) => e is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier;
+
+    /// <summary>The headline and its colour mood (+1 good, 0 neutral, -1 bad), and the two verdict lines.</summary>
+    (string Head, int Mood, string Line1, string Line2) Verdict(TacticalResult r, Side me)
+    {
+        var them = me == Side.Hand ? Side.Collective : Side.Hand;
+        var mine = me == Side.Hand ? r.Summary.HandOutcome : r.Summary.CollectiveOutcome;
+        var theirs = me == Side.Hand ? r.Summary.CollectiveOutcome : r.Summary.HandOutcome;
+        var my = r.Units.Where(u => u.Side == me).ToList();
+        var their = r.Units.Where(u => u.Side == them).ToList();
+        int myLostCost = my.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
+        int theirLostCost = their.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
+        bool iOrderedRetreat = _b.OrderLog.Any(o => o.Side == me && o.Order is RetreatOrder);
+        int myPushed = my.Count(u => u.End == UnitEnd.ForcedOut && !SquadronClass(u.ClassName));
+        int myNoBerth = my.Count(u => u.End is UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
+        string Them = TacticalLook.SideName(them); // "the Collective"
+        string ThemCap = char.ToUpperInvariant(Them[0]) + Them[1..]; // at the start of a sentence
+        string theyLostWords = LostWords(r, their);
+
+        string head; int mood; string line1;
+        if (mine == BattleOutcome.Annihilated) { head = "Defeat: your fleet is destroyed"; mood = -1; line1 = "Your fleet was destroyed."; }
+        else if (mine == BattleOutcome.Retreated && iOrderedRetreat)
+        {
+            head = "You withdrew"; mood = 0;
+            line1 = $"You ordered the retreat: {Ships(my.Count(u => u.End == UnitEnd.Retreated && !SquadronClass(u.ClassName)))} jumped out.";
+        }
+        else if (mine == BattleOutcome.Retreated && myPushed > 0)
+        {
+            head = "Pushed out by the closing field"; mood = -1;
+            line1 = $"Your edge of the field closed on you: {Ships(myPushed)} pushed out" + (myNoBerth > 0 ? $", and {myNoBerth} squadron{(myNoBerth == 1 ? "" : "s")} lost with no carrier to land on." : ".");
+        }
+        else if (mine == BattleOutcome.Retreated) { head = "You left the field"; mood = -1; line1 = "Your fleet left the field."; }
+        else if (theirs is BattleOutcome.Annihilated or BattleOutcome.Retreated && theirLostCost > myLostCost)
+        {
+            head = "Victory"; mood = 1;
+            line1 = theirs == BattleOutcome.Annihilated ? $"{ThemCap}'s fleet was destroyed." : $"{ThemCap} jumped out after losing {theyLostWords}.";
+        }
+        else if (theirs == BattleOutcome.Annihilated) { head = "Enemy destroyed, at a heavy price"; mood = 0; line1 = $"{ThemCap}'s fleet was destroyed, but you lost more than it was worth."; }
+        else if (theirs == BattleOutcome.Retreated)
+        {
+            head = "Enemy withdrew"; mood = 0;
+            line1 = theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing." : $"{ThemCap} jumped out after losing {theyLostWords}, less than you lost.";
+        }
+        else
+        {
+            head = "Indecisive"; mood = 0;
+            line1 = r.EndedByCap ? "Nobody won before the 20-minute limit." : r.EndedNoFight ? "Nobody could hurt anybody any more: the battle ended." : "Neither side won the field.";
+        }
+
+        // line 2: the trade, and its main cause
+        string trade = my.Any(u => Lost(u.End)) || their.Any(u => Lost(u.End))
+            ? $"You lost {LostWords(r, my)}; {Them} lost {theyLostWords}"
+            : "Nobody lost a ship";
+        int myShots = my.Sum(u => u.Shots), theirShots = their.Sum(u => u.Shots);
+        int myPct = myShots == 0 ? -1 : 100 * my.Sum(u => u.ShotsHit) / myShots, theirPct = theirShots == 0 ? -1 : 100 * their.Sum(u => u.ShotsHit) / theirShots;
+        string cause = "";
+        if (myPct >= 0 && theirPct >= 0 && Math.Abs(myPct - theirPct) >= 20)
+            cause = $": their guns hit {theirPct}% of the time, yours {myPct}%";
+        else
+        {
+            // the class that made most of the kills on your side, when it made at least half of them
+            var killsOnMe = _killLog.Where(k => my.Any(u => u.Id == k.Unit) && k.By >= 0).Select(k => r.Units.FirstOrDefault(u => u.Id == k.By)?.ClassName).Where(c => c != null).ToList();
+            var top = killsOnMe.GroupBy(c => c).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault();
+            if (top != null && killsOnMe.Count >= 2 && top.Count() * 2 >= killsOnMe.Count)
+                cause = $": {Them}'s {top.Key}{(their.Count(u => u.ClassName == top.Key) > 1 ? "s" : "")} made {top.Count()} of the {killsOnMe.Count} kills";
+        }
+        return (head, mood, line1, trade + cause + ".");
+    }
+
+    static string Ships(int n) => n == 1 ? "1 ship" : $"{n} ships";
+
+    /// <summary>"the Warrant 2 and the Statute 2, and 3 squadrons", "nothing", or "5 ships and 2 squadrons" when long.</summary>
+    static string LostWords(TacticalResult r, List<UnitRecord> side)
+    {
+        var ships = side.Where(u => Lost(u.End) && !SquadronClass(u.ClassName)).Select(u => "the " + NameOfRecord(u, r)).ToList();
+        int sq = side.Count(u => Lost(u.End) && SquadronClass(u.ClassName));
+        string sqWords = sq == 0 ? "" : $"{sq} squadron{(sq == 1 ? "" : "s")}";
+        if (ships.Count == 0) return sq == 0 ? "nothing" : sqWords;
+        string shipWords = ships.Count > 3 ? Ships(ships.Count) : ships.Count == 1 ? ships[0] : string.Join(", ", ships.Take(ships.Count - 1)) + " and " + ships[^1];
+        return sq == 0 ? shipWords : $"{shipWords}, and {sqWords}";
+    }
+
+    /// <summary>The report table's rows: ships one by one, then squadrons folded to one row per class and side (Admiral: ships first).</summary>
+    static IEnumerable<(string Name, Side Side, string End, long Hull, long Dealt, long Taken, int Hit, int Shots, int Kills)> ReportRows(TacticalResult r, Side me)
+    {
+        foreach (var u in r.Units.Where(x => !SquadronClass(x.ClassName)).OrderBy(x => x.Side != me).ThenBy(x => x.Id))
+            yield return (NameOfRecord(u, r), u.Side, EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
+        foreach (var g in r.Units.Where(x => SquadronClass(x.ClassName)).GroupBy(x => (x.Side, x.ClassName)).OrderBy(g => g.Key.Side != me).ThenBy(g => g.Min(x => x.Id)))
+        {
+            int n = g.Count(), lost = g.Count(x => Lost(x.End));
+            var ends = g.Select(x => x.End).Distinct().ToList();
+            string end = ends.Count == 1 ? EndWords(ends[0]) : lost > 0 ? $"{lost} of {n} lost" : "mixed";
+            yield return ($"{g.Key.ClassName} x{n} squadrons", g.Key.Side, end, g.Sum(x => x.Hull), g.Sum(x => x.DealtHull + x.DealtShield), g.Sum(x => x.TakenHull + x.TakenShield),
+                g.Sum(x => x.ShotsHit), g.Sum(x => x.Shots), g.Sum(x => x.Kills));
+        }
+    }
+}
