@@ -399,6 +399,19 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         int fallback = _t;
         if (_a.WingsOnBiggest && threats.Count == 0)
             fallback = view.Enemies.Where(e => !e.IsSquadron).OrderByDescending(e => C(e.ClassName).Cost).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(_t).First();
+        if (_a.WingsAsWings)
+        {
+            // the script's handling (Admiral on report 21, fair Hand seat dissection): a wing moves as one, on the threat nearest its lead
+            foreach (var wing in squads.GroupBy(q => q.Wing).OrderBy(w => w.Key))
+            {
+                var lead = wing.OrderBy(q => q.Id).First();
+                int target = threats.OrderBy(e => Field.Dist2(lead.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(fallback).First();
+                if (target < 0) continue;
+                var go = wing.Where(q => !(q.Order == OrderKind.Attack && q.OrderTarget == target)).OrderBy(q => q.Id).ToList();
+                if (go.Count > 0) Give(orders, new AttackOrder(go.Select(q => q.Id).ToList(), target), go, tick);
+            }
+            return;
+        }
         foreach (var q in squads)
         {
             int target = threats.OrderBy(e => Field.Dist2(q.Anchor, e.Anchor)).ThenBy(e => e.Id).Select(e => e.Id).DefaultIfEmpty(fallback).First();
@@ -560,6 +573,12 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     {
         if (_firstShot < 0) return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveOutmatched : LeaveCase.None;
         if (HitShip(view) < 0) return LeaveCase.None;
+        // the first exchange decides nothing: no leave after a hit in the first CollectiveTradeGraceTicks after the first shot (Admiral on the
+        // field-size sweep, report 22)
+        if (tick - _firstShot < _a.CollectiveTradeGraceTicks) return LeaveCase.None;
+        if (_a.CollectiveHitMinPercent > 0 && HitCost(view) * 100 < (long)_a.CollectiveHitMinPercent * _enemyCost.Values.Sum())
+            // the hit is not yet worth the trip: fight on unless outmatched (Admiral on report 21)
+            return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveAfterHit : tick - _firstShot >= _a.CollectiveLateTicks ? LeaveCase.CollectiveLate : LeaveCase.None;
         if (_a.CollectiveTradeTurnPercent > 0)
         {
             // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose
@@ -602,6 +621,16 @@ public sealed class ComputerAdmiral : IComputerAdmiral
 
     /// <summary>The enemy capital ship we destroyed or crippled (-1 none): one seen under CripplePercent, or one seen hurt that is gone from sight
     /// and markers (destroyed). Of several, the costliest (ties lowest id): the break-off notice names it. rule: §16.4.7 (Collective case a), §16.5.8</summary>
+    /// <summary>The cost of every enemy capital ship we destroyed or crippled (HitShip's test). rule: §16.5.8 (CollectiveHitMinPercent)</summary>
+    private long HitCost(SideView view)
+    {
+        long sum = 0;
+        foreach (var kv in _minShare.OrderBy(kv => kv.Key))
+            if (kv.Value * 100 < (long)_a.CripplePercent * 1000 || (kv.Value < 1000 && !view.Enemies.Any(e => e.Id == kv.Key) && !view.Markers.Any(mk => mk.Id == kv.Key)))
+                sum += _enemyCost.TryGetValue(kv.Key, out int c) ? c : 0;
+        return sum;
+    }
+
     private int HitShip(SideView view)
     {
         int best = -1, bestCost = -1;

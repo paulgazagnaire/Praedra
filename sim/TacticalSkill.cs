@@ -71,6 +71,11 @@ internal static class TacticalSkill
                 }
             Console.WriteLine($"    first-salvo zones: " + string.Join(", ", Zones.Select(kv => $"{kv.Key} {kv.Value}")) + $"; opening tracks differing by > 3 hexes: {differ} of {pairs} pairs ({(pairs == 0 ? 0 : differ * 100 / pairs)}%)");
         }
+        if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1" && FirstShotAt.Count > 0)
+        {
+            FirstLossAt.Sort(); FirstShotAt.Sort();
+            Console.WriteLine($"    first capital ship lost: policy side {FirstLoss[0]}, other {FirstLoss[1]}; median first loss {(FirstLossAt.Count > 0 ? FirstLossAt[FirstLossAt.Count / 2] : -1)} s, median first shot {FirstShotAt[FirstShotAt.Count / 2]} s");
+        }
         if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
@@ -84,6 +89,8 @@ internal static class TacticalSkill
 
     private static int Refused, Beams;
     /// <summary>Env SKILL_ASET: ComputerAdmiralParams for the policy side's admiral only (e.g. HandLeaveRatio=0: it never leaves).</summary>
+    private static readonly int[] FirstLoss = new int[2];
+    private static readonly List<int> FirstLossAt = new(), FirstShotAt = new();
     private static readonly ComputerAdmiralParams? Aset = Environment.GetEnvironmentVariable("SKILL_ASET") is { Length: > 0 } x ? TacticalPace.With(new ComputerAdmiralParams(), x) : null;
     /// <summary>Env SKILL_OASET: ComputerAdmiralParams for the other side's computer admiral.</summary>
     private static readonly ComputerAdmiralParams? OAset = Environment.GetEnvironmentVariable("SKILL_OASET") is { Length: > 0 } y ? TacticalPace.With(new ComputerAdmiralParams(), y) : null;
@@ -121,8 +128,11 @@ internal static class TacticalSkill
         void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => _a.Deploy(view, new S(orders, _i));
     }
 
-    private static (ITacticalAdmiral A, ComputerAdmiralV1? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
+    private static (ITacticalAdmiral A, IComputerAdmiral? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
     {
+        // "focus@v2": a player policy on top of version 2 (Step 7 re-measure: what can a player still add); plain names wrap version 1 (report 20)
+        bool onV2 = policy.EndsWith("@v2", StringComparison.Ordinal);
+        if (onV2) policy = policy[..^3];
         switch (policy)
         {
             case "none": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
@@ -133,7 +143,7 @@ internal static class TacticalSkill
             case "v3": return (new V3(data, p, false), null);
             case "v3w": return (new V3(data, p, true), null);
         }
-        var inner = new ComputerAdmiralV1(data, p, side, aset);
+        IComputerAdmiral inner = onV2 ? new ComputerAdmiral(data, p, side, aset) : new ComputerAdmiralV1(data, p, side, aset);
         Policy pol = policy switch
         {
             "rotate" => new Rotate(), "aggressive" => new Aggro(), "scrwings" => new ScrWings(), "scrfight" => new ScrFight(false), "nrfight" => new NrFight(), "v2" => new V2(), "scrfight-lv" => new ScrFight(true), "pin" => new Pin(), "cover" => new Cover(), "focus" => new Focus(), "refuse" => new Refuse(),
@@ -147,9 +157,10 @@ internal static class TacticalSkill
     private static (TacticalResult R, bool PLeft, bool OLeft) One(RowDef r, string policy, Side ps, ulong seed)
     {
         Counting.Trace = Environment.GetEnvironmentVariable("SKILL_TRACE") == seed.ToString();
-        var data = TacticalData.Default; var p = new TacticalParams();
+        var data = TacticalData.Default; var p = TacticalPace.With(new TacticalParams(), Environment.GetEnvironmentVariable("SKILL_SET"));
         var setup = new TacticalSetup
         {
+            Diameter = Environment.GetEnvironmentVariable("SKILL_D") is { Length: > 0 } dd ? int.Parse(dd) : 0, // field size sweep (report 22)
             Collective = TacticalPace.SideOf(r.Coll, Commander.Computer), Hand = TacticalPace.SideOf(r.Hand, Commander.Computer), Owner = r.Owner,
             FieldSeed = Environment.GetEnvironmentVariable("SKILL_FIELD") is string fs ? ulong.Parse(fs) : seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
         };
@@ -190,13 +201,21 @@ internal static class TacticalSkill
         }
         else res = b.Run();
         var ev = b.DrainEvents(ps);
+        if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1") // who loses the first capital ship, and when (report 22: why the main row flips)
+        {
+            var first = res.Units.Where(x => x.End == UnitEnd.Destroyed && !data.Class(x.ClassName).IsSquadron).OrderBy(x => x.SecondsOnField).ThenBy(x => x.Id).FirstOrDefault();
+            if (first != null) { FirstLoss[first.Side == ps ? 0 : 1]++; FirstLossAt.Add(first.SecondsOnField); }
+            FirstShotAt.Add(res.FirstShotTick / 10);
+        }
+        if (Environment.GetEnvironmentVariable("SKILL_COVER") == "1") // seeds where a rearguard covers a withdrawal (for the screen's film)
+            foreach (var cw in ev.OfType<CoveringWithdrawal>()) Console.WriteLine($"    seed {seed}: {res.Units[cw.Unit].ClassName} {cw.Unit} covers the withdrawal at {cw.Tick / 10} s, end {res.Ticks / 10} s, its end {res.Units[cw.Unit].End}");
         Refused += ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().Count();
         foreach (var g in ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().GroupBy(x => x.Reason)) Why[g.Key] = Why.GetValueOrDefault(g.Key) + g.Count();
         Beams += b.DrainEvents(os).OfType<HoldBeamOn>().Count();
         foreach (var u in res.Units) { int k = u.Side == ps ? 0 : 1; DealtH[k] += u.DealtHull; DealtS[k] += u.DealtShield; }
         foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
             if (sv.Shooter >= 0) { var sh = res.Units[sv.Shooter]; if (!data.Class(sh.ClassName).IsSquadron) Salvoes[sh.Side == ps ? 0 : 1]++; }
-        string why = pa0 is ComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
+        string why = pa0 is IComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
         if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
         foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
@@ -255,11 +274,11 @@ internal static class TacticalSkill
 
     private abstract class Policy
     {
-        public ComputerAdmiralV1 Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
+        public IComputerAdmiral Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
         public SideView V = null!;
         /// <summary>Units the policy controls now: the inner admiral's orders for them are dropped.</summary>
         public readonly HashSet<int> Held = new();
-        public void Init(ComputerAdmiralV1 inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
+        public void Init(IComputerAdmiral inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
         public virtual void Before(SideView v) { }
         public virtual void After(SideView v, IOrderSink sink) { }
         public virtual TacticalOrder? Filter(TacticalOrder o)

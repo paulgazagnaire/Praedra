@@ -333,4 +333,104 @@ public class ComputerAdmiralTests
         Assert.True(b.Result.EnemyWithdrew(Side.Hand));
         Assert.False(b.Result.EnemyWithdrew(Side.Collective));
     }
+
+    /// <summary>Gives a break-off order naming a given enemy at a given tick, then sends every ship out.</summary>
+    private sealed class Breaker : ITacticalAdmiral
+    {
+        private readonly int _at, _hit; private readonly BreakOffReason _why; private bool _done;
+        public Breaker(int at, BreakOffReason why, int hit) { _at = at; _why = why; _hit = hit; }
+        public void Think(SideView view, IOrderSink orders)
+        {
+            if (_done || view.Tick < _at) return;
+            _done = true;
+            orders.Submit(new BreakOffOrder(_why, _hit));
+            orders.Submit(new RetreatOrder(view.Own.Where(u => !u.IsSquadron).Select(u => u.Id).ToList()));
+        }
+    }
+
+    [Theory] // m7-battle-tactical T117, §16.5.8 fog (Ponytail on #609: the notice must not tell the breaking side what it never saw)
+    [InlineData(0)] // names a ship it never saw: no name
+    [InlineData(1)] // names a ship it saw, alive: named, not destroyed
+    [InlineData(2)] // names a ship it saw die: named, destroyed
+    [InlineData(3)] // names a ship it saw, that later died out of its sight: named, NOT destroyed for it; the enemy knows its own ship died
+    public void TheBreakOffNoticeTellsOnlyWhatTheSideKnows(int c)
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Mandate", "Mandate"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var b = TB.Create(setup, null, Quiet, null, new Breaker(30, c == 3 ? BreakOffReason.Beaten : BreakOffReason.AfterHit, c == 0 ? 2 : 1));
+        b.PutForTest(0, new Tile(0, -6), 3);
+        b.PutForTest(1, new Tile(0, -1), 0); b.PutForTest(2, new Tile(0, 12), 0);
+        foreach (int id in new[] { 0, 1, 2 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.Begin();
+        for (int k = 0; k < 5; k++) b.Step();
+        Assert.True(b.SeenForTest(Side.Collective, 1));
+        Assert.False(b.SeenForTest(Side.Collective, 2));
+        if (c == 0) b.KillForTest(2);           // dies unseen
+        if (c == 2) b.KillForTest(1);           // dies in sight
+        if (c == 3)
+        {
+            b.PutForTest(1, new Tile(0, 12 - 2), 0); // moved out of sight (the far Mandate's neighbour), then dies there
+            b.PutForTest(2, new Tile(0, -1), 0);     // and the other Mandate takes its place, so the Hand sees the Rake leave
+            b.Step(); Assert.False(b.SeenForTest(Side.Collective, 1));
+            b.KillForTest(1);
+        }
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running && b.Tick < 600)
+        {
+            b.Step();
+            own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>());
+            theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>());
+        }
+        var told = Assert.Single(own);
+        switch (c)
+        {
+            case 0: Assert.Equal(-1, told.Hit); Assert.Null(told.HitClass); Assert.False(told.HitDestroyed); break;
+            case 1: Assert.Equal(1, told.Hit); Assert.Equal("Mandate", told.HitClass); Assert.False(told.HitDestroyed); break;
+            case 2: Assert.Equal(1, told.Hit); Assert.True(told.HitDestroyed); break;
+            case 3:
+                Assert.Equal(1, told.Hit); Assert.False(told.HitDestroyed);
+                Assert.Equal(BreakOffReason.Beaten, told.Reason);
+                var heard = Assert.Single(theirs);
+                Assert.True(heard.HitDestroyed);                  // the Hand knows its own ship died
+                Assert.Equal(BreakOffReason.None, heard.Reason);  // Beaten is not told to the enemy
+                break;
+        }
+    }
+
+    [Fact] // m7-battle-tactical T119, §17.4 (Admiral on #610: a battle never ends silently)
+    public void TheEndTellsBothSidesWhyWhateverTheySaw()
+    {
+        // the Collective refuses unseen: it breaks off and jumps out far from the Hand, who never sees a leaving ship during play
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Mandate"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true, Owner = Side.Collective,
+        };
+        var b = TB.Create(setup, null, Quiet, null, new Breaker(5, BreakOffReason.Refused, -1));
+        b.PutForTest(0, new Tile(0, -12), 3);
+        b.PutForTest(1, new Tile(0, 12), 0);
+        b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.Begin();
+        var during = new List<TacticalEvent>(); var all = new List<TacticalEvent>();
+        while (b.Phase == Phase.Running && b.Tick < 3000)
+        {
+            b.Step();
+            var ev = b.DrainEvents(Side.Hand).ToList();
+            all.AddRange(ev);
+            if (b.Phase == Phase.Running) during.AddRange(ev);
+        }
+        Assert.Equal(Phase.Ended, b.Phase);
+        Assert.False(b.SeenForTest(Side.Hand, 0));
+        Assert.DoesNotContain(during, e => e is BreakingOff); // fog during play
+        var told = Assert.Single(all.OfType<BreakingOff>());   // told at the end
+        Assert.Equal(BreakOffReason.Refused, told.Reason);
+        var end = Assert.Single(all.OfType<BattleEnded>());
+        Assert.Equal(end.Tick, told.Tick); // at the end tick
+        Assert.Equal(EndCause.SideOut, end.Result.Cause);
+        Assert.Equal(BreakOffReason.Refused, end.Result.BreakOff[(int)Side.Collective]);
+        Assert.True(end.Result.EnemyWithdrew(Side.Hand));
+    }
 }

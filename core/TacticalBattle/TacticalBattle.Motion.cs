@@ -143,7 +143,24 @@ public sealed partial class TacticalBattle
         }
         if (u.Kind == OrderKind.Move)
         {
-            if (u.Waypoints.Count > 0 && u.LegPlanned) { u.Waypoints.RemoveAt(0); u.LegPlanned = false; }
+            if (u.Waypoints.Count > 0 && u.LegPlanned)
+            {
+                // short of its last goal because a ship of its own side is passing over it: wait and plan again, do not end beside it (Admiral
+                // on #610: an order outranks what the engine arranges; the screen's Writ ended one hex off while an attacking Mandate crossed
+                // its tile). A goal held by a parked ship or an enemy still ends at the nearest tile. rule: m7-battle-tactical §7.5
+                if (u.Waypoints.Count == 1 && !u.C.IsSquadron && u.Anchor != u.Waypoints[0])
+                {
+                    if (GoalPassing(u, u.Waypoints[0])) { u.WaitedForGoal = true; Blocked(u); return; }
+                    if (u.WaitedForGoal)
+                    {
+                        // it waited and the goal has cleared: plan the leg again and go on if it now leads somewhere
+                        u.WaitedForGoal = false;
+                        PlanLeg(u, false);
+                        if (u.PathIdx < u.Path.Count) { NextAction(u, progress, depth + 1, fresh); return; }
+                    }
+                }
+                u.Waypoints.RemoveAt(0); u.LegPlanned = false;
+            }
             if (u.Waypoints.Count > 0)
             {
                 PlanLeg(u, false);
@@ -154,6 +171,17 @@ public sealed partial class TacticalBattle
         // at the last waypoint: turn to the ordered facing. rule: m7-battle-tactical §7.6
         if (!u.C.IsSquadron && u.FinalFacing >= 0 && u.FinalFacing != u.Facing && CanTurn(u)) { TryTurn(u, Dirs.TurnStep(u.Facing, u.FinalFacing), fresh); return; }
         if (u.Kind == OrderKind.Move) { u.Kind = OrderKind.None; u.SpeedCap = 0; u.FinalFacing = -1; }
+    }
+
+    /// <summary>The goal's footprint holds a capital ship of the unit's own side that is on its way somewhere else (moving, turning or with path
+    /// left). rule: m7-battle-tactical §7.5</summary>
+    private bool GoalPassing(U u, Tile goal)
+    {
+        var foot = Foot(u.C, goal, u.FinalFacing >= 0 ? u.FinalFacing : u.Facing);
+        foreach (var o in _u)
+            if (o != u && o.S == u.S && o.OnField && !o.C.IsSquadron && (o.Moving || o.Turning || o.PathIdx < o.Path.Count) && o.Tiles.Any(foot.Contains))
+                return true;
+        return false;
     }
 
     /// <summary>Starts a 60 degree turn; a turn started by a unit that was idle at the start of the tick counts this tick (as a step does). rule: m7-battle-tactical §3 (turn)</summary>

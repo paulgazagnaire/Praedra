@@ -158,7 +158,11 @@ public sealed record SquadronDocked(int Tick, int Squadron, int Carrier) : Tacti
 public sealed record SquadronLost(int Tick, int Squadron, UnitEnd Reason) : TacticalEvent(Tick);
 public sealed record FlagshipChanged(int Tick, Side Side, int Fleet, int From, int To) : TacticalEvent(Tick);
 public sealed record PhaseChanged(int Tick, Phase Phase) : TacticalEvent(Tick);
+/// <summary>The end, told to both sides (and the observer) at the end tick with the whole result: why it ended, each side's break-off reason
+/// and the ship it named, whatever the side saw during play (Admiral on #610). rule: m7-battle-tactical §17.4</summary>
 public sealed record BattleEnded(int Tick, TacticalResult Result) : TacticalEvent(Tick);
+/// <summary>Why a battle ended. rule: m7-battle-tactical §17.3</summary>
+public enum EndCause { SideOut, Cap, NoFight, Hulks }
 
 // ============================================================== views. rule: m7-battle-tactical §18.2, §18.3
 
@@ -312,6 +316,13 @@ public sealed record TacticalResult
     /// <summary>Per side (index by (int)Side): why it broke off (None: it never did). A side whose enemy broke off with Refused reports
     /// "Enemy withdrew", never a victory (Admiral on #609). rule: m7-battle-tactical §16.5.8, §17.4</summary>
     public IReadOnlyList<BreakOffReason> BreakOff { get; init; } = new[] { BreakOffReason.None, BreakOffReason.None };
+    /// <summary>Per side (index by (int)Side): the enemy capital ship its break-off named (-1 none), and its class (null none). Told to both
+    /// sides at the end, whatever they saw (Admiral on #610: a battle never ends silently). rule: m7-battle-tactical §16.5.8, §17.4</summary>
+    public IReadOnlyList<int> BreakOffHit { get; init; } = new[] { -1, -1 };
+    public IReadOnlyList<string?> BreakOffHitClass { get; init; } = new string?[] { null, null };
+    /// <summary>Why the battle ended: a side was out (destroyed, left or pushed out: see Summary and the units' ends), the cap, nobody could hurt
+    /// anybody, or hulks. rule: m7-battle-tactical §17.3, §17.4</summary>
+    public EndCause Cause { get; init; }
     /// <summary>The enemy refused battle before contact: the side's report says "Enemy withdrew" (its Summary outcome is unchanged for the
     /// strategic game). rule: m7-battle-tactical §16.5.8</summary>
     public bool EnemyWithdrew(Side s) => BreakOff[1 - (int)s] == BreakOffReason.Refused;

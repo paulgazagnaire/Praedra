@@ -219,9 +219,10 @@ public sealed class Field
     }
 
     /// <summary>Field diameter from the total capital footprint F: clamp(FieldBase + FieldPerRoot x isqrt(F), FieldMin, FieldMax), rounded up to even. rule: m7-battle-tactical §2.6</summary>
-    public static int DiameterFor(int footprintTotal, TacticalParams p)
+    public static int DiameterFor(int footprintTotal, TacticalParams p, bool owned = false)
     {
-        int d = p.FieldBase + p.FieldPerRoot * ISqrt(footprintTotal);
+        // a battle in an owned system may use its own base (FieldBaseOwned, -1 = FieldBase; report 22). rule: m7-battle-tactical §2.6
+        int d = (owned && p.FieldBaseOwned >= 0 ? p.FieldBaseOwned : p.FieldBase) + p.FieldPerRoot * ISqrt(footprintTotal);
         d = Math.Clamp(d, p.FieldMin, p.FieldMax);
         return d % 2 == 0 ? d : d + 1;
     }

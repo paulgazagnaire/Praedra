@@ -375,6 +375,7 @@ public sealed partial class TacticalBattle
                 _seen[s][e.Id] = now;
                 if (now)
                 {
+                    _everSeen[s][e.Id] = true;
                     _markers[s].Remove(e.Id);
                     if (_firstSight < 0) _firstSight = Tick;
                     if (Tick < _clockFrom[s]) _clockFrom[s] = Tick; // the quiet clock starts at the side's first sighting. rule: m7-battle-tactical §17.2
@@ -774,7 +775,7 @@ public sealed partial class TacticalBattle
         // unseen shooter's salvo is (Ponytail on #607: a "destroyed by" line must never name an unseen ship). rule: m7-battle-tactical §18.4
         var to = new (int Mask, int By)[2];
         for (int s = 0; s < 2; s++)
-            if (s == v.S || _seen[s][v.Id]) to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1);
+            if (s == v.S || _seen[s][v.Id]) { to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1); if (s != v.S) _sawDestroyed[s][v.Id] = true; }
         Gone(v, UnitEnd.Destroyed);
         Emit(new UnitDestroyed(Tick, v.Id, by), ObserverBit);
         for (int s = 0; s < 2; s++) if (to[s].Mask != 0) Emit(new UnitDestroyed(Tick, v.Id, to[s].By), to[s].Mask);
@@ -1063,7 +1064,13 @@ public sealed partial class TacticalBattle
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
             EndedByCap = cap, EndedNoFight = noFight, EndedHulks = hulks, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
             BreakOff = new[] { _breakReason[Hand], _breakReason[Coll] },
+            BreakOffHit = new[] { _breakHit[Hand], _breakHit[Coll] },
+            BreakOffHitClass = new[] { _breakHit[Hand] >= 0 ? _u[_breakHit[Hand]].C.Name : null, _breakHit[Coll] >= 0 ? _u[_breakHit[Coll]].C.Name : null },
+            Cause = cap ? EndCause.Cap : noFight ? EndCause.NoFight : hulks ? EndCause.Hulks : EndCause.SideOut,
         };
+        // a battle never ends silently (Admiral on #610): a break-off the enemy never saw during play is told to it now, with its true reason
+        for (int s = 0; s < 2; s++)
+            if (_brokeOff[s] && !_breakSeen[s]) { _breakSeen[s] = true; Emit(Notice(s, 1 - s, atEnd: true), 1 << (1 - s)); }
         Emit(new BattleEnded(Tick, Result), 7);
     }
 }
