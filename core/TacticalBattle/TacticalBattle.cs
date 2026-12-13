@@ -39,6 +39,7 @@ public sealed partial class TacticalBattle
         public int FinalFacing = -1; public int Target = -1;
         public List<Tile> Path = new(); public int PathIdx;
         public Tile PlanAim; public bool HasPlanAim;
+        public bool WaitedForGoal; // its Move waited for an own ship passing over its goal (§7.5)
         public Tile Claim; public bool HasClaim; // the firing position this ship's Attack plan has taken (no other ship of its side plans it)
         public int SpeedCap;
         // motion
@@ -94,6 +95,9 @@ public sealed partial class TacticalBattle
     private readonly BreakOffReason[] _breakReason = new BreakOffReason[2]; // why (rule: §16.5.8)
     private readonly int[] _breakHit = { -1, -1 };     // the enemy capital ship it names (-1 none)
     private readonly bool[] _breakSeen = new bool[2];  // ...and the enemy has been told, on first sight of one of its leaving ships
+    private readonly bool[] _breakHitDead = new bool[2]; // the breaking side saw the named ship destroyed (its own knowledge, not true state)
+    /// <summary>Per side: enemy units it has seen at least once, and enemy units it saw destroyed. Only for what a break-off notice may name. rule: m7-battle-tactical §16.5.8 (fog)</summary>
+    private readonly bool[][] _everSeen = new bool[2][], _sawDestroyed = new bool[2][];
     private readonly int[] _trapUnit = { -1, -1 };      // per trapped side: the enemy field its single interdiction entry points to (-1 none). rule: §15.4
     private readonly Compass[] _trapHint = new Compass[2];
     private readonly int[] _trapTick = new int[2];
@@ -242,7 +246,7 @@ public sealed partial class TacticalBattle
 
         // field. rule: m7-battle-tactical §2.6
         int foot = _u.Where(x => !x.C.IsSquadron).Sum(x => x.C.FootprintTiles);
-        int dia = _setup.Diameter > 0 ? Math.Clamp(_setup.Diameter + (_setup.Diameter & 1), _p.FieldMin, _p.FieldMax) : Field.DiameterFor(foot, _p);
+        int dia = _setup.Diameter > 0 ? Math.Clamp(_setup.Diameter + (_setup.Diameter & 1), _p.FieldMin, _p.FieldMax) : Field.DiameterFor(foot, _p, _setup.Owner != null);
         int pct = _setup.DebrisPercent >= 0 ? _setup.DebrisPercent : _p.DebrisPercent;
         var master = DebrisMaster.Build(_setup.FieldSeed, pct, _p);
         int R = dia / 2, z = Math.Max(_p.ZoneMin, (dia + _p.ZoneDivisor - 1) / _p.ZoneDivisor);
@@ -262,6 +266,7 @@ public sealed partial class TacticalBattle
         for (int s = 0; s < 2; s++)
         {
             _seen[s] = new bool[_u.Count];
+            _everSeen[s] = new bool[_u.Count]; _sawDestroyed[s] = new bool[_u.Count];
             _lastSeen[s] = new (Tile, int, long, long, int)[_u.Count];
             // the owner knows the whole layout. rule: m7-battle-tactical §6.6
             if (_setup.Owner is Side o && Si(o) == s) foreach (var t in _field.DebrisTiles) _knownDebris[s][_field.Idx(t)] = true;
@@ -519,8 +524,10 @@ public sealed partial class TacticalBattle
                 if (!_brokeOff[s])
                 {
                     _brokeOff[s] = true; _breakReason[s] = bo.Reason;
-                    _breakHit[s] = bo.Hit >= 0 && bo.Hit < _u.Count && _u[bo.Hit].S != s && !_u[bo.Hit].C.IsSquadron ? bo.Hit : -1;
-                    Emit(Notice(s), MaskOf(s));
+                    // fog (Ponytail on #609): it may name only an enemy capital ship the side has seen, and "destroyed" only if it saw it die
+                    _breakHit[s] = bo.Hit >= 0 && bo.Hit < _u.Count && _u[bo.Hit].S != s && !_u[bo.Hit].C.IsSquadron && (_everSeen[s][bo.Hit] || _markers[s].ContainsKey(bo.Hit)) ? bo.Hit : -1;
+                    _breakHitDead[s] = _breakHit[s] >= 0 && _sawDestroyed[s][_breakHit[s]];
+                    Emit(Notice(s, s), MaskOf(s));
                 }
                 break;
             case CoverWithdrawalOrder:
@@ -676,7 +683,7 @@ public sealed partial class TacticalBattle
     private void ClearOrder(U u)
     {
         u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
-        u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false;
+        u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false; u.WaitedForGoal = false;
         u.JumpWait = 0; u.JumpNow = false;
         u.Countdown = -1; u.HasEdge = false; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
         u.Engage = -1; u.DockLeft = -1;
@@ -898,7 +905,7 @@ public sealed partial class TacticalBattle
                 if (u.S == s && u.OnField && !u.C.IsSquadron && u.Kind == OrderKind.Retreat && _seen[o][u.Id])
                 {
                     _breakSeen[s] = true;
-                    Emit(Notice(s), 1 << o);
+                    Emit(Notice(s, o), 1 << o);
                     break;
                 }
         }
@@ -1021,10 +1028,16 @@ public sealed partial class TacticalBattle
         return Result!;
     }
 
-    /// <summary>The break-off notice: the reason and the enemy capital ship it names, destroyed or crippled at that tick. rule: m7-battle-tactical §16.5.8</summary>
-    private BreakingOff Notice(int s)
+    /// <summary>The break-off notice of side <paramref name="s"/> as told to side <paramref name="to"/>: the reason and the enemy capital ship it
+    /// names. The breaking side is told "destroyed" only if it saw it die; the other side knows its own ship. The other side hears only the
+    /// reasons it can see for itself (after a hit, a refusal); Beaten and Late reach it as None during play (Ponytail on #609: no intel), the
+    /// true reason at the end (Admiral on #610). rule: m7-battle-tactical §16.5.8, §17.4</summary>
+    private BreakingOff Notice(int s, int to, bool atEnd = false)
     {
         int h = _breakHit[s];
-        return new BreakingOff(Tick, SideOf(s), _breakReason[s], h, h >= 0 ? _u[h].C.Name : null, h >= 0 && !_u[h].OnField && _u[h].End == UnitEnd.Destroyed);
+        bool dead = h >= 0 && (to == s ? _breakHitDead[s] : !_u[h].OnField && _u[h].End == UnitEnd.Destroyed);
+        var why = _breakReason[s];
+        if (to != s && !atEnd && why is BreakOffReason.Beaten or BreakOffReason.Late) why = BreakOffReason.None; // at the end the whole truth
+        return new BreakingOff(Tick, SideOf(s), why, h, h >= 0 ? _u[h].C.Name : null, dead);
     }
 }

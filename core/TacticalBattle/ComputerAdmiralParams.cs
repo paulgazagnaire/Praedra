@@ -68,6 +68,13 @@ public sealed record ComputerAdmiralParams
     /// contact and is under CollectiveHitLeaveRatio (version 1's case a); above 0 = when the cost it has lost reaches this percent of the cost it
     /// has seen the enemy lose. rule: m7-battle-tactical §16.5.8</summary>
     public int CollectiveTradeTurnPercent { get; init; } = 100;
+    /// <summary>Version 2, the Collective's hit must be worth the trip (Admiral on report 21: "a raid that kills a 14-cost escort is not a visible
+    /// hit"): the hit counts only once the cost it has destroyed or crippled reaches this percent of the enemy cost it has seen; until then it
+    /// fights on unless outmatched (ratio under CollectiveLeaveRatio). 0 = any hit counts. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveHitMinPercent { get; init; } = 0;
+    /// <summary>Version 2, the Collective's leave after a hit waits this long after its first shot (Admiral on the field-size sweep: the first
+    /// exchange on a short approach should not decide the battle). 0 = no wait. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveTradeGraceTicks { get; init; } = 0;
     /// <summary>With this little quiet left before its field closes, an attacker goes for a marker (60 s). rule: §16.4 (find)</summary>
     public int QuietGoTicks { get; init; } = 600;
     /// <summary>The Hand's admiral takes the centre route this many times in 5. rule: §16.4 (characters)</summary>
@@ -107,6 +114,9 @@ public sealed record ComputerAdmiralParams
     /// <summary>Version 2: with no enemy squadron near our capital ships, the wings go for the biggest enemy capital ship (switch; Step 7 add-on b).
     /// rule: §16.4.9</summary>
     public bool WingsOnBiggest { get; init; }
+    /// <summary>Version 2: squadrons handled as the script does, a wing as one body on the threat nearest its lead squadron (switch; Admiral on
+    /// report 21, fair Hand seat dissection, report 22). rule: §16.5.5</summary>
+    public bool WingsAsWings { get; init; }
     /// <summary>Version 2's target rule: 0 quickest kill in reach (v3w), 1 the script's focus, 2 the script's score re-ranked, 3 value rate,
     /// 4 the script's score in reach else the nearest
     /// (Step 7 measures them). rule: §16.5</summary>

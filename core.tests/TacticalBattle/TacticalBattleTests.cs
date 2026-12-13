@@ -1422,6 +1422,39 @@ public class TacticalBattleTests
         Assert.False(off.SeenForTest(Side.Collective, 1));
     }
 
+    [Fact] // m7-battle-tactical T118, §7.5 (Admiral on #610: a single ship ordered to a free tile ends on that tile)
+    public void AShipOrderedToATileAnOwnShipIsCrossingWaitsAndEndsOnIt()
+    {
+        // the screen's orders script, in the engine: the Hand defends (field 3, seed 1, 8% debris) against the scripted Collective; a Mandate set
+        // Aggressive crosses the tile the Writ is then ordered to, and stands on it a while. Before the fix the Writ ended one hex off
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Mandate", "Mandate", "Writ", "Warrant"), Collective = S(Commander.Scripted, "Rake", "Rake", "Shiv", "Wasp"),
+            Owner = Side.Hand, FieldSeed = 3, BattleSeed = 1, DebrisPercent = 8, Diameter = 20,
+        });
+        var own = b.View(Side.Hand).Own.OrderBy(u => u.Id).ToList();
+        int mandate = own[1].Id, writ = own[2].Id;
+        b.Begin();
+        b.Submit(Side.Hand, new SetBehaviourOrder(new[] { mandate }, Behaviour.Aggressive));
+        for (int i = 0; i < 6; i++) b.Step();
+        var goal = new Tile(-3, 7);
+        Assert.Equal(new Tile(-1, 9), b.View(Side.Hand).Own.Single(u => u.Id == writ).Anchor);
+        b.Submit(Side.Hand, new MoveOrder(new[] { writ }, new[] { goal }, 5));
+        bool crossed = false;
+        UnitView w = null!;
+        for (int i = 0; i < 1200; i++)
+        {
+            b.Step();
+            crossed |= b.View(Side.Hand).Own.Single(u => u.Id == mandate).Tiles.Contains(goal);
+            w = b.View(Side.Hand).Own.Single(u => u.Id == writ);
+            if (w.Order != OrderKind.Move && w.TurnFrom == w.TurnTo) break;
+        }
+        Assert.True(crossed); // the Mandate did stand on the Writ's goal on its way
+        Assert.Equal(goal, w.Anchor);
+        Assert.Equal(5, w.Facing);
+    }
+
     [Fact] // m7-battle-tactical T61 (the screen lead's stall replay: Hand attacks a Collective system, field 3, seed 2)
     public void StallReplayEndsBeforeTheCap()
     {

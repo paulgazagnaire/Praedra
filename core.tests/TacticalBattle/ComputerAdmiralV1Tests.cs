@@ -414,12 +414,14 @@ public class ComputerAdmiralV1Tests
             Assert.True(holds.Count >= 2);
             return;
         }
-        // REWRITTEN FOR VERSION 2 (Ponytail and the Admiral on #609: positions, not a label). One field, one fleet, the defender at home, 30
-        // battle seeds: the attacker's fleet mean after 60 s falls in at least three places more than 3 hex steps apart (its three lanes), none
-        // holding more than 60% of the battles. The defender keeps its deployment (DefenderHoldPosition off: drawing it cost the Hand's
-        // defender 24 wins in 200, report 21), so its half is not checked
+        // REWRITTEN FOR VERSION 2 (Ponytail and the Admiral on #609: positions, not a label; tightened on the Dev lead's hold). One field, one
+        // fleet, the defender at home, 50 battle seeds: the attacker's fleet mean after 60 s falls in at least three places more than 3 hex
+        // steps apart (its three lanes), each holding at least 15% of the battles and none more than 60% (today 19/17/14). Measured at the
+        // first sighting instead it is two places (36/14): the lanes rejoin before contact, which is point A of report 21 (contact in 1-2
+        // zones; the Admiral withdrew the contact-zone test for the defender case). The defender keeps its deployment (DefenderHoldPosition off: drawing it cost the Hand's defender
+        // 24 wins in 200, report 21), so its half is not checked
         var at = new List<Tile>();
-        for (ulong seed = 1; seed <= 30; seed++)
+        for (ulong seed = 1; seed <= 50; seed++)
         {
             var b = TB.Create(new TacticalSetup
             {
@@ -429,7 +431,7 @@ public class ComputerAdmiralV1Tests
             b.Begin();
             for (int i = 0; i < 600 && b.Phase == Phase.Running; i++) b.Step();
             var caps = b.ObserverView().Own.Where(u => u.Side == Side.Collective && !u.IsSquadron).ToList();
-            at.Add(new Tile((int)caps.Average(u => (double)u.Anchor.X), (int)caps.Average(u => (double)u.Anchor.Y)));
+            at.Add(new Tile((int)Math.Round(caps.Average(u => (double)u.Anchor.X)), (int)Math.Round(caps.Average(u => (double)u.Anchor.Y))));
         }
         // group the positions: a position more than 3 hex steps from every group's first starts a new group
         var groups = new List<(Tile First, int N)>();
@@ -439,7 +441,7 @@ public class ComputerAdmiralV1Tests
             if (k < 0) groups.Add((t, 1)); else groups[k] = (groups[k].First, groups[k].N + 1);
         }
         string show = string.Join(" ", groups.Select(g => $"{g.First}x{g.N}"));
-        Assert.True(groups.Count >= 3, show);
+        Assert.True(groups.Count(g => g.N * 100 >= at.Count * 15) >= 3, show);
         Assert.True(groups.Max(g => g.N) * 10 <= at.Count * 6, show);
     }
 

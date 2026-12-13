@@ -334,6 +334,18 @@ internal static class TacticalPace
             var tr = outs.Select(o => CostLost(o.R, Side.Collective) - CostLost(o.R, Side.Hand)).OrderBy(x => x).ToList();
             Console.WriteLine($"    trade (C lost - H lost): mean {tr.Average():F0}, quartiles {tr[tr.Count / 4]:F0} / {tr[tr.Count / 2]:F0} / {tr[tr.Count * 3 / 4]:F0}; Hand ahead in cost in {tr.Count(x => x > 0)}");
         }
+        if (Environment.GetEnvironmentVariable("PACE_MARKS") == "1")
+        {
+            // the Admiral's two pace marks (report 22): a raid = the Collective breaks off after contact (AfterHit, Late or Beaten): 1.5 to 3 min,
+            // a ship destroyed or crippled first in 90%; fought out = nobody breaks off before half strength (no break-off, or Beaten only)
+            static bool Raid(Out o) => o.R.BreakOff[(int)Side.Collective] is BreakOffReason.AfterHit or BreakOffReason.Late or BreakOffReason.Beaten && o.R.FirstShotTick >= 0;
+            static bool Fought(Out o) => o.R.BreakOff.All(r => r is BreakOffReason.None or BreakOffReason.Beaten) && !Raid(o);
+            string Len(List<Out> l) { if (l.Count == 0) return "-"; var t = l.Select(o => o.R.Ticks / 10).OrderBy(x => x).ToList(); return $"median {t[t.Count / 2]} s (quartiles {t[t.Count / 4]} / {t[t.Count * 3 / 4]})"; }
+            var raids = outs.Where(Raid).ToList(); var fought = outs.Where(Fought).ToList();
+            int hit = raids.Count(o => o.R.BreakOffHit[(int)Side.Collective] >= 0);
+            int refusals = outs.Count(o => o.R.BreakOff.Any(r => r == BreakOffReason.Refused));
+            Console.WriteLine($"    MARKS raids {raids.Count}: {Len(raids)}, with a ship destroyed or crippled {hit} ({(raids.Count == 0 ? 0 : hit * 100 / raids.Count)}%); fought out {fought.Count}: {Len(fought)}; refused {refusals}; other {outs.Count - raids.Count - fought.Count - refusals}");
+        }
         if (!detail) return outs;
         foreach (var sd in new[] { Side.Hand, Side.Collective })
         {

@@ -36,6 +36,9 @@ public sealed record TacticalParams
     public int FieldMax { get; init; } = 48;
     /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT 14 + 3 (Admiral, deploy closer: first home-ground lever; F 17 gives 26). rule: m7-battle-tactical §2.6</summary>
     public int FieldBase { get; init; } = 14;
+    /// <summary>FieldBase for a battle in an owned system (the defender has had time to choose where to meet the attacker); -1 = FieldBase.
+    /// Measured in report 22 (Admiral: allowed as a rule to measure). rule: m7-battle-tactical §2.6</summary>
+    public int FieldBaseOwned { get; init; } = -1;
     public int FieldPerRoot { get; init; } = 3;
 
     // ---- scale. rule: m7-battle-tactical §3
