@@ -23,7 +23,7 @@ public partial class TacticalScreen
     static bool SquadronClass(string cls) => TacticalBoot.Data.TryClass(cls, out var c) && c.IsSquadron;
     static bool Lost(UnitEnd e) => e is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier;
 
-    /// <summary>The headline and its colour mood (+1 good, 0 neutral, -1 bad), and the two verdict lines.</summary>
+    /// <summary>The headline and its colour mood (+1 good, 0 warning, 2 plain, -1 bad), and the two verdict lines.</summary>
     (string Head, int Mood, string Line1, string Line2) Verdict(TacticalResult r, Side me)
     {
         var them = me == Side.Hand ? Side.Collective : Side.Hand;
@@ -61,9 +61,10 @@ public partial class TacticalScreen
         // never a victory, whatever the strategic Summary says (Admiral on #609); a beaten fleet leaving goes by the trade below
         else if (r.EnemyWithdrew(me) || r.BreakOff[(int)them] is BreakOffReason.AfterHit or BreakOffReason.Late)
         {
-            head = "Enemy withdrew"; mood = 0;
+            // the headline carries the exchange (Admiral on #610): driven off, withdrew, or withdrew after winning the exchange
+            (head, mood) = EnemyLeftHead(myLostCost, theirLostCost);
             var said = _breakOffSaid[(int)them];
-            string hit = said != null && said.Hit >= 0 ? (my.FirstOrDefault(u => u.Id == said.Hit) is UnitRecord hu ? "your " + NameOfRecord(hu, r) : said.HitClass ?? "a ship of yours") : null;
+            string hit = BreakOffHitWords(r, me);
             line1 = r.BreakOff[(int)them] == BreakOffReason.Refused
                 ? "They refused battle: they left before any contact."
                 : hit != null ? $"They left after {(said!.HitDestroyed ? "sinking" : "crippling")} {hit}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
@@ -77,7 +78,7 @@ public partial class TacticalScreen
         else if (theirs == BattleOutcome.Annihilated) { head = "Enemy destroyed, at a heavy price"; mood = 0; line1 = $"{ThemCap}'s fleet was destroyed, but you lost more than it was worth."; }
         else if (theirs == BattleOutcome.Retreated)
         {
-            head = "Enemy withdrew"; mood = 0;
+            (head, mood) = EnemyLeftHead(myLostCost, theirLostCost);
             line1 = theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing." : $"{ThemCap} jumped out after losing {theyLostWords}, less than you lost.";
         }
         else

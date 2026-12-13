@@ -354,6 +354,9 @@ public partial class FirstFiveFilm : CanvasLayer
         if (!IsInstanceValid(b) || !b.FfEnded) { Log("THE BATTLE DID NOT END in 9 minutes"); return; }
         Log($"FEED from the order to the end: {string.Join(" | ", b.FfSaid.Skip(said1))}");
 
+        await Shot($"the ending banner: {b.FfEndBanner}");
+        await Watch(8, () => b.FfReportOpen || !IsInstanceValid(b), "the ending banner, then the report");
+        if (!IsInstanceValid(b) || !b.FfReportOpen) { Log("THE REPORT DID NOT OPEN after the ending banner"); return; }
         Stage("End report");
         await Wait(1.0);
         await Shot("the end report");

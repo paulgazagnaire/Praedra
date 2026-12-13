@@ -751,7 +751,7 @@ public partial class TacticalScreen
         Side me = _eyes;
         var (head, mood, line1, line2) = Verdict(r, me);
         if (_you == null) { head = FieldHeld(r); mood = 0; }
-        v.AddChild(Ui.Label(head, null, mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        v.AddChild(Ui.Label(head, null, mood == 2 ? Look.Text : mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
         // the two-line verdict above the tables: what ended it, then the trade and its cause (Admiral, after the first-five film)
         if (_you != null)
         {

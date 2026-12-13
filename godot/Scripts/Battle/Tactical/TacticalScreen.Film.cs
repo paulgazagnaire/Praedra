@@ -108,6 +108,11 @@ public partial class TacticalScreen
         if (_b.Result is TacticalResult r)
             sc.Log($"result: Hand {r.Summary.HandOutcome}, Collective {r.Summary.CollectiveOutcome}, first sight {TacticalLook.Clock(r.FirstSightTick)}, first shot {TacticalLook.Clock(r.FirstShotTick)}, " +
                 $"Hand lost {r.Units.Count(u => u.Side == Side.Hand && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)}, Collective lost {r.Units.Count(u => u.Side == Side.Collective && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)}");
+        // the ending banner is up now (Admiral on #610); the report opens after it
+        sc.Log($"ending banner: {EndBannerText}");
+        double waitFrom = Time.GetTicksMsec() / 1000.0;
+        while (_ended && !ReportOpen && Time.GetTicksMsec() / 1000.0 - waitFrom < EndBannerSeconds + 3) await Frames(1);
+        await Frames(5);
         await Shot(sc, $"{strip}-report.png");
         sc.Log($"REPORT {string.Join(" || ", ReportWords())}");
 

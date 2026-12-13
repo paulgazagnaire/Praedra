@@ -14,6 +14,8 @@ public partial class TacticalScreen
     internal int FfTick => _view.Tick;
     internal bool FfPaused => _paused;
     internal bool FfEnded => _ended;
+    internal bool FfReportOpen => ReportOpen;
+    internal string FfEndBanner => EndBannerText;
     internal bool FfKeysShown => _keys.Visible;
     internal string FfKeysText => _keysText;
     internal IReadOnlyList<string> FfSaid => _said;

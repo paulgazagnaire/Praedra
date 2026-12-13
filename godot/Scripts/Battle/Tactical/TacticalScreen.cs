@@ -168,6 +168,7 @@ public partial class TacticalScreen : Control
         DrawSpecials();
         _overlay.QueueRedraw();
         HudProcess(dt);
+        EndingProcess(dt);
         Script?.Process(dt);
     }
 
@@ -178,7 +179,7 @@ public partial class TacticalScreen : Control
         RefreshView();
         foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
         FlushSquadronLines();
-        if (_b.Phase == Phase.Ended && !_ended) { _ended = true; WriteLog(); ShowReport(); }
+        if (_b.Phase == Phase.Ended && !_ended) BeginEnding(); // the ending banner, then the report (Admiral on #610)
     }
 
     void RefreshView()

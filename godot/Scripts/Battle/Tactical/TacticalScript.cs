@@ -399,6 +399,8 @@ public partial class TacticalScreen
         }
         sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
         await Frames(5);
+        await Shot(sc, "script-6a-ending-banner.png");
+        await AwaitReport(sc);
         sc.Check(_reportScroll != null && _reportTable.GetMinimumSize().Y <= _reportScroll.Size.Y + 2,
             $"the report shows every ship row (table {_reportTable?.GetMinimumSize().Y:0} px, room {_reportScroll?.Size.Y:0} px)");
         await Shot(sc, "script-6-report.png");
@@ -576,7 +578,7 @@ public partial class TacticalScreen
         }
         sc.Check(shot, "squadrons fought on screen (pictures taken)");
         sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
-        await Frames(5);
+        await AwaitReport(sc);
         await Shot(sc, "fighters-9-report.png");
         sc.Log("sounds played: " + string.Join(", ", SoundsPlayed.Select(kv => $"{kv.Key} {kv.Value}")));
         sc.Check(SoundsPlayed.GetValueOrDefault("fighter-pass") > 0, "the fighter fly-by sound played");
@@ -1130,6 +1132,9 @@ public partial class TacticalScreen
         await Frames(10);
         sc.Check(_ended && _b.Result is { EndedNoFight: true }, $"two unarmed ships: the battle ends with nobody able to hurt anybody (at {TacticalLook.Clock(_b.Result?.Ticks ?? 0)})");
         sc.Check(_said.Any(l => l.Contains("Nobody can hurt anybody")), "NoFightLeft puts a line in the feed");
+        sc.Check(EndBannerText.Contains("Nobody can hurt anybody"), $"the ending banner says why: \"{EndBannerText}\"");
+        await Shot(sc, "notices-2a-ending-banner.png");
+        await AwaitReport(sc);
         bool inReport = AllLabels(this).Any(l => l.Text.Contains("Nobody can hurt anybody: the battle ends."));
         sc.Check(inReport, "the end report says why: \"Nobody can hurt anybody: the battle ends.\"");
         await Shot(sc, "notices-2-report.png");
