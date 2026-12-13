@@ -17,8 +17,11 @@ public sealed partial class TacticalBattle
             if (u.C.IsSquadron) { PlanSquadron(u); continue; }
             switch (u.Kind)
             {
-                case OrderKind.Attack: PlanAttackBeat(u); break;
+                case OrderKind.Attack:
+                    if (u.SelfDefence && SelfDefenceEnds(u)) break;
+                    PlanAttackBeat(u); break;
                 case OrderKind.HoldBeam: PlanAttackBeat(u); break; // closes like an attack, to beam reach. rule: m7-battle-tactical §15.2
+                case OrderKind.Move when u.Auto && u.Beh == Behaviour.Defensive: SelfDefend(u); break; // going back to its post
                 case OrderKind.Retreat:
                     if (!u.Moving && !AtExit(u)) PlanRetreat(u, false);
                     break;
@@ -57,6 +60,7 @@ public sealed partial class TacticalBattle
                 }
             case Behaviour.Defensive:
                 {
+                    if (SelfDefend(u)) return;
                     if (u.Moving) return;
                     // turn so the nearest seen enemy capital ship falls in the strongest side against it
                     U? best = null; long bd = long.MaxValue;
@@ -73,6 +77,57 @@ public sealed partial class TacticalBattle
                 u.FinalFacing = -1;
                 return;
         }
+    }
+
+    /// <summary>
+    /// Self-defence (Admiral 2026-12-13, the screen lead's one-order First battle: Defensive Mandates stood still while an out-ranging Grudge
+    /// dealt 1,420 and took 13): a Defensive ship hit within SelfDefenceQuietTicks by an enemy capital ship it sees (firing reveals it) that no
+    /// side of it can reach from where it stands closes on it as an Attack until one side can reply, then holds (the Attack's own rule). It never
+    /// chases: the defence ends when the assailant is out of sight, gone, or has not hit it for SelfDefenceQuietTicks, and the ship then goes
+    /// back to where it stood, facing as it faced. A ship that cannot move or has no weapon does nothing. Returns true when it acted.
+    /// rule: m7-battle-tactical §12
+    /// </summary>
+    private bool SelfDefend(U u)
+    {
+        if (!_p.SelfDefence || u.C.IsSquadron || !u.C.HasWeapon) return false;
+        bool hit = u.Assailant >= 0 && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks;
+        if (hit && _u[u.Assailant] is var a && a.OnField && _seen[u.S][a.Id] && SublightNow(u) > 0 && !CanReply(u, a))
+        {
+            if (!u.HasPost) { u.HasPost = true; u.Post = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Anchor; u.PostFacing = u.Kind == OrderKind.Move ? u.FinalFacing : u.Facing; }
+            ClearOrder(u);
+            u.Kind = OrderKind.Attack; u.Target = a.Id; u.Auto = true; u.SelfDefence = true;
+            PlanAttackBeat(u);
+            return true;
+        }
+        if (u.Kind == OrderKind.None && u.HasPost && !hit && !u.Moving)
+        {
+            // quiet again: back to its post
+            u.HasPost = false;
+            if (u.Anchor == u.Post) { u.FinalFacing = u.PostFacing >= 0 && CanTurn(u) ? u.PostFacing : -1; return u.FinalFacing >= 0; }
+            u.Kind = OrderKind.Move; u.Auto = true; u.Waypoints = new List<Tile> { u.Post };
+            u.FinalFacing = u.PostFacing >= 0 && CanTurn(u) ? u.PostFacing : -1;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The self-defence Attack is over: the assailant is gone or unseen (no chase), or it has not hit us for SelfDefenceQuietTicks. The
+    /// ship stops (its post is kept; Behave takes it back once quiet). rule: m7-battle-tactical §12</summary>
+    private bool SelfDefenceEnds(U u)
+    {
+        var t = _u[u.Target];
+        if (t.OnField && _seen[u.S][t.Id] && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks) return false;
+        bool post = u.HasPost; var at = u.Post; int pf = u.PostFacing;
+        ClearOrder(u);
+        u.HasPost = post; u.Post = at; u.PostFacing = pf;
+        return true;
+    }
+
+    /// <summary>Some side of u reaches a from where u stands (the Attack's in-position test, without moving). rule: m7-battle-tactical §12</summary>
+    private bool CanReply(U u, U a)
+    {
+        var arc = StrongestArc(u, a);
+        return PlanPair(u, u.Anchor, a, arc) is (Tile pf, Tile pt) && Field.Within(pf, pt, ReachFor(u, a, arc));
     }
 
     /// <summary>
@@ -681,6 +736,17 @@ public sealed partial class TacticalBattle
         {
             if (v.Recs.Count == 0) continue;
             v.LastHitBeat = beat;
+            if (!v.C.IsSquadron)
+            {
+                // who hit it hardest this beat among enemy capital ships (ties lowest id): its self-defence target. rule: m7-battle-tactical §12
+                U? hardest = null; long most = 0;
+                foreach (var r in v.Recs.Where(r => !r.A.C.IsSquadron && r.A.S != v.S).GroupBy(r => r.A.Id).OrderBy(g => g.Key))
+                {
+                    long d = r.Sum(x => x.Dmg);
+                    if (d > most) { most = d; hardest = r.First().A; }
+                }
+                if (hardest != null) { v.Assailant = hardest.Id; v.AssailedTick = Tick; }
+            }
             long shieldLost = 0, hullLost = 0; int deflected = 0; int by = -1;
             int craftBefore = v.C.IsSquadron ? Craft(v) : 0;
             if (v.C.IsSquadron)

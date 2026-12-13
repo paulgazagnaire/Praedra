@@ -31,6 +31,12 @@ public sealed record TacticalParams
     /// even); "costly", "driven off" and "winning the exchange" need more. Admiral (2026-12-13). rule: m7-battle-tactical §17.4</summary>
     public int ExchangeEvenPercent { get; init; } = 10;
 
+    /// <summary>A Defensive ship hit by a seen enemy capital ship none of its sides can reach closes until one can reply, then holds; it goes back
+    /// to where it stood once nobody has hit it for SelfDefenceQuietTicks. Switch, Admiral (2026-12-13: a ship never sits and dies without
+    /// replying). rule: m7-battle-tactical §12</summary>
+    public bool SelfDefence { get; init; } = true;
+    public int SelfDefenceQuietTicks { get; init; } = 200;
+
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
     public int StepOrtho { get; init; } = 1200;

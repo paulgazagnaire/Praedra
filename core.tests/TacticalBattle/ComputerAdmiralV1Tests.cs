@@ -191,7 +191,8 @@ public class ComputerAdmiralV1Tests
             Collective = Side_(cmd, "Rake", "Rake", "Grudge", "Grudge"), Hand = Side_(Commander.None, "Decree", "Decree", "Decree", "Decree"),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var b = TB.Create(setup, null, NoClose);
+        // the Decrees are stand-still targets by design (the test measures where the Collective stops), so self-defence (§12, T121) is off here
+        var b = TB.Create(setup, null, NoClose with { SelfDefence = false });
         b.Begin();
         // the Decrees stand still; distances to the living ones (a destroyed Decree's tile is not a threat), in hex steps, the reach metric
         List<Tile> hand = new();
@@ -308,9 +309,11 @@ public class ComputerAdmiralV1Tests
             Hand = new SideSetup(new[] { new FleetSetup(hand.Select(h => h.Item1).ToArray(), 40) }, Commander.None),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var adm = Make(cmd, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveTradeTurnPercent = 0 }); // version 2: case (a) as an option, T115
+        // the Hand ships are placed targets that must stay where they are put (the test reads the Rake's leave), so self-defence (§12, T121) is off
+        var fixedTargets = NoClose with { SelfDefence = false };
+        var adm = Make(cmd, fixedTargets, Side.Collective, new ComputerAdmiralParams { CollectiveTradeTurnPercent = 0 }); // version 2: case (a) as an option, T115
         Assert.Equal(15, new ComputerAdmiralParams().CollectiveHitDropPoints);
-        var b = TB.Create(setup, null, NoClose, null, adm);
+        var b = TB.Create(setup, null, fixedTargets, null, adm);
         b.PutForTest(0, new Tile(0, -6), 3);
         for (int i = 0; i < hand.Length; i++) b.PutForTest(1 + i, hand[i].Item2, i == 1 ? 4 : 2);
         b.Begin();
@@ -662,7 +665,10 @@ public class ComputerAdmiralV1Tests
                     var coll = caps.Where(u => u.Side == Side.Collective).ToList();
                     var bd = caps.FirstOrDefault(u => u.Id == bond);
                     if (bd == null || coll.Count == 0 || bd.Order == OrderKind.Retreat || caps.All(u => u.Order != OrderKind.Attack)) continue;
-                    int D(UnitView u) => coll.Min(e => Field.Steps(e.Anchor, u.Anchor));
+                    // distance to the enemy's main body (its capital ships' mean tile), not its nearest ship: with self-defence (§12, T121) a
+                    // Defensive Wasp hit from beyond its reach dives into the Hand's formation (seed 17), which says nothing about the Bond's place
+                    var body = new Tile((int)Math.Round(coll.Average(e => (double)e.Anchor.X)), (int)Math.Round(coll.Average(e => (double)e.Anchor.Y)));
+                    int D(UnitView u) => Field.Steps(body, u.Anchor);
                     if (caps.Where(u => u.Side == Side.Hand && u.Id != bond).All(u => D(u) > D(bd))) front = true;
                 }
                 if (first == bond) firsts++;
