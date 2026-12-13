@@ -57,6 +57,8 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     private readonly HashSet<int> _cover = new(); // the rearguard (membership only). rule: §16.4.11
     private readonly HashSet<int> _covering = new(), _goers = new(); // the covered withdrawal (membership only). rule: §16.5.8
     private bool _coverSplit;
+    private int _finishUntil = -1, _finishTarget = -1; // finish the cripple: -1 not started, -2 done (once per battle). rule: §16.5.8
+    private LeaveCase _finishWhy;
     private readonly HashSet<int> _rescue = new(); // units sent off a closing row this beat (membership only)
     private readonly Dictionary<int, int> _given = new(); // unit -> tick of its last order from this admiral (lookup only)
     private readonly Dictionary<int, long> _enemyPool = new(); // lookup only
@@ -157,6 +159,38 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 && (_a.CollectiveStayMaxTicks <= 0 || tick - _firstShot < _a.CollectiveStayMaxTicks) && ratio >= _a.CollectiveStayBreakRatio;
             if (ratio < _a.HandLeaveRatio && !committed) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
             else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
+            // finish the cripple (Admiral on report 23 H2: the exit works, its timing wastes the lead): before an exit after the first shot, a
+            // crippled enemy capital ship within reach of the line is fought until it dies or CollectiveFinishTicks pass; not under the break
+            // ratio. rule: §16.5.8
+            if (_style == Side.Collective && _a.CollectiveFinishTicks > 0 && _firstShot >= 0)
+            {
+                if (_finishUntil >= 0)
+                {
+                    bool gone = !view.Enemies.Any(e => e.Id == _finishTarget);
+                    if (gone || tick >= _finishUntil || ratio < _a.CollectiveStayBreakRatio) { why = _finishWhy; _finishUntil = -2; }
+                    else
+                    {
+                        why = LeaveCase.None;
+                        var go = caps.Where(u => Armed(u) && u.Order != OrderKind.Retreat && !(u.Order == OrderKind.Attack && u.OrderTarget == _finishTarget) && Free(u, tick)).ToList();
+                        if (go.Count > 0) Give(orders, new AttackOrder(go.Select(u => u.Id).ToList(), _finishTarget), go, tick);
+                        return;
+                    }
+                }
+                else if (_finishUntil == -1 && why != LeaveCase.None && ratio >= _a.CollectiveStayBreakRatio)
+                {
+                    var armed = caps.Where(Armed).ToList();
+                    var target = view.Enemies.Where(e => !e.IsSquadron && Share(e.Hull, e.HullMax) * 100 < (long)_a.CripplePercent * 1000
+                            && armed.Any(u => u.Tiles.Min(t => e.Tiles.Min(x => Field.Steps(t, x))) <= C(u.ClassName).LongestReach))
+                        .OrderBy(e => Share(e.Hull, e.HullMax)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (target != null)
+                    {
+                        _finishUntil = tick + _a.CollectiveFinishTicks; _finishTarget = target.Id; _finishWhy = why;
+                        var go = armed.Where(u => u.Order != OrderKind.Retreat && Free(u, tick)).ToList();
+                        if (go.Count > 0) Give(orders, new AttackOrder(go.Select(u => u.Id).ToList(), target.Id), go, tick);
+                        return;
+                    }
+                }
+            }
             if (why != LeaveCase.None)
             {
                 _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why;

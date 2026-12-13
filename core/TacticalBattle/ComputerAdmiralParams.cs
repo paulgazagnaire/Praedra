@@ -135,6 +135,11 @@ public sealed record ComputerAdmiralParams
     /// <summary>The trade read on capital ships only (Admiral on appendix G, candidate b): own and enemy losses count only ships destroyed or
     /// crippled (under CripplePercent), not hull scratches. DEFAULT off while measured. rule: §16.5.8</summary>
     public bool CollectiveTradeShipsOnly { get; init; } = false;
+    /// <summary>Finish the cripple (Admiral on report 23 H2): before an exit after the first shot, if a crippled enemy capital ship is within reach
+    /// of its line, the Collective fights it until it dies or this long has passed, then leaves as decided; not under CollectiveStayBreakRatio
+    /// (0 = off). Admiral DEFAULT 150 (2026-12-13, report 23 H3: the smaller of 150 and 250; the Rake mirror lead halves, no seat loses more
+    /// than 5 points). rule: §16.5.8</summary>
+    public int CollectiveFinishTicks { get; init; } = 150;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>

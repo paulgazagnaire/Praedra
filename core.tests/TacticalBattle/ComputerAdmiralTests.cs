@@ -234,7 +234,7 @@ public class ComputerAdmiralTests
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
         // the refusal before contact (CollectiveLeaveRatio, ratio under 60 at 70% hull) is switched off: this test is the leave after a hit
-        var adm = new ComputerAdmiral(TacticalData.Default, Quiet, Side.Collective, new ComputerAdmiralParams { CollectiveLeaveRatio = 0 });
+        var adm = new ComputerAdmiral(TacticalData.Default, Quiet, Side.Collective, new ComputerAdmiralParams { CollectiveLeaveRatio = 0, CollectiveFinishTicks = 0 }); // the exit itself, no finish (T124)
         Assert.True(new ComputerAdmiralParams().CollectiveCharacter);
         Assert.Equal(100, new ComputerAdmiralParams().CollectiveTradeTurnPercent);
         var b = TB.Create(setup, null, Quiet, null, adm);
