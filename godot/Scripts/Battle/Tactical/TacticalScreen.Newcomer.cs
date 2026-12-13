@@ -305,6 +305,7 @@ public partial class TacticalScreen
     /// <summary>The help that came up by itself goes on the first click or key (it stays when the ? button opened it).</summary>
     public override void _Input(InputEvent e)
     {
+        if (EndingSkip(e)) return;
         if (!_keysAuto || !_keys.Visible) return;
         if (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Echo: false })
         {

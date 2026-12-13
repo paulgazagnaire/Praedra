@@ -50,6 +50,21 @@ public partial class TacticalScreen
         Script?.Log($"END BANNER {EndBannerText}");
     }
 
+    /// <summary>A click or any key skips the ending banner, but not in its first 0.5 s, so a stray click does not eat it (Admiral on #610).</summary>
+    const float EndBannerNoSkip = 0.5f;
+
+    /// <summary>True when the event skipped the ending banner (the event is then used up).</summary>
+    bool EndingSkip(InputEvent e)
+    {
+        if (_endBannerLeft < 0 || _endBannerLeft > EndBannerSeconds - EndBannerNoSkip) return false;
+        if (e is not (InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true, Echo: false })) return false;
+        GetViewport().SetInputAsHandled();
+        Script?.Log($"ending banner skipped with {_endBannerLeft:0.0} s left");
+        _endBannerLeft = 0;
+        EndingProcess(0);
+        return true;
+    }
+
     void EndingProcess(float dt)
     {
         if (_endBannerLeft < 0) return;

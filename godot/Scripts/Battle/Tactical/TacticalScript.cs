@@ -1129,11 +1129,24 @@ public partial class TacticalScreen
         _paused = false; _speed = 8;
         double t0 = Time.GetTicksMsec() / 1000.0;
         while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 60) await Frames(1);
-        await Frames(10);
+        // the ending banner: a click in its first 0.5 s does not skip it (Admiral on #610)
+        double endAt = Time.GetTicksMsec() / 1000.0;
+        var mid = GetViewportRect().Size / 2;
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = mid, GlobalPosition = mid });
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = mid, GlobalPosition = mid });
+        await Frames(3);
+        sc.Check(_ended && !ReportOpen && _endBanner != null, $"a click {Time.GetTicksMsec() / 1000.0 - endAt:0.00} s into the ending banner does not skip it");
+        await Frames(7);
         sc.Check(_ended && _b.Result is { EndedNoFight: true }, $"two unarmed ships: the battle ends with nobody able to hurt anybody (at {TacticalLook.Clock(_b.Result?.Ticks ?? 0)})");
         sc.Check(_said.Any(l => l.Contains("Nobody can hurt anybody")), "NoFightLeft puts a line in the feed");
         sc.Check(EndBannerText.Contains("Nobody can hurt anybody"), $"the ending banner says why: \"{EndBannerText}\"");
         await Shot(sc, "notices-2a-ending-banner.png");
+        while (Time.GetTicksMsec() / 1000.0 - endAt < 0.8) await Frames(1);
+        sc.Check(!ReportOpen, "the banner is still up before the skip");
+        HoldKey(Key.Space, true); HoldKey(Key.Space, false);
+        await Frames(3);
+        double skippedAt = Time.GetTicksMsec() / 1000.0 - endAt;
+        sc.Check(ReportOpen && skippedAt < EndBannerSeconds - 0.5, $"a key after 0.5 s skips the banner: the report is open {skippedAt:0.00} s after the end");
         await AwaitReport(sc);
         bool inReport = AllLabels(this).Any(l => l.Text.Contains("Nobody can hurt anybody: the battle ends."));
         sc.Check(inReport, "the end report says why: \"Nobody can hurt anybody: the battle ends.\"");
