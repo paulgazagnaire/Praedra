@@ -236,8 +236,11 @@ public sealed partial class TacticalBattle
     /// BackStepFactor forward steps. Each step of the result says whether it is astern. rule: m7-battle-tactical §7.8</summary>
     private List<(Tile T, bool Back)>? FindPathBack(U u, Func<Tile, bool> isGoal, Tile? heur)
     {
+        PathSearches++;
         var ships = ShipBlocks(u, false);
         int n = _occ.Length, D = Dirs.Count;
+        var memo = new sbyte[n]; // the goal test once per tile, as in FindPath
+        bool Goal(Tile t) { int i = _field.Idx(t); if (memo[i] == 0) { PathGoalTests++; memo[i] = isGoal(t) ? (sbyte)1 : (sbyte)2; } return memo[i] == 1; }
         var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
         var parent = new int[n * D]; Array.Fill(parent, -1);
         var back = new bool[n * D];
@@ -251,10 +254,10 @@ public sealed partial class TacticalBattle
         {
             int st = q.Dequeue();
             if (closed[st]) continue;
-            closed[st] = true;
+            closed[st] = true; PathStates++;
             int pi = st / D, hd = st % D;
             var p = _field.At(pi);
-            if (pi != si && isGoal(p))
+            if (pi != si && Goal(p))
             {
                 var res = new List<(Tile, bool)>();
                 for (int k = st; k != s0; k = parent[k]) res.Add((_field.At(k / D), back[k]));
@@ -273,7 +276,7 @@ public sealed partial class TacticalBattle
                 {
                     d = SDir(u.S, k); nt = p.Step(d); cost = _p.StepOrtho;
                     if (!_field.In(nt) || !EdgeOk(u, p, nt, d, ships) || !SweepOk(u, p, hd, d, ships)) continue;
-                    if (!isGoal(nt) && DeadEnd(u, nt, d)) continue;
+                    if (DeadEnd(u, nt, d) && !Goal(nt)) continue;
                     cost += (long)Dirs.TurnsBetween(hd, d) * TurnTicks(u) * Math.Max(1, Speed(u)); // a turn costs its time in progress points
                 }
                 int ns = _field.Idx(nt) * D + d;
