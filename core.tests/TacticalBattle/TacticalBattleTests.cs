@@ -71,11 +71,12 @@ public class TacticalBattleTests
     public void FieldSize()
     {
         var p = new TacticalParams();
-        Assert.Equal(22, Field.DiameterFor(1, p));
-        Assert.Equal(30, Field.DiameterFor(10, p));
+        Assert.Equal(20, Field.DiameterFor(1, p));  // 14 + 3 = 17, clamped to FieldMin 20
+        Assert.Equal(24, Field.DiameterFor(10, p)); // 14 + 9 = 23, rounded up to even
+        Assert.Equal(26, Field.DiameterFor(17, p)); // the main mark (deploy closer, report 15)
         Assert.Equal(823, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count); // hexes with q*q + q*r + r*r <= 15 * 15
-        Assert.Equal(34, Field.DiameterFor(20, p));
-        Assert.Equal(48, Field.DiameterFor(80, p));
+        Assert.Equal(26, Field.DiameterFor(20, p));
+        Assert.Equal(38, Field.DiameterFor(80, p));
         Assert.Equal(48, Field.DiameterFor(200, p));
     }
 
@@ -1146,7 +1147,9 @@ public class TacticalBattleTests
         // (Admiral, screen lead). Today: about 3,600 states and 1,240 goal tests a battle second; the bounds leave 25% room.
         var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
         var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
-        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9 }, null, NoClose);
+        // the field the bounds were measured on, pinned (D 42 = the old formula 18 + 4 x isqrt(40)): today's default field (D 32, deploy closer)
+        // ends this battle in 245 s with a third of the work, which would leave the bounds no longer watching anything
+        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9, Diameter = 42 }, null, NoClose);
         int ticks = 0;
         while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
         Assert.True(ticks >= 3000, $"{ticks} ticks");

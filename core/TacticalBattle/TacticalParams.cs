@@ -34,9 +34,9 @@ public sealed record TacticalParams
     public int FieldMin { get; init; } = 20;
     /// <summary>Largest field diameter, and the master debris layout's. DEFAULT. rule: m7-battle-tactical §2.6, §5.1</summary>
     public int FieldMax { get; init; } = 48;
-    /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT (a fit: F 10 gives 30, the brief's normal battle). rule: m7-battle-tactical §2.6</summary>
-    public int FieldBase { get; init; } = 18;
-    public int FieldPerRoot { get; init; } = 4;
+    /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT 14 + 3 (Admiral, deploy closer: first home-ground lever; F 17 gives 26). rule: m7-battle-tactical §2.6</summary>
+    public int FieldBase { get; init; } = 14;
+    public int FieldPerRoot { get; init; } = 3;
 
     // ---- scale. rule: m7-battle-tactical §3
     /// <summary>reach tiles = max(1, floor(range_dat x RangeNum / RangeDen)): 7.5 range units per tile. Brief. rule: m7-battle-tactical §3</summary>

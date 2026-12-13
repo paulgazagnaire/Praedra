@@ -182,6 +182,8 @@ public class ComputerAdmiralTests
         List<Tile> hand = new();
         long Near2(UnitView c) => hand.Count == 0 ? long.MaxValue : c.Tiles.Min(t => hand.Min(x => Field.Steps(t, x)));
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
+        var lastSeen = new Dictionary<int, int>(); // ship -> last tick an enemy was seen within its reach (lookup only)
+        var contacts = new HashSet<int>(); // ships that ever had one (membership only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
         {
@@ -194,14 +196,18 @@ public class ComputerAdmiralTests
                 int r = TacticalData.Default.Class(c.ClassName).LongestReach;
                 // from the first tick its side sees an enemy within its reach (a Rake sees 7 tiles and reaches 8: it learns late)
                 bool seen = b.View(Side.Collective).Enemies.Any(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r))));
-                if (!inReach.ContainsKey(c.Id)) { if (seen) inReach[c.Id] = (b.Tick, d2); continue; }
+                // a new contact (nobody seen within its reach for over 2 s: its enemy died and a blind search walked it on toward Decrees it had
+                // not seen) starts again from that contact's distance: an unseen enemy is not one the admiral can keep its distance from
+                if (seen && lastSeen.TryGetValue(c.Id, out int ls) && b.Tick - ls > 20) inReach.Remove(c.Id);
+                if (seen) lastSeen[c.Id] = b.Tick;
+                if (!inReach.ContainsKey(c.Id)) { if (seen) { inReach[c.Id] = (b.Tick, d2); contacts.Add(c.Id); } continue; }
                 // a ship caught mid-step finishes that step (2 s grace); after that it never comes nearer than one tile closer
                 var (t0, first) = inReach[c.Id];
                 if (b.Tick - t0 > 20) Assert.True(d2 >= first - 1, $"tick {b.Tick}: {c.ClassName} {c.Id} closed from {first} to {d2} steps");
             }
         }
         Assert.True(fired > 0);
-        Assert.Equal(4, inReach.Count);
+        Assert.Equal(4, contacts.Count);
     }
 
     [Fact] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit)

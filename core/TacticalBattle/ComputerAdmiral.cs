@@ -385,7 +385,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private void Hold(SideView view, List<UnitView> caps, List<UnitView> seen, int ourReach, IOrderSink orders, int tick)
     {
         var line = caps.Where(u => C(u.ClassName).HasWeapon && u.Order is not (OrderKind.Retreat or OrderKind.HoldBeam)).ToList();
-        var stop = line.Where(u => u.Order == OrderKind.Attack && Free(u, tick)).ToList();
+        // an attack order stops; so does a move (a search toward a marker) of a ship that now has a seen enemy within its own reach (capped
+        // at the line's sight, as Reach reads it): it never walks on inside that reach (T88). rule: §16.4.5
+        var stop = line.Where(u => Free(u, tick) && (u.Order == OrderKind.Attack ||
+            (u.Order == OrderKind.Move && seen.Any(e => NearClear(u.Tiles, e.Tiles, Math.Min(Math.Max(1, C(u.ClassName).LongestReach), LineSight(line))))))).ToList();
         if (stop.Count > 0) Give(orders, new StopOrder(stop.Select(u => u.Id).ToList()), stop, tick);
         bool inReach = seen.Any(e => line.Any(u => NearClear(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
         if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
@@ -767,6 +770,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var taken = new HashSet<Tile>();
         bool Ok(Tile t) => (_ctx?.In(t) ?? Field.InDisc(t, R)) && !debris.Contains(t) && !taken.Contains(t) && !Soon(t);
+        int Near(Tile t) => seen.Min(x => x.Tiles.Min(y => Field.Steps(y, t)));
         var dv = Dirs.Vec(d);
         for (int r = 0; r < rows.Count; r++)
         {
@@ -780,14 +784,19 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 // a slot never stands nearer than the row's distance to any seen enemy (a deep, wide or slanted enemy line): it steps back along
                 // the way until it does (at most 2 x `back` steps). rule: §16.4.5
                 for (int g = 0; g < 2 * back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
+                // and a slot farther than the row's distance from every seen enemy (the far end of a line facing a slanted enemy line) steps
+                // forward along the way while that brings it nearer, so the whole row comes into reach together. rule: §16.4.5 (deploy closer)
+                for (int g = 0; g < back && Near(t) > back && Near(new Tile(t.X + dv.X, t.Y + dv.Y)) < Near(t); g++) t = new Tile(t.X + dv.X, t.Y + dv.Y);
                 if (!Ok(t))
                 {
-                    Tile best = t; long bd = long.MaxValue;
+                    // the open tile nearest the slot, never nearer than the row's distance to a seen enemy while one such tile is open
+                    Tile best = t; long bd = long.MaxValue; bool bestOut = false;
                     foreach (var c in Field.DiscTiles(R))
                         {
                             if (!Ok(c)) continue;
+                            bool cOut = Near(c) >= back;
                             long dd = Field.Dist2(c, t);
-                            if (dd < bd) { bd = dd; best = c; }
+                            if ((cOut && !bestOut) || (cOut == bestOut && dd < bd)) { bd = dd; best = c; bestOut = cOut; }
                         }
                     t = best;
                 }
