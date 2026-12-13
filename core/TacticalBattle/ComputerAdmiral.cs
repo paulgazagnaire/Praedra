@@ -10,12 +10,17 @@ namespace Praedra.Core.TacticalBattle;
 /// read-only queries of <see cref="IAdmiralContext"/>, gives the orders a player gives, and draws no random number. Version 1 (spec 10, drafts 1
 /// and 2) is <see cref="ComputerAdmiralV1"/>, kept for comparison. rule: m7-battle-tactical §16.4
 /// </summary>
-public sealed class ComputerAdmiral : ITacticalAdmiral
+public sealed class ComputerAdmiral : IComputerAdmiral
 {
     private readonly TacticalMath _m;
     private readonly TacticalParams _p;
     private readonly ComputerAdmiralParams _a;
     private readonly Side _side, _style;
+    private readonly Dictionary<int, long> _minShare = new(); // lowest hull share (milli) seen per enemy capital ship
+    private readonly Dictionary<int, int> _ownCost = new(); // own capital ship -> its cost, from the first think (lookup only)
+    private readonly Dictionary<int, int> _enemyCost = new(); // seen enemy capital ship -> its cost (lookup only)
+    private readonly Dictionary<int, long> _ownShare = new(); // own capital ship -> hull share (milli) when last seen (lookup only)
+    private readonly HashSet<int> _wentOut = new(); // own capital ships last seen on a Retreat order (membership only)
     private IAdmiralContext? _ctx;
     private readonly ComputerAdmiralV1? _holdPosition; // the defender's hold position only (§16.4.3), when DefenderHoldPosition is on
 
@@ -29,8 +34,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     public int ContactRatio { get; private set; } = -1;
     /// <summary>Tick the defender stopped holding its zone (-1: not yet, or not a defender).</summary>
     public int SprangAt { get; private set; } = -1;
-    /// <summary>Version 1's opening route; this admiral draws none (2 = not drawn).</summary>
-    public int Route => 2;
+    /// <summary>The attacker's opening route: -1 west, 0 centre, +1 east (2 = not drawn; SeedRoutes off or a defender).</summary>
+    public int Route { get; private set; } = 2;
+    /// <summary>Every order it gave that replaced a live order of the same unit: (tick, unit). T91.</summary>
+    public List<(int Tick, int Unit)> Replaced { get; } = new();
     /// <summary>The defender's hold position shift (DefenderHoldPosition), 0,0 when kept.</summary>
     public Tile HoldShift => _holdPosition?.HoldShift ?? default;
     /// <summary>The fleet target of its last think (-1 none): tests and tables.</summary>
@@ -123,16 +130,25 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         _lastPool = pool;
         Track(known, shot, tick);
         if (ContactRatio < 0 && _firstShot >= 0 && theirs.Count > 0) ContactRatio = ratio;
+        foreach (var u in caps)
+        {
+            _ownCost.TryAdd(u.Id, C(u.ClassName).Cost);
+            _ownShare[u.Id] = Share(u.Hull, u.HullMax);
+            if (u.Order == OrderKind.Retreat) _wentOut.Add(u.Id); else _wentOut.Remove(u.Id);
+        }
 
         Rows(view, orders, tick);
         Specials(view, caps, orders, tick);
         GunlessOut(view, caps, known, fresh, orders, tick);
 
-        // ---- leave: either side leaves under LeaveRatio (the Hand's rule, kept for both until the Collective's character layer). rule: §16.4.7
-        if (!_leaving && theirs.Count > 0 && ratio < _a.HandLeaveRatio)
+        // ---- leave: every fleet leaves under HandLeaveRatio (the floor); the Collective's character leaves earlier, once and completely: before
+        // contact when it reads the fight as lost, after contact only once it has destroyed or crippled something. rule: §16.5.8
+        if (!_leaving && theirs.Count > 0)
         {
-            _leaving = true; LeaveTick = tick; LeaveRatio = ratio;
-            Left = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
+            LeaveCase why = LeaveCase.None;
+            if (ratio < _a.HandLeaveRatio) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
+            else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
+            if (why != LeaveCase.None) { _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why; }
         }
         if (_leaving) { Leave(view, caps, seen, fresh, orders, tick); return; }
 
@@ -140,8 +156,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         // ended: what its scouts see far away does not pull it off its home ground (Admiral, review of Step 3). rule: §16.4.4
         if (view.IsDefender && !_aggressive)
         {
+            // a squadron springs it only next to a ship (its scouts' sightings never do: T87, version 1's rule; Admiral, review of Step 3)
             bool near = view.HidingEnded || shot || view.Enemies.Any(e => caps.Any(u => u.Tiles.Any(t => e.Tiles.Any(x =>
-                Field.Steps(t, x) <= 1 || Field.Within(t, x, u.Sight)))));
+                Field.Steps(t, x) <= 1 || (!e.IsSquadron && Field.Within(t, x, u.Sight))))));
             if (!near) { Wings(view, caps, orders, tick); return; }
             SprangAt = tick;
         }
@@ -322,6 +339,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 if (alt != null) tt = alt.Id;
             }
             if (u.Order == OrderKind.Attack && u.OrderTarget == tt) continue;
+            // a new target waits out OrderGapTicks like every other order (T91: never twitches; measured within noise, report 21)
+            if (!Free(u, tick)) continue;
             Give(orders, new AttackOrder(new[] { u.Id }, tt), new[] { u }, tick);
         }
     }
@@ -417,7 +436,9 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var lead = movers.OrderBy(u => { long a = u.Anchor.X * n - mx, b = u.Anchor.Y * n - my; return a * a + a * b + b * b; }).ThenBy(u => u.Id).First().Anchor;
         var newest = view.Markers.Where(mk => !C(mk.ClassName).IsSquadron).OrderByDescending(mk => mk.LastSeenTick).ThenBy(mk => mk.Id).FirstOrDefault()
             ?? view.Markers.OrderByDescending(mk => mk.LastSeenTick).ThenBy(mk => mk.Id).FirstOrDefault();
-        var route = SearchRoute(view);
+        if (Route == 2 && _ctx != null && _a.SeedRoutes)
+            Route = _style == Side.Hand ? (_ctx.Rng.NextInt(0, 4) < _a.HandCentreIn5 ? 0 : (_ctx.Rng.NextInt(0, 1) == 0 ? -1 : 1)) : (_ctx.Rng.NextInt(0, 1) == 0 ? -1 : 1);
+        var route = SearchRoute(view, Route == 2 ? 0 : Route, _a.RouteShiftPercent);
         Tile goal;
         if (newest != null && !Soon(newest.Anchor)) goal = newest.Anchor;
         else
@@ -447,11 +468,12 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     private bool Skip(Tile t) => _debris.Contains(t) || Soon(t);
 
-    /// <summary>The blind attacker's search: the field centre, then the enemy's edge zone: middle, east, west (the enemy's side is public).</summary>
-    private static Tile[] SearchRoute(SideView view)
+    /// <summary>The blind attacker's search: the route's mid-field tile (centre, west or east, drawn per battle with SeedRoutes, as version 1),
+    /// then the enemy's edge zone: middle, then the route's side first (the enemy's side is public). rule: §16.5.3</summary>
+    private static Tile[] SearchRoute(SideView view, int r, int shift)
     {
-        int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2;
-        return new[] { new Tile(0, 0), new Tile(0, y), Dirs.At(x, 2 * (y * 3 / 4)), Dirs.At(-x, 2 * (y * 3 / 4)) };
+        int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2, first = r == 0 ? 1 : r;
+        return new[] { Dirs.At(x * r * shift / 100, 0), new Tile(0, y), Dirs.At(first * x, 2 * (y * 3 / 4)), Dirs.At(-first * x, 2 * (y * 3 / 4)) };
     }
 
     // ================================================================== specials. rule: §16.4.6
@@ -488,11 +510,72 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         bool fired = shot;
         foreach (var e in seen)
         {
+            long share = Share(e.Hull, e.HullMax);
+            _enemyCost.TryAdd(e.Id, C(e.ClassName).Cost);
+            _minShare[e.Id] = _minShare.TryGetValue(e.Id, out long m) ? Math.Min(m, share) : share;
             long p = e.Hull + e.Shield;
             if (_enemyPool.TryGetValue(e.Id, out long q) && p < q) fired = true;
             _enemyPool[e.Id] = p;
         }
         if (fired && _firstShot < 0) _firstShot = tick;
+    }
+
+    /// <summary>The Collective's character (Paul: hit first, then leave; Admiral on #609: leave once and completely, only after a visible hit, or
+    /// before contact when the fight reads as lost). rule: §16.5.8</summary>
+    private LeaveCase CollectiveLeave(SideView view, int ratio, int tick)
+    {
+        if (_firstShot < 0) return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveOutmatched : LeaveCase.None;
+        if (!HitSomething(view)) return LeaveCase.None;
+        if (_a.CollectiveTradeTurnPercent > 0)
+        {
+            // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose
+            if (OwnLost(view) * 100 >= EnemyLost(view) * _a.CollectiveTradeTurnPercent) return LeaveCase.CollectiveAfterHit;
+        }
+        else if (ratio < _a.CollectiveHitLeaveRatio && (_a.CollectiveHitDropPoints <= 0 || (ContactRatio >= 0 && ratio <= ContactRatio - _a.CollectiveHitDropPoints)))
+            return LeaveCase.CollectiveAfterHit;
+        return tick - _firstShot >= _a.CollectiveLateTicks ? LeaveCase.CollectiveLate : LeaveCase.None;
+    }
+
+    /// <summary>Cost we have lost: each own capital ship's cost x the hull share it has lost, its whole cost once it is gone (destroyed; one ordered
+    /// out keeps the damage it had when it left).</summary>
+    private long OwnLost(SideView view)
+    {
+        long lost = 0;
+        foreach (var kv in _ownCost.OrderBy(kv => kv.Key))
+        {
+            var u = view.Own.FirstOrDefault(o => o.Id == kv.Key);
+            if (u != null) lost += (long)kv.Value * (1000 - Share(u.Hull, u.HullMax)) / 1000;
+            else if (!_wentOut.Contains(kv.Key)) lost += kv.Value;
+            else lost += (long)kv.Value * (1000 - _ownShare[kv.Key]) / 1000; // ordered out: the damage it took still counts
+        }
+        return lost;
+    }
+
+    /// <summary>Cost we have seen the enemy lose: each seen capital ship's cost x the hull share it has lost at worst, its whole cost when it was
+    /// seen hurt and is gone from sight and markers (as HitSomething).</summary>
+    private long EnemyLost(SideView view)
+    {
+        long lost = 0;
+        foreach (var kv in _minShare.OrderBy(kv => kv.Key))
+        {
+            if (kv.Value >= 1000) continue;
+            int cost = _enemyCost.TryGetValue(kv.Key, out int c) ? c : 0;
+            bool gone = !view.Enemies.Any(e => e.Id == kv.Key) && !view.Markers.Any(mk => mk.Id == kv.Key);
+            lost += gone ? cost : (long)cost * (1000 - kv.Value) / 1000;
+        }
+        return lost;
+    }
+
+    /// <summary>We destroyed or crippled an enemy capital ship: one seen under CripplePercent, or one seen hurt that is gone from sight and
+    /// markers (destroyed). rule: §16.4.7 (Collective case a)</summary>
+    private bool HitSomething(SideView view)
+    {
+        foreach (var kv in _minShare.OrderBy(kv => kv.Key))
+        {
+            if (kv.Value * 100 < (long)_a.CripplePercent * 1000) return true;
+            if (kv.Value < 1000 && !view.Enemies.Any(e => e.Id == kv.Key) && !view.Markers.Any(mk => mk.Id == kv.Key)) return true;
+        }
+        return false;
     }
 
     // ================================================================== orders. rule: §16.4.1 (limits)
@@ -515,7 +598,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (ok.Count == 0) return;
             if (ok.Count < all.Count) { o = mo with { Units = ok.Select(u => u.Id).ToList() }; units = ok; }
         }
-        foreach (var u in units) _given[u.Id] = tick;
+        foreach (var u in units)
+        {
+            if (u.Order != OrderKind.None) Replaced.Add((tick, u.Id));
+            _given[u.Id] = tick;
+        }
         sink.Submit(o);
     }
 

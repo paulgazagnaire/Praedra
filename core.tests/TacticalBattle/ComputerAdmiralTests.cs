@@ -218,4 +218,50 @@ public class ComputerAdmiralTests
         Assert.True(states <= 4500, $"{states} search states per battle second");
         Assert.True(goals <= 1550, $"{goals} goal tests per battle second");
     }
+
+    [Theory] // m7-battle-tactical T115, §16.5.8 (Admiral on #609: the Collective's character on version 2 leaves once, completely, after a visible hit)
+    [InlineData(1000)]
+    [InlineData(700)]
+    public void TheCollectiveLeavesAfterAHitOnceTheTradeTurns(int rakeHull)
+    {
+        // T89's field: two Decrees out of their reach of the Rake, a Writ at 32% near; the Rake cripples and kills it untouched. Whole, the
+        // Rake's cost lost stays 0 under the Writ's, so it stays and keeps fighting. At 70% hull its cost lost (18) is already over the most the
+        // Writ can cost the Hand (14): it leaves on the beat it has hit something, not before (at half hull the floor ratio sends it out first)
+        var setup = new TacticalSetup
+        {
+            Collective = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Rake", rakeHull) }, 40) }, Commander.Computer),
+            Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        // the refusal before contact (CollectiveLeaveRatio, ratio under 60 at 70% hull) is switched off: this test is the leave after a hit
+        var adm = new ComputerAdmiral(TacticalData.Default, Quiet, Side.Collective, new ComputerAdmiralParams { CollectiveLeaveRatio = 0 });
+        Assert.True(new ComputerAdmiralParams().CollectiveCharacter);
+        Assert.Equal(100, new ComputerAdmiralParams().CollectiveTradeTurnPercent);
+        var b = TB.Create(setup, null, Quiet, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 3);
+        b.PutForTest(1, new Tile(-7, -6), 2); b.PutForTest(2, new Tile(7, -13), 4); b.PutForTest(3, new Tile(0, -2), 0);
+        b.Begin();
+        int crippled = -1;
+        bool told = false;
+        while (b.Phase == Phase.Running && b.Tick < 1500)
+        {
+            b.Step();
+            told |= b.DrainEvents(Side.Collective).OfType<BreakingOff>().Any();
+            bool writ = b.ObserverView().Own.Any(u => u.Id == 3);
+            if (crippled < 0 && (!writ || U(b, 3).Hull * 100 < U(b, 3).HullMax * 30)) crippled = b.Tick;
+            if (crippled < 0) Assert.Equal(LeaveCase.None, adm.Left); // never before a hit
+        }
+        Assert.True(crippled >= 0);
+        if (rakeHull == 1000)
+        {
+            Assert.Equal(LeaveCase.None, adm.Left);
+            Assert.DoesNotContain(b.ObserverView().Own, u => u.Id == 3); // the Writ is gone, the Rake stayed
+        }
+        else
+        {
+            Assert.Equal(LeaveCase.CollectiveAfterHit, adm.Left);
+            Assert.True(adm.LeaveTick - crippled <= 10, $"crippled {crippled}, leave {adm.LeaveTick}");
+            Assert.True(told);
+        }
+    }
 }

@@ -40,6 +40,23 @@ public sealed record ComputerAdmiralParams
     public int WingRelaunchPercent { get; init; } = 80;
     /// <summary>A ship under this hull share counts as crippled. rule: §16.4 (Collective leave a)</summary>
     public int CripplePercent { get; init; } = 30;
+
+    /// <summary>Version 2: the Collective's leave layer (its character) on top of the shared fighting core; off = it fights to the floor like the
+    /// Hand. rule: m7-battle-tactical §16.5.8 (Admiral on #609)</summary>
+    public bool CollectiveCharacter { get; init; } = true;
+
+    /// <summary>Version 2: the attacker's search route is drawn per battle (the Hand: centre HandCentreIn5 times in 5, else west or east; the
+    /// Collective: west or east), so openings vary with the seed (spec 10 test 9, T92). rule: m7-battle-tactical §16.5.3</summary>
+    public bool SeedRoutes { get; init; } = true;
+
+    /// <summary>Version 2: how far west or east of the centre the drawn route's mid-field tile lies, in percent of half the field's radius
+    /// (version 1: 100). rule: m7-battle-tactical §16.5.3</summary>
+    public int RouteShiftPercent { get; init; } = 0;
+
+    /// <summary>Version 2, the Collective's leave after a hit: 0 = when the strength ratio has dropped CollectiveHitDropPoints under its ratio at
+    /// contact and is under CollectiveHitLeaveRatio (version 1's case a); above 0 = when the cost it has lost reaches this percent of the cost it
+    /// has seen the enemy lose. rule: m7-battle-tactical §16.5.8</summary>
+    public int CollectiveTradeTurnPercent { get; init; } = 100;
     /// <summary>With this little quiet left before its field closes, an attacker goes for a marker (60 s). rule: §16.4 (find)</summary>
     public int QuietGoTicks { get; init; } = 600;
     /// <summary>The Hand's admiral takes the centre route this many times in 5. rule: §16.4 (characters)</summary>

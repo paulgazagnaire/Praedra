@@ -51,8 +51,11 @@ public class ComputerAdmiralV1Tests
     };
 
     /// <summary>Version 2 (the computer admiral, Step 7) or version 1 (spec 10), for the rules both keep.</summary>
-    private static ITacticalAdmiral Make(bool v2, TacticalParams p, Side s, ComputerAdmiralParams? a = null) =>
+    private static IComputerAdmiral Make(bool v2, TacticalParams p, Side s, ComputerAdmiralParams? a = null) =>
         v2 ? new ComputerAdmiral(TacticalData.Default, p, s, a) : new ComputerAdmiralV1(TacticalData.Default, p, s, a);
+
+    /// <summary>The admiral a Commander names (ComputerV1 or Computer), for the tests that run over both versions (Admiral on #609).</summary>
+    private static IComputerAdmiral Make(Commander cmd, TacticalParams p, Side s, ComputerAdmiralParams? a = null) => Make(cmd == Commander.Computer, p, s, a);
 
     private static ComputerAdmiralV1 Adm(Side s) => new(TacticalData.Default, NoClose, s);
 
@@ -90,12 +93,14 @@ public class ComputerAdmiralV1Tests
             DebrisPercent = debris, BattleSeed = seed, FieldSeed = seed, KeepEvents = true,
         }, data, p ?? new TacticalParams(), ha, ca);
 
-    [Fact] // m7-battle-tactical T85 (spec test 2: one body)
-    public void TheLineMovesAsOneBody()
+    [Theory] // m7-battle-tactical T85 (spec test 2: one body; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void TheLineMovesAsOneBody(Commander cmd)
     {
         foreach (ulong seed in new ulong[] { 1, 2, 3 })
         {
-            var b = Mirror(seed, Commander.ComputerV1, Commander.ComputerV1, debris: 8, owner: Side.Hand);
+            var b = Mirror(seed, cmd, cmd, debris: 8, owner: Side.Hand);
             b.Begin();
             int worst = 0;
             while (b.Phase == Phase.Running && b.Result == null)
@@ -118,8 +123,10 @@ public class ComputerAdmiralV1Tests
         }
     }
 
-    [Fact] // m7-battle-tactical T86 (spec test 3: entering reach together)
-    public void TheLineEntersReachTogether()
+    [Theory] // m7-battle-tactical T86 (spec test 3: entering reach together; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void TheLineEntersReachTogether(Commander cmd)
     {
         // the Collective attacks a Hand computer defender, Decree 8 mirror, no debris: 6 of its 8 fire within 5 s of its first shot.
         // The defender's line is known to the attacker from deployment (sight across the whole field, both sides): Decree sight 6 equals its
@@ -129,7 +136,7 @@ public class ComputerAdmiralV1Tests
         var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), known);
         foreach (ulong seed in new ulong[] { 1, 2, 3, 4, 5 })
         {
-            var b = Mirror(seed, Commander.ComputerV1, Commander.ComputerV1, owner: Side.Hand, p: known, data: data);
+            var b = Mirror(seed, cmd, cmd, owner: Side.Hand, p: known, data: data);
             b.Begin();
             var shots = new Dictionary<int, int>(); // shooter -> first salvo tick (lookup only)
             int first = -1;
@@ -147,12 +154,14 @@ public class ComputerAdmiralV1Tests
         }
     }
 
-    [Fact] // m7-battle-tactical T87 (spec test 4: the defender does not chase scouts)
-    public void DefenderDoesNotChaseScouts()
+    [Theory] // m7-battle-tactical T87 (spec test 4: the defender does not chase scouts; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void DefenderDoesNotChaseScouts(Commander cmd)
     {
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.None, "Decree", "Fang", "Fang"), Hand = Side_(Commander.ComputerV1, "Decree", "Decree", "Decree"),
+            Collective = Side_(Commander.None, "Decree", "Fang", "Fang"), Hand = Side_(cmd, "Decree", "Decree", "Decree"),
             Owner = Side.Hand, Diameter = 30, DebrisPercent = 0, BattleSeed = 1,
         };
         var b = TB.Create(setup, null, NoClose);
@@ -172,12 +181,14 @@ public class ComputerAdmiralV1Tests
         Assert.Equal(before, v.Own.Select(u => u.Anchor).ToList());
     }
 
-    [Fact] // m7-battle-tactical T88 (spec test 5 as changed by draft 2 item 1: the longer guns do not close once in their own reach)
-    public void LongerGunsDoNotCloseInsideTheirOwnReach()
+    [Theory] // m7-battle-tactical T88 (spec test 5 as changed by draft 2 item 1: the longer guns do not close once in their own reach; both versions)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void LongerGunsDoNotCloseInsideTheirOwnReach(Commander cmd)
     {
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.ComputerV1, "Rake", "Rake", "Grudge", "Grudge"), Hand = Side_(Commander.None, "Decree", "Decree", "Decree", "Decree"),
+            Collective = Side_(cmd, "Rake", "Rake", "Grudge", "Grudge"), Hand = Side_(Commander.None, "Decree", "Decree", "Decree", "Decree"),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
         var b = TB.Create(setup, null, NoClose);
@@ -188,6 +199,7 @@ public class ComputerAdmiralV1Tests
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
         var with = new Dictionary<int, HashSet<int>>(); // ship -> the enemies it has seen within its reach in this contact (lookup and membership only)
         var contacts = new HashSet<int>(); // ships that ever had one (membership only)
+        var tgt = new Dictionary<int, (int Target, int Tick, int D)>(); // version 2: ship -> its target, the tick it came within reach, distance then (lookup only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
         {
@@ -196,6 +208,19 @@ public class ComputerAdmiralV1Tests
             hand = b.ObserverView().Own.Where(u => u.Side == Side.Hand).SelectMany(u => u.Tiles).ToList();
             foreach (var c in b.ObserverView().Own.Where(u => u.Side == Side.Collective))
             {
+                if (cmd == Commander.Computer)
+                {
+                    // REWRITTEN FOR VERSION 2 (Admiral on #609; spec 10 test 5 overturned, report 21): version 2 does not hold its longer guns at
+                    // their longest reach; the engine's Attack brings the strongest side's whole broadside into reach (§11), so a Rake closes from 8
+                    // to 5 steps (inside a Decree's 6). What it keeps: every ship makes contact with its own target and none closes to the next tile
+                    // of it once in reach
+                    var own = b.ObserverView().Own.FirstOrDefault(u => u.Id == c.OrderTarget);
+                    if (c.Order != OrderKind.Attack || own == null || own.Side != Side.Hand) continue;
+                    int dt = c.Tiles.Min(t => own.Tiles.Min(x => Field.Steps(t, x)));
+                    if (dt <= TacticalData.Default.Class(c.ClassName).LongestReach) { if (contacts.Add(c.Id)) tgt[c.Id] = (own.Id, b.Tick, dt); }
+                    if (contacts.Contains(c.Id)) Assert.True(dt >= 2, $"tick {b.Tick}: {c.ClassName} {c.Id} next to its target {own.Id}");
+                    continue;
+                }
                 long d2 = Near2(c);
                 int r = TacticalData.Default.Class(c.ClassName).LongestReach;
                 // from the first tick its side sees an enemy within its reach (a Rake sees 7 tiles and reaches 8: it learns late)
@@ -217,19 +242,22 @@ public class ComputerAdmiralV1Tests
         Assert.Equal(4, contacts.Count);
     }
 
-    [Fact] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit)
-    public void CollectiveLeavesAfterAHit()
+    [Theory] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void CollectiveLeavesAfterAHit(Commander cmd)
     {
         // draft 1's case (a), "leave after any hit": CollectiveHitDropPoints 0 (the DEFAULT is now 15, T89b)
         const int DropPoints = 0;
         // a Rake against two Decrees and a Writ already at 32% hull, all in sight: weaker (ratio under 110, not under 60), it cripples the Writ
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.ComputerV1, "Rake"),
+            Collective = Side_(cmd, "Rake"),
             Hand = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Decree"), new ShipSetup("Decree"), new ShipSetup("Writ", 320) }, 40) }, Commander.None),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var adm = new ComputerAdmiralV1(TacticalData.Default, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints });
+        // version 2 keeps case (a) as an option (CollectiveTradeTurnPercent 0); its DEFAULT, the trade turning, is T115
+        var adm = Make(cmd, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints, CollectiveTradeTurnPercent = 0 });
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 3);
         // the Decrees stand in the Rake's sight (7) but out of their own reach of it (6), 7 steps NW and NE of it (one on each broadside when
@@ -253,10 +281,12 @@ public class ComputerAdmiralV1Tests
         Assert.All(b.Result.Units.Where(u => u.Side == Side.Collective), u => Assert.Contains(u.End, new[] { UnitEnd.Retreated, UnitEnd.Destroyed }));
     }
 
-    [Theory] // m7-battle-tactical T89b (case (a) with the DEFAULT CollectiveHitDropPoints 15: a hit alone is not enough, the trade must turn)
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CollectiveLeavesOnlyWhenTheTradeTurns(bool underFire)
+    [Theory] // m7-battle-tactical T89b (case (a) with the DEFAULT CollectiveHitDropPoints 15: a hit alone is not enough, the trade must turn; both versions)
+    [InlineData(false, Commander.ComputerV1)]
+    [InlineData(true, Commander.ComputerV1)]
+    [InlineData(false, Commander.Computer)]
+    [InlineData(true, Commander.Computer)]
+    public void CollectiveLeavesOnlyWhenTheTradeTurns(bool underFire, Commander cmd)
     {
         var hand = underFire
             // two Decrees within their reach of the Rake and a Writ already crippled (20%): the Rake has "hit something" from the start
@@ -265,11 +295,11 @@ public class ComputerAdmiralV1Tests
             : new[] { (new ShipSetup("Decree"), new Tile(-7, -6)), (new ShipSetup("Decree"), new Tile(7, -13)), (new ShipSetup("Writ", 320), new Tile(0, -2)) };
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.ComputerV1, "Rake"),
+            Collective = Side_(cmd, "Rake"),
             Hand = new SideSetup(new[] { new FleetSetup(hand.Select(h => h.Item1).ToArray(), 40) }, Commander.None),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var adm = Adm(Side.Collective);
+        var adm = Make(cmd, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveTradeTurnPercent = 0 }); // version 2: case (a) as an option, T115
         Assert.Equal(15, new ComputerAdmiralParams().CollectiveHitDropPoints);
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 3);
@@ -298,16 +328,18 @@ public class ComputerAdmiralV1Tests
         }
     }
 
-    [Fact] // m7-battle-tactical T90 (spec test 7: interdicted while wanting out)
-    public void InterdictedLineTurnsOnTheInterdictor()
+    [Theory] // m7-battle-tactical T90 (spec test 7: interdicted while wanting out; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void InterdictedLineTurnsOnTheInterdictor(Commander cmd)
     {
         // a Rake outmatched at first sight (case b) by two Mandates, with a Subpoena's field on: it turns on the Subpoena
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.ComputerV1, "Rake"), Hand = Side_(Commander.None, "Subpoena", "Mandate", "Mandate"),
+            Collective = Side_(cmd, "Rake"), Hand = Side_(Commander.None, "Subpoena", "Mandate", "Mandate"),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
-        var adm = Adm(Side.Collective);
+        var adm = Make(cmd, NoClose, Side.Collective);
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 3);
         b.PutForTest(1, new Tile(0, -1), 0); b.PutForTest(2, new Tile(-4, -1), 0); b.PutForTest(3, new Tile(4, -5), 0); // the Mandates level, 4 columns out each side
@@ -323,16 +355,18 @@ public class ComputerAdmiralV1Tests
         Assert.True(turned >= 0 && turned - adm.LeaveTick <= 50, $"leave {adm.LeaveTick}, turned {turned}");
     }
 
-    [Fact] // m7-battle-tactical T91 (spec test 8, draft 2 item 11: never twitches)
-    public void NoUnitGetsTwoOrdersWithinThreeSeconds()
+    [Theory] // m7-battle-tactical T91 (spec test 8, draft 2 item 11: never twitches; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void NoUnitGetsTwoOrdersWithinThreeSeconds(Commander cmd)
     {
         foreach (ulong seed in new ulong[] { 1, 2 })
         {
-            var hc = Adm(Side.Hand); var cc = Adm(Side.Collective);
+            var hc = Make(cmd, new TacticalParams(), Side.Hand); var cc = Make(cmd, new TacticalParams(), Side.Collective);
             var b = TB.Create(new TacticalSetup
             {
-                Collective = Side_(Commander.ComputerV1, "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp"),
-                Hand = Side_(Commander.ComputerV1, "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ"),
+                Collective = Side_(cmd, "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp"),
+                Hand = Side_(cmd, "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ"),
                 Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = seed,
             }, null, new TacticalParams(), hc, cc);
             b.Begin();
@@ -346,16 +380,20 @@ public class ComputerAdmiralV1Tests
         }
     }
 
-    [Fact] // m7-battle-tactical T92 (spec test 9: seed variety)
-    public void OpeningsAndHoldPositionsVaryWithTheSeed()
+    [Theory] // m7-battle-tactical T92 (spec test 9: seed variety; both versions, Admiral on #609. Version 2 draws its route (SeedRoutes) but keeps
+    // the defender where it deployed (DefenderHoldPosition off, §16.5.3): for it the hold half is checked with the switch on)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void OpeningsAndHoldPositionsVaryWithTheSeed(Commander cmd)
     {
         var routes = new SortedSet<int>(); var holds = new SortedSet<(int, int)>();
         for (ulong seed = 1; seed <= 20; seed++)
         {
-            var hc = Adm(Side.Hand); var cc = Adm(Side.Collective);
+            var hc = Make(cmd, new TacticalParams(), Side.Hand, new ComputerAdmiralParams { DefenderHoldPosition = true });
+            var cc = Make(cmd, new TacticalParams(), Side.Collective);
             var b = TB.Create(new TacticalSetup
             {
-                Collective = Side_(Commander.ComputerV1, "Decree", "Decree", "Decree"), Hand = Side_(Commander.ComputerV1, "Decree", "Decree", "Decree"),
+                Collective = Side_(cmd, "Decree", "Decree", "Decree"), Hand = Side_(cmd, "Decree", "Decree", "Decree"),
                 Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = 7,
             }, null, new TacticalParams(), hc, cc);
             b.Begin();
@@ -367,12 +405,14 @@ public class ComputerAdmiralV1Tests
         Assert.True(holds.Count >= 2);
     }
 
-    [Fact] // m7-battle-tactical T93 (draft 2 item 10: a held ship)
-    public void EveryShipTurnsOnTheHolder()
+    [Theory] // m7-battle-tactical T93 (draft 2 item 10: a held ship; both versions, Admiral on #609)
+    [InlineData(Commander.ComputerV1)]
+    [InlineData(Commander.Computer)]
+    public void EveryShipTurnsOnTheHolder(Commander cmd)
     {
         var setup = new TacticalSetup
         {
-            Collective = Side_(Commander.None, "Barricade", "Rake"), Hand = Side_(Commander.ComputerV1, "Mandate", "Decree", "Decree", "Decree"),
+            Collective = Side_(Commander.None, "Barricade", "Rake"), Hand = Side_(cmd, "Mandate", "Decree", "Decree", "Decree"),
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
         var b = TB.Create(setup, null, NoClose);

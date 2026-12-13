@@ -11,7 +11,7 @@ public enum LeaveCase { None = 0, HandBeaten = 1, Beaten = 2, CollectiveAfterHit
 /// differ in a few data rows: the Hand's admiral is a machine that comes straight on; the Collective's hits first, hurts something and is gone.
 /// rule: m7-battle-tactical §16.4
 /// </summary>
-public sealed class ComputerAdmiralV1 : ITacticalAdmiral
+public sealed class ComputerAdmiralV1 : IComputerAdmiral
 {
     private readonly TacticalMath _m;
     private readonly TacticalParams _p;

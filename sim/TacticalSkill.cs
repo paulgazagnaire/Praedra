@@ -58,6 +58,8 @@ internal static class TacticalSkill
         }
         trade.Sort();
         Console.WriteLine($"| {row} | {policy} ({ps}) | {n} | {pw} | {ow} | {nw} | {lostO / n:F0} / {lostP / n:F0} | {trade.Average():F0} ({trade[n / 4]:F0} / {trade[n / 2]:F0} / {trade[3 * n / 4]:F0}) | {trade.Count(x => x > 0)} | {pLeft} / {oLeft} | {caps} | {Refused} {string.Join(",", Why.Select(kv => kv.Key + ":" + kv.Value))} | {Beams} | {Acts / Math.Max(1, n)} |");
+        if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
+            Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
             for (int k = 0; k < 2; k++)
                 Console.WriteLine($"    {(k == 0 ? "policy side" : "other side")}: capital salvoes {Salvoes[k] / n} a battle; dealt hull {DealtH[k] / n / 1000} shield {DealtS[k] / n / 1000}; orders a battle " + string.Join(", ", OrderCount[k].Select(kv => $"{kv.Key} {kv.Value / (double)n:F0}")));
@@ -73,6 +75,8 @@ internal static class TacticalSkill
     /// <summary>Env SKILL_OASET: ComputerAdmiralParams for the other side's computer admiral.</summary>
     private static readonly ComputerAdmiralParams? OAset = Environment.GetEnvironmentVariable("SKILL_OASET") is { Length: > 0 } y ? TacticalPace.With(new ComputerAdmiralParams(), y) : null;
     private static readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
+    private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
+    private static readonly long[] ShipsLost = new long[2];
 
     private static string OtherPolicy = "none";
     private static readonly long[] Salvoes = new long[2], DealtH = new long[2], DealtS = new long[2];
@@ -147,6 +151,9 @@ internal static class TacticalSkill
         foreach (var u in res.Units) { int k = u.Side == ps ? 0 : 1; DealtH[k] += u.DealtHull; DealtS[k] += u.DealtShield; }
         foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
             if (sv.Shooter >= 0) { var sh = res.Units[sv.Shooter]; if (!data.Class(sh.ClassName).IsSquadron) Salvoes[sh.Side == ps ? 0 : 1]++; }
+        string why = pa0 is ComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
+        if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
+        foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
         return (res, Left(ps), Left(os));
     }
