@@ -23,6 +23,9 @@ public partial class TacticalScreen
         public bool Squad; public MeshInstance3D[] Craft; public int Slot, SlotN; public bool WithShip;
         // a Hold beam pull moves the anchor one tile in one tick: the screen slides it from where it was shown (SlideAt -1 = no slide)
         public Vector3 SlideFrom; public double SlideAt = -1;
+        // feel pass C: the drawn place follows the engine's place with a short ease (starts and stops are not instant), and the drawn speed
+        // lights the drives (Drive 0 idle .. 1 full speed)
+        public bool Eased; public Vector3 Vel; public float Drive;
     }
 
     /// <summary>Craft drawn per squadron (weapons.csv: a squadron's batteries have 12 guns, one a craft).</summary>
@@ -65,11 +68,11 @@ public partial class TacticalScreen
             }
             // a multi-tile ship's model centre is its anchor tile (m7-battle-tactical §18.5); while stepping all its tiles slide together
             float f = u.TurnFrom == u.TurnTo ? u.Facing : TacticalLook.FacingBetween(u.TurnFrom, u.TurnTo, u.TurnPermille / 1000f);
-            if (d.Visible) { while (f - d.CurF > 4) f -= 8; while (f - d.CurF < -4) f += 8; }
+            if (d.Visible) { while (f - d.CurF > 3) f -= 6; while (f - d.CurF < -3) f += 6; } // the short way round the six facings
             if (d.Visible && u.HeldBy != -1 && u.StepFrom == u.StepTo && (pos - d.Cur).LengthSquared() > 300f * 300f)
             { d.SlideFrom = d.Shown; d.SlideAt = Time.GetTicksMsec() / 1000.0; } // rule: m7-battle-tactical §15.2 (pulled one tile)
             d.Cur = pos; d.CurF = f;
-            if (!d.Visible) { d.Prev = pos; d.PrevF = f; d.Shown = pos; d.ShownF = f; }
+            if (!d.Visible) { d.Prev = pos; d.PrevF = f; d.Shown = pos; d.ShownF = f; d.Eased = false; }
             d.Visible = true;
             d.Node.Visible = true;
         }
@@ -141,19 +144,42 @@ public partial class TacticalScreen
         foreach (var d in _draw.Values) { d.Prev = d.Cur; d.PrevF = d.CurF; }
     }
 
-    void PlaceUnits(float frac)
+    /// <param name="gameDt">Battle seconds since the last frame (0 when paused or not running: the drawing then snaps to the engine's place).</param>
+    void PlaceUnits(float frac, float gameDt)
     {
+        float kMove = 1 - Mathf.Exp(-gameDt / Math.Max(0.01f, TacticalLook.EaseSeconds));
+        float kTurn = 1 - Mathf.Exp(-gameDt / Math.Max(0.01f, TacticalLook.TurnEaseSeconds));
         foreach (var d in _draw.Values)
         {
             if (!d.Visible || d.Gone) continue;
-            d.Shown = d.Prev.Lerp(d.Cur, frac);
+            var goal = d.Prev.Lerp(d.Cur, frac);
             if (d.SlideAt >= 0)
             {
                 float k = (float)((Time.GetTicksMsec() / 1000.0 - d.SlideAt) * Math.Max(1f, _speed) / SlideSeconds);
                 if (k >= 1) d.SlideAt = -1;
-                else d.Shown = d.SlideFrom.Lerp(d.Cur, k * k * (3 - 2 * k));
+                else goal = d.SlideFrom.Lerp(d.Cur, k * k * (3 - 2 * k));
             }
-            d.ShownF = Mathf.Lerp(d.PrevF, d.CurF, frac);
+            float goalF = Mathf.Lerp(d.PrevF, d.CurF, frac);
+            // feel pass C (Admiral item 6): a ship eases into a move and out of it (a first-order follow: the drawn speed rises from zero and
+            // falls back to zero, never jumps); it trails the engine's place by EaseSeconds of travel, tens of metres. A jump of more than
+            // a tile and a half (placing, a squadron launching) snaps, and so does everything while paused, so a paused picture is exact.
+            if (gameDt <= 0 || !d.Eased || (goal - d.Shown).Length() > 1.5f * TacticalLook.T)
+            {
+                if (gameDt > 0 || !d.Eased) d.Vel = Vector3.Zero;
+                d.Shown = goal; d.ShownF = goalF;
+            }
+            else
+            {
+                var next = d.Shown.Lerp(goal, kMove);
+                d.Vel = d.Vel.Lerp((next - d.Shown) / gameDt, Math.Min(1f, gameDt * 8f));
+                d.Shown = next;
+                d.ShownF = Mathf.Lerp(d.ShownF, goalF, kTurn);
+            }
+            d.Eased = true;
+            // the drives: full at a tile every four battle seconds or faster, a little while turning, a low idle glow otherwise
+            float want = Mathf.Clamp(d.Vel.Length() / (TacticalLook.T / 4f), 0, 1);
+            if (Math.Abs(goalF - d.ShownF) > 0.02f) want = Math.Max(want, 0.35f);
+            d.Drive = gameDt > 0 ? Mathf.Lerp(d.Drive, want, 1 - Mathf.Exp(-gameDt * 3f)) : d.Drive;
             d.Node.Position = d.Shown;
             d.Node.Rotation = new Vector3(0, TacticalLook.Yaw(d.ShownF), ListAngle(d)); // a badly hurt ship lists (feel pass B)
         }
@@ -179,6 +205,7 @@ public partial class TacticalScreen
         _boltBuf = new float[BoltPieces * 16];
         _flashBuf = new float[FlashPool * 16];
         BuildWrecks();
+        BuildDrives();
     }
 
     MultiMeshInstance3D Instances(Mesh mesh, int n)
@@ -258,7 +285,7 @@ public partial class TacticalScreen
             var dir = (aim - from).Normalized();
             var to = hit ? aim : aim + dir * _fx.RandfRange(1500, 3000) + new Vector3(-dir.Z, 0, dir.X) * _fx.RandfRange(-500, 500);
             float life = Math.Max(0.15f, (to - from).Length() / speed);
-            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon switch { WeaponKind.HeavyCannon => 170, WeaponKind.Torpedo => 220, _ => 90 }, Kind = s.Weapon, Target = s.Target, Off = to - tgt.Shown });
+            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon switch { WeaponKind.HeavyCannon => 240, WeaponKind.Torpedo => 280, WeaponKind.IonCannon => 130, _ => 80 }, Kind = s.Weapon, Target = s.Target, Off = to - tgt.Shown });
         }
         if (_bolts.Count > BoltPool) _bolts.RemoveRange(0, _bolts.Count - BoltPool);
     }

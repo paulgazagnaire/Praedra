@@ -852,11 +852,43 @@ public partial class TacticalScreen
     public async Task ScriptFeel(TacticalScript sc)
     {
         await Frames(10);
+        // feel pass C: the backdrop (stars, the system's planet far below) behind the whole field, and the firing-side cards
+        sc.Check(BackdropSystem != null && _planet != null, $"the backdrop draws a live planet ({BackdropSystem ?? "none"})");
+        ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
+        await Shot(sc, "feel-c-1-backdrop-whole.png");
+        if (_planet != null) { _planet.GetTexture().GetImage().SavePng(sc.Path("feel-c-0-planet-picture.png")); sc.Log("picture feel-c-0-planet-picture.png"); }
+        if (OS.GetEnvironment("FEEL_ONLY_BACKDROP") == "1") { sc.Finish(GetTree()); return; }
+        var cardShip = _own.Where(Mine).First(u => !u.IsSquadron);
+        SelectIds(new[] { cardShip.Id });
+        FocusOn(new[] { cardShip.Id }); _distGoal = _dist = 14000; _pivot = _pivotGoal; await Frames(20);
+        sc.Check(_arcs is { } arcs0 && arcs0.id == cardShip.Id, "picking a ship shows its four firing-side cards");
+        await Shot(sc, "feel-c-2-firing-cards.png");
+        _sel.Clear(); await Frames(3);
         if (_b.Phase == Phase.Deployment) BeginBattle();
         SelectIds(_own.Where(Mine).Select(u => u.Id));
         OrderBehaviour(Behaviour.Aggressive);
         _sel.Clear();
         double Now() => Time.GetTicksMsec() / 1000.0;
+        {
+            // eased starts: a ship that sets off is drawn slower than its engine place at first, then catches up; its drives light up
+            _paused = false; _speed = 2;
+            double t0 = Now(); Draw mover = null;
+            while (Now() - t0 < 60 && mover == null)
+            {
+                await Frames(1);
+                mover = _draw.Values.Where(d => d.Visible && !d.Gone && !d.Squad && Blue(d.Side) && (d.Cur - d.Prev).LengthSquared() > 1).OrderBy(d => d.Id).FirstOrDefault();
+            }
+            sc.Check(mover != null, "a ship sets off");
+            if (mover != null)
+            {
+                float lag0 = (mover.Prev.Lerp(mover.Cur, 1) - mover.Shown).Length();
+                await Frames(90);
+                sc.Check(mover.Drive > 0.2f, $"a moving ship's drives light up (drive {mover.Drive:0.00}, lag at the start {lag0:0} m)");
+                _paused = true;
+                FocusOn(new[] { mover.Id }); _distGoal = _dist = 9000; _pivot = _pivotGoal; await Frames(10);
+                await Shot(sc, "feel-c-3-drives.png");
+            }
+        }
         async Task<bool> RunUntil(Func<bool> done, float speed, double seconds)
         {
             _paused = false; _speed = speed;

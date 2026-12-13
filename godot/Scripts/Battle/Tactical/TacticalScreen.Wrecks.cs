@@ -18,7 +18,7 @@ namespace PraedraViewer.Battle;
 public partial class TacticalScreen
 {
     sealed class Puff { public Vector3 At, Vel; public float Delay, T, Life, S0, S1; public Color C0, C1; }
-    sealed class Wreck { public Node3D Node; public Vector3 Vel, Spin; public float T, L; public Vector3 Ember; }
+    sealed class Wreck { public Node3D Node; public Vector3 Vel, Spin; public float T, L; public Vector3 Ember; public List<(Vector3 a, Vector3 b)> Rims = new(); }
 
     readonly List<Puff> _glow = new(), _smoke = new();
     readonly List<Wreck> _wrecks = new();
@@ -86,6 +86,8 @@ public partial class TacticalScreen
     /// <summary>A shot lands: on a shield that still holds, a flare where it lands (the side facing the shooter); on bare hull, sparks, fire, smoke.</summary>
     void HitEffect(int target, Vector3 at, Vector3 from, float size)
     {
+        // Admiral (group C ask): a hit must read at play zoom too, so it grows as the camera pulls back (x1 at 7 km, up to x2.5)
+        size *= Mathf.Clamp(_dist / 7000f, 1f, 2.5f);
         if (!_draw.TryGetValue(target, out var d) || !d.Visible || d.Gone) { AddGlow(at, size * 0.4f, size, 0.25f, FireHot, new Color(Fire, 0)); return; }
         var u = Unit(target);
         float L = d.Squad ? 120 : Math.Max(d.Length, 80);
@@ -278,9 +280,15 @@ public partial class TacticalScreen
             _ships.AddChild(node);
             // the pieces part along the hull: the bow forward, the stern back, a middle piece sideways; slow tumbles
             float along = pieces.Length == 1 ? 0 : (i / (float)(pieces.Length - 1)) * 2 - 1; // -1 bow .. +1 stern in mesh z
-            var away = -f * along * _fx.RandfRange(40, 60) + new Vector3(-f.Z, 0, f.X) * _fx.RandfRange(-10, 10) + new Vector3(0, _fx.RandfRange(-4, 4), 0);
+            // the torn edges: each end of the piece that was cut (not the bow's or the stern's own end), across its beam, glowing
+            var box = pieces[i].GetAabb();
+            var rims = new List<(Vector3, Vector3)>();
+            float yRim = box.Position.Y + box.Size.Y * 0.6f, x0 = box.Position.X + box.Size.X * 0.15f, x1 = box.End.X - box.Size.X * 0.15f;
+            if (i > 0) rims.Add((new Vector3(x0, yRim, box.Position.Z), new Vector3(x1, yRim, box.Position.Z)));
+            if (i < pieces.Length - 1) rims.Add((new Vector3(x0, yRim, box.End.Z), new Vector3(x1, yRim, box.End.Z)));
+            var away = -f * along * _fx.RandfRange(40, 60) + new Vector3(-f.Z, 0, f.X) * _fx.RandfRange(-10, 10) + new Vector3(0, -_fx.RandfRange(18, 26), 0); // and sinking below the plane
             var spin = new Vector3(_fx.RandfRange(-0.06f, 0.06f), _fx.RandfRange(-0.05f, 0.05f), _fx.RandfRange(-0.09f, 0.09f));
-            _wrecks.Add(new Wreck { Node = node, Vel = away, Spin = spin, L = L / pieces.Length, Ember = new Vector3(0, 0, along * L * 0.15f) });
+            _wrecks.Add(new Wreck { Node = node, Vel = away, Spin = spin, L = L / pieces.Length, Ember = new Vector3(0, 0, along * L * 0.15f), Rims = rims });
         }
     }
 
@@ -293,7 +301,15 @@ public partial class TacticalScreen
             if (dt <= 0) break;
             w.T += dt;
             w.Node.Position += w.Vel * dt;
-            w.Vel *= Mathf.Pow(0.92f, dt); // a slow drag: the pieces part by a few hundred metres and stay near where the ship died
+            var sink = w.Vel.Y; w.Vel *= Mathf.Pow(0.92f, dt); w.Vel.Y = sink; // a slow drag: they part by a few hundred metres, and keep sinking
+            // Admiral (group C ask): a wreck must not read as a live ship: its torn edges glow like embers its whole life, dimmer as it cools
+            float heat = Mathf.Clamp(1 - w.T / WreckSeconds, 0.25f, 1);
+            foreach (var (ra, rb) in w.Rims)
+                if (_fx.Randf() < dt * 22f)
+                {
+                    var lp = ra.Lerp(rb, _fx.Randf());
+                    AddGlow(Out(w.Node.Position + w.Node.Basis * lp, w.L * 0.05f), w.L * 0.08f, w.L * 0.16f, 0.5f, new Color(_fx.Randf() < 0.3f ? FireHot : Fire, 0.9f * heat), new Color(Fire, 0));
+                }
             w.Node.Basis = (w.Node.Basis * new Basis(Vector3.Right, w.Spin.X * dt) * new Basis(Vector3.Up, w.Spin.Y * dt) * new Basis(Vector3.Forward, w.Spin.Z * dt)).Orthonormalized();
             // smoulder: embers at the torn end for the first seconds, thin smoke after
             if (w.T < 12f && _fx.Randf() < dt * 10f * (1 - w.T / 12f))
