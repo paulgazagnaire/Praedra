@@ -35,6 +35,9 @@ public sealed partial class TacticalBattle
         if (u.Countdown >= 0) return; // counting down to jump: stays put
         if (u.NeedReplan && !u.Stepping && !u.Turning) { u.NeedReplan = false; Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S)); Replan(u, false); } // newly known debris on the path (tick step 5)
         int gain = SublightNow(u) > 0 ? Speed(u) : 0;
+        // engines shot to sublight 0 during a step: the step is called off, the ship stays on the tile it was leaving and frees the tile it had
+        // claimed (a frozen half-step held that tile for good and walled a retreating ship in: step 6 marks, row 1d seed 69). rule: §3, §7.3
+        if (u.Stepping && gain == 0) { CancelStep(u); return; }
         if (u.Stepping)
         {
             u.Progress += gain;
@@ -68,6 +71,13 @@ public sealed partial class TacticalBattle
         if (u.PathIdx < u.Path.Count && u.Path[u.PathIdx] == u.Anchor) u.PathIdx++;
     }
 
+    private void CancelStep(U u)
+    {
+        Unreserve(u);
+        u.Stepping = false; u.Progress = 0; u.Backing = false;
+        u.StepTo = u.Anchor;
+    }
+
     private void CompleteTurn(U u)
     {
         foreach (var t in u.Tiles) if (_occ[_field.Idx(t)] == u.Id + 1) _occ[_field.Idx(t)] = 0;
@@ -89,6 +99,7 @@ public sealed partial class TacticalBattle
             var bn = u.Path[u.PathIdx];
             var bfoot = Foot(u.C, bn, u.Facing);
             if (bfoot.Any(t => !_field.Open(t))) { Learn(u.S, bfoot); Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S)); u.Backing = false; u.Path.Clear(); u.PathIdx = 0; return; }
+            if (SublightNow(u) <= 0) return; // no engines, no step (it may still turn). rule: m7-battle-tactical §3
             if (!bfoot.All(t => FreeFor(u, t))) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;
             Reserve(u, bfoot.Where(t => !u.Tiles.Contains(t)).ToList());
@@ -119,6 +130,7 @@ public sealed partial class TacticalBattle
                 return;
             }
             // squadrons ignore other units (only debris and closed rows stop them). rule: m7-battle-tactical §4.7, §13.3
+            if (SublightNow(u) <= 0) return; // no engines, no step: the ship stays and claims nothing (step 6 marks, row 1d seed 69). rule: §3
             bool ok = sq ? !Closed(n) : foot.All(t => FreeFor(u, t));
             if (!ok) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;

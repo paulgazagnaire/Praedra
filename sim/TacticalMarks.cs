@@ -93,6 +93,7 @@ internal static class TacticalMarks
         double first = Median(rs.Where(r => r.FirstShotTick >= 0).Select(r => r.FirstShotTick / 10.0));
         double ms = outs.Sum(o => o.ThinkMs) / Math.Max(1, rs.Sum(r => r.Ticks / 10.0));
         Console.WriteLine($"| {k.Name,-58} | {rs.Count,3} | {cw,5} | {hw,5} | {cl,6} | {hl,6} | {cap,3} | {hid,6} | {med,8:F0} | {first,10:F0} | {rs.Average(r => r.Summary.CollectiveLosses),6:F1} | {rs.Average(r => r.Summary.HandLosses),6:F1} | {ms,9:F3} | {CostLost(rs, Side.Collective),6:F0}/{CostLost(rs, Side.Hand),-6:F0} | {rs.Count(r => Lost(r, Side.Collective) < Lost(r, Side.Hand)),11} |");
+        if (cap > 0) Console.WriteLine("      capped seeds: " + string.Join(", ", outs.Select((o, i) => (o, i)).Where(x => x.o.R.EndedByCap).Select(x => x.i + 1)));
         AllC.AddRange(outs);
         return outs;
     }
@@ -120,6 +121,12 @@ internal static class TacticalMarks
         Row(new Case("2d Decree 8 mirror, open neutral, scripted both", dec8, dec8, 0, S, S, null), n, filter);
         Row(new Case("2e Decree 8 mirror, Hand home 8%, Hand style both", dec8, dec8, 8, M, M, Side.Hand, null, Side.Hand), n, filter);
         Row(new Case("3c main matchup, open neutral, Hand style both", mainC, mainH, 0, M, M, null, null, Side.Hand), n, filter);
+        // interdiction measured (Admiral, Step 6 (a)): the main matchup with one interdictor on one side
+        var mainHS = mainH.Append("Subpoena:1").ToArray(); var mainCS = mainC.Append("Snare:1").ToArray();
+        Row(new Case("3s main + Subpoena (Hand), open neutral, both computer", mainC, mainHS, 0, M, M, null), n, filter);
+        Row(new Case("3t main + Subpoena (Hand), Hand home 8%, both computer", mainC, mainHS, 8, M, M, Side.Hand), n, filter);
+        Row(new Case("3u main + Snare (Collective), open neutral, both computer", mainCS, mainH, 0, M, M, null), n, filter);
+        Row(new Case("3v main + Snare (Collective), Hand home 8%, both computer", mainCS, mainH, 8, M, M, Side.Hand), n, filter);
         var any = new ComputerAdmiralParams { CollectiveHitDropPoints = 0 };
         Row(new Case("X2 = 1c, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, S, Side.Hand, any), n, filter);
         Row(new Case("X4 = 3b, Collective leaves after any hit (draft 1)", mainC, mainH, 0, M, M, null, any), n, filter);

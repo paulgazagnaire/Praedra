@@ -551,6 +551,10 @@ public class TacticalFightersTests
     {
         static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
         int left = 0, kept = 0;
+        // the wing rule alone: the Hand's rearguard (§16.4.11) keeps a badly hurt Edict fighting instead of leaving, which halves this sample
+        // of retreats; it is measured on its own (T108, report 16)
+        var p = new TacticalParams();
+        var noCover = new ComputerAdmiralParams { HandRearguard = false };
         for (ulong seed = 201; seed <= 400; seed++)
         {
             var b = TB.Create(new TacticalSetup
@@ -558,7 +562,7 @@ public class TacticalFightersTests
                 Collective = S(new ShipSetup("Barricade"), new ShipSetup("Barricade")),
                 Hand = S(new ShipSetup("Edict", 1000, Enumerable.Repeat("Thresher", 4).ToList())),
                 Owner = Side.Hand, BattleSeed = seed, FieldSeed = seed, KeepEvents = false,
-            }, null, new TacticalParams());
+            }, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand, noCover), null);
             b.Begin();
             while (b.Phase == Phase.Running && b.Tick < 20000) b.Step();
             var r = b.Result!;
@@ -650,6 +654,28 @@ public class TacticalFightersTests
         off.SetHitsForTest(0, 1, 4); off.SetHitsForTest(0, 3, 4);
         Steps(off, 400);
         Assert.Equal(Phase.Running, off.Phase);
+    }
+
+    [Fact] // m7-battle-tactical T8b, §3, §7.3 (step 6 marks, row 1d seed 69: a ship frozen half-way through a step held the tile ahead for good)
+    public void AShipWhoseEnginesDieMidStepStaysAndFreesTheTileAhead()
+    {
+        var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+        b.Begin();
+        Passive(b, new[] { 0, 1 });
+        int east = Dirs.Of(new Tile(0, 0), new Tile(1, 0)), west = Dirs.Of(new Tile(1, 0), new Tile(0, 0));
+        b.PutForTest(0, new Tile(0, 0), east);
+        b.PutForTest(1, new Tile(4, 0), west);
+        b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { new Tile(3, 0) }));
+        Steps(b, 3); // the Rake is on its way to (1, 0) and has claimed it
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor);
+        b.SetHitsForTest(0, 3, 4); // engines shot to sublight 0 half-way
+        Steps(b, 50);
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor); // it stays on the tile it was leaving
+        // the tile it had claimed is free: the Decree goes through it
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(1, 0) }));
+        StepUntil(b, () => U(b, 1).Anchor == new Tile(1, 0), 400);
+        Assert.Equal(new Tile(1, 0), U(b, 1).Anchor);
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor);
     }
 
     [Fact] // m7-battle-tactical T104c, §17.3 (deploy-closer PR: a gunless ship with engines but no hyperdrive can neither hurt nor leave)

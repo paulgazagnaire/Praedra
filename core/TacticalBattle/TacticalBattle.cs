@@ -53,6 +53,7 @@ public sealed partial class TacticalBattle
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
         public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
         // guns
+        public bool Covering; public bool CoverSeen; // covering its fleet's withdrawal; the enemy has been told (rule: §16.4.11)
         public int LastShot; public int RevealUntil = -1; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
         public int[] ArcTarget = { -1, -1, -1, -1 }; public int[] ArcBeat = new int[4];
         public List<Rec> Recs = new();
@@ -316,7 +317,9 @@ public sealed partial class TacticalBattle
         bool north = _north[s];
         int R = _field.Radius, z = _zoneDepth[s];
         int facing = north ? 3 : 0; // S for the north side, N for the south side
-        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
+        // unarmed hulls (troop and cargo ships) first, so they stand at the back (Admiral, Step 6.2: the cheapest-last order put a Bond in the
+        // front row, where it died before anyone else); then footprint, cost, id. rule: m7-battle-tactical §9.4 (set formation)
+        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderBy(x => x.C.HasWeapon ? 1 : 0).ThenByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
         var used = new HashSet<Tile>(); // membership only
         foreach (var u in ships)
         {
@@ -511,6 +514,15 @@ public sealed partial class TacticalBattle
             case BreakOffOrder:
                 // under fog: the breaking side is told now; the enemy only when it first sees one of the leaving ships (BreakOffSight; Admiral)
                 if (!_brokeOff[s]) { _brokeOff[s] = true; Emit(new BreakingOff(Tick, SideOf(s)), MaskOf(s)); }
+                break;
+            case CoverWithdrawalOrder:
+                foreach (var u in units)
+                {
+                    if (u.Covering) continue;
+                    if (u.Kind == OrderKind.Retreat) ClearOrder(u);
+                    u.Beh = Behaviour.Aggressive; u.Covering = true;
+                    Emit(new CoveringWithdrawal(Tick, u.Id), MaskOf(s));
+                }
                 break;
             case StopOrder: foreach (var u in units) ClearOrder(u); break;
             case InterdictionOrder io: units[0].Interdicting = io.On; break; // events come with the specials step. rule: m7-battle-tactical §15.1
@@ -844,6 +856,7 @@ public sealed partial class TacticalBattle
         // 5 sight
         UpdateSight();
         BreakOffSight();
+        CoverSight();
         // 6 combat beat
         if (beat) CombatBeat(Tick / _p.BeatTicks);
         // 7 retreat
@@ -879,6 +892,17 @@ public sealed partial class TacticalBattle
                     Emit(new BreakingOff(Tick, SideOf(s)), 1 << o);
                     break;
                 }
+        }
+    }
+
+    /// <summary>The enemy is told a ship covers the withdrawal the first time it sees it covering. rule: m7-battle-tactical §16.4.11</summary>
+    private void CoverSight()
+    {
+        foreach (var u in _u)
+        {
+            if (!u.Covering || u.CoverSeen || !u.OnField || !_seen[1 - u.S][u.Id]) continue;
+            u.CoverSeen = true;
+            Emit(new CoveringWithdrawal(Tick, u.Id), 1 << (1 - u.S));
         }
     }
 
