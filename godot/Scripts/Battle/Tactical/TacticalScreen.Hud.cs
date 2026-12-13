@@ -406,11 +406,14 @@ public partial class TacticalScreen
         {
             case Label lo when neu is Label ln:
                 lo.Text = ln.Text;
+                // both ways: a label that loses its colour must lose it on screen too (Ponytail on #605)
                 if (ln.HasThemeColorOverride("font_color")) lo.AddThemeColorOverride("font_color", ln.GetThemeColor("font_color"));
+                else lo.RemoveThemeColorOverride("font_color");
                 break;
             case ProgressBar po when neu is ProgressBar pn:
                 po.MaxValue = pn.MaxValue; po.Value = pn.Value;
                 if (pn.HasThemeStyleboxOverride("fill")) po.AddThemeStyleboxOverride("fill", pn.GetThemeStylebox("fill"));
+                else po.RemoveThemeStyleboxOverride("fill");
                 break;
             case BaseButton bo when neu is BaseButton bn:
                 if (bn.HasMeta("press")) bo.SetMeta("press", bn.GetMeta("press"));
@@ -557,6 +560,8 @@ public partial class TacticalScreen
     void CarrierRows(List<UnitView> picked)
     {
         var carriers = picked.Where(u => !u.IsSquadron && Class(u.ClassName)?.FighterSquadrons > 0).ToList();
+        // a hangar with nothing aboard and nothing out says nothing: no line, no greyed Launch and Recall (Admiral, after #605: a Decree's clutter)
+        carriers = carriers.Where(c => c.DockedSquadrons is { Count: > 0 } || _own.Any(x => x.IsSquadron && x.Carrier == c.Id)).ToList();
         if (carriers.Count == 0) return;
         if (carriers.Count == 1)
         {
