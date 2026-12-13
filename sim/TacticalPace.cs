@@ -29,6 +29,9 @@ internal static class TacticalPace
             "Mandate:3,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", 8, Side.Collective),
         new("main at H 1.34x, open neutral", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 0, null),
         new("main at H 1.34x, Hand home 8%", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 8, Side.Hand),
+        // the marks' 3c at 1.34x (Admiral, Step 6: does the 1.35x ruling still give an even fight on the smaller field?)
+        new("main open neutral, Hand style both", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:3,Writ:4", 0, null, Side.Hand),
+        new("main at H 1.34x, open neutral, Hand style both", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 0, null, Side.Hand),
     };
 
     /// <summary>The setup screen's loadout: carriers in fleet order filled up to their room with the squadrons in list order; the rest start launched.</summary>
@@ -68,11 +71,16 @@ internal static class TacticalPace
     {
         public readonly ComputerAdmiral Inner; public TacticalBattle? B; public readonly Side S;
         public readonly Dictionary<long, TacticalOrder> Seq = new();
+        public int BreakTick = -1; // the tick its admiral broke off (ordered the fleet out)
         public Rec(ComputerAdmiral a, Side s) { Inner = a; S = s; }
         private sealed class Sink : IOrderSink
         {
             private readonly Rec _r; public Sink(Rec r) { _r = r; }
-            public void Submit(TacticalOrder o) => _r.Seq[_r.B!.Submit(_r.S, o)] = o;
+            public void Submit(TacticalOrder o)
+            {
+                if (o is BreakOffOrder && _r.BreakTick < 0) _r.BreakTick = _r.B!.Tick;
+                _r.Seq[_r.B!.Submit(_r.S, o)] = o;
+            }
         }
         public void Think(SideView view, IOrderSink orders) => Inner.Think(view, new Sink(this));
         void ITacticalAdmiral.Attach(IAdmiralContext context) => Inner.Attach(context);
@@ -89,6 +97,12 @@ internal static class TacticalPace
         public readonly int[] Salvoes = new int[2], Unseen = new int[2]; // salvoes against side s, and those whose shooter s could not see
         public readonly List<(Side S, string Why, string Order)> Refused = new();
         public bool HandLeft, CollLeft;
+        // catchability (Admiral, Step 6): per side that broke off, the cost of its units on the field (or docked aboard) at the break, the share
+        // of that which jumped out, what it lost after the break, and what the other side lost after it
+        public readonly int[] Break = { -1, -1 };
+        public readonly double[] AtBreak = new double[2], Escaped = new double[2], LostAfter = new double[2], OtherLostAfter = new double[2];
+        public readonly HashSet<int>[] AliveAtBreak = { new(), new() }; // both sides' units alive at side s's break (membership only)
+        public readonly HashSet<int>[] OtherAtBreak = { new(), new() };
     }
 
     public static T With<T>(T o, string? set) where T : class
@@ -171,6 +185,17 @@ internal static class TacticalPace
                     }
                 }
             }
+            foreach (var rr in new[] { rh, rc })
+            {
+                int si = (int)rr.S;
+                if (rr.BreakTick < 0 || o.Break[si] >= 0) continue;
+                o.Break[si] = rr.BreakTick;
+                var ovb = b.ObserverView();
+                foreach (var u in ovb.Own)
+                {
+                    if (u.Side == rr.S) o.AliveAtBreak[si].Add(u.Id); else o.OtherAtBreak[si].Add(u.Id);
+                }
+            }
             if (Environment.GetEnvironmentVariable("PACE_TRACE") is { } tr && tr == seed.ToString() && b.Tick % 50 == 0)
             {
                 var ovt = b.ObserverView();
@@ -196,6 +221,22 @@ internal static class TacticalPace
             Console.WriteLine($"      cap seed {seed}: " + string.Join(" ", ovc.Own.Select(u => $"{u.Side.ToString()[0]}{u.Id}:{u.ClassName}@({u.Anchor.X},{u.Anchor.Y})f{u.Facing} {u.Order} hull {u.Hull * 100 / Math.Max(1, u.HullMax)}%")));
         }
         o.HandLeft = rh.Inner.Left > LeaveCase.None; o.CollLeft = rc.Inner.Left > LeaveCase.None;
+        for (int si = 0; si < 2; si++)
+        {
+            if (o.Break[si] < 0) continue;
+            foreach (var u in o.R.Units)
+            {
+                double cost = TacticalData.Default.Class(u.ClassName).Cost;
+                bool lost = u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated;
+                if (o.AliveAtBreak[si].Contains(u.Id))
+                {
+                    o.AtBreak[si] += cost;
+                    if (u.End == UnitEnd.Retreated) o.Escaped[si] += cost;
+                    if (lost) o.LostAfter[si] += cost;
+                }
+                else if (o.OtherAtBreak[si].Contains(u.Id) && lost) o.OtherLostAfter[si] += cost;
+            }
+        }
         return o;
     }
 
@@ -244,7 +285,27 @@ internal static class TacticalPace
             Console.WriteLine("    refused: " + string.Join("; ", outs.SelectMany(o => o.Refused).GroupBy(x => $"{x.S} {x.Why} {x.Order.Split('[')[0]}").OrderByDescending(g => g.Count()).Select(g => $"{g.Key} x{g.Count()}")));
         var losers = outs.Where(o => o.DecidedLoser != null).GroupBy(o => o.DecidedLoser).Select(g => $"{g.Key} {g.Count()}");
         Console.WriteLine($"    first side under half strength: {string.Join(", ", losers)}");
+        Catch(outs);
         return outs;
+    }
+
+    /// <summary>Catchability (Admiral, Step 6): for each side that broke off, how much of what it still had got away, what the winner destroyed
+    /// after the break, and what the winner paid for it.</summary>
+    public static void Catch(List<Out> outs)
+    {
+        foreach (var sd in new[] { Side.Hand, Side.Collective })
+        {
+            int si = (int)sd;
+            var l = outs.Where(o => o.Break[si] >= 0 && o.AtBreak[si] > 0).ToList();
+            if (l.Count == 0) { Console.WriteLine($"    catch: {sd} never broke off"); continue; }
+            var share = l.Select(o => 100.0 * o.Escaped[si] / o.AtBreak[si]).ToList();
+            var lostShare = l.Select(o => 100.0 * o.LostAfter[si] / o.AtBreak[si]).ToList();
+            double secs = Med(l.Select(o => (o.R.Ticks - o.Break[si]) / 10.0));
+            Console.WriteLine($"    catch: {sd} broke off in {l.Count}: escaped median {Med(share):F0}% (mean {share.Average():F0}%) of its cost at the break; " +
+                $"escaped >= 70% in {share.Count(x => x >= 70)}, all of it in {share.Count(x => x >= 99.5)}, none in {share.Count(x => x < 0.5)}; " +
+                $"winner destroyed after the break median {Med(lostShare):F0}% (mean {lostShare.Average():F0}%), cost {l.Average(o => o.LostAfter[si]):F0} of {l.Average(o => o.AtBreak[si]):F0}; " +
+                $"the winner lost {l.Average(o => o.OtherLostAfter[si]):F0} after it; break to end median {secs:F0} s");
+        }
     }
 
     public static int Classes()
