@@ -610,14 +610,14 @@ public partial class TacticalScreen
         // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
         var tot = new System.Text.StringBuilder();
         // "Jumped out" and "On field", never a bare "Left" (Admiral, #599 review: "Left 0" beside End "OnField" read as no ships left)
-        tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Jumped out",11}{"On field",9}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");
+        tot.AppendLine($"{"Side",-12}{"Ships",6}{"Lost",6}{"Jumped out",11}{"Pushed out",11}{"On field",9}{"Hull left",11}{"Dealt",9}{"Taken",9}{"Hits",13}{"Kills",6}");
         foreach (var side in new[] { me, me == Side.Hand ? Side.Collective : Side.Hand })
         {
             var us = r.Units.Where(x => x.Side == side).ToList();
             int lost = us.Count(x => x.End is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
-            int left = us.Count(x => x.End is UnitEnd.Retreated or UnitEnd.ForcedOut);
+            int left = us.Count(x => x.End == UnitEnd.Retreated), pushed = us.Count(x => x.End == UnitEnd.ForcedOut); // the ship table's words (Ponytail, #600)
             int still = us.Count(x => x.End == UnitEnd.OnField);
-            tot.AppendLine($"{(side == Side.Hand ? "Hand" : "Collective"),-12}{us.Count,6}{lost,6}{left,11}{still,9}{us.Sum(x => x.Hull) / 1000,11:N0}" +
+            tot.AppendLine($"{(side == Side.Hand ? "Hand" : "Collective"),-12}{us.Count,6}{lost,6}{left,11}{pushed,11}{still,9}{us.Sum(x => x.Hull) / 1000,11:N0}" +
                 $"{us.Sum(x => x.DealtHull + x.DealtShield) / 1000,9:N0}{us.Sum(x => x.TakenHull + x.TakenShield) / 1000,9:N0}" +
                 $"{$"{us.Sum(x => x.ShotsHit)}/{us.Sum(x => x.Shots)}",13}{us.Sum(x => x.Kills),6}");
         }
