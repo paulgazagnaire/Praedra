@@ -167,7 +167,8 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 if (_finishUntil >= 0)
                 {
                     bool gone = !view.Enemies.Any(e => e.Id == _finishTarget);
-                    if (gone || tick >= _finishUntil || ratio < _a.CollectiveStayBreakRatio) { why = _finishWhy; _finishUntil = -2; }
+                    // the exit it delayed, unless a fresher reason stands now (e.g. beaten under the break ratio)
+                    if (gone || tick >= _finishUntil || ratio < _a.CollectiveStayBreakRatio) { if (why == LeaveCase.None) why = _finishWhy; _finishUntil = -2; }
                     else
                     {
                         why = LeaveCase.None;
@@ -751,11 +752,11 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// <summary>The engine would take a Move for this own unit: engines that still turn and no Hold beam on it. rule: §11 (Move), §16.1</summary>
     private bool CanMove(UnitView u) => u.HeldBy == -1 && EnginesTurn(u);
 
-    /// <summary>Its engines still turn: the engine's integer sublight, sublight x (4 - engine hits) / 4, is above 0 (Ponytail on #606). rule: §3</summary>
-    /// <summary>The engine's integer sublight now (as EnginesTurn): the covered withdrawal's "slow". rule: §3, §16.5.8</summary>
+    /// <summary>The engine's integer sublight now: sublight x (4 - engine hits) / 4 (the covered withdrawal's "slow"). rule: §3, §16.5.8</summary>
     private int Speed(UnitView u) => C(u.ClassName).Sublight * (4 - (u.Hits is { Count: > 3 } h ? Math.Min(h[3], 4) : 0)) / 4;
 
-    private bool EnginesTurn(UnitView u) => u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0;
+    /// <summary>Its engines still turn: the engine's integer sublight is above 0 (Ponytail on #606). rule: §3</summary>
+    private bool EnginesTurn(UnitView u) => Speed(u) > 0;
 
     /// <summary>Gives an order the engine takes: a move leaves out the units that cannot move (one would refuse the whole order) and is never aimed
     /// at known debris or off the field. rule: §16.1 (an admiral gives only orders the engine takes)</summary>
