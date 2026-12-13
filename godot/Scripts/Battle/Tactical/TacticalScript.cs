@@ -52,6 +52,13 @@ public sealed class TacticalScript
         },
         // specials (Step 4 on screen): the enemy stands still and the script gives its orders straight to the engine, so every special can be
         // made to happen; both sides passive so nobody dies before the checks
+        // the rules lead's #596 events on screen: two unarmed ships (nobody can hurt anybody: the battle ends after 30 s, NoFightLeft)
+        "notices" => new BattleTestSetup
+        {
+            Name = "script-notices", Enemy = "Still", You = "Hand", Owner = "Neutral", Diameter = 20, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Bond", Count = 1 } },
+            Collective = { new() { Class = "Barge", Count = 1 } },
+        },
         "specials" => new BattleTestSetup
         {
             Name = "script-specials", Enemy = "Still", You = "Hand", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
@@ -70,7 +77,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -957,5 +964,46 @@ public partial class TacticalScreen
         await Frames(10);
         await Shot(sc, "feel-b-8-play-zoom.png");
         sc.Finish(GetTree());
+    }
+}
+
+public partial class TacticalScreen
+{
+    /// <summary>The rules lead's #596 events on screen: "backing out" over your ship (the event is fed to the screen: making a real boxed-in
+    /// ship needs the engine's test hooks), and a real battle of two unarmed ships ending with "Nobody could hurt anybody" in the report.</summary>
+    public async Task ScriptNotices(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        await Ticks(2);
+        var bond = _own.Where(Mine).First(u => !u.IsSquadron);
+        OnEvent(new BackingOut(_view.Tick, bond.Id));
+        FocusOn(new[] { bond.Id }); _distGoal = _dist = 7000; _pivot = _pivotGoal; await Frames(10);
+        sc.Check(_said.Any(l => l.Contains("backing out")), "BackingOut puts a line in the feed");
+        sc.Check(BackingShown.Contains(NameOf(bond.Id)), $"\"backing out\" shows over the ship ({string.Join("; ", BackingShown)})");
+        await Shot(sc, "notices-1-backing-out.png");
+        await Ticks(30);
+        await Frames(3);
+        sc.Check(BackingShown.Count == 0, "the notice goes when the ship is not stepping astern");
+        // nobody can hurt anybody: the engine ends the battle after 30 s
+        _paused = false; _speed = 8;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 60) await Frames(1);
+        await Frames(10);
+        sc.Check(_ended && _b.Result is { EndedNoFight: true }, $"two unarmed ships: the battle ends with nobody able to hurt anybody (at {TacticalLook.Clock(_b.Result?.Ticks ?? 0)})");
+        sc.Check(_said.Any(l => l.Contains("Nobody can hurt anybody")), "NoFightLeft puts a line in the feed");
+        bool inReport = AllLabels(this).Any(l => l.Text.Contains("Nobody could hurt anybody: battle ended."));
+        sc.Check(inReport, "the end report says why: \"Nobody could hurt anybody: battle ended.\"");
+        await Shot(sc, "notices-2-report.png");
+        sc.Finish(GetTree());
+    }
+
+    static IEnumerable<Label> AllLabels(Node n)
+    {
+        foreach (Node c in n.GetChildren())
+        {
+            if (c is Label l) yield return l;
+            foreach (var x in AllLabels(c)) yield return x;
+        }
     }
 }

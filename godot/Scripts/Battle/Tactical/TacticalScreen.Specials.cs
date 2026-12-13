@@ -337,6 +337,10 @@ public partial class TacticalScreen
     /// <summary>Jump countdowns over the markers (yours and the enemy's: a jump spooling up is seen by both, §18.2): a ring that fills to the
     /// jump, the seconds left, "blocked" while a field or a beam stops it. Drawn on the overlay; the script reads what was drawn.</summary>
     public readonly List<string> CountdownsShown = new();
+    /// <summary>Your ships that were told to back out (BackingOut), with the tick: "backing out" shows over them while they step astern.</summary>
+    readonly Dictionary<int, int> _backingOut = new();
+    /// <summary>The "backing out" notices drawn this frame (ship names; the script reads them).</summary>
+    public readonly List<string> BackingShown = new();
 
     void PaintSpecials(CanvasItem ci, Font font)
     {
@@ -357,6 +361,21 @@ public partial class TacticalScreen
             string text = blocked ? "jump blocked" : u.WaitingForWing ? "waiting for wing" : $"jump {Countdown(u.CountdownTicksLeft)}";
             Text(ci, font, p + new Vector2(-30, -r - 8), text, col);
             CountdownsShown.Add($"{NameOf(u.Id)}: {text}");
+        }
+        // backing out: one of your capital ships with no way forward steps one hex astern at half speed (#596); the words show while it
+        // steps astern and for a moment after the event, never on an enemy (the event is the owner's only)
+        BackingShown.Clear();
+        foreach (var (id, tick) in _backingOut.OrderBy(x => x.Key).ToList())
+        {
+            var u = Unit(id);
+            if (u == null || !_draw.TryGetValue(id, out var d) || d.Gone) { _backingOut.Remove(id); continue; }
+            var step = TacticalLook.World(u.StepTo) - TacticalLook.World(u.StepFrom);
+            bool astern = u.StepFrom != u.StepTo && step.Dot(TacticalLook.FacingVector(u.Facing)) < 0;
+            if (!astern && _view.Tick - tick > 20) { _backingOut.Remove(id); continue; }
+            if (MarkerAt(d) is not Vector2 p) continue;
+            float r = TacticalLook.MarkerSize(d.C?.Size ?? SizeClass.Medium) + 9;
+            Text(ci, font, p + new Vector2(-34, r + 22), "backing out", TacticalLook.Warn);
+            BackingShown.Add(NameOf(id));
         }
         // the trapped side's hint in words, at the arrow on the rim
         foreach (var h in TrapHints.Where(x => x.Unit < 0 && x.Hint != Compass.Centre))

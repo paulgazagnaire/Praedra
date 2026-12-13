@@ -289,6 +289,10 @@ public partial class TacticalScreen : Control
                 PlayUi("alarm-sighted", -4);
                 Feed("No more hiding: every ship on the field is in sight of both sides until the end.", TacticalLook.Warn);
                 break;
+            // a capital ship with no way forward backs one hex astern at half speed (own side only). rule: m7-battle-tactical §18.3 (#596)
+            case BackingOut bo: if (IsYours(bo.Unit)) { _backingOut[bo.Unit] = bo.Tick; Feed($"{NameOf(bo.Unit)} is backing out: no way forward, it backs one hex astern.", Ui.Text3); } break;
+            // 30 s with nobody able to hurt anybody: the battle ends indecisive. rule: m7-battle-tactical §17.3 (#596)
+            case NoFightLeft: Feed("Nobody can hurt anybody: the battle ends.", TacticalLook.Warn); break;
             case BattleEnded: break;
             default: OnSpecialEvent(e); break;
         }
