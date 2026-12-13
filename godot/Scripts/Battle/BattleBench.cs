@@ -116,7 +116,7 @@ public partial class BattleBench : Control
         box.AddChild(_table);
         var row = new HBoxContainer();
         box.AddChild(row);
-        row.AddChild(Ui.Button("Back to the start screen", () => { Restore(); Done?.Invoke(); }));
+        row.AddChild(Ui.Button("Back to the start screen", Back));
         // the game draws with the Compatibility renderer (OpenGL); the same test with Godot's Mobile renderer (Metal on a Mac) shows
         // whether switching renderers would buy speed. It needs a restart, so the game starts itself again and this window closes.
         if (_renderer == "gl_compatibility")
@@ -130,6 +130,15 @@ public partial class BattleBench : Control
 
     public override void _ExitTree() => Restore();
     void Restore() => DisplayServer.WindowSetVsyncMode(_oldVsync);
+
+    /// <summary>"Back to the start screen", also mid-test (the script check leaves during the feel case, as a player may).</summary>
+    internal void Back() { Restore(); Done?.Invoke(); }
+
+    /// <summary>Short phases (as `--bench-fast`), for the script check.</summary>
+    internal void Fast() { Settle = 0.5f; Measure = 1.5f; }
+
+    /// <summary>For the script check: the feel case's battle screen while it runs, else null.</summary>
+    internal TacticalScreen FeelScreen => _feel;
 
     // ---------------------------------------------------------------- stages
 
@@ -253,8 +262,8 @@ public partial class BattleBench : Control
         };
         foreach (var g in HandMix.Take(20).GroupBy(x => x)) setup.Hand.Add(new() { Class = g.Key, Count = g.Count() });
         foreach (var g in CollMix.Take(20).GroupBy(x => x)) setup.Collective.Add(new() { Class = g.Key, Count = g.Count() });
-        TacticalScreen.BenchBurnThird = true;
-        _feel = new TacticalScreen { Setup = setup };
+        // the burning third lives on this screen only and goes with it (a static flag leaked into the next real battle)
+        _feel = new TacticalScreen { Setup = setup, BenchBurnThird = true };
         AddChild(_feel);
         MoveChild(_panel, -1);
         _feelPhase = 0; _clock = 0; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _feelPuffPeak = 0;
@@ -296,7 +305,6 @@ public partial class BattleBench : Control
         }
         if (_feelPhase == 1) { _feel.SetBackdrop("off"); _feelPhase = 2; _table.Text = Report(); return; }
         _feelNote = $"feel = the real battle screen, 20 v 20 (computer admirals, fog off), a third of the ships drawn burning, {_feelPuffPeak} glow and smoke puffs at most; its camera, 1x; bg = stars and planet, no bg = backdrop off.";
-        TacticalScreen.BenchBurnThird = false;
         _feel.QueueFree(); _feel = null; _feelDone = true;
         _world.Visible = true; _cam.Current = true;
         Finish();
