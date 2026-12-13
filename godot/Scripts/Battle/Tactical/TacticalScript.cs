@@ -100,6 +100,14 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Homeward", Count = 1 },
                 new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 }, new() { Class = "Fang", Count = 3 }, new() { Class = "Swift", Count = 3 }, new() { Class = "Breaker", Count = 2 } },
         },
+        // a ship under fire that cannot reply (Admiral on #610): a Defensive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
+        // but sight only 6), spotted by a passive Wasp (sight 10) that also stays out of the Mandate's reach
+        "underfire" => new BattleTestSetup
+        {
+            Name = "script-underfire", You = "Hand", Enemy = "Still", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Mandate", Count = 1 } },
+            Collective = { new() { Class = "Grudge", Count = 1 }, new() { Class = "Wasp", Count = 1 } },
+        },
         // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
         "film-orders" => new BattleTestSetup
         {
@@ -135,7 +143,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -1122,6 +1130,62 @@ public partial class TacticalScreen
 {
     /// <summary>The rules lead's #596 events on screen: "backing out" over your ship (the event is fed to the screen: making a real boxed-in
     /// ship needs the engine's test hooks), and a real battle of two unarmed ships ending with "Nobody can hurt anybody" in the report.</summary>
+    /// <summary>A ship of yours hit for 6 s without firing back gets "cannot reply" over it and one feed line; a real click on the line, with the
+    /// battle running, selects the ship and centres on it (Admiral on #610). The hulks at the end are "dead in space" in the feed and the report.</summary>
+    public async Task ScriptUnderFire(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        var them = _you == Side.Hand ? Side.Collective : Side.Hand;
+        int mandate = _b.ObserverView().Own.First(u => u.Side == _eyes && u.ClassName == "Mandate").Id;
+        var grudge = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Grudge");
+        SelectIds(new[] { mandate }); OrderBehaviour(Behaviour.Defensive);
+        var wasp = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Wasp");
+        _b.Submit(them, new SetBehaviourOrder(new[] { grudge.Id }, Behaviour.Defensive)); // fires at what is in reach, never closes
+        _b.Submit(them, new SetBehaviourOrder(new[] { wasp.Id }, Behaviour.Passive));
+        int myReach = Own(mandate)?.Reach?.Max() ?? -1;
+        var ma = Own(mandate).Anchor;
+        var goal = _b.Field.Tiles.Where(t => _b.Field.Open(t) && Field.Steps(t, grudge.Anchor) == 7 && Field.Steps(t, wasp.Anchor) is >= 7 and <= 9)
+            .OrderBy(t => Field.Steps(t, ma)).ThenBy(Field.Order).First();
+        sc.Log($"the Mandate (reach {myReach}) goes to {goal}, 7 steps from the Grudge at {grudge.Anchor} (Grudge reach {string.Join("/", grudge.Reach ?? new int[0])}, sees {grudge.Sight}; the Wasp at {wasp.Anchor} sees {wasp.Sight})");
+        sc.Check(myReach >= 0 && myReach < 7, $"the Mandate cannot reach 7 steps (its reach {myReach})");
+        OrderMove(new List<int> { mandate }, goal, -1, false);
+        _sel.Clear(); HudSelectionChanged();
+        _paused = false; _speed = 4;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        FeedLine line = null;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 150 && (line = _feed.FirstOrDefault(f => f.Text.Contains("cannot reply"))) == null) await Frames(1);
+        sc.Check(line != null, $"a feed line says a ship cannot reply (at {TacticalLook.Clock(_view.Tick)}): \"{line?.Text}\"");
+        if (line == null) { sc.Finish(GetTree()); return; }
+        _speed = 1;
+        var id = _fire.Where(x => CannotReply(x.Key, x.Value)).Select(x => x.Key).FirstOrDefault(-1);
+        await Frames(3);
+        sc.Check(CannotReplyShown.Count > 0, $"\"cannot reply\" shows over the ship ({string.Join(", ", CannotReplyShown)})");
+        await Shot(sc, "underfire-1-warning.png");
+        // the click: the battle runs, the camera looks elsewhere first, the mouse goes to the line
+        ShowWholeField(); await Frames(30);
+        _sel.Clear(); HudSelectionChanged();
+        var at = line.L.GetGlobalRect().GetCenter();
+        await Click(MouseButton.Left, at);
+        await Frames(30);
+        sc.Check(id >= 0 && _sel.Count == 1 && _sel.Contains(id), $"clicking the line selects the ship ({(id >= 0 ? NameOf(id) : "none")}; selected: {string.Join(", ", _sel.Select(NameOf))})");
+        bool centred = id >= 0 && _draw.TryGetValue(id, out var dd) && (new Vector3(dd.Shown.X, 0, dd.Shown.Z) - _pivotGoal).Length() < TacticalLook.T * 3;
+        sc.Check(centred, "and centres the camera on it");
+        sc.Check(!_paused, "the battle kept running through the click");
+        await Shot(sc, "underfire-2-after-click.png");
+        // to the end
+        _speed = 8;
+        t0 = Time.GetTicksMsec() / 1000.0;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 120) await Frames(1);
+        sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
+        if (_b.Result is { EndedHulks: true })
+            sc.Check(_said.Any(l => l.EndsWith("is dead in space.")), "a hulk the hulk rule removes is \"dead in space\" in the feed");
+        else sc.Log("no hulk ending in this run: the dead-in-space line is not checked here");
+        await AwaitReport(sc);
+        await Shot(sc, "underfire-3-report.png");
+        sc.Finish(GetTree());
+    }
+
     public async Task ScriptNotices(TacticalScript sc)
     {
         await Frames(10);

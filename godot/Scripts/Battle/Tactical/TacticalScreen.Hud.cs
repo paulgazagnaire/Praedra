@@ -226,7 +226,7 @@ public partial class TacticalScreen
 
     static (double Hold, double Fade) FeedLife(FeedRank r) => r switch { FeedRank.Loss => (8, 3), FeedRank.Notice => (5, 2), _ => (10, 4) };
 
-    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal)
+    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1)
     {
         double now = Time.GetTicksMsec() / 1000.0;
         Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
@@ -243,6 +243,7 @@ public partial class TacticalScreen
         l.HorizontalAlignment = HorizontalAlignment.Right;
         l.AddThemeConstantOverride("outline_size", rank == FeedRank.Loss ? 6 : 4);
         l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
+        if (focus >= 0) FeedFocus(l, focus);
         _feedBox.AddChild(l);
         _feed.Add(new FeedLine { L = l, At = now, Text = text, Rank = rank });
         // too many lines: the oldest notice goes first, then the oldest warning; a loss only when nothing else is left
@@ -754,6 +755,8 @@ public partial class TacticalScreen
         var (head, mood, line1, line2) = Verdict(r, me);
         if (_you == null) { head = FieldHeld(r); mood = 0; }
         v.AddChild(Ui.Label(head, null, mood == 2 ? Look.Text : mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        // the amber headline while you still hold the field reads as a defeat without its consequence (Admiral on #610)
+        if (_you != null && r.Outcome[(int)me] == TacticalOutcome.EnemyWithdrewWinningExchange) v.AddChild(Ui.Label("You hold the field.", null, Look.Text, 17));
         // the two-line verdict above the tables: what ended it, then the trade and its cause (Admiral, after the first-five film)
         if (_you != null)
         {
