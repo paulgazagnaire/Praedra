@@ -8,7 +8,7 @@ public enum Behaviour { Aggressive = 0, Defensive = 1, Passive = 2 }
 
 /// <summary>Who gives a side's orders. rule: m7-battle-tactical §18.1</summary>
 /// <summary>Scripted = the crude version-1 opponent (§16.2); Computer = the computer admiral (§16.4).</summary>
-public enum Commander { None = 0, Player = 1, Scripted = 2, Computer = 3 }
+public enum Commander { None = 0, Player = 1, Scripted = 2, Computer = 3, ComputerV1 = 4 }
 
 public enum Phase { Deployment = 0, Running = 1, Ended = 2 }
 

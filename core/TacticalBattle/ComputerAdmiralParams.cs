@@ -65,6 +65,24 @@ public sealed record ComputerAdmiralParams
     public int CollectiveLeaveRatio { get; init; } = 60;
     public int CollectiveLateTicks { get; init; } = 2400;
     public int CollectiveStayRatio { get; init; } = 130;
+    /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
+    public int TargetMemoryTicks { get; init; } = 100;
+    /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
+    public int RetargetPercent { get; init; } = 70;
+    /// <summary>Version 2's blind advance moves in bounds of this many tiles (the script's 4). rule: §16.4.4</summary>
+    public int BoundTiles { get; init; } = 4;
+    /// <summary>Version 2's defender takes version 1's hold position at deployment (switch; Step 7 measures it). rule: §16.4.3</summary>
+    public bool DefenderHoldPosition { get; init; }
+    /// <summary>Version 2: a free Hold-beam ship holds the best enemy it may hold once the line engages, and the line kills it (switch; Step 7
+    /// add-on a). rule: §16.4.6</summary>
+    public bool OffensivePin { get; init; }
+    /// <summary>Version 2: with no enemy squadron near our capital ships, the wings go for the biggest enemy capital ship (switch; Step 7 add-on b).
+    /// rule: §16.4.9</summary>
+    public bool WingsOnBiggest { get; init; }
+    /// <summary>Version 2's target rule: 0 quickest kill in reach (v3w), 1 the script's focus, 2 the script's score re-ranked, 3 value rate,
+    /// 4 the script's score in reach else the nearest
+    /// (Step 7 measures them). rule: §16.5</summary>
+    public int TargetRule { get; init; }
     /// <summary>A defender picks its hold position among this many best by its generator. rule: §16.4 (deploy)</summary>
     public int DeployChoices { get; init; } = 3;
 

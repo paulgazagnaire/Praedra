@@ -156,6 +156,7 @@ public sealed partial class TacticalBattle
         {
             Commander.Scripted => given ?? new ScriptedAdmiral(data, p),
             Commander.Computer => given ?? new ComputerAdmiral(data, p, side),
+            Commander.ComputerV1 => given ?? new ComputerAdmiralV1(data, p, side),
             _ => null,
         };
     }

@@ -549,7 +549,7 @@ public class TacticalFightersTests
     [Fact] // m7-battle-tactical T96d (QA-152 mark: QA's set-up, both computer, seeds 201 to 400)
     public void TheEdictKeepsItsWingWhenItLeaves()
     {
-        static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
+        static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.ComputerV1);
         int left = 0, kept = 0;
         // the wing rule alone: the Hand's rearguard (§16.4.11) keeps a badly hurt Edict fighting instead of leaving, which halves this sample
         // of retreats; it is measured on its own (T108, report 16)
@@ -562,7 +562,7 @@ public class TacticalFightersTests
                 Collective = S(new ShipSetup("Barricade"), new ShipSetup("Barricade")),
                 Hand = S(new ShipSetup("Edict", 1000, Enumerable.Repeat("Thresher", 4).ToList())),
                 Owner = Side.Hand, BattleSeed = seed, FieldSeed = seed, KeepEvents = false,
-            }, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand, noCover), null);
+            }, null, p, new ComputerAdmiralV1(TacticalData.Default, p, Side.Hand, noCover), null);
             b.Begin();
             while (b.Phase == Phase.Running && b.Tick < 20000) b.Step();
             var r = b.Result!;

@@ -54,6 +54,7 @@ internal static class TacticalSkill
             lostP += lp; lostO += lo; trade.Add(lo - lp);
             if (res.EndedByCap) caps++;
             if (pl) pLeft++; if (ol) oLeft++;
+            if (Environment.GetEnvironmentVariable("SKILL_SEEDS") == "1") Console.WriteLine($"    seed {s}: {(pWin ? "policy" : oWin ? "other" : "none")} end {res.Ticks / 10} s lost policy {lp:F0} other {lo:F0}");
         }
         trade.Sort();
         Console.WriteLine($"| {row} | {policy} ({ps}) | {n} | {pw} | {ow} | {nw} | {lostO / n:F0} / {lostP / n:F0} | {trade.Average():F0} ({trade[n / 4]:F0} / {trade[n / 2]:F0} / {trade[3 * n / 4]:F0}) | {trade.Count(x => x > 0)} | {pLeft} / {oLeft} | {caps} | {Refused} {string.Join(",", Why.Select(kv => kv.Key + ":" + kv.Value))} | {Beams} | {Acts / Math.Max(1, n)} |");
@@ -86,24 +87,34 @@ internal static class TacticalSkill
         {
             private readonly IOrderSink _s; private readonly int _i;
             public S(IOrderSink s, int i) { _s = s; _i = i; }
-            public void Submit(TacticalOrder o) { var k = o.GetType().Name.Replace("Order", ""); OrderCount[_i][k] = OrderCount[_i].GetValueOrDefault(k) + 1; _s.Submit(o); }
+            private static bool Trace => Counting.Trace;
+            public int Tick;
+            public void Submit(TacticalOrder o)
+            {
+                var k = o.GetType().Name.Replace("Order", ""); OrderCount[_i][k] = OrderCount[_i].GetValueOrDefault(k) + 1;
+                if (_i == 0 && Trace) Console.WriteLine($"      t{Tick} {k} [{string.Join(",", o.Units)}] " + o switch { AttackOrder at => "-> " + at.Target, MoveOrder m => string.Join(";", m.Waypoints) + " f" + m.Facing, _ => "" });
+                _s.Submit(o);
+            }
         }
-        public void Think(SideView view, IOrderSink orders) => _a.Think(view, new S(orders, _i));
+        public static bool Trace;
+        public void Think(SideView view, IOrderSink orders) => _a.Think(view, new S(orders, _i) { Tick = view.Tick });
         void ITacticalAdmiral.Attach(IAdmiralContext context) => _a.Attach(context);
         void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => _a.Deploy(view, new S(orders, _i));
     }
 
-    private static (ITacticalAdmiral A, ComputerAdmiral? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
+    private static (ITacticalAdmiral A, ComputerAdmiralV1? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
     {
         switch (policy)
         {
-            case "none": { var c = new ComputerAdmiral(data, p, side, aset); return (c, c); }
+            case "none": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
+            case "v1": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
+            case "computer": return (new ComputerAdmiral(data, p, side, aset), null);
             case "scripted": return (new ScriptedAdmiral(data, p), null);
             case "nearest": return (new Nearest(), null);
             case "v3": return (new V3(data, p, false), null);
             case "v3w": return (new V3(data, p, true), null);
         }
-        var inner = new ComputerAdmiral(data, p, side, aset);
+        var inner = new ComputerAdmiralV1(data, p, side, aset);
         Policy pol = policy switch
         {
             "rotate" => new Rotate(), "aggressive" => new Aggro(), "scrwings" => new ScrWings(), "scrfight" => new ScrFight(false), "nrfight" => new NrFight(), "v2" => new V2(), "scrfight-lv" => new ScrFight(true), "pin" => new Pin(), "cover" => new Cover(), "focus" => new Focus(), "refuse" => new Refuse(),
@@ -116,6 +127,7 @@ internal static class TacticalSkill
 
     private static (TacticalResult R, bool PLeft, bool OLeft) One(RowDef r, string policy, Side ps, ulong seed)
     {
+        Counting.Trace = Environment.GetEnvironmentVariable("SKILL_TRACE") == seed.ToString();
         var data = TacticalData.Default; var p = new TacticalParams();
         var setup = new TacticalSetup
         {
@@ -191,11 +203,11 @@ internal static class TacticalSkill
 
     private abstract class Policy
     {
-        public ComputerAdmiral Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
+        public ComputerAdmiralV1 Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
         public SideView V = null!;
         /// <summary>Units the policy controls now: the inner admiral's orders for them are dropped.</summary>
         public readonly HashSet<int> Held = new();
-        public void Init(ComputerAdmiral inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
+        public void Init(ComputerAdmiralV1 inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
         public virtual void Before(SideView v) { }
         public virtual void After(SideView v, IOrderSink sink) { }
         public virtual TacticalOrder? Filter(TacticalOrder o)
