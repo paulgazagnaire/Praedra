@@ -471,6 +471,40 @@ public class ComputerAdmiralTests
         return b.Run();
     }
 
+    [Fact] // m7-battle-tactical T100b, §16.4.2, §16.4.10 (Admiral on #594: a seen enemy stays in the strength read until it has left the field)
+    public void EnemyOnAClosingRowStaysInTheRead()
+    {
+        var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Decree", "Writ"), Owner = Side.Hand, Diameter = 30, BattleSeed = 1 };
+        var p = new TacticalParams { NoFightTicks = 1_000_000 }; // nobody here can hurt anybody: rule B (§17.3) off, this tests the read
+        var adm = new ComputerAdmiral(TacticalData.Default, p, Side.Collective);
+        var b = TB.Create(setup, null, p, null, adm); // the Collective attacks from the north
+        b.Begin();
+        // the attacker's Rake: guns, engines and hyperdrive shot away. It never fires (the quiet clock runs on), never moves, never leaves
+        b.PutForTest(0, new Tile(0, -8), 3);
+        b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 99); b.SetHitsForTest(0, 4, 99);
+        b.PutForTest(1, new Tile(0, -13), 3);  // a Hand Decree on the attacker's third row from its edge (South -26); its guns are out, so it never fires
+        b.SetHitsForTest(1, 1, 4);
+        b.PutForTest(2, new Tile(0, 14), 0);   // a Writ far south, never seen: the battle goes on after the Decree is out
+        b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.Step();                              // the Rake sees the Decree: the attacker's quiet clock starts at that sighting (§17.2)
+        int c = b.ClockStartForTest(Side.Collective) + 900 + 2 * 50; // the third row closes two ClosingStepTicks after the edge row
+        while (b.Phase == Phase.Running && b.Tick < c - 400) b.Step();
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1);
+        int before = adm.Ratio;
+        Assert.True(before < 100, $"ratio {before}"); // a gunless Rake against a Decree it reads at full strength (enemy damage is not seen)
+        while (b.Phase == Phase.Running && b.Tick < c - 50) b.Step(); // the Decree's row closes within CloseAvoidTicks: it is no target, but it still counts
+        Assert.Equal(300, new ComputerAdmiralParams().CloseAvoidTicks);
+        Assert.True(In(b, 1));
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1); // still seen, not a marker
+        Assert.Equal(before, adm.Ratio);
+        while (b.Phase == Phase.Running && b.Tick <= c + 1) b.Step(); // the row closes: the Decree is forced out and leaves the read
+        Assert.False(In(b, 1));
+        for (int i = 0; i < 20; i++) b.Step(); // the admiral's next think
+        Assert.DoesNotContain(b.View(Side.Collective).Markers, m => m.Id == 1);
+        Assert.Equal(100, adm.Ratio);         // nobody known: the read is even
+    }
+
     [Fact] // m7-battle-tactical T100, §17.2, §16.4.10 (QA-154: the battles that sat 20 minutes to the cap before the fix)
     public void FormerStallsEndBeforeTheCap()
     {
