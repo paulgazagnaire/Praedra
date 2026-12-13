@@ -8,6 +8,8 @@ using Praedra.Core.TacticalBattle;
 // against reach, line separation after the first shot, unseen fire, refused admiral orders. Reads results, the observer view and events only.
 // Options: --battles N, --only <text>, --set Key=Value[,Key=Value] (TacticalParams), --aset (ComputerAdmiralParams), --d <diameter>,
 // --field1 (field seed 1 as test mode opens; battle seed still varies), --hand "..." --coll "..." --owner hand|collective|neutral --debris N (a custom row).
+// Env (Admiral, the cliff and skill check 2026-12-13): PACE_ENDS=1 how battles end and the cost trade; PACE_SNOW=1 one SNOW line per battle
+// (winner, strength at start and first shot + 30/60/120 s, early salvoes); PACE_FOCUS=Hand:Rake sends each ship that can hurt a seen Rake at the weakest one.
 internal static class TacticalPace
 {
     public sealed record Case(string Name, string Coll, string Hand, int Debris, Side? Owner, Side? CStyle = null);
@@ -84,10 +86,34 @@ internal static class TacticalPace
             public void Submit(TacticalOrder o)
             {
                 if (o is BreakOffOrder && _r.BreakTick < 0) _r.BreakTick = _r.B!.Tick;
+                if (o is AttackOrder ao && _r.Focus(ao) is { } split) { foreach (var x in split) _r.Seq[_r.B!.Submit(_r.S, x)] = x; return; }
                 _r.Seq[_r.B!.Submit(_r.S, o)] = o;
             }
         }
-        public void Think(SideView view, IOrderSink orders) => Inner.Think(view, new Sink(this));
+        private SideView? _view;
+        private static readonly string? FocusClass = Environment.GetEnvironmentVariable("PACE_FOCUS"); // e.g. "Hand:Rake" (skill check, Admiral 2026-12-13)
+        private static TacticalMath? _math;
+        /// <summary>Skill check (i): a player's "focus the Rakes first". Each ship in an attack order that can hurt a seen ship of that class (its shield
+        /// as seen) is sent at the weakest such ship instead (hull + shield, then lowest id); others keep their target. Null: unchanged.</summary>
+        public List<TacticalOrder>? Focus(AttackOrder o)
+        {
+            if (FocusClass is not { } f || _view is not { } v || !f.StartsWith(S + ":") || Inner.Left > LeaveCase.None) return null;
+            string cls = f[(f.IndexOf(':') + 1)..];
+            var d = TacticalData.Default; _math ??= new TacticalMath(d, new TacticalParams());
+            var pool = v.Enemies.Where(e => e.ClassName == cls).OrderBy(e => e.Hull + e.Shield).ThenBy(e => e.Id).ToList();
+            if (pool.Count == 0) return null;
+            var outl = new List<TacticalOrder>();
+            foreach (int id in o.Units)
+            {
+                var u = v.Own.FirstOrDefault(x => x.Id == id);
+                var t = u == null ? null : pool.FirstOrDefault(e => _math.PerBattery(d.Class(u.ClassName), d.Class(e.ClassName), e.Shield > 0).Any(x => x > 0));
+                int target = t?.Id ?? o.Target;
+                if (u != null && u.Order == OrderKind.Attack && u.OrderTarget == target) continue;
+                outl.Add(o with { Units = new[] { id }, Target = target });
+            }
+            return outl;
+        }
+        public void Think(SideView view, IOrderSink orders) { _view = view; Inner.Think(view, new Sink(this)); }
         void ITacticalAdmiral.Attach(IAdmiralContext context) => Inner.Attach(context);
         void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => Inner.Deploy(view, new Sink(this));
     }
@@ -98,6 +124,8 @@ internal static class TacticalPace
         public int Decided = -1;            // tick a side first fell under half its starting capital strength
         public Side? DecidedLoser;
         public readonly List<(Side S, int Dist, int Reach, string Cls)> Shots = new(); // capital salvoes: nearest footprint distance and the battery's reach
+        public readonly long[] SnapH = { -1, -1, -1, -1 }, SnapC = { -1, -1, -1, -1 }; // capital strength (cost x hull share) at start, first shot + 30 / 60 / 120 s
+        public int WritEarly, SalvoH60, SalvoC60;  // salvoes in the first 60 s after the first shot: Writs', the Hand's, the Collective's
         public readonly int[] Sep = { -1, -1, -1 }; // median nearest-enemy distance of capital ships at first shot + 10 / 30 / 60 s
         public readonly int[] Salvoes = new int[2], Unseen = new int[2]; // salvoes against side s, and those whose shooter s could not see
         public readonly List<(Side S, string Why, string Order)> Refused = new();
@@ -179,6 +207,7 @@ internal static class TacticalPace
                 var sh = ov.Own.FirstOrDefault(u => u.Id == e.Shooter); var tg = ov.Own.FirstOrDefault(u => u.Id == e.Target);
                 if (first < 0) first = e.Tick;
                 if (tg != null) o.Salvoes[(int)tg.Side]++;
+                if (sh != null && e.Tick <= first + 600) { if (sh.ClassName == "Writ") o.WritEarly++; if (sh.Side == Side.Hand) o.SalvoH60++; else o.SalvoC60++; }
                 if (sh != null && tg != null && Environment.GetEnvironmentVariable("PACE_TGT") == "1")
                 {
                     var key = $"{sh.ClassName}>{tg.ClassName}";
@@ -229,7 +258,9 @@ internal static class TacticalPace
             if (b.Tick % 10 == 0 || (first >= 0 && (b.Tick == first + 100 || b.Tick == first + 300 || b.Tick == first + 600)))
             {
                 ov ??= b.ObserverView();
-                if (start[0] < 0) { start[0] = Strength(ov, Side.Hand); start[1] = Strength(ov, Side.Collective); }
+                if (start[0] < 0) { start[0] = Strength(ov, Side.Hand); start[1] = Strength(ov, Side.Collective); o.SnapH[0] = start[0]; o.SnapC[0] = start[1]; }
+                for (int i = 0; i < 3; i++)
+                    if (first >= 0 && o.SnapH[i + 1] < 0 && b.Tick >= first + new[] { 300, 600, 1200 }[i]) { o.SnapH[i + 1] = Strength(ov, Side.Hand); o.SnapC[i + 1] = Strength(ov, Side.Collective); }
                 if (o.Decided < 0)
                     foreach (var sd in new[] { Side.Hand, Side.Collective })
                         if (Strength(ov, sd) * 2 < start[(int)sd]) { o.Decided = b.Tick; o.DecidedLoser = sd; break; }
@@ -238,6 +269,8 @@ internal static class TacticalPace
             }
         }
         o.R = b.Result!;
+        if (Environment.GetEnvironmentVariable("PACE_SNOW") == "1")
+            Console.WriteLine($"SNOW,{seed},{(o.R.Summary.HandOutcome == BattleOutcome.Victorious ? "H" : o.R.Summary.CollectiveOutcome == BattleOutcome.Victorious ? "C" : "-")},{string.Join(",", o.SnapH)},{string.Join(",", o.SnapC)},{o.WritEarly},{o.SalvoH60},{o.SalvoC60},{CostLost(o.R, Side.Hand)},{CostLost(o.R, Side.Collective)}");
         if (o.R.EndedByCap && Environment.GetEnvironmentVariable("PACE_CAPS") == "1")
         {
             var ovc = b.ObserverView();
@@ -293,6 +326,14 @@ internal static class TacticalPace
         double fight = Med(rs.Where(r => r.FirstShotTick >= 0).Select(r => r.Ticks / 10.0 - r.FirstShotTick / 10.0));
         int refused = outs.Sum(o => o.Refused.Count);
         Console.WriteLine($"| {k.Name} | {n} | {cw} | {hw} | {outs.Count(o => o.CollLeft)} | {outs.Count(o => o.HandLeft)} | {rs.Count(r => r.EndedByCap)} | {sight:F0} | {shot:F0} | {dec:F0} ({ndec}) | {end:F0} | {fight:F0} | {rs.Average(r => CostLost(r, Side.Collective)):F0}/{rs.Average(r => CostLost(r, Side.Hand)):F0} | {refused} |");
+        if (Environment.GetEnvironmentVariable("PACE_ENDS") == "1")
+        {
+            // how battles end (Admiral, the cliff): nobody broke off (fought to destruction, hulks or the cap), one side broke off, both did; wins C/H in each
+            string W(IEnumerable<Out> g) { var l = g.ToList(); return $"{l.Count} (C {l.Count(o => o.R.Summary.CollectiveOutcome == BattleOutcome.Victorious)} / H {l.Count(o => o.R.Summary.HandOutcome == BattleOutcome.Victorious)}; lost C/H {(l.Count == 0 ? 0 : l.Average(o => CostLost(o.R, Side.Collective))):F0}/{(l.Count == 0 ? 0 : l.Average(o => CostLost(o.R, Side.Hand))):F0})"; }
+            Console.WriteLine($"    ends: nobody left {W(outs.Where(o => !o.CollLeft && !o.HandLeft))}; only C left {W(outs.Where(o => o.CollLeft && !o.HandLeft))}; only H left {W(outs.Where(o => !o.CollLeft && o.HandLeft))}; both {W(outs.Where(o => o.CollLeft && o.HandLeft))}");
+            var tr = outs.Select(o => CostLost(o.R, Side.Collective) - CostLost(o.R, Side.Hand)).OrderBy(x => x).ToList();
+            Console.WriteLine($"    trade (C lost - H lost): mean {tr.Average():F0}, quartiles {tr[tr.Count / 4]:F0} / {tr[tr.Count / 2]:F0} / {tr[tr.Count * 3 / 4]:F0}; Hand ahead in cost in {tr.Count(x => x > 0)}");
+        }
         if (!detail) return outs;
         foreach (var sd in new[] { Side.Hand, Side.Collective })
         {
