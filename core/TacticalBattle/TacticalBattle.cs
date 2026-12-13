@@ -534,7 +534,7 @@ public sealed partial class TacticalBattle
                 // under fog: the breaking side is told now; the enemy only when it first sees one of the leaving ships (BreakOffSight; Admiral)
                 if (!_brokeOff[s])
                 {
-                    _brokeOff[s] = true; _breakReason[s] = bo.Reason;
+                    _brokeOff[s] = true; _breakReason[s] = bo.Reason == BreakOffReason.Refused && HasHit(s) ? BreakOffReason.FiredAndLeft : bo.Reason;
                     // fog (Ponytail on #609): it may name only an enemy capital ship the side has seen, and "destroyed" only if it saw it die
                     _breakHit[s] = bo.Hit >= 0 && bo.Hit < _u.Count && _u[bo.Hit].S != s && !_u[bo.Hit].C.IsSquadron && (_everSeen[s][bo.Hit] || _markers[s].ContainsKey(bo.Hit)) ? bo.Hit : -1;
                     _breakHitDead[s] = _breakHit[s] >= 0 && _sawDestroyed[s][_breakHit[s]];
@@ -1044,6 +1044,10 @@ public sealed partial class TacticalBattle
         while (Phase == Phase.Running) Step();
         return Result!;
     }
+
+    /// <summary>Side <paramref name="s"/> has hit something: one of its units dealt shield or hull damage. A refusal by such a side is
+    /// FiredAndLeft, never Refused (Admiral 2026-12-13). rule: m7-battle-tactical §16.5.8</summary>
+    private bool HasHit(int s) => _u.Any(x => x.S == s && x.DealtShield + x.DealtHull > 0);
 
     /// <summary>The break-off notice of side <paramref name="s"/> as told to side <paramref name="to"/>: the reason and the enemy capital ship it
     /// names. The breaking side is told "destroyed" only if it saw it die; the other side knows its own ship. The other side hears only the

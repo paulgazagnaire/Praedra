@@ -109,6 +109,36 @@ public class ComputerAdmiralV1Tests
         Assert.Equal((10, 3), (unhurt, nobody));
     }
 
+    [Theory] // m7-battle-tactical T123 (Admiral 2026-12-13, on the screen lead's Shiv film: a side that shot first did not refuse battle)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASideThatHitSomethingNeverRefusedBattle(bool shivs)
+    {
+        // 10 Hand ships (no orders) on an open D 30 field, seed 1. Shiv 2 + Wasp 2 hit two Decrees, then read themselves outmatched and leave:
+        // FiredAndLeft, the Hand's report "Enemy withdrew". Rake 2 + Wasp read the same before any shot: Refused, "Enemy refused"
+        var p = new TacticalParams();
+        var setup = new TacticalSetup
+        {
+            Collective = shivs ? Side_(Commander.Computer, "Shiv", "Shiv", "Wasp", "Wasp") : Side_(Commander.Computer, "Rake", "Rake", "Wasp"),
+            Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Decree", "Injunction", "Injunction", "Statute", "Statute"),
+            BattleSeed = 1, FieldSeed = 1, DebrisPercent = 0, Diameter = 30,
+        };
+        var adm = Make(true, p, Side.Collective);
+        var b = TB.Create(setup with { KeepEvents = true }, TacticalData.Default, p, null, adm);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running) { b.Step(); own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>()); theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        var r = b.Result!;
+        Assert.Equal(LeaveCase.CollectiveOutmatched, adm.Left); // the same leave rule in both: the reason says what happened
+        Assert.Equal(r.BreakOff[(int)Side.Collective], Assert.Single(own).Reason); // told as it is, to itself and (a reason it can see) to the Hand
+        Assert.All(theirs, t => Assert.Equal(r.BreakOff[(int)Side.Collective], t.Reason));
+        bool hit = r.Units.Any(u => u.Side == Side.Collective && u.DealtShield + u.DealtHull > 0);
+        Assert.Equal(shivs, hit);
+        Assert.Equal(shivs ? BreakOffReason.FiredAndLeft : BreakOffReason.Refused, r.BreakOff[(int)Side.Collective]);
+        Assert.Equal(shivs ? TacticalOutcome.EnemyWithdrew : TacticalOutcome.EnemyRefused, r.Outcome[(int)Side.Hand]);
+        Assert.True(r.EnemyWithdrew(Side.Hand));
+    }
+
     [Theory] // m7-battle-tactical T122c (Admiral on the #609 follow-up: once fired the Collective still leaves at once when it reads a fleet it has no
              // business fighting; CollectiveStayBreakRatio)
     [InlineData(0, 0)]
