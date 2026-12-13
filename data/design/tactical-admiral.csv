@@ -3,7 +3,7 @@ BoundTiles,4,Admiral,"m7-battle-tactical §16.4.4 (Step 7: the script's 4-tile b
 CloseAvoidTicks,300,Admiral,"m7-battle-tactical §16.4.10 (Admiral on QA-154: never park on or move through a row due to close within 30 s)"
 CollectiveCharacter,on,Admiral,"m7-battle-tactical §16.5.8 (Admiral on #609: the Collective leaves once and completely, only after a visible hit or before contact when outmatched)"
 CollectiveCoverWithdrawal,off,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on report 23 appendix G: hurt and slow ships leave first, healthy ones cover; measured)"
-CollectiveFinishTicks,150,Admiral,"m7-battle-tactical §16.5.8 (Admiral on report 23 H2/H3: before leaving, finish a crippled enemy capital ship in reach for at most this long, 15 s; 0 = off)"
+CollectiveFinishTicks,250,Admiral,"m7-battle-tactical §16.5.8 (Admiral on report 23 H2/H3: before leaving, finish a crippled enemy capital ship in reach for at most this long, 25 s; 0 = off)"
 CollectiveHitDropPoints,15,Admiral,"m7-battle-tactical §16.4 (Admiral on #585: leave when the trade turns)"
 CollectiveHitLeaveRatio,110,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveHitMinPercent,0,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on report 21: the hit counts once the cost destroyed or crippled reaches this percent of the enemy cost seen; 0 = any hit; report 22)"
