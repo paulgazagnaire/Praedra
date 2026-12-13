@@ -63,8 +63,8 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barge", Count = 1 } },
         },
         // battle film strips (Admiral, after #599): the computer admiral on both sides, fog on through the Hand's eyes, 1x, whole battles
-        // 1. the main open matchup: the test mode's "Normal, 10 against 7" (the Hand attacks into the Collective's system)
-        "film-open" => Film(BattleTestSetup.Presets[1]),
+        // 1. the main open matchup: the old "Normal, 10 against 7", now "Hopeless" (the Hand attacks into the Collective's system)
+        "film-open" => Film(BattleTestSetup.Preset(BattleTestSetup.Hopeless)),
         // 2. the Hand defends with an Edict and escorts against a Collective line led by a Barricade, 8% debris
         "film-edict" => Film(new BattleTestSetup
         {
@@ -73,7 +73,7 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Rake", Count = 3 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         }),
         // 3. carriers on both sides, fighters heavy: the test mode's "Carriers and fighters, 4 against 4" (every carrier full or nearly)
-        "film-carriers" => Film(BattleTestSetup.Presets[3]),
+        "film-carriers" => Film(BattleTestSetup.Preset(BattleTestSetup.Carriers)),
         // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
         "film-orders" => new BattleTestSetup
         {
