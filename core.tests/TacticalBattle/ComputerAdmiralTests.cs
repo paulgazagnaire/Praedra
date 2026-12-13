@@ -537,6 +537,52 @@ public class ComputerAdmiralTests
         Assert.Equal(OrderKind.Retreat, U(off, 4).Order);                    // switch off: the engineless one is ordered out like the rest
     }
 
+    [Fact] // m7-battle-tactical T109, §16.4.12, §9.4 (Admiral, Step 6.2: an unarmed hull stays out of the line)
+    public void AnUnarmedHullStaysBehindTheLine()
+    {
+        // the main matchup, open, both computer, with a Bond (troop ship, no weapon) in the Hand's fleet: over 20 seeds it is never the Hand's
+        // first ship lost and, while it is not leaving, never the Hand ship nearest the enemy. Switch off: it is (2 first losses, 5 seeds with
+        // beats in front), so the test is not empty.
+        (int FirstLost, int Front) Run(int sw)
+        {
+            int firsts = 0, fronts = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                var p = new TacticalParams(); var data = TacticalData.Default; var a = new ComputerAdmiralParams { UnarmedStandOff = sw };
+                var setup = new TacticalSetup
+                {
+                    Collective = Side_(Commander.Computer, "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp"),
+                    Hand = Side_(Commander.Computer, "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ", "Bond"),
+                    BattleSeed = seed, FieldSeed = seed, KeepEvents = true,
+                };
+                var b = TB.Create(setup, data, p, new ComputerAdmiral(data, p, Side.Hand, a), new ComputerAdmiral(data, p, Side.Collective, a));
+                b.Begin();
+                const int bond = 17;
+                int first = -1;
+                bool front = false;
+                while (b.Phase == Phase.Running && b.Tick < 12000)
+                {
+                    b.Step();
+                    foreach (var e in b.DrainEvents(null).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (first < 0 && e.Unit >= 8) first = e.Unit;
+                    if (b.Tick % 10 != 0) continue;
+                    var caps = b.ObserverView().Own.Where(u => !u.IsSquadron).ToList();
+                    var coll = caps.Where(u => u.Side == Side.Collective).ToList();
+                    var bd = caps.FirstOrDefault(u => u.Id == bond);
+                    if (bd == null || coll.Count == 0 || bd.Order == OrderKind.Retreat || caps.All(u => u.Order != OrderKind.Attack)) continue;
+                    int D(UnitView u) => coll.Min(e => Field.Steps(e.Anchor, u.Anchor));
+                    if (caps.Where(u => u.Side == Side.Hand && u.Id != bond).All(u => D(u) > D(bd))) front = true;
+                }
+                if (first == bond) firsts++;
+                if (front) fronts++;
+            }
+            return (firsts, fronts);
+        }
+        var on = Run(1);
+        Assert.Equal((0, 0), on);
+        var off = Run(0);
+        Assert.True(off.FirstLost + off.Front > 0, $"switch off: {off}");
+    }
+
     // ---------------------------------------------------------------- pace report D: an admiral never gives an order the engine refuses
 
     private static readonly (string[] Coll, string[] Hand, Side? Owner, int Debris)[] RefuseSet =

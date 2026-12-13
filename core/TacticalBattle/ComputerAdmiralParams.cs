@@ -53,6 +53,9 @@ public sealed record ComputerAdmiralParams
     /// and fights, its strongest side to the nearest enemy: no working hyperdrive, or no working engines (the low-hull clause was deleted by the
     /// Admiral: it cost escapes and bought nothing). A ship already on its way out keeps going. rule: §16.4.11</summary>
     public int HandRearguard { get; init; } = 1;
+    /// <summary>Unarmed hulls stand off behind the line (switch, 1 on, 0 off; Admiral, Step 6.2): a ship born with no weapon (a troop or cargo
+    /// ship) holds no line slot and stands behind the line's centre outside the enemy's reach. rule: §16.4.12</summary>
+    public int UnarmedStandOff { get; init; } = 1;
     /// <summary>The Collective leaves (a) after a kill or cripple under the first ratio, (b) under the second whatever happened, (c) this long after
     /// the first shot under the third; it stays at the third or more. rule: §16.4 (characters)</summary>
     public int CollectiveHitLeaveRatio { get; init; } = 110;

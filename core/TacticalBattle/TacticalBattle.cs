@@ -317,7 +317,9 @@ public sealed partial class TacticalBattle
         bool north = _north[s];
         int R = _field.Radius, z = _zoneDepth[s];
         int facing = north ? 3 : 0; // S for the north side, N for the south side
-        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
+        // unarmed hulls (troop and cargo ships) first, so they stand at the back (Admiral, Step 6.2: the cheapest-last order put a Bond in the
+        // front row, where it died before anyone else); then footprint, cost, id. rule: m7-battle-tactical §9.4 (set formation)
+        var ships = _u.Where(x => x.S == s && !x.C.IsSquadron).OrderBy(x => x.C.HasWeapon ? 1 : 0).ThenByDescending(x => x.C.FootprintTiles).ThenByDescending(x => x.C.Cost).ThenBy(x => x.Id).ToList();
         var used = new HashSet<Tile>(); // membership only
         foreach (var u in ships)
         {

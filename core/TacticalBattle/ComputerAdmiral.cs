@@ -347,6 +347,19 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             }
         }
 
+        // ---- unarmed hulls (troop and cargo ships) stand behind the line's centre, outside every seen enemy's reach, and hold no slot in it
+        // (Admiral, Step 6.2: the wider "utility" rule with interdictors failed its marks and was dropped). rule: §16.4.12
+        if (_a.UnarmedStandOff > 0 && seen.Count > 0)
+        {
+            var util = caps.Where(Unarmed).ToList();
+            if (util.Count > 0)
+            {
+                caps = caps.Where(u => !util.Contains(u)).ToList();
+                StandBack(view, util, caps, seen, orders, tick);
+                if (caps.Count == 0) { Wings(view, util, seen, orders, tick, true); return; }
+            }
+        }
+
         // ---- close: form the line just outside our reach, then every ship attacks together; out-ranged, the attacker charges. rule: §16.4.5
         if (!_engaged && holder < 0)
         {
@@ -624,6 +637,43 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (d < bd) { bd = d; best = t; }
         }
         if (best is Tile b) Give(orders, new MoveOrder(new[] { u.Id }, new[] { b }), new[] { u }, tick);
+    }
+
+    /// <summary>An unarmed hull: born with no weapon at all (Bond, Barge and other troop or cargo ships). A ship whose guns were shot away is
+    /// not: it leaves or stands off by §16.4.7. rule: §16.4.12 (Admiral, Step 6.2)</summary>
+    private bool Unarmed(UnitView u) => !C(u.ClassName).HasWeapon;
+
+    /// <summary>
+    /// Unarmed hulls stand behind the line's centre (two hexes behind it, away from the seen enemies' middle), on open tiles outside every seen
+    /// enemy's reach where the field allows (else the farthest from reach), one hull a tile. A hull within a hex of its tile, or already going
+    /// there, is left alone. rule: §16.4.12 (Admiral, Step 6.2)
+    /// </summary>
+    private void StandBack(SideView view, List<UnitView> util, List<UnitView> line, List<UnitView> seen, IOrderSink orders, int tick)
+    {
+        var lineMean = Mean((line.Count > 0 ? line : util).Select(u => u.Anchor).ToList());
+        var eMean = Mean(seen.Select(e => e.Anchor).ToList());
+        var dv = Dirs.Vec(Dirs.Toward(eMean, lineMean));
+        var behind = new Tile(lineMean.X + 2 * dv.X, lineMean.Y + 2 * dv.Y);
+        int Clear(Tile t) => seen.Min(e => e.Tiles.Min(x => Field.Steps(x, t)) - Math.Max(1, C(e.ClassName).LongestReach));
+        int R = view.D / 2;
+        var taken = new HashSet<Tile>(view.Own.Where(o => !o.IsSquadron && !util.Contains(o)).SelectMany(o => o.Tiles)); // membership only
+        foreach (var u in util.OrderBy(x => x.Id))
+        {
+            if (u.Tiles.Count != 1 || !Free(u, tick)) continue;
+            Tile? best = null; long bd = long.MaxValue; bool bestOut = false;
+            foreach (var t in Field.DiscTiles(R))
+            {
+                if (!(_ctx?.In(t) ?? true) || _debris.Contains(t) || taken.Contains(t) || Soon(t)) continue;
+                bool o = Clear(t) > 0;
+                long d = Field.Dist2(t, behind);
+                if ((o && !bestOut) || (o == bestOut && (d < bd || (d == bd && Field.Order(t) < Field.Order(best!.Value))))) { best = t; bd = d; bestOut = o; }
+            }
+            if (best is not Tile b) continue;
+            taken.Add(b);
+            if (Field.Steps(u.Anchor, b) <= 1 && (Clear(u.Anchor) > 0 || !bestOut)) continue;
+            if (u.Order == OrderKind.Move && u.Waypoints is { Count: > 0 } w && w[^1] == b) continue;
+            Give(orders, new MoveOrder(new[] { u.Id }, new[] { b }, Dirs.Toward(b, eMean)), new[] { u }, tick);
+        }
     }
 
     /// <summary>A ship with guns that still work: born with weapons, not all of them shot away (a shot-out ship gets no attack order and holds
