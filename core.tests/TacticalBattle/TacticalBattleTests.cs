@@ -1057,6 +1057,22 @@ public class TacticalBattleTests
         Assert.True(best < 10, $"{best:F2} ms per battle second (best of 3)");
     }
 
+    [Fact] // m7-battle-tactical T103 (QA-156: the path searches' work per battle second, deterministic, in the suite; the wall-clock test runs alone)
+    public void PathSearchWorkStaysBounded()
+    {
+        // Speed20v20's battle. #594 once asked an attack's goal test on every neighbour of every search state: 2.6x the time per battle second
+        // (Admiral, screen lead). Today: about 3,600 states and 1,240 goal tests a battle second; the bounds leave 25% room.
+        var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
+        var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
+        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9 }, null, NoClose);
+        int ticks = 0;
+        while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
+        Assert.True(ticks >= 3000, $"{ticks} ticks");
+        long states = b.PathStates * 10 / ticks, goals = b.PathGoalTests * 10 / ticks;
+        Assert.True(states <= 4500, $"{states} search states per battle second");
+        Assert.True(goals <= 1550, $"{goals} goal tests per battle second");
+    }
+
     [Fact] // m7-battle-tactical §16.2 (blind advance): a search tile on known debris must not park the attacker (Ponytail on #578)
     public void BlindAdvanceGoesRoundKnownDebrisAtTheCentre()
     {
