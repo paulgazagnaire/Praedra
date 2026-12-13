@@ -63,8 +63,8 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barge", Count = 1 } },
         },
         // battle film strips (Admiral, after #599): the computer admiral on both sides, fog on through the Hand's eyes, 1x, whole battles
-        // 1. the main open matchup: the test mode's "Normal, 10 against 7" (the Hand attacks into the Collective's system)
-        "film-open" => Film(BattleTestSetup.Presets[1]),
+        // 1. the main open matchup: the old "Normal, 10 against 7", now "Hopeless" (the Hand attacks into the Collective's system)
+        "film-open" => Film(BattleTestSetup.Preset(BattleTestSetup.Hopeless)),
         // 2. the Hand defends with an Edict and escorts against a Collective line led by a Barricade, 8% debris
         "film-edict" => Film(new BattleTestSetup
         {
@@ -73,7 +73,7 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Rake", Count = 3 }, new() { Class = "Shiv", Count = 2 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
         }),
         // 3. carriers on both sides, fighters heavy: the test mode's "Carriers and fighters, 4 against 4" (every carrier full or nearly)
-        "film-carriers" => Film(BattleTestSetup.Presets[3]),
+        "film-carriers" => Film(BattleTestSetup.Preset(BattleTestSetup.Carriers)),
         // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
         "film-orders" => new BattleTestSetup
         {
@@ -193,6 +193,24 @@ public partial class TacticalScreen
         Mouse(b, false, at, shift); await Frames(2);
     }
 
+    /// <summary>
+    /// A panel button clicked as a player does it, on a RUNNING battle (Admiral, after #604: a check that passes only paused does not count): the
+    /// battle plays during the click, the mouse rests on the button, the press lasts 0.12 s (at least one engine tick), then the pause is put
+    /// back as it was. Returns whether the button was still the one on screen at the release.
+    /// </summary>
+    async Task<bool> RealClick(Button b)
+    {
+        if (b == null) return false;
+        bool was = _paused; _paused = false;
+        var at = b.GetGlobalRect().GetCenter();
+        MoveMouse(at, Vector2.Zero); await WaitSeconds(0.15);
+        Mouse(MouseButton.Left, true, at); await WaitSeconds(0.12);
+        bool same = IsInstanceValid(b) && !b.IsQueuedForDeletion();
+        Mouse(MouseButton.Left, false, at); await Frames(2);
+        _paused = was;
+        return same;
+    }
+
     async Task DragRight(Vector2 from, Vector2 to)
     {
         MoveMouse(from, Vector2.Zero); await Frames(1);
@@ -243,7 +261,7 @@ public partial class TacticalScreen
         await Shot(sc, "script-2-placed.png");
 
         // 2. Begin
-        _beginBtn.EmitSignal(BaseButton.SignalName.Pressed);
+        sc.Check(await RealClick(_beginBtn), "Begin battle takes a real click");
         await Frames(3);
         sc.Check(_b.Phase == Phase.Running, "Begin battle starts the clock");
         _paused = true;
@@ -259,8 +277,14 @@ public partial class TacticalScreen
         SelectIds(new[] { a.Id });
         await Reveal(a.Anchor);
         _distGoal = 14000; await Frames(30);
-        sc.Check(_arcs is { } arcs && arcs.id == a.Id && arcs.fire.Count == 4 && arcs.fire.Any(f => f > 0), $"picking {NameOf(a.Id)} shows its four firing sides");
+        sc.Check(_arcs == null, $"a plain pick does not draw {NameOf(a.Id)}'s firing sides (Admiral, after the orders film)");
+        HoldKey(Godot.Key.R, true); await Frames(3);
+        sc.Check(_arcs is { } arcs && arcs.id == a.Id && arcs.fire.Count == 4 && arcs.fire.Any(f => f > 0), $"R held: {NameOf(a.Id)}'s four firing sides");
         await Shot(sc, "script-arcs.png");
+        HoldKey(Godot.Key.R, false); await Frames(2);
+        if (_draw.TryGetValue(a.Id, out var dArc) && MarkerAt(dArc) is Vector2 mArc) { MoveMouse(mArc, Vector2.Zero); await Frames(3); }
+        sc.Check(_arcs is { } arcsH && arcsH.id == a.Id, "the mouse on the picked ship: its firing sides too");
+        MoveMouse(new Vector2(20, 400), Vector2.Zero); await Frames(2);
 
         // 3. right click on an empty tile: a move
         var b = own[1];
@@ -403,7 +427,7 @@ public partial class TacticalScreen
         await Shot(sc, "fighters-1-hangar.png");
 
         // 2. Launch: in 5 s the six squadrons are on the field, drawn, with markers
-        PanelButton("Launch")?.EmitSignal(BaseButton.SignalName.Pressed);
+        sc.Check(await RealClick(PanelButton("Launch")), "the Launch button is there and takes a real click on the running battle");
         await Ticks(1);
         sc.Check(Own(mandate.Id).LaunchTicksLeft >= 0, $"Launch reaches the engine (launching, {Own(mandate.Id).LaunchTicksLeft} ticks left)");
         await Ticks(55);
@@ -456,7 +480,9 @@ public partial class TacticalScreen
         var squadRows = rows.Where(b => Unit((int)b.GetMeta("unit"))?.IsSquadron == true).Take(2).ToList();
         _sel.Clear(); HudSelectionChanged();
         HoldKey(Godot.Key.Shift, true);
-        foreach (var b in squadRows) { b.EmitSignal(BaseButton.SignalName.Pressed); await Frames(1); }
+        int rowClicks = 0;
+        foreach (var b in squadRows) { if (await RealClick(b)) rowClicks++; await Frames(1); }
+        sc.Check(squadRows.Count > 0 && rowClicks == squadRows.Count, $"every squadron roster row takes a real Shift click ({rowClicks} of {squadRows.Count})");
         HoldKey(Godot.Key.Shift, false);
         var two = squadRows.Select(b => (int)b.GetMeta("unit")).ToList();
         sc.Check(two.Count == 2 && _sel.SetEquals(two) && squadRows.All(b => b.Text.StartsWith("> ")), $"Shift+click in the list picks two squadrons, marked in the list ({_sel.Count} picked)");
@@ -485,7 +511,7 @@ public partial class TacticalScreen
         await Reveal(Own(mandate.Id).Anchor);
         await Refresh();
         int strand = Own(mandate.Id).StrandedIfLeaves;
-        PanelButton("Retreat")?.EmitSignal(BaseButton.SignalName.Pressed);
+        sc.Check(await RealClick(PanelButton("Retreat")), "the Retreat button is there and takes a real click");
         await Refresh();
         sc.Check(strand == 6 && PanelSays("6 squadrons will have no carrier") && PanelButton("Retreat: click again (6 stranded)") != null,
             $"the first Retreat click warns: 6 squadrons stranded (engine: {strand})");
@@ -495,7 +521,7 @@ public partial class TacticalScreen
         // 7. Recall: the squadrons fly home and dock; the hangar shows them again
         SelectIds(new[] { mandate.Id });
         await Refresh();
-        PanelButton("Recall")?.EmitSignal(BaseButton.SignalName.Pressed);
+        sc.Check(await RealClick(PanelButton("Recall")), "the Recall button is there and takes a real click");
         await Ticks(1);
         sc.Check(out1.All(u => Own(u.Id)?.Order == OrderKind.Recall), "Recall reaches the engine (each squadron: Recall)");
         for (int i = 0; i < 600 && _own.Any(u => u.IsSquadron && u.Carrier == mandate.Id); i++) await Ticks(1);
@@ -506,7 +532,7 @@ public partial class TacticalScreen
         sc.Check(out1.Where(u => Own(u.Id)?.Docked == true).All(u => !_draw.ContainsKey(u.Id)), "every docked squadron left the picture");
 
         // 8. launch again, take the fleet to the middle and fight; pictures of squadrons at work, then the whole field
-        PanelButton("Launch")?.EmitSignal(BaseButton.SignalName.Pressed);
+        sc.Check(await RealClick(PanelButton("Launch")), "Launch again: the button is there and takes a real click");
         await Ticks(60);
         var all = _own.Where(Mine).Select(u => u.Id).ToList();
         SelectIds(all);
@@ -630,7 +656,7 @@ public partial class TacticalScreen
         sc.Check(PanelButton("Interdiction") == null && PanelButton("Hold beam") == null, "a Mandate (no gravity well, Hold beam power 3) shows neither special");
         SelectIds(new[] { subpoena }); await Refresh();
         on = PanelButton("Interdiction: off");
-        if (on != null) await Click(MouseButton.Left, on.GetGlobalRect().GetCenter());
+        sc.Check(on != null && await RealClick(on), "the interdiction switch is there and takes a real click on the running battle");
         await Ticks(2); await Refresh();
         sc.Check(Own(subpoena)?.Interdicting == true && Said("interdiction field is on") && PanelButton("Interdiction: on") != null, "the switch turns the field on: the engine has it, the messages say so");
         ShowWholeField(); _dist = _distGoal; _pivot = _pivotGoal; await Frames(20);
@@ -652,7 +678,7 @@ public partial class TacticalScreen
         // 3. the field off: the Rake's countdown runs, seen over its marker
         SelectIds(new[] { subpoena }); await Refresh();
         var off = PanelButton("Interdiction: on");
-        if (off != null) await Click(MouseButton.Left, off.GetGlobalRect().GetCenter());
+        sc.Check(off != null && await RealClick(off), "the interdiction switch shows on and takes a real click to turn it off");
         await Until(() => Unit(rake) is UnitView r && r.CountdownTicksLeft >= 0 && r.CountdownTicksLeft < _p.JumpTicks - 20, 300);
         await Frames(2);
         sc.Check(Own(subpoena)?.Interdicting == false && CountdownsShown.Any(c => c.StartsWith("Rake: jump 0:")), $"field off: the enemy's jump countdown runs over its marker ({string.Join("; ", CountdownsShown)})");
@@ -664,7 +690,7 @@ public partial class TacticalScreen
         SelectIds(new[] { edict }); await Refresh();
         var hb = PanelButton("Hold beam");
         sc.Check(hb != null, "the Edict shows the Hold beam");
-        if (hb != null) await Click(MouseButton.Left, hb.GetGlobalRect().GetCenter());
+        sc.Check(hb != null && await RealClick(hb), "the Hold beam button is there and takes a real click on the running battle");
         await Refresh();
         sc.Check(_holdArmed && PanelSays("Hold beam ready"), "Hold beam armed: the panel asks for a target");
         // the Shiv stops hiding and closes to 3 hexes of the Edict, so your side sees it (a passive, quiet ship is hard to see: §6.3)
@@ -713,8 +739,15 @@ public partial class TacticalScreen
         // 6. retreat by an edge you pick: Retreat armed lights the edge, a right click on an edge tile sends the ships there
         SelectIds(new[] { mandate, decree }); await Refresh();
         var rb = PanelButton("Retreat");
-        if (rb != null) await Click(MouseButton.Left, rb.GetGlobalRect().GetCenter());
+        sc.Check(rb != null && await RealClick(rb), "the Retreat button is there and takes a real click on the running battle");
         await Refresh();
+        // Space, Space (pause, play) keeps the Retreat armed (Admiral, after #604: Space used to drop it)
+        bool pausedBefore = _paused;
+        await PressKey(Godot.Key.Space); await Frames(2);
+        bool pausedMid = _paused;
+        await PressKey(Godot.Key.Space); await Frames(2); await Refresh();
+        sc.Check(pausedMid != pausedBefore && _paused == pausedBefore && _retreatArmed && PanelButton("Retreat: click again") != null,
+            $"Space, Space pauses and plays and the Retreat stays armed (paused {pausedBefore} > {pausedMid} > {_paused}, armed {_retreatArmed})");
         var east = _edges.OrderByDescending(t => TacticalLook.World(t).X).ThenBy(t => Math.Abs(t.South)).First();
         await Reveal(east); _distGoal = 16000; await Frames(30);
         MoveMouse(ScreenOf(east), Vector2.Zero); await Frames(3);
@@ -783,8 +816,7 @@ public partial class TacticalScreen
         // the buttons on screen, clicked with the mouse
         async Task Press(string key)
         {
-            var b = CameraButtons[key];
-            await Click(MouseButton.Left, b.GetGlobalRect().GetCenter());
+            sc.Check(await RealClick(CameraButtons[key]), $"camera button {key} takes a real click");
             await Settle();
         }
         float d2 = _distGoal; await Press("in");
@@ -918,8 +950,10 @@ public partial class TacticalScreen
         var cardShip = _own.Where(Mine).First(u => !u.IsSquadron);
         SelectIds(new[] { cardShip.Id });
         FocusOn(new[] { cardShip.Id }); _distGoal = _dist = 14000; _pivot = _pivotGoal; await Frames(20);
-        sc.Check(_arcs is { } arcs0 && arcs0.id == cardShip.Id, "picking a ship shows its four firing-side cards");
+        HoldKey(Godot.Key.R, true); await Frames(3);
+        sc.Check(_arcs is { } arcs0 && arcs0.id == cardShip.Id, "R held on a picked ship shows its four firing-side cards");
         await Shot(sc, "feel-c-2-firing-cards.png");
+        HoldKey(Godot.Key.R, false);
         _sel.Clear(); await Frames(3);
         if (_b.Phase == Phase.Deployment) BeginBattle();
         SelectIds(_own.Where(Mine).Select(u => u.Id));

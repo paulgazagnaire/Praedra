@@ -131,6 +131,7 @@ public partial class TacticalScreen
             bool same = IsInstanceValid(b) && !b.IsQueuedForDeletion();
             Mouse(MouseButton.Left, false, at); await WaitSeconds(0.3);
             bool ok = took != null ? took() : same;
+            if (!_paused) { _ofRunClicks++; if (ok) _ofRunTaken++; }
             _ofClicks.Add($"{startsWith} click {n}: {(ok ? "TAKEN" : "did nothing")}{(same ? "" : " (the panel was built again between press and release)")}{(wasOn ? "" : " (button greyed)")}");
             if (ok) return n;
             if (!wasOn) return 0;
@@ -157,6 +158,7 @@ public partial class TacticalScreen
         return pok ? 5 : 0;
     }
     readonly List<string> _ofClicks = new();
+    int _ofRunClicks, _ofRunTaken;
 
     async Task PlayOn(string hands) { if (!_paused) return; Hands(hands); await WaitSeconds(0.4); await PressKey(Godot.Key.Space); }
 
@@ -347,6 +349,11 @@ public partial class TacticalScreen
             await SlowClick(MouseButton.Left, MarkerOf(edict), "LEFT CLICK the Edict");
             await ClickButton("Hold beam", "LEFT CLICK Hold beam in the panel", () => _holdArmed, keepPaused: true);
             if (held >= 0) await SlowClick(MouseButton.Right, MarkerOf(held), $"RIGHT CLICK on the enemy {NameOf(held)}");
+            for (int k = 0; k < 2 && held >= 0 && _holdArmed && Unit(held) != null; k++)
+            {
+                _ofClicks.Add($"the aim at the {NameOf(held)} missed (it moves): still armed, aim again");
+                await SlowClick(MouseButton.Right, MarkerOf(held), $"MISSED: RIGHT CLICK on the {NameOf(held)} again");
+            }
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { edict }) + (held >= 0 ? $" (target {NameOf(held)}, {Field.Steps(Unit(edict)?.Anchor ?? default, Unit(held)?.Anchor ?? default)} hexes)" : " (no enemy ship in sight)"), () => held >= 0 ? Look(new[] { edict, held }) : Look(new[] { edict }));
 
@@ -357,7 +364,7 @@ public partial class TacticalScreen
         var rock = _view.KnownDebris.OrderBy(t => Field.Dist2(t, Unit(warrant)?.Anchor ?? t)).FirstOrDefault();
         await Action(sc, "12. A refused order (move onto known debris)", async () =>
         {
-            await SlowClick(MouseButton.Left, MarkerOf(warrant), "LEFT CLICK the Warrant");
+            await SlowClick(MouseButton.Left, MarkerOf(warrant), $"LEFT CLICK the {NameOf(warrant)}");
             await SlowClick(MouseButton.Right, ScreenOf(rock), "RIGHT CLICK on a debris hex");
         }, () => Orders(new[] { warrant }), () => LookAt(rock));
 
@@ -372,23 +379,55 @@ public partial class TacticalScreen
             Hands("SPACE: play"); await PressKey(Godot.Key.Space);
         }, () => Orders(new[] { writ }) + $"; paused now {_paused}", () => Look(new[] { writ }));
 
+        // the wing goes out again (unfilmed), so the carrier has squadrons to wait for at the edge
+        if (_view.Own.Any(u => u.Docked && u.Carrier == carrier))
+        {
+            SelectIds(new[] { carrier }); await Frames(2);
+            OrderLaunch(new[] { carrier });
+            for (int i = 0; i < 900 && _view.Own.Any(u => u.Docked && u.Carrier == carrier); i++) await Frames(1);
+            sc.Log($"the wing is out again: {_own.Count(u => u.IsSquadron && u.Carrier == carrier)} squadrons");
+        }
         // 14. Retreat (two clicks), then Jump now (two clicks): the carrier, which waits for its wing
         await Action(sc, "14. Retreat (two clicks)", async () =>
         {
             await SlowClick(MouseButton.Left, MarkerOf(carrier), $"LEFT CLICK the {NameOf(carrier)}");
             await ClickButton("Retreat", "LEFT CLICK Retreat (first click arms it)", () => _retreatArmed, keepPaused: true);
-            await WaitSeconds(0.5);
+            await WaitSeconds(0.3);
+            // an armed Retreat survives a pause (Admiral, after #604)
+            if (!_paused) { Hands("SPACE, SPACE: pause and play (Retreat stays armed)"); await PressKey(Godot.Key.Space); await WaitSeconds(0.6); await PressKey(Godot.Key.Space); await WaitSeconds(0.3); }
+            _ofClicks.Add($"after pause and play: Retreat armed {_retreatArmed}");
             await ClickButton("Retreat", "LEFT CLICK Retreat again: it leaves", () => !_retreatArmed, keepPaused: true);
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { carrier }), () => Look(new[] { carrier }));
+        // Jump now is offered only while the carrier waits at the edge for its wing (Admiral, after #604). Set the stage, unfilmed: once the
+        // carrier counts down at the edge, put its wing out, send it 6 tiles inward (the edge of the wait, §14.3), and call it home as the count ends, so the carrier waits
+        for (int i = 0; i < 3600 && Own(carrier) is UnitView ce && ce.CountdownTicksLeft < 0 && !ce.WaitingForWing && _b.Phase == Phase.Running; i++) await Frames(1);
+        if (Own(carrier) is UnitView ca && ca.CountdownTicksLeft >= 0 && ca.DockedSquadrons is { Count: > 0 })
+        {
+            OrderLaunch(new[] { carrier });
+            for (int i = 0; i < 900 && _view.Own.Any(u => u.Docked && u.Carrier == carrier); i++) await Frames(1);
+            var outWing = _view.Own.Where(u => u.IsSquadron && !u.Docked && u.Carrier == carrier).Select(u => u.Id).ToList();
+            if (outWing.Count > 0 && Own(carrier) is UnitView cm)
+            {
+                int d = Field.Steps(cm.Anchor, new Tile(0, 0));
+                double k = d <= 6 ? 0 : (d - 6) / (double)d;
+                OrderMove(outWing, new Tile((int)Math.Round(cm.Anchor.X * k), (int)Math.Round(cm.Anchor.Y * k)), -1, false);
+                for (int i = 0; i < 1800 && Own(carrier) is UnitView cc && cc.CountdownTicksLeft > 3 && _b.Phase == Phase.Running; i++) await Frames(1);
+                OrderRecall(new[] { carrier });
+            }
+            sc.Log($"the wing went out at the edge and was called home: {outWing.Count} squadrons");
+        }
+        for (int i = 0; i < 3600 && Own(carrier) is UnitView cw && !cw.WaitingForWing && _b.Phase == Phase.Running; i++) await Frames(1);
+        sc.Log($"the carrier waits for its wing at the edge: {Own(carrier)?.WaitingForWing} (battle {TacticalLook.Clock(_view.Tick)})");
         await Action(sc, "15. Jump now (second retreat, two clicks)", async () =>
         {
             await ClickButton("Jump now", "LEFT CLICK Jump now (arms it)", () => _retreatArmed, keepPaused: true);
-            await WaitSeconds(0.5);
+            await WaitSeconds(0.2);
             await ClickButton("Jump now", "LEFT CLICK Jump now again", () => !_retreatArmed, keepPaused: true);
             await PlayOn("SPACE: play");
         }, () => Orders(new[] { carrier }), () => Look(new[] { carrier }));
 
+        sc.Log($"PANEL CLICKS WHILE RUNNING: {_ofRunTaken} of {_ofRunClicks} taken; panel controls replaced {PanelRebuilds} times");
         _ofDone = true;
         await Frames(3);
         sc.Log($"end of the orders film at battle {TacticalLook.Clock(_view.Tick)}, phase {_b.Phase}");

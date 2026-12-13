@@ -494,6 +494,9 @@ public partial class TacticalScreen
         PaintPings(ci);
         PaintDarkFire(ci);
         PaintSquadBursts(ci);
+        PaintGhostNames(ci, font);
+        PaintOffscreenAttackers(ci, font);
+        PaintPaused(ci, font);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {
@@ -534,6 +537,7 @@ public partial class TacticalScreen
             Diamond(ci, p, r, col, true);
             if (d.C?.Size == SizeClass.Huge) Diamond(ci, p, r * 0.5f, markEdge, true); // the huge ships: a hollow centre
             if (u.IsFlagship) ci.DrawRect(new Rect2(p.X - r * 0.6f, p.Y - r - 6, r * 1.2f, 3), Ui.Gold);
+            if (sel && _sel.Contains(d.Id)) PickPulse(ci, p, r + 12);
             if (sel)
             {
                 float b = r + 6, k = 5;
@@ -588,6 +592,7 @@ public partial class TacticalScreen
         var outer = Arrow(1.35f);
         ci.DrawColoredPolygon(outer, edge);
         ci.DrawColoredPolygon(Arrow(1f), col);
+        if (sel && _sel.Contains(d.Id)) PickPulse(ci, p, r + 8);
         if (sel)
         {
             float b = r + 5, k = 4;
