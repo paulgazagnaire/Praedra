@@ -84,7 +84,11 @@ internal static class TacticalSkill
             Console.WriteLine($"    first capital ship lost: policy side {FirstLoss[0]}, other {FirstLoss[1]}; median first loss {(FirstLossAt.Count > 0 ? FirstLossAt[FirstLossAt.Count / 2] : -1)} s, median first shot {FirstShotAt[FirstShotAt.Count / 2]} s");
         }
         if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
+        {
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
+            var rl = RaidLen.OrderBy(x => x).ToList();
+            Console.WriteLine($"    Collective raids {rl.Count}: with a hit {RaidHit}; from the first shot median {(rl.Count == 0 ? 0 : rl[rl.Count / 2])} s; Collective break-offs: " + string.Join(", ", CollEnds.Select(kv => kv.Key + " " + kv.Value)));
+        }
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
             for (int k = 0; k < 2; k++)
                 Console.WriteLine($"    {(k == 0 ? "policy side" : "other side")}: capital salvoes {Salvoes[k] / n} a battle; dealt hull {DealtH[k] / n / 1000} shield {DealtS[k] / n / 1000}; orders a battle " + string.Join(", ", OrderCount[k].Select(kv => $"{kv.Key} {kv.Value / (double)n:F0}")));
@@ -107,6 +111,9 @@ internal static class TacticalSkill
     private static readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
     private static readonly long[] ShipsLost = new long[2];
+    private static readonly List<int> RaidLen = new();
+    private static int RaidHit;
+    private static readonly SortedDictionary<string, int> CollEnds = new(StringComparer.Ordinal);
     private static readonly List<List<Tile>> Tracks = new();
     private static readonly SortedDictionary<string, int> Zones = new(StringComparer.Ordinal);
 
@@ -245,6 +252,10 @@ internal static class TacticalSkill
         string why = pa0 is IComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
         if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
         foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
+        // the Collective's raids (report 23 appendix): broke off after contact; hit = it named a ship destroyed or crippled; length from the first shot
+        if (res.BreakOff[(int)Side.Collective] is BreakOffReason.AfterHit or BreakOffReason.Late or BreakOffReason.Beaten && res.FirstShotTick >= 0)
+        { RaidLen.Add((res.Ticks - res.FirstShotTick) / 10); if (res.BreakOffHit[(int)Side.Collective] >= 0) RaidHit++; }
+        { var bo = res.BreakOff[(int)Side.Collective].ToString(); CollEnds[bo] = CollEnds.GetValueOrDefault(bo) + 1; }
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
         return (res, Left(ps), Left(os));
     }

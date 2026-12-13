@@ -612,7 +612,17 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         if (_a.CollectiveTradeTurnPercent > 0)
         {
             // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose
-            if (OwnLost(view) * 100 >= EnemyLost(view) * _a.CollectiveTradeTurnPercent) return LeaveCase.CollectiveAfterHit;
+            long own = OwnLost(view), enemy = EnemyLost(view);
+            if (_a.CollectiveTradeMarginPercent > 0)
+            {
+                // the trade has turned only once we are behind by more than this share of our own starting cost (Admiral on report 23: a 412-cost
+                // fleet left the field because a 10-cost Wasp died first); outmatched still leaves at once. rule: §16.5.8
+                if (ratio < _a.CollectiveLeaveRatio) return LeaveCase.CollectiveAfterHit;
+                long start = _ownCost.Values.Sum();
+                if (own * 100 >= enemy * _a.CollectiveTradeTurnPercent && (own - enemy) * 100 > _a.CollectiveTradeMarginPercent * start)
+                    return LeaveCase.CollectiveAfterHit;
+            }
+            else if (own * 100 >= enemy * _a.CollectiveTradeTurnPercent) return LeaveCase.CollectiveAfterHit;
         }
         else if (ratio < _a.CollectiveHitLeaveRatio && (_a.CollectiveHitDropPoints <= 0 || (ContactRatio >= 0 && ratio <= ContactRatio - _a.CollectiveHitDropPoints)))
             return LeaveCase.CollectiveAfterHit;

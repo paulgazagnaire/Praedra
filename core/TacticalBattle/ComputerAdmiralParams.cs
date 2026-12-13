@@ -100,6 +100,11 @@ public sealed record ComputerAdmiralParams
     public int CollectiveLeaveRatio { get; init; } = 60;
     public int CollectiveLateTicks { get; init; } = 2400;
     public int CollectiveStayRatio { get; init; } = 130;
+
+    /// <summary>Version 2, the Collective's character: the trade has turned only when the cost it has lost exceeds the cost it has seen the enemy
+    /// lose by more than this percent of its own starting cost; with it on, a hit side under CollectiveLeaveRatio leaves at once (0 = off: any
+    /// deficit turns it). rule: m7-battle-tactical §16.5.8 (Admiral on report 23)</summary>
+    public int CollectiveTradeMarginPercent { get; init; } = 0;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>

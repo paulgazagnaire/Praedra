@@ -10,6 +10,7 @@ CollectiveLateTicks,2400,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral
 CollectiveLeaveRatio,60,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveStayRatio,130,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveTradeGraceTicks,0,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on the field-size sweep: no leave after a hit in the first ticks after the first shot; report 22)"
+CollectiveTradeMarginPercent,0,Admiral,"m7-battle-tactical §16.5.8 (Admiral on report 23: the trade turns only past this share of own starting cost)"
 CollectiveTradeTurnPercent,100,DEFAULT,"m7-battle-tactical §16.5.8 (Step 7, rules lead: leave after a hit once own cost lost reaches this percent of the enemy cost seen lost; 0 = version 1 case a; report 21, Admiral to rule)"
 CripplePercent,30,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 DefenderHoldPosition,off,DEFAULT,"m7-battle-tactical §16.4.3 (Step 7: version 2 measured without version 1's hold position)"
