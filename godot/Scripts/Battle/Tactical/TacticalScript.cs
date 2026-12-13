@@ -1031,7 +1031,7 @@ public partial class TacticalScreen
 public partial class TacticalScreen
 {
     /// <summary>The rules lead's #596 events on screen: "backing out" over your ship (the event is fed to the screen: making a real boxed-in
-    /// ship needs the engine's test hooks), and a real battle of two unarmed ships ending with "Nobody could hurt anybody" in the report.</summary>
+    /// ship needs the engine's test hooks), and a real battle of two unarmed ships ending with "Nobody can hurt anybody" in the report.</summary>
     public async Task ScriptNotices(TacticalScript sc)
     {
         await Frames(10);
@@ -1053,8 +1053,8 @@ public partial class TacticalScreen
         await Frames(10);
         sc.Check(_ended && _b.Result is { EndedNoFight: true }, $"two unarmed ships: the battle ends with nobody able to hurt anybody (at {TacticalLook.Clock(_b.Result?.Ticks ?? 0)})");
         sc.Check(_said.Any(l => l.Contains("Nobody can hurt anybody")), "NoFightLeft puts a line in the feed");
-        bool inReport = AllLabels(this).Any(l => l.Text.Contains("Nobody could hurt anybody: battle ended."));
-        sc.Check(inReport, "the end report says why: \"Nobody could hurt anybody: battle ended.\"");
+        bool inReport = AllLabels(this).Any(l => l.Text.Contains("Nobody can hurt anybody: the battle ends."));
+        sc.Check(inReport, "the end report says why: \"Nobody can hurt anybody: the battle ends.\"");
         await Shot(sc, "notices-2-report.png");
         sc.Finish(GetTree());
     }
