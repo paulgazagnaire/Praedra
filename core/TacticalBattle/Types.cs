@@ -441,6 +441,9 @@ public interface IAdmiralContext
     ReachPreview PreviewReach(int unitId, Tile anchor, int facing);
     /// <summary>Whether the attacker knows this tile's debris at deployment (the home-ground rule, public).</summary>
     bool AttackerKnowsAtDeployment(Tile t);
+    /// <summary>The side knows its own losses: true when its own unit was destroyed (not when it jumped out or was pushed off the field by the
+    /// closing field). Ponytail on #609. rule: m7-battle-tactical §16.5.8</summary>
+    bool OwnDestroyed(int unit) => false;
     /// <summary>The field's shape only (never its debris): on the field, and an edge tile. rule: m7-battle-tactical §2.5</summary>
     bool In(Tile t);
     bool IsEdge(Tile t);

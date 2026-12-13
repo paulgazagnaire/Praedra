@@ -975,6 +975,7 @@ public sealed partial class TacticalBattle
         public GameRng Rng { get; }
         public bool In(Tile t) => _b._field.In(t);
         public bool IsEdge(Tile t) => _b._field.IsEdge(t);
+        public bool OwnDestroyed(int unit) => unit >= 0 && unit < _b._u.Count && _b._u[unit].S == _s && _b._u[unit].End == UnitEnd.Destroyed;
         private U? Own(int id) => id >= 0 && id < _b._u.Count && _b._u[id].S == _s && _b._u[id].OnField ? _b._u[id] : null;
         public int PathTicks(int unit, Tile tile)
         {

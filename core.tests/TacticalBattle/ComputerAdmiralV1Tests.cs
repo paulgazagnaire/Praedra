@@ -59,10 +59,12 @@ public class ComputerAdmiralV1Tests
 
     private static ComputerAdmiralV1 Adm(Side s) => new(TacticalData.Default, NoClose, s);
 
-    [Theory] // m7-battle-tactical T122 (Admiral 2026-12-13: a Collective that has exchanged fire does not leave unhurt; lever CollectiveStaysOnceFired)
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheCollectiveStaysOnceFiredUntilItLosesAShip(bool stays)
+    [Theory] // m7-battle-tactical T122 (Admiral 2026-12-13: a Collective that has exchanged fire does not take the Beaten leave unhurt; lever
+             // CollectiveStaysOnceFired; it checks the Beaten leave only, AfterHit and Late stay open)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)] // CollectiveStayMaxTicks 1: the Beaten leave opens again at once, as with the lever off
+    public void TheCollectiveStaysOnceFiredUntilItLosesAShip(bool stays, int maxTicks)
     {
         // the old First battle (Rake 2 + Grudge v Mandate 3 + Statute, open, 8% debris), the Hand giving no orders, seeds 1-10: as adopted the
         // Collective reads itself beaten once it sees the whole Hand fleet and leaves after the first shot with no ship lost (the film's seeds
@@ -70,7 +72,7 @@ public class ComputerAdmiralV1Tests
         int unhurtBeaten = 0;
         for (ulong seed = 1; seed <= 10; seed++)
         {
-            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays };
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays, CollectiveStayMaxTicks = maxTicks };
             var setup = new TacticalSetup
             {
                 Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Statute"),
@@ -79,8 +81,36 @@ public class ComputerAdmiralV1Tests
             var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
             if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
         }
-        if (stays) Assert.Equal(0, unhurtBeaten);
+        if (stays && maxTicks == 0) Assert.Equal(0, unhurtBeaten);
         else Assert.True(unhurtBeaten >= 3, $"only {unhurtBeaten} unhurt 'beaten' leaves: the case is empty");
+    }
+
+    private sealed class Keep : ITacticalAdmiral
+    {
+        public IAdmiralContext? Ctx;
+        public void Attach(IAdmiralContext context) => Ctx = context;
+        public void Think(SideView view, IOrderSink orders) { }
+    }
+
+    [Fact] // m7-battle-tactical T122b (Ponytail on #609: the admiral counts a ship lost only when it was destroyed, not when it left the field)
+    public void TheAdmiralCountsOnlyDestroyedShipsAsLost()
+    {
+        // a standing Collective (no admiral orders) against the Hand's computer admiral; one Rake is ordered out at once and jumps; the others die
+        var p = new TacticalParams(); var keep = new Keep();
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Computer, "Mandate", "Mandate", "Mandate", "Mandate", "Decree", "Decree"),
+            BattleSeed = 3, FieldSeed = 3, DebrisPercent = 0, Diameter = 20,
+        };
+        var b = TB.Create(setup, TacticalData.Default, p, Make(true, p, Side.Hand), keep);
+        b.Begin();
+        b.Submit(Side.Collective, new RetreatOrder(new[] { 0 }));
+        while (b.Phase == Phase.Running && b.Tick < 12000) b.Step();
+        var r = b.Result!;
+        Assert.Contains(r.Units, u => u.Side == Side.Collective && u.End == UnitEnd.Destroyed);
+        Assert.Contains(r.Units, u => u.Side == Side.Collective && u.End == UnitEnd.Retreated);
+        foreach (var u in r.Units)
+            Assert.Equal(u.Side == Side.Collective && u.End == UnitEnd.Destroyed, keep.Ctx!.OwnDestroyed(u.Id));
     }
 
     [Fact] // m7-battle-tactical T84 (spec test 1: T37 and T38 against the computer admiral)

@@ -109,6 +109,9 @@ public sealed record ComputerAdmiralParams
     /// capital ship; refusing battle happens before the first shot or not at all (Admiral 2026-12-13: a First battle where the Collective leaves
     /// unhurt half the time is the fleeing AI the Steam data punishes). Admiral DEFAULT on (2026-12-13, report 23 appendix E). rule: m7-battle-tactical §16.5.8</summary>
     public bool CollectiveStaysOnceFired { get; init; } = true;
+    /// <summary>A floor under the floor for CollectiveStaysOnceFired: past this many ticks after the first shot the Beaten leave is open again,
+    /// lost ship or not (0 = no limit). Measured lever (Ponytail on #609: a hopeless Collective otherwise waits to lose a ship). rule: §16.5.8</summary>
+    public int CollectiveStayMaxTicks { get; init; } = 0;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
