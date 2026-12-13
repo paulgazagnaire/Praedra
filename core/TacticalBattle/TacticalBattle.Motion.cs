@@ -62,6 +62,7 @@ public sealed partial class TacticalBattle
         Unreserve(u);
         Mark(u);
         u.Stepping = false; u.Progress = 0;
+        if (u.Backing) { u.Backing = false; u.ReplanAfterBack = true; u.PathIdx = u.Path.Count; return; }
         // the step was the path's next tile, unless the path was replaced during the step (a squadron's new order): then the new path is
         // walked from here, and a first tile that is not next to it re-plans (Ponytail-style guard; screen lead's Recall repro)
         if (u.PathIdx < u.Path.Count && u.Path[u.PathIdx] == u.Anchor) u.PathIdx++;
@@ -81,6 +82,22 @@ public sealed partial class TacticalBattle
     {
         if (depth > 3) return;
         if (HeldNow(u)) return; // a held ship starts no step or turn by itself; one already started finishes. rule: m7-battle-tactical §15.2
+        // after a hex astern the ship looks again for a forward path (it backs again only while it is still boxed in). rule: m7-battle-tactical §7.8
+        if (u.ReplanAfterBack && u.PathIdx >= u.Path.Count && !u.Stepping) { u.ReplanAfterBack = false; Replan(u, false); }
+        if (u.Backing && u.PathIdx < u.Path.Count && u.Path[u.PathIdx] == u.Anchor.Step(Dirs.Opposite(u.Facing)))
+        {
+            var bn = u.Path[u.PathIdx];
+            var bfoot = Foot(u.C, bn, u.Facing);
+            if (bfoot.Any(t => !_field.Open(t))) { Learn(u.S, bfoot); Emit(new DebrisFound(Tick, u.Id), MaskOf(u.S)); u.Backing = false; u.Path.Clear(); u.PathIdx = 0; return; }
+            if (!bfoot.All(t => FreeFor(u, t))) { Blocked(u); return; }
+            u.Wait = 0; u.BlockedNoted = false;
+            Reserve(u, bfoot.Where(t => !u.Tiles.Contains(t)).ToList());
+            u.Stepping = true; u.StepFrom = u.Anchor; u.StepTo = bn;
+            u.StepCost = _p.StepOrtho * Math.Max(1, _p.BackStepFactor); // half speed astern. rule: m7-battle-tactical §7.8
+            u.Progress = progress;
+            Emit(new BackingOut(Tick, u.Id), MaskOf(u.S));
+            return;
+        }
         if (u.PathIdx < u.Path.Count)
         {
             var n = u.Path[u.PathIdx];
@@ -191,6 +208,84 @@ public sealed partial class TacticalBattle
             if (turned != null && PathTime(u, turned, f) <= PathTime(u, direct, f) + (long)_p.ArriveTurnedDetourSteps * StepTicks(u)) path = turned;
         }
         SetPath(u, path);
+        if (direct == null && u.Anchor != goal) BackPlan(u, t => t == goal, goal);
+    }
+
+    /// <summary>The escape hatch (Admiral on QA-154 A): a ship that needs to move and has no forward path to its goal looks for one that may
+    /// also back straight astern (at half speed, facing kept). When that path starts with a hex astern, the ship backs that one hex, then plans
+    /// again; when it starts forward, the ship goes forward up to where it would back, then plans again. Never when a forward path exists.
+    /// Player and computer alike, automatically, with the notice BackingOut. rule: m7-battle-tactical §7.8</summary>
+    private void BackPlan(U u, Func<Tile, bool> isGoal, Tile? heur)
+    {
+        if (u.C.IsSquadron || u.C.Footprint == Footprint.Ring7 || SublightNow(u) <= 0) return;
+        var ext = FindPathBack(u, isGoal, heur);
+        if (ext == null || ext.Count == 0) return;
+        if (ext[0].Back)
+        {
+            SetPath(u, new List<Tile> { ext[0].T });
+            u.Backing = true;
+            return;
+        }
+        var fwd = ext.TakeWhile(x => !x.Back).Select(x => x.T).ToList();
+        if (fwd.Count == ext.Count) return; // all forward: a forward path existed after all
+        SetPath(u, fwd);
+        u.ReplanAfterBack = true; // at the end of the forward part, plan again (and back from there)
+    }
+
+    /// <summary>As <see cref="FindPath"/> on the side's knowledge, with one more move: a hex straight astern, facing kept, costing
+    /// BackStepFactor forward steps. Each step of the result says whether it is astern. rule: m7-battle-tactical §7.8</summary>
+    private List<(Tile T, bool Back)>? FindPathBack(U u, Func<Tile, bool> isGoal, Tile? heur)
+    {
+        var ships = ShipBlocks(u, false);
+        int n = _occ.Length, D = Dirs.Count;
+        var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
+        var parent = new int[n * D]; Array.Fill(parent, -1);
+        var back = new bool[n * D];
+        var closed = new bool[n * D];
+        var q = new PriorityQueue<int, (long, long, int, int)>();
+        int si = _field.Idx(u.Anchor), s0 = si * D + u.Facing;
+        gs[s0] = 0;
+        q.Enqueue(s0, (H(u.Anchor, heur), H(u.Anchor, heur), SIdx(u.S, si), 0));
+        long backCost = (long)_p.StepOrtho * Math.Max(1, _p.BackStepFactor);
+        while (q.Count > 0)
+        {
+            int st = q.Dequeue();
+            if (closed[st]) continue;
+            closed[st] = true;
+            int pi = st / D, hd = st % D;
+            var p = _field.At(pi);
+            if (pi != si && isGoal(p))
+            {
+                var res = new List<(Tile, bool)>();
+                for (int k = st; k != s0; k = parent[k]) res.Add((_field.At(k / D), back[k]));
+                res.Reverse();
+                return res;
+            }
+            for (int k = 0; k <= D; k++)
+            {
+                int d; Tile nt; long cost; bool bk = k == D;
+                if (bk)
+                {
+                    d = hd; nt = p.Step(Dirs.Opposite(hd)); cost = backCost;
+                    if (!_field.In(nt) || !Foot(u.C, nt, hd).All(t => t == p || Foot(u.C, p, hd).Contains(t) || Passable(u, t, ships))) continue;
+                }
+                else
+                {
+                    d = SDir(u.S, k); nt = p.Step(d); cost = _p.StepOrtho;
+                    if (!_field.In(nt) || !EdgeOk(u, p, nt, d, ships) || !SweepOk(u, p, hd, d, ships)) continue;
+                    if (!isGoal(nt) && DeadEnd(u, nt, d)) continue;
+                    cost += (long)Dirs.TurnsBetween(hd, d) * TurnTicks(u) * Math.Max(1, Speed(u)); // a turn costs its time in progress points
+                }
+                int ns = _field.Idx(nt) * D + d;
+                if (closed[ns]) continue;
+                long ng = gs[st] + cost;
+                if (ng >= gs[ns]) continue;
+                gs[ns] = ng; parent[ns] = st; back[ns] = bk;
+                long h = H(nt, heur);
+                q.Enqueue(ns, (ng + h, h, SIdx(u.S, _field.Idx(nt)), k));
+            }
+        }
+        return null;
     }
 
     /// <summary>
@@ -243,6 +338,7 @@ public sealed partial class TacticalBattle
 
     private void SetPath(U u, List<Tile>? path)
     {
+        u.Backing = false; u.ReplanAfterBack = false;
         u.Path = path ?? new List<Tile>();
         u.PathIdx = 0;
         // a squadron's room is counted where its move ends. rule: m7-battle-tactical §4.6
@@ -434,5 +530,6 @@ public sealed partial class TacticalBattle
         }
         if (p != null) u.EdgeTries = 0;
         SetPath(u, p ?? FindPath(u, t => _field.IsEdge(t), null, blockAll) ?? new List<Tile>());
+        if (p == null && u.Path.Count == 0 && !AtExit(u)) BackPlan(u, t => _field.IsEdge(t) && (!u.HasEdge || t == u.Edge), u.HasEdge ? u.Edge : null);
     }
 }

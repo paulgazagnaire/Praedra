@@ -14,7 +14,7 @@ namespace Praedra.Core.Tests.TacticalBattle;
 /// </summary>
 public class TacticalBattleTests
 {
-    private static readonly TacticalParams NoClose = new() { ClosingField = false };
+    private static readonly TacticalParams NoClose = new() { ClosingField = false, NoFightTicks = 1_000_000 }; // rule B (§17.3) off here: several fixtures pit ships that cannot hurt each other (Writ lasers v shields)
 
     private static SideSetup Side_(Commander c, params string[] ships) =>
         new(new[] { new FleetSetup(ships.Select(s => new ShipSetup(s)).ToList(), 40) }, c);
@@ -797,7 +797,7 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical T45
     public void ClosingField()
     {
-        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         b.Begin();
         foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
         b.PutForTest(0, new Tile(0, -13), 3); // the attacker's Writ on the third row from its edge
@@ -848,7 +848,7 @@ public class TacticalBattleTests
     [Fact] // m7-battle-tactical T98, §17.2 (QA-154: a closed row is out of bounds for everyone)
     public void ClosedRowsAreOutOfBoundsForEveryone()
     {
-        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" }, new TacticalParams(), owner: Side.Hand); // the Collective attacks from the north
+        var b = Fix(new[] { "Writ" }, new[] { "Writ", "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand); // the Collective attacks from the north
         b.Begin();
         foreach (int id in new[] { 0, 1, 2 }) b.SetBehaviourForTest(id, Behaviour.Passive);
         b.PutForTest(0, new Tile(0, 0), 3);   // the attacker on the centre row, which never closes
@@ -910,10 +910,92 @@ public class TacticalBattleTests
         }
     }
 
+    [Fact] // m7-battle-tactical T101, §7.8 (Admiral on QA-154 A: a boxed-in ship backs one hex astern at half speed, then plans again)
+    public void BoxedInEdictBacksOut()
+    {
+        // the QA-154 sweep's box (seed 253): an Edict facing S at (-7,-1); rock ahead of its bow tile and beside its pivot both ways
+        var rocks = new[] { new Tile(-7, 1), new Tile(-6, -1), new Tile(-6, -2), new Tile(-8, -1), new Tile(-8, -2), new Tile(-5, -1) };
+        var b = Fix(new[] { "Writ" }, new[] { "Edict" }, owner: Side.Hand);
+        b.Begin();
+        b.SetDebrisForTest(rocks);
+        b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+        b.PutForTest(1, new Tile(-7, -1), 3);
+        b.PutForTest(0, new Tile(0, -14), 3);
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(3, 6) }));
+        int backs = 0, firstBack = -1;
+        b.Step();
+        foreach (var e in b.DrainEvents(Side.Hand)) if (e is BackingOut { Unit: 1 }) { backs++; firstBack = b.Tick; }
+        for (int i = 0; i < 2400 && U(b, 1).Order == OrderKind.Move; i++)
+        {
+            b.Step();
+            foreach (var e in b.DrainEvents(Side.Hand)) if (e is BackingOut { Unit: 1 }) { backs++; if (firstBack < 0) firstBack = b.Tick; }
+        }
+        Assert.True(backs >= 1, "it backed out");
+        Assert.True(Field.Steps(U(b, 1).Anchor, new Tile(3, 6)) <= 1, $"it got out and on its way: {U(b, 1).Anchor}");
+        Assert.True(backs <= 2, $"one hex at a time, only while boxed in: {backs}");
+        // the first hex astern takes two forward steps' worth of progress (half speed)
+        var c = Fix(new[] { "Writ" }, new[] { "Edict" }, owner: Side.Hand);
+        c.Begin();
+        c.SetDebrisForTest(rocks);
+        c.SetBehaviourForTest(0, Behaviour.Passive); c.SetBehaviourForTest(1, Behaviour.Passive);
+        c.PutForTest(1, new Tile(-7, -1), 3);
+        c.PutForTest(0, new Tile(0, -14), 3);
+        c.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(3, 6) }));
+        int t0 = c.Tick;
+        for (int i = 0; i < 300 && U(c, 1).Anchor == new Tile(-7, -1); i++) c.Step();
+        Assert.Equal(new Tile(-7, -2), U(c, 1).Anchor); // straight astern
+        Assert.Equal(3, U(c, 1).Facing);
+        int speed = 20 + 10 * TacticalData.Default.Class("Edict").Sublight;
+        int perStep = (1200 + speed - 1) / speed; // ticks per forward hex
+        Assert.InRange(c.Tick - t0, 2 * perStep - 2, 2 * perStep + 2); // a hex astern takes two
+    }
+
+    [Fact] // m7-battle-tactical T101b, §7.8 (a ship with any forward path never reverses)
+    public void ShipsWithAWayForwardNeverBack()
+    {
+        foreach (var cls in new[] { "Edict", "Decree", "Mandate" })
+            foreach (var to in new[] { new Tile(0, 13), new Tile(-6, 12), new Tile(8, 4) })
+            {
+                var b = Fix(new[] { "Writ" }, new[] { cls }, owner: Side.Hand, debris: 14, fieldSeed: 7);
+                b.Begin();
+                b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+                b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { to }));
+                b.Step();
+                for (int i = 0; i < 3000 && U(b, 1).Order == OrderKind.Move; i++)
+                {
+                    b.Step();
+                    Assert.DoesNotContain(b.DrainEvents(Side.Hand), e => e is BackingOut);
+                }
+            }
+    }
+
+    [Fact] // m7-battle-tactical T102, §17.3 (Admiral on QA-154 B: 30 s with nobody able to hurt anybody ends the battle indecisive)
+    public void NoFightLeftEndsTheBattle()
+    {
+        foreach (bool armed in new[] { false, true })
+        {
+            var b = Fix(new[] { "Decree" }, new[] { "Decree" }, new TacticalParams { ClosingField = false }, owner: Side.Hand);
+            b.Begin();
+            b.SetBehaviourForTest(0, Behaviour.Passive); b.SetBehaviourForTest(1, Behaviour.Passive);
+            b.SetHitsForTest(0, 1, 4);                 // the Collective's guns all shot away
+            if (!armed) b.SetHitsForTest(1, 1, 4);     // and the Hand's
+            var ev = new List<TacticalEvent>();
+            while (b.Phase == Phase.Running && b.Tick < 600) { b.Step(); ev.AddRange(b.DrainEvents(Side.Collective)); }
+            if (armed) { Assert.Equal(Phase.Running, b.Phase); continue; } // the Hand can still hurt: the fight goes on
+            Assert.Equal(Phase.Ended, b.Phase);
+            Assert.True(b.Result!.EndedNoFight);
+            Assert.False(b.Result.EndedByCap);
+            Assert.Equal(BattleOutcome.Indecisive, b.Result.Summary.CollectiveOutcome);
+            Assert.Equal(BattleOutcome.Indecisive, b.Result.Summary.HandOutcome);
+            Assert.InRange(b.Result.Ticks, 300, 312);
+            Assert.Contains(ev, e => e is NoFightLeft); // both sides are told why
+        }
+    }
+
     [Fact] // m7-battle-tactical T46
     public void NeutralClosingBothHalves()
     {
-        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: null);
+        var b = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: null);
         foreach (int id in new[] { 0, 1 }) b.SetBehaviourForTest(id, Behaviour.Passive);
         b.PutForTest(0, new Tile(-3, -2), 3);
         b.PutForTest(1, new Tile(3, 2), 0);
@@ -1172,14 +1254,14 @@ public class TacticalBattleTests
     public void QuietClockStartsAtSightingOrTravelAllowance()
     {
         // a) no sighting: the slowest deployed ship's straight run to the centre tile + 300 ticks; the Bond (sublight 2) sets it, not the Writ (3)
-        var b = Fix(new[] { "Writ", "Bond" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        var b = Fix(new[] { "Writ", "Bond" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         int expect = Math.Max(StraightRun(U(b, 0).Anchor, 3), StraightRun(U(b, 1).Anchor, 2)) + 300;
         Assert.Equal(expect, b.ClockStartForTest(Side.Collective));
         Assert.True(StraightRun(U(b, 1).Anchor, 2) > StraightRun(U(b, 0).Anchor, 3));
         Assert.Equal(900 + expect, b.View(Side.Collective).TicksToClose[(int)Side.Collective]);
 
         // b) the attacker sees an enemy before that: the clock starts at the sighting
-        var c = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        var c = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         c.Begin();
         foreach (int id in new[] { 0, 1 }) c.SetBehaviourForTest(id, Behaviour.Passive);
         c.PutForTest(0, new Tile(0, -13), 3);
@@ -1210,7 +1292,7 @@ public class TacticalBattleTests
             b.SetDebrisForTest(new[] { new Tile(0, 8) }); // a debris tile on the line between them
             return b;
         }
-        var b = Stall(new TacticalParams());
+        var b = Stall(new TacticalParams { NoFightTicks = 1_000_000 });
         int c = b.ClockStartForTest(Side.Collective) + 900, full = c + 50 * 14; // R = 15: the 15th row closes 14 steps after the first
         var ev = new List<TacticalEvent>();
         while (b.Phase == Phase.Running && b.Tick <= full + 1) { b.Step(); ev.AddRange(b.DrainEvents(null)); }
