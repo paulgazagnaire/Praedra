@@ -27,6 +27,10 @@ public sealed record TacticalParams
     /// <summary>Ticks the hulk side waits before it is counted destroyed (10 s). Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
     public int HulkTicks { get; init; } = 100;
 
+    /// <summary>The outcome's exchange band: two costs lost are EVEN when they differ by no more than this percent of the larger (both zero is
+    /// even); "costly", "driven off" and "winning the exchange" need more. Admiral (2026-12-13). rule: m7-battle-tactical §17.4</summary>
+    public int ExchangeEvenPercent { get; init; } = 10;
+
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
     public int StepOrtho { get; init; } = 1200;
