@@ -449,12 +449,22 @@ public partial class TacticalScreen
             if (c != null && c.Visible) hud.Add(c.GetGlobalRect().Grow(6));
         var screen = GetViewportRect().Grow(-8);
         var placed = new List<Rect2>();
+        // feel pass C (Admiral item 9: the labels read as debug text): each side is a small card in the windows' look, its name over a
+        // strength bar (this side against the ship's strongest) and its reach in tiles; the damage per second stays in the unit panel
+        var face = Ui.Operator ?? font;
+        const int fs = 16;
+        float lineH = face.GetHeight(fs);
         for (int k = 0; k < 4; k++)
         {
             string name = TacticalLook.ArcName((Arc)k);
-            string text = fire[k] <= 0 ? $"{name}: no guns" : $"{name} {TacticalLook.PerSecond(fire[k])}/s, {reach[k]} tiles";
-            var col = fire[k] <= 0 ? Ui.Text3 : new Color(ArcHue.Lightened(0.55f), 0.55f + 0.45f * fire[k] / max);
-            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, 14);
+            name = char.ToUpperInvariant(name[0]) + name[1..];
+            bool none = fire[k] <= 0;
+            float share = none ? 0 : (float)fire[k] / max;
+            string right = none ? "no guns" : $"{reach[k]} tiles";
+            float nameW = face.GetStringSize(name, HorizontalAlignment.Left, -1, fs).X;
+            float rightW = face.GetStringSize(right, HorizontalAlignment.Left, -1, fs).X;
+            const float barW = 56, pad = 7;
+            var size = new Vector2(Math.Max(nameW, none ? 0 : barW) + 10 + rightW + pad * 2, lineH * (none ? 1 : 1) + (none ? 0 : 8) + 8);
             int r = Math.Max(2, reach?[k] ?? 0);
             Rect2? best = null;
             foreach (float f in new[] { 0.55f, 0.4f, 0.7f, 0.3f, 0.85f, 0.2f, 1.0f })
@@ -462,14 +472,25 @@ public partial class TacticalScreen
                 var p3 = TacticalLook.World(at) + ArcDir(facing, k) * Math.Max(1.2f, r * f) * TacticalLook.T + Vector3.Up * 60;
                 if (_cam.IsPositionBehind(p3)) continue;
                 var p = _cam.UnprojectPosition(p3);
-                var box = new Rect2(p - new Vector2(size.X / 2 + 4, size.Y / 2 + 2), size + new Vector2(8, 5));
+                var box = new Rect2((p - size / 2).Round(), size);
                 if (!screen.Encloses(box) || hud.Any(h => h.Intersects(box)) || placed.Any(q => q.Intersects(box))) continue;
                 best = box; break;
             }
             if (best is not Rect2 b) continue; // nowhere clear on screen: the unit panel still lists all four sides
             placed.Add(b);
-            ci.DrawRect(b, new Color(0, 0, 0, 0.62f));
-            ci.DrawString(font, b.Position + new Vector2(4, 2 + font.GetAscent(14)), text, HorizontalAlignment.Left, -1, 14, col);
+            var card = new StyleBoxFlat { BgColor = new Color(Look.Bg, 0.9f), BorderColor = none ? Look.Edge : new Color(ArcHue, 0.25f + 0.5f * share) };
+            card.SetBorderWidthAll(1); card.SetCornerRadiusAll(4);
+            ci.DrawStyleBox(card, b);
+            var ink = none ? Look.Soft : Look.Text;
+            float y = b.Position.Y + 4 + face.GetAscent(fs);
+            ci.DrawString(face, new Vector2(b.Position.X + pad, y), name, HorizontalAlignment.Left, -1, fs, ink);
+            ci.DrawString(face, new Vector2(b.End.X - pad - rightW, y), right, HorizontalAlignment.Left, -1, fs, Look.Soft.Lightened(0.35f));
+            if (!none)
+            {
+                var track = new Rect2(b.Position.X + pad, b.Position.Y + 4 + lineH + 2, barW, 4);
+                ci.DrawRect(track, Look.Edge);
+                ci.DrawRect(new Rect2(track.Position, new Vector2(Mathf.Max(2, barW * share), 4)), new Color(ArcHue, 0.55f + 0.45f * share));
+            }
         }
     }
 }

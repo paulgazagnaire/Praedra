@@ -68,6 +68,7 @@ public partial class TacticalScreen : Control
         AddChild(_world);
         var env = new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color("06070a") } };
         _world.AddChild(env);
+        BuildBackdrop(env.Environment);
         _cam = new Camera3D { Fov = 40, Near = 5, Far = 400000, Current = true };
         _world.AddChild(_cam);
 
@@ -157,8 +158,10 @@ public partial class TacticalScreen : Control
         }
         float frac = _paused || _b.Phase != Phase.Running ? 1f : (float)Math.Clamp(_acc, 0, 1);
         CameraProcess(dt);
-        PlaceUnits(frac);
+        PlaceUnits(frac, _paused || _ended || _b.Phase != Phase.Running ? 0 : dt * _speed);
         EffectsProcess(dt * (_paused ? 0 : _speed));
+        DrivesProcess();
+        BackdropProcess(dt);
         AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
         DrawSpecials();

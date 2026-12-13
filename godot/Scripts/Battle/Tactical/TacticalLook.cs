@@ -24,6 +24,9 @@ public static class TacticalLook
     /// of step 1, 2026-12-12); 1, 3 and 6 compared in the step 2 picture. DEFAULT 6 (Admiral, step 2 review), with squadron markers; final call
     /// when squadrons fly.</summary>
     public static float FighterScale = 6f;
+    /// <summary>Feel pass C (Admiral item 6): how long, in battle seconds, a drawn ship takes to catch up with its engine place (a short
+    /// ease at starts and stops; DEFAULT 0.35), and its facing (DEFAULT 0.3). Drawing settings, 0 = none.</summary>
+    public static float EaseSeconds = 0.35f, TurnEaseSeconds = 0.3f;
 
     /// <summary>A tile's centre on the battle plane: hex (q, r) at (1.5 q S, 0, sqrt3 (r + q/2) S), north is -z. rule: m7-battle-tactical §18.5</summary>
     public static Vector3 World(Tile t) => World((float)t.X, t.Y);
