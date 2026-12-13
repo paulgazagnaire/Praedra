@@ -22,6 +22,7 @@ DockRepairPerBeat,1000,DEFAULT,"m7-battle-tactical §13.4 (1 hull point per beat
 DockReplacesCraft,off,DEFAULT,"m7-battle-tactical §13.4 (Admiral's proposal)"
 DockTicks,20,DEFAULT,"m7-battle-tactical §13.4"
 EdgeRetryBeats,10,DEFAULT,"m7-battle-tactical §14.3 (a way to the chosen edge tile blocked by ships is retried on this many beats before any edge will do; rules lead, Ponytail on #585)"
+ExchangeEvenPercent,10,Admiral,"m7-battle-tactical §17.4 (2026-12-13: losses within 10% of the larger are an even exchange)"
 ExpectedHorizon,10,Today,"m7-battle-tactical §10.5 (m4-battle-new §7)"
 FieldBase,14,DEFAULT,"m7-battle-tactical §2.6 (deploy closer, report 15: F 17 gives D 26)"
 FieldBaseOwned,-1,DEFAULT,"m7-battle-tactical §2.6 (Admiral 2026-12-13, to measure: a smaller field in an owned system; -1 = FieldBase; report 22)"

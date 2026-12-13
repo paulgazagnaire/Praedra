@@ -1455,7 +1455,7 @@ public class TacticalBattleTests
         Assert.Equal(5, w.Facing);
     }
 
-    [Theory] // m7-battle-tactical T120 (Admiral 2026-12-13: one outcome class by cost, one test per class)
+    [Theory] // m7-battle-tactical T120 (Admiral 2026-12-13: one outcome class by cost, one test per class, the 10% even band at its edges)
     [InlineData(10, 100, 50, false, false, TacticalOutcome.Victory)]          // enemy lost half: we lost less
     [InlineData(50, 100, 50, true, false, TacticalOutcome.Victory)]           // equal loss is still a plain victory
     [InlineData(60, 100, 50, false, false, TacticalOutcome.CostlyVictory)]    // enemy lost half, we lost more
@@ -1465,6 +1465,15 @@ public class TacticalBattleTests
     [InlineData(0, 100, 0, true, true, TacticalOutcome.EnemyRefused)]         // it left before contact
     [InlineData(5, 100, 0, true, true, TacticalOutcome.EnemyRefused)]         // refused, even if it hurt us on the way out unseen
     [InlineData(5, 100, 10, true, true, TacticalOutcome.EnemyDrivenOff)]      // a refusal that cost it more is a drive-off
+    // the even band (Admiral: within 10% of the larger loss is an even exchange; both zero is even)
+    [InlineData(55, 100, 50, false, false, TacticalOutcome.Victory)]          // 5 over 55: inside the band
+    [InlineData(56, 100, 50, false, false, TacticalOutcome.CostlyVictory)]    // 6 over 56: beyond it
+    [InlineData(20, 100, 22, true, false, TacticalOutcome.EnemyWithdrew)]     // 2 of 22: even
+    [InlineData(20, 100, 23, true, false, TacticalOutcome.EnemyDrivenOff)]    // 3 of 23: driven off
+    [InlineData(22, 100, 20, true, false, TacticalOutcome.EnemyWithdrew)]     // 2 of 22: even
+    [InlineData(23, 100, 20, true, false, TacticalOutcome.EnemyWithdrewWinningExchange)] // 3 of 23: it won the exchange
+    [InlineData(10, 100, 9, true, false, TacticalOutcome.EnemyWithdrew)]      // exactly 10% of the larger: still even
+    [InlineData(0, 100, 0, true, false, TacticalOutcome.EnemyWithdrew)]       // both zero after contact: even
     public void TheOutcomeIsClassedByCost(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool refused, TacticalOutcome want)
     {
         var o = TacticalOutcomes.ForHolder(ownLost, enemyStart, enemyLost, enemyLeft, refused);
@@ -1494,7 +1503,7 @@ public class TacticalBattleTests
                 var o = r.Outcome[s];
                 if (o == TacticalOutcome.Indecisive) { Assert.True(r.Outcome[1 - s] == TacticalOutcome.Indecisive); continue; }
                 Assert.Equal(TacticalOutcomes.Mirror(o) == r.Outcome[1 - s] ? o : TacticalOutcomes.Mirror(r.Outcome[1 - s]), o);
-                if (o.IsWin()) Assert.True(r.CostLost[1 - s] * 2 >= r.CostStart[1 - s] || r.CostLost[1 - s] > r.CostLost[s]);
+                if (o.IsWin()) Assert.True(r.CostLost[1 - s] * 2 >= r.CostStart[1 - s] || TacticalOutcomes.MoreThan(r.CostLost[1 - s], r.CostLost[s], 10));
             }
             Assert.False(r.Outcome[0].IsWin() && r.Outcome[1].IsWin());
         }

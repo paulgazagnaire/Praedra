@@ -172,15 +172,15 @@ public enum EndCause { SideOut, Cap, NoFight, Hulks }
 /// </summary>
 public enum TacticalOutcome
 {
-    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost no more than it did.</summary>
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost no more than it did (within the even band, ExchangeEvenPercent).</summary>
     Victory = 0,
-    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost more than it did.</summary>
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost more than it did, beyond the even band.</summary>
     CostlyVictory = 1,
-    /// <summary>Holds the field; the enemy left having lost under half, but more than we did.</summary>
+    /// <summary>Holds the field; the enemy left having lost under half, but more than we did, beyond the even band.</summary>
     EnemyDrivenOff = 2,
-    /// <summary>Holds the field; the enemy left after contact having lost under half and exactly as much as we did.</summary>
+    /// <summary>Holds the field; the enemy left after contact having lost under half, the exchange even (within the band).</summary>
     EnemyWithdrew = 3,
-    /// <summary>Holds the field; the enemy left after contact having lost under half and less than we did (it won the exchange).</summary>
+    /// <summary>Holds the field; the enemy left after contact having lost under half and less than we did beyond the band (it won the exchange).</summary>
     EnemyWithdrewWinningExchange = 4,
     /// <summary>Holds the field; the enemy left before contact (refused battle).</summary>
     EnemyRefused = 5,
@@ -205,14 +205,18 @@ public static class TacticalOutcomes
 {
     public static bool IsWin(this TacticalOutcome o) => o is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff;
 
+    /// <summary>a lost more than b beyond the even band: by more than evenPercent of the larger of the two (both zero is even).</summary>
+    public static bool MoreThan(long a, long b, int evenPercent) => a > b && (a - b) * 100 > (long)evenPercent * Math.Max(a, b);
+
     /// <summary>The outcome for the side holding the field (the other side's is <see cref="Mirror"/>). enemyLeft: some enemy unit jumped out or
-    /// was pushed out; enemyRefused: the enemy broke off before contact (no shot fired, or its break-off reason is Refused).</summary>
-    public static TacticalOutcome ForHolder(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool enemyRefused)
+    /// was pushed out; enemyRefused: the enemy broke off before contact (no shot fired, or its break-off reason is Refused). Losses within
+    /// evenPercent of the larger are an even exchange (Admiral: Victory, not Costly; Withdrew, not driven off or winning the exchange).</summary>
+    public static TacticalOutcome ForHolder(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool enemyRefused, int evenPercent = 10)
     {
-        if (enemyLost * 2 >= enemyStart) return ownLost > enemyLost ? TacticalOutcome.CostlyVictory : TacticalOutcome.Victory;
-        if (enemyLeft && enemyLost > ownLost) return TacticalOutcome.EnemyDrivenOff;
+        if (enemyLost * 2 >= enemyStart) return MoreThan(ownLost, enemyLost, evenPercent) ? TacticalOutcome.CostlyVictory : TacticalOutcome.Victory;
+        if (enemyLeft && MoreThan(enemyLost, ownLost, evenPercent)) return TacticalOutcome.EnemyDrivenOff;
         if (enemyRefused) return TacticalOutcome.EnemyRefused;
-        return enemyLost < ownLost ? TacticalOutcome.EnemyWithdrewWinningExchange : TacticalOutcome.EnemyWithdrew;
+        return MoreThan(ownLost, enemyLost, evenPercent) ? TacticalOutcome.EnemyWithdrewWinningExchange : TacticalOutcome.EnemyWithdrew;
     }
 
     /// <summary>The losing side's class for a holder's class.</summary>

@@ -1051,7 +1051,7 @@ public sealed partial class TacticalBattle
         {
             int e = 1 - holder;
             bool refused = _breakReason[e] == BreakOffReason.Refused || _firstShot < 0;
-            outcome[holder] = TacticalOutcomes.ForHolder(lost[holder], start[e], lost[e], Left(e), refused);
+            outcome[holder] = TacticalOutcomes.ForHolder(lost[holder], start[e], lost[e], Left(e), refused, _p.ExchangeEvenPercent);
             outcome[e] = TacticalOutcomes.Mirror(outcome[holder]);
         }
         int ticks = Tick + 1;
