@@ -17,7 +17,8 @@ public partial class GalaxyView
     const float HaloGap = 2f;
     const int HaloSegments = 40;
 
-    /// <summary>The radius of the sphere drawn for a system, as _Draw sizes it (unknown and neutral smaller, at least MinSphere across).</summary>
+    /// <summary>The radius of the sphere drawn for a system (unknown and neutral smaller, at least MinSphere across, whole pixels). _Draw
+    /// sizes the spheres with it and the halos start HaloGap outside it, so the gap holds if sphere sizes change.</summary>
     internal float SphereRadius(int i)
     {
         float r = SystemRadius;
@@ -30,8 +31,6 @@ public partial class GalaxyView
     }
 
     HaloLayer _halos;
-    /// <summary>How many times the map has drawn: a change (a new day, a layer picked) tells the halo layer to draw again.</summary>
-    internal int DrawCount;
 
     void InitHalos()
     {
@@ -70,14 +69,18 @@ public partial class GalaxyView
             Material = _mat;
         }
 
-        (Vector2, float, Vector2, float, Vector2, int) _key;
+        (Vector2, float, Vector2, float, Vector2) _key;
+        // reused between draws, so a redraw allocates only the arrays it hands over
+        readonly List<Vector2> _pts = new(), _uvs = new();
+        readonly List<Color> _cols = new();
+        readonly List<int> _idx = new();
 
-        // draws again only when the map moved, zoomed or drew itself again (its marks may have changed), not every frame
+        // the map redraws this layer whenever it draws (its marks may have changed); here only the dot grid's scale and origin follow it
         public override void _Process(double delta)
         {
             float unit = _v.LayoutPx();
             var origin = _v.DotGridOrigin(unit);
-            var key = (_v._center, _v._zoom, _v.Size, unit, origin, _v.DrawCount);
+            var key = (_v._center, _v._zoom, _v.Size, unit, origin);
             if (key == _key) return;
             _key = key;
             _mat.SetShaderParameter("unit_px", unit);
@@ -92,7 +95,8 @@ public partial class GalaxyView
             float radius = _v.SystemRadius;
             // one ring per halo, from HaloGap outside the sphere to its reach, all in one draw: UV.x runs 0 at the inner edge to 1 at the rim,
             // so every halo starts at the same density whatever its sphere's size (Paul 2026-12-13)
-            var pts = new List<Vector2>(); var cols = new List<Color>(); var uvs = new List<Vector2>(); var idx = new List<int>();
+            var pts = _pts; var cols = _cols; var uvs = _uvs; var idx = _idx;
+            pts.Clear(); cols.Clear(); uvs.Clear(); idx.Clear();
             for (int i = 0; i < _v._pos.Length; i++)
             {
                 if (_v.Mark(i) is not { } m || m.Ring) continue;
@@ -107,7 +111,7 @@ public partial class GalaxyView
                     pts.Add(p + d * inner); cols.Add(m.Color); uvs.Add(new Vector2(0, 0));
                     pts.Add(p + d * outer); cols.Add(m.Color); uvs.Add(new Vector2(1, 0));
                     int a0 = b + 2 * k, a1 = a0 + 1, n0 = b + 2 * ((k + 1) % HaloSegments), n1 = n0 + 1;
-                    idx.AddRange(new[] { a0, a1, n1, a0, n1, n0 });
+                    idx.Add(a0); idx.Add(a1); idx.Add(n1); idx.Add(a0); idx.Add(n1); idx.Add(n0);
                 }
             }
             if (idx.Count == 0) return;
