@@ -15,6 +15,7 @@ namespace PraedraViewer.Battle;
 /// (events pushed into the viewport, as a player's clicks are), checks after each order that the engine's view shows it, takes pictures, lets
 /// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
 /// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
+/// `-- --battle-script after-bench OUT_DIR` runs the drawing test into its feel case, leaves it there, and checks no real battle draws a ship burning.
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
 public sealed class TacticalScript
@@ -27,7 +28,7 @@ public sealed class TacticalScript
 
     public static BattleTestSetup SetupFor(string kind) => kind switch
     {
-        "look" or "feel" => new BattleTestSetup
+        "look" or "feel" or "after-bench" => new BattleTestSetup
         {
             Name = "script-look", Enemy = "Scripted", You = "Hand", Owner = "Hand", FieldNumber = 3, Seed = 2, Debris = 8,
             Hand = { new() { Class = "Mandate", Count = 2 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Warrant", Count = 2 }, new() { Class = "Writ", Count = 2 }, new() { Class = "Statute", Count = 1 }, new() { Class = "Edict", Count = 1 } },
@@ -77,7 +78,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -963,6 +964,45 @@ public partial class TacticalScreen
         FocusOn(_own.Select(u => u.Id)); _distGoal = _dist = 14000; _pivot = _pivotGoal;
         await Frames(10);
         await Shot(sc, "feel-b-8-play-zoom.png");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>
+    /// The drawing test's burning third must die with the drawing test (Development lead, #598: a static flag leaked into real battles). Runs the
+    /// real drawing test into its feel case, checks that screen burns, leaves the test there ("Back", as a player may), then checks this
+    /// battle and a fresh one draw no ship burning that is not hurt.
+    /// </summary>
+    public async Task ScriptAfterBench(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        var bench = new BattleBench();
+        bench.Fast();
+        AddChild(bench);
+        int waited = 0;
+        while (bench.FeelScreen == null && waited++ < 20000) await Frames(1);
+        sc.Check(bench.FeelScreen != null, $"the drawing test reaches its feel case ({waited} frames)");
+        if (bench.FeelScreen is TacticalScreen feel)
+        {
+            int most = 0;
+            for (int i = 0; i < 90; i++) { await Frames(1); most = Math.Max(most, feel.ForcedBurning); }
+            sc.Check(feel.BenchBurnThird && most > 0, $"the drawing test's own screen draws a third of its ships burning ({most} ships)");
+            await Shot(sc, "after-bench-1-feel-case.png");
+        }
+        bench.Back(); // leave mid-test, the case the static flag got wrong
+        bench.QueueFree();
+        await Frames(5);
+        _cam.Current = true;
+        int here = 0;
+        for (int i = 0; i < 120; i++) { await Frames(1); here = Math.Max(here, ForcedBurning); }
+        sc.Check(!BenchBurnThird && here == 0, $"this battle, open during the drawing test, draws no ship burning that is not hurt (flag {BenchBurnThird}, {here} ships)");
+        await Shot(sc, "after-bench-2-this-battle.png");
+        var fresh = new TacticalScreen { Setup = TacticalScript.SetupFor("fighters") };
+        AddChild(fresh);
+        int there = 0;
+        for (int i = 0; i < 150; i++) { await Frames(1); there = Math.Max(there, fresh.ForcedBurning); }
+        sc.Check(!fresh.BenchBurnThird && there == 0, $"a real battle started after the drawing test draws no ship burning that is not hurt (flag {fresh.BenchBurnThird}, {there} ships)");
+        await Shot(sc, "after-bench-3-new-battle.png");
         sc.Finish(GetTree());
     }
 }
