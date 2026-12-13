@@ -1278,6 +1278,33 @@ public class TacticalBattleTests
         Assert.Equal(full / 2, half);
     }
 
+    [Fact] // m7-battle-tactical T107b, §18.4 (Ponytail on #607: a side is never told the id of a killer it does not see)
+    public void AnUnseenKillerIsNotNamed()
+    {
+        // a Shiv (reach 10, sight 6) kills a Decree (sight 6) on one volley; a Wasp (sight 10) beside the Shiv sees the Decree for the
+        // Collective; firing reveals nothing here (FiringRevealsTicks 0)
+        (int Hand, int Observer) Run(int gap)
+        {
+            var b = Fix(new[] { "Shiv", "Wasp" }, new[] { "Decree" }, NoClose with { FiringRevealsTicks = 0 });
+            b.Begin();
+            b.PutForTest(0, new Tile(0, -4), 3);
+            b.PutForTest(1, new Tile(-1, -4), 3);
+            b.PutForTest(2, new Tile(0, -4 + gap), 0);
+            b.SetBehaviourForTest(1, Behaviour.Passive); b.SetBehaviourForTest(2, Behaviour.Passive);
+            b.SetShieldForTest(2, 0); b.SetHullForTest(2, 1);
+            int hand = -2, obs = -2;
+            for (int i = 0; i < 400 && b.Phase == Phase.Running && (hand == -2 || obs == -2); i++)
+            {
+                b.Step();
+                foreach (var d in b.DrainEvents(Side.Hand).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) hand = d.By;
+                foreach (var d in b.DrainEvents(null).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) obs = d.By;
+            }
+            return (hand, obs);
+        }
+        Assert.Equal((-1, 0), Run(9)); // 9 hexes: the Decree never saw the Shiv: its side learns it died, not who did it
+        Assert.Equal((0, 0), Run(4));  // 4 hexes: seen, so named
+    }
+
     [Fact] // m7-battle-tactical T107, §6.7 (pace report A: a unit that fires is seen, on its tile, by the side it fired at for FiringRevealsTicks)
     public void FiringRevealsTheShooter()
     {

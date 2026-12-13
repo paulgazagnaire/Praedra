@@ -165,8 +165,12 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>The engine would take a Move for this own unit: engines that still turn (the engine's integer sublight) and no Hold beam on it.
     /// rule: m7-battle-tactical §11 (Move), §16.1 (an admiral gives only orders the engine takes; pace report D)</summary>
-    private bool CanMove(UnitView u) =>
-        u.HeldBy == -1 && (u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0);
+    private bool CanMove(UnitView u) => u.HeldBy == -1 && EnginesTurn(u);
+
+    /// <summary>Its engines still turn: the engine's integer sublight, sublight x (4 - engine hits) / 4, is above 0. A sublight-3 ship (Decree,
+    /// Writ) stops at 3 engine hits, a sublight-1 ship (Barge) at the first. The one test for "can move" in this admiral (Ponytail on #606).
+    /// rule: m7-battle-tactical §3 (speed row)</summary>
+    private bool EnginesTurn(UnitView u) => u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0;
 
     private void Give(IOrderSink sink, TacticalOrder o, IEnumerable<UnitView> units, int tick)
     {
@@ -568,7 +572,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         foreach (var u in caps)
         {
             var c = C(u.ClassName);
-            if (!c.HasWeapon || u.Hits is not { Count: > 3 } h || h[1] < 4 || h[3] >= 4 || u.Order == OrderKind.Retreat) continue;
+            if (!c.HasWeapon || u.Hits is not { Count: > 1 } h || h[1] < 4 || !EnginesTurn(u) || u.Order == OrderKind.Retreat) continue;
             if (!Free(u, tick)) continue;
             if (!CanJump(u)) { StandOff(view, u, known, orders, tick); continue; }
             // never the side's only interdiction field, never a carrier with squadrons out on the field (Admiral on QA-155)
