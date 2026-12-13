@@ -1,34 +1,27 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using Praedra.Core.Map;
-using Side = Praedra.Core.Clock.Side;
 
 namespace PraedraViewer;
 
-// Lanes you hold (Paul 2026-12-13: "a controlled lane segment must visually represent its state ... dots transferring between the 2 systems,
-// like a very high point of view of the commercial traffic ... a small change of color"; then "so be subtle with it").
-// A great-route link that pays you a toll is drawn in your colour, a little wider, and carries traffic: one-pixel dots of your colour going both ways, one
-// stream on each side of the line. A link of yours a raider has cut turns amber and its traffic stops. Pointing at a great-route link lights it,
-// and the screen shows what it gains you (GameScreen.Lanes.cs). rule: m6-lane-tolls §T-7 (own side only; the enemy's tolls are never shown).
+// Lanes you hold (Paul 2026-12-13, second design): "A controlled segment's design changes from a solid line to a 2way VERY dense traffic
+// representation ... if today's segment is 2px wide, then we'll have two 1px lanes hugging each other with traffic in both ways ... dots of
+// different sizes: 1px, 2px, and 3px length, varying a lot and moving in both directions ... keep the same color as today for now".
+// So a great-route link that pays you a toll has no line: two lanes, one screen pixel each, side by side where the line was (as wide as
+// today's line on a Retina screen), packed with dashes 1 to 3 pixels long, one lane going each way. A link a raider has cut is a plain
+// line again: its traffic has stopped. Pointing at a great-route link lights it, and the screen shows what it gains you (GameScreen.Lanes.cs).
+// rule: m6-lane-tolls §T-7 (own side only; the enemy's tolls are never shown).
 public partial class GalaxyView
 {
-    /// <summary>Traffic from the opening zoom (on), or only from NameZoom, where names and everything that moves come in (off; map declutter
-    /// 2026-11-18, pick 2). DEFAULT off, for Paul's A/B.</summary>
-    public static bool TrafficAtEveryZoom = false;
-    /// <summary>True for a great-route link of yours that a raider has cut: amber, no traffic. Set by the owner. rule: m6-lane-tolls §T-5, §T-7.</summary>
+    /// <summary>True for a great-route link of yours that a raider has cut: no traffic. Set by the owner. rule: m6-lane-tolls §T-5, §T-7.</summary>
     public Func<Lane, bool> IsCutLane;
     /// <summary>The great-route link under the mouse (its index in Galaxy.Lanes), or -1. Only when no system is under it.</summary>
     public int HoveredLane { get; private set; } = -1;
 
-    // a paying link in your full colour and a cut one in amber, both a little wider than a plain great route, so a held lane reads at the
-    // opening zoom (Paul 2026-12-13 card: "A, plus a stronger tint"; a 0.45 tint at the old width hardly showed)
-    const float PayingAlpha = 1f, CutTint = 0.85f, CutRouteAlpha = 0.9f;
-    const float HeldLaneWidth = 1.5f;        // layout px; plain great routes 1, the focused system's links 1.6
-    const float LaneHoverPx = 5f;            // layout px from a link that still points at it
-    const float TrafficSpacing = 28f;        // layout px between two dots of one stream, on average
-    const float TrafficSpeed = 8f;           // layout px per second: slow, seen from very high up
-    const float TrafficOffset = 2.5f;        // each stream this far off the line (a hair of space between), so the two directions read
-    const float TrafficAlpha = 0.9f;
+    const float LaneHoverPx = 5f;              // layout px from a link that still points at it
+    const float TrafficPixelsPerSecond = 12f;  // screen pixels per second, each lane its own way
+    const int TrafficPeriod = 4096;            // length of the dash pattern before it repeats (screen pixels), far longer than any link
 
     TrafficLayer _traffic;
 
@@ -41,18 +34,8 @@ public partial class GalaxyView
         MoveChild(_traffic, after);
     }
 
-    bool TrafficShown => _showRoutes && (TrafficAtEveryZoom || _zoom >= NameZoom);
-
-    /// <summary>A great-route link's colour: the quiet grey, yours while it pays, amber while a raider has it cut.</summary>
-    Color GreatLaneColor(Lane lane)
-    {
-        if (IsCutLane?.Invoke(lane) == true) return new Color(MajorRouteColor.Lerp(Ui.Warn, CutTint), CutRouteAlpha);
-        if (IsPayingLane?.Invoke(lane) == true) return new Color(SideColor(Player ?? Side.Hand), PayingAlpha);
-        return new Color(MajorRouteColor, GreatRouteAlpha);
-    }
-
-    /// <summary>A great-route link's width: a held link (paying or cut) a little wider than a plain one.</summary>
-    float GreatLaneWidth(Lane lane) => IsPayingLane?.Invoke(lane) == true || IsCutLane?.Invoke(lane) == true ? HeldLaneWidth : GreatRouteWidth;
+    /// <summary>True for a great-route link drawn as traffic instead of a line: it pays you a toll today and no raider has cut it.</summary>
+    bool CarriesTraffic(Lane lane) => lane.Tier == 1 && IsPayingLane?.Invoke(lane) == true && IsCutLane?.Invoke(lane) != true;
 
     /// <summary>The great-route link nearest the point within LaneHoverPx, away from the dots at its ends, or -1.</summary>
     int LaneAt(Vector2 at)
@@ -81,56 +64,103 @@ public partial class GalaxyView
     /// <summary>A link's direction on screen (unit length), so its card can sit beside it instead of over it.</summary>
     public Vector2 LaneDir(int lane) => (SystemScreen(Galaxy.Lanes[lane].B) - SystemScreen(Galaxy.Lanes[lane].A)).Normalized();
 
-    /// <summary>A small fixed scatter per link and dot, so the streams don't march in step. Screen only: no game state, no draws.</summary>
-    static float Scatter(int lane, int dot, int dir)
+    // the dash pattern of one lane: dashes 1, 2 or 3 pixels long, mostly 1-pixel gaps, now and then 2 or 3 (very dense, Paul).
+    // Fixed at start from a hash: screen only, no game state, no draws from the game's dice.
+    static readonly bool[] DashesOut = DashPattern(0x9E3779B9u), DashesBack = DashPattern(0x85EBCA6Bu);
+
+    static bool[] DashPattern(uint seed)
     {
-        uint h = (uint)(lane * 73856093) ^ (uint)(dot * 19349663) ^ (uint)((dir + 2) * 83492791);
-        h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
-        return (h & 1023) / 1023f;
+        var on = new bool[TrafficPeriod];
+        uint h = seed;
+        int i = 0;
+        while (i < TrafficPeriod)
+        {
+            h = Hash(h);
+            int dash = 1 + (int)(h % 3);
+            int g = (int)((h >> 8) % 10), gap = g < 6 ? 1 : g < 9 ? 2 : 3;
+            for (int k = 0; k < dash && i < TrafficPeriod; k++) on[i++] = true;
+            i += gap;
+        }
+        return on;
+    }
+
+    static uint Hash(uint h)
+    {
+        h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16;
+        return h + 0x9E3779B9u;
     }
 
     sealed partial class TrafficLayer : Node2D
     {
         readonly GalaxyView _v;
+        readonly List<Vector2> _pts = new();
+        readonly List<int> _idx = new();
+        int _shift = int.MinValue;
 
         public TrafficLayer(GalaxyView v)
         {
             _v = v;
-            ShowBehindParent = true;   // under the lines, the worlds and the names: a dot reaching a world goes in behind it
+            ShowBehindParent = true;   // under the worlds and the names: traffic reaching a world goes in behind it
         }
 
+        // the map redraws this layer whenever it draws; here it moves the traffic on by whole pixels
         public override void _Process(double delta)
         {
-            if (_v.TrafficShown && _v.IsPayingLane != null) QueueRedraw();
+            if (!_v._showRoutes || _v.IsPayingLane == null) return;
+            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond);
+            if (shift == _shift) return;
+            _shift = shift;
+            QueueRedraw();
         }
 
         public override void _Draw()
         {
-            if (!_v.TrafficShown || _v.IsPayingLane == null || _v.Galaxy == null) return;
-            float t = Time.GetTicksMsec() / 1000f;
-            var screen = new Rect2(Vector2.Zero, _v.Size).Grow(20);
-            var col = new Color(_v.SideColor(_v.Player ?? Side.Hand).Lightened(0.35f), TrafficAlpha);
-            float clear = _v.SystemRadius + 1f;
+            if (!_v._showRoutes || _v.IsPayingLane == null || _v.Galaxy == null) return;
+            float unit = _v.LayoutPx();   // screen pixels per layout pixel (2 on a Retina screen)
+            var screen = new Rect2(Vector2.Zero, _v.Size * unit).Grow(4);   // in screen pixels, from the map's own origin
+            var col = new Color(MajorRouteColor, PayingRouteAlpha);       // today's colour of a paying link (Paul: keep it for now)
+            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond);
+            _pts.Clear(); _idx.Clear();
             for (int k = 0; k < _v.Galaxy.Lanes.Count; k++)
             {
                 var lane = _v.Galaxy.Lanes[k];
-                if (lane.Tier != 1 || !_v.IsPayingLane(lane)) continue;
-                var a = _v.SystemScreen(lane.A); var b = _v.SystemScreen(lane.B);
-                if (!screen.HasPoint(a) && !screen.HasPoint(b) && !_v.SegmentMayCross(a, b)) continue;
+                if (!_v.CarriesTraffic(lane)) continue;
+                var a = _v.SystemScreen(lane.A) * unit; var b = _v.SystemScreen(lane.B) * unit;
                 var d = b - a;
-                float len = d.Length(), run = len - 2 * clear;
-                if (run < 6f) continue;
-                var dir = d / len;
-                var side = new Vector2(-dir.Y, dir.X) * TrafficOffset;
-                int n = Math.Max(1, (int)(run / TrafficSpacing));
-                for (int s = -1; s <= 1; s += 2)
-                    for (int i = 0; i < n; i++)
-                    {
-                        float along = Mathf.PosMod(t * TrafficSpeed + (i + Scatter(k, i, s) * 0.6f) * run / n + k * 7.3f, run);
-                        var p = (s > 0 ? a + dir * (clear + along) : b - dir * (clear + along)) + side * s;
-                        DrawRect(new Rect2(p.Floor(), Vector2.One), col);   // one layout pixel, on the pixel grid
-                    }
+                bool xMajor = Mathf.Abs(d.X) >= Mathf.Abs(d.Y);
+                float run = xMajor ? Mathf.Abs(d.X) : Mathf.Abs(d.Y);
+                if (run < 2f) continue;
+                int sgn = (xMajor ? d.X : d.Y) >= 0 ? 1 : -1;
+                float slope = xMajor ? d.Y / d.X : d.X / d.Y;
+                float major0 = xMajor ? a.X : a.Y, minor0 = xMajor ? a.Y : a.X;
+                int start = Mathf.FloorToInt(major0), n = (int)run;
+                uint lh = Hash((uint)k * 2654435761u);
+                int outAt = (int)(lh % TrafficPeriod), backAt = (int)((lh >> 12) % TrafficPeriod);
+                // one pixel column at a time along the link's long axis: the true line passes between the two lanes' pixels
+                for (int s = 0; s <= n; s++)
+                {
+                    int maj = start + s * sgn;
+                    int mi = Mathf.FloorToInt(minor0 + (maj + 0.5f - major0) * slope - 0.5f);
+                    bool outLit = DashesOut[(s - shift + outAt) & (TrafficPeriod - 1)];   // from A to B
+                    bool backLit = DashesBack[(s + shift + backAt) & (TrafficPeriod - 1)];   // from B to A
+                    if (outLit) Pixel(xMajor ? new Vector2(maj, mi) : new Vector2(mi, maj), screen, unit);
+                    if (backLit) Pixel(xMajor ? new Vector2(maj, mi + 1) : new Vector2(mi + 1, maj), screen, unit);
+                }
             }
+            if (_idx.Count == 0) return;
+            var cols = new Color[_pts.Count];
+            Array.Fill(cols, col);
+            RenderingServer.CanvasItemAddTriangleArray(GetCanvasItem(), _idx.ToArray(), _pts.ToArray(), cols);
+        }
+
+        /// <summary>One screen pixel at (x, y) in screen pixels from the map's origin, as two triangles in layout px.</summary>
+        void Pixel(Vector2 p, Rect2 screen, float unit)
+        {
+            if (!screen.HasPoint(p)) return;
+            int b = _pts.Count;
+            var o = p / unit; float w = 1f / unit;
+            _pts.Add(o); _pts.Add(o + new Vector2(w, 0)); _pts.Add(o + new Vector2(w, w)); _pts.Add(o + new Vector2(0, w));
+            _idx.Add(b); _idx.Add(b + 1); _idx.Add(b + 2); _idx.Add(b); _idx.Add(b + 2); _idx.Add(b + 3);
         }
     }
 }

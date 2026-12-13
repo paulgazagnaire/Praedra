@@ -434,7 +434,8 @@ public partial class GalaxyView : Control
     // Route widths and brightness (Paul 2026-11-18, pick 4 "a bit too big": great 1.8 -> 1.0 px, others 1.0 -> 0.6 px, the pointed
     // system's links 2.6 / 1.8 -> 1.6 / 1.0 px). In layout px: the window scale multiplies them (x1.11 at 1600x1000, about x2.1 on Retina).
     const float GreatRouteWidth = 1.0f, GreatRouteAlpha = 0.40f;
-    // a great-route link you hold (paying or cut) has its own colour and width: GalaxyView.Traffic.cs (m6-lane-tolls §T-7)
+    // a great-route link that pays the player a toll is drawn as two lanes of traffic in this colour (GalaxyView.Traffic.cs; m6-lane-tolls §T-7)
+    const float PayingRouteAlpha = 0.80f;
     const float RouteWidth = 0.6f, RouteAlpha = 0.22f;
     const float FocusGreatWidth = 1.6f, FocusRouteWidth = 1.0f;
     // the move preview: solid legs on a route, dashes for a free jump (one dashed style per meaning, map declutter 2026-11-18)
@@ -450,6 +451,7 @@ public partial class GalaxyView : Control
     public override void _Draw()
     {
         _halos?.QueueRedraw();   // the dotted halos follow the map's marks in the same frame (GalaxyView.Halos.cs)
+        _traffic?.QueueRedraw();  // and the lanes' traffic its links (GalaxyView.Traffic.cs)
         if (Galaxy == null) return;
         // the backdrop paints the background itself, and its veil, so the sector colours (drawn after it, behind the map) sit over the veil
         if (_backdrop == null) DrawRect(new Rect2(Vector2.Zero, Size), Ui.MapBg);
@@ -498,7 +500,7 @@ public partial class GalaxyView : Control
             var lane = Galaxy.Lanes[_drawOrder[k]];
             var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
             if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
-            if (lane.Tier == 1) DrawLine(a, b, GreatLaneColor(lane), GreatLaneWidth(lane), true);   // yours paying, cut, or plain (GalaxyView.Traffic.cs)
+            if (lane.Tier == 1) { if (!CarriesTraffic(lane)) DrawLine(a, b, new Color(MajorRouteColor, GreatRouteAlpha), GreatRouteWidth, true); }   // a paying link of yours is traffic instead (GalaxyView.Traffic.cs)
             else DrawLine(a, b, new Color(LaneColor, RouteAlpha), RouteWidth, true);
         }
         // the great-route link under the mouse lights up as the focused system's links do (its card: GameScreen.Lanes.cs)
