@@ -954,16 +954,52 @@ public sealed partial class TacticalBattle
             if (AnyCanHurt()) _noFightFrom = -1;
             else if (_noFightFrom < 0) _noFightFrom = Tick;
             else if (Tick - _noFightFrom >= _p.NoFightTicks) { Emit(new NoFightLeft(Tick), 7); Finish(false, true); return; }
+            // a side with only hulks left that the other side can hurt loses after HulkTicks; its hulks count as destroyed (Admiral on QA-155)
+            if (_p.HulksEndBattle)
+            {
+                int hs = HulkSide(Hand) ? Hand : HulkSide(Coll) ? Coll : -1;
+                if (hs < 0 || !CanHurtSide(1 - hs)) { _hulksFrom = -1; _hulkSide = -1; }
+                else if (_hulksFrom < 0 || _hulkSide != hs) { _hulksFrom = Tick; _hulkSide = hs; }
+                else if (Tick - _hulksFrom >= _p.HulkTicks)
+                {
+                    Emit(new HulksLost(Tick, SideOf(hs)), 7);
+                    foreach (var v in _u) if (v.S == hs && v.OnField) Kill(v, -1);
+                    Finish(false, false, true);
+                    return;
+                }
+            }
         }
         if (Tick + 1 >= _p.TickCap) Finish(true);
     }
 
     /// <summary>Some unit can damage some enemy unit on the field: a working weapon whose shot hurts it with its shield as it is now, or a
     /// squadron's torpedoes left. Docked squadrons of a carrier on the field count (they can launch). rule: m7-battle-tactical §17.3</summary>
-    private bool AnyCanHurt()
+    private bool AnyCanHurt() => CanHurtSide(Hand) || CanHurtSide(Coll);
+
+    /// <summary>A hulk: a capital ship with no working weapon and no working engines: it can neither hurt nor move. rule: §17.3 (QA-155)</summary>
+    private bool Hulk(U u) => !u.C.IsSquadron && SublightNow(u) <= 0 && !u.C.Batteries.Where((b, i) => Guns(u, b) > 0).Any() && (u.Torps <= 0 || u.Hits[1] >= 4);
+
+    /// <summary>Side s has units in the battle and every one of them is a hulk (a squadron out or docked aboard a carrier on the field is not).</summary>
+    private bool HulkSide(int s)
+    {
+        bool any = false;
+        foreach (var u in _u)
+        {
+            if (u.S != s || u.End != UnitEnd.OnField) continue;
+            bool present = u.OnField || (u.Docked && u.Carrier >= 0 && _u[u.Carrier].OnField);
+            if (!present) continue;
+            if (u.C.IsSquadron || !Hulk(u)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>Side s can hurt some enemy unit on the field now (as <see cref="AnyCanHurt"/>, one side only).</summary>
+    private bool CanHurtSide(int s)
     {
         foreach (var u in _u)
         {
+            if (u.S != s) continue;
             bool present = u.OnField || (u.Docked && u.Carrier >= 0 && _u[u.Carrier].OnField);
             if (!present || u.End != UnitEnd.OnField) continue;
             foreach (var t in _u)
@@ -978,7 +1014,7 @@ public sealed partial class TacticalBattle
         return false;
     }
 
-    private void Finish(bool cap, bool noFight = false)
+    private void Finish(bool cap, bool noFight = false, bool hulks = false)
     {
         _endedByCap = cap;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
@@ -1014,7 +1050,7 @@ public sealed partial class TacticalBattle
         {
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
-            EndedByCap = cap, EndedNoFight = noFight, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
+            EndedByCap = cap, EndedNoFight = noFight, EndedHulks = hulks, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
         };
         Emit(new BattleEnded(Tick, Result), 7);
     }

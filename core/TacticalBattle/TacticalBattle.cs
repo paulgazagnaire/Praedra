@@ -105,6 +105,7 @@ public sealed partial class TacticalBattle
     private long _seq;
     private int _firstSight = -1, _firstShot = -1, _forcedOut;
     private bool _endedByCap;
+    private int _hulksFrom = -1, _hulkSide = -1; // the stretch in which one side has only hulks left and the other can hurt them (QA-155)
     private int _noFightFrom = -1; // first beat of the current stretch in which no unit can hurt any enemy (Admiral on QA-154 B)
     private int[] _zoneDepth = new int[2];
     // wing ids: a carrier's launched squadrons take the carrier's id; squadrons that start launched take WingBase + side; SetWing takes new ones

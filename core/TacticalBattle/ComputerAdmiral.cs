@@ -540,8 +540,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>
     /// A ship whose guns are all shot away leaves on its own, away from the enemy, if its engines and hyperdrive still work: it can only be
-    /// killed (Admiral on QA-155). Not a ship born without guns, not one with its field or Hold beam on, not a carrier with squadrons still in
-    /// the battle (they still hurt). rule: §16.4.7
+    /// killed (Admiral on QA-155). Not a ship born without guns, not the side's only ship with an interdiction field, not a carrier with
+    /// squadrons out on the field (they still hurt, and need its berths). rule: §16.4.7
     /// </summary>
     private void GunlessOut(SideView view, List<UnitView> caps, List<UnitView> known, List<MarkerView> fresh, IOrderSink orders, int tick)
     {
@@ -550,8 +550,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         {
             var c = C(u.ClassName);
             if (!c.HasWeapon || u.Hits is not { Count: > 3 } h || h[1] < 4 || h[3] >= 4 || u.Order == OrderKind.Retreat || !CanJump(u)) continue;
-            if (u.Interdicting || u.Holding >= 0 || !Free(u, tick)) continue;
-            if (view.Own.Any(q => q.IsSquadron && q.Carrier == u.Id)) continue;
+            if (!Free(u, tick)) continue;
+            // never the side's only interdiction field, never a carrier with squadrons out on the field (Admiral on QA-155)
+            if (c.GravityWell > 0 && !caps.Any(o => o.Id != u.Id && C(o.ClassName).GravityWell > 0)) continue;
+            if (view.Own.Any(q => q.IsSquadron && q.Carrier == u.Id && !q.Docked)) continue;
             (go ??= new()).Add(u);
         }
         if (go == null) return;

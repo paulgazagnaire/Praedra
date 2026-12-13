@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No default filter: for the CI jobs that run the Play and Speed tests alone (with their own filter). See test.runsettings. -->
+<RunSettings>
+  <RunConfiguration>
+  </RunConfiguration>
+</RunSettings>

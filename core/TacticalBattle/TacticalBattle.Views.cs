@@ -217,7 +217,7 @@ public sealed partial class TacticalBattle
         M(Tick); M((int)Phase);
         var r = _rng.Export();
         M((long)r.State); M((long)r.Increment); M(r.Draws);
-        M(_hidingEnded ? 1 : 0); M(_noFightFrom);
+        M(_hidingEnded ? 1 : 0); M(_noFightFrom); M(_hulksFrom); M(_hulkSide);
         for (int s = 0; s < 2; s++)
         {
             M(_closed[s]); M(_lastShot[s]); M(_closingActive[s] ? 1 : 0); M(_clockFrom[s]); M(_quietFloor[s]); M(_blockedByInterdiction[s] ? 1 : 0); M(_brokeOff[s] ? 1 : 0); M(_breakSeen[s] ? 1 : 0); M(_trapUnit[s]); M((int)_trapHint[s]); M(_trapTick[s]); M(_trapStart[s]);
