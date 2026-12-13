@@ -39,6 +39,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private bool _started, _leaving, _sprung, _engaged, _broke;
     private int _formStart = -1;
     private int _firstPlaced = -1; // the tick the first ship of a forming line stood on its slot (-1: none yet)
+    private HashSet<Tile> _debris = new(); // the side's known debris this think (membership only)
     private int _lastReachEdge; // our reach minus theirs at the last read with anybody known (seen or a fresh marker)
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
@@ -162,8 +163,22 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         }
     }
 
+    /// <summary>The engine would take a Move for this own unit: engines that still turn (the engine's integer sublight) and no Hold beam on it.
+    /// rule: m7-battle-tactical §11 (Move), §16.1 (an admiral gives only orders the engine takes; pace report D)</summary>
+    private bool CanMove(UnitView u) =>
+        u.HeldBy == -1 && (u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0);
+
     private void Give(IOrderSink sink, TacticalOrder o, IEnumerable<UnitView> units, int tick)
     {
+        if (o is MoveOrder mo)
+        {
+            // a body move leaves out a ship that cannot move (it would refuse the whole order) and is never aimed at known debris
+            if (mo.Waypoints.Any(w => _debris.Contains(w) || (_ctx != null && !_ctx.In(w)))) return;
+            var all = units.ToList();
+            var ok = all.Where(CanMove).ToList();
+            if (ok.Count == 0) return;
+            if (ok.Count < all.Count) { o = mo with { Units = ok.Select(u => u.Id).ToList() }; units = ok; }
+        }
         foreach (var u in units)
         {
             if (u.Order != OrderKind.None) Replaced.Add((tick, u.Id));
@@ -255,6 +270,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     {
         if (view.Phase != Phase.Running) return;
         int tick = view.Tick;
+        _debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var caps = view.Own.Where(u => !u.IsSquadron).OrderBy(u => u.Id).ToList();
         if (!_started)
         {
@@ -273,7 +289,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         // (Admiral, QA-154). rule: §16.4.2, §16.4.10
         var known = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
         var seen = known.Where(e => !Soon(e.Anchor)).ToList();
-        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !known.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
+        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !C(mk.ClassName).IsSquadron && !known.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
         // hull left plus shield MAXIMUM of ships still alive, never current shields: a leave follows real damage, not a shield flicker (Admiral on #585)
         var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.ShieldMax, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
         var theirs = known.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
@@ -706,9 +722,14 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var wing = view.Own.Where(q => q.IsSquadron && !q.Docked && q.Carrier == _scoutCarrier).ToList();
         if (wing.Count == 0 || wing.Any(q => q.Order == OrderKind.Move) || !wing.All(q => Free(q, tick))) return;
         int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(1, Field.Steps(lead, goal));
-        int ahead = Math.Min(c, 6);
-        var to = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
-        if (_ctx != null && (!_ctx.In(to) || Soon(to))) return;
+        // the nearest tile at most 6 ahead along the line that is open as far as the side knows (never a known rock: the engine refuses it)
+        Tile? pick = null;
+        for (int ahead = Math.Min(c, 6); ahead >= 1 && pick == null; ahead--)
+        {
+            var t = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
+            if (!_debris.Contains(t) && (_ctx == null || (_ctx.In(t) && !Soon(t)))) pick = t;
+        }
+        if (pick is not Tile to) return;
         if (wing.All(q => Field.Steps(q.Anchor, to) <= 1)) return;
         Give(orders, new MoveOrder(wing.Select(q => q.Id).ToList(), new[] { to }), wing, tick);
     }

@@ -138,7 +138,8 @@ public sealed partial class TacticalBattle
     /// <summary>
     /// The tiles this side sees right now: within a unit's sight radius of any tile of its footprint with a line clear of debris, or next to one
     /// of them (§6.4), as <c>Sees</c> measures it (a big ship sees from every tile it covers). An enemy on such a tile is shown unless it hides
-    /// (passive and quiet, §6.3). For the screen's fog shading; read-only. rule: m7-battle-tactical §6, §18.2
+    /// (passive and quiet, §6.3); the tiles of every enemy the side sees are in it too (a firer revealed by its shots, §6.7; hiding ended, §17.2a).
+    /// For the screen's fog shading; read-only. rule: m7-battle-tactical §6, §18.2
     /// </summary>
     public IReadOnlyList<Tile> SightTiles(Side side)
     {
@@ -159,6 +160,10 @@ public sealed partial class TacticalBattle
                         if (Field.Steps(o, t) <= 1 || (Field.Within(o, t, r) && _field.Clear(o, t))) seen[i] = true;
                     }
         }
+        // an enemy the side sees outside its sight (revealed by its own gunfire, or after hiding has ended) lights the tiles it stands on. rule: §6.7, §17.2a
+        foreach (var e in _u)
+            if (e.S != s && e.OnField && _seen[s][e.Id])
+                foreach (var t in e.Tiles) if (_field.In(t)) seen[_field.Idx(t)] = true;
         var list = new List<Tile>();
         foreach (var t in _field.Tiles) if (seen[_field.Idx(t)]) list.Add(t);
         return list;
@@ -232,7 +237,7 @@ public sealed partial class TacticalBattle
             M(u.Id); M((int)u.End); M(u.Anchor.X); M(u.Anchor.Y); M(u.Facing); M(u.Hull); M(u.Shield);
             foreach (int x in u.Hits) M(x);
             M((int)u.Beh); M((int)u.Kind); M(u.Target); M(u.Stepping ? 1 : 0); M(u.Progress); M(u.Turning ? 1 : 0); M(u.TurnLeft);
-            M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.LastHitBeat);
+            M(u.Countdown); M(u.PathIdx); M(u.Path.Count); M(u.LastShot); M(u.RevealUntil); M(u.LastHitBeat);
             M(u.HasClaim ? 1 : 0); M(u.Claim.X); M(u.Claim.Y); // the firing-tile claim steers other ships' plans (Ponytail on #578)
             foreach (int c in u.Cool) M(c);
             foreach (int t in u.ArcTarget) M(t);

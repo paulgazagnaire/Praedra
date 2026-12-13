@@ -1258,6 +1258,63 @@ public class TacticalBattleTests
         Assert.InRange(half * 100, today * 49, today * 51);
     }
 
+    [Fact] // m7-battle-tactical §10.9 (pace report lever ShieldRegenPercent: regeneration scaled like the damage)
+    public void ShieldRegenScale()
+    {
+        long After(int pct)
+        {
+            var b = Fix(new[] { "Writ" }, new[] { "Writ" }, NoClose with { ShieldRegenPercent = pct, NoFightTicks = 1_000_000 });
+            b.Begin();
+            b.SetShieldForTest(0, 0);
+            for (int i = 0; i < 10; i++) b.Step(); // one beat: the Writs stand far apart, nobody is hit
+            return U(b, 0).Shield;
+        }
+        Assert.Equal(100, new TacticalParams().ShieldRegenPercent); // DEFAULT 100 = today
+        long full = After(100), half = After(50);
+        Assert.Equal(TacticalData.Default.Class("Writ").RegenMilli, full);
+        Assert.Equal(full / 2, half);
+    }
+
+    [Fact] // m7-battle-tactical T107, §6.7 (pace report A: a unit that fires is seen, on its tile, by the side it fired at for FiringRevealsTicks)
+    public void FiringRevealsTheShooter()
+    {
+        // a Shiv (reach 10, sight 6) fires at a Decree 9 hexes south (sight 6); a Wasp (sight 10) beside the Shiv sees the Decree for the Collective
+        (int Shot, List<int> Seen, bool MarkerAfter, int UnknownSalvoes) Run(int reveal)
+        {
+            var b = Fix(new[] { "Shiv", "Wasp" }, new[] { "Decree" }, NoClose with { FiringRevealsTicks = reveal, NoFightTicks = 1_000_000 });
+            b.Begin();
+            b.PutForTest(0, new Tile(0, -4), 3);
+            b.PutForTest(1, new Tile(-1, -4), 3);
+            b.PutForTest(2, new Tile(0, 5), 0);
+            b.DrainEvents(Side.Hand);
+            int shot = -1; var seen = new List<int>(); int unknown = 0;
+            for (int i = 0; i < 400 && b.Phase == Phase.Running; i++)
+            {
+                b.Step();
+                foreach (var e in b.DrainEvents(Side.Hand).OfType<Salvo>())
+                {
+                    if (shot < 0 && e.Target == 2) shot = e.Tick;
+                    if (e.Shooter < 0 && e.Tick > shot && e.Tick <= shot + reveal) unknown++; // the first volley lands unseen (an ambush keeps it)
+                }
+                if (b.View(Side.Hand).Enemies.Any(x => x.Id == 0)) seen.Add(b.Tick);
+                if (shot >= 0 && b.Tick >= shot + 40) break; // before its broadside, turned onto the Decree, fires a new first volley
+            }
+            return (shot, seen, b.View(Side.Hand).Markers.Any(m => m.Id == 0), unknown);
+        }
+        Assert.Equal(30, new TacticalParams().FiringRevealsTicks); // Admiral 2026-12-13, DEFAULT 3 s
+        var on = Run(30);
+        Assert.True(on.Shot >= 0);
+        Assert.Equal(0, on.UnknownSalvoes);                              // while revealed the target's side sees who shoots it
+        Assert.DoesNotContain(on.Seen, t => t <= on.Shot);               // not seen before the shot
+        Assert.Contains(on.Shot + 2, on.Seen);                           // seen from the next sight update (orders and sight run before guns)
+        Assert.Contains(on.Shot + 30, on.Seen);
+        Assert.DoesNotContain(on.Seen, t => t > on.Shot + 32);           // then out of sight again
+        Assert.True(on.MarkerAfter);                                     // a last-seen marker where it fired from
+        var off = Run(0);
+        Assert.True(off.Shot >= 0);
+        Assert.Empty(off.Seen);                                          // switch off: never seen
+    }
+
     // ---------------------------------------------------------------- closing field fixes from play (Admiral 2026-12-12)
 
     private static int StraightRun(Tile a, int sublight)

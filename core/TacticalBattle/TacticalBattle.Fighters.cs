@@ -441,6 +441,7 @@ public sealed partial class TacticalBattle
         }
         if (fired == 0) return;
         u.LastShot = Tick;
+        if (_p.FiringRevealsTicks > 0) u.RevealUntil = Tick + _p.FiringRevealsTicks; // rule: m7-battle-tactical §6.7
         _lastShot[u.S] = Tick;
         if (_firstShot < 0) _firstShot = Tick;
     }
