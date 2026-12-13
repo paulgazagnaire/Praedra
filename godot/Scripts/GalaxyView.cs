@@ -666,8 +666,8 @@ public partial class GalaxyView : Control
     /// "hover on a system still displays the old sector systems names. remove this feature").</summary>
     int PointedSector => ZonesOn ? -1 : HoveredSector >= 0 ? HoveredSector : Hovered >= 0 ? _sectorOf[Hovered] : -1;
 
-    /// <summary>Is the name of this system wanted now? Yours from <see cref="NameZoom"/>; any other only while its sector or dot is pointed
-    /// at, or it is selected; everything while Alt is held (Paul 2026-11-18, picks 1 and 9).</summary>
+    /// <summary>Is the name of this system wanted now? Yours from <see cref="NameZoom"/>; any other only while its dot is pointed at (or, on
+    /// the sector map, its sector), or it is selected; everything while Alt is held (Paul 2026-11-18, picks 1 and 9).</summary>
     public bool NameWanted(int i)
     {
         if (i == Selected || i == Hovered || _showAllNames) return true;
