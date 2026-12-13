@@ -174,6 +174,7 @@ public partial class TacticalScreen : Control
     /// <summary>After each engine tick: read the view and the events.</summary>
     void AfterTick()
     {
+        if (_b.Phase != Phase.Deployment) _ordered.Clear(); // the engine has taken the orders given while paused: its view shows them now
         RefreshView();
         foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
         FlushSquadronLines();
@@ -245,9 +246,10 @@ public partial class TacticalScreen : Control
     {
         switch (e)
         {
-            case Salvo s: OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
+            case Salvo s: _salvoLog.Add((s.Shooter, s.Target, s.Guns, s.Hits)); OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
             case Damage d: OnDamage(d); OnHitCounted(d); SoundDamage(d); break;
             case UnitDestroyed d:
+                _killLog.Add((d.Tick, d.Unit, d.By));
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
                 Feed($"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
@@ -255,6 +257,7 @@ public partial class TacticalScreen : Control
                 break;
             // the computer admirals' refused orders are theirs, not yours: not shown when you watch (Admiral, after the film strips)
             case OrderRejected when _you == null: break;
+            case OrderRejected r when _toldRefused.Remove(r.Seq): break; // already refused when it was given, paused
             case OrderRejected r:
                 PlayUi("ui-refused", -8);
                 Feed($"Order refused{(_orderWords.TryGetValue(r.Seq, out var w) ? $" ({w})" : "")}: {TacticalLook.RejectWords(r.Reason)}.", TacticalLook.Danger);
@@ -335,6 +338,8 @@ public partial class TacticalScreen : Control
         _orderWords[seq] = words;
         SoundOrder(o);
         Ping(o);
+        // paused: the engine takes it at its next step; show it now (Admiral, after the first-five film)
+        if (_b.Phase == Phase.Running && _paused) OrderedWhilePaused(o, seq, words);
         // during deployment orders apply at once: show it now
         if (_b.Phase == Phase.Deployment) AfterTick();
         return seq;

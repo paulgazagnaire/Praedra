@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Praedra.Core.TacticalBattle;
 
 namespace PraedraViewer.Battle;
 
@@ -38,9 +40,42 @@ public partial class TacticalScreen
         var mine = _own.Where(u => u.Side == _eyes).ToList();
         var centre = mine.Count == 0 ? Vector3.Zero : mine.Select(u => TacticalLook.World(u.Anchor)).Aggregate(Vector3.Zero, (a, b) => a + b) / mine.Count;
         float spread = mine.Count == 0 ? 0 : mine.Max(u => (TacticalLook.World(u.Anchor) - centre).Length());
-        _pivot = _pivotGoal = centre + new Vector3(0, 0, north ? 1 : -1) * TacticalLook.T * 4;
-        _dist = _distGoal = Math.Clamp((spread * 2.2f + 12000f) * TacticalLook.PlayZoomScale, MinDist, MaxDist);
+        // frame your fleet AND the centre of the field, where the enemy will come from (Admiral, after the first-five film: the first look showed
+        // only your own rows at the bottom edge)
+        var points = mine.Select(u => TacticalLook.World(u.Anchor)).Append(Vector3.Zero).ToList();
+        var mid = centre * 0.55f; // a little nearer your fleet than halfway: the slant shows more ground at the top of the screen
+        float reach = points.Max(p => (p - mid).Length());
+        _pivot = _pivotGoal = mid;
+        _dist = _distGoal = Math.Clamp(reach * 2.6f + 6000f, MinDist, MaxDist);
         CameraApply();
+        // the defender deploying gets the same play zoom on its own fleet; the arrow points to where the attacker arrived (Admiral, #607 review:
+        // the whole field made the ships too small to place)
+        FitOnScreen(points, _b.Phase == Phase.Deployment);
+    }
+
+    /// <summary>Slides and pulls the opening camera back until every point to frame is in the clear part of the screen: under the fight bar,
+    /// right of the roster, left of the camera buttons (and of Begin battle while deploying). First-five film: the attacker's markers sat
+    /// under the fight panel at the field's top edge, so the bar said "enemy seen" over an empty screen.</summary>
+    void FitOnScreen(List<Vector3> points, bool deploying)
+    {
+        var size = GetViewportRect().Size;
+        if (size.X < 400 || size.Y < 400) return;
+        var clear = new Rect2(new Vector2(260, 220), size - new Vector2(260 + (deploying ? 290 : 160), 220 + 40));
+        float perPx = 2f * Mathf.Tan(Mathf.DegToRad(_cam.Fov / 2)) / size.Y;
+        for (int i = 0; i < 40; i++)
+        {
+            var ps = points.Select(p => _cam.UnprojectPosition(p)).ToList();
+            var box = new Rect2(ps[0], Vector2.Zero);
+            foreach (var p in ps) box = box.Expand(p);
+            if (clear.Encloses(box)) break;
+            // centre the points in the clear part, and back off when they do not fit
+            var d = box.GetCenter() - clear.GetCenter();
+            float k = perPx * _dist;
+            _pivot += Right * d.X * k - Forward * d.Y * k / Mathf.Sin(Mathf.DegToRad(Pitch));
+            if (box.Size.X > clear.Size.X || box.Size.Y > clear.Size.Y) _dist = Math.Min(_dist * 1.08f, MaxDist);
+            _pivotGoal = _pivot; _distGoal = _dist;
+            CameraApply();
+        }
     }
 
     void CameraApply()

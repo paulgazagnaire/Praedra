@@ -497,6 +497,7 @@ public partial class TacticalScreen
         PaintGhostNames(ci, font);
         PaintOffscreenAttackers(ci, font);
         PaintPaused(ci, font);
+        PaintEnemySide(ci, font);
         // last-seen markers: a hollow diamond where the enemy was, with how long ago
         foreach (var m in _view.Markers)
         {
@@ -641,10 +642,10 @@ public partial class TacticalScreen
         else ci.DrawPolyline(new[] { pts[0], pts[1], pts[2], pts[3], pts[0] }, c, width);
     }
 
-    static void Text(CanvasItem ci, Font font, Vector2 at, string s, Color c)
+    static void Text(CanvasItem ci, Font font, Vector2 at, string s, Color c, int size = 16)
     {
-        ci.DrawStringOutline(font, at, s, HorizontalAlignment.Left, -1, 16, 4, new Color(0, 0, 0, 0.9f));
-        ci.DrawString(font, at, s, HorizontalAlignment.Left, -1, 16, c);
+        ci.DrawStringOutline(font, at, s, HorizontalAlignment.Left, -1, size, 4, new Color(0, 0, 0, 0.9f));
+        ci.DrawString(font, at, s, HorizontalAlignment.Left, -1, size, c);
     }
 }
 

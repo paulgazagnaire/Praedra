@@ -344,6 +344,7 @@ public partial class TacticalScreen
         // the order being given: the ghost of each picked ship at its destination, with a bow chevron when a facing is dragged
         if (_drag is DragOrder g) DrawOrderGhosts(g);
         DrawArrivalFacings();
+        DrawOrdered();
         _over.SurfaceSetColor(Colors.Transparent); _over.SurfaceAddVertex(Vector3.Zero); _over.SurfaceAddVertex(Vector3.Zero);
         _over.SurfaceEnd();
         DrawPreviewFill();

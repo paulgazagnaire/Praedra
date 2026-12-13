@@ -565,6 +565,10 @@ public sealed partial class TacticalBattle
         }
     }
 
+    /// <summary>What Step would answer to this order now (null = taken), without submitting it: the screen shows an order given while paused at
+    /// once, and only if it will be taken. Reads only. rule: m7-battle-tactical §11</summary>
+    public string? WouldReject(Side side, TacticalOrder o) => Phase == Phase.Ended ? Reject.Ended : Check(Si(side), o);
+
     private string? Check(int s, TacticalOrder o)
     {
         if (o is BreakOffOrder) return null;

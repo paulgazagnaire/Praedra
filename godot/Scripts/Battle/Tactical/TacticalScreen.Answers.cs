@@ -132,7 +132,7 @@ public partial class TacticalScreen
         if (!_paused || _ended || _b.Phase != Phase.Running) return;
         const string w = "PAUSED";
         var size = font.GetStringSize(w, HorizontalAlignment.Left, -1, 40);
-        var at = new Vector2(GetViewportRect().Size.X / 2 - size.X / 2, 190);
+        var at = new Vector2(GetViewportRect().Size.X / 2 - size.X / 2, 250);
         ci.DrawStringOutline(font, at, w, HorizontalAlignment.Left, -1, 40, 8, new Color(0, 0, 0, 0.85f));
         ci.DrawString(font, at, w, HorizontalAlignment.Left, -1, 40, new Color(1, 1, 1, 0.92f));
     }

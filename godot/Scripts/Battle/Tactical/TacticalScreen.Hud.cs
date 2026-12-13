@@ -23,7 +23,6 @@ public partial class TacticalScreen
     int _rosterRowCount;
     /// <summary>The unit panel's greatest height, frame included (Admiral, after the orders film).</summary>
     public const float UnitPanelMaxHeight = 280;
-    Label _keys;
     PanelContainer _rosterPanel, _unitPanel, _hoverPanel, _topBar;
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
@@ -34,7 +33,6 @@ public partial class TacticalScreen
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
     readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
     int _hoverListTile = int.MinValue;
-    bool _keysAutoHidden;
     bool _retreatArmed;
 
     static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f };
@@ -75,13 +73,25 @@ public partial class TacticalScreen
         _fogBtn = Ui.Chip("Fog", () => { _fogOff = !_fogOff; RefreshView(); UpdateHud(); }, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
         row.AddChild(_fogBtn);
         row.AddChild(Ui.Chip("Sound", () => { _muted = !_muted; if (_engine != null) _engine.VolumeDb = -80; }, "Battle sounds on or off.", true));
-        _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
-        row.AddChild(_beginBtn);
-        row.AddChild(Ui.Chip("Keys", () => _keys.Visible = !_keys.Visible, "Show or hide the mouse and key help.", false));
+        var help = Ui.Button("?", () => _keys.Visible = !_keys.Visible, "Mouse, trackpad and keys: show or hide the help.");
+        help.CustomMinimumSize = new Vector2(36, 0);
+        row.AddChild(help);
         _phase = Ui.Label("", null, Look.Muted, 14, wrap: false);
         row.AddChild(_phase);
         AddChild(top);
+        // Begin battle: the largest button on the screen, lit (Admiral, after the first-five film: it hid among the top bar's chips); right,
+        // under the camera buttons: bottom centre covered your own deployment rows
+        _beginBtn = Ui.Button("Begin battle", BeginBattle, "End deployment: the clock starts.", "Primary");
+        _beginBtn.CustomMinimumSize = new Vector2(260, 56);
+        _beginBtn.AddThemeFontSizeOverride("font_size", 22);
+        BattleSetupScreen.Lit(_beginBtn, Ui.You);
+        _beginBtn.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterRight);
+        _beginBtn.GrowHorizontal = GrowDirection.Begin;
+        _beginBtn.OffsetRight = -10; _beginBtn.OffsetLeft = -10 - 260;
+        _beginBtn.OffsetTop = 150; _beginBtn.OffsetBottom = 150 + 56;
+        AddChild(_beginBtn);
         BuildFightBar();
+        BuildObjective();
 
         BuildWarnings();
 
@@ -134,15 +144,8 @@ public partial class TacticalScreen
         _hoverPanel.Visible = false;
         AddChild(_hoverPanel);
 
-        // ---- keys (top right)
-        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause · hold R firing sides\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
-            null, Look.Soft, 12, wrap: false);
-        keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
-        keys.GrowHorizontal = GrowDirection.Begin;
-        keys.OffsetRight = -12; keys.OffsetTop = 64;
-        keys.HorizontalAlignment = HorizontalAlignment.Right;
-        keys.Visible = false; // behind the Keys chip (Admiral: the help ran into the top bar)
-        AddChild(keys);
+        // ---- keys (right, under the fight bar)
+        BuildKeys();
         BuildCameraButtons();
         UpdateHud();
     }
@@ -164,9 +167,10 @@ public partial class TacticalScreen
     void HudProcess(float dt)
     {
         _clock.Text = TacticalLook.Clock(_view.Tick);
-        if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
+        KeysProcess();
         WarningsProcess(dt);
         CursorNoteProcess();
+        ObjectiveProcess();
         LayoutPanels();
         // the mouse over a panel hovers nothing on the field: the last ship the mouse crossed kept its firing cards up (orders film after #605)
         if (GetViewport().GuiGetHoveredControl() is Control hc && hc != this && !_hoverPanel.IsAncestorOf(hc) && hc != _hoverPanel)
@@ -629,6 +633,7 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
+        if (OrderedWords(u) is string ordered) return ordered;
         if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land.";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
@@ -740,22 +745,20 @@ public partial class TacticalScreen
         var panel = Ui.Hud(20, 16);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.Center);
         panel.GrowHorizontal = GrowDirection.Both; panel.GrowVertical = GrowDirection.Both;
-        panel.CustomMinimumSize = new Vector2(800, 0);
+        panel.CustomMinimumSize = new Vector2(840, 0);
         var v = Ui.VBox(8);
         panel.AddChild(v);
         Side me = _eyes;
-        var mine = me == Side.Hand ? r.Summary.HandOutcome : r.Summary.CollectiveOutcome;
-        var theirs = me == Side.Hand ? r.Summary.CollectiveOutcome : r.Summary.HandOutcome;
-        string head = mine switch
+        var (head, mood, line1, line2) = Verdict(r, me);
+        if (_you == null) { head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}"; mood = 0; }
+        v.AddChild(Ui.Label(head, null, mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        // the two-line verdict above the tables: what ended it, then the trade and its cause (Admiral, after the first-five film)
+        if (_you != null)
         {
-            BattleOutcome.Victorious => "Victory",
-            BattleOutcome.Annihilated => "Defeat: your fleet is destroyed",
-            BattleOutcome.Retreated => "You left the field",
-            _ => theirs == BattleOutcome.Retreated ? "The enemy left the field" : "Indecisive",
-        };
-        if (_you == null) head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}";
-        v.AddChild(Ui.Label(head, null, mine == BattleOutcome.Victorious ? Ui.Good : mine == BattleOutcome.Annihilated ? Ui.Danger : Ui.Warn, 28, wrap: false));
-        v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)} (target about 6:00). Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
+            v.AddChild(Ui.Label(line1, null, Look.Text, 17));
+            v.AddChild(Ui.Label(line2, null, Look.Text, 17));
+        }
+        v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)}. Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
         // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
         var tot = new System.Text.StringBuilder();
@@ -774,20 +777,22 @@ public partial class TacticalScreen
         v.AddChild(MonoLabel(tot.ToString().TrimEnd(), Look.Text));
 
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"{"Ship",-22}{"Side",-12}{"End",-11}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
-        foreach (var u in r.Units.OrderBy(x => x.Side != me).ThenBy(x => x.Id))
-            sb.AppendLine($"{Short(NameOfRecord(u, r)),-22}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{EndWords(u.End),-11}{u.Hull / 1000,10:N0}{(u.DealtHull + u.DealtShield) / 1000,9:N0}{(u.TakenHull + u.TakenShield) / 1000,9:N0}{$"{u.ShotsHit}/{u.Shots}",11}{u.Kills,6}");
+        sb.AppendLine($"{"Ship",-24}{"Side",-12}{"End",-12}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
+        var rows = ReportRows(r, me).ToList();
+        foreach (var u in rows)
+            sb.AppendLine($"{(u.Name.Length > 23 ? u.Name[..23] : u.Name),-24}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-12}{u.Hull / 1000,10:N0}{u.Dealt / 1000,9:N0}{u.Taken / 1000,9:N0}{$"{u.Hit}/{u.Shots}",11}{u.Kills,6}");
         var table = MonoLabel(sb.ToString().TrimEnd(), Look.Text);
         // every row fits: the height comes from the font's real line height; past 60% of the screen it scrolls
         float lineH = (Ui.Mono ?? ThemeDB.FallbackFont).GetHeight(13) + 2;
-        float want = (r.Units.Count + 1) * lineH + 8, room = GetViewportRect().Size.Y * 0.6f - 160;
-        var sc = new ScrollContainer { CustomMinimumSize = new Vector2(760, Math.Min(want, Math.Max(200, room))), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        float want = (rows.Count + 1) * lineH + 8, room = GetViewportRect().Size.Y * 0.6f - 160;
+        var sc = new ScrollContainer { CustomMinimumSize = new Vector2(800, Math.Min(want, Math.Max(200, room))), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         sc.AddChild(table);
         v.AddChild(sc);
         _reportScroll = sc; _reportTable = table;
         var row = Ui.HBox(10);
-        row.AddChild(Ui.Button("Fight again", () => Again?.Invoke(Setup), "The same battle: same fleets, field and seeds.", "Primary"));
-        row.AddChild(Ui.Button("Fight again, new dice", () => { var s = Setup.Copy(); s.Seed++; Again?.Invoke(s); }, "Same fleets and field, the next battle seed."));
+        // the buttons say what changes (Admiral, after the first-five film)
+        row.AddChild(Ui.Button("Fight again: same fleets, same dice", () => Again?.Invoke(Setup), "The same battle: same fleets, field and seeds. Give other orders and see what changes.", "Primary"));
+        row.AddChild(Ui.Button("Same fleets, new dice", () => { var s = Setup.Copy(); s.Seed++; Again?.Invoke(s); }, "Same fleets and field, the next battle seed: other shots hit and miss."));
         row.AddChild(Ui.Button("Change the setup", () => Leave?.Invoke()));
         v.AddChild(row);
         AddChild(panel);
@@ -837,9 +842,10 @@ public partial class TacticalScreen
         Add("out", "-", () => ZoomBy(1 / 0.7f, Mid()), "Zoom out (pinch, wheel, or -).");
         Add("left", "<", () => Turn(-1), $"Turn the view left ({TacticalLook.KeyLabel(Key.Q)}, or Option + two-finger scroll).");
         Add("right", ">", () => Turn(1), $"Turn the view right ({TacticalLook.KeyLabel(Key.E)}, or Option + two-finger scroll).");
-        Add("centre", "F", CentreKey, "Centre on the picked ships, or on your fleet (F).");
-        Add("whole", "All", ShowWholeField, "The whole field (Home).");
-        Add("fight", "Fight", GoToFight, "Go to the fight: centre on the latest exchange of fire you saw (G).");
+        // words, not letters (Admiral, after the first-five film: "F" and "All" said nothing)
+        Add("centre", "Centre", CentreKey, "Centre on the picked ships, or on your fleet (F).");
+        Add("whole", "Whole field", ShowWholeField, "The whole field (H).");
+        Add("fight", "Go to fight", GoToFight, "Go to the fight: centre on the latest exchange of fire you saw (G).");
         AddChild(panel);
     }
 }
