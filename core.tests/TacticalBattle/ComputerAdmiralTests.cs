@@ -182,6 +182,8 @@ public class ComputerAdmiralTests
         List<Tile> hand = new();
         long Near2(UnitView c) => hand.Count == 0 ? long.MaxValue : c.Tiles.Min(t => hand.Min(x => Field.Steps(t, x)));
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
+        var with = new Dictionary<int, HashSet<int>>(); // ship -> the enemies it has seen within its reach in this contact (lookup and membership only)
+        var contacts = new HashSet<int>(); // ships that ever had one (membership only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
         {
@@ -193,15 +195,22 @@ public class ComputerAdmiralTests
                 long d2 = Near2(c);
                 int r = TacticalData.Default.Class(c.ClassName).LongestReach;
                 // from the first tick its side sees an enemy within its reach (a Rake sees 7 tiles and reaches 8: it learns late)
-                bool seen = b.View(Side.Collective).Enemies.Any(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r))));
-                if (!inReach.ContainsKey(c.Id)) { if (seen) inReach[c.Id] = (b.Tick, d2); continue; }
+                var near = b.View(Side.Collective).Enemies.Where(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r)))).Select(e => e.Id).ToList();
+                bool seen = near.Count > 0;
+                // a contact ends only when every enemy it was with is gone from the field (destroyed or left): its baseline then starts again
+                // from the next contact's distance. Losing sight of an enemy that is still there never resets it (a ship that loses a hiding
+                // Decree and finds it again one tile closer fails, Ponytail on #606)
+                var alive = b.ObserverView().Own.Where(u => u.Side == Side.Hand).Select(u => u.Id).ToHashSet(); // membership only
+                if (with.TryGetValue(c.Id, out var w) && !w.Any(alive.Contains)) { inReach.Remove(c.Id); with.Remove(c.Id); }
+                if (seen) { if (!with.TryGetValue(c.Id, out w)) with[c.Id] = w = new HashSet<int>(); w.UnionWith(near); }
+                if (!inReach.ContainsKey(c.Id)) { if (seen) { inReach[c.Id] = (b.Tick, d2); contacts.Add(c.Id); } continue; }
                 // a ship caught mid-step finishes that step (2 s grace); after that it never comes nearer than one tile closer
                 var (t0, first) = inReach[c.Id];
                 if (b.Tick - t0 > 20) Assert.True(d2 >= first - 1, $"tick {b.Tick}: {c.ClassName} {c.Id} closed from {first} to {d2} steps");
             }
         }
         Assert.True(fired > 0);
-        Assert.Equal(4, inReach.Count);
+        Assert.Equal(4, contacts.Count);
     }
 
     [Fact] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit)
@@ -469,6 +478,218 @@ public class ComputerAdmiralTests
         var b = TB.Create(new TacticalSetup { Collective = Fleet(c), Hand = Fleet(h), Owner = own, BattleSeed = (ulong)seed, FieldSeed = (ulong)seed,
             DebrisPercent = seed % 2 == 0 ? 8 : 14, KeepEvents = false }, null, new TacticalParams());
         return b.Run();
+    }
+
+    [Fact] // m7-battle-tactical T105, §16.4.7 (Admiral on QA-155: a ship with no working weapon leaves, unless it holds the only field or berths a wing out)
+    public void GunlessShipsAreOrderedOut()
+    {
+        UnitView After(string[] coll, int gunless, int ticks = 120)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.Computer, coll), Hand = Side_(Commander.None, "Decree"), Diameter = 30, BattleSeed = 1, FieldSeed = 1 };
+            var p = new TacticalParams { ClosingField = false };
+            var b = TB.Create(setup, null, p, null, new ComputerAdmiral(TacticalData.Default, p, Side.Collective));
+            b.Begin();
+            b.SetBehaviourForTest(coll.Length, Behaviour.Passive); // the Hand's Decree, far south
+            b.SetHitsForTest(gunless, 1, 4);
+            for (int i = 0; i < ticks && b.Phase == Phase.Running; i++) b.Step();
+            return U(b, gunless);
+        }
+        Assert.Equal(OrderKind.Retreat, After(new[] { "Rake", "Rake" }, 0).Order);             // guns gone, engines and hyperdrive fine: out
+        Assert.NotEqual(OrderKind.Retreat, After(new[] { "Snare", "Rake" }, 0).Order);         // the side's only interdiction field stays
+        Assert.Equal(OrderKind.Retreat, After(new[] { "Snare", "Snare", "Rake" }, 0).Order);   // another ship carries a field: out
+    }
+
+    [Fact] // m7-battle-tactical T108, §16.4.11 (Admiral, Step 6 B2: the Hand's rearguard covers its withdrawal)
+    public void TheHandsRearguardCoversTheWithdrawal()
+    {
+        // three Hand Decrees (ids 3, 4, 5) beaten by three passive Barricades (ids 0 to 2) four hexes north: 3's hyperdrive is shot away, 4's
+        // engines are shot away, 5 is at 20% hull with the Barricades in reach (it can still get out: the low-hull clause was deleted, #608)
+        (TB B, List<TacticalEvent> Hand, List<TacticalEvent> Coll) Run(bool rearguard)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.None, "Barricade", "Barricade", "Barricade"), Hand = Side_(Commander.Computer, "Decree", "Decree", "Decree"),
+                Diameter = 30, BattleSeed = 1, FieldSeed = 1, KeepEvents = true };
+            var p = new TacticalParams { ClosingField = false };
+            var a = new ComputerAdmiralParams { HandRearguard = rearguard };
+            var b = TB.Create(setup, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand, a), null);
+            b.Begin();
+            for (int i = 0; i < 3; i++) { b.PutForTest(i, new Tile(-2 + 2 * i, -3), 3); b.SetBehaviourForTest(i, Behaviour.Passive); }
+            for (int i = 3; i < 6; i++) b.PutForTest(i, new Tile(-5 + 2 * i - 3, 1), 0);
+            b.SetHitsForTest(3, 4, 9);
+            b.SetHitsForTest(4, 3, 4);
+            b.SetHullForTest(5, U(b, 5).HullMax / 5);
+            var hand = new List<TacticalEvent>(); var coll = new List<TacticalEvent>();
+            for (int i = 0; i < 100 && b.Phase == Phase.Running; i++) { b.Step(); hand.AddRange(b.DrainEvents(Side.Hand)); coll.AddRange(b.DrainEvents(Side.Collective)); }
+            return (b, hand, coll);
+        }
+        var (on, h, c) = Run(true);
+        Assert.Contains(h, e => e is BreakingOff);
+        var told = h.OfType<CoveringWithdrawal>().Select(e => e.Unit).OrderBy(x => x).ToList();
+        Assert.Equal(new[] { 3, 4 }, told);                                   // both that cannot get out, once each; never the damaged one that can
+        Assert.Equal(Behaviour.Aggressive, U(on, 3).Behaviour);
+        Assert.NotEqual(OrderKind.Retreat, U(on, 4).Order);
+        Assert.Equal(OrderKind.Retreat, U(on, 5).Order);
+        Assert.Equal(new[] { 3, 4 }, c.OfType<CoveringWithdrawal>().Select(e => e.Unit).OrderBy(x => x).ToList()); // the enemy sees them: told too
+        // a ship already on its way out whose hyperdrive dies keeps going: never stopped to cover (#608 review: stopping one cost escapes)
+        on.SetHitsForTest(5, 4, 9);
+        for (int i = 0; i < 40 && on.Phase == Phase.Running; i++) { on.Step(); h.AddRange(on.DrainEvents(Side.Hand)); }
+        Assert.Equal(OrderKind.Retreat, U(on, 5).Order);
+        Assert.DoesNotContain(h, e => e is CoveringWithdrawal cw && cw.Unit == 5);
+        var (off, h0, _) = Run(false);
+        Assert.Contains(h0, e => e is BreakingOff);
+        Assert.DoesNotContain(h0, e => e is CoveringWithdrawal);
+        Assert.Equal(OrderKind.Retreat, U(off, 4).Order);                    // switch off: the engineless one is ordered out like the rest
+    }
+
+    [Fact] // m7-battle-tactical T109, §16.4.12, §9.4 (Admiral, Step 6.2: an unarmed hull stays out of the line)
+    public void AnUnarmedHullStaysBehindTheLine()
+    {
+        // the main matchup, open, both computer, with a Bond (troop ship, no weapon) in the Hand's fleet: over 20 seeds it is never the Hand's
+        // first ship lost and, while it is not leaving, never the Hand ship nearest the enemy. Switch off: it is (2 first losses, 5 seeds with
+        // beats in front), so the test is not empty.
+        (int FirstLost, int Front) Run(bool sw)
+        {
+            int firsts = 0, fronts = 0;
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                var p = new TacticalParams(); var data = TacticalData.Default; var a = new ComputerAdmiralParams { UnarmedStandOff = sw };
+                var setup = new TacticalSetup
+                {
+                    Collective = Side_(Commander.Computer, "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp"),
+                    Hand = Side_(Commander.Computer, "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ", "Bond"),
+                    BattleSeed = seed, FieldSeed = seed, KeepEvents = true,
+                };
+                var b = TB.Create(setup, data, p, new ComputerAdmiral(data, p, Side.Hand, a), new ComputerAdmiral(data, p, Side.Collective, a));
+                b.Begin();
+                const int bond = 17;
+                int first = -1;
+                bool front = false;
+                while (b.Phase == Phase.Running && b.Tick < 12000)
+                {
+                    b.Step();
+                    foreach (var e in b.DrainEvents(null).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (first < 0 && e.Unit >= 8) first = e.Unit;
+                    if (b.Tick % 10 != 0) continue;
+                    var caps = b.ObserverView().Own.Where(u => !u.IsSquadron).ToList();
+                    var coll = caps.Where(u => u.Side == Side.Collective).ToList();
+                    var bd = caps.FirstOrDefault(u => u.Id == bond);
+                    if (bd == null || coll.Count == 0 || bd.Order == OrderKind.Retreat || caps.All(u => u.Order != OrderKind.Attack)) continue;
+                    int D(UnitView u) => coll.Min(e => Field.Steps(e.Anchor, u.Anchor));
+                    if (caps.Where(u => u.Side == Side.Hand && u.Id != bond).All(u => D(u) > D(bd))) front = true;
+                }
+                if (first == bond) firsts++;
+                if (front) fronts++;
+            }
+            return (firsts, fronts);
+        }
+        var on = Run(true);
+        Assert.Equal((0, 0), on);
+        var off = Run(false);
+        Assert.True(off.FirstLost + off.Front > 0, $"switch off: {off}");
+    }
+
+    [Fact] // m7-battle-tactical T105b, §16.4.7, §3 (Ponytail on #606: "cannot move" is the engine's integer sublight, not 4 engine hits)
+    public void AGunlessShipWhoseEnginesStoppedIsNotOrderedOut()
+    {
+        UnitView After(int engineHits, bool hyper)
+        {
+            // the Hand's computer admiral: a gunless Decree (sublight 3: it stops at 3 engine hits) and a whole one; a passive Rake within reach
+            var setup = new TacticalSetup { Collective = Side_(Commander.None, "Rake"), Hand = Side_(Commander.Computer, "Decree", "Decree"), Diameter = 30, BattleSeed = 1, FieldSeed = 1 };
+            var p = new TacticalParams { ClosingField = false, NoFightTicks = 1_000_000 };
+            var b = TB.Create(setup, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand), null);
+            b.Begin();
+            b.PutForTest(0, new Tile(0, 0), 3); b.SetBehaviourForTest(0, Behaviour.Passive); b.SetHitsForTest(0, 1, 4);
+            b.PutForTest(1, new Tile(0, 3), 0); b.PutForTest(2, new Tile(3, 3), 0);
+            b.SetHitsForTest(1, 1, 4); b.SetHitsForTest(1, 3, engineHits);
+            if (!hyper) b.SetHitsForTest(1, 4, Math.Max(1, TacticalData.Default.Class("Decree").HyperdriveComponents));
+            for (int i = 0; i < 120 && b.Phase == Phase.Running; i++) b.Step();
+            return U(b, 1);
+        }
+        Assert.Equal(3, TacticalData.Default.Class("Decree").Sublight);
+        Assert.Equal(OrderKind.Retreat, After(2, true).Order);      // sublight 3 x 2 / 4 = 1: it can still move, so out
+        Assert.NotEqual(OrderKind.Retreat, After(3, true).Order);   // 3 x 1 / 4 = 0: it cannot move, so no retreat it could never finish
+        var still = After(3, false);                                 // no hyperdrive either: no stand-off move
+        Assert.NotEqual(OrderKind.Move, still.Order);
+        Assert.Equal(new Tile(0, 3), still.Anchor);
+        var moving = After(2, false);
+        Assert.True(moving.Order == OrderKind.Move || moving.Anchor != new Tile(0, 3), $"{moving.Order} {moving.Anchor}"); // with engines turning it steps out of the Rake's reach
+    }
+
+    // ---------------------------------------------------------------- pace report D: an admiral never gives an order the engine refuses
+
+    private static readonly (string[] Coll, string[] Hand, Side? Owner, int Debris)[] RefuseSet =
+    {
+        // the test mode's "Normal, 10 against 7" preset with its squadrons aboard (scouts were sent onto known rocks here)
+        (new[] { "Barricade:Fang+Fang+Fang+Swift+Swift+Swift+Breaker+Breaker", "Rake", "Rake", "Shiv", "Homeward", "Wasp", "Dodger" },
+         new[] { "Mandate:Sickle+Sickle+Sickle+Sickle+Gleaner+Gleaner", "Mandate:Gleaner+Thresher", "Decree", "Decree", "Warrant", "Warrant", "Writ", "Writ", "Injunction", "Statute" },
+         Side.Collective, 8),
+        // the marks' main matchup on an open field (a body move once carried a ship whose engines were shot away)
+        (new[] { "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp" }, new[] { "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ" }, null, 0),
+        (new[] { "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp" }, new[] { "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ" }, Side.Hand, 8),
+        (Enumerable.Repeat("Decree", 8).ToArray(), Enumerable.Repeat("Decree", 8).ToArray(), Side.Hand, 8),
+    };
+
+    private static List<string> Refused(int set, int seed)
+    {
+        var (c, h, own, debris) = RefuseSet[set];
+        var b = TB.Create(new TacticalSetup { Collective = Fleet(c), Hand = Fleet(h), Owner = own, BattleSeed = (ulong)seed, FieldSeed = (ulong)seed,
+            DebrisPercent = debris, KeepEvents = true }, null, new TacticalParams());
+        b.Begin();
+        var why = new List<string>();
+        while (b.Phase == Phase.Running)
+        {
+            b.Step();
+            foreach (var s in new[] { Side.Hand, Side.Collective })
+                foreach (var e in b.DrainEvents(s).OfType<OrderRejected>()) why.Add($"set {set} seed {seed} t={e.Tick} {s} {e.Reason}");
+        }
+        return why;
+    }
+
+    [Fact] // m7-battle-tactical T106, §16.1 (pace report D: the engine refuses no computer admiral's order; the quick half)
+    public void AdmiralOrdersAreNeverRefused()
+    {
+        var why = Enumerable.Range(1, 12).SelectMany(seed => Refused(0, seed)).ToList();
+        Assert.True(why.Count == 0, string.Join("; ", why.Take(5)));
+    }
+
+    [Fact, Trait("Category", "Play")] // m7-battle-tactical T106 (the long half: 100 battles, 25 a setup)
+    public void AdmiralOrdersAreNeverRefusedInAHundredBattles()
+    {
+        // the open main matchup from seed 61: seed 77 is where a body move once carried a ship whose engines were shot away
+        var why = Enumerable.Range(0, RefuseSet.Length).SelectMany(set => Enumerable.Range(set == 1 ? 61 : 1, 25).SelectMany(seed => Refused(set, seed))).ToList();
+        Assert.True(why.Count == 0, $"{why.Count} refused: " + string.Join("; ", why.Take(5)));
+    }
+
+    [Fact] // m7-battle-tactical T100b, §16.4.2, §16.4.10 (Admiral on #594: a seen enemy stays in the strength read until it has left the field)
+    public void EnemyOnAClosingRowStaysInTheRead()
+    {
+        var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Decree", "Writ"), Owner = Side.Hand, Diameter = 30, BattleSeed = 1 };
+        var p = new TacticalParams { NoFightTicks = 1_000_000 }; // nobody here can hurt anybody: rule B (§17.3) off, this tests the read
+        var adm = new ComputerAdmiral(TacticalData.Default, p, Side.Collective);
+        var b = TB.Create(setup, null, p, null, adm); // the Collective attacks from the north
+        b.Begin();
+        // the attacker's Rake: guns, engines and hyperdrive shot away. It never fires (the quiet clock runs on), never moves, never leaves
+        b.PutForTest(0, new Tile(0, -8), 3);
+        b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 99); b.SetHitsForTest(0, 4, 99);
+        b.PutForTest(1, new Tile(0, -13), 3);  // a Hand Decree on the attacker's third row from its edge (South -26); its guns are out, so it never fires
+        b.SetHitsForTest(1, 1, 4);
+        b.PutForTest(2, new Tile(0, 14), 0);   // a Writ far south, never seen: the battle goes on after the Decree is out
+        b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.Step();                              // the Rake sees the Decree: the attacker's quiet clock starts at that sighting (§17.2)
+        int c = b.ClockStartForTest(Side.Collective) + 900 + 2 * 50; // the third row closes two ClosingStepTicks after the edge row
+        while (b.Phase == Phase.Running && b.Tick < c - 400) b.Step();
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1);
+        int before = adm.Ratio;
+        Assert.True(before < 100, $"ratio {before}"); // a gunless Rake against a Decree it reads at full strength (enemy damage is not seen)
+        while (b.Phase == Phase.Running && b.Tick < c - 50) b.Step(); // the Decree's row closes within CloseAvoidTicks: it is no target, but it still counts
+        Assert.Equal(300, new ComputerAdmiralParams().CloseAvoidTicks);
+        Assert.True(In(b, 1));
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1); // still seen, not a marker
+        Assert.Equal(before, adm.Ratio);
+        while (b.Phase == Phase.Running && b.Tick <= c + 1) b.Step(); // the row closes: the Decree is forced out and leaves the read
+        Assert.False(In(b, 1));
+        for (int i = 0; i < 20; i++) b.Step(); // the admiral's next think
+        Assert.DoesNotContain(b.View(Side.Collective).Markers, m => m.Id == 1);
+        Assert.Equal(100, adm.Ratio);         // nobody known: the read is even
     }
 
     [Fact] // m7-battle-tactical T100, §17.2, §16.4.10 (QA-154: the battles that sat 20 minutes to the cap before the fix)

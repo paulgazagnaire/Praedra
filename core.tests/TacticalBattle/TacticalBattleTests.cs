@@ -71,11 +71,12 @@ public class TacticalBattleTests
     public void FieldSize()
     {
         var p = new TacticalParams();
-        Assert.Equal(22, Field.DiameterFor(1, p));
-        Assert.Equal(30, Field.DiameterFor(10, p));
+        Assert.Equal(20, Field.DiameterFor(1, p));  // 14 + 3 = 17, clamped to FieldMin 20
+        Assert.Equal(24, Field.DiameterFor(10, p)); // 14 + 9 = 23, rounded up to even
+        Assert.Equal(26, Field.DiameterFor(17, p)); // the main mark (deploy closer, report 15)
         Assert.Equal(823, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count); // hexes with q*q + q*r + r*r <= 15 * 15
-        Assert.Equal(34, Field.DiameterFor(20, p));
-        Assert.Equal(48, Field.DiameterFor(80, p));
+        Assert.Equal(26, Field.DiameterFor(20, p));
+        Assert.Equal(38, Field.DiameterFor(80, p));
         Assert.Equal(48, Field.DiameterFor(200, p));
     }
 
@@ -1139,6 +1140,24 @@ public class TacticalBattleTests
         Assert.True(best < 10, $"{best:F2} ms per battle second (best of 3)");
     }
 
+    [Fact] // m7-battle-tactical T103 (QA-156: the path searches' work per battle second, deterministic, in the suite; the wall-clock test runs alone)
+    public void PathSearchWorkStaysBounded()
+    {
+        // Speed20v20's battle. #594 once asked an attack's goal test on every neighbour of every search state: 2.6x the time per battle second
+        // (Admiral, screen lead). Today: about 3,600 states and 1,240 goal tests a battle second; the bounds leave 25% room.
+        var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
+        var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
+        // the field the bounds were measured on, pinned (D 42 = the old formula 18 + 4 x isqrt(40)): today's default field (D 32, deploy closer)
+        // ends this battle in 245 s with a third of the work, which would leave the bounds no longer watching anything
+        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9, Diameter = 42 }, null, NoClose);
+        int ticks = 0;
+        while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
+        Assert.True(ticks >= 3000, $"{ticks} ticks");
+        long states = b.PathStates * 10 / ticks, goals = b.PathGoalTests * 10 / ticks;
+        Assert.True(states <= 4500, $"{states} search states per battle second");
+        Assert.True(goals <= 1550, $"{goals} goal tests per battle second");
+    }
+
     [Fact] // m7-battle-tactical §16.2 (blind advance): a search tile on known debris must not park the attacker (Ponytail on #578)
     public void BlindAdvanceGoesRoundKnownDebrisAtTheCentre()
     {
@@ -1240,6 +1259,90 @@ public class TacticalBattleTests
         Assert.Equal(50, new TacticalParams().TacticalDamagePercent); // Admiral 2026-12-12: the played battle deals half of today's damage
         Assert.True(today > 0);
         Assert.InRange(half * 100, today * 49, today * 51);
+    }
+
+    [Fact] // m7-battle-tactical §10.9 (pace report lever ShieldRegenPercent: regeneration scaled like the damage)
+    public void ShieldRegenScale()
+    {
+        long After(int pct)
+        {
+            var b = Fix(new[] { "Writ" }, new[] { "Writ" }, NoClose with { ShieldRegenPercent = pct, NoFightTicks = 1_000_000 });
+            b.Begin();
+            b.SetShieldForTest(0, 0);
+            for (int i = 0; i < 10; i++) b.Step(); // one beat: the Writs stand far apart, nobody is hit
+            return U(b, 0).Shield;
+        }
+        Assert.Equal(100, new TacticalParams().ShieldRegenPercent); // DEFAULT 100 = today
+        long full = After(100), half = After(50);
+        Assert.Equal(TacticalData.Default.Class("Writ").RegenMilli, full);
+        Assert.Equal(full / 2, half);
+    }
+
+    [Fact] // m7-battle-tactical T107b, §18.4 (Ponytail on #607: a side is never told the id of a killer it does not see)
+    public void AnUnseenKillerIsNotNamed()
+    {
+        // a Shiv (reach 10, sight 6) kills a Decree (sight 6) on one volley; a Wasp (sight 10) beside the Shiv sees the Decree for the
+        // Collective; firing reveals nothing here (FiringRevealsTicks 0)
+        (int Hand, int Observer) Run(int gap)
+        {
+            var b = Fix(new[] { "Shiv", "Wasp" }, new[] { "Decree" }, NoClose with { FiringRevealsTicks = 0 });
+            b.Begin();
+            b.PutForTest(0, new Tile(0, -4), 3);
+            b.PutForTest(1, new Tile(-1, -4), 3);
+            b.PutForTest(2, new Tile(0, -4 + gap), 0);
+            b.SetBehaviourForTest(1, Behaviour.Passive); b.SetBehaviourForTest(2, Behaviour.Passive);
+            b.SetShieldForTest(2, 0); b.SetHullForTest(2, 1);
+            int hand = -2, obs = -2;
+            for (int i = 0; i < 400 && b.Phase == Phase.Running && (hand == -2 || obs == -2); i++)
+            {
+                b.Step();
+                foreach (var d in b.DrainEvents(Side.Hand).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) hand = d.By;
+                foreach (var d in b.DrainEvents(null).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) obs = d.By;
+            }
+            return (hand, obs);
+        }
+        Assert.Equal((-1, 0), Run(9)); // 9 hexes: the Decree never saw the Shiv: its side learns it died, not who did it
+        Assert.Equal((0, 0), Run(4));  // 4 hexes: seen, so named
+    }
+
+    [Fact] // m7-battle-tactical T107, §6.7 (pace report A: a unit that fires is seen, on its tile, by the side it fired at for FiringRevealsTicks)
+    public void FiringRevealsTheShooter()
+    {
+        // a Shiv (reach 10, sight 6) fires at a Decree 9 hexes south (sight 6); a Wasp (sight 10) beside the Shiv sees the Decree for the Collective
+        (int Shot, List<int> Seen, bool MarkerAfter, int UnknownSalvoes) Run(int reveal)
+        {
+            var b = Fix(new[] { "Shiv", "Wasp" }, new[] { "Decree" }, NoClose with { FiringRevealsTicks = reveal, NoFightTicks = 1_000_000 });
+            b.Begin();
+            b.PutForTest(0, new Tile(0, -4), 3);
+            b.PutForTest(1, new Tile(-1, -4), 3);
+            b.PutForTest(2, new Tile(0, 5), 0);
+            b.DrainEvents(Side.Hand);
+            int shot = -1; var seen = new List<int>(); int unknown = 0;
+            for (int i = 0; i < 400 && b.Phase == Phase.Running; i++)
+            {
+                b.Step();
+                foreach (var e in b.DrainEvents(Side.Hand).OfType<Salvo>())
+                {
+                    if (shot < 0 && e.Target == 2) shot = e.Tick;
+                    if (e.Shooter < 0 && e.Tick > shot && e.Tick <= shot + reveal) unknown++; // the first volley lands unseen (an ambush keeps it)
+                }
+                if (b.View(Side.Hand).Enemies.Any(x => x.Id == 0)) seen.Add(b.Tick);
+                if (shot >= 0 && b.Tick >= shot + 40) break; // before its broadside, turned onto the Decree, fires a new first volley
+            }
+            return (shot, seen, b.View(Side.Hand).Markers.Any(m => m.Id == 0), unknown);
+        }
+        Assert.Equal(30, new TacticalParams().FiringRevealsTicks); // Admiral 2026-12-13, DEFAULT 3 s
+        var on = Run(30);
+        Assert.True(on.Shot >= 0);
+        Assert.Equal(0, on.UnknownSalvoes);                              // while revealed the target's side sees who shoots it
+        Assert.DoesNotContain(on.Seen, t => t <= on.Shot);               // not seen before the shot
+        Assert.Contains(on.Shot + 2, on.Seen);                           // seen from the next sight update (orders and sight run before guns)
+        Assert.Contains(on.Shot + 30, on.Seen);
+        Assert.DoesNotContain(on.Seen, t => t > on.Shot + 32);           // then out of sight again
+        Assert.True(on.MarkerAfter);                                     // a last-seen marker where it fired from
+        var off = Run(0);
+        Assert.True(off.Shot >= 0);
+        Assert.Empty(off.Seen);                                          // switch off: never seen
     }
 
     // ---------------------------------------------------------------- closing field fixes from play (Admiral 2026-12-12)

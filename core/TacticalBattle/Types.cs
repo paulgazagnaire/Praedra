@@ -60,6 +60,9 @@ public sealed record SetBehaviourOrder(IReadOnlyList<int> Units, Behaviour Behav
 public sealed record RetreatOrder(IReadOnlyList<int> Units, IReadOnlyList<Tile>? Edges = null) : TacticalOrder(Units);
 /// <summary>An admiral announces that its fleet is breaking off: event BreakingOff to both sides, once (Steam: the player is told). rule: m7-battle-tactical §16.4</summary>
 public sealed record BreakOffOrder() : TacticalOrder(Array.Empty<int>());
+/// <summary>A ship that cannot get out turns to fight while the rest of its fleet leaves: it is set Aggressive (its retreat, if any, is
+/// cancelled) and both sides are told, the enemy when it sees the ship. rule: m7-battle-tactical §16.4.11 (Admiral, Step 6 B2)</summary>
+public sealed record CoverWithdrawalOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
 public sealed record StopOrder(IReadOnlyList<int> Units) : TacticalOrder(Units);
 public sealed record PlaceOrder(int Unit, Tile Anchor, int Facing) : TacticalOrder(new[] { Unit });
 // Fighters (Step 3): Defend, Recall, Launch, SetWing. Specials (Step 4): Interdiction (on/off) and HoldBeam (Target -1 = let go). rule: m7-battle-tactical §11, §15
@@ -117,8 +120,13 @@ public sealed record HoldBeamOff(int Tick, int Holder, int Target) : TacticalEve
 public sealed record ForcedOut(int Tick, int Unit) : TacticalEvent(Tick);
 /// <summary>A ship boxed in (no way out by forward steps and turns) backs one hex astern at half speed (the notice "backing out"). rule: m7-battle-tactical §7.8</summary>
 public sealed record BackingOut(int Tick, int Unit) : TacticalEvent(Tick);
+/// <summary>"&lt;ship&gt; is covering the withdrawal": to its own side at once, to the enemy the first time it sees the ship covering. rule: §16.4.11</summary>
+public sealed record CoveringWithdrawal(int Tick, int Unit) : TacticalEvent(Tick);
 /// <summary>No unit on the field can hurt any enemy unit for NoFightTicks: the battle ends indecisive (told to both sides). rule: m7-battle-tactical §17.3</summary>
 public sealed record NoFightLeft(int Tick) : TacticalEvent(Tick);
+/// <summary>Every remaining unit of this side is a hulk (no working weapon, no working engines) and the other side can hurt it: after HulkTicks
+/// the side loses and its hulks count as destroyed (told to both sides). rule: m7-battle-tactical §17.3 (QA-155)</summary>
+public sealed record HulksLost(int Tick, Side Side) : TacticalEvent(Tick);
 /// <summary>A computer admiral ordered its whole fleet out (said once, to both sides). rule: m7-battle-tactical §16.4</summary>
 public sealed record BreakingOff(int Tick, Side Side) : TacticalEvent(Tick);
 public enum BlockCause { Interdiction = 0, Held = 1 }
@@ -289,6 +297,8 @@ public sealed record TacticalResult
     public required bool EndedByCap { get; init; }
     /// <summary>Ended because nobody could hurt anybody for NoFightTicks (indecisive). rule: m7-battle-tactical §17.3</summary>
     public bool EndedNoFight { get; init; }
+    /// <summary>Ended because one side had only hulks left for HulkTicks while the other could hurt them (that side lost). rule: m7-battle-tactical §17.3</summary>
+    public bool EndedHulks { get; init; }
     public required int ForcedOutCount { get; init; }
     /// <summary>Per side (index by (int)Side): one of its jump countdowns was blocked by an enemy interdiction field. rule: m7-battle-tactical §17.4</summary>
     public IReadOnlyList<bool> BlockedByInterdiction { get; init; } = new[] { false, false };
