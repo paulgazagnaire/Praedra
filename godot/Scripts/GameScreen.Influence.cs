@@ -67,7 +67,7 @@ public partial class GameScreen
             for (int x = 0; x < W; x++)
             {
                 bool edge = x == 0 || y == 0 || x == W - 1 || y == H - 1;
-                img.SetPixel(x, y, new Color(c, edge ? 0.85f : (x + y) % 2 == 0 ? 0.18f : 0.03f));
+                img.SetPixel(x, y, new Color(c, edge ? 0.425f : (x + y) % 2 == 0 ? 0.144f : 0.024f));
             }
         return new TextureRect { Texture = ImageTexture.CreateFromImage(img), TextureFilter = CanvasItem.TextureFilterEnum.Nearest, MouseFilter = Control.MouseFilterEnum.Ignore,
             StretchMode = TextureRect.StretchModeEnum.KeepCentered };
