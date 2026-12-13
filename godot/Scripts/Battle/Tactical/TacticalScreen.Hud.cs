@@ -750,13 +750,14 @@ public partial class TacticalScreen
         panel.AddChild(v);
         Side me = _eyes;
         var (head, mood, line1, line2) = Verdict(r, me);
-        if (_you == null) { head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}"; mood = 0; }
+        if (_you == null) { head = FieldHeld(r); mood = 0; }
         v.AddChild(Ui.Label(head, null, mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
         // the two-line verdict above the tables: what ended it, then the trade and its cause (Admiral, after the first-five film)
         if (_you != null)
         {
             v.AddChild(Ui.Label(line1, null, Look.Text, 17));
             v.AddChild(Ui.Label(line2, null, Look.Text, 17));
+            v.AddChild(Ui.Label(FieldHeld(r), null, Look.Soft, 14));
         }
         v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)}. Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));

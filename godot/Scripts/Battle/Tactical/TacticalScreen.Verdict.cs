@@ -41,7 +41,11 @@ public partial class TacticalScreen
         string theyLostWords = LostWords(r, their);
 
         string head; int mood; string line1;
-        if (mine == BattleOutcome.Annihilated) { head = "Defeat: your fleet is destroyed"; mood = -1; line1 = "Your fleet was destroyed."; }
+        if (mine == BattleOutcome.Annihilated)
+        {
+            head = "Defeat: your fleet is destroyed"; mood = -1;
+            line1 = r.EndedHulks ? "Your last ships were hulks, without guns or engines: they count as destroyed." : "Your fleet was destroyed.";
+        }
         else if (mine == BattleOutcome.Retreated && iOrderedRetreat)
         {
             head = "You withdrew"; mood = 0;
@@ -53,10 +57,22 @@ public partial class TacticalScreen
             line1 = $"Your edge of the field closed on you: {Ships(myPushed)} pushed out" + (myNoBerth > 0 ? $", and {myNoBerth} squadron{(myNoBerth == 1 ? "" : "s")} lost with no carrier to land on." : ".");
         }
         else if (mine == BattleOutcome.Retreated) { head = "You left the field"; mood = -1; line1 = "Your fleet left the field."; }
+        // the computer admiral broke off on purpose (rules lead #609): after a hit, late, or refusing battle, it is always "Enemy withdrew",
+        // never a victory, whatever the strategic Summary says (Admiral on #609); a beaten fleet leaving goes by the trade below
+        else if (r.EnemyWithdrew(me) || r.BreakOff[(int)them] is BreakOffReason.AfterHit or BreakOffReason.Late)
+        {
+            head = "Enemy withdrew"; mood = 0;
+            var said = _breakOffSaid[(int)them];
+            string hit = said != null && said.Hit >= 0 ? (my.FirstOrDefault(u => u.Id == said.Hit) is UnitRecord hu ? "your " + NameOfRecord(hu, r) : said.HitClass ?? "a ship of yours") : null;
+            line1 = r.BreakOff[(int)them] == BreakOffReason.Refused
+                ? "They refused battle: they left before any contact."
+                : hit != null ? $"They left after {(said!.HitDestroyed ? "sinking" : "crippling")} {hit}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
+                : $"They broke off and jumped out{(theirLostCost > 0 ? $" after losing {theyLostWords}" : "")}.";
+        }
         else if (theirs is BattleOutcome.Annihilated or BattleOutcome.Retreated && theirLostCost > myLostCost)
         {
             head = "Victory"; mood = 1;
-            line1 = theirs == BattleOutcome.Annihilated ? $"{ThemCap}'s fleet was destroyed." : $"{ThemCap} jumped out after losing {theyLostWords}.";
+            line1 = theirs == BattleOutcome.Annihilated ? (r.EndedHulks ? $"{ThemCap}'s last ships were left as hulks: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.") : $"{ThemCap} jumped out after losing {theyLostWords}.";
         }
         else if (theirs == BattleOutcome.Annihilated) { head = "Enemy destroyed, at a heavy price"; mood = 0; line1 = $"{ThemCap}'s fleet was destroyed, but you lost more than it was worth."; }
         else if (theirs == BattleOutcome.Retreated)
@@ -121,4 +137,11 @@ public partial class TacticalScreen
                 g.Sum(x => x.ShotsHit), g.Sum(x => x.Shots), g.Sum(x => x.Kills));
         }
     }
+
+    /// <summary>The strategic result, labelled so it cannot be read as a win: the side whose Summary is Victorious holds the field (Admiral on
+    /// #609: after a refusal the side left alone holds the field, yet its report says "Enemy withdrew").</summary>
+    static string FieldHeld(TacticalResult r) =>
+        r.Summary.HandOutcome == BattleOutcome.Victorious ? $"Field held by: {TacticalLook.SideName(Side.Hand)}."
+        : r.Summary.CollectiveOutcome == BattleOutcome.Victorious ? $"Field held by: {TacticalLook.SideName(Side.Collective)}."
+        : "Field held by: nobody.";
 }

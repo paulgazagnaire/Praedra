@@ -16,7 +16,7 @@ namespace PraedraViewer.Battle;
 /// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
 /// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
 /// `-- --battle-script after-bench OUT_DIR` runs the drawing test into its feel case, leaves it there, and checks no real battle draws a ship burning.
-/// `-- --battle-script film-open|film-edict|film-carriers OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
+/// `-- --battle-script film-open|film-edict|film-carriers|film-breakoff|film-refused OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
 /// `-- --battle-script film-orders OUT_DIR` films the player's hands: every kind of order, 4 pictures a second around each (TacticalScreen.OrdersFilm.cs).
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
@@ -74,6 +74,21 @@ public sealed class TacticalScript
         }),
         // 3. carriers on both sides, fighters heavy: the test mode's "Carriers and fighters, 4 against 4" (every carrier full or nearly)
         "film-carriers" => Film(BattleTestSetup.Preset(BattleTestSetup.Carriers)),
+        // the computer admiral breaking off (Admiral on #609): you command the Hand and give no order; seeds found with a headless probe
+        // 4. it leaves after a hit: the fair fleet on open ground, battle seed 6 (the Collective destroys the Statute at about 2:20, then breaks off)
+        "film-breakoff" => new BattleTestSetup
+        {
+            Name = "film-breakoff", You = "Hand", Enemy = "Computer", Owner = "Neutral", Fog = true, Speed = 1, Backdrop = "planet", Debris = 8, FieldNumber = 1, Seed = 6,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Injunction", Count = 2 }, new() { Class = "Statute", Count = 2 }, new() { Class = "Warrant", Count = 2 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Homeward", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
+        // 5. it refuses battle: the Hand attacks into the Collective's system with far more ships
+        "film-refused" => new BattleTestSetup
+        {
+            Name = "film-refused", You = "Hand", Enemy = "Computer", Owner = "Collective", Fog = true, Speed = 1, Backdrop = "planet", Debris = 8, FieldNumber = 1, Seed = 1,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Warrant", Count = 2 } },
+            Collective = { new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
         // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
         "film-orders" => new BattleTestSetup
         {
@@ -770,8 +785,8 @@ public partial class TacticalScreen
         // the other side is told only once it sees a ship leaving (Admiral on #585): the Wasp, in sight, heads out
         Enemy(new RetreatOrder(new[] { wasp }));
         Enemy(new BreakOffOrder());
-        await Until(() => Said("fleet is breaking off"), 300);
-        sc.Check(BannerLines.Any(l => l.StartsWith("The Collective fleet is breaking off")), $"the break-off is a banner ({string.Join(" / ", BannerLines)})");
+        await Until(() => Said("the Collective breaks off") || Said("The Collective breaks off"), 300);
+        sc.Check(BannerLines.Any(l => l.StartsWith("The Collective breaks off")), $"the break-off is a banner ({string.Join(" / ", BannerLines)})");
         await Shot(sc, "specials-8-breaking-off.png");
         sc.Finish(GetTree());
     }

@@ -304,6 +304,7 @@ public partial class TacticalScreen : Control
             case BackingOut bo: if (IsYours(bo.Unit)) { _backingOut[bo.Unit] = bo.Tick; Feed($"{NameOf(bo.Unit)} is backing out: no way forward, it backs one hex astern.", Ui.Text3, FeedRank.Notice); } break;
             // 30 s with nobody able to hurt anybody: the battle ends indecisive. rule: m7-battle-tactical §17.3 (#596)
             case NoFightLeft: Feed("Nobody can hurt anybody: the battle ends.", TacticalLook.Warn); break;
+            case HulksLost h: Feed(Blue(h.Side) ? "Your last ships are hulks, without guns or engines: they count as destroyed." : $"{Cap(TacticalLook.SideName(h.Side))}'s last ships are hulks, without guns or engines: they count as destroyed.", Blue(h.Side) ? TacticalLook.Danger : Ui.Good); break;
             case BattleEnded: break;
             default: OnSpecialEvent(e); break;
         }
