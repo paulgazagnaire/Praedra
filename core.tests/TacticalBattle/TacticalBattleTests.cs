@@ -1455,6 +1455,34 @@ public class TacticalBattleTests
         Assert.Equal(5, w.Facing);
     }
 
+    [Fact] // m7-battle-tactical T118b (Ponytail on #609: two own ships ordered onto each other's tiles never wait on each other for good)
+    public void TwoShipsOrderedOntoEachOthersTilesBothFinish()
+    {
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Decree", "Decree", "Decree"), Collective = S(Commander.None, "Wasp"),
+            Owner = Side.Hand, FieldSeed = 3, BattleSeed = 1, DebrisPercent = 0, Diameter = 24,
+        });
+        b.Begin();
+        var own = b.View(Side.Hand).Own.OrderBy(u => u.Id).ToList();
+        var (a, c) = (own[0], own[1]);
+        b.Submit(Side.Hand, new MoveOrder(new[] { a.Id }, new[] { c.Anchor }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { c.Id }, new[] { a.Anchor }));
+        int done = -1;
+        for (int i = 0; i < 600 && done < 0; i++)
+        {
+            b.Step();
+            var v = b.View(Side.Hand).Own;
+            if (v.Single(u => u.Id == a.Id).Order != OrderKind.Move && v.Single(u => u.Id == c.Id).Order != OrderKind.Move) done = i;
+        }
+        Assert.True(done >= 0, "the two ships still wait on each other after 60 s");
+        var end = b.View(Side.Hand).Own;
+        // each ends on its goal or as near it as the other ship leaves room (a parked ship holds its tile)
+        Assert.True(Field.Steps(end.Single(u => u.Id == a.Id).Anchor, c.Anchor) <= 2);
+        Assert.True(Field.Steps(end.Single(u => u.Id == c.Id).Anchor, a.Anchor) <= 2);
+    }
+
     [Fact] // m7-battle-tactical T61 (the screen lead's stall replay: Hand attacks a Collective system, field 3, seed 2)
     public void StallReplayEndsBeforeTheCap()
     {
