@@ -40,6 +40,8 @@ public sealed partial class TacticalBattle
         public List<Tile> Path = new(); public int PathIdx;
         public Tile PlanAim; public bool HasPlanAim;
         public bool WaitedForGoal; // its Move waited for an own ship passing over its goal (§7.5)
+        public int Assailant = -1, AssailedTick = int.MinValue / 2; // the enemy capital ship that last hit it hardest, and when (§12 self-defence)
+        public bool SelfDefence; public bool HasPost; public Tile Post; public int PostFacing = -1; // a Defensive ship closing on its assailant, and where it stood
         public Tile Claim; public bool HasClaim; // the firing position this ship's Attack plan has taken (no other ship of its side plans it)
         public int SpeedCap;
         // motion
@@ -496,6 +498,7 @@ public sealed partial class TacticalBattle
         if (why != null) { Emit(new OrderRejected(Tick, seq, why), MaskOf(s)); return; }
         if (Phase == Phase.Running && _admiral[s] == null) _log.Add((Tick, SideOf(s), o));
         var units = o.Units.Distinct().OrderBy(x => x).Select(x => _u[x]).ToList();
+        foreach (var u in units) u.HasPost = false; // an order of its own: the self-defence post is forgotten. rule: m7-battle-tactical §12
         switch (o)
         {
             case MoveOrder mo: ApplyMove(s, units, mo); break;
@@ -684,6 +687,7 @@ public sealed partial class TacticalBattle
     {
         u.Kind = OrderKind.None; u.Auto = false; u.Target = -1; u.Waypoints.Clear(); u.FinalFacing = -1; u.SpeedCap = 0;
         u.Path.Clear(); u.PathIdx = 0; u.HasPlanAim = false; u.HasClaim = false; u.Chase = false; u.LegPlanned = false; u.Wait = 0; u.BlockedNoted = false; u.WaitedForGoal = false;
+        u.SelfDefence = false;
         u.JumpWait = 0; u.JumpNow = false;
         u.Countdown = -1; u.HasEdge = false; // a new order or Stop cancels a retreat and its countdown (Admiral Q15)
         u.Engage = -1; u.DockLeft = -1;

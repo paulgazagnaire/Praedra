@@ -1455,6 +1455,45 @@ public class TacticalBattleTests
         Assert.Equal(5, w.Facing);
     }
 
+    [Theory] // m7-battle-tactical T121 (Admiral 2026-12-13: a Defensive ship never sits and dies without replying; the screen lead's First battle)
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    [InlineData(3, true)]
+    [InlineData(1, false)]
+    public void DefensiveShipsCloseOnAnOutRangingAttackerAndReply(int seed, bool selfDefence)
+    {
+        // three Defensive Mandates (reach 6) with no orders; a Grudge (reach 8) parks 7 steps away and fires. Sight is stretched to 12 so both
+        // see each other without a spotter: the Mandates see their attacker and cannot reach it from where they stand
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var p = new TacticalParams { SelfDefence = selfDefence, SightBase = 12 };
+        var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Mandate", "Mandate", "Mandate"), Collective = S(Commander.Player, "Grudge"),
+            FieldSeed = (ulong)seed, BattleSeed = (ulong)seed, DebrisPercent = 0, Diameter = 24,
+        }, data, p);
+        b.Begin();
+        Assert.All(b.View(Side.Hand).Own, u => Assert.Equal(Behaviour.Defensive, u.Behaviour)); // the player's default stays Defensive (Admiral)
+        int g = b.View(Side.Collective).Own.Single().Id;
+        var hand = b.View(Side.Hand).Own.Select(u => u.Id).ToHashSet();
+        var anchors = b.View(Side.Hand).Own.Select(u => u.Anchor).ToList();
+        var goal = Enumerable.Range(-11, 24).Select(y => new Tile(0, -y)).First(t => anchors.Min(a => Field.Steps(a, t)) == 7);
+        b.Submit(Side.Collective, new MoveOrder(new[] { g }, new[] { goal }));
+        int unanswered = 0, worst = 0, replies = 0;
+        for (int i = 0; i < 1800 && b.Phase == Phase.Running; i++)
+        {
+            b.Step();
+            foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
+            {
+                if (sv.Shooter == g && hand.Contains(sv.Target)) worst = Math.Max(worst, ++unanswered);
+                else if (hand.Contains(sv.Shooter) && sv.Target == g) { unanswered = 0; replies++; }
+            }
+        }
+        if (!selfDefence) { Assert.Equal(0, replies); Assert.True(worst >= 5); return; } // the gap the rule closes: they sit and take it
+        Assert.True(replies > 0, "the Mandates never replied");
+        Assert.True(worst <= 2, $"the Grudge fired {worst} salvoes in a row unanswered");
+    }
+
     [Theory] // m7-battle-tactical T120 (Admiral 2026-12-13: one outcome class by cost, one test per class, the 10% even band at its edges)
     [InlineData(10, 100, 50, false, false, TacticalOutcome.Victory)]          // enemy lost half: we lost less
     [InlineData(50, 100, 50, true, false, TacticalOutcome.Victory)]           // equal loss is still a plain victory

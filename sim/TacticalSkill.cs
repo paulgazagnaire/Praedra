@@ -159,6 +159,8 @@ internal static class TacticalSkill
             case "computer": return (new ComputerAdmiral(data, p, side, aset), null);
             case "scripted": return (new ScriptedAdmiral(data, p), null);
             case "nearest": return (new Nearest(), null);
+            case "idle": return (new Idle(), null);
+            case "move90": return (new MoveOnce(900), null);
             case "v3": return (new V3(data, p, false), null);
             case "v3w": return (new V3(data, p, true), null);
         }
@@ -367,6 +369,33 @@ internal static class TacticalSkill
             }
             return best;
         }
+    }
+
+    // ------------------------------------------------------------------ new-player floors (Admiral 2026-12-13, permanent rows): a player who gives
+    // no order at all ("idle"), and one who gives ONE move order at 1:30 and then watches ("move90"): all capital ships to the nearest seen enemy
+    // capital ship, else its marker, else the field's centre. Both play on the default behaviour (Defensive, with self-defence).
+
+    private sealed class Idle : ITacticalAdmiral
+    {
+        public void Think(SideView v, IOrderSink sink) { }
+    }
+
+    private sealed class MoveOnce : ITacticalAdmiral
+    {
+        private readonly int _at; private bool _done;
+        public MoveOnce(int at) => _at = at;
+        public void Think(SideView v, IOrderSink sink)
+        {
+            if (_done || v.Tick < _at) return;
+            _done = true;
+            var own = v.Own.Where(u => !u.IsSquadron && u.Order != OrderKind.Retreat).ToList();
+            if (own.Count == 0) return;
+            var c = Mean(own);
+            var to = v.Enemies.Where(e => !e.IsSquadron).Select(e => e.Anchor).Concat(v.Markers.Where(m => !D_.Class(m.ClassName).IsSquadron).Select(m => m.Anchor))
+                .OrderBy(t => Field.Dist2(t, c)).ThenBy(t => t.X).ThenBy(t => t.Y).DefaultIfEmpty(new Tile(0, 0)).First();
+            sink.Submit(new MoveOrder(own.Select(u => u.Id).ToList(), new[] { to }));
+        }
+        private static readonly TacticalData D_ = TacticalData.Default;
     }
 
     // ------------------------------------------------------------------ floor: select all, attack the enemy nearest the fleet
