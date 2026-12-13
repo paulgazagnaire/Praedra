@@ -349,8 +349,10 @@ public partial class TacticalScreen
         return $"{whose}: " + string.Join(", ", wing.GroupBy(x => x.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
     }
 
-    static string StateShort(UnitView u) =>
+    // a rearguard stays behind on purpose: "covering", not "attacking" (rules lead #609, CoveringWithdrawal)
+    string StateShort(UnitView u) =>
         u.WaitingForWing ? "waiting for wing" : u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        : _covering.Contains(u.Id) && u.Order != OrderKind.Retreat ? "covering the withdrawal"
         : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships

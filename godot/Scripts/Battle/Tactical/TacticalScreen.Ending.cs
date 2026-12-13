@@ -76,13 +76,19 @@ public partial class TacticalScreen
         ShowReport();
     }
 
-    /// <summary>"your Statute 2" (or its class when the name is not known) for the hit the enemy broke off after; null when none.</summary>
-    string BreakOffHitWords(TacticalResult r, Side me)
+    /// <summary>The ship of yours the enemy broke off after: "your Statute 2" (or its class when the name is not known), and whether it was
+    /// sunk (else crippled); null when none. From the event this side was told of, else from the result (rules lead, #609 744286a: the end
+    /// tick tells both sides the truth).</summary>
+    (string Words, bool Sunk)? BreakOffHit(TacticalResult r, Side me)
     {
         var them = me == Side.Hand ? Side.Collective : Side.Hand;
         var said = _breakOffSaid[(int)them];
-        if (said == null || said.Hit < 0) return null;
-        return r.Units.FirstOrDefault(u => u.Id == said.Hit && u.Side == me) is UnitRecord hu ? "your " + NameOfRecord(hu, r) : said.HitClass ?? "a ship of yours";
+        int hit = said != null && said.Hit >= 0 ? said.Hit : r.BreakOffHit[(int)them];
+        string cls = said?.HitClass ?? r.BreakOffHitClass[(int)them];
+        if (hit < 0) return null;
+        // your own ship: you know whether it died
+        if (r.Units.FirstOrDefault(u => u.Id == hit && u.Side == me) is UnitRecord hu) return ("your " + NameOfRecord(hu, r), Lost(hu.End));
+        return (cls ?? "a ship of yours", said?.HitDestroyed ?? false);
     }
 
     /// <summary>The banner's two lines and the first line's colour. The order follows the verdict's headline rule.</summary>
@@ -100,16 +106,24 @@ public partial class TacticalScreen
             return ("Your fleet is destroyed.", r.EndedHulks ? "Your last ships are dead in space: hulks without guns or engines." : "", TacticalLook.Danger);
         if (mine == BattleOutcome.Retreated && iOrderedRetreat) return ("Your fleet has left the field.", "It jumped out on your order.", Ui.Warn);
         if (mine == BattleOutcome.Retreated && pushed) return ("Your fleet is pushed off the field.", "Your edge of the field closed on it.", TacticalLook.Danger);
-        if (mine == BattleOutcome.Retreated) return ("Your fleet has left the field.", "", Ui.Warn);
+        // your own side's computer admiral broke off (watching two admirals, or a side handed to the computer)
+        if (mine == BattleOutcome.Retreated)
+            return ("Your fleet has left the field.", r.BreakOff[(int)me] switch
+            {
+                BreakOffReason.Refused => "It refused battle.",
+                BreakOffReason.Beaten => "It was beaten and broke off.",
+                BreakOffReason.AfterHit => "It broke off after a hit.",
+                BreakOffReason.Late => "It broke off.",
+                _ => "",
+            }, Ui.Warn);
         if (reason != BreakOffReason.None || theirs == BattleOutcome.Retreated)
         {
-            string hit = BreakOffHitWords(r, me);
-            var said = _breakOffSaid[(int)them];
+            var hit = BreakOffHit(r, me);
             string why = reason switch
             {
                 BreakOffReason.Refused => "They refused battle.",
                 BreakOffReason.Beaten => "They were beaten and broke off.",
-                BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"They broke off after {(said!.HitDestroyed ? "sinking" : "crippling")} {hit}.",
+                BreakOffReason.AfterHit or BreakOffReason.Late when hit is { } h => $"They broke off after {(h.Sunk ? "sinking" : "crippling")} {h.Words}.",
                 BreakOffReason.AfterHit or BreakOffReason.Late => "They broke off.",
                 _ => "",
             };

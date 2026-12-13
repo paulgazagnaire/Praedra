@@ -16,7 +16,7 @@ namespace PraedraViewer.Battle;
 /// the battle run to its end and writes OUT_DIR/battle-script.log with PASS or FAIL lines. The exit code is the number of failures.
 /// `-- --battle-script feel OUT_DIR` takes the feel pass pictures (hits, burning, a death and its wreck) and checks the wreck goes.
 /// `-- --battle-script after-bench OUT_DIR` runs the drawing test into its feel case, leaves it there, and checks no real battle draws a ship burning.
-/// `-- --battle-script film-open|film-edict|film-carriers|film-breakoff|film-refused OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
+/// `-- --battle-script film-open|film-edict|film-carriers|film-breakoff|film-refused|film-rearguard OUT_DIR` films a whole battle as a player sees it (TacticalScreen.Film.cs).
 /// `-- --battle-script film-orders OUT_DIR` films the player's hands: every kind of order, 4 pictures a second around each (TacticalScreen.OrdersFilm.cs).
 /// `-- --battle-script look OUT_DIR` only takes pictures of a running battle (with `--battle-pitch N` for the slant comparison).
 /// </summary>
@@ -88,6 +88,17 @@ public sealed class TacticalScript
             Name = "film-refused", You = "Hand", Enemy = "Computer", Owner = "Collective", Fog = true, Speed = 1, Backdrop = "planet", Debris = 8, FieldNumber = 1, Seed = 1,
             Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Warrant", Count = 2 } },
             Collective = { new() { Class = "Rake", Count = 1 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 } },
+        },
+        // 6. a rearguard: the fair preset, both computer admirals, the Hand breaks off and its Mandate covers the withdrawal at 2:36 (rules lead's
+        // seed 14, #609 744286a; seed 25 is the backup, the Injunction covers at 2:30)
+        "film-rearguard" or "film-rearguard-25" => new BattleTestSetup
+        {
+            Name = kind, You = "Watch", Enemy = "Computer", Owner = "Neutral", Fog = true, Speed = 1, Backdrop = "planet", Debris = 8,
+            FieldNumber = kind.EndsWith("-25") ? 25 : 14, Seed = kind.EndsWith("-25") ? 25 : 14,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Injunction", Count = 2 }, new() { Class = "Statute", Count = 2 },
+                new() { Class = "Warrant", Count = 2 }, new() { Class = "Sickle", Count = 6 }, new() { Class = "Gleaner", Count = 4 }, new() { Class = "Thresher", Count = 2 } },
+            Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Homeward", Count = 1 },
+                new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 }, new() { Class = "Fang", Count = 3 }, new() { Class = "Swift", Count = 3 }, new() { Class = "Breaker", Count = 2 } },
         },
         // the player's hands (Admiral, after #602): you command the Hand against the computer admiral, fog on, 1x; every kind of order
         "film-orders" => new BattleTestSetup

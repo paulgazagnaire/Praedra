@@ -63,11 +63,10 @@ public partial class TacticalScreen
         {
             // the headline carries the exchange (Admiral on #610): driven off, withdrew, or withdrew after winning the exchange
             (head, mood) = EnemyLeftHead(myLostCost, theirLostCost);
-            var said = _breakOffSaid[(int)them];
-            string hit = BreakOffHitWords(r, me);
+            var hit = BreakOffHit(r, me);
             line1 = r.BreakOff[(int)them] == BreakOffReason.Refused
                 ? "They refused battle: they left before any contact."
-                : hit != null ? $"They left after {(said!.HitDestroyed ? "sinking" : "crippling")} {hit}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
+                : hit is { } h ? $"They left after {(h.Sunk ? "sinking" : "crippling")} {h.Words}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
                 : $"They broke off and jumped out{(theirLostCost > 0 ? $" after losing {theyLostWords}" : "")}.";
         }
         else if (theirs is BattleOutcome.Annihilated or BattleOutcome.Retreated && theirLostCost > myLostCost)
