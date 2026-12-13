@@ -33,7 +33,7 @@ public partial class TacticalScreen
         // across the top between the roster and the right edge, under the top bar; as tall as its lines
         _banner = Ui.Hud(14, 8);
         _banner.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide);
-        _banner.OffsetLeft = 250; _banner.OffsetRight = -250; _banner.OffsetTop = 116; // under the fight bar
+        _banner.OffsetLeft = 250; _banner.OffsetRight = -250; _banner.OffsetTop = 138; // under the fight bar
         _banner.GrowVertical = GrowDirection.End;
         _banner.MouseFilter = MouseFilterEnum.Ignore;
         _bannerBox = Ui.VBox(4);

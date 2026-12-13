@@ -41,7 +41,7 @@ public partial class TacticalScreen
         _fightPanel.GrowHorizontal = GrowDirection.Both;
         _fightPanel.OffsetTop = 58;
         _fightPanel.MouseFilter = MouseFilterEnum.Ignore;
-        _fightBar = new Control { CustomMinimumSize = new Vector2(520, 52), MouseFilter = MouseFilterEnum.Ignore };
+        _fightBar = new Control { CustomMinimumSize = new Vector2(600, 70), MouseFilter = MouseFilterEnum.Ignore };
         _fightBar.Draw += () => PaintFightBar(_fightBar);
         _fightPanel.AddChild(_fightBar);
         _fightPanel.TooltipText = "Your ships' strength on the field (hull and shields) against the enemy strength you have seen. Enemies you have not seen are not counted.";
@@ -116,12 +116,21 @@ public partial class TacticalScreen
         var you = TacticalLook.YouLight;
         var them = TacticalLook.EnemyLight;
         // the words: yours left, theirs right
-        string left = $"YOURS  {100 * ownNow / ownMax}%";
-        string right = enMax == 0 ? "NO ENEMY SEEN YET" : $"{(_fogOff ? "ENEMY" : "ENEMY SEEN")}  {100 * enNow / Math.Max(1, enMax)}%  ({enCount} on the field)";
-        c.DrawString(font, new Vector2(0, 14), left, HorizontalAlignment.Left, mid - 8, 15, you);
-        c.DrawString(font, new Vector2(mid + 8, 14), right, HorizontalAlignment.Right, mid - 8, 15, them);
+        // the numbers at the clock's weight (Admiral, #602 review: readable at a glance), the words beside them smaller
+        string ownPct = $"{100 * ownNow / ownMax}%", enPct = enMax == 0 ? "" : $"{100 * enNow / Math.Max(1, enMax)}%";
+        var big = Ui.WinFace ?? font;
+        float ownW = big.GetStringSize(ownPct, HorizontalAlignment.Left, -1, 24).X;
+        c.DrawString(big, new Vector2(0, 22), ownPct, HorizontalAlignment.Left, -1, 24, you);
+        c.DrawString(font, new Vector2(ownW + 8, 21), "YOURS", HorizontalAlignment.Left, -1, 15, you);
+        if (enMax == 0) c.DrawString(font, new Vector2(mid, 21), "NO ENEMY SEEN YET", HorizontalAlignment.Right, mid, 15, them);
+        else
+        {
+            float enW = big.GetStringSize(enPct, HorizontalAlignment.Left, -1, 24).X;
+            c.DrawString(big, new Vector2(w - enW, 22), enPct, HorizontalAlignment.Left, -1, 24, them);
+            c.DrawString(font, new Vector2(mid, 21), $"{(_fogOff ? "ENEMY" : "ENEMY SEEN")} ({enCount} on the field)", HorizontalAlignment.Right, mid - enW - 8, 15, them);
+        }
         // the bar: a tug of war from the centre, each side's full strength as a dim ghost, what is left bright; the longer bar is the stronger
-        float y = 20, h = 12, half = mid - 2;
+        float y = 30, h = 14, half = mid - 2;
         c.DrawRect(new Rect2(0, y, w, h), new Color(0, 0, 0, 0.55f));
         float ghostL = half * ownMax / scale, nowL = half * ownNow / scale;
         c.DrawRect(new Rect2(mid - ghostL, y, ghostL, h), new Color(TacticalLook.You, 0.22f));
@@ -133,12 +142,15 @@ public partial class TacticalScreen
             c.DrawRect(new Rect2(mid, y, nowR, h), TacticalLook.Enemy);
         }
         c.DrawRect(new Rect2(mid - 1, y - 3, 2, h + 6), Colors.White);
+        // where each side started (its 100%): a thin tick at the end of its ghost
+        c.DrawRect(new Rect2(mid - ghostL - 1, y - 3, 2, h + 6), you);
+        if (enMax > 0) c.DrawRect(new Rect2(mid + half * enMax / scale - 1, y - 3, 2, h + 6), them);
         // the losses, yours against theirs
         string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n} {one}s";
         string lost = _lostShips + _lostSquads == 0 ? "none" : string.Join(", ", new[] { _lostShips > 0 ? Count(_lostShips, "ship") : null, _lostSquads > 0 ? Count(_lostSquads, "squadron") : null }.Where(x => x != null));
         string killed = _killedShips + _killedSquads == 0 ? "none" : string.Join(", ", new[] { _killedShips > 0 ? Count(_killedShips, "ship") : null, _killedSquads > 0 ? Count(_killedSquads, "squadron") : null }.Where(x => x != null));
         string line = $"You lost {lost}   ·   You destroyed {killed}" + (_jumpedOwn > 0 ? $"   ·   {_jumpedOwn} of yours jumped out" : "");
-        c.DrawString(font, new Vector2(0, 49), line, HorizontalAlignment.Center, w, 13, Look.Text);
+        c.DrawString(font, new Vector2(0, 66), line, HorizontalAlignment.Center, w, 16, Look.Text);
     }
 
     // ---------------------------------------------------------------- 2. fire from the dark, 6. the latest exchange of fire

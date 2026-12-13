@@ -209,6 +209,14 @@ public static class TacticalLook
         Input.SetCustomMouseCursor(tex, Input.CursorShape.Arrow, new Vector2(16, 16));
     }
 
+    /// <summary>The picture of a cursor (null for the plain arrow): the orders film draws it where the script's mouse is.</summary>
+    public static Texture2D CursorTexture(Cursor c)
+    {
+        if (c == Cursor.Arrow) return null;
+        if (!_cursors.TryGetValue(c, out var tex)) _cursors[c] = tex = DrawCursor(c);
+        return tex;
+    }
+
     /// <summary>The cursor shown now (the scripted run checks it).</summary>
     public static Cursor Current => _current;
 
