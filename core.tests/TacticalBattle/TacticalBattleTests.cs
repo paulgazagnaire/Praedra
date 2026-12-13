@@ -71,11 +71,12 @@ public class TacticalBattleTests
     public void FieldSize()
     {
         var p = new TacticalParams();
-        Assert.Equal(22, Field.DiameterFor(1, p));
-        Assert.Equal(30, Field.DiameterFor(10, p));
+        Assert.Equal(20, Field.DiameterFor(1, p));  // 14 + 3 = 17, clamped to FieldMin 20
+        Assert.Equal(24, Field.DiameterFor(10, p)); // 14 + 9 = 23, rounded up to even
+        Assert.Equal(26, Field.DiameterFor(17, p)); // the main mark (deploy closer, report 15)
         Assert.Equal(823, new Field(30, Array.Empty<(Tile, int)>()).Tiles.Count); // hexes with q*q + q*r + r*r <= 15 * 15
-        Assert.Equal(34, Field.DiameterFor(20, p));
-        Assert.Equal(48, Field.DiameterFor(80, p));
+        Assert.Equal(26, Field.DiameterFor(20, p));
+        Assert.Equal(38, Field.DiameterFor(80, p));
         Assert.Equal(48, Field.DiameterFor(200, p));
     }
 
@@ -1146,7 +1147,9 @@ public class TacticalBattleTests
         // (Admiral, screen lead). Today: about 3,600 states and 1,240 goal tests a battle second; the bounds leave 25% room.
         var hand = Enumerable.Repeat("Mandate", 5).Concat(Enumerable.Repeat("Decree", 5)).Concat(Enumerable.Repeat("Writ", 10)).ToArray();
         var coll = Enumerable.Repeat("Ark", 5).Concat(Enumerable.Repeat("Rake", 5)).Concat(Enumerable.Repeat("Grudge", 10)).ToArray();
-        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9 }, null, NoClose);
+        // the field the bounds were measured on, pinned (D 42 = the old formula 18 + 4 x isqrt(40)): today's default field (D 32, deploy closer)
+        // ends this battle in 245 s with a third of the work, which would leave the bounds no longer watching anything
+        var b = TB.Create(new TacticalSetup { Hand = Side_(Commander.Scripted, hand), Collective = Side_(Commander.Scripted, coll), FieldSeed = 3, BattleSeed = 9, Diameter = 42 }, null, NoClose);
         int ticks = 0;
         while (b.Phase == Phase.Running && ticks < 3600) { b.Step(); ticks++; }
         Assert.True(ticks >= 3000, $"{ticks} ticks");
@@ -1273,6 +1276,33 @@ public class TacticalBattleTests
         long full = After(100), half = After(50);
         Assert.Equal(TacticalData.Default.Class("Writ").RegenMilli, full);
         Assert.Equal(full / 2, half);
+    }
+
+    [Fact] // m7-battle-tactical T107b, §18.4 (Ponytail on #607: a side is never told the id of a killer it does not see)
+    public void AnUnseenKillerIsNotNamed()
+    {
+        // a Shiv (reach 10, sight 6) kills a Decree (sight 6) on one volley; a Wasp (sight 10) beside the Shiv sees the Decree for the
+        // Collective; firing reveals nothing here (FiringRevealsTicks 0)
+        (int Hand, int Observer) Run(int gap)
+        {
+            var b = Fix(new[] { "Shiv", "Wasp" }, new[] { "Decree" }, NoClose with { FiringRevealsTicks = 0 });
+            b.Begin();
+            b.PutForTest(0, new Tile(0, -4), 3);
+            b.PutForTest(1, new Tile(-1, -4), 3);
+            b.PutForTest(2, new Tile(0, -4 + gap), 0);
+            b.SetBehaviourForTest(1, Behaviour.Passive); b.SetBehaviourForTest(2, Behaviour.Passive);
+            b.SetShieldForTest(2, 0); b.SetHullForTest(2, 1);
+            int hand = -2, obs = -2;
+            for (int i = 0; i < 400 && b.Phase == Phase.Running && (hand == -2 || obs == -2); i++)
+            {
+                b.Step();
+                foreach (var d in b.DrainEvents(Side.Hand).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) hand = d.By;
+                foreach (var d in b.DrainEvents(null).OfType<Praedra.Core.TacticalBattle.UnitDestroyed>()) if (d.Unit == 2) obs = d.By;
+            }
+            return (hand, obs);
+        }
+        Assert.Equal((-1, 0), Run(9)); // 9 hexes: the Decree never saw the Shiv: its side learns it died, not who did it
+        Assert.Equal((0, 0), Run(4));  // 4 hexes: seen, so named
     }
 
     [Fact] // m7-battle-tactical T107, §6.7 (pace report A: a unit that fires is seen, on its tile, by the side it fired at for FiringRevealsTicks)

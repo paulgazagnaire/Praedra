@@ -770,10 +770,14 @@ public sealed partial class TacticalBattle
     {
         if (!v.OnField) return;
         if (by >= 0) _u[by].Kills++;
-        int seenMask = 0;
-        for (int s = 0; s < 2; s++) if (s == v.S || _seen[s][v.Id]) seenMask |= 1 << s;
+        // each side that saw it die is told by whom only if it sees the killer (its own ship, or a seen enemy): an unseen killer is -1, as an
+        // unseen shooter's salvo is (Ponytail on #607: a "destroyed by" line must never name an unseen ship). rule: m7-battle-tactical §18.4
+        var to = new (int Mask, int By)[2];
+        for (int s = 0; s < 2; s++)
+            if (s == v.S || _seen[s][v.Id]) to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1);
         Gone(v, UnitEnd.Destroyed);
-        Emit(new UnitDestroyed(Tick, v.Id, by), seenMask | 4);
+        Emit(new UnitDestroyed(Tick, v.Id, by), ObserverBit);
+        for (int s = 0; s < 2; s++) if (to[s].Mask != 0) Emit(new UnitDestroyed(Tick, v.Id, to[s].By), to[s].Mask);
     }
 
     /// <summary>Takes a unit off the field: tiles freed, seen flags and markers dropped for sides that saw it go, flagship moved.</summary>
@@ -978,10 +982,13 @@ public sealed partial class TacticalBattle
     /// squadron's torpedoes left. Docked squadrons of a carrier on the field count (they can launch). rule: m7-battle-tactical §17.3</summary>
     private bool AnyCanHurt() => CanHurtSide(Hand) || CanHurtSide(Coll);
 
-    /// <summary>A hulk: a capital ship with no working weapon and no working engines: it can neither hurt nor move. A ship whose jump countdown
-    /// runs, or a carrier waiting for its wing after it, is leaving, not a hulk; it is one again while an interdiction field or a Hold beam keeps the countdown
-    /// stopped, and the hulk clock then starts over (Admiral on Ponytail's #601 finding). rule: §17.3 (QA-155)</summary>
-    private bool Hulk(U u) => !u.C.IsSquadron && (u.Countdown < 0 || u.CountBlocked) && SublightNow(u) <= 0 && !u.C.Batteries.Where((b, i) => Guns(u, b) > 0).Any() && (u.Torps <= 0 || u.Hits[1] >= 4);
+    /// <summary>A hulk: a capital ship with no working weapon that can neither move nor jump out: no working engines, or no working hyperdrive
+    /// (it can only run about the field until it is killed or the battle ends; deploy-closer PR, a 20-minute grind of a gunless Grudge with
+    /// engines and a shot-out hyperdrive). A ship whose jump countdown runs, or a carrier waiting for its wing after it, is leaving, not a hulk;
+    /// it is one again while an interdiction field or a Hold beam keeps the countdown stopped, and the hulk clock then starts over (Admiral on
+    /// Ponytail's #601 finding). rule: §17.3 (QA-155)</summary>
+    private bool Hulk(U u) => !u.C.IsSquadron && (u.Countdown < 0 || u.CountBlocked) && (SublightNow(u) <= 0 || !HyperdriveOk(u))
+        && !u.C.Batteries.Where((b, i) => Guns(u, b) > 0).Any() && (u.Torps <= 0 || u.Hits[1] >= 4);
 
     /// <summary>Side s has units in the battle and every one of them is a hulk (a squadron out or docked aboard a carrier on the field is not).</summary>
     private bool HulkSide(int s)
