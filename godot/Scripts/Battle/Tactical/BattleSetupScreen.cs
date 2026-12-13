@@ -48,9 +48,9 @@ public partial class BattleSetupScreen : Control
     /// <summary>The four measured battles a newcomer picks from; the rest of the ready-made battles live under More settings.</summary>
     static readonly (string Name, string Line)[] Cards =
     {
-        // plain words from what the rules lead measured (report 23 A3, 300 battles each against the computer Collective): no percentages, and
+        // plain words from what the rules lead measured (#609 dd4fea8 recount, wins as the end report names them): no percentages, and
         // no claim that was not measured (Admiral). "New player" = orders attack-nearest and watches; "good admiral" = the computer admiral.
-        (BattleTestSetup.FirstName, "A small fight on open ground. A new player wins about 3 in 5."),
+        (BattleTestSetup.FirstName, "A small fight on open ground. A new player wins about 3 in 5, a good admiral about 2 in 3."),
         (BattleTestSetup.FairName, "Big matched fleets, nobody owns the field. A good admiral wins about half; one order and watching nearly always loses."),
         (BattleTestSetup.HomeGroundName, "Their system: they know the debris and place second. A good admiral wins about 1 in 3."),
         (BattleTestSetup.HardName, "Their system, and a weaker Hand fleet. A good admiral wins about 1 in 5."),

@@ -139,16 +139,6 @@ public partial class TacticalScreen
         return ("The battle is over.", "", Ui.Warn);
     }
 
-    /// <summary>An enemy that left the field, named by the exchange (Admiral on #610): from the cost each side lost, within 10% either way
-    /// is even. Driven off shows in the victory colour, even in plain text, winning the exchange in the warning colour, never the victory colour.</summary>
-    static (string Head, int Mood) EnemyLeftHead(int myLostCost, int theirLostCost)
-    {
-        int most = Math.Max(myLostCost, theirLostCost);
-        if (10 * (theirLostCost - myLostCost) > most) return ("Enemy driven off", 1);
-        if (10 * (myLostCost - theirLostCost) > most) return ("Enemy withdrew after winning the exchange", 0);
-        return ("Enemy withdrew", 2);
-    }
-
     /// <summary>For the scripted runs: the battle has ended; check the banner came first, then wait (real time) for the report.</summary>
     async System.Threading.Tasks.Task AwaitReport(TacticalScript sc)
     {
@@ -170,7 +160,6 @@ public partial class TacticalScreen
         return r.Units.Count(u => u.Side == me && u.End == UnitEnd.Retreated && !SquadronClass(u.ClassName) && last.GetValueOrDefault(u.Id) is RetreatOrder);
     }
 
-    /// <summary>The enemy lost more cost than you (what "beaten" and the headline's exchange both go by).</summary>
-    static bool TheyLostMore(TacticalResult r, Side me) =>
-        r.Units.Where(u => u.Side != me && Lost(u.End)).Sum(u => CostOf(u.ClassName)) > r.Units.Where(u => u.Side == me && Lost(u.End)).Sum(u => CostOf(u.ClassName));
+    /// <summary>The enemy lost more cost than you (destroyed units and hulks; the result's own sums, sheet §17.4).</summary>
+    static bool TheyLostMore(TacticalResult r, Side me) => r.CostLost[1 - (int)me] > r.CostLost[(int)me];
 }

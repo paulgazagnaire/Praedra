@@ -154,15 +154,16 @@ public sealed class BattleTestSetup
     const string CollectiveTen = "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2";
 
     /// <summary>
-    /// The four measured battles of the setup screen, re-cut by the rules lead on the computer admiral v2 (#609 adaeb87, report 23 appendix A3):
-    /// the Hand seat against the computer Collective, 8% debris, 300 battles each pooled over three field sizes, wins per 100 for a "new player"
-    /// (orders attack-nearest and watches) and a "good admiral" (the computer). First battle: new player 59, good admiral 40. Fair: 6 and 56.
-    /// Attack their home ground: 7 and 36. Hard: 12 and 21. The first is the test mode's default (Admiral). "Hopeless" is the old "Normal".
+    /// The four measured battles of the setup screen, re-counted by the rules lead on the computer admiral v2 (#609 dd4fea8): the Hand seat
+    /// against the computer Collective, 8% debris, pooled over three field sizes; wins per 100 counted as the end report names them (Victory,
+    /// Costly victory, Enemy driven off: TacticalOutcomes.IsWin) for a "new player" (orders attack-nearest and watches) and a "good admiral"
+    /// (the computer). First battle: new player 60, good admiral 66. Fair: 6 and 54. Attack their home ground: 6 and 35. Hard: 8 and 20.
+    /// The first is the test mode's default (Admiral). "Hopeless" is the old "Normal".
     /// </summary>
     public static readonly BattleTestSetup[] Presets =
     {
         // squadrons ride their side's carriers in fleet order (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4)
-        Make(FirstName, "Mandate:2,Statute", "Rake:2,Grudge", owner: "Neutral"),
+        Make(FirstName, "Mandate:3", "Rake:2,Grudge", owner: "Neutral"),
         Make(FairName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen, owner: "Neutral"),
         Make(HomeGroundName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:3,Sickle:6,Gleaner:3,Thresher:2", CollectiveTen),
         Make(HardName, "Mandate:2,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen),

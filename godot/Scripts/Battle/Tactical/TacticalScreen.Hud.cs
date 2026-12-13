@@ -815,10 +815,14 @@ public partial class TacticalScreen
         _ => e.ToString(),
     };
 
-    static string NameOfRecord(UnitRecord u, TacticalResult r)
+    /// <summary>A ship's name in the report: the name the feed used during the battle, so the two agree (film on #610: the feed's "Rake 2
+    /// jumped out" was the report's "Rake 1"); a ship never seen gets its class and the next number after the ones that were seen.</summary>
+    string NameOfRecord(UnitRecord u, TacticalResult r)
     {
-        var same = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side).Select(x => x.Id).OrderBy(x => x).ToList();
-        return same.Count > 1 ? $"{u.ClassName} {same.IndexOf(u.Id) + 1}" : u.ClassName;
+        if (_names.TryGetValue(u.Id, out var n)) return n;
+        var unseen = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side && !_names.ContainsKey(x.Id)).Select(x => x.Id).OrderBy(x => x).ToList();
+        int seen = _nameCount.GetValueOrDefault((u.Side, u.ClassName));
+        return seen + unseen.Count > 1 ? $"{u.ClassName} {seen + unseen.IndexOf(u.Id) + 1}" : u.ClassName;
     }
 
     /// <summary>The camera's buttons, right edge (Admiral after Paul's first play: the camera must never depend on a gesture or a wheel).</summary>
