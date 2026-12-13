@@ -44,6 +44,8 @@ public partial class Main : Control
             ShowBattle(Battle.TacticalScript.SetupFor(script), sc);
             return;
         }
+        // the first five minutes of a new player, filmed from the main menu to "Fight again" (Admiral, after #605)
+        if (Arg("--first-five") is string firstFive) { Battle.FirstFiveFilm.ForgetLastSetup(); ShowMenu(); AddChild(new Battle.FirstFiveFilm { OutDir = firstFive }); return; }
         if (Arg("--battle-scene") is string scene) { Swap(new Battle.TacticalShowcase { Kind = scene, OutDir = ArgAfter("--battle-scene", 2) ?? "user://battle-scenes" }); return; }
         if (_args.Contains("--battle-test")) { ShowBattleSetup(); if (Arg("--screenshot") is string setupShot) ScreenshotLater(setupShot, 45); return; }
         if (Arg("--ship-lineup") is string lineup)

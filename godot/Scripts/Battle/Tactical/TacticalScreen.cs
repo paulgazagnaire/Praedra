@@ -248,6 +248,7 @@ public partial class TacticalScreen : Control
             case Salvo s: OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
             case Damage d: OnDamage(d); OnHitCounted(d); SoundDamage(d); break;
             case UnitDestroyed d:
+                FfKills.Add((d.Tick, d.Unit, d.By));
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
                 Feed($"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
