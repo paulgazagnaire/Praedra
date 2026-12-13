@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No default filter: for the CI jobs that run the Play and Speed tests alone (with their own filter). See test.runsettings. -->
+<!-- No default filter: for the CI jobs that run the Play and Speed tests alone (with their own filter). See test.runsettings.
+     TreatNoTestsAsError: a filter that matches nothing fails the run instead of passing green with a warning (Ponytail on #601). Kept out of
+     test.runsettings so a plain local run of a project with no matching tests is not punished. -->
 <RunSettings>
   <RunConfiguration>
+    <TreatNoTestsAsError>true</TreatNoTestsAsError>
   </RunConfiguration>
 </RunSettings>
