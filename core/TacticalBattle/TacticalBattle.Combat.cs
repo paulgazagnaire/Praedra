@@ -1038,6 +1038,22 @@ public sealed partial class TacticalBattle
             : alive && !otherAlive ? BattleOutcome.Victorious
             : !alive ? (Left(s) ? BattleOutcome.Retreated : BattleOutcome.Annihilated)
             : BattleOutcome.Indecisive;
+        // the outcome by cost (Admiral 2026-12-13): destroyed units and hulks left on the field count as lost. rule: m7-battle-tactical §17.4
+        var start = new long[2]; var lost = new long[2];
+        foreach (var x in _u)
+        {
+            start[x.S] += x.C.Cost;
+            if (Lost(x) || (x.End == UnitEnd.OnField && x.OnField && Hulk(x))) lost[x.S] += x.C.Cost;
+        }
+        var outcome = new[] { TacticalOutcome.Indecisive, TacticalOutcome.Indecisive };
+        int holder = cap || noFight ? -1 : aliveH && !aliveC ? Hand : aliveC && !aliveH ? Coll : -1;
+        if (holder >= 0)
+        {
+            int e = 1 - holder;
+            bool refused = _breakReason[e] == BreakOffReason.Refused || _firstShot < 0;
+            outcome[holder] = TacticalOutcomes.ForHolder(lost[holder], start[e], lost[e], Left(e), refused);
+            outcome[e] = TacticalOutcomes.Mirror(outcome[holder]);
+        }
         int ticks = Tick + 1;
         var summary = new ClassicBattleResult
         {
@@ -1067,6 +1083,7 @@ public sealed partial class TacticalBattle
             BreakOffHit = new[] { _breakHit[Hand], _breakHit[Coll] },
             BreakOffHitClass = new[] { _breakHit[Hand] >= 0 ? _u[_breakHit[Hand]].C.Name : null, _breakHit[Coll] >= 0 ? _u[_breakHit[Coll]].C.Name : null },
             Cause = cap ? EndCause.Cap : noFight ? EndCause.NoFight : hulks ? EndCause.Hulks : EndCause.SideOut,
+            Outcome = outcome, CostStart = start, CostLost = lost,
         };
         // a battle never ends silently (Admiral on #610): a break-off the enemy never saw during play is told to it now, with its true reason
         for (int s = 0; s < 2; s++)

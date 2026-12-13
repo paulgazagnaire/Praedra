@@ -71,13 +71,25 @@ internal static class TacticalSkill
                 }
             Console.WriteLine($"    first-salvo zones: " + string.Join(", ", Zones.Select(kv => $"{kv.Key} {kv.Value}")) + $"; opening tracks differing by > 3 hexes: {differ} of {pairs} pairs ({(pairs == 0 ? 0 : differ * 100 / pairs)}%)");
         }
+        if (Environment.GetEnvironmentVariable("SKILL_OPEN") == "1")
+        {
+            long tot = Math.Max(1, OpenHitClass.Values.Sum());
+            Console.WriteLine($"    opening (first 30 s after the first shot): damage taken policy {OpenTaken[0] / 1000 / Math.Max(1, n)} / other {OpenTaken[1] / 1000 / Math.Max(1, n)} a battle; first salvo by policy {OpenFirstBy[0]}, other {OpenFirstBy[1]}; "
+                + "first capital ship lost: " + string.Join(", ", OpenFirstLost.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))
+                + "; policy damage taken by class: " + string.Join(", ", OpenHitClass.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value * 100 / tot}%")));
+        }
         if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1" && FirstShotAt.Count > 0)
         {
             FirstLossAt.Sort(); FirstShotAt.Sort();
             Console.WriteLine($"    first capital ship lost: policy side {FirstLoss[0]}, other {FirstLoss[1]}; median first loss {(FirstLossAt.Count > 0 ? FirstLossAt[FirstLossAt.Count / 2] : -1)} s, median first shot {FirstShotAt[FirstShotAt.Count / 2]} s");
         }
         if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
+        {
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
+            var rl = RaidLen.OrderBy(x => x).ToList();
+            Console.WriteLine($"    OUTCOME policy side: wins by cost {WinsByCost}, field held {FieldHeld}; " + string.Join(", ", Outcomes.Select(kv => kv.Key + " " + kv.Value)));
+            Console.WriteLine($"    Collective raids {rl.Count}: with a hit {RaidHit}; from the first shot median {(rl.Count == 0 ? 0 : rl[rl.Count / 2])} s; Collective break-offs: " + string.Join(", ", CollEnds.Select(kv => kv.Key + " " + kv.Value)));
+        }
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
             for (int k = 0; k < 2; k++)
                 Console.WriteLine($"    {(k == 0 ? "policy side" : "other side")}: capital salvoes {Salvoes[k] / n} a battle; dealt hull {DealtH[k] / n / 1000} shield {DealtS[k] / n / 1000}; orders a battle " + string.Join(", ", OrderCount[k].Select(kv => $"{kv.Key} {kv.Value / (double)n:F0}")));
@@ -89,7 +101,10 @@ internal static class TacticalSkill
 
     private static int Refused, Beams;
     /// <summary>Env SKILL_ASET: ComputerAdmiralParams for the policy side's admiral only (e.g. HandLeaveRatio=0: it never leaves).</summary>
-    private static readonly int[] FirstLoss = new int[2];
+    private static readonly int[] FirstLoss = new int[2], OpenFirstBy = new int[2];
+    private static readonly long[] OpenTaken = new long[2];
+    private static readonly SortedDictionary<string, int> OpenFirstLost = new();
+    private static readonly SortedDictionary<string, long> OpenHitClass = new();
     private static readonly List<int> FirstLossAt = new(), FirstShotAt = new();
     private static readonly ComputerAdmiralParams? Aset = Environment.GetEnvironmentVariable("SKILL_ASET") is { Length: > 0 } x ? TacticalPace.With(new ComputerAdmiralParams(), x) : null;
     /// <summary>Env SKILL_OASET: ComputerAdmiralParams for the other side's computer admiral.</summary>
@@ -97,6 +112,10 @@ internal static class TacticalSkill
     private static readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
     private static readonly long[] ShipsLost = new long[2];
+    private static readonly List<int> RaidLen = new();
+    private static int RaidHit, WinsByCost, FieldHeld;
+    private static readonly SortedDictionary<string, int> Outcomes = new(StringComparer.Ordinal);
+    private static readonly SortedDictionary<string, int> CollEnds = new(StringComparer.Ordinal);
     private static readonly List<List<Tile>> Tracks = new();
     private static readonly SortedDictionary<string, int> Zones = new(StringComparer.Ordinal);
 
@@ -201,6 +220,23 @@ internal static class TacticalSkill
         }
         else res = b.Run();
         var ev = b.DrainEvents(ps);
+        var all = b.DrainEvents(null).ToList();
+        if (Environment.GetEnvironmentVariable("SKILL_OPEN") == "1" && res.FirstShotTick >= 0) // the opening exchange (report 23 dissection)
+        {
+            int f0 = res.FirstShotTick;
+            var cap = res.Units.Where(x => !data.Class(x.ClassName).IsSquadron).ToDictionary(x => x.Id);
+            long[] dmg = new long[2]; // damage taken by each side's capital ships in the first 30 s after the first shot (policy side 0)
+            foreach (var d in all.OfType<Damage>().Where(d => d.Tick <= f0 + 300 && cap.ContainsKey(d.Target)))
+                dmg[cap[d.Target].Side == ps ? 0 : 1] += d.ShieldLost + d.HullLost;
+            OpenTaken[0] += dmg[0]; OpenTaken[1] += dmg[1];
+            var s0 = all.OfType<Salvo>().FirstOrDefault(x => x.Shooter >= 0);
+            if (s0 != null) { if (res.Units[s0.Shooter].Side == ps) OpenFirstBy[0]++; else OpenFirstBy[1]++; }
+            var first = res.Units.Where(x => x.End == UnitEnd.Destroyed && cap.ContainsKey(x.Id)).OrderBy(x => x.SecondsOnField).ThenBy(x => x.Id).FirstOrDefault();
+            if (first != null) { string k = (first.Side == ps ? "policy " : "other ") + first.ClassName; OpenFirstLost[k] = OpenFirstLost.GetValueOrDefault(k) + 1; }
+            // the policy side's ships the enemy hit in the first 30 s: which classes took the fire
+            foreach (var d in all.OfType<Damage>().Where(d => d.Tick <= f0 + 300 && cap.ContainsKey(d.Target) && cap[d.Target].Side == ps))
+                OpenHitClass[cap[d.Target].ClassName] = OpenHitClass.GetValueOrDefault(cap[d.Target].ClassName) + d.ShieldLost + d.HullLost;
+        }
         if (Environment.GetEnvironmentVariable("SKILL_FIRST") == "1") // who loses the first capital ship, and when (report 22: why the main row flips)
         {
             var first = res.Units.Where(x => x.End == UnitEnd.Destroyed && !data.Class(x.ClassName).IsSquadron).OrderBy(x => x.SecondsOnField).ThenBy(x => x.Id).FirstOrDefault();
@@ -213,11 +249,18 @@ internal static class TacticalSkill
         foreach (var g in ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().GroupBy(x => x.Reason)) Why[g.Key] = Why.GetValueOrDefault(g.Key) + g.Count();
         Beams += b.DrainEvents(os).OfType<HoldBeamOn>().Count();
         foreach (var u in res.Units) { int k = u.Side == ps ? 0 : 1; DealtH[k] += u.DealtHull; DealtS[k] += u.DealtShield; }
-        foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
+        foreach (var sv in all.OfType<Salvo>())
             if (sv.Shooter >= 0) { var sh = res.Units[sv.Shooter]; if (!data.Class(sh.ClassName).IsSquadron) Salvoes[sh.Side == ps ? 0 : 1]++; }
         string why = pa0 is IComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
         if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
         foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
+        // the Collective's raids (report 23 appendix): broke off after contact; hit = it named a ship destroyed or crippled; length from the first shot
+        if (res.BreakOff[(int)Side.Collective] is BreakOffReason.AfterHit or BreakOffReason.Late or BreakOffReason.Beaten && res.FirstShotTick >= 0)
+        { RaidLen.Add((res.Ticks - res.FirstShotTick) / 10); if (res.BreakOffHit[(int)Side.Collective] >= 0) RaidHit++; }
+        { var bo = res.BreakOff[(int)Side.Collective].ToString(); CollEnds[bo] = CollEnds.GetValueOrDefault(bo) + 1; }
+        // the Admiral's outcome by cost (T120): the policy side's class, and whether it held the field
+        { var oc = res.Outcome[(int)ps]; Outcomes[oc.ToString()] = Outcomes.GetValueOrDefault(oc.ToString()) + 1; if (oc.IsWin()) WinsByCost++;
+          if (oc is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused) FieldHeld++; }
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
         return (res, Left(ps), Left(os));
     }

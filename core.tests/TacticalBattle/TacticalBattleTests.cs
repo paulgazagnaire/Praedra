@@ -1455,6 +1455,79 @@ public class TacticalBattleTests
         Assert.Equal(5, w.Facing);
     }
 
+    [Theory] // m7-battle-tactical T120 (Admiral 2026-12-13: one outcome class by cost, one test per class)
+    [InlineData(10, 100, 50, false, false, TacticalOutcome.Victory)]          // enemy lost half: we lost less
+    [InlineData(50, 100, 50, true, false, TacticalOutcome.Victory)]           // equal loss is still a plain victory
+    [InlineData(60, 100, 50, false, false, TacticalOutcome.CostlyVictory)]    // enemy lost half, we lost more
+    [InlineData(10, 100, 20, true, false, TacticalOutcome.EnemyDrivenOff)]    // it left under half, having lost more than we did
+    [InlineData(20, 100, 20, true, false, TacticalOutcome.EnemyWithdrew)]     // it left under half, as much lost as ours
+    [InlineData(30, 100, 10, true, false, TacticalOutcome.EnemyWithdrewWinningExchange)] // it left having won the exchange
+    [InlineData(0, 100, 0, true, true, TacticalOutcome.EnemyRefused)]         // it left before contact
+    [InlineData(5, 100, 0, true, true, TacticalOutcome.EnemyRefused)]         // refused, even if it hurt us on the way out unseen
+    [InlineData(5, 100, 10, true, true, TacticalOutcome.EnemyDrivenOff)]      // a refusal that cost it more is a drive-off
+    public void TheOutcomeIsClassedByCost(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool refused, TacticalOutcome want)
+    {
+        var o = TacticalOutcomes.ForHolder(ownLost, enemyStart, enemyLost, enemyLeft, refused);
+        Assert.Equal(want, o);
+        Assert.Equal(want is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff, o.IsWin());
+        var m = TacticalOutcomes.Mirror(o);
+        Assert.False(m.IsWin());
+        Assert.NotEqual(TacticalOutcome.Indecisive, m);
+    }
+
+    [Fact] // m7-battle-tactical T120b (the result carries the class: a one-sided battle, a raid that leaves, and the cap)
+    public void TheResultCarriesTheOutcomeForBothSides()
+    {
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var one = TB.Create(new TacticalSetup { Hand = S(Commander.Scripted, "Mandate", "Mandate", "Decree", "Decree"), Collective = S(Commander.None, "Wasp"),
+            FieldSeed = 1, BattleSeed = 1, DebrisPercent = 0 }).Run();
+        Assert.Equal(TacticalOutcome.Victory, one.Outcome[(int)Side.Hand]);
+        Assert.Equal(TacticalOutcome.Defeat, one.Outcome[(int)Side.Collective]);
+        Assert.Equal(one.CostStart[(int)Side.Collective], one.CostLost[(int)Side.Collective]);
+        // every outcome a computer battle produces agrees with its own numbers
+        for (int seed = 1; seed <= 12; seed++)
+        {
+            var r = TB.Create(new TacticalSetup { Hand = S(Commander.Computer, "Mandate", "Decree", "Decree", "Writ", "Writ"),
+                Collective = S(Commander.Computer, "Rake", "Rake", "Grudge", "Wasp"), FieldSeed = (ulong)seed, BattleSeed = (ulong)seed, DebrisPercent = 8 }).Run();
+            for (int s = 0; s < 2; s++)
+            {
+                var o = r.Outcome[s];
+                if (o == TacticalOutcome.Indecisive) { Assert.True(r.Outcome[1 - s] == TacticalOutcome.Indecisive); continue; }
+                Assert.Equal(TacticalOutcomes.Mirror(o) == r.Outcome[1 - s] ? o : TacticalOutcomes.Mirror(r.Outcome[1 - s]), o);
+                if (o.IsWin()) Assert.True(r.CostLost[1 - s] * 2 >= r.CostStart[1 - s] || r.CostLost[1 - s] > r.CostLost[s]);
+            }
+            Assert.False(r.Outcome[0].IsWin() && r.Outcome[1].IsWin());
+        }
+    }
+
+    [Fact] // m7-battle-tactical T118b (Ponytail on #609: two own ships ordered onto each other's tiles never wait on each other for good)
+    public void TwoShipsOrderedOntoEachOthersTilesBothFinish()
+    {
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Decree", "Decree", "Decree"), Collective = S(Commander.None, "Wasp"),
+            Owner = Side.Hand, FieldSeed = 3, BattleSeed = 1, DebrisPercent = 0, Diameter = 24,
+        });
+        b.Begin();
+        var own = b.View(Side.Hand).Own.OrderBy(u => u.Id).ToList();
+        var (a, c) = (own[0], own[1]);
+        b.Submit(Side.Hand, new MoveOrder(new[] { a.Id }, new[] { c.Anchor }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { c.Id }, new[] { a.Anchor }));
+        int done = -1;
+        for (int i = 0; i < 600 && done < 0; i++)
+        {
+            b.Step();
+            var v = b.View(Side.Hand).Own;
+            if (v.Single(u => u.Id == a.Id).Order != OrderKind.Move && v.Single(u => u.Id == c.Id).Order != OrderKind.Move) done = i;
+        }
+        Assert.True(done >= 0, "the two ships still wait on each other after 60 s");
+        var end = b.View(Side.Hand).Own;
+        // each ends on its goal or as near it as the other ship leaves room (a parked ship holds its tile)
+        Assert.True(Field.Steps(end.Single(u => u.Id == a.Id).Anchor, c.Anchor) <= 2);
+        Assert.True(Field.Steps(end.Single(u => u.Id == c.Id).Anchor, a.Anchor) <= 2);
+    }
+
     [Fact] // m7-battle-tactical T61 (the screen lead's stall replay: Hand attacks a Collective system, field 3, seed 2)
     public void StallReplayEndsBeforeTheCap()
     {

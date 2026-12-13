@@ -164,6 +164,70 @@ public sealed record BattleEnded(int Tick, TacticalResult Result) : TacticalEven
 /// <summary>Why a battle ended. rule: m7-battle-tactical §17.3</summary>
 public enum EndCause { SideOut, Cap, NoFight, Hulks }
 
+/// <summary>
+/// What the battle was for one side, by cost (Admiral 2026-12-13: the screen's end report and every "win" count mean the same thing). Cost lost
+/// counts destroyed units (squadrons lost with no berth or with their carrier included) and hulks left on the field. The side holding the field
+/// is the one still on it when the other is out (not after the cap or "nobody can hurt anybody"). A WIN is Victory, CostlyVictory or
+/// EnemyDrivenOff; everything else is not. rule: m7-battle-tactical §17.4
+/// </summary>
+public enum TacticalOutcome
+{
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost no more than it did.</summary>
+    Victory = 0,
+    /// <summary>Holds the field; the enemy lost half or more of its starting cost; we lost more than it did.</summary>
+    CostlyVictory = 1,
+    /// <summary>Holds the field; the enemy left having lost under half, but more than we did.</summary>
+    EnemyDrivenOff = 2,
+    /// <summary>Holds the field; the enemy left after contact having lost under half and exactly as much as we did.</summary>
+    EnemyWithdrew = 3,
+    /// <summary>Holds the field; the enemy left after contact having lost under half and less than we did (it won the exchange).</summary>
+    EnemyWithdrewWinningExchange = 4,
+    /// <summary>Holds the field; the enemy left before contact (refused battle).</summary>
+    EnemyRefused = 5,
+    /// <summary>The other side's Victory.</summary>
+    Defeat = 6,
+    /// <summary>The other side's CostlyVictory (we lost the field but won the exchange).</summary>
+    DefeatWinningExchange = 7,
+    /// <summary>The other side's EnemyDrivenOff.</summary>
+    DrivenOff = 8,
+    /// <summary>The other side's EnemyWithdrew.</summary>
+    Withdrew = 9,
+    /// <summary>The other side's EnemyWithdrewWinningExchange.</summary>
+    WithdrewWinningExchange = 10,
+    /// <summary>The other side's EnemyRefused.</summary>
+    RefusedBattle = 11,
+    /// <summary>Nobody holds the field alone: the cap, "nobody can hurt anybody", or both out.</summary>
+    Indecisive = 12,
+}
+
+/// <summary>The outcome classes, computed once (the result carries them; the screen reads them). rule: m7-battle-tactical §17.4</summary>
+public static class TacticalOutcomes
+{
+    public static bool IsWin(this TacticalOutcome o) => o is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff;
+
+    /// <summary>The outcome for the side holding the field (the other side's is <see cref="Mirror"/>). enemyLeft: some enemy unit jumped out or
+    /// was pushed out; enemyRefused: the enemy broke off before contact (no shot fired, or its break-off reason is Refused).</summary>
+    public static TacticalOutcome ForHolder(long ownLost, long enemyStart, long enemyLost, bool enemyLeft, bool enemyRefused)
+    {
+        if (enemyLost * 2 >= enemyStart) return ownLost > enemyLost ? TacticalOutcome.CostlyVictory : TacticalOutcome.Victory;
+        if (enemyLeft && enemyLost > ownLost) return TacticalOutcome.EnemyDrivenOff;
+        if (enemyRefused) return TacticalOutcome.EnemyRefused;
+        return enemyLost < ownLost ? TacticalOutcome.EnemyWithdrewWinningExchange : TacticalOutcome.EnemyWithdrew;
+    }
+
+    /// <summary>The losing side's class for a holder's class.</summary>
+    public static TacticalOutcome Mirror(TacticalOutcome o) => o switch
+    {
+        TacticalOutcome.Victory => TacticalOutcome.Defeat,
+        TacticalOutcome.CostlyVictory => TacticalOutcome.DefeatWinningExchange,
+        TacticalOutcome.EnemyDrivenOff => TacticalOutcome.DrivenOff,
+        TacticalOutcome.EnemyWithdrew => TacticalOutcome.Withdrew,
+        TacticalOutcome.EnemyWithdrewWinningExchange => TacticalOutcome.WithdrewWinningExchange,
+        TacticalOutcome.EnemyRefused => TacticalOutcome.RefusedBattle,
+        _ => TacticalOutcome.Indecisive,
+    };
+}
+
 // ============================================================== views. rule: m7-battle-tactical §18.2, §18.3
 
 /// <summary>A unit as a side may see it. Enemy units carry only what can be seen (no order, path, behaviour).</summary>
@@ -323,6 +387,13 @@ public sealed record TacticalResult
     /// <summary>Why the battle ended: a side was out (destroyed, left or pushed out: see Summary and the units' ends), the cap, nobody could hurt
     /// anybody, or hulks. rule: m7-battle-tactical §17.3, §17.4</summary>
     public EndCause Cause { get; init; }
+    /// <summary>Per side (index by (int)Side): what the battle was for it, by cost (Victory ... Indecisive). The one place a "win" is decided:
+    /// <c>Outcome[s].IsWin()</c>. rule: m7-battle-tactical §17.4</summary>
+    public IReadOnlyList<TacticalOutcome> Outcome { get; init; } = new[] { TacticalOutcome.Indecisive, TacticalOutcome.Indecisive };
+    /// <summary>Per side: the class cost of every unit it brought, and of those destroyed or left as hulks (the outcome's numbers).
+    /// rule: m7-battle-tactical §17.4</summary>
+    public IReadOnlyList<long> CostStart { get; init; } = new long[] { 0, 0 };
+    public IReadOnlyList<long> CostLost { get; init; } = new long[] { 0, 0 };
     /// <summary>The enemy refused battle before contact: the side's report says "Enemy withdrew" (its Summary outcome is unchanged for the
     /// strategic game). rule: m7-battle-tactical §16.5.8</summary>
     public bool EnemyWithdrew(Side s) => BreakOff[1 - (int)s] == BreakOffReason.Refused;

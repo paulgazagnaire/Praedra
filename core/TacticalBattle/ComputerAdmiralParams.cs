@@ -100,6 +100,11 @@ public sealed record ComputerAdmiralParams
     public int CollectiveLeaveRatio { get; init; } = 60;
     public int CollectiveLateTicks { get; init; } = 2400;
     public int CollectiveStayRatio { get; init; } = 130;
+
+    /// <summary>Version 2, the Collective's character: the trade has turned only when the cost it has lost exceeds the cost it has seen the enemy
+    /// lose by more than this percent of its own starting cost; with it on, a hit side under CollectiveLeaveRatio leaves at once (0 = off: any
+    /// deficit turns it). rule: m7-battle-tactical §16.5.8 (Admiral on report 23)</summary>
+    public int CollectiveTradeMarginPercent { get; init; } = 0;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
@@ -117,8 +122,15 @@ public sealed record ComputerAdmiralParams
     /// <summary>Version 2: squadrons handled as the script does, a wing as one body on the threat nearest its lead squadron (switch; Admiral on
     /// report 21, fair Hand seat dissection, report 22). rule: §16.5.5</summary>
     public bool WingsAsWings { get; init; }
+    /// <summary>Version 2: a capital ship whose class hull + shield is under this percent of its side's mean stands back with the unarmed hulls
+    /// while a sturdier ship holds the line (0 = off; report 23 dissection). rule: §16.5.9</summary>
+    public int FragileBackPercent { get; init; } = 0;
+
+    /// <summary>A line ship does not come into its reach of the target more than this many ticks before the line's slowest ship; it waits
+    /// unless an enemy has it in reach (0 = off). rule: §16.5.9 (report 23)</summary>
+    public int EnterTogetherTicks { get; init; } = 0;
     /// <summary>Version 2's target rule: 0 quickest kill in reach (v3w), 1 the script's focus, 2 the script's score re-ranked, 3 value rate,
-    /// 4 the script's score in reach else the nearest
+    /// 4 the script's score in reach else the nearest, 5 rule 2 when stronger else 0, 6 cost destroyed per second in reach (report 23)
     /// (Step 7 measures them). rule: §16.5</summary>
     public int TargetRule { get; init; }
     /// <summary>A defender picks its hold position among this many best by its generator. rule: §16.4 (deploy)</summary>

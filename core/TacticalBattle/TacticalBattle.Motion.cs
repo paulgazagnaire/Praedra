@@ -174,12 +174,13 @@ public sealed partial class TacticalBattle
     }
 
     /// <summary>The goal's footprint holds a capital ship of the unit's own side that is on its way somewhere else (moving, turning or with path
-    /// left). rule: m7-battle-tactical §7.5</summary>
+    /// left) and is not itself waiting for its own goal: of two ships waiting on each other one goes on (T118b, Ponytail on #609).
+    /// rule: m7-battle-tactical §7.5</summary>
     private bool GoalPassing(U u, Tile goal)
     {
         var foot = Foot(u.C, goal, u.FinalFacing >= 0 ? u.FinalFacing : u.Facing);
         foreach (var o in _u)
-            if (o != u && o.S == u.S && o.OnField && !o.C.IsSquadron && (o.Moving || o.Turning || o.PathIdx < o.Path.Count) && o.Tiles.Any(foot.Contains))
+            if (o != u && o.S == u.S && o.OnField && !o.C.IsSquadron && !o.WaitedForGoal && (o.Moving || o.Turning || o.PathIdx < o.Path.Count) && o.Tiles.Any(foot.Contains))
                 return true;
         return false;
     }
