@@ -51,7 +51,7 @@ public sealed partial class TacticalBattle
         return n;
     }
 
-    private bool HasRoom(U q, Tile t) => _field.In(t) && !_knownDebris[q.S][_field.Idx(t)] && !ClosedFor(q.S, t) && SquadsAt(q.S, t, q) < RoomOf(t);
+    private bool HasRoom(U q, Tile t) => _field.In(t) && !_knownDebris[q.S][_field.Idx(t)] && !Closed(t) && SquadsAt(q.S, t, q) < RoomOf(t);
 
     /// <summary>The tile a squadron's move ends on: the wanted tile if it has room for its side, else the nearest tile with room by path cost from
     /// the wanted tile (known debris only), then tile order. rule: m7-battle-tactical §4.6</summary>

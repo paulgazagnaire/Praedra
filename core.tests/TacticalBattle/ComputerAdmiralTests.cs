@@ -445,4 +445,74 @@ public class ComputerAdmiralTests
         Assert.Equal(keys.OrderBy(k => k, StringComparer.Ordinal), keys);
         Assert.Equal(ComputerAdmiralParams.Props().Count, keys.Count);
     }
+
+    // ---------------------------------------------------------------- QA-154: no computer battle sits to the cap
+
+    private static SideSetup Fleet(params string[] n) => new(new[] { new FleetSetup(n.Select(x => x.Contains(':')
+        ? new ShipSetup(x.Split(':')[0], 1000, x.Split(':')[1].Split('+').ToList()) : new ShipSetup(x)).ToList(), 40) }, Commander.Computer);
+
+    private static readonly (string Name, string[] Coll, string[] Hand, Side? Owner)[] CapSet =
+    {
+        ("Snare+2 Barricade v Edict, Hand home", new[] { "Snare", "Barricade", "Barricade" }, new[] { "Edict" }, Side.Hand),
+        ("Edict wing v 2 Barricade, Hand home", new[] { "Barricade", "Barricade" }, new[] { "Edict:Thresher+Thresher+Thresher+Thresher" }, Side.Hand),
+        ("Decree 8 mirror, Hand home", Enumerable.Repeat("Decree", 8).ToArray(), Enumerable.Repeat("Decree", 8).ToArray(), Side.Hand),
+        ("mixed, Collective home", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, Side.Collective),
+        ("mixed, neutral", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, null),
+        ("mixed, Hand home", new[] { "Rake", "Rake", "Grudge", "Grudge", "Snare" }, new[] { "Decree", "Decree", "Decree", "Mandate" }, Side.Hand),
+        ("carriers, Hand home", new[] { "Barricade", "Rake", "Grudge", "Ark:Fang+Fang+Fang" }, new[] { "Mandate:Thresher+Thresher", "Decree", "Decree", "Writ" }, Side.Hand),
+        ("big, Collective home", new[] { "Barricade", "Barricade", "Rake", "Rake", "Grudge", "Grudge", "Snare", "Snare" }, new[] { "Edict", "Mandate", "Mandate", "Decree", "Decree", "Decree" }, Side.Collective),
+    };
+
+    private static TacticalResult CapRun(int set, int seed)
+    {
+        var (_, c, h, own) = CapSet[set];
+        var b = TB.Create(new TacticalSetup { Collective = Fleet(c), Hand = Fleet(h), Owner = own, BattleSeed = (ulong)seed, FieldSeed = (ulong)seed,
+            DebrisPercent = seed % 2 == 0 ? 8 : 14, KeepEvents = false }, null, new TacticalParams());
+        return b.Run();
+    }
+
+    [Fact] // m7-battle-tactical T100b, §16.4.2, §16.4.10 (Admiral on #594: a seen enemy stays in the strength read until it has left the field)
+    public void EnemyOnAClosingRowStaysInTheRead()
+    {
+        var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Decree", "Writ"), Owner = Side.Hand, Diameter = 30, BattleSeed = 1 };
+        var adm = new ComputerAdmiral(TacticalData.Default, new TacticalParams(), Side.Collective);
+        var b = TB.Create(setup, null, new TacticalParams(), null, adm); // the Collective attacks from the north
+        b.Begin();
+        // the attacker's Rake: guns, engines and hyperdrive shot away. It never fires (the quiet clock runs on), never moves, never leaves
+        b.PutForTest(0, new Tile(0, -8), 3);
+        b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 99); b.SetHitsForTest(0, 4, 99);
+        b.PutForTest(1, new Tile(0, -13), 3);  // a Hand Decree on the attacker's third row from its edge (South -26); its guns are out, so it never fires
+        b.SetHitsForTest(1, 1, 4);
+        b.PutForTest(2, new Tile(0, 14), 0);   // a Writ far south, never seen: the battle goes on after the Decree is out
+        b.SetBehaviourForTest(2, Behaviour.Passive);
+        b.Step();                              // the Rake sees the Decree: the attacker's quiet clock starts at that sighting (§17.2)
+        int c = b.ClockStartForTest(Side.Collective) + 900 + 2 * 50; // the third row closes two ClosingStepTicks after the edge row
+        while (b.Phase == Phase.Running && b.Tick < c - 400) b.Step();
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1);
+        int before = adm.Ratio;
+        Assert.True(before < 100, $"ratio {before}"); // a gunless Rake against a Decree it reads at full strength (enemy damage is not seen)
+        while (b.Phase == Phase.Running && b.Tick < c - 50) b.Step(); // the Decree's row closes within CloseAvoidTicks: it is no target, but it still counts
+        Assert.Equal(300, new ComputerAdmiralParams().CloseAvoidTicks);
+        Assert.True(In(b, 1));
+        Assert.Contains(b.View(Side.Collective).Enemies, e => e.Id == 1); // still seen, not a marker
+        Assert.Equal(before, adm.Ratio);
+        while (b.Phase == Phase.Running && b.Tick <= c + 1) b.Step(); // the row closes: the Decree is forced out and leaves the read
+        Assert.False(In(b, 1));
+        for (int i = 0; i < 20; i++) b.Step(); // the admiral's next think
+        Assert.DoesNotContain(b.View(Side.Collective).Markers, m => m.Id == 1);
+        Assert.Equal(100, adm.Ratio);         // nobody known: the read is even
+    }
+
+    [Fact] // m7-battle-tactical T100, §17.2, §16.4.10 (QA-154: the battles that sat 20 minutes to the cap before the fix)
+    public void FormerStallsEndBeforeTheCap()
+    {
+        // (set, seed) pairs that reached the cap with both sides alive before QA-154: a closed row the defender stood on, an Edict nose-in at
+        // the edge, an out-ranging line behind a rock it knew
+        foreach (var (set, seed) in new[] { (4, 71), (4, 181), (7, 68), (7, 101), (5, 146), (3, 247) })
+        {
+            var r = CapRun(set, seed);
+            Assert.False(r.EndedByCap, $"{CapSet[set].Name} seed {seed} reached the cap");
+        }
+    }
 }

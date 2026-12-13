@@ -324,4 +324,9 @@ public interface IAdmiralContext
     /// <summary>The field's shape only (never its debris): on the field, and an edge tile. rule: m7-battle-tactical §2.5</summary>
     bool In(Tile t);
     bool IsEdge(Tile t);
+    /// <summary>Ticks until the tile's row closes as far as this side is told (its own half's countdown always; the other half's only as the
+    /// view shows it, §18.2), if nobody fires meanwhile: 0 = closed now, -1 = not due or not told. rule: m7-battle-tactical §16.4.10 (QA-154)</summary>
+    int TicksUntilClosed(Tile t) => -1;
+    /// <summary>The line between two hex centres is clear of the debris this side knows (§6.2). rule: m7-battle-tactical §16.4.6 (QA-154)</summary>
+    bool KnownClear(Tile a, Tile b) => true;
 }

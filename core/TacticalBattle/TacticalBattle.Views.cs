@@ -77,6 +77,10 @@ public sealed partial class TacticalBattle
         };
     }
 
+    /// <summary>Side s is told half h's next-row countdown: its own always; the other's while one of its units stands on the row that closes
+    /// next, or while that half is closing (a row every ClosingStepTicks, which anyone sees happen) (Admiral, QA-154). rule: m7-battle-tactical §18.2</summary>
+    private bool CloseSeen(int s, int h) => s == h || _closingActive[h] || OnNextRow(s, h);
+
     private int TicksToClose(int s)
     {
         if (!_attacker[s] || !_p.ClosingField || _closed[s] >= _field.Radius) return -1;
@@ -105,7 +109,7 @@ public sealed partial class TacticalBattle
             Markers = _markers[s].Values.ToList(),
             ClosedRows = new[] { _closed[Hand], _closed[Coll] },
             // only this side's own closing clock: the enemy's quiet time would tell when it last fired (Admiral, screen lead's Step 3)
-            TicksToClose = new[] { s == Hand ? TicksToClose(Hand) : -1, s == Coll ? TicksToClose(Coll) : -1 },
+            TicksToClose = new[] { CloseSeen(s, Hand) ? TicksToClose(Hand) : -1, CloseSeen(s, Coll) ? TicksToClose(Coll) : -1 },
             HidingEnded = _hidingEnded,
             // one entry at most: the nearest live enemy field (TrapHint). rule: m7-battle-tactical §15.4
             Interdicted = _trapUnit[s] < 0 ? Array.Empty<InterdictionHint>()

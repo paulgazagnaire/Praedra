@@ -99,6 +99,14 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         return false;
     }
 
+    /// <summary>Within r with a line clear of the debris the side knows: what a ship can really shoot at (an out-ranging line that counted
+    /// distance only sat 15 minutes behind a rock it knew, never firing; QA-154 sweep, mixed matchup seed 225). rule: §16.4.6</summary>
+    private bool NearClear(IReadOnlyList<Tile> a, IReadOnlyList<Tile> b, int r)
+    {
+        foreach (var x in a) foreach (var y in b) if (Field.Within(x, y, r) && (_ctx?.KnownClear(x, y) ?? true)) return true;
+        return false;
+    }
+
     private static long FootDist2(IReadOnlyList<Tile> a, IReadOnlyList<Tile> b)
     {
         long best = long.MaxValue;
@@ -115,7 +123,44 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     // ================================================================== order gate. rule: §16.4.1 (limits; draft 2 item 11)
 
     /// <summary>A unit may take an order that replaces its live order only OrderGapTicks after its last one.</summary>
-    private bool Free(UnitView u, int tick) => u.Order == OrderKind.None || !_given.TryGetValue(u.Id, out int t) || tick - t >= _a.OrderGapTicks;
+    private bool Free(UnitView u, int tick) => !_rescue.Contains(u.Id) && (u.Order == OrderKind.None || !_given.TryGetValue(u.Id, out int t) || tick - t >= _a.OrderGapTicks);
+
+    // ================================================================== closing rows. rule: §16.4.10 (Admiral, QA-154)
+
+    private readonly HashSet<int> _rescue = new(); // units sent off a closing row this beat (membership only)
+
+    /// <summary>The tile's row closes within CloseAvoidTicks as far as this side is told, or is closed.</summary>
+    private bool Soon(Tile t) => _ctx != null && _ctx.TicksUntilClosed(t) is int x && x >= 0 && x <= _a.CloseAvoidTicks;
+
+    /// <summary>The tile itself, or the first tile on the way to the centre that is on the field, not known debris and not closing soon (the
+    /// centre row never closes, so the walk ends).</summary>
+    private Tile Safe(Tile t, ICollection<Tile> debris)
+    {
+        var c = new Tile(0, 0);
+        for (int g = 0; g < 200 && t != c && (Soon(t) || debris.Contains(t) || !(_ctx?.In(t) ?? true)); g++) t = t.Step(Dirs.Toward(t, c));
+        return t;
+    }
+
+    /// <summary>Never parks on or moves through a row due to close within CloseAvoidTicks: a unit standing on one, or whose remaining path
+    /// crosses one, is sent to the nearest safe tile toward the centre (retreating units and recalled squadrons are left alone: an edge is where they go).</summary>
+    private void Rows(SideView view, IOrderSink orders, int tick)
+    {
+        _rescue.Clear();
+        if (_ctx == null) return;
+        var debris = new HashSet<Tile>(view.KnownDebris); // membership only
+        foreach (var u in view.Own.Where(x => !x.Docked).OrderBy(x => x.Id))
+        {
+            if (u.Order is OrderKind.Retreat or OrderKind.Recall) continue; // a wing flying home to a leaving carrier is not turned back (T96d)
+            bool on = Soon(u.Anchor), through = !on && u.Path is { Count: > 0 } p && p.Any(Soon);
+            if (!on && !through) continue;
+            var to = Safe(u.Anchor, debris);
+            if (to == u.Anchor) continue;
+            if (u.Order == OrderKind.Move && u.Waypoints is { Count: > 0 } w && w[^1] == to) { _rescue.Add(u.Id); continue; }
+            if (!(u.Order == OrderKind.None || !_given.TryGetValue(u.Id, out int t) || tick - t >= _a.OrderGapTicks)) continue;
+            Give(orders, new MoveOrder(new[] { u.Id }, new[] { to }), new[] { u }, tick);
+            _rescue.Add(u.Id);
+        }
+    }
 
     private void Give(IOrderSink sink, TacticalOrder o, IEnumerable<UnitView> units, int tick)
     {
@@ -223,11 +268,15 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (caps.Count == 0) return;
 
         // ---- the read. rule: §16.4.2
-        var seen = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
-        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !seen.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
+        // every seen enemy counts in the strength read until it has left the field or is destroyed: one standing on a row due to close can
+        // still shoot and may step off (Admiral on #594). It is only left out of the targets: going after it means parking on a closing row
+        // (Admiral, QA-154). rule: §16.4.2, §16.4.10
+        var known = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
+        var seen = known.Where(e => !Soon(e.Anchor)).ToList();
+        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !known.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
         // hull left plus shield MAXIMUM of ships still alive, never current shields: a leave follows real damage, not a shield flicker (Admiral on #585)
         var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.ShieldMax, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
-        var theirs = seen.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
+        var theirs = known.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
             .Concat(fresh.Select(mk => new Fighting(C(mk.ClassName), Share(mk.Hull, mk.HullMax), mk.ShieldMax, 0))).ToList();
         int ratio = 100;
         if (theirs.Count > 0)
@@ -243,9 +292,10 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         long pool = caps.Sum(u => u.Hull + u.Shield);
         bool shot = _lastPool >= 0 && pool < _lastPool;
         _lastPool = pool;
-        Track(view, seen, fresh, shot, tick);
+        Track(view, known, fresh, shot, tick);
         if (_contactRatio < 0 && _firstShot >= 0 && theirs.Count > 0) _contactRatio = ratio; // the ratio when the shooting started
 
+        Rows(view, orders, tick);
         Specials(view, caps, seen, ratio, orders, tick);
 
         if (!_leaving) CheckLeave(view, caps, theirs.Count > 0, ratio, tick);
@@ -320,7 +370,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var line = caps.Where(u => C(u.ClassName).HasWeapon && u.Order is not (OrderKind.Retreat or OrderKind.HoldBeam)).ToList();
         var stop = line.Where(u => u.Order == OrderKind.Attack && Free(u, tick)).ToList();
         if (stop.Count > 0) Give(orders, new StopOrder(stop.Select(u => u.Id).ToList()), stop, tick);
-        bool inReach = seen.Any(e => line.Any(u => Near(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
+        bool inReach = seen.Any(e => line.Any(u => NearClear(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
         if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
         if (line.Any(u => u.Order == OrderKind.Move) || tick - _formStart < _a.FormWaitTicks) return;
         _formStart = tick;
@@ -350,13 +400,13 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         {
             if ((idleOnly && u.Order != OrderKind.None) || !Free(u, tick) || u.Tiles.Count != 1) continue;
             int r = Math.Min(Math.Max(1, C(u.ClassName).LongestReach), LineSight(line));
-            if (enemyTiles.Any(t => Field.Steps(t, u.Anchor) <= r)) continue;
+            if (enemyTiles.Any(t => Field.Steps(t, u.Anchor) <= r && (_ctx?.KnownClear(u.Anchor, t) ?? true))) continue;
             Tile best = u.Anchor; long bd = long.MaxValue;
             foreach (var c in Field.DiscTiles(R))
             {
-                if (debris.Contains(c) || taken.Contains(c) || !(_ctx?.In(c) ?? true)) continue;
+                if (debris.Contains(c) || taken.Contains(c) || !(_ctx?.In(c) ?? true) || Soon(c)) continue;
                 int near = enemyTiles.Min(t => Field.Steps(t, c));
-                if (near != r) continue;
+                if (near != r || !enemyTiles.Any(t => Field.Steps(t, c) == r && (_ctx?.KnownClear(c, t) ?? true))) continue;
                 long dd = Field.Dist2(c, u.Anchor);
                 if (dd < bd || (dd == bd && Field.Order(c) < Field.Order(best))) { bd = dd; best = c; }
             }
@@ -445,7 +495,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (hint.Hint != Compass.Centre && caps.All(u => u.Order != OrderKind.Move))
             {
                 int R = view.D / 2, d = Array.IndexOf(Dirs.AsCompass, hint.Hint);
-                var to = new Tile(Dirs.Dq[d] * (R / 2), Dirs.Dr[d] * (R / 2));
+                var to = Safe(new Tile(Dirs.Dq[d] * (R / 2), Dirs.Dr[d] * (R / 2)), view.KnownDebris.ToList());
                 var go = caps.Where(u => Free(u, tick)).ToList();
                 if (go.Count > 0 && !view.KnownDebris.Contains(to)) Give(orders, new MoveOrder(go.Select(u => u.Id).ToList(), new[] { to }), go, tick);
             }
@@ -591,6 +641,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 if (known.Contains(goal)) return;
             }
         }
+        goal = Safe(goal, known); // never a goal on a row due to close soon (QA-154). rule: §16.4.10
         Scouts(view, lead, goal, orders, tick);
         // one group order to the goal (the engine keeps the offsets and brings the ships in together); a new one only when the goal changes or
         // the group stands idle. rule: §16.4.4
@@ -623,7 +674,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(1, Field.Steps(lead, goal));
         int ahead = Math.Min(c, 6);
         var to = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
-        if (_ctx != null && !_ctx.In(to)) return;
+        if (_ctx != null && (!_ctx.In(to) || Soon(to))) return;
         if (wing.All(q => Field.Steps(q.Anchor, to) <= 1)) return;
         Give(orders, new MoveOrder(wing.Select(q => q.Id).ToList(), new[] { to }), wing, tick);
     }
@@ -660,7 +711,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         int R = view.D / 2;
         var debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var taken = new HashSet<Tile>();
-        bool Ok(Tile t) => (_ctx?.In(t) ?? Field.InDisc(t, R)) && !debris.Contains(t) && !taken.Contains(t);
+        bool Ok(Tile t) => (_ctx?.In(t) ?? Field.InDisc(t, R)) && !debris.Contains(t) && !taken.Contains(t) && !Soon(t);
         var dv = Dirs.Vec(d);
         for (int r = 0; r < rows.Count; r++)
         {
@@ -781,7 +832,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         // relaunch repaired wings
         foreach (var c in caps)
         {
-            if (!_recalled.Contains(c.Id) || c.DockedSquadrons is not { Count: > 0 } docked) continue;
+            if (!_recalled.Contains(c.Id) || c.Order == OrderKind.Retreat || c.DockedSquadrons is not { Count: > 0 } docked) continue;
             if (view.Own.Any(q => q.IsSquadron && !q.Docked && q.Carrier == c.Id) || c.LaunchTicksLeft >= 0) continue;
             var ds = view.Own.Where(q => docked.Contains(q.Id)).ToList();
             long h = ds.Sum(q => q.Hull), hm = ds.Sum(q => q.HullMax);

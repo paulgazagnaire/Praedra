@@ -102,7 +102,7 @@ public sealed partial class TacticalBattle
                 return;
             }
             // squadrons ignore other units (only debris and closed rows stop them). rule: m7-battle-tactical §4.7, §13.3
-            bool ok = sq ? !ClosedFor(u.S, n) : foot.All(t => FreeFor(u, t));
+            bool ok = sq ? !Closed(n) : foot.All(t => FreeFor(u, t));
             if (!ok) { Blocked(u); return; }
             u.Wait = 0; u.BlockedNoted = false;
             if (!sq) Reserve(u, foot.Where(t => !u.Tiles.Contains(t)).ToList());
@@ -201,6 +201,8 @@ public sealed partial class TacticalBattle
     private List<Tile>? TurnedPath(U u, Func<Tile, bool> goal, Func<Tile, int> facingAt, Func<Tile, bool>? inReach, bool blockAll, Tile? heur = null)
     {
         var ships = ShipBlocks(u, blockAll);
+        var memo = new sbyte[_occ.Length]; // goal(g) once per tile: each tile is a neighbour of six others
+        bool Goal(Tile g) { int i = _field.Idx(g); if (memo[i] == 0) { PathGoalTests++; memo[i] = goal(g) ? (sbyte)1 : (sbyte)2; } return memo[i] == 1; }
         int Into(Tile p)
         {
             if (inReach != null && inReach(p)) return -1;
@@ -208,7 +210,7 @@ public sealed partial class TacticalBattle
             {
                 int d = SDir(u.S, k);
                 var g = p.Step(d);
-                if (_field.In(g) && goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
+                if (_field.In(g) && Goal(g) && facingAt(g) == d && EdgeOk(u, p, g, d, ships)) return d;
             }
             return -1;
         }
@@ -273,7 +275,7 @@ public sealed partial class TacticalBattle
     }
 
     private bool Passable(U u, Tile t, bool[] ships) =>
-        _field.In(t) && !_knownDebris[u.S][_field.Idx(t)] && !ships[_field.Idx(t)] && !ClosedFor(u.S, t);
+        _field.In(t) && !_knownDebris[u.S][_field.Idx(t)] && !ships[_field.Idx(t)] && !Closed(t);
 
     /// <summary>Can u's anchor go from p to n (direction d) as far as the side knows. Edict: n, n + d and p − d (its pivot when turning to d); harvester: the 7 hexes at n. rule: m7-battle-tactical §7.1, §4.3</summary>
     private bool EdgeOk(U u, Tile p, Tile n, int d, bool[] ships)
@@ -290,6 +292,28 @@ public sealed partial class TacticalBattle
         }
     }
 
+    /// <summary>An Edict turning on p from heading `from` to `to` passes every 60 degree facing between them (the shorter way, 180 clockwise):
+    /// each pose's two end tiles must be passable, not only the last one's (the planner must not plan a turn the ship cannot make: an Edict
+    /// nose-in at the field's edge planned a 180 degree turn through an off-field pose and waited for it for 15 minutes, QA-154).
+    /// rule: m7-battle-tactical §4.3, §7.1</summary>
+    private bool SweepOk(U u, Tile p, int from, int to, bool[] ships)
+    {
+        if (u.C.Footprint != Footprint.Line3) return true;
+        for (int f = Dirs.TurnStep(from, to); f != to; f = Dirs.TurnStep(f, to))
+            if (!Passable(u, p.Step(f), ships) || !Passable(u, p.Step(Dirs.Opposite(f)), ships)) return false;
+        return true;
+    }
+
+    /// <summary>An Edict pose that the field's shape alone leaves no way out of: its next tile ahead and both 60 degree turns need tiles off the
+    /// field (28 such poses on a 30 field). A path never passes through one and ends in one only on its goal tile (QA-154: an Edict driven
+    /// nose-in into the edge could never move again). rule: m7-battle-tactical §4.3, §7.1</summary>
+    private bool DeadEnd(U u, Tile a, int f)
+    {
+        if (u.C.Footprint != Footprint.Line3) return false;
+        bool Pose(Tile c, int g) => _field.In(c) && _field.In(c.Step(g)) && _field.In(c.Step(Dirs.Opposite(g)));
+        return !Pose(a.Step(f), f) && !Pose(a, (f + 1) % Dirs.Count) && !Pose(a, (f + Dirs.Count - 1) % Dirs.Count);
+    }
+
     /// <summary>
     /// Cheapest chain of hex steps (1,200 each) to a goal tile; A* with the exact heuristic (hex steps x 1,200) when a goal tile is given, else
     /// Dijkstra; ties: cost, heuristic, storage index; neighbours N, NE, SE, S, SW, NW. Null when none. rule: m7-battle-tactical §7.1
@@ -297,11 +321,15 @@ public sealed partial class TacticalBattle
     private List<Tile>? FindPath(U u, Func<Tile, bool> isGoal, Tile? heur, bool blockAll, Func<Tile, bool>? avoid = null)
     {
         if (isGoal(u.Anchor)) return new List<Tile>();
+        PathSearches++;
         var ships = ShipBlocks(u, blockAll);
         // the fewest steps; among those the fewest 60-degree turns (a hex field has many shortest paths, and every zigzag costs a large ship
         // two turns); then the side-relative tile and direction order. A state is a tile and the heading the ship arrives with.
         // rule: m7-battle-tactical §7.1 (hexes)
         int n = _occ.Length, D = Dirs.Count;
+        // the goal test depends on the tile only and is dear (an attack's reach and line tests): asked once per tile, not once per heading
+        var memo = new sbyte[n];
+        bool Goal(Tile t) { int i = _field.Idx(t); if (memo[i] == 0) { PathGoalTests++; memo[i] = isGoal(t) ? (sbyte)1 : (sbyte)2; } return memo[i] == 1; }
         var gs = new long[n * D]; Array.Fill(gs, long.MaxValue);
         var gt = new int[n * D];
         var parent = new int[n * D]; Array.Fill(parent, -1);
@@ -315,17 +343,18 @@ public sealed partial class TacticalBattle
         {
             int st = q.Dequeue();
             if (closed[st]) continue;
-            closed[st] = true;
+            closed[st] = true; PathStates++;
             int pi = st / D, hd = st % D;
             var p = _field.At(pi);
-            if (pi != si && isGoal(p)) return TraceStates(parent, st, s0);
+            if (pi != si && Goal(p)) return TraceStates(parent, st, s0);
             for (int k = 0; k < D; k++)
             {
                 int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
                 int ni = _field.Idx(nt), ns = ni * D + d;
-                if (closed[ns] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships)) continue;
+                if (closed[ns] || (avoid != null && avoid(nt)) || !EdgeOk(u, p, nt, d, ships) || !SweepOk(u, p, hd, d, ships)) continue;
+                if (DeadEnd(u, nt, d) && !Goal(nt)) continue; // DeadEnd first: false at once for every ship but an Edict
                 long ng = gs[st] + _p.StepOrtho;
                 int nturn = gt[st] + Dirs.TurnsBetween(hd, d);
                 if (ng > gs[ns] || (ng == gs[ns] && nturn >= gt[ns])) continue;
@@ -359,47 +388,42 @@ public sealed partial class TacticalBattle
 
     private long H(Tile t, Tile? goal) => goal is Tile gl ? (long)_p.StepOrtho * Field.Steps(t, gl) : 0;
 
-    private List<Tile> Trace(int[] parent, int gi, int si)
-    {
-        var idx = new List<int>();
-        for (int i = gi; i != si; i = parent[i]) idx.Add(i);
-        idx.Reverse();
-        return idx.Select(_field.At).ToList();
-    }
-
-    /// <summary>When the goal cannot be reached: the reachable tile nearest it (distance, then path cost, then tile order). rule: m7-battle-tactical §7.1 (T11)</summary>
+    /// <summary>When the goal cannot be reached: the reachable tile nearest it (distance, then path cost, then tile order), searched over tile and
+    /// heading like <see cref="FindPath"/> so an Edict's turns are ones it can make (QA-154). rule: m7-battle-tactical §7.1 (T11)</summary>
     private List<Tile>? Nearest(U u, Tile goal, bool blockAll)
     {
+        PathSearches++;
         var ships = ShipBlocks(u, blockAll);
-        int n = _occ.Length;
-        var g = new long[n]; Array.Fill(g, long.MaxValue);
-        var parent = new int[n]; Array.Fill(parent, -1);
-        var closed = new bool[n];
-        var q = new PriorityQueue<Tile, (long, int)>();
-        int si = _field.Idx(u.Anchor);
-        g[si] = 0; q.Enqueue(u.Anchor, (0, SIdx(u.S, si)));
-        int best = si; long bd = Field.Dist2(u.Anchor, goal), bg = 0;
+        int n = _occ.Length, D = Dirs.Count;
+        var g = new long[n * D]; Array.Fill(g, long.MaxValue);
+        var parent = new int[n * D]; Array.Fill(parent, -1);
+        var closed = new bool[n * D];
+        var q = new PriorityQueue<int, (long, int)>();
+        int si = _field.Idx(u.Anchor), s0 = si * D + u.Facing;
+        g[s0] = 0; q.Enqueue(s0, (0, SIdx(u.S, si)));
+        int best = s0; long bd = Field.Dist2(u.Anchor, goal), bg = 0;
         while (q.Count > 0)
         {
-            var p = q.Dequeue();
-            int pi = _field.Idx(p);
-            if (closed[pi]) continue;
-            closed[pi] = true;
+            int st = q.Dequeue();
+            if (closed[st]) continue;
+            closed[st] = true; PathStates++;
+            int pi = st / D, hd = st % D;
+            var p = _field.At(pi);
             long dd = Field.Dist2(p, goal);
-            if (dd < bd || (dd == bd && g[pi] < bg)) { best = pi; bd = dd; bg = g[pi]; }
-            for (int k = 0; k < Dirs.Count; k++)
+            if (dd < bd || (dd == bd && g[st] < bg)) { best = st; bd = dd; bg = g[st]; }
+            for (int k = 0; k < D; k++)
             {
                 int d = SDir(u.S, k);
                 var nt = p.Step(d);
                 if (!_field.In(nt)) continue;
-                int ni = _field.Idx(nt);
-                if (closed[ni] || !EdgeOk(u, p, nt, d, ships)) continue;
-                long ng = g[pi] + _p.StepOrtho;
-                if (ng >= g[ni]) continue;
-                g[ni] = ng; parent[ni] = pi; q.Enqueue(nt, (ng, SIdx(u.S, ni)));
+                int ni = _field.Idx(nt), ns = ni * D + d;
+                if (closed[ns] || !EdgeOk(u, p, nt, d, ships) || !SweepOk(u, p, hd, d, ships) || DeadEnd(u, nt, d)) continue;
+                long ng = g[st] + _p.StepOrtho;
+                if (ng >= g[ns]) continue;
+                g[ns] = ng; parent[ns] = st; q.Enqueue(ns, (ng, SIdx(u.S, ni)));
             }
         }
-        return best == si ? new List<Tile>() : Trace(parent, best, si);
+        return best / D == si ? new List<Tile>() : TraceStates(parent, best, s0);
     }
 
     private void PlanRetreat(U u, bool blockAll)
