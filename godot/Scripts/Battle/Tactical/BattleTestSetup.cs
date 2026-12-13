@@ -25,7 +25,8 @@ public sealed class BattleTestSetup
     public List<ShipCount> Collective { get; set; } = new();
     /// <summary>"Hand", "Collective" or "Watch" (two computer admirals).</summary>
     public string You { get; set; } = "Hand";
-    /// <summary>The other side: "Computer" (the scripted admiral) or "Still" (stands still, for tests).</summary>
+    /// <summary>The other side: "Computer" (the computer admiral, m7-battle-tactical §16.4; DEFAULT, Admiral 2026-12-12), "Scripted" (the
+    /// crude version-1 opponent, §16.2) or "Still" (stands still, for tests). Watching: both sides get it (Still = computer admirals).</summary>
     public string Enemy { get; set; } = "Computer";
     /// <summary>Whose system: "Hand", "Collective" or "Neutral". The owner defends and deploys second (m7-battle-tactical §9).</summary>
     public string Owner { get; set; } = "Collective";
@@ -46,10 +47,50 @@ public sealed class BattleTestSetup
     /// <summary>Damage in the played battle, percent of the data's weapons (TacticalDamagePercent); 0 = the data's DEFAULT (50 today).</summary>
     public int DamagePercent { get; set; }
 
+    /// <summary>Where the squadrons start: "Aboard" their side's carriers (filled in fleet order, each up to its room; what does not fit starts
+    /// launched), or "Launched" in the side's zone (m7-battle-tactical §13.1: a squadron named as a ship of its own starts launched).</summary>
+    public string SquadronsStart { get; set; } = "Aboard";
+
     public List<ShipCount> Of(Side s) => s == Side.Hand ? Hand : Collective;
     public Side? YouSide => You switch { "Hand" => Side.Hand, "Collective" => Side.Collective, _ => null };
     public Side? OwnerSide => Owner switch { "Hand" => Side.Hand, "Collective" => Side.Collective, _ => null };
-    public int ShipTotal(Side s) => Of(s).Sum(x => x.Count);
+    /// <summary>Ships of a side, squadrons not counted (the fleets' lists hold both).</summary>
+    public int ShipTotal(Side s) => Of(s).Where(x => !IsSquadron(x.Class)).Sum(x => x.Count);
+    public int SquadronTotal(Side s) => Of(s).Where(x => IsSquadron(x.Class)).Sum(x => x.Count);
+    static bool IsSquadron(string cls) => TacticalBoot.Data.TryClass(cls, out var c) && c.IsSquadron;
+
+    /// <summary>One carrier of a side and the squadrons the setup puts aboard it.</summary>
+    public sealed record Berth(string Carrier, int Number, int Room, List<string> Squadrons);
+
+    /// <summary>
+    /// Which squadron goes aboard which carrier: the side's ships in fleet order, each carrier filled up to its room (combat-ship-stats
+    /// fighter_squadrons) with the squadrons in the order the setup lists them; the rest start launched. With "Launched" every squadron
+    /// starts launched. Test data, not a rule: the engine only checks the room (m7-battle-tactical §13.1).
+    /// </summary>
+    public (List<Berth> Berths, List<string> Launched) Loadout(Side s)
+    {
+        var d = TacticalBoot.Data;
+        var berths = new List<Berth>();
+        var number = new Dictionary<string, int>();
+        foreach (var x in Of(s))
+            if (d.TryClass(x.Class, out var c) && !c.IsSquadron)
+                for (int i = 0; i < x.Count; i++)
+                {
+                    number[x.Class] = number.GetValueOrDefault(x.Class) + 1;
+                    if (c.FighterSquadrons > 0) berths.Add(new Berth(x.Class, number[x.Class], c.FighterSquadrons, new List<string>()));
+                }
+        var launched = new List<string>();
+        int b = 0;
+        foreach (var x in Of(s))
+            if (IsSquadron(x.Class))
+                for (int i = 0; i < x.Count; i++)
+                {
+                    while (b < berths.Count && berths[b].Squadrons.Count >= berths[b].Room) b++;
+                    if (SquadronsStart == "Aboard" && b < berths.Count) berths[b].Squadrons.Add(x.Class);
+                    else launched.Add(x.Class);
+                }
+        return (berths, launched);
+    }
 
     public int Count(Side s, string cls) => Of(s).FirstOrDefault(x => x.Class == cls)?.Count ?? 0;
     public void SetCount(Side s, string cls, int n)
@@ -61,12 +102,27 @@ public sealed class BattleTestSetup
         list.RemoveAll(x => x.Count <= 0);
     }
 
-    /// <summary>The engine's setup. The side you command is Player; the other is the scripted admiral or stands still; watching = both scripted.</summary>
+    /// <summary>The engine's setup. The side you command is Player; the other is the computer admiral, the scripted one, or stands still.</summary>
     public TacticalSetup ToCore()
     {
-        Commander Cmd(Side s) => YouSide == s ? Commander.Player : YouSide == null || Enemy == "Computer" ? Commander.Scripted : Commander.None;
-        SideSetup SideOf(Side s) => new(new[] { new FleetSetup(Of(s).Where(x => x.Count > 0).SelectMany(x => Enumerable.Repeat(new ShipSetup(x.Class), x.Count)).ToList(),
-            s == Side.Hand ? HandLeadership : CollectiveLeadership) }, Cmd(s), s == Side.Hand ? HandRetreating : CollectiveRetreating);
+        Commander Admiral() => Enemy == "Scripted" ? Commander.Scripted : Commander.Computer;
+        Commander Cmd(Side s) => YouSide == s ? Commander.Player : YouSide == null || Enemy != "Still" ? Admiral() : Commander.None;
+        SideSetup SideOf(Side s)
+        {
+            // the ships in fleet order, each carrier with its squadrons aboard; squadrons that start launched are ships of their own (§13.1)
+            var (berths, launched) = Loadout(s);
+            var ships = new List<ShipSetup>();
+            int b = 0;
+            foreach (var x in Of(s).Where(x => x.Count > 0 && !IsSquadron(x.Class)))
+                for (int i = 0; i < x.Count; i++)
+                {
+                    bool carrier = b < berths.Count && berths[b].Carrier == x.Class && berths[b].Number == i + 1;
+                    ships.Add(carrier && berths[b].Squadrons.Count > 0 ? new ShipSetup(x.Class, Squadrons: berths[b].Squadrons.ToList()) : new ShipSetup(x.Class));
+                    if (carrier) b++;
+                }
+            ships.AddRange(launched.Select(q => new ShipSetup(q)));
+            return new(new[] { new FleetSetup(ships, s == Side.Hand ? HandLeadership : CollectiveLeadership) }, Cmd(s), s == Side.Hand ? HandRetreating : CollectiveRetreating);
+        }
         return new TacticalSetup
         {
             Hand = SideOf(Side.Hand), Collective = SideOf(Side.Collective), Owner = OwnerSide, AttackerNorth = AttackerNorth,
@@ -93,12 +149,15 @@ public sealed class BattleTestSetup
     /// <summary>The ready-made battles of the setup screen. "Normal" is the brief's normal battle: about 10 ships against 7.</summary>
     public static readonly BattleTestSetup[] Presets =
     {
+        // squadrons ride their side's carriers (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4): a battle with fighters
+        // as the game will have them, not the room filled to the brim
         Make("Skirmish, 3 against 3", "Mandate,Writ,Warrant", "Rake,Shiv,Wasp"),
-        Make("Normal, 10 against 7", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger"),
-        Make("You defend, 7 against 10", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger", owner: "Collective", you: "Collective"),
-        Make("Big, 20 against 20", "Edict,Mandate:3,Mandate II:2,Decree:3,Decree II:2,Warrant:3,Writ:3,Statute,Injunction,Subpoena",
-            "Barricade:2,Homeward:2,Rake:4,Shiv:3,Wasp:3,Dodger:2,Grudge,Snare,Ark,Jubilee"),
-        Make("Watch two computer admirals", "Mandate:2,Decree:2,Warrant:2,Writ:2", "Barricade,Rake:2,Shiv:2,Homeward,Wasp", you: "Watch"),
+        Make("Normal, 10 against 7", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2"),
+        Make("You defend, 7 against 10", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2", owner: "Collective", you: "Collective"),
+        Make("Carriers and fighters, 4 against 4", "Mandate:2,Decree:2,Sickle:6,Gleaner:4,Thresher:2", "Barricade,Homeward,Rake:2,Fang:5,Swift:4,Ox:2,Breaker:2"),
+        Make("Big, 20 against 20", "Edict,Mandate:3,Mandate II:2,Decree:3,Decree II:2,Warrant:3,Writ:3,Statute,Injunction,Subpoena,Sickle:10,Gleaner:8,Thresher:4,Winnower:2",
+            "Barricade:2,Homeward:2,Rake:4,Shiv:3,Wasp:3,Dodger:2,Grudge,Snare,Ark,Jubilee,Fang:8,Swift:6,Ox:4,Breaker:4"),
+        Make("Watch two computer admirals", "Mandate:2,Decree:2,Warrant:2,Writ:2,Sickle:4,Gleaner:2", "Barricade,Rake:2,Shiv:2,Homeward,Wasp,Fang:4,Swift:2", you: "Watch"),
     };
 
     // ---------------------------------------------------------------- saved setups

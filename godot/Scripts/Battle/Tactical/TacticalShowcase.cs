@@ -41,7 +41,7 @@ public partial class TacticalShowcase : Control
     {
         var im = new ImmediateMesh();
         im.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Lines);
-        for (int x = -halfX; x <= halfX; x++) for (int y = -halfY; y <= halfY; y++) TacticalLook.Octagon(im, TacticalLook.World(new Tile(x, y)), new Color(1, 1, 1, 0.05f));
+        for (int x = -halfX; x <= halfX; x++) for (int y = -halfY; y <= halfY; y++) TacticalLook.TileOutline(im, TacticalLook.World(new Tile(x, y)), new Color(1, 1, 1, 0.05f));
         im.SurfaceEnd();
         _world.AddChild(new MeshInstance3D { Mesh = im });
     }
@@ -54,7 +54,7 @@ public partial class TacticalShowcase : Control
         _world.AddChild(n);
         var im = new ImmediateMesh();
         im.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Lines);
-        TacticalLook.Octagon(im, TacticalLook.World(t), new Color(side, 0.5f), 1f, 3f);
+        TacticalLook.TileOutline(im, TacticalLook.World(t), new Color(side, 0.5f), 1f, 3f);
         im.SurfaceEnd();
         _world.AddChild(new MeshInstance3D { Mesh = im });
     }
@@ -109,7 +109,7 @@ public partial class TacticalShowcase : Control
             }
         var im = new ImmediateMesh();
         im.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Lines);
-        TacticalLook.Octagon(im, c, new Color(cls == "Fang" ? TacticalLook.Enemy : TacticalLook.You, 0.5f), 1f, 3f);
+        TacticalLook.TileOutline(im, c, new Color(cls == "Fang" ? TacticalLook.Enemy : TacticalLook.You, 0.5f), 1f, 3f);
         im.SurfaceEnd();
         _world.AddChild(new MeshInstance3D { Mesh = im });
     }

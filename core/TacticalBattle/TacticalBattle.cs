@@ -419,11 +419,25 @@ public sealed partial class TacticalBattle
         return !ClosedFor(u.S, t);
     }
 
-    private bool ClosedFor(int s, Tile t)
+    private bool ClosedFor(int s, Tile t) => _attacker[s] && ClosedAfter(s, _closed[s], t);
+
+    /// <summary>Whether tile t is closed to side s once <paramref name="rows"/> rows of its edge have closed. rule: m7-battle-tactical §17.2</summary>
+    private bool ClosedAfter(int s, int rows, Tile t)
     {
-        if (!_attacker[s] || _closed[s] == 0) return false;
+        if (rows <= 0) return false;
         int R = _field.Radius;
-        return InZoneRows(t, R, _closed[s], _north[s]); // closed hex rows from the side's edge. rule: m7-battle-tactical §17.2
+        return InZoneRows(t, R, rows, _north[s]); // closed hex rows from the side's edge. rule: m7-battle-tactical §17.2
+    }
+
+    /// <summary>
+    /// For the screen: the tiles of a side's edge closed once <paramref name="rows"/> rows have closed (the view's ClosedRows gives the rows closed
+    /// now; ClosedRows + 1 adds the row that closes next). Empty for a side that does not attack. Read-only. rule: m7-battle-tactical §17.2, §18.2
+    /// </summary>
+    public IReadOnlyList<Tile> ClosingTiles(Side side, int rows)
+    {
+        int s = Si(side);
+        if (!_attacker[s]) return Array.Empty<Tile>();
+        return _field.Tiles.Where(t => ClosedAfter(s, rows, t)).ToList();
     }
 
     // ================================================================== orders in. rule: m7-battle-tactical §11
@@ -698,12 +712,28 @@ public sealed partial class TacticalBattle
         if (units.Count == 0) return list;
         Tile anchor = GroupAnchor(units);
         var taken = new HashSet<Tile>();
-        foreach (var u in units)
+        // squadrons as ApplyMove places them: the group's shape, stacked, then the room overflow in id order, each member's end counting for
+        // the next (§4.6). That needs their move ends (Dest) set one by one as the order would: done here and put back before returning.
+        var saved = units.Where(u => u.C.IsSquadron).Select(u => (u, u.Dest)).ToList();
+        try
         {
-            var t = GroupTile(s, u, anchor, dest, units.Count > 1, taken);
-            taken.Add(t);
-            list.Add((u.Id, t));
+            foreach (var u in units)
+            {
+                if (u.C.IsSquadron)
+                {
+                    var st = new Tile(dest.X + u.Anchor.X - anchor.X, dest.Y + u.Anchor.Y - anchor.Y);
+                    if (!_field.In(st) || _knownDebris[s][_field.Idx(st)]) st = NearestFreeTile(s, st, new HashSet<Tile>());
+                    u.Dest = u.Stepping ? u.StepTo : u.Anchor; // as ClearOrder leaves it
+                    u.Dest = RoomTile(u, st);
+                    list.Add((u.Id, u.Dest));
+                    continue;
+                }
+                var t = GroupTile(s, u, anchor, dest, units.Count > 1, taken);
+                taken.Add(t);
+                list.Add((u.Id, t));
+            }
         }
+        finally { foreach (var (u, d) in saved) u.Dest = d; }
         return list;
     }
 

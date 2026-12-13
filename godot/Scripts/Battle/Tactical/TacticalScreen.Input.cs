@@ -7,12 +7,13 @@ using Praedra.Core.TacticalBattle;
 namespace PraedraViewer.Battle;
 
 // Picking and ordering (design brief, Orders; Paul's answers 2026-12-12): left click picks, Shift adds, a left drag boxes, a double click picks every
-// ship of that class, Ctrl + a number keeps a group and the number picks it again. Right click orders: on an empty tile a move, on an enemy an
+// ship of that class, Ctrl + a number keeps a group and the number picks it again. A click on a squadron picks its whole wing (Ctrl + click: that
+// squadron alone); with squadrons picked, the cursor over a ship of yours turns into a shield and a right click sends them to defend it. Right click orders: on an empty tile a move, on an enemy an
 // attack (the engine refuses what it must), a right drag sets the arrival facing (the ghost shows the ship's outline and a bow chevron), Shift +
 // right click adds a waypoint. While you defend in deployment, a right click places the picked ship in your zone.
 public partial class TacticalScreen
 {
-    sealed class DragOrder { public Tile Tile; public Vector2 Screen; public int Facing = -1; public bool Aim; public int Attack = -1; public bool Append; }
+    sealed class DragOrder { public Tile Tile; public Vector2 Screen; public int Facing = -1; public bool Aim; public int Attack = -1; public int Defend = -1; public bool Append; }
 
     readonly HashSet<int> _sel = new();
     int _inspect = -1;            // an enemy (or, watching, any unit) shown in the panel without orders
@@ -25,7 +26,7 @@ public partial class TacticalScreen
     readonly Dictionary<int, List<int>> _groups = new();
     int _lastGroupKey = -1; double _lastGroupTime;
 
-    IEnumerable<UnitView> PickedOwn() => _view.Own.Where(u => _sel.Contains(u.Id) && Mine(u));
+    IEnumerable<UnitView> PickedOwn() => _own.Where(u => _sel.Contains(u.Id) && Mine(u));
 
     // The mouse on the battle picture reaches the screen itself (it lies under its panels, which take their own clicks); keys come unhandled.
     public override void _GuiInput(InputEvent e)
@@ -75,7 +76,19 @@ public partial class TacticalScreen
         bool blocked = _view.KnownDebris.Contains(t);
         if (_b.Phase == Phase.Deployment)
             TacticalLook.SetCursor(_b.View(_eyes).Zone.Contains(t) && !blocked ? TacticalLook.Cursor.Place : TacticalLook.Cursor.Blocked);
+        else if (_holdArmed) TacticalLook.SetCursor(enemy ? TacticalLook.Cursor.Attack : TacticalLook.Cursor.Blocked);
+        else if (_retreatArmed && _b.Field.IsEdge(t)) TacticalLook.SetCursor(blocked ? TacticalLook.Cursor.Blocked : TacticalLook.Cursor.Move);
+        else if (DefendTarget(t) >= 0) TacticalLook.SetCursor(TacticalLook.Cursor.Defend);
         else TacticalLook.SetCursor(enemy ? TacticalLook.Cursor.Attack : blocked ? TacticalLook.Cursor.Blocked : TacticalLook.Cursor.Move);
+    }
+
+    /// <summary>The ship of yours the picked squadrons would defend from here (the unit under the mouse, or a ship on the tile), or -1: only
+    /// when a squadron is picked and the ship is a capital ship on the field (m7-battle-tactical §11 Defend).</summary>
+    int DefendTarget(Tile t)
+    {
+        if (!PickedOwn().Any(u => u.IsSquadron)) return -1;
+        if (_hoverUnit >= 0 && Unit(_hoverUnit) is UnitView h && Mine(h) && !h.IsSquadron && !h.Docked && !_sel.Contains(h.Id)) return h.Id;
+        return _own.FirstOrDefault(u => Mine(u) && !u.IsSquadron && u.Tiles.Contains(t) && !_sel.Contains(u.Id))?.Id ?? -1;
     }
 
     void OnButton(InputEventMouseButton mb)
@@ -96,14 +109,14 @@ public partial class TacticalScreen
                 {
                     _leftDown = false;
                     if (_box is Rect2 r) { BoxPick(r, mb.ShiftPressed); _box = null; }
-                    else ClickPick(PickAt(mb.Position), mb.ShiftPressed);
+                    else { ClickPick(PickAt(mb.Position), mb.ShiftPressed, mb.CtrlPressed || mb.MetaPressed); OpenHoverListNow(mb.Position); }
                 }
                 break;
             case MouseButton.Right:
                 // a trackpad's two-finger tap gives no drag, so Option + right click aims instead: the ghost turns with the pointer and the
                 // next click (either button) gives the facing; Esc drops it. A held right drag still sets the facing as before.
                 if (mb.Pressed && _drag is { Aim: true }) { FinishOrder(_drag); _drag = null; }
-                else if (mb.Pressed) { StartOrder(mb.Position, mb.ShiftPressed); if (_drag != null && mb.AltPressed) _drag.Aim = true; }
+                else if (mb.Pressed) { if (!SpecialRightClick(mb.Position)) { StartOrder(mb.Position, mb.ShiftPressed); if (_drag != null && mb.AltPressed) _drag.Aim = true; } }
                 else if (_drag is { Aim: false }) { FinishOrder(_drag); _drag = null; }
                 break;
         }
@@ -127,7 +140,9 @@ public partial class TacticalScreen
             case Key.Minus or Key.KpSubtract: ZoomBy(1 / 0.8f, GetViewportRect().Size / 2); break;
             case Key.Equal or Key.Plus or Key.KpAdd: ZoomBy(0.8f, GetViewportRect().Size / 2); break;
             case Key.Escape when _drag is { Aim: true }: _drag = null; break;
-            case Key.Escape: _sel.Clear(); _inspect = -1; _drag = null; HudSelectionChanged(); break;
+            case Key.Escape:
+                if (_holdArmed || _retreatArmed) { _holdArmed = false; _retreatArmed = false; _viewDirty = true; break; }
+                _sel.Clear(); _inspect = -1; _drag = null; HudSelectionChanged(); break;
             case Key.X: OrderStop(); break;
             case >= Key.Key1 and <= Key.Key9:
                 int n = (int)(k.Keycode - Key.Key1) + 1;
@@ -135,7 +150,7 @@ public partial class TacticalScreen
                 else if (_groups.TryGetValue(n, out var g))
                 {
                     double now = Time.GetTicksMsec() / 1000.0;
-                    SelectIds(g.Where(id => _view.Own.Any(u => u.Id == id)), k.ShiftPressed);
+                    SelectIds(g.Where(id => _own.Any(u => u.Id == id)), k.ShiftPressed);
                     if (_lastGroupKey == n && now - _lastGroupTime < 0.4) FocusOn(_sel);
                     _lastGroupKey = n; _lastGroupTime = now;
                 }
@@ -159,18 +174,22 @@ public partial class TacticalScreen
         if (best >= 0) return best;
         if (Ground(at) is not Vector3 g) return -1;
         var t = TacticalLook.TileAt(g);
-        var on = AllUnits.Where(u => u.Tiles.Contains(t)).OrderBy(u => Mine(u) ? 0 : 1).ThenBy(u => u.Id).FirstOrDefault();
+        var on = AllUnits.Where(u => u.Tiles.Contains(t)).OrderBy(u => Mine(u) ? 0 : 1).ThenBy(u => u.IsSquadron ? 1 : 0).ThenBy(u => u.Id).FirstOrDefault();
         return on?.Id ?? -1;
     }
 
-    void ClickPick(int id, bool add)
+    /// <summary>The squadrons of your wing (m7-battle-tactical §13.2: the screen picks a wing by any of its squadrons).</summary>
+    IEnumerable<int> WingOf(UnitView u) => u.IsSquadron && u.Wing >= 0 ? _own.Where(x => x.IsSquadron && x.Wing == u.Wing && Mine(x)).Select(x => x.Id) : new[] { u.Id };
+
+    void ClickPick(int id, bool add, bool single = false)
     {
         var u = id >= 0 ? Unit(id) : null;
         if (u != null && Mine(u))
         {
             _inspect = -1;
-            if (add) { if (!_sel.Remove(id)) _sel.Add(id); }
-            else { _sel.Clear(); _sel.Add(id); }
+            var ids = single ? new List<int> { id } : WingOf(u).ToList();
+            if (add) { if (ids.All(_sel.Contains)) foreach (var x in ids) _sel.Remove(x); else foreach (var x in ids) _sel.Add(x); }
+            else { _sel.Clear(); foreach (var x in ids) _sel.Add(x); }
             PlayUi("ui-select", -14);
         }
         else if (u != null) { if (!add) _sel.Clear(); _inspect = id; }
@@ -182,7 +201,7 @@ public partial class TacticalScreen
     {
         var u = id >= 0 ? Unit(id) : null;
         if (u == null || !Mine(u)) return;
-        SelectIds(_view.Own.Where(x => x.ClassName == u.ClassName && Mine(x)).Select(x => x.Id), false);
+        SelectIds(_own.Where(x => x.ClassName == u.ClassName && Mine(x)).Select(x => x.Id), false);
     }
 
     void BoxPick(Rect2 r, bool add)
@@ -195,7 +214,7 @@ public partial class TacticalScreen
     public void SelectIds(IEnumerable<int> ids, bool add = false)
     {
         if (!add) _sel.Clear();
-        foreach (var id in ids) if (Unit(id) is UnitView u && Mine(u)) _sel.Add(id);
+        foreach (var id in ids) if (Unit(id) is UnitView u && Mine(u) && !u.Docked) _sel.Add(id);
         _inspect = -1;
         HudSelectionChanged();
     }
@@ -210,7 +229,8 @@ public partial class TacticalScreen
         int under = PickAt(at);
         if (under >= 0 && !IsYours(under)) target = under;
         else if (_view.Markers.FirstOrDefault(m => m.Tiles.Contains(t)) is MarkerView m) target = m.Id;
-        _drag = new DragOrder { Tile = t, Screen = at, Append = append, Attack = _b.Phase == Phase.Deployment ? -1 : target };
+        int defend = _b.Phase == Phase.Deployment || target >= 0 ? -1 : DefendTarget(t);
+        _drag = new DragOrder { Tile = t, Screen = at, Append = append, Attack = _b.Phase == Phase.Deployment ? -1 : target, Defend = defend };
     }
 
     void FinishOrder(DragOrder d)
@@ -219,7 +239,31 @@ public partial class TacticalScreen
         if (picked.Count == 0) return;
         if (_b.Phase == Phase.Deployment) { PlaceAt(picked[0], d.Tile, d.Facing); return; }
         if (d.Attack >= 0) OrderAttack(picked, d.Attack);
+        else if (d.Defend >= 0)
+        {
+            // the squadrons defend the ship; ships picked with them go to its tile
+            var squads = picked.Where(id => Unit(id)?.IsSquadron == true).ToList();
+            var ships = picked.Except(squads).ToList();
+            OrderDefend(squads, d.Defend);
+            if (ships.Count > 0) OrderMove(ships, d.Tile, d.Facing, d.Append);
+        }
         else OrderMove(picked, d.Tile, d.Facing, d.Append);
+    }
+
+    public long OrderDefend(IReadOnlyList<int> squads, int ship) =>
+        Send(new DefendOrder(squads.ToList(), ship), $"{squads.Count} squadron{(squads.Count == 1 ? "" : "s")} defend {NameOf(ship)}");
+
+    /// <summary>Launch: each picked carrier puts its docked squadrons out (m7-battle-tactical §11 Launch, 5 s).</summary>
+    public void OrderLaunch(IEnumerable<int> carriers) { foreach (var c in carriers) Send(new LaunchOrder(c), $"{NameOf(c)} launch"); }
+
+    /// <summary>Recall: each picked carrier calls its squadrons home; they dock 2 s after reaching it (m7-battle-tactical §11 Recall, §13.3).</summary>
+    public void OrderRecall(IEnumerable<int> carriers) { foreach (var c in carriers) Send(new RecallOrder(c), $"{NameOf(c)} recall"); }
+
+    /// <summary>The picked squadrons become one wing (m7-battle-tactical §13.2: split or merge).</summary>
+    public void OrderWing()
+    {
+        var ids = PickedOwn().Where(u => u.IsSquadron).Select(u => u.Id).ToList();
+        if (ids.Count > 0) Send(new SetWingOrder(ids), $"{ids.Count} squadron{(ids.Count == 1 ? "" : "s")} form a wing");
     }
 
     /// <summary>Move order (m7-battle-tactical §11: Move). The screen's right click, and the script's.</summary>
@@ -238,10 +282,16 @@ public partial class TacticalScreen
     }
 
     public void OrderStop() { var ids = PickedOwn().Select(u => u.Id).ToList(); if (ids.Count > 0) Send(new StopOrder(ids), "stop"); }
-    public void OrderRetreat() { var ids = PickedOwn().Select(u => u.Id).ToList(); if (ids.Count > 0) Send(new RetreatOrder(ids), "retreat"); }
+    /// <summary>Retreat the picked ships. Squadrons cannot jump on their own (m7-battle-tactical §13.6): they are left out and told to dock.</summary>
+    public void OrderRetreat()
+    {
+        var ids = PickedOwn().Where(u => !u.IsSquadron).Select(u => u.Id).ToList();
+        if (PickedOwn().Any(u => u.IsSquadron)) Feed("Squadrons cannot jump out on their own: recall them to a carrier before it leaves.", TacticalLook.Warn);
+        if (ids.Count > 0) Send(new RetreatOrder(ids), "retreat");
+    }
     public void OrderBehaviour(Behaviour b) { var ids = PickedOwn().Select(u => u.Id).ToList(); if (ids.Count > 0) Send(new SetBehaviourOrder(ids, b), b.ToString().ToLowerInvariant()); }
 
-    static string FacingWords(int f) => new[] { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }[f & 7];
+    static string FacingWords(int f) => new[] { "north", "north-east", "south-east", "south", "south-west", "north-west" }[((f % 6) + 6) % 6];
 
     void TogglePause()
     {
