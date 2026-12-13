@@ -573,6 +573,10 @@ public class TacticalFightersTests
     {
         static SideSetup S(params ShipSetup[] x) => new(new[] { new FleetSetup(x.ToList(), 40) }, Commander.Computer);
         int left = 0, kept = 0;
+        // the wing rule alone: the Hand's rearguard (§16.4.11) keeps a badly hurt Edict fighting instead of leaving, which halves this sample
+        // of retreats; it is measured on its own (T108, report 16)
+        var p = new TacticalParams();
+        var noCover = new ComputerAdmiralParams { HandRearguard = false };
         for (ulong seed = 201; seed <= 400; seed++)
         {
             var b = TB.Create(new TacticalSetup
@@ -580,7 +584,7 @@ public class TacticalFightersTests
                 Collective = S(new ShipSetup("Barricade"), new ShipSetup("Barricade")),
                 Hand = S(new ShipSetup("Edict", 1000, Enumerable.Repeat("Thresher", 4).ToList())),
                 Owner = Side.Hand, BattleSeed = seed, FieldSeed = seed, KeepEvents = false,
-            }, null, new TacticalParams());
+            }, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand, noCover), null);
             b.Begin();
             while (b.Phase == Phase.Running && b.Tick < 20000) b.Step();
             var r = b.Result!;
@@ -590,6 +594,161 @@ public class TacticalFightersTests
         }
         Assert.True(left >= 10, $"only {left} retreats");
         Assert.True(kept * 10 >= left * 9, $"kept 3 of 4 in {kept} of {left} retreats");
+    }
+
+    [Fact] // m7-battle-tactical T96f, §13.6, §14.3 (QA-152 seed 204; Admiral: the player's Retreat and the admiral's are one rule)
+    public void LeavingCarrierTakesStrandedSquadrons()
+    {
+        // two Threshers based with no carrier (ids: Collective ships, the Hand's ships, then squadrons); the Hand's only carrier leaves
+        var b = Fix(new[] { "Writ" }, new[] { "Edict", "Thresher", "Thresher" });
+        Passive(b, Enumerable.Range(0, 4));
+        b.Begin();
+        var sq = Squads(b, Side.Hand);
+        Assert.Equal(2, sq.Count);
+        Assert.All(sq, id => Assert.Equal(-1, U(b, id).Carrier));
+        b.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(b, 2);
+        Assert.All(sq, id => { Assert.Equal(1, U(b, id).Carrier); Assert.Equal(OrderKind.Recall, U(b, id).Order); });
+        Assert.True(StepUntil(b, () => !In(b, 1), 4000) > 0);
+        b.KillForTest(0);
+        Steps(b, 2);
+        Assert.All(sq, id => Assert.Equal(UnitEnd.Retreated, b.Result!.Units[id].End)); // it waited for them and took them home
+        // another carrier of the side is up with a free berth: the leaving one takes none (they are not stranded)
+        var c = Fix(new[] { "Writ" }, new[] { "Edict", "Mandate", "Thresher" });
+        Passive(c, Enumerable.Range(0, 4));
+        c.Begin();
+        int t = Squads(c, Side.Hand).Single();
+        c.Submit(Side.Hand, new RetreatOrder(new[] { 1 }));
+        Steps(c, 2);
+        Assert.Equal(-1, U(c, t).Carrier);
+        Assert.NotEqual(OrderKind.Recall, U(c, t).Order);
+    }
+
+    [Fact] // m7-battle-tactical T104, §17.3 (Admiral on QA-155: a side left with only hulks loses once the other side can hurt it)
+    public void HulksEndTheBattle()
+    {
+        // a hulk = no working weapon and no working engines; the Decree can hurt it (passive: what counts is that it could)
+        TB Run(string coll, bool guns, bool engines)
+        {
+            var b = Fix(new[] { coll }, new[] { "Decree" });
+            b.Begin();
+            Passive(b, new[] { 0, 1 });
+            if (!guns) b.SetHitsForTest(0, 1, 4);
+            if (!engines) b.SetHitsForTest(0, 3, 4);
+            return b;
+        }
+        var h = Run("Rake", false, false);
+        var hand = new List<TacticalEvent>(); var col = new List<TacticalEvent>();
+        while (h.Phase == Phase.Running && h.Tick < 400) { h.Step(); hand.AddRange(h.DrainEvents(Side.Hand)); col.AddRange(h.DrainEvents(Side.Collective)); }
+        Assert.Equal(Phase.Ended, h.Phase);
+        Assert.InRange(h.Result!.Ticks, 100, 112);
+        Assert.True(h.Result.EndedHulks);
+        Assert.Equal(UnitEnd.Destroyed, h.Result.Units[0].End);
+        Assert.Equal(BattleOutcome.Annihilated, h.Result.Summary.CollectiveOutcome);
+        Assert.Equal(BattleOutcome.Victorious, h.Result.Summary.HandOutcome);
+        Assert.Contains(hand, e => e is HulksLost l && l.Side == Side.Collective); // both sides are told why
+        Assert.Contains(col, e => e is HulksLost l && l.Side == Side.Collective);
+        // not a hulk: guns out but engines working (it can leave), or engines out but a gun working (it can still hurt)
+        foreach (var (guns, engines) in new[] { (false, true), (true, false) })
+        {
+            var b = Run("Rake", guns, engines);
+            Steps(b, 400);
+            Assert.Equal(Phase.Running, b.Phase);
+        }
+        // a hulk carrier with a squadron still aboard is not a side of hulks; once the squadron is gone it is
+        var c = Run("Ark:Breaker", false, false);
+        Steps(c, 400);
+        Assert.Equal(Phase.Running, c.Phase);
+        int sq = Squads(c, Side.Collective).Single();
+        c.Submit(Side.Collective, new LaunchOrder(0));       // out on the field it still counts
+        Assert.True(StepUntil(c, () => In(c, sq) && !U(c, sq).Docked, 400) > 0);
+        Steps(c, 200);
+        Assert.Equal(Phase.Running, c.Phase);
+        c.KillForTest(sq);
+        Steps(c, 150);
+        Assert.Equal(Phase.Ended, c.Phase);
+        Assert.True(c.Result!.EndedHulks);
+        // the switch off: the hulk sits on (rule B does not apply: the Decree can hurt it)
+        var off = TB.Create(new TacticalSetup { Collective = Side_(Commander.None, "Rake"), Hand = Side_(Commander.None, "Decree"), Diameter = 30, BattleSeed = 1, FieldSeed = 1 },
+            null, new TacticalParams { ClosingField = false, HulksEndBattle = false });
+        off.Begin();
+        Passive(off, new[] { 0, 1 });
+        off.SetHitsForTest(0, 1, 4); off.SetHitsForTest(0, 3, 4);
+        Steps(off, 400);
+        Assert.Equal(Phase.Running, off.Phase);
+    }
+
+    [Fact] // m7-battle-tactical T8b, §3, §7.3 (step 6 marks, row 1d seed 69: a ship frozen half-way through a step held the tile ahead for good)
+    public void AShipWhoseEnginesDieMidStepStaysAndFreesTheTileAhead()
+    {
+        var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+        b.Begin();
+        Passive(b, new[] { 0, 1 });
+        int east = Dirs.Of(new Tile(0, 0), new Tile(1, 0)), west = Dirs.Of(new Tile(1, 0), new Tile(0, 0));
+        b.PutForTest(0, new Tile(0, 0), east);
+        b.PutForTest(1, new Tile(4, 0), west);
+        b.Submit(Side.Collective, new MoveOrder(new[] { 0 }, new[] { new Tile(3, 0) }));
+        Steps(b, 3); // the Rake is on its way to (1, 0) and has claimed it
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor);
+        b.SetHitsForTest(0, 3, 4); // engines shot to sublight 0 half-way
+        Steps(b, 50);
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor); // it stays on the tile it was leaving
+        // the tile it had claimed is free: the Decree goes through it
+        b.Submit(Side.Hand, new MoveOrder(new[] { 1 }, new[] { new Tile(1, 0) }));
+        StepUntil(b, () => U(b, 1).Anchor == new Tile(1, 0), 400);
+        Assert.Equal(new Tile(1, 0), U(b, 1).Anchor);
+        Assert.Equal(new Tile(0, 0), U(b, 0).Anchor);
+    }
+
+    [Fact] // m7-battle-tactical T104c, §17.3 (deploy-closer PR: a gunless ship with engines but no hyperdrive can neither hurt nor leave)
+    public void AGunlessShipThatCannotJumpIsAHulk()
+    {
+        foreach (bool hyper in new[] { true, false })
+        {
+            var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+            b.Begin();
+            Passive(b, new[] { 0, 1 });
+            b.SetHitsForTest(0, 1, 4); // guns out, engines working
+            if (!hyper) b.SetHitsForTest(0, 4, Math.Max(1, TacticalData.Default.Class("Rake").HyperdriveComponents));
+            Steps(b, 400);
+            if (hyper) { Assert.Equal(Phase.Running, b.Phase); continue; } // it can still leave: not a hulk
+            Assert.Equal(Phase.Ended, b.Phase);
+            Assert.True(b.Result!.EndedHulks);
+            Assert.InRange(b.Result.Ticks, 100, 112);
+            Assert.Equal(UnitEnd.Destroyed, b.Result.Units[0].End);
+        }
+    }
+
+    [Fact] // m7-battle-tactical T104b, §17.3 (Admiral on Ponytail's #601 finding: a hulk already jumping out is leaving, not lost)
+    public void AHulkJumpingOutIsNotLost()
+    {
+        foreach (bool interdicted in new[] { false, true })
+        {
+            // a Rake with guns and engines shot away on the north edge row, ordered out; its hyperdrive works
+            var b = Fix(new[] { "Rake" }, new[] { "Decree", "Subpoena" });
+            b.Begin();
+            Passive(b, new[] { 0, 1, 2 });
+            b.PutForTest(0, new Tile(0, -15), 0);
+            b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 4);
+            if (interdicted) b.Submit(Side.Hand, new InterdictionOrder(2, true)); // the Subpoena's field blocks every jump countdown
+            Steps(b, 2);
+            b.Submit(Side.Collective, new RetreatOrder(new[] { 0 }));
+            Steps(b, 400);
+            Assert.Equal(Phase.Ended, b.Phase);
+            if (!interdicted)
+            {
+                // JumpTicks 150 > HulkTicks 100: the countdown runs to the end and the Rake jumps
+                Assert.Equal(UnitEnd.Retreated, b.Result!.Units[0].End);
+                Assert.False(b.Result.EndedHulks);
+                Assert.Equal(BattleOutcome.Retreated, b.Result.Summary.CollectiveOutcome);
+            }
+            else
+            {
+                Assert.Equal(UnitEnd.Destroyed, b.Result!.Units[0].End); // the field holds its countdown stopped: a hulk, lost after HulkTicks
+                Assert.True(b.Result.EndedHulks);
+                Assert.InRange(b.Result.Ticks, 100, 115);
+            }
+        }
     }
 
     [Fact] // m7-battle-tactical T96e, §13.1, §14.3 (a Retreat order stops a launch under way; T96d seed 257)

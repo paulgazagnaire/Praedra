@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The plain `dotnet test Praedra.sln` skips the long Play runs and the wall-clock Speed tests: they have their own CI jobs
+     (.github/workflows/ci.yml), and a wall-clock bar must not share the CPU with the rest of the suite (QA-156).
+     A filter given on the command line is added to this one: to run the speed tests alone, use all.runsettings with a Category=Speed filter. -->
+<RunSettings>
+  <RunConfiguration>
+    <TestCaseFilter>Category!=Play&amp;Category!=Speed</TestCaseFilter>
+  </RunConfiguration>
+</RunSettings>

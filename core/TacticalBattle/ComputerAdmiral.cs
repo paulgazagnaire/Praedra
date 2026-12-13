@@ -39,6 +39,8 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private bool _started, _leaving, _sprung, _engaged, _broke;
     private int _formStart = -1;
     private int _firstPlaced = -1; // the tick the first ship of a forming line stood on its slot (-1: none yet)
+    private HashSet<Tile> _debris = new(); // the side's known debris this think (membership only)
+    private readonly HashSet<int> _cover = new(); // the rearguard: ships told to cover the withdrawal (membership only). rule: §16.4.11
     private int _lastReachEdge; // our reach minus theirs at the last read with anybody known (seen or a fresh marker)
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
@@ -162,8 +164,26 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         }
     }
 
+    /// <summary>The engine would take a Move for this own unit: engines that still turn (the engine's integer sublight) and no Hold beam on it.
+    /// rule: m7-battle-tactical §11 (Move), §16.1 (an admiral gives only orders the engine takes; pace report D)</summary>
+    private bool CanMove(UnitView u) => u.HeldBy == -1 && EnginesTurn(u);
+
+    /// <summary>Its engines still turn: the engine's integer sublight, sublight x (4 - engine hits) / 4, is above 0. A sublight-3 ship (Decree,
+    /// Writ) stops at 3 engine hits, a sublight-1 ship (Barge) at the first. The one test for "can move" in this admiral (Ponytail on #606).
+    /// rule: m7-battle-tactical §3 (speed row)</summary>
+    private bool EnginesTurn(UnitView u) => u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0;
+
     private void Give(IOrderSink sink, TacticalOrder o, IEnumerable<UnitView> units, int tick)
     {
+        if (o is MoveOrder mo)
+        {
+            // a body move leaves out a ship that cannot move (it would refuse the whole order) and is never aimed at known debris
+            if (mo.Waypoints.Any(w => _debris.Contains(w) || (_ctx != null && !_ctx.In(w)))) return;
+            var all = units.ToList();
+            var ok = all.Where(CanMove).ToList();
+            if (ok.Count == 0) return;
+            if (ok.Count < all.Count) { o = mo with { Units = ok.Select(u => u.Id).ToList() }; units = ok; }
+        }
         foreach (var u in units)
         {
             if (u.Order != OrderKind.None) Replaced.Add((tick, u.Id));
@@ -255,6 +275,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     {
         if (view.Phase != Phase.Running) return;
         int tick = view.Tick;
+        _debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var caps = view.Own.Where(u => !u.IsSquadron).OrderBy(u => u.Id).ToList();
         if (!_started)
         {
@@ -268,13 +289,15 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (caps.Count == 0) return;
 
         // ---- the read. rule: §16.4.2
-        // an enemy standing on a row due to close soon is left alone: it is about to be forced out, and going after it means parking on a
-        // closing row (Admiral, QA-154). rule: §16.4.10
-        var seen = view.Enemies.Where(e => !e.IsSquadron && !Soon(e.Anchor)).OrderBy(e => e.Id).ToList();
-        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !seen.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
+        // every seen enemy counts in the strength read until it has left the field or is destroyed: one standing on a row due to close can
+        // still shoot and may step off (Admiral on #594). It is only left out of the targets: going after it means parking on a closing row
+        // (Admiral, QA-154). rule: §16.4.2, §16.4.10
+        var known = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
+        var seen = known.Where(e => !Soon(e.Anchor)).ToList();
+        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !C(mk.ClassName).IsSquadron && !known.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
         // hull left plus shield MAXIMUM of ships still alive, never current shields: a leave follows real damage, not a shield flicker (Admiral on #585)
         var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.ShieldMax, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
-        var theirs = seen.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
+        var theirs = known.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
             .Concat(fresh.Select(mk => new Fighting(C(mk.ClassName), Share(mk.Hull, mk.HullMax), mk.ShieldMax, 0))).ToList();
         int ratio = 100;
         if (theirs.Count > 0)
@@ -290,11 +313,12 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         long pool = caps.Sum(u => u.Hull + u.Shield);
         bool shot = _lastPool >= 0 && pool < _lastPool;
         _lastPool = pool;
-        Track(view, seen, fresh, shot, tick);
+        Track(view, known, fresh, shot, tick);
         if (_contactRatio < 0 && _firstShot >= 0 && theirs.Count > 0) _contactRatio = ratio; // the ratio when the shooting started
 
         Rows(view, orders, tick);
         Specials(view, caps, seen, ratio, orders, tick);
+        GunlessOut(view, caps, known, fresh, orders, tick);
 
         if (!_leaving) CheckLeave(view, caps, theirs.Count > 0, ratio, tick);
         if (_leaving) { Leave(view, caps, seen, fresh, orders, tick); return; }
@@ -324,6 +348,19 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 int shortBy = _lastReachEdge >= _a.ReachEdgeTiles ? Math.Min(ourReach, LineSight(caps)) : 0;
                 if (!view.IsDefender || _sprung) Find(view, caps, fresh, orders, tick, shortBy);
                 return;
+            }
+        }
+
+        // ---- unarmed hulls (troop and cargo ships) stand behind the line's centre, outside every seen enemy's reach, and hold no slot in it
+        // (Admiral, Step 6.2: the wider "utility" rule with interdictors failed its marks and was dropped). rule: §16.4.12
+        if (_a.UnarmedStandOff && seen.Count > 0)
+        {
+            var util = caps.Where(Unarmed).ToList();
+            if (util.Count > 0)
+            {
+                caps = caps.Where(u => !util.Contains(u)).ToList();
+                StandBack(view, util, caps, seen, orders, tick);
+                if (caps.Count == 0) { Wings(view, util, seen, orders, tick, true); return; }
             }
         }
 
@@ -365,8 +402,11 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     /// </summary>
     private void Hold(SideView view, List<UnitView> caps, List<UnitView> seen, int ourReach, IOrderSink orders, int tick)
     {
-        var line = caps.Where(u => C(u.ClassName).HasWeapon && u.Order is not (OrderKind.Retreat or OrderKind.HoldBeam)).ToList();
-        var stop = line.Where(u => u.Order == OrderKind.Attack && Free(u, tick)).ToList();
+        var line = caps.Where(u => Armed(u) && u.Order is not (OrderKind.Retreat or OrderKind.HoldBeam)).ToList();
+        // an attack order stops; so does a move (a search toward a marker) of a ship that now has a seen enemy within its own reach (capped
+        // at the line's sight, as Reach reads it): it never walks on inside that reach (T88). rule: §16.4.5
+        var stop = line.Where(u => Free(u, tick) && (u.Order == OrderKind.Attack ||
+            (u.Order == OrderKind.Move && seen.Any(e => NearClear(u.Tiles, e.Tiles, Math.Min(Math.Max(1, C(u.ClassName).LongestReach), LineSight(line))))))).ToList();
         if (stop.Count > 0) Give(orders, new StopOrder(stop.Select(u => u.Id).ToList()), stop, tick);
         bool inReach = seen.Any(e => line.Any(u => NearClear(u.Tiles, e.Tiles, Math.Max(1, C(u.ClassName).LongestReach))));
         if (inReach) { _formStart = tick; Reach(view, line, seen, ourReach, orders, tick); return; }
@@ -510,24 +550,139 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var foe = seen.SelectMany(e => e.Tiles).Concat(fresh.SelectMany(mk => mk.Tiles)).ToList();
         Tile em = foe.Count > 0 ? Mean(foe) : new Tile(0, (view.North ? 1 : -1) * (view.D / 2));
         var ids = new List<int>(); var edges = new List<Tile>(); var plain = new List<UnitView>(); var moved = new List<UnitView>();
+        // the Hand's rearguard: an armed ship that cannot get out turns and fights while the rest leave; a healthy ship is never held back.
+        // rule: §16.4.11 (Admiral, Step 6 B2)
+        if (Hand && _a.HandRearguard)
+        {
+            // never a ship already on its way out: stopping one whose hyperdrive died on the way cost the Hand 6 points of escaped cost over
+            // 400 battles (it ran with the fleet and drew fire; stopped, it did not). rule: §16.4.11 (#608 review)
+            var cover = caps.Where(u => !_cover.Contains(u.Id) && Armed(u) && u.CountdownTicksLeft < 0 && u.Order != OrderKind.Retreat && CannotGetOut(u)).ToList();
+            if (cover.Count > 0)
+            {
+                foreach (var u in cover) _cover.Add(u.Id);
+                orders.Submit(new CoverWithdrawalOrder(cover.Select(u => u.Id).ToList()));
+            }
+        }
         foreach (var u in caps)
         {
-            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick)) continue;
+            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick) || _cover.Contains(u.Id)) continue;
             // a carrier's Retreat recalls its wing and its jump waits for it in the engine (Admiral on QA-152). rule: §16.4.7, §14.3
-            // not toward the enemy: the edge tile lies at 90 degrees or more from the way to the enemy's mean (else: farther from it; else any)
-            long here = Field.Dist2(u.Anchor, em);
-            var toEnemy = em - u.Anchor;
-            var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
-                ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
-            if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
-            else plain.Add(u);
+            Away(u, em, ids, edges, moved, plain);
         }
         if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
         if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
-        // a ship that cannot jump fights on
-        var stay = caps.Where(u => !CanJump(u) && C(u.ClassName).HasWeapon).ToList();
+        // a ship that cannot jump fights on, and so does the rearguard
+        var stay = caps.Where(u => (!CanJump(u) || _cover.Contains(u.Id)) && Armed(u)).ToList();
         if (stay.Count > 0 && seen.Count > 0) Fight(view, stay, seen, fresh, -1, orders, tick);
     }
+
+    /// <summary>A ship that cannot get out: no working hyperdrive or no working engines (Admiral on #608: the low-hull clause is deleted).
+    /// rule: §16.4.11</summary>
+    private bool CannotGetOut(UnitView u) => !CanJump(u) || !EnginesTurn(u);
+
+    /// <summary>The ship's retreat edge away from the enemy's mean: an edge tile at 90 degrees or more from the way to it (else farther from
+    /// it; else any); with none, a plain retreat. rule: §16.4.7</summary>
+    private void Away(UnitView u, Tile em, List<int> ids, List<Tile> edges, List<UnitView> moved, List<UnitView> plain)
+    {
+        long here = Field.Dist2(u.Anchor, em);
+        var toEnemy = em - u.Anchor;
+        var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
+            ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
+        if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
+        else plain.Add(u);
+    }
+
+    /// <summary>
+    /// A ship whose guns are all shot away leaves on its own, away from the enemy, if its engines and hyperdrive still work: it can only be
+    /// killed (Admiral on QA-155). Not a ship born without guns, not the side's only ship with an interdiction field, not a carrier with
+    /// squadrons out on the field (they still hurt, and need its berths). rule: §16.4.7
+    /// </summary>
+    private void GunlessOut(SideView view, List<UnitView> caps, List<UnitView> known, List<MarkerView> fresh, IOrderSink orders, int tick)
+    {
+        List<UnitView>? go = null;
+        foreach (var u in caps)
+        {
+            var c = C(u.ClassName);
+            if (!c.HasWeapon || u.Hits is not { Count: > 1 } h || h[1] < 4 || !EnginesTurn(u) || u.Order == OrderKind.Retreat) continue;
+            if (!Free(u, tick)) continue;
+            if (!CanJump(u)) { StandOff(view, u, known, orders, tick); continue; }
+            // never the side's only interdiction field, never a carrier with squadrons out on the field (Admiral on QA-155)
+            if (c.GravityWell > 0 && !caps.Any(o => o.Id != u.Id && C(o.ClassName).GravityWell > 0)) continue;
+            if (view.Own.Any(q => q.IsSquadron && q.Carrier == u.Id && !q.Docked)) continue;
+            (go ??= new()).Add(u);
+        }
+        if (go == null) return;
+        var foe = known.SelectMany(e => e.Tiles).Concat(fresh.SelectMany(mk => mk.Tiles)).ToList();
+        Tile em = foe.Count > 0 ? Mean(foe) : new Tile(0, (view.North ? 1 : -1) * (view.D / 2));
+        var ids = new List<int>(); var edges = new List<Tile>(); var plain = new List<UnitView>(); var moved = new List<UnitView>();
+        foreach (var u in go) Away(u, em, ids, edges, moved, plain);
+        if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
+        if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
+    }
+
+    /// <summary>
+    /// A gunless ship that can still move but cannot jump (its hyperdrive shot away) steps out of every seen enemy's reach, to the nearest open
+    /// tile that is: it can only be killed where it stands, and a lame enemy that cannot follow then has nobody to hurt (the battle ends by
+    /// §17.3). It stays put when no such tile is open, or when it already stands outside every seen enemy's reach.
+    /// rule: §16.4.7 (deploy-closer PR: a 20-minute grind, a gunless Decree on Attack beside an engineless one)
+    /// </summary>
+    private void StandOff(SideView view, UnitView u, List<UnitView> known, IOrderSink orders, int tick)
+    {
+        if (known.Count == 0 || u.Tiles.Count != 1 || u.Order == OrderKind.Move) return;
+        int Clear(Tile t) => known.Min(e => e.Tiles.Min(x => Field.Steps(x, t)) - Math.Max(1, C(e.ClassName).LongestReach));
+        if (Clear(u.Anchor) > 0) return;
+        int R = view.D / 2;
+        var taken = new HashSet<Tile>(view.Own.Where(o => !o.IsSquadron && o.Id != u.Id).SelectMany(o => o.Tiles)); // membership only
+        Tile? best = null; long bd = long.MaxValue;
+        foreach (var t in Field.DiscTiles(R))
+        {
+            if (!(_ctx?.In(t) ?? true) || _debris.Contains(t) || taken.Contains(t) || Soon(t) || Clear(t) <= 0) continue;
+            long d = Field.Dist2(t, u.Anchor);
+            if (d < bd) { bd = d; best = t; }
+        }
+        if (best is Tile b) Give(orders, new MoveOrder(new[] { u.Id }, new[] { b }), new[] { u }, tick);
+    }
+
+    /// <summary>An unarmed hull: born with no weapon at all (Bond, Barge and other troop or cargo ships). A ship whose guns were shot away is
+    /// not: it leaves or stands off by §16.4.7. rule: §16.4.12 (Admiral, Step 6.2)</summary>
+    private bool Unarmed(UnitView u) => !C(u.ClassName).HasWeapon;
+
+    /// <summary>
+    /// Unarmed hulls stand behind the line's centre (two hexes behind it, away from the seen enemies' middle), on open tiles outside every seen
+    /// enemy's reach where the field allows (else the farthest from reach), one hull a tile. A hull within a hex of its tile, or already going
+    /// there, is left alone. rule: §16.4.12 (Admiral, Step 6.2)
+    /// </summary>
+    private void StandBack(SideView view, List<UnitView> util, List<UnitView> line, List<UnitView> seen, IOrderSink orders, int tick)
+    {
+        var lineMean = Mean((line.Count > 0 ? line : util).Select(u => u.Anchor).ToList());
+        var eMean = Mean(seen.Select(e => e.Anchor).ToList());
+        var dv = Dirs.Vec(Dirs.Toward(eMean, lineMean));
+        var behind = new Tile(lineMean.X + 2 * dv.X, lineMean.Y + 2 * dv.Y);
+        int Clear(Tile t) => seen.Min(e => e.Tiles.Min(x => Field.Steps(x, t)) - Math.Max(1, C(e.ClassName).LongestReach));
+        int R = view.D / 2;
+        var taken = new HashSet<Tile>(view.Own.Where(o => !o.IsSquadron && !util.Contains(o)).SelectMany(o => o.Tiles)); // membership only
+        foreach (var u in util.OrderBy(x => x.Id))
+        {
+            if (u.Tiles.Count != 1 || !Free(u, tick)) continue;
+            Tile? best = null; long bd = long.MaxValue; bool bestOut = false;
+            foreach (var t in Field.DiscTiles(R))
+            {
+                if (!(_ctx?.In(t) ?? true) || _debris.Contains(t) || taken.Contains(t) || Soon(t)) continue;
+                bool o = Clear(t) > 0;
+                long d = Field.Dist2(t, behind);
+                if ((o && !bestOut) || (o == bestOut && (d < bd || (d == bd && Field.Order(t) < Field.Order(best!.Value))))) { best = t; bd = d; bestOut = o; }
+            }
+            if (best is not Tile b) continue;
+            taken.Add(b);
+            if (Field.Steps(u.Anchor, b) <= 1 && (Clear(u.Anchor) > 0 || !bestOut)) continue;
+            if (u.Order == OrderKind.Move && u.Waypoints is { Count: > 0 } w && w[^1] == b) continue;
+            Give(orders, new MoveOrder(new[] { u.Id }, new[] { b }, Dirs.Toward(b, eMean)), new[] { u }, tick);
+        }
+    }
+
+    /// <summary>A ship with guns that still work: born with weapons, not all of them shot away (a shot-out ship gets no attack order and holds
+    /// no line slot; it leaves or stands off, §16.4.7).</summary>
+    private bool Armed(UnitView u) => C(u.ClassName).HasWeapon && !(u.Hits is { Count: > 1 } h && h[1] >= 4);
 
     private bool CanJump(UnitView u)
     {
@@ -670,9 +825,14 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var wing = view.Own.Where(q => q.IsSquadron && !q.Docked && q.Carrier == _scoutCarrier).ToList();
         if (wing.Count == 0 || wing.Any(q => q.Order == OrderKind.Move) || !wing.All(q => Free(q, tick))) return;
         int dx = goal.X - lead.X, dy = goal.Y - lead.Y, c = Math.Max(1, Field.Steps(lead, goal));
-        int ahead = Math.Min(c, 6);
-        var to = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
-        if (_ctx != null && (!_ctx.In(to) || Soon(to))) return;
+        // the nearest tile at most 6 ahead along the line that is open as far as the side knows (never a known rock: the engine refuses it)
+        Tile? pick = null;
+        for (int ahead = Math.Min(c, 6); ahead >= 1 && pick == null; ahead--)
+        {
+            var t = new Tile(lead.X + dx * ahead / c, lead.Y + dy * ahead / c);
+            if (!_debris.Contains(t) && (_ctx == null || (_ctx.In(t) && !Soon(t)))) pick = t;
+        }
+        if (pick is not Tile to) return;
         if (wing.All(q => Field.Steps(q.Anchor, to) <= 1)) return;
         Give(orders, new MoveOrder(wing.Select(q => q.Id).ToList(), new[] { to }), wing, tick);
     }
@@ -710,6 +870,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var debris = new HashSet<Tile>(view.KnownDebris); // membership only
         var taken = new HashSet<Tile>();
         bool Ok(Tile t) => (_ctx?.In(t) ?? Field.InDisc(t, R)) && !debris.Contains(t) && !taken.Contains(t) && !Soon(t);
+        int Near(Tile t) => seen.Min(x => x.Tiles.Min(y => Field.Steps(y, t)));
         var dv = Dirs.Vec(d);
         for (int r = 0; r < rows.Count; r++)
         {
@@ -723,14 +884,19 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
                 // a slot never stands nearer than the row's distance to any seen enemy (a deep, wide or slanted enemy line): it steps back along
                 // the way until it does (at most 2 x `back` steps). rule: §16.4.5
                 for (int g = 0; g < 2 * back && seen.Any(x => x.Tiles.Any(y => Field.Steps(y, t) < back)); g++) t = new Tile(t.X - dv.X, t.Y - dv.Y);
+                // and a slot farther than the row's distance from every seen enemy (the far end of a line facing a slanted enemy line) steps
+                // forward along the way while that brings it nearer, so the whole row comes into reach together. rule: §16.4.5 (deploy closer)
+                for (int g = 0; g < back && Near(t) > back && Near(new Tile(t.X + dv.X, t.Y + dv.Y)) < Near(t); g++) t = new Tile(t.X + dv.X, t.Y + dv.Y);
                 if (!Ok(t))
                 {
-                    Tile best = t; long bd = long.MaxValue;
+                    // the open tile nearest the slot, never nearer than the row's distance to a seen enemy while one such tile is open
+                    Tile best = t; long bd = long.MaxValue; bool bestOut = false;
                     foreach (var c in Field.DiscTiles(R))
                         {
                             if (!Ok(c)) continue;
+                            bool cOut = Near(c) >= back;
                             long dd = Field.Dist2(c, t);
-                            if (dd < bd) { bd = dd; best = c; }
+                            if ((cOut && !bestOut) || (cOut == bestOut && dd < bd)) { bd = dd; best = c; bestOut = cOut; }
                         }
                     t = best;
                 }
@@ -758,7 +924,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
             if (seen.Any(e => e.Id == _focus)) _focusSeen = tick;
             else if (tick - _focusSeen >= _a.FocusLostTicks || !fresh.Any(mk => mk.Id == _focus)) _focus = -1;
         }
-        var line = caps.Where(u => C(u.ClassName).HasWeapon).ToList();
+        var line = caps.Where(Armed).ToList();
         var ranked = Rank(seen, line);
         if (_focus < 0 && ranked.Count > 0) { _focus = ranked[0].Id; _focusSeen = tick; }
         int target0 = holder >= 0 ? holder : _focus;

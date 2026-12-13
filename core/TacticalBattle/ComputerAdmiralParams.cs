@@ -12,9 +12,9 @@ public sealed record ComputerAdmiralParams
 {
     public const string File = "tactical-admiral.csv";
 
-    /// <summary>A unit gets a new order at most once in this many ticks (3 s). rule: §16.4 (limits)</summary>
     /// <summary>The admiral never parks on or moves through a row due to close within this many ticks (Admiral, QA-154). rule: §16.4.10</summary>
     public int CloseAvoidTicks { get; init; } = 300;
+    /// <summary>A unit gets a new order at most once in this many ticks (3 s). rule: §16.4 (limits)</summary>
     public int OrderGapTicks { get; init; } = 30;
     /// <summary>Last-seen markers count in the read for this long (30 s). rule: §16.4 (read)</summary>
     public int MarkerMemoryTicks { get; init; } = 300;
@@ -49,6 +49,13 @@ public sealed record ComputerAdmiralParams
     public int CollectiveInterdictRatio { get; init; } = 150;
     /// <summary>The Hand leaves under this ratio (or with its flagship and half its line gone). rule: §16.4 (characters)</summary>
     public int HandLeaveRatio { get; init; } = 35;
+    /// <summary>The Hand's rearguard (switch, DEFAULT on; Admiral, Step 6 B2): when the Hand breaks off, an armed ship that cannot get out stays
+    /// and fights, its strongest side to the nearest enemy: no working hyperdrive, or no working engines (the low-hull clause was deleted by the
+    /// Admiral: it cost escapes and bought nothing). A ship already on its way out keeps going. rule: §16.4.11</summary>
+    public bool HandRearguard { get; init; } = true;
+    /// <summary>Unarmed hulls stand off behind the line (switch, DEFAULT on; Admiral, Step 6.2): a ship born with no weapon (a troop or cargo
+    /// ship) holds no line slot and stands behind the line's centre outside the enemy's reach. rule: §16.4.12</summary>
+    public bool UnarmedStandOff { get; init; } = true;
     /// <summary>The Collective leaves (a) after a kill or cripple under the first ratio, (b) under the second whatever happened, (c) this long after
     /// the first shot under the third; it stays at the third or more. rule: §16.4 (characters)</summary>
     public int CollectiveHitLeaveRatio { get; init; } = 110;
@@ -75,10 +82,13 @@ public sealed record ComputerAdmiralParams
             var prop = props.FirstOrDefault(x => x.Name == key) ?? throw new DataLoadException($"{t.Where(r)}: unknown key '{key}'.");
             if (!seen.Add(key)) throw new DataLoadException($"{t.Where(r)}: key '{key}' twice.");
             if (t.Get(r, "tag").Trim().Length == 0) throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.");
-            if (!int.TryParse(t.Get(r, "value").Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int v))
-                throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number.");
+            string v = t.Get(r, "value").Trim();
+            object val = prop.PropertyType == typeof(bool)
+                ? v switch { "on" or "true" or "1" => true, "off" or "false" or "0" => false, _ => throw new DataLoadException($"{t.Where(r)}: '{key}' must be on or off.") }
+                : int.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var i) ? i
+                : throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number.");
             var copy = p with { };
-            prop.SetValue(copy, v);
+            prop.SetValue(copy, val);
             p = copy;
         }
         foreach (var prop in props) if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
@@ -86,5 +96,5 @@ public sealed record ComputerAdmiralParams
     }
 
     public static IReadOnlyList<PropertyInfo> Props() => typeof(ComputerAdmiralParams).GetProperties(BindingFlags.Public | BindingFlags.Instance)
-        .Where(x => x.CanWrite && x.PropertyType == typeof(int)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+        .Where(x => x.CanWrite && (x.PropertyType == typeof(int) || x.PropertyType == typeof(bool))).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 }
