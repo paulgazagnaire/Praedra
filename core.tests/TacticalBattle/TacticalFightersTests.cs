@@ -554,7 +554,7 @@ public class TacticalFightersTests
         // the wing rule alone: the Hand's rearguard (§16.4.11) keeps a badly hurt Edict fighting instead of leaving, which halves this sample
         // of retreats; it is measured on its own (T108, report 16)
         var p = new TacticalParams();
-        var noCover = new ComputerAdmiralParams { HandRearguard = 0 };
+        var noCover = new ComputerAdmiralParams { HandRearguard = false };
         for (ulong seed = 201; seed <= 400; seed++)
         {
             var b = TB.Create(new TacticalSetup

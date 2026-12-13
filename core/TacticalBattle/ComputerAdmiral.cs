@@ -166,8 +166,12 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>The engine would take a Move for this own unit: engines that still turn (the engine's integer sublight) and no Hold beam on it.
     /// rule: m7-battle-tactical §11 (Move), §16.1 (an admiral gives only orders the engine takes; pace report D)</summary>
-    private bool CanMove(UnitView u) =>
-        u.HeldBy == -1 && (u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0);
+    private bool CanMove(UnitView u) => u.HeldBy == -1 && EnginesTurn(u);
+
+    /// <summary>Its engines still turn: the engine's integer sublight, sublight x (4 - engine hits) / 4, is above 0. A sublight-3 ship (Decree,
+    /// Writ) stops at 3 engine hits, a sublight-1 ship (Barge) at the first. The one test for "can move" in this admiral (Ponytail on #606).
+    /// rule: m7-battle-tactical §3 (speed row)</summary>
+    private bool EnginesTurn(UnitView u) => u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0;
 
     private void Give(IOrderSink sink, TacticalOrder o, IEnumerable<UnitView> units, int tick)
     {
@@ -349,7 +353,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
         // ---- unarmed hulls (troop and cargo ships) stand behind the line's centre, outside every seen enemy's reach, and hold no slot in it
         // (Admiral, Step 6.2: the wider "utility" rule with interdictors failed its marks and was dropped). rule: §16.4.12
-        if (_a.UnarmedStandOff > 0 && seen.Count > 0)
+        if (_a.UnarmedStandOff && seen.Count > 0)
         {
             var util = caps.Where(Unarmed).ToList();
             if (util.Count > 0)
@@ -548,7 +552,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var ids = new List<int>(); var edges = new List<Tile>(); var plain = new List<UnitView>(); var moved = new List<UnitView>();
         // the Hand's rearguard: an armed ship that cannot get out turns and fights while the rest leave; a healthy ship is never held back.
         // rule: §16.4.11 (Admiral, Step 6 B2)
-        if (Hand && _a.HandRearguard > 0)
+        if (Hand && _a.HandRearguard)
         {
             // never a ship already on its way out: stopping one whose hyperdrive died on the way cost the Hand 6 points of escaped cost over
             // 400 battles (it ran with the fleet and drew fire; stopped, it did not). rule: §16.4.11 (#608 review)
@@ -574,7 +578,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
     /// <summary>A ship that cannot get out: no working hyperdrive or no working engines (Admiral on #608: the low-hull clause is deleted).
     /// rule: §16.4.11</summary>
-    private bool CannotGetOut(UnitView u) => !CanJump(u) || u.Hits is { Count: > 3 } h && h[3] >= 4;
+    private bool CannotGetOut(UnitView u) => !CanJump(u) || !EnginesTurn(u);
 
     /// <summary>The ship's retreat edge away from the enemy's mean: an edge tile at 90 degrees or more from the way to it (else farther from
     /// it; else any); with none, a plain retreat. rule: §16.4.7</summary>
@@ -599,7 +603,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         foreach (var u in caps)
         {
             var c = C(u.ClassName);
-            if (!c.HasWeapon || u.Hits is not { Count: > 3 } h || h[1] < 4 || h[3] >= 4 || u.Order == OrderKind.Retreat) continue;
+            if (!c.HasWeapon || u.Hits is not { Count: > 1 } h || h[1] < 4 || !EnginesTurn(u) || u.Order == OrderKind.Retreat) continue;
             if (!Free(u, tick)) continue;
             if (!CanJump(u)) { StandOff(view, u, known, orders, tick); continue; }
             // never the side's only interdiction field, never a carrier with squadrons out on the field (Admiral on QA-155)

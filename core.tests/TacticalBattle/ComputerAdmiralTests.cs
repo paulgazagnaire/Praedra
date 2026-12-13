@@ -182,7 +182,7 @@ public class ComputerAdmiralTests
         List<Tile> hand = new();
         long Near2(UnitView c) => hand.Count == 0 ? long.MaxValue : c.Tiles.Min(t => hand.Min(x => Field.Steps(t, x)));
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
-        var lastSeen = new Dictionary<int, int>(); // ship -> last tick an enemy was seen within its reach (lookup only)
+        var with = new Dictionary<int, HashSet<int>>(); // ship -> the enemies it has seen within its reach in this contact (lookup and membership only)
         var contacts = new HashSet<int>(); // ships that ever had one (membership only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
@@ -195,11 +195,14 @@ public class ComputerAdmiralTests
                 long d2 = Near2(c);
                 int r = TacticalData.Default.Class(c.ClassName).LongestReach;
                 // from the first tick its side sees an enemy within its reach (a Rake sees 7 tiles and reaches 8: it learns late)
-                bool seen = b.View(Side.Collective).Enemies.Any(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r))));
-                // a new contact (nobody seen within its reach for over 2 s: its enemy died and a blind search walked it on toward Decrees it had
-                // not seen) starts again from that contact's distance: an unseen enemy is not one the admiral can keep its distance from
-                if (seen && lastSeen.TryGetValue(c.Id, out int ls) && b.Tick - ls > 20) inReach.Remove(c.Id);
-                if (seen) lastSeen[c.Id] = b.Tick;
+                var near = b.View(Side.Collective).Enemies.Where(e => c.Tiles.Any(t => e.Tiles.Any(x => Field.Within(t, x, r)))).Select(e => e.Id).ToList();
+                bool seen = near.Count > 0;
+                // a contact ends only when every enemy it was with is gone from the field (destroyed or left): its baseline then starts again
+                // from the next contact's distance. Losing sight of an enemy that is still there never resets it (a ship that loses a hiding
+                // Decree and finds it again one tile closer fails, Ponytail on #606)
+                var alive = b.ObserverView().Own.Where(u => u.Side == Side.Hand).Select(u => u.Id).ToHashSet(); // membership only
+                if (with.TryGetValue(c.Id, out var w) && !w.Any(alive.Contains)) { inReach.Remove(c.Id); with.Remove(c.Id); }
+                if (seen) { if (!with.TryGetValue(c.Id, out w)) with[c.Id] = w = new HashSet<int>(); w.UnionWith(near); }
                 if (!inReach.ContainsKey(c.Id)) { if (seen) { inReach[c.Id] = (b.Tick, d2); contacts.Add(c.Id); } continue; }
                 // a ship caught mid-step finishes that step (2 s grace); after that it never comes nearer than one tile closer
                 var (t0, first) = inReach[c.Id];
@@ -501,7 +504,7 @@ public class ComputerAdmiralTests
     {
         // three Hand Decrees (ids 3, 4, 5) beaten by three passive Barricades (ids 0 to 2) four hexes north: 3's hyperdrive is shot away, 4's
         // engines are shot away, 5 is at 20% hull with the Barricades in reach (it can still get out: the low-hull clause was deleted, #608)
-        (TB B, List<TacticalEvent> Hand, List<TacticalEvent> Coll) Run(int rearguard)
+        (TB B, List<TacticalEvent> Hand, List<TacticalEvent> Coll) Run(bool rearguard)
         {
             var setup = new TacticalSetup { Collective = Side_(Commander.None, "Barricade", "Barricade", "Barricade"), Hand = Side_(Commander.Computer, "Decree", "Decree", "Decree"),
                 Diameter = 30, BattleSeed = 1, FieldSeed = 1, KeepEvents = true };
@@ -518,7 +521,7 @@ public class ComputerAdmiralTests
             for (int i = 0; i < 100 && b.Phase == Phase.Running; i++) { b.Step(); hand.AddRange(b.DrainEvents(Side.Hand)); coll.AddRange(b.DrainEvents(Side.Collective)); }
             return (b, hand, coll);
         }
-        var (on, h, c) = Run(1);
+        var (on, h, c) = Run(true);
         Assert.Contains(h, e => e is BreakingOff);
         var told = h.OfType<CoveringWithdrawal>().Select(e => e.Unit).OrderBy(x => x).ToList();
         Assert.Equal(new[] { 3, 4 }, told);                                   // both that cannot get out, once each; never the damaged one that can
@@ -531,7 +534,7 @@ public class ComputerAdmiralTests
         for (int i = 0; i < 40 && on.Phase == Phase.Running; i++) { on.Step(); h.AddRange(on.DrainEvents(Side.Hand)); }
         Assert.Equal(OrderKind.Retreat, U(on, 5).Order);
         Assert.DoesNotContain(h, e => e is CoveringWithdrawal cw && cw.Unit == 5);
-        var (off, h0, _) = Run(0);
+        var (off, h0, _) = Run(false);
         Assert.Contains(h0, e => e is BreakingOff);
         Assert.DoesNotContain(h0, e => e is CoveringWithdrawal);
         Assert.Equal(OrderKind.Retreat, U(off, 4).Order);                    // switch off: the engineless one is ordered out like the rest
@@ -543,7 +546,7 @@ public class ComputerAdmiralTests
         // the main matchup, open, both computer, with a Bond (troop ship, no weapon) in the Hand's fleet: over 20 seeds it is never the Hand's
         // first ship lost and, while it is not leaving, never the Hand ship nearest the enemy. Switch off: it is (2 first losses, 5 seeds with
         // beats in front), so the test is not empty.
-        (int FirstLost, int Front) Run(int sw)
+        (int FirstLost, int Front) Run(bool sw)
         {
             int firsts = 0, fronts = 0;
             for (ulong seed = 1; seed <= 20; seed++)
@@ -577,10 +580,37 @@ public class ComputerAdmiralTests
             }
             return (firsts, fronts);
         }
-        var on = Run(1);
+        var on = Run(true);
         Assert.Equal((0, 0), on);
-        var off = Run(0);
+        var off = Run(false);
         Assert.True(off.FirstLost + off.Front > 0, $"switch off: {off}");
+    }
+
+    [Fact] // m7-battle-tactical T105b, §16.4.7, §3 (Ponytail on #606: "cannot move" is the engine's integer sublight, not 4 engine hits)
+    public void AGunlessShipWhoseEnginesStoppedIsNotOrderedOut()
+    {
+        UnitView After(int engineHits, bool hyper)
+        {
+            // the Hand's computer admiral: a gunless Decree (sublight 3: it stops at 3 engine hits) and a whole one; a passive Rake within reach
+            var setup = new TacticalSetup { Collective = Side_(Commander.None, "Rake"), Hand = Side_(Commander.Computer, "Decree", "Decree"), Diameter = 30, BattleSeed = 1, FieldSeed = 1 };
+            var p = new TacticalParams { ClosingField = false, NoFightTicks = 1_000_000 };
+            var b = TB.Create(setup, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand), null);
+            b.Begin();
+            b.PutForTest(0, new Tile(0, 0), 3); b.SetBehaviourForTest(0, Behaviour.Passive); b.SetHitsForTest(0, 1, 4);
+            b.PutForTest(1, new Tile(0, 3), 0); b.PutForTest(2, new Tile(3, 3), 0);
+            b.SetHitsForTest(1, 1, 4); b.SetHitsForTest(1, 3, engineHits);
+            if (!hyper) b.SetHitsForTest(1, 4, Math.Max(1, TacticalData.Default.Class("Decree").HyperdriveComponents));
+            for (int i = 0; i < 120 && b.Phase == Phase.Running; i++) b.Step();
+            return U(b, 1);
+        }
+        Assert.Equal(3, TacticalData.Default.Class("Decree").Sublight);
+        Assert.Equal(OrderKind.Retreat, After(2, true).Order);      // sublight 3 x 2 / 4 = 1: it can still move, so out
+        Assert.NotEqual(OrderKind.Retreat, After(3, true).Order);   // 3 x 1 / 4 = 0: it cannot move, so no retreat it could never finish
+        var still = After(3, false);                                 // no hyperdrive either: no stand-off move
+        Assert.NotEqual(OrderKind.Move, still.Order);
+        Assert.Equal(new Tile(0, 3), still.Anchor);
+        var moving = After(2, false);
+        Assert.True(moving.Order == OrderKind.Move || moving.Anchor != new Tile(0, 3), $"{moving.Order} {moving.Anchor}"); // with engines turning it steps out of the Rake's reach
     }
 
     // ---------------------------------------------------------------- pace report D: an admiral never gives an order the engine refuses

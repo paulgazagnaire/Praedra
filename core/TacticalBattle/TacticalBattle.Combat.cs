@@ -770,10 +770,14 @@ public sealed partial class TacticalBattle
     {
         if (!v.OnField) return;
         if (by >= 0) _u[by].Kills++;
-        int seenMask = 0;
-        for (int s = 0; s < 2; s++) if (s == v.S || _seen[s][v.Id]) seenMask |= 1 << s;
+        // each side that saw it die is told by whom only if it sees the killer (its own ship, or a seen enemy): an unseen killer is -1, as an
+        // unseen shooter's salvo is (Ponytail on #607: a "destroyed by" line must never name an unseen ship). rule: m7-battle-tactical §18.4
+        var to = new (int Mask, int By)[2];
+        for (int s = 0; s < 2; s++)
+            if (s == v.S || _seen[s][v.Id]) to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1);
         Gone(v, UnitEnd.Destroyed);
-        Emit(new UnitDestroyed(Tick, v.Id, by), seenMask | 4);
+        Emit(new UnitDestroyed(Tick, v.Id, by), ObserverBit);
+        for (int s = 0; s < 2; s++) if (to[s].Mask != 0) Emit(new UnitDestroyed(Tick, v.Id, to[s].By), to[s].Mask);
     }
 
     /// <summary>Takes a unit off the field: tiles freed, seen flags and markers dropped for sides that saw it go, flagship moved.</summary>
