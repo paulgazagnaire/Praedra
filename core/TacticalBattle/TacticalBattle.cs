@@ -105,6 +105,7 @@ public sealed partial class TacticalBattle
     private long _seq;
     private int _firstSight = -1, _firstShot = -1, _forcedOut;
     private bool _endedByCap;
+    private int _hulksFrom = -1, _hulkSide = -1; // the stretch in which one side has only hulks left and the other can hurt them (QA-155)
     private int _noFightFrom = -1; // first beat of the current stretch in which no unit can hurt any enemy (Admiral on QA-154 B)
     private int[] _zoneDepth = new int[2];
     // wing ids: a carrier's launched squadrons take the carrier's id; squadrons that start launched take WingBase + side; SetWing takes new ones
@@ -790,6 +791,17 @@ public sealed partial class TacticalBattle
         {
             foreach (var q in _u)
                 if (q.Carrier == u.Id && q.OnField && q.C.IsSquadron && q.Kind != OrderKind.Recall) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
+            // and, when no other carrier of the side is up with a free berth, the side's carrier-less squadrons it has berths for, lowest id
+            // first: they would be stranded and lost the moment it jumps (QA-152 seed 204: four based Breakers beside a leaving Edict). rule: §13.6, §14.3
+            bool other = false;
+            foreach (var c in _u) if (c != u && c.S == u.S && CarrierUp(c) && FreeBerths(c) > 0) { other = true; break; }
+            if (!other)
+                foreach (var q in _u)
+                {
+                    if (FreeBerths(u) <= 0) break;
+                    if (q.S != u.S || !q.C.IsSquadron || !q.OnField || (q.Carrier >= 0 && Takes(_u[q.Carrier]))) continue;
+                    ClearOrder(q); q.Carrier = u.Id; q.HadCarrier = true; q.Kind = OrderKind.Recall; PlanRecall(q);
+                }
             // and launches nothing more by itself: a launch under way stops, the automatic one never comes (an Edict that saw the enemy and
             // left at once put its wing out after the recall and jumped without it; T96d seed 257). A Launch order still launches. rule: §13.1, §14.3
             u.LaunchLeft = -1; u.AutoLaunched = true;

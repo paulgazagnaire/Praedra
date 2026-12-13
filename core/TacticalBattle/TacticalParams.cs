@@ -21,6 +21,11 @@ public sealed record TacticalParams
     public int NoFightTicks { get; init; } = 300;
     /// <summary>Backing astern costs this many times a forward step (half speed). Admiral (QA-154 A). rule: m7-battle-tactical §7.8</summary>
     public int BackStepFactor { get; init; } = 2;
+    /// <summary>A side whose every remaining unit is a hulk (no working weapon, no working engines) loses once the other side could hurt one
+    /// for HulkTicks: switch, Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
+    public bool HulksEndBattle { get; init; } = true;
+    /// <summary>Ticks the hulk side waits before it is counted destroyed (10 s). Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
+    public int HulkTicks { get; init; } = 100;
 
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>

@@ -471,6 +471,25 @@ public class ComputerAdmiralTests
         return b.Run();
     }
 
+    [Fact] // m7-battle-tactical T105, §16.4.7 (Admiral on QA-155: a ship with no working weapon leaves, unless it holds the only field or berths a wing out)
+    public void GunlessShipsAreOrderedOut()
+    {
+        UnitView After(string[] coll, int gunless, int ticks = 120)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.Computer, coll), Hand = Side_(Commander.None, "Decree"), Diameter = 30, BattleSeed = 1, FieldSeed = 1 };
+            var p = new TacticalParams { ClosingField = false };
+            var b = TB.Create(setup, null, p, null, new ComputerAdmiral(TacticalData.Default, p, Side.Collective));
+            b.Begin();
+            b.SetBehaviourForTest(coll.Length, Behaviour.Passive); // the Hand's Decree, far south
+            b.SetHitsForTest(gunless, 1, 4);
+            for (int i = 0; i < ticks && b.Phase == Phase.Running; i++) b.Step();
+            return U(b, gunless);
+        }
+        Assert.Equal(OrderKind.Retreat, After(new[] { "Rake", "Rake" }, 0).Order);             // guns gone, engines and hyperdrive fine: out
+        Assert.NotEqual(OrderKind.Retreat, After(new[] { "Snare", "Rake" }, 0).Order);         // the side's only interdiction field stays
+        Assert.Equal(OrderKind.Retreat, After(new[] { "Snare", "Snare", "Rake" }, 0).Order);   // another ship carries a field: out
+    }
+
     [Fact] // m7-battle-tactical T100b, §16.4.2, §16.4.10 (Admiral on #594: a seen enemy stays in the strength read until it has left the field)
     public void EnemyOnAClosingRowStaysInTheRead()
     {
