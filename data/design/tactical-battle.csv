@@ -53,6 +53,8 @@ ScriptedSpreadOnContact,off,DEFAULT,"m7-battle-tactical §16.2 (round 2c experim
 ScriptedWingGuardTiles,6,DEFAULT,"m7-battle-tactical §16.2 (wings guard within 6 tiles)"
 SecondarySidePercent,100,Admiral,"m7-battle-tactical §8.4 (round 2c experiment 100 / 50 / 0; Admiral review of #578, 2026-12-12)"
 ShieldRegenPause,5,Today,"m7-battle-tactical §10.9 (m4-battle-new §9)"
+ShieldRegenPercent,100,Admiral,"m7-battle-tactical §10.9 (pace report lever, Admiral 2026-12-13; 100 = today)"
+FiringRevealsTicks,30,Admiral,"m7-battle-tactical §6.7 (pace and fairness report A, Admiral 2026-12-13: a firer is seen 3 s after each shot)"
 ShipsBlockFire,off,Brief,"m7-battle-tactical §5.4 (to be tried)"
 SightBase,4,DEFAULT,"m7-battle-tactical §3"
 SightPerTile,5,DEFAULT,"m7-battle-tactical §3"

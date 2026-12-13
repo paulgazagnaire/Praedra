@@ -39,7 +39,8 @@ internal static class TacticalMarks
 
     private static Out One(Case k, ulong seed)
     {
-        var p = new TacticalParams(); var data = TacticalData.Default;
+        // TACTICAL_SET=Key=Value,... runs the marks under other rule values (the home-ground and pace levers)
+        var p = TacticalPace.With(new TacticalParams(), Environment.GetEnvironmentVariable("TACTICAL_SET")); var data = TacticalData.Default;
         var setup = new TacticalSetup
         {
             Collective = SideOf(k.Coll, k.C), Hand = SideOf(k.Hand, k.H), Owner = k.Owner,

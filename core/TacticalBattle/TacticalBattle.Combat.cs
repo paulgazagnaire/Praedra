@@ -368,6 +368,7 @@ public sealed partial class TacticalBattle
                 if (e.S == s || !e.OnField) continue;
                 bool now = _hidingEnded; // after hiding ends everyone on the field is seen. rule: m7-battle-tactical §17.2a
                 if (!now) foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
+                if (!now && Tick <= e.RevealUntil) now = true; // a unit that fired is seen by the side it fired at, on its tile, for a while. rule: m7-battle-tactical §6.7
                 bool was = _seen[s][e.Id];
                 if (now) _lastSeen[s][e.Id] = (e.Anchor, e.Facing, e.Hull, e.Shield, Tick);
                 if (now == was) continue;
@@ -595,7 +596,7 @@ public sealed partial class TacticalBattle
             long hr = u.HullRatio, cap = u.C.ShieldPoolMilli * hr / Milli.One;
             if (u.Shield >= cap) continue;
             int gh = Math.Min(u.Hits[0], 4);
-            long inc = u.C.RegenMilli * hr / Milli.One * (4 - gh) / 4;
+            long inc = u.C.RegenMilli * hr / Milli.One * (4 - gh) / 4 * _p.ShieldRegenPercent / 100; // pace lever. rule: m7-battle-tactical §10.9
             u.Shield = Math.Min(cap, u.Shield + Math.Max(0, inc));
         }
     }
@@ -655,6 +656,7 @@ public sealed partial class TacticalBattle
                 if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg, Pct = pct }); }
             u.Shots += guns; u.ShotsHit += hits;
             u.LastShot = Tick;
+            if (_p.FiringRevealsTicks > 0) u.RevealUntil = Tick + _p.FiringRevealsTicks; // rule: m7-battle-tactical §6.7
             _lastShot[u.S] = Tick;
             if (_firstShot < 0) _firstShot = Tick;
             if (_setup.KeepEvents)

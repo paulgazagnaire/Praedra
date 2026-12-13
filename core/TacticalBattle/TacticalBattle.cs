@@ -53,7 +53,7 @@ public sealed partial class TacticalBattle
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
         public int HeldBy = -1; public int Holding = -1; public int HoldTick; public bool CountBlocked;
         // guns
-        public int LastShot; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
+        public int LastShot; public int RevealUntil = -1; public int[] Cool = Array.Empty<int>(); public int LastHitBeat = int.MinValue / 2;
         public int[] ArcTarget = { -1, -1, -1, -1 }; public int[] ArcBeat = new int[4];
         public List<Rec> Recs = new();
         // stats

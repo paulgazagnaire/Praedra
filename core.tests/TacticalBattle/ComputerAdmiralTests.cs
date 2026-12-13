@@ -490,6 +490,51 @@ public class ComputerAdmiralTests
         Assert.Equal(OrderKind.Retreat, After(new[] { "Snare", "Snare", "Rake" }, 0).Order);   // another ship carries a field: out
     }
 
+    // ---------------------------------------------------------------- pace report D: an admiral never gives an order the engine refuses
+
+    private static readonly (string[] Coll, string[] Hand, Side? Owner, int Debris)[] RefuseSet =
+    {
+        // the test mode's "Normal, 10 against 7" preset with its squadrons aboard (scouts were sent onto known rocks here)
+        (new[] { "Barricade:Fang+Fang+Fang+Swift+Swift+Swift+Breaker+Breaker", "Rake", "Rake", "Shiv", "Homeward", "Wasp", "Dodger" },
+         new[] { "Mandate:Sickle+Sickle+Sickle+Sickle+Gleaner+Gleaner", "Mandate:Gleaner+Thresher", "Decree", "Decree", "Warrant", "Warrant", "Writ", "Writ", "Injunction", "Statute" },
+         Side.Collective, 8),
+        // the marks' main matchup on an open field (a body move once carried a ship whose engines were shot away)
+        (new[] { "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp" }, new[] { "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ" }, null, 0),
+        (new[] { "Ark", "Ark", "Rake", "Rake", "Grudge", "Grudge", "Wasp", "Wasp" }, new[] { "Mandate", "Mandate", "Decree", "Decree", "Decree", "Writ", "Writ", "Writ", "Writ" }, Side.Hand, 8),
+        (Enumerable.Repeat("Decree", 8).ToArray(), Enumerable.Repeat("Decree", 8).ToArray(), Side.Hand, 8),
+    };
+
+    private static List<string> Refused(int set, int seed)
+    {
+        var (c, h, own, debris) = RefuseSet[set];
+        var b = TB.Create(new TacticalSetup { Collective = Fleet(c), Hand = Fleet(h), Owner = own, BattleSeed = (ulong)seed, FieldSeed = (ulong)seed,
+            DebrisPercent = debris, KeepEvents = true }, null, new TacticalParams());
+        b.Begin();
+        var why = new List<string>();
+        while (b.Phase == Phase.Running)
+        {
+            b.Step();
+            foreach (var s in new[] { Side.Hand, Side.Collective })
+                foreach (var e in b.DrainEvents(s).OfType<OrderRejected>()) why.Add($"set {set} seed {seed} t={e.Tick} {s} {e.Reason}");
+        }
+        return why;
+    }
+
+    [Fact] // m7-battle-tactical T106, §16.1 (pace report D: the engine refuses no computer admiral's order; the quick half)
+    public void AdmiralOrdersAreNeverRefused()
+    {
+        var why = Enumerable.Range(1, 12).SelectMany(seed => Refused(0, seed)).ToList();
+        Assert.True(why.Count == 0, string.Join("; ", why.Take(5)));
+    }
+
+    [Fact, Trait("Category", "Play")] // m7-battle-tactical T106 (the long half: 100 battles, 25 a setup)
+    public void AdmiralOrdersAreNeverRefusedInAHundredBattles()
+    {
+        // the open main matchup from seed 61: seed 77 is where a body move once carried a ship whose engines were shot away
+        var why = Enumerable.Range(0, RefuseSet.Length).SelectMany(set => Enumerable.Range(set == 1 ? 61 : 1, 25).SelectMany(seed => Refused(set, seed))).ToList();
+        Assert.True(why.Count == 0, $"{why.Count} refused: " + string.Join("; ", why.Take(5)));
+    }
+
     [Fact] // m7-battle-tactical T100b, §16.4.2, §16.4.10 (Admiral on #594: a seen enemy stays in the strength read until it has left the field)
     public void EnemyOnAClosingRowStaysInTheRead()
     {

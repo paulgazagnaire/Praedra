@@ -107,6 +107,12 @@ public sealed record TacticalParams
     public int TacticalDamagePercent { get; init; } = 50;
     /// <summary>Beats without a hit before shields regenerate. Today. rule: m7-battle-tactical §10.9</summary>
     public int ShieldRegenPause { get; init; } = 5;
+    /// <summary>Shield regeneration in the played battle, in percent (pace report lever: follows TacticalDamagePercent when set to 50).
+    /// Admiral 2026-12-13, DEFAULT 100 = today. rule: m7-battle-tactical §10.9</summary>
+    public int ShieldRegenPercent { get; init; } = 100;
+    /// <summary>Ticks a unit that fires stays seen by its target's side, on its tile, after each shot (then a last-seen marker). 0 = off.
+    /// Admiral 2026-12-13 (pace and fairness report A), DEFAULT 30 (3 s). rule: m7-battle-tactical §6.7</summary>
+    public int FiringRevealsTicks { get; init; } = 30;
     /// <summary>Today's switches. rule: m4-battle-new Lead updates 3, 4</summary>
     public bool LaserPenetratesShield { get; init; }
     public bool TorpedoesVsShields { get; init; }
