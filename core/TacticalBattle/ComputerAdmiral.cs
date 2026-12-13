@@ -40,6 +40,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
     private int _formStart = -1;
     private int _firstPlaced = -1; // the tick the first ship of a forming line stood on its slot (-1: none yet)
     private HashSet<Tile> _debris = new(); // the side's known debris this think (membership only)
+    private readonly HashSet<int> _cover = new(); // the rearguard: ships told to cover the withdrawal (membership only). rule: §16.4.11
     private int _lastReachEdge; // our reach minus theirs at the last read with anybody known (seen or a fresh marker)
     private long _formPool, _lastPool = -1;
     private int _focus = -1, _focusSeen = -1;
@@ -532,17 +533,37 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         var foe = seen.SelectMany(e => e.Tiles).Concat(fresh.SelectMany(mk => mk.Tiles)).ToList();
         Tile em = foe.Count > 0 ? Mean(foe) : new Tile(0, (view.North ? 1 : -1) * (view.D / 2));
         var ids = new List<int>(); var edges = new List<Tile>(); var plain = new List<UnitView>(); var moved = new List<UnitView>();
+        // the Hand's rearguard: an armed ship that cannot get out turns and fights while the rest leave; a healthy ship is never held back.
+        // rule: §16.4.11 (Admiral, Step 6 B2)
+        if (Hand && _a.HandRearguard > 0)
+        {
+            var cover = caps.Where(u => !_cover.Contains(u.Id) && Armed(u) && u.CountdownTicksLeft < 0 && CannotGetOut(u, seen)).ToList();
+            if (cover.Count > 0)
+            {
+                foreach (var u in cover) _cover.Add(u.Id);
+                orders.Submit(new CoverWithdrawalOrder(cover.Select(u => u.Id).ToList()));
+            }
+        }
         foreach (var u in caps)
         {
-            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick)) continue;
+            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick) || _cover.Contains(u.Id)) continue;
             // a carrier's Retreat recalls its wing and its jump waits for it in the engine (Admiral on QA-152). rule: §16.4.7, §14.3
             Away(u, em, ids, edges, moved, plain);
         }
         if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
         if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
-        // a ship that cannot jump fights on
-        var stay = caps.Where(u => !CanJump(u) && C(u.ClassName).HasWeapon).ToList();
+        // a ship that cannot jump fights on, and so does the rearguard
+        var stay = caps.Where(u => (!CanJump(u) || _cover.Contains(u.Id)) && Armed(u)).ToList();
         if (stay.Count > 0 && seen.Count > 0) Fight(view, stay, seen, fresh, -1, orders, tick);
+    }
+
+    /// <summary>A ship that cannot get out: no working hyperdrive, no working engines, or hull under RearguardHullPercent with a seen enemy that has
+    /// it within that enemy's reach (it will not live through the way to the edge and the jump). rule: §16.4.11</summary>
+    private bool CannotGetOut(UnitView u, List<UnitView> seen)
+    {
+        if (!CanJump(u) || u.Hits is { Count: > 3 } h && h[3] >= 4) return true;
+        if (u.Hull * 100 >= (long)_a.RearguardHullPercent * u.HullMax) return false;
+        return seen.Any(e => !e.IsSquadron && e.Tiles.Any(x => u.Tiles.Any(t => Field.Steps(x, t) <= Math.Max(1, C(e.ClassName).LongestReach))));
     }
 
     /// <summary>The ship's retreat edge away from the enemy's mean: an edge tile at 90 degrees or more from the way to it (else farther from

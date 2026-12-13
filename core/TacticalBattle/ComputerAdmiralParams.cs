@@ -49,6 +49,11 @@ public sealed record ComputerAdmiralParams
     public int CollectiveInterdictRatio { get; init; } = 150;
     /// <summary>The Hand leaves under this ratio (or with its flagship and half its line gone). rule: §16.4 (characters)</summary>
     public int HandLeaveRatio { get; init; } = 35;
+    /// <summary>The Hand's rearguard (switch, 1 on, 0 off; Admiral, Step 6 B2): when the Hand breaks off, an armed ship that cannot get out stays
+    /// and fights: no hyperdrive, no engines, or hull under <see cref="RearguardHullPercent"/> with a seen enemy that has it in reach.
+    /// rule: §16.4.11</summary>
+    public int HandRearguard { get; init; } = 1;
+    public int RearguardHullPercent { get; init; } = 25;
     /// <summary>The Collective leaves (a) after a kill or cripple under the first ratio, (b) under the second whatever happened, (c) this long after
     /// the first shot under the third; it stays at the third or more. rule: §16.4 (characters)</summary>
     public int CollectiveHitLeaveRatio { get; init; } = 110;

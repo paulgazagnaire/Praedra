@@ -496,6 +496,41 @@ public class ComputerAdmiralTests
         Assert.Equal(OrderKind.Retreat, After(new[] { "Snare", "Snare", "Rake" }, 0).Order);   // another ship carries a field: out
     }
 
+    [Fact] // m7-battle-tactical T108, §16.4.11 (Admiral, Step 6 B2: the Hand's rearguard covers its withdrawal)
+    public void TheHandsRearguardCoversTheWithdrawal()
+    {
+        // three Hand Decrees (ids 3, 4, 5) beaten by three passive Barricades (ids 0 to 2) four hexes north: 3's hyperdrive is shot away, 4 is
+        // at 20% hull with the Barricades in reach, 5 is whole
+        (TB B, List<TacticalEvent> Hand, List<TacticalEvent> Coll) Run(int rearguard)
+        {
+            var setup = new TacticalSetup { Collective = Side_(Commander.None, "Barricade", "Barricade", "Barricade"), Hand = Side_(Commander.Computer, "Decree", "Decree", "Decree"),
+                Diameter = 30, BattleSeed = 1, FieldSeed = 1, KeepEvents = true };
+            var p = new TacticalParams { ClosingField = false };
+            var a = new ComputerAdmiralParams { HandRearguard = rearguard };
+            var b = TB.Create(setup, null, p, new ComputerAdmiral(TacticalData.Default, p, Side.Hand, a), null);
+            b.Begin();
+            for (int i = 0; i < 3; i++) { b.PutForTest(i, new Tile(-2 + 2 * i, -3), 3); b.SetBehaviourForTest(i, Behaviour.Passive); }
+            for (int i = 3; i < 6; i++) b.PutForTest(i, new Tile(-5 + 2 * i - 3, 1), 0);
+            b.SetHitsForTest(3, 4, 9);
+            b.SetHullForTest(4, U(b, 4).HullMax / 5);
+            var hand = new List<TacticalEvent>(); var coll = new List<TacticalEvent>();
+            for (int i = 0; i < 100 && b.Phase == Phase.Running; i++) { b.Step(); hand.AddRange(b.DrainEvents(Side.Hand)); coll.AddRange(b.DrainEvents(Side.Collective)); }
+            return (b, hand, coll);
+        }
+        var (on, h, c) = Run(1);
+        Assert.Contains(h, e => e is BreakingOff);
+        var told = h.OfType<CoveringWithdrawal>().Select(e => e.Unit).OrderBy(x => x).ToList();
+        Assert.Equal(new[] { 3, 4 }, told);                                   // both that cannot get out, once each; never the whole Decree
+        Assert.Equal(Behaviour.Aggressive, U(on, 3).Behaviour);
+        Assert.NotEqual(OrderKind.Retreat, U(on, 4).Order);
+        Assert.Equal(OrderKind.Retreat, U(on, 5).Order);
+        Assert.Equal(new[] { 3, 4 }, c.OfType<CoveringWithdrawal>().Select(e => e.Unit).OrderBy(x => x).ToList()); // the enemy sees them: told too
+        var (off, h0, _) = Run(0);
+        Assert.Contains(h0, e => e is BreakingOff);
+        Assert.DoesNotContain(h0, e => e is CoveringWithdrawal);
+        Assert.Equal(OrderKind.Retreat, U(off, 4).Order);                    // switch off: the damaged one runs
+    }
+
     // ---------------------------------------------------------------- pace report D: an admiral never gives an order the engine refuses
 
     private static readonly (string[] Coll, string[] Hand, Side? Owner, int Debris)[] RefuseSet =

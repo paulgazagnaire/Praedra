@@ -228,9 +228,17 @@ public sealed class ScriptedAdmiral : ITacticalAdmiral
         return new[] { new Tile(0, 0), new Tile(0, y), Dirs.At(x, 2 * (y * 3 / 4)), Dirs.At(-x, 2 * (y * 3 / 4)) };
     }
 
+    private bool CanJump(UnitView u)
+    {
+        var c = C(u.ClassName);
+        return c.Hyperdrive > 0 && (u.Hits is not { Count: > 4 } h || h[4] < Math.Max(1, c.HyperdriveComponents));
+    }
+
     private void OrderOut(SideView view, List<UnitView> own, IOrderSink orders)
     {
-        var ids = own.Where(u => u.Order != OrderKind.Retreat && C(u.ClassName).Hyperdrive > 0).Select(u => u.Id).ToList();
+        // only ships whose hyperdrive still works: the engine refuses the rest (NoHyperdrive), and a refused order was re-sent every beat
+        // (step 6 marks, row 1d seed 69). rule: m7-battle-tactical §14.3
+        var ids = own.Where(u => u.Order != OrderKind.Retreat && CanJump(u)).Select(u => u.Id).ToList();
         if (ids.Count > 0) orders.Submit(new RetreatOrder(ids));
         // squadrons leave only inside a carrier: recall every carrier's launched squadrons (once). rule: m7-battle-tactical §13.6
         foreach (var c in own.Where(c => view.Own.Any(q => q.IsSquadron && !q.Docked && q.Carrier == c.Id && q.Order != OrderKind.Recall)))

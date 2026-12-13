@@ -29,6 +29,11 @@ internal static class TacticalPace
             "Mandate:3,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", 8, Side.Collective),
         new("main at H 1.34x, open neutral", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 0, null),
         new("main at H 1.34x, Hand home 8%", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 8, Side.Hand),
+        // interdiction (Admiral, Step 6 (a)): the main matchup with one interdictor on one side
+        new("main + Subpoena (Hand), open neutral", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:3,Writ:4,Subpoena", 0, null),
+        new("main + Subpoena (Hand), Hand home 8%", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:3,Writ:4,Subpoena", 8, Side.Hand),
+        new("main + Snare (Collective), open neutral", "Ark:2,Rake:2,Grudge:2,Wasp:2,Snare", "Mandate:2,Decree:3,Writ:4", 0, null),
+        new("main + Snare (Collective), Hand home 8%", "Ark:2,Rake:2,Grudge:2,Wasp:2,Snare", "Mandate:2,Decree:3,Writ:4", 8, Side.Hand),
         // the marks' 3c at 1.34x (Admiral, Step 6: does the 1.35x ruling still give an even fight on the smaller field?)
         new("main open neutral, Hand style both", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:3,Writ:4", 0, null, Side.Hand),
         new("main at H 1.34x, open neutral, Hand style both", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 0, null, Side.Hand),
@@ -103,6 +108,8 @@ internal static class TacticalPace
         public readonly double[] AtBreak = new double[2], Escaped = new double[2], LostAfter = new double[2], OtherLostAfter = new double[2];
         public readonly HashSet<int>[] AliveAtBreak = { new(), new() }; // both sides' units alive at side s's break (membership only)
         public readonly HashSet<int>[] OtherAtBreak = { new(), new() };
+        public readonly HashSet<int> Cover = new(); // ships that covered their fleet's withdrawal (membership only)
+        public readonly int[] FiredAfter = new int[2], FiredBefore = new int[2]; // salvoes side s fired after its own break-off / before it
     }
 
     public static T With<T>(T o, string? set) where T : class
@@ -156,6 +163,7 @@ internal static class TacticalPace
             b.Step();
             var ev = b.DrainEvents(null);
             SideView? ov = null;
+            foreach (var e in ev.OfType<CoveringWithdrawal>()) o.Cover.Add(e.Unit);
             foreach (var e in ev.OfType<Salvo>())
             {
                 if (e.Shooter < 0) continue;
@@ -163,6 +171,8 @@ internal static class TacticalPace
                 var sh = ov.Own.FirstOrDefault(u => u.Id == e.Shooter); var tg = ov.Own.FirstOrDefault(u => u.Id == e.Target);
                 if (first < 0) first = e.Tick;
                 if (tg != null) o.Salvoes[(int)tg.Side]++;
+                if (sh != null && o.Break[(int)sh.Side] >= 0) o.FiredAfter[(int)sh.Side]++;
+                else if (sh != null) o.FiredBefore[(int)sh.Side]++;
                 if (sh == null || tg == null || sh.IsSquadron) continue;
                 var c = data.Class(sh.ClassName);
                 var bt = c.Batteries.FirstOrDefault(x => x.Arc == e.Arc && x.Weapon == e.Weapon);
@@ -286,6 +296,11 @@ internal static class TacticalPace
         var losers = outs.Where(o => o.DecidedLoser != null).GroupBy(o => o.DecidedLoser).Select(g => $"{g.Key} {g.Count()}");
         Console.WriteLine($"    first side under half strength: {string.Join(", ", losers)}");
         Catch(outs);
+        var cov = outs.SelectMany(o => o.Cover.Select(id => o.R.Units[id])).ToList();
+        if (cov.Count > 0)
+            Console.WriteLine($"    rearguard: {cov.Count} ships in {outs.Count(o => o.Cover.Count > 0)} battles, cost {cov.Sum(u => TacticalData.Default.Class(u.ClassName).Cost)}; ends " +
+                string.Join(", ", cov.GroupBy(u => u.End).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")) + "; why (no hyperdrive / no engines / hull) " +
+                $"{cov.Count(u => u.Hits.Count > 4 && u.Hits[4] >= Math.Max(1, TacticalData.Default.Class(u.ClassName).HyperdriveComponents))}/{cov.Count(u => u.Hits.Count > 3 && u.Hits[3] >= 4)}");
         return outs;
     }
 
@@ -304,7 +319,8 @@ internal static class TacticalPace
             Console.WriteLine($"    catch: {sd} broke off in {l.Count}: escaped median {Med(share):F0}% (mean {share.Average():F0}%) of its cost at the break; " +
                 $"escaped >= 70% in {share.Count(x => x >= 70)}, all of it in {share.Count(x => x >= 99.5)}, none in {share.Count(x => x < 0.5)}; " +
                 $"winner destroyed after the break median {Med(lostShare):F0}% (mean {lostShare.Average():F0}%), cost {l.Average(o => o.LostAfter[si]):F0} of {l.Average(o => o.AtBreak[si]):F0}; " +
-                $"the winner lost {l.Average(o => o.OtherLostAfter[si]):F0} after it; break to end median {secs:F0} s");
+                $"the winner lost {l.Average(o => o.OtherLostAfter[si]):F0} after it; break to end median {secs:F0} s; " +
+                $"its salvoes per second before the break (from first shot) {l.Sum(o => o.FiredBefore[si]) / Math.Max(1.0, l.Sum(o => (o.Break[si] - Math.Max(0, o.R.FirstShotTick)) / 10.0)):F2}, after {l.Sum(o => o.FiredAfter[si]) / Math.Max(1.0, l.Sum(o => (o.R.Ticks - o.Break[si]) / 10.0)):F2}");
         }
     }
 
