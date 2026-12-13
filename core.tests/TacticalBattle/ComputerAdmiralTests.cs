@@ -242,11 +242,11 @@ public class ComputerAdmiralTests
         b.PutForTest(1, new Tile(-7, -6), 2); b.PutForTest(2, new Tile(7, -13), 4); b.PutForTest(3, new Tile(0, -2), 0);
         b.Begin();
         int crippled = -1;
-        bool told = false;
+        BreakingOff? told = null;
         while (b.Phase == Phase.Running && b.Tick < 1500)
         {
             b.Step();
-            told |= b.DrainEvents(Side.Collective).OfType<BreakingOff>().Any();
+            told ??= b.DrainEvents(Side.Collective).OfType<BreakingOff>().FirstOrDefault();
             bool writ = b.ObserverView().Own.Any(u => u.Id == 3);
             if (crippled < 0 && (!writ || U(b, 3).Hull * 100 < U(b, 3).HullMax * 30)) crippled = b.Tick;
             if (crippled < 0) Assert.Equal(LeaveCase.None, adm.Left); // never before a hit
@@ -261,7 +261,76 @@ public class ComputerAdmiralTests
         {
             Assert.Equal(LeaveCase.CollectiveAfterHit, adm.Left);
             Assert.True(adm.LeaveTick - crippled <= 10, $"crippled {crippled}, leave {adm.LeaveTick}");
-            Assert.True(told);
+            // the notice names the hit (Admiral on #609: "after destroying the Writ, the Collective breaks off")
+            Assert.NotNull(told);
+            Assert.Equal(BreakOffReason.AfterHit, told!.Reason);
+            Assert.Equal(3, told.Hit);
+            Assert.Equal("Writ", told.HitClass);
+            Assert.Equal(BreakOffReason.AfterHit, b.Result!.BreakOff[(int)Side.Collective]);
+            Assert.False(b.Result.EnemyWithdrew(Side.Hand));
         }
+    }
+
+    [Fact] // m7-battle-tactical T115b, §16.5.8 (Ponytail on #609: hurt, under fire, nothing hit yet: it never leaves by its character)
+    public void AHurtCollectiveThatHasHitNothingStays()
+    {
+        // a version 2 Rake at 70% hull (cost lost 18 of 60) with a whole Decree (68) in reach of it, both firing: until the Decree is under 74% its
+        // seen loss is under the Rake's, so the trade has "turned" from the first shot; but nothing is destroyed or crippled, so the Rake may
+        // leave only under the floor ratio (Beaten), never AfterHit or Late (the refusal before contact is off)
+        var setup = new TacticalSetup
+        {
+            Collective = new SideSetup(new[] { new FleetSetup(new[] { new ShipSetup("Rake", 700) }, 40) }, Commander.Computer),
+            Hand = Side_(Commander.None, "Decree"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var adm = new ComputerAdmiral(TacticalData.Default, Quiet, Side.Collective, new ComputerAdmiralParams { CollectiveLeaveRatio = 0 });
+        var b = TB.Create(setup, null, Quiet, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 3);
+        b.PutForTest(1, new Tile(-2, -1), 2);
+        b.Begin();
+        int fired = 0, turned = 0;
+        while (b.Phase == Phase.Running && b.Tick < 1500)
+        {
+            b.Step();
+            fired += b.DrainEvents(null).OfType<Salvo>().Count(x => x.Shooter == 1);
+            if (b.ObserverView().Own.All(u => u.Id != 1) || U(b, 1).Hull * 100 < U(b, 1).HullMax * 30) break; // the Rake has now hit something
+            if (fired > 0 && U(b, 1).Hull * 100 > U(b, 1).HullMax * 74) turned++;
+            Assert.True(adm.Left is LeaveCase.None or LeaveCase.Beaten, $"tick {b.Tick}: left {adm.Left} with nothing hit");
+        }
+        Assert.True(fired > 0, "the Decree never fired");
+        Assert.True(turned >= 100, $"only {turned} ticks under fire with the trade turned");
+    }
+
+    [Fact] // m7-battle-tactical T116, §16.5.8 (Admiral on #609: the refusal before contact is told as "refuses battle" and reported as "Enemy withdrew")
+    public void ARefusalBeforeContactIsToldAndReportedAsWithdrawn()
+    {
+        // T90's field without the interdiction field: a version 2 Rake sees two Mandates and a Subpoena first (ratio under 60): it refuses
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Subpoena", "Mandate", "Mandate"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var adm = new ComputerAdmiral(TacticalData.Default, Quiet, Side.Collective);
+        var b = TB.Create(setup, null, Quiet, null, adm);
+        b.PutForTest(0, new Tile(0, -6), 3);
+        b.PutForTest(1, new Tile(0, -1), 0); b.PutForTest(2, new Tile(-4, -1), 0); b.PutForTest(3, new Tile(4, -5), 0);
+        foreach (int id in new[] { 1, 2, 3 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running && b.Tick < 3000)
+        {
+            b.Step();
+            own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>());
+            theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>());
+        }
+        Assert.Equal(LeaveCase.CollectiveOutmatched, adm.Left);
+        Assert.Equal(Phase.Ended, b.Phase);
+        var told = Assert.Single(own);
+        Assert.Equal(BreakOffReason.Refused, told.Reason);
+        Assert.Equal(-1, told.Hit);
+        Assert.Equal(BreakOffReason.Refused, Assert.Single(theirs).Reason);
+        Assert.Equal(BreakOffReason.Refused, b.Result!.BreakOff[(int)Side.Collective]);
+        Assert.True(b.Result.EnemyWithdrew(Side.Hand));
+        Assert.False(b.Result.EnemyWithdrew(Side.Collective));
     }
 }

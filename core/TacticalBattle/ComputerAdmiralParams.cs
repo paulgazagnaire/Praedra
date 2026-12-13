@@ -49,9 +49,20 @@ public sealed record ComputerAdmiralParams
     /// Collective: west or east), so openings vary with the seed (spec 10 test 9, T92). rule: m7-battle-tactical §16.5.3</summary>
     public bool SeedRoutes { get; init; } = true;
 
+    /// <summary>Version 2: a ship whose target stands inside its longest reach and outside the target's own stops there and fires (spec 10's
+    /// "longer guns keep distance"): 0 never (the engine's Attack brings the strongest side's whole broadside into reach), 1 the Hand's style only,
+    /// 2 both. DEFAULT 0 (rules lead, measured: the Hand +16 wins in 200 against the script on the fair matchup, but against "attack nearest"
+    /// 173 to 85 on the main one and 184 to 171 on fair; the Collective loses by it everywhere).
+    /// rule: §16.5.4</summary>
+    public int HoldLongReach { get; init; } = 0;
+
     /// <summary>Version 2: how far west or east of the centre the drawn route's mid-field tile lies, in percent of half the field's radius
     /// (version 1: 100). rule: m7-battle-tactical §16.5.3</summary>
-    public int RouteShiftPercent { get; init; } = 0;
+    public int RouteShiftPercent { get; init; } = 100;
+
+    /// <summary>Version 2: how many lanes the drawn route chooses among (odd; 3 = west, centre, east), spaced evenly out to RouteShiftPercent.
+    /// rule: m7-battle-tactical §16.5.2</summary>
+    public int RouteLanes { get; init; } = 3;
 
     /// <summary>Version 2, the Collective's leave after a hit: 0 = when the strength ratio has dropped CollectiveHitDropPoints under its ratio at
     /// contact and is under CollectiveHitLeaveRatio (version 1's case a); above 0 = when the cost it has lost reaches this percent of the cost it

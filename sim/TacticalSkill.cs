@@ -58,6 +58,19 @@ internal static class TacticalSkill
         }
         trade.Sort();
         Console.WriteLine($"| {row} | {policy} ({ps}) | {n} | {pw} | {ow} | {nw} | {lostO / n:F0} / {lostP / n:F0} | {trade.Average():F0} ({trade[n / 4]:F0} / {trade[n / 2]:F0} / {trade[3 * n / 4]:F0}) | {trade.Count(x => x > 0)} | {pLeft} / {oLeft} | {caps} | {Refused} {string.Join(",", Why.Select(kv => kv.Key + ":" + kv.Value))} | {Beams} | {Acts / Math.Max(1, n)} |");
+        if (Environment.GetEnvironmentVariable("SKILL_VARIETY") == "1")
+        {
+            // pairs of battles whose opening tracks differ by more than 3 hex steps at some sample (same length prefix)
+            int pairs = 0, differ = 0;
+            for (int i = 0; i < Tracks.Count; i++)
+                for (int j = i + 1; j < Tracks.Count; j++)
+                {
+                    int m = Math.Min(Tracks[i].Count, Tracks[j].Count);
+                    pairs++;
+                    if (Enumerable.Range(0, m).Any(k => Field.Steps(Tracks[i][k], Tracks[j][k]) > 3)) differ++;
+                }
+            Console.WriteLine($"    first-salvo zones: " + string.Join(", ", Zones.Select(kv => $"{kv.Key} {kv.Value}")) + $"; opening tracks differing by > 3 hexes: {differ} of {pairs} pairs ({(pairs == 0 ? 0 : differ * 100 / pairs)}%)");
+        }
         if (Environment.GetEnvironmentVariable("SKILL_SHIPS") == "1")
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
@@ -77,6 +90,8 @@ internal static class TacticalSkill
     private static readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
     private static readonly long[] ShipsLost = new long[2];
+    private static readonly List<List<Tile>> Tracks = new();
+    private static readonly SortedDictionary<string, int> Zones = new(StringComparer.Ordinal);
 
     private static string OtherPolicy = "none";
     private static readonly long[] Salvoes = new long[2], DealtH = new long[2], DealtS = new long[2];
@@ -136,14 +151,44 @@ internal static class TacticalSkill
         var setup = new TacticalSetup
         {
             Collective = TacticalPace.SideOf(r.Coll, Commander.Computer), Hand = TacticalPace.SideOf(r.Hand, Commander.Computer), Owner = r.Owner,
-            FieldSeed = seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
+            FieldSeed = Environment.GetEnvironmentVariable("SKILL_FIELD") is string fs ? ulong.Parse(fs) : seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
         };
         Side os = ps == Side.Hand ? Side.Collective : Side.Hand;
         var (pa0, inner) = Make(policy, ps, Aset, data, p);
         var (other0, _) = Make(OtherPolicy, os, OAset, data, p);
         ITacticalAdmiral pa = new Counting(pa0, 0), other = new Counting(other0, 1);
         var b = ps == Side.Hand ? TacticalBattle.Create(setup, data, p, pa, other) : TacticalBattle.Create(setup, data, p, other, pa);
-        var res = b.Run();
+        TacticalResult res;
+        if (Environment.GetEnvironmentVariable("SKILL_VARIETY") == "1")
+        {
+            // opening variety (Admiral on #609): the policy side's capital-ship mean every 5 s for the first 60 s, and where the first salvo falls
+            var track = new List<Tile>(); Tile? zone = null;
+            b.Begin();
+            while (b.Phase == Phase.Running)
+            {
+                b.Step();
+                var ov = b.ObserverView();
+                if (b.Tick % 50 == 0 && b.Tick <= 600)
+                {
+                    var caps = ov.Own.Where(u => u.Side == ps && !u.IsSquadron).ToList();
+                    if (caps.Count > 0) track.Add(new Tile((int)caps.Average(u => (double)u.Anchor.X), (int)caps.Average(u => (double)u.Anchor.Y)));
+                }
+                if (zone == null)
+                    foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
+                    {
+                        var sh = ov.Own.FirstOrDefault(u => u.Id == sv.Shooter); var tg = ov.Own.FirstOrDefault(u => u.Id == sv.Target);
+                        if (sh == null || tg == null) continue;
+                        zone = new Tile((sh.Anchor.X + tg.Anchor.X) / 2, (sh.Anchor.Y + tg.Anchor.Y) / 2);
+                        break;
+                    }
+            }
+            res = b.Result!;
+            Tracks.Add(track);
+            int R = res.D / 2;
+            string z = zone is not Tile zt ? "none" : Field.Steps(zt, new Tile(0, 0)) * 3 <= R ? "centre" : Dirs.AsCompass[Dirs.Toward(new Tile(0, 0), zt)].ToString();
+            Zones[z] = Zones.GetValueOrDefault(z) + 1;
+        }
+        else res = b.Run();
         var ev = b.DrainEvents(ps);
         Refused += ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().Count();
         foreach (var g in ev.OfType<Praedra.Core.TacticalBattle.OrderRejected>().GroupBy(x => x.Reason)) Why[g.Key] = Why.GetValueOrDefault(g.Key) + g.Count();

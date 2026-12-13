@@ -91,6 +91,8 @@ public sealed partial class TacticalBattle
     private readonly int[] _quietFloor = { int.MinValue / 2, int.MinValue / 2 };
     private readonly bool[] _blockedByInterdiction = new bool[2];
     private readonly bool[] _brokeOff = new bool[2];   // the side announced it is breaking off (told to itself)
+    private readonly BreakOffReason[] _breakReason = new BreakOffReason[2]; // why (rule: §16.5.8)
+    private readonly int[] _breakHit = { -1, -1 };     // the enemy capital ship it names (-1 none)
     private readonly bool[] _breakSeen = new bool[2];  // ...and the enemy has been told, on first sight of one of its leaving ships
     private readonly int[] _trapUnit = { -1, -1 };      // per trapped side: the enemy field its single interdiction entry points to (-1 none). rule: §15.4
     private readonly Compass[] _trapHint = new Compass[2];
@@ -512,9 +514,14 @@ public sealed partial class TacticalBattle
                     StartRetreat(u, k >= 0 ? ro.Edges![k] : null);
                 }
                 break;
-            case BreakOffOrder:
+            case BreakOffOrder bo:
                 // under fog: the breaking side is told now; the enemy only when it first sees one of the leaving ships (BreakOffSight; Admiral)
-                if (!_brokeOff[s]) { _brokeOff[s] = true; Emit(new BreakingOff(Tick, SideOf(s)), MaskOf(s)); }
+                if (!_brokeOff[s])
+                {
+                    _brokeOff[s] = true; _breakReason[s] = bo.Reason;
+                    _breakHit[s] = bo.Hit >= 0 && bo.Hit < _u.Count && _u[bo.Hit].S != s && !_u[bo.Hit].C.IsSquadron ? bo.Hit : -1;
+                    Emit(Notice(s), MaskOf(s));
+                }
                 break;
             case CoverWithdrawalOrder:
                 foreach (var u in units)
@@ -882,6 +889,7 @@ public sealed partial class TacticalBattle
     /// </summary>
     private void BreakOffSight()
     {
+        // (the notice names the hit as the order gave it; the enemy knows its own ship)
         for (int s = 0; s < 2; s++)
         {
             if (!_brokeOff[s] || _breakSeen[s]) continue;
@@ -890,7 +898,7 @@ public sealed partial class TacticalBattle
                 if (u.S == s && u.OnField && !u.C.IsSquadron && u.Kind == OrderKind.Retreat && _seen[o][u.Id])
                 {
                     _breakSeen[s] = true;
-                    Emit(new BreakingOff(Tick, SideOf(s)), 1 << o);
+                    Emit(Notice(s), 1 << o);
                     break;
                 }
         }
@@ -1011,5 +1019,12 @@ public sealed partial class TacticalBattle
         Begin();
         while (Phase == Phase.Running) Step();
         return Result!;
+    }
+
+    /// <summary>The break-off notice: the reason and the enemy capital ship it names, destroyed or crippled at that tick. rule: m7-battle-tactical §16.5.8</summary>
+    private BreakingOff Notice(int s)
+    {
+        int h = _breakHit[s];
+        return new BreakingOff(Tick, SideOf(s), _breakReason[s], h, h >= 0 ? _u[h].C.Name : null, h >= 0 && !_u[h].OnField && _u[h].End == UnitEnd.Destroyed);
     }
 }

@@ -199,6 +199,7 @@ public class ComputerAdmiralV1Tests
         var inReach = new Dictionary<int, (int Tick, long D2)>(); // ship -> first tick an enemy was within its reach, and its distance then (lookup only)
         var with = new Dictionary<int, HashSet<int>>(); // ship -> the enemies it has seen within its reach in this contact (lookup and membership only)
         var contacts = new HashSet<int>(); // ships that ever had one (membership only)
+        var minD = new SortedDictionary<string, int>(StringComparer.Ordinal); // version 2: closest a ship came to its own target after contact, per class
         var tgt = new Dictionary<int, (int Target, int Tick, int D)>(); // version 2: ship -> its target, the tick it came within reach, distance then (lookup only)
         int fired = 0;
         while (b.Phase == Phase.Running && b.Tick < 1800)
@@ -212,13 +213,13 @@ public class ComputerAdmiralV1Tests
                 {
                     // REWRITTEN FOR VERSION 2 (Admiral on #609; spec 10 test 5 overturned, report 21): version 2 does not hold its longer guns at
                     // their longest reach; the engine's Attack brings the strongest side's whole broadside into reach (§11), so a Rake closes from 8
-                    // to 5 steps (inside a Decree's 6). What it keeps: every ship makes contact with its own target and none closes to the next tile
-                    // of it once in reach
+                    // to 4 steps (inside a Decree's 6). What it keeps: every ship makes contact with its own target, and none comes nearer to it
+                    // than its strongest side's shortest gun reaches (pinned below)
                     var own = b.ObserverView().Own.FirstOrDefault(u => u.Id == c.OrderTarget);
                     if (c.Order != OrderKind.Attack || own == null || own.Side != Side.Hand) continue;
                     int dt = c.Tiles.Min(t => own.Tiles.Min(x => Field.Steps(t, x)));
                     if (dt <= TacticalData.Default.Class(c.ClassName).LongestReach) { if (contacts.Add(c.Id)) tgt[c.Id] = (own.Id, b.Tick, dt); }
-                    if (contacts.Contains(c.Id)) Assert.True(dt >= 2, $"tick {b.Tick}: {c.ClassName} {c.Id} next to its target {own.Id}");
+                    if (contacts.Contains(c.Id)) minD[c.ClassName] = Math.Min(minD.GetValueOrDefault(c.ClassName, 99), dt);
                     continue;
                 }
                 long d2 = Near2(c);
@@ -240,6 +241,14 @@ public class ComputerAdmiralV1Tests
         }
         Assert.True(fired > 0);
         Assert.Equal(4, contacts.Count);
+        if (cmd == Commander.Computer)
+        {
+            // measured (rules lead, #609): the engine stops where the strongest side's shortest gun reaches, a Rake at 4 (its ion cannon,
+            // floor(35 x 2 / 15)), a Grudge at 5; never nearer. Closing pays for the Collective: holding at the longest reach instead
+            // (HoldLongReach) moved its trade on the main matchup from -32 to -59 and on the fair one from -83 to -91 (report 21)
+            Assert.True(minD["Rake"] >= 4, $"a Rake came to {minD["Rake"]} steps of its target");
+            Assert.True(minD["Grudge"] >= 5, $"a Grudge came to {minD["Grudge"]} steps of its target");
+        }
     }
 
     [Theory] // m7-battle-tactical T89 (spec test 6: the Collective leaves after a hit; both versions, Admiral on #609)
@@ -380,29 +389,58 @@ public class ComputerAdmiralV1Tests
         }
     }
 
-    [Theory] // m7-battle-tactical T92 (spec test 9: seed variety; both versions, Admiral on #609. Version 2 draws its route (SeedRoutes) but keeps
-    // the defender where it deployed (DefenderHoldPosition off, §16.5.3): for it the hold half is checked with the switch on)
+    [Theory] // m7-battle-tactical T92 (spec test 9: seed variety; both versions, Admiral on #609)
     [InlineData(Commander.ComputerV1)]
     [InlineData(Commander.Computer)]
     public void OpeningsAndHoldPositionsVaryWithTheSeed(Commander cmd)
     {
-        var routes = new SortedSet<int>(); var holds = new SortedSet<(int, int)>();
-        for (ulong seed = 1; seed <= 20; seed++)
+        if (cmd == Commander.ComputerV1)
         {
-            var hc = Make(cmd, new TacticalParams(), Side.Hand, new ComputerAdmiralParams { DefenderHoldPosition = true });
-            var cc = Make(cmd, new TacticalParams(), Side.Collective);
+            // version 1: the drawn route and the defender's hold shift vary with the battle seed
+            var routes = new SortedSet<int>(); var holds = new SortedSet<(int, int)>();
+            for (ulong seed = 1; seed <= 20; seed++)
+            {
+                var hc = Adm(Side.Hand); var cc = Adm(Side.Collective);
+                var b = TB.Create(new TacticalSetup
+                {
+                    Collective = Side_(cmd, "Decree", "Decree", "Decree"), Hand = Side_(cmd, "Decree", "Decree", "Decree"),
+                    Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = 7,
+                }, null, new TacticalParams(), hc, cc);
+                b.Begin();
+                for (int i = 0; i < 11; i++) b.Step();
+                routes.Add(cc.Route); holds.Add((hc.HoldShift.X, hc.HoldShift.Y));
+            }
+            Assert.True(routes.Count >= 2);
+            Assert.True(holds.Count >= 2);
+            return;
+        }
+        // REWRITTEN FOR VERSION 2 (Ponytail and the Admiral on #609: positions, not a label). One field, one fleet, the defender at home, 30
+        // battle seeds: the attacker's fleet mean after 60 s falls in at least three places more than 3 hex steps apart (its three lanes), none
+        // holding more than 60% of the battles. The defender keeps its deployment (DefenderHoldPosition off: drawing it cost the Hand's
+        // defender 24 wins in 200, report 21), so its half is not checked
+        var at = new List<Tile>();
+        for (ulong seed = 1; seed <= 30; seed++)
+        {
             var b = TB.Create(new TacticalSetup
             {
                 Collective = Side_(cmd, "Decree", "Decree", "Decree"), Hand = Side_(cmd, "Decree", "Decree", "Decree"),
                 Owner = Side.Hand, DebrisPercent = 8, BattleSeed = seed, FieldSeed = 7,
-            }, null, new TacticalParams(), hc, cc);
+            }, null, new TacticalParams());
             b.Begin();
-            b.Step();
-            for (int i = 0; i < 10; i++) b.Step();
-            routes.Add(cc.Route); holds.Add((hc.HoldShift.X, hc.HoldShift.Y));
+            for (int i = 0; i < 600 && b.Phase == Phase.Running; i++) b.Step();
+            var caps = b.ObserverView().Own.Where(u => u.Side == Side.Collective && !u.IsSquadron).ToList();
+            at.Add(new Tile((int)caps.Average(u => (double)u.Anchor.X), (int)caps.Average(u => (double)u.Anchor.Y)));
         }
-        Assert.True(routes.Count >= 2);
-        Assert.True(holds.Count >= 2);
+        // group the positions: a position more than 3 hex steps from every group's first starts a new group
+        var groups = new List<(Tile First, int N)>();
+        foreach (var t in at)
+        {
+            int k = groups.FindIndex(g => Field.Steps(g.First, t) <= 3);
+            if (k < 0) groups.Add((t, 1)); else groups[k] = (groups[k].First, groups[k].N + 1);
+        }
+        string show = string.Join(" ", groups.Select(g => $"{g.First}x{g.N}"));
+        Assert.True(groups.Count >= 3, show);
+        Assert.True(groups.Max(g => g.N) * 10 <= at.Count * 6, show);
     }
 
     [Theory] // m7-battle-tactical T93 (draft 2 item 10: a held ship; both versions, Admiral on #609)

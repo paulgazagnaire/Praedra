@@ -44,6 +44,9 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     public int Target => _t;
 
     private bool _started, _aggressive, _leaving, _broke, _engaged;
+    private BreakOffReason _breakWhy; // why it broke off, and the enemy capital ship it names (rule: §16.5.8)
+    private int _breakHit = -1;
+    private readonly HashSet<int> _holding = new(); // ships holding at their longer reach (membership only)
     private int _t = -1;
     private int _formStart = -1, _firstShot = -1;
     private long _formPool, _lastPool = -1;
@@ -148,7 +151,16 @@ public sealed class ComputerAdmiral : IComputerAdmiral
             LeaveCase why = LeaveCase.None;
             if (ratio < _a.HandLeaveRatio) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
             else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
-            if (why != LeaveCase.None) { _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why; }
+            if (why != LeaveCase.None)
+            {
+                _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why;
+                _breakWhy = why switch
+                {
+                    LeaveCase.CollectiveAfterHit => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
+                    LeaveCase.CollectiveOutmatched => BreakOffReason.Refused, _ => BreakOffReason.Beaten,
+                };
+                _breakHit = HitShip(view);
+            }
         }
         if (_leaving) { Leave(view, caps, seen, fresh, orders, tick); return; }
 
@@ -338,11 +350,31 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 var alt = seen.Where(e => CanHurt(u, e)).OrderBy(e => Field.Dist2(e.Anchor, u.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
                 if (alt != null) tt = alt.Id;
             }
+            if ((_a.HoldLongReach == 2 || (_a.HoldLongReach == 1 && _style == Side.Hand)) && seen.FirstOrDefault(e => e.Id == tt) is UnitView tv && OutRanges(u, tv))
+            {
+                // out-ranging: inside our longest reach and outside the target's, it stops and fires from there (defensive: it turns its
+                // strongest side, never closes). rule: §16.5.4 (HoldLongReach)
+                if (!_holding.Contains(u.Id) && Free(u, tick))
+                {
+                    _holding.Add(u.Id);
+                    orders.Submit(new SetBehaviourOrder(new[] { u.Id }, Behaviour.Defensive));
+                    Give(orders, new StopOrder(new[] { u.Id }), new[] { u }, tick);
+                }
+                continue;
+            }
+            _holding.Remove(u.Id);
             if (u.Order == OrderKind.Attack && u.OrderTarget == tt) continue;
             // a new target waits out OrderGapTicks like every other order (T91: never twitches; measured within noise, report 21)
             if (!Free(u, tick)) continue;
             Give(orders, new AttackOrder(new[] { u.Id }, tt), new[] { u }, tick);
         }
+    }
+
+    /// <summary>The target stands inside our longest reach and outside its own of us (footprints, hex steps).</summary>
+    private bool OutRanges(UnitView u, UnitView e)
+    {
+        int d = u.Tiles.Min(t => e.Tiles.Min(x => Field.Steps(t, x)));
+        return d <= C(u.ClassName).LongestReach && d > C(e.ClassName).LongestReach;
     }
 
     private bool CanHurt(UnitView u, UnitView e)
@@ -436,9 +468,11 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         var lead = movers.OrderBy(u => { long a = u.Anchor.X * n - mx, b = u.Anchor.Y * n - my; return a * a + a * b + b * b; }).ThenBy(u => u.Id).First().Anchor;
         var newest = view.Markers.Where(mk => !C(mk.ClassName).IsSquadron).OrderByDescending(mk => mk.LastSeenTick).ThenBy(mk => mk.Id).FirstOrDefault()
             ?? view.Markers.OrderByDescending(mk => mk.LastSeenTick).ThenBy(mk => mk.Id).FirstOrDefault();
-        if (Route == 2 && _ctx != null && _a.SeedRoutes)
-            Route = _style == Side.Hand ? (_ctx.Rng.NextInt(0, 4) < _a.HandCentreIn5 ? 0 : (_ctx.Rng.NextInt(0, 1) == 0 ? -1 : 1)) : (_ctx.Rng.NextInt(0, 1) == 0 ? -1 : 1);
-        var route = SearchRoute(view, Route == 2 ? 0 : Route, _a.RouteShiftPercent);
+        // the lane: west, centre or east, one in three each (Admiral on #609: free variety). Only against a defender on its home ground does the
+        // mid-field tile move off the centre; in a meeting both close straight (a detour there cost 21 to 53 wins in 200). rule: §16.5.2
+        int half = Math.Max(1, _a.RouteLanes / 2);
+        if (Route == 2 && _ctx != null && _a.SeedRoutes) Route = _ctx.Rng.NextInt(0, 2 * half) - half;
+        var route = SearchRoute(view, Route == 2 ? 0 : Route, view.EnemyDefends ? _a.RouteShiftPercent / half : 0);
         Tile goal;
         if (newest != null && !Soon(newest.Anchor)) goal = newest.Anchor;
         else
@@ -472,7 +506,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// then the enemy's edge zone: middle, then the route's side first (the enemy's side is public). rule: §16.5.3</summary>
     private static Tile[] SearchRoute(SideView view, int r, int shift)
     {
-        int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2, first = r == 0 ? 1 : r;
+        int R = view.D / 2, y = (view.North ? 1 : -1) * (R - 3), x = R / 2, first = r == 0 ? 1 : Math.Sign(r);
         return new[] { Dirs.At(x * r * shift / 100, 0), new Tile(0, y), Dirs.At(first * x, 2 * (y * 3 / 4)), Dirs.At(-first * x, 2 * (y * 3 / 4)) };
     }
 
@@ -525,7 +559,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     private LeaveCase CollectiveLeave(SideView view, int ratio, int tick)
     {
         if (_firstShot < 0) return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveOutmatched : LeaveCase.None;
-        if (!HitSomething(view)) return LeaveCase.None;
+        if (HitShip(view) < 0) return LeaveCase.None;
         if (_a.CollectiveTradeTurnPercent > 0)
         {
             // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose
@@ -566,16 +600,19 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         return lost;
     }
 
-    /// <summary>We destroyed or crippled an enemy capital ship: one seen under CripplePercent, or one seen hurt that is gone from sight and
-    /// markers (destroyed). rule: §16.4.7 (Collective case a)</summary>
-    private bool HitSomething(SideView view)
+    /// <summary>The enemy capital ship we destroyed or crippled (-1 none): one seen under CripplePercent, or one seen hurt that is gone from sight
+    /// and markers (destroyed). Of several, the costliest (ties lowest id): the break-off notice names it. rule: §16.4.7 (Collective case a), §16.5.8</summary>
+    private int HitShip(SideView view)
     {
+        int best = -1, bestCost = -1;
         foreach (var kv in _minShare.OrderBy(kv => kv.Key))
         {
-            if (kv.Value * 100 < (long)_a.CripplePercent * 1000) return true;
-            if (kv.Value < 1000 && !view.Enemies.Any(e => e.Id == kv.Key) && !view.Markers.Any(mk => mk.Id == kv.Key)) return true;
+            bool hit = kv.Value * 100 < (long)_a.CripplePercent * 1000
+                || (kv.Value < 1000 && !view.Enemies.Any(e => e.Id == kv.Key) && !view.Markers.Any(mk => mk.Id == kv.Key));
+            int cost = _enemyCost.TryGetValue(kv.Key, out int c) ? c : 0;
+            if (hit && cost > bestCost) { best = kv.Key; bestCost = cost; }
         }
-        return false;
+        return best;
     }
 
     // ================================================================== orders. rule: §16.4.1 (limits)
@@ -648,7 +685,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// </summary>
     private void Leave(SideView view, List<UnitView> caps, List<UnitView> seen, List<MarkerView> fresh, IOrderSink orders, int tick)
     {
-        if (!_broke) { _broke = true; orders.Submit(new BreakOffOrder()); }
+        if (!_broke) { _broke = true; orders.Submit(new BreakOffOrder(_breakWhy, _breakHit)); }
         var squads = view.Own.Where(q => q.IsSquadron && !q.Docked).ToList();
         if (view.Interdicted.Count > 0)
         {

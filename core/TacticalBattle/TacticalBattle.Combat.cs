@@ -1062,6 +1062,7 @@ public sealed partial class TacticalBattle
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
             EndedByCap = cap, EndedNoFight = noFight, EndedHulks = hulks, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
+            BreakOff = new[] { _breakReason[Hand], _breakReason[Coll] },
         };
         Emit(new BattleEnded(Tick, Result), 7);
     }
