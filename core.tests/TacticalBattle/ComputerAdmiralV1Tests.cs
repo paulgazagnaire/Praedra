@@ -85,14 +85,40 @@ public class ComputerAdmiralV1Tests
         else Assert.True(unhurtBeaten >= 3, $"only {unhurtBeaten} unhurt 'beaten' leaves: the case is empty");
     }
 
+    [Fact] // m7-battle-tactical T122d (Ponytail on #611: the shipped combination, stay on + break ratio 25, on the adopted First battle)
+    public void TheFirstBattleWithTheShippedLeaveRules()
+    {
+        // First battle as adopted (Rake 2, Grudge, Wasp v Mandate 2, Injunction, Statute, open, 8% debris), the Hand giving no orders, default
+        // admiral params, seeds 1-100 at the default field size: the Collective leaves having lost nothing in 10 battles, 3 of them after fire
+        // with nobody losing anything (the sim's do-nothing row at FieldBase 14, report 23 appendix E5b)
+        Assert.True(new ComputerAdmiralParams().CollectiveStaysOnceFired);
+        Assert.Equal(25, new ComputerAdmiralParams().CollectiveStayBreakRatio);
+        int unhurt = 0, nobody = 0;
+        for (ulong seed = 1; seed <= 100; seed++)
+        {
+            var p = new TacticalParams();
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge", "Wasp"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Injunction", "Statute"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, new ComputerAdmiralParams())).Run();
+            bool left = r.Units.Any(u => u.Side == Side.Collective && u.End == UnitEnd.Retreated && !TacticalData.Default.Class(u.ClassName).IsSquadron);
+            if (left && r.CostLost[(int)Side.Collective] == 0) { unhurt++; if (r.FirstShotTick >= 0 && r.CostLost[(int)Side.Hand] == 0) nobody++; }
+        }
+        Assert.Equal((10, 3), (unhurt, nobody));
+    }
+
     [Theory] // m7-battle-tactical T122c (Admiral on the #609 follow-up: once fired the Collective still leaves at once when it reads a fleet it has no
              // business fighting; CollectiveStayBreakRatio)
-    [InlineData(0)]
-    [InlineData(25)]
-    public void AHopelessCollectiveStillBreaksOffAfterFiring(int breakRatio)
+    [InlineData(0, 0)]
+    [InlineData(20, 3)]
+    [InlineData(25, 5)]  // the shipped DEFAULT: pinned exactly, its neighbours differ (Ponytail on #611)
+    [InlineData(30, 11)]
+    public void AHopelessCollectiveStillBreaksOffAfterFiring(int breakRatio, int expected)
     {
         // Rake 2 + Grudge (164) against Mandate 4, Decree 2, Statute (622), open, 8% debris, the Hand giving no orders: with the break
-        // ratio it leaves "beaten" after the first shot without waiting to lose a ship in some battles; with 0 never (seeds 1-40: these leaves are rare, none in seeds 1-10)
+        // ratio it leaves "beaten" after the first shot without waiting to lose a ship in some battles, more the higher the ratio; with 0 never (seeds 1-40: exact seeded counts)
         int unhurtBeaten = 0;
         for (ulong seed = 1; seed <= 40; seed++)
         {
@@ -106,8 +132,7 @@ public class ComputerAdmiralV1Tests
             var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
             if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
         }
-        if (breakRatio == 0) Assert.Equal(0, unhurtBeaten);
-        else Assert.True(unhurtBeaten >= 1, "the break ratio never let a hopeless Collective go");
+        Assert.Equal(expected, unhurtBeaten);
     }
 
     private sealed class Keep : ITacticalAdmiral
