@@ -14,6 +14,8 @@ public partial class TacticalScreen
     internal int FfTick => _view.Tick;
     internal bool FfPaused => _paused;
     internal bool FfEnded => _ended;
+    /// <summary>The film's seed runs play the hands-off part faster (FIRST_FIVE_FAST): the engine's ticks are the same at any speed.</summary>
+    internal float FfSpeed { set => _speed = value; }
     internal bool FfReportOpen => ReportOpen;
     internal string FfEndBanner => EndBannerText;
     internal bool FfKeysShown => _keys.Visible;

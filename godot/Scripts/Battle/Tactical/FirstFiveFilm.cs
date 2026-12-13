@@ -283,6 +283,9 @@ public partial class FirstFiveFilm : CanvasLayer
             await Frames(10); _lastScreen = Screen();
         }
         if (System.Environment.GetEnvironmentVariable("FIRST_FIVE_ONLY") == "deployment") { await Deployment(); return; } // a quick look at one stage
+        // seed runs (Admiral on #610: First battle across 10 seeds): the same preset on field and battle seed N
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_SEED"), out int seedN) && Screen() is BattleSetupScreen setupScreen)
+        { setupScreen.FfSeed(seedN); Log($"SEED RUN: field and battle seed {seedN}"); }
         await ClickButton("Play", "LEFT CLICK Play (nothing changed)");
         await Frames(20); _lastScreen = Screen();
 
@@ -349,6 +352,8 @@ public partial class FirstFiveFilm : CanvasLayer
         if (own.Count > 0) Log($"ORDER one second after play, the {own[0].Name} has: {b.FfOrder(own[0].Id)}");
 
         Stage("To the end, hands off");
+        if (float.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_FAST"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fast) && fast > 1)
+        { b.FfSpeed = fast; Log($"hands off at {fast}x (seed run)"); }
         int said1 = b.FfSaid.Count;
         await Watch(9 * 60, () => b.FfEnded || !IsInstanceValid(b), "hands off");
         if (!IsInstanceValid(b) || !b.FfEnded) { Log("THE BATTLE DID NOT END in 9 minutes"); return; }

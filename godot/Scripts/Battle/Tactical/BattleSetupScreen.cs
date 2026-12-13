@@ -21,6 +21,9 @@ public partial class BattleSetupScreen : Control
     public event Action DrawingTest;
 
     BattleTestSetup _s;
+
+    /// <summary>For the first-five film's seed runs (FIRST_FIVE_SEED): the same battle on another field and other dice.</summary>
+    internal void FfSeed(int n) { _s.Seed = n; _s.FieldNumber = n; }
     VBoxContainer _root;
     LineEdit _saveName;
 
