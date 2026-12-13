@@ -652,6 +652,38 @@ public class TacticalFightersTests
         Assert.Equal(Phase.Running, off.Phase);
     }
 
+    [Fact] // m7-battle-tactical T104b, §17.3 (Admiral on Ponytail's #601 finding: a hulk already jumping out is leaving, not lost)
+    public void AHulkJumpingOutIsNotLost()
+    {
+        foreach (bool interdicted in new[] { false, true })
+        {
+            // a Rake with guns and engines shot away on the north edge row, ordered out; its hyperdrive works
+            var b = Fix(new[] { "Rake" }, new[] { "Decree", "Subpoena" });
+            b.Begin();
+            Passive(b, new[] { 0, 1, 2 });
+            b.PutForTest(0, new Tile(0, -15), 0);
+            b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 4);
+            if (interdicted) b.Submit(Side.Hand, new InterdictionOrder(2, true)); // the Subpoena's field blocks every jump countdown
+            Steps(b, 2);
+            b.Submit(Side.Collective, new RetreatOrder(new[] { 0 }));
+            Steps(b, 400);
+            Assert.Equal(Phase.Ended, b.Phase);
+            if (!interdicted)
+            {
+                // JumpTicks 150 > HulkTicks 100: the countdown runs to the end and the Rake jumps
+                Assert.Equal(UnitEnd.Retreated, b.Result!.Units[0].End);
+                Assert.False(b.Result.EndedHulks);
+                Assert.Equal(BattleOutcome.Retreated, b.Result.Summary.CollectiveOutcome);
+            }
+            else
+            {
+                Assert.Equal(UnitEnd.Destroyed, b.Result!.Units[0].End); // the field holds its countdown stopped: a hulk, lost after HulkTicks
+                Assert.True(b.Result.EndedHulks);
+                Assert.InRange(b.Result.Ticks, 100, 115);
+            }
+        }
+    }
+
     [Fact] // m7-battle-tactical T96e, §13.1, §14.3 (a Retreat order stops a launch under way; T96d seed 257)
     public void RetreatStopsALaunchUnderWay()
     {
