@@ -297,6 +297,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
 
         Rows(view, orders, tick);
         Specials(view, caps, seen, ratio, orders, tick);
+        GunlessOut(view, caps, known, fresh, orders, tick);
 
         if (!_leaving) CheckLeave(view, caps, theirs.Count > 0, ratio, tick);
         if (_leaving) { Leave(view, caps, seen, fresh, orders, tick); return; }
@@ -516,19 +517,50 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         {
             if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick)) continue;
             // a carrier's Retreat recalls its wing and its jump waits for it in the engine (Admiral on QA-152). rule: §16.4.7, §14.3
-            // not toward the enemy: the edge tile lies at 90 degrees or more from the way to the enemy's mean (else: farther from it; else any)
-            long here = Field.Dist2(u.Anchor, em);
-            var toEnemy = em - u.Anchor;
-            var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
-                ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
-            if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
-            else plain.Add(u);
+            Away(u, em, ids, edges, moved, plain);
         }
         if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
         if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
         // a ship that cannot jump fights on
         var stay = caps.Where(u => !CanJump(u) && C(u.ClassName).HasWeapon).ToList();
         if (stay.Count > 0 && seen.Count > 0) Fight(view, stay, seen, fresh, -1, orders, tick);
+    }
+
+    /// <summary>The ship's retreat edge away from the enemy's mean: an edge tile at 90 degrees or more from the way to it (else farther from
+    /// it; else any); with none, a plain retreat. rule: §16.4.7</summary>
+    private void Away(UnitView u, Tile em, List<int> ids, List<Tile> edges, List<UnitView> moved, List<UnitView> plain)
+    {
+        long here = Field.Dist2(u.Anchor, em);
+        var toEnemy = em - u.Anchor;
+        var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
+            ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
+        if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
+        else plain.Add(u);
+    }
+
+    /// <summary>
+    /// A ship whose guns are all shot away leaves on its own, away from the enemy, if its engines and hyperdrive still work: it can only be
+    /// killed (Admiral on QA-155). Not a ship born without guns, not one with its field or Hold beam on, not a carrier with squadrons still in
+    /// the battle (they still hurt). rule: §16.4.7
+    /// </summary>
+    private void GunlessOut(SideView view, List<UnitView> caps, List<UnitView> known, List<MarkerView> fresh, IOrderSink orders, int tick)
+    {
+        List<UnitView>? go = null;
+        foreach (var u in caps)
+        {
+            var c = C(u.ClassName);
+            if (!c.HasWeapon || u.Hits is not { Count: > 3 } h || h[1] < 4 || h[3] >= 4 || u.Order == OrderKind.Retreat || !CanJump(u)) continue;
+            if (u.Interdicting || u.Holding >= 0 || !Free(u, tick)) continue;
+            if (view.Own.Any(q => q.IsSquadron && q.Carrier == u.Id)) continue;
+            (go ??= new()).Add(u);
+        }
+        if (go == null) return;
+        var foe = known.SelectMany(e => e.Tiles).Concat(fresh.SelectMany(mk => mk.Tiles)).ToList();
+        Tile em = foe.Count > 0 ? Mean(foe) : new Tile(0, (view.North ? 1 : -1) * (view.D / 2));
+        var ids = new List<int>(); var edges = new List<Tile>(); var plain = new List<UnitView>(); var moved = new List<UnitView>();
+        foreach (var u in go) Away(u, em, ids, edges, moved, plain);
+        if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
+        if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
     }
 
     private bool CanJump(UnitView u)
