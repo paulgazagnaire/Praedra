@@ -61,6 +61,13 @@ public sealed class PlanetLook
         return system != null && _all.TryGetValue(system, out var l) ? l : null;
     }
 
+    /// <summary>Every system with live planet settings, in name order.</summary>
+    public static IReadOnlyList<string> Names()
+    {
+        Load();
+        return _all.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+    }
+
     static void Load()
     {
         if (_all != null) return;
