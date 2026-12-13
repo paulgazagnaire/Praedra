@@ -749,6 +749,17 @@ public sealed partial class TacticalBattle
         {
             foreach (var q in _u)
                 if (q.Carrier == u.Id && q.OnField && q.C.IsSquadron && q.Kind != OrderKind.Recall) { ClearOrder(q); q.Kind = OrderKind.Recall; PlanRecall(q); }
+            // and, when no other carrier of the side is up with a free berth, the side's carrier-less squadrons it has berths for, lowest id
+            // first: they would be stranded and lost the moment it jumps (QA-152 seed 204: four based Breakers beside a leaving Edict). rule: §13.6, §14.3
+            bool other = false;
+            foreach (var c in _u) if (c != u && c.S == u.S && CarrierUp(c) && FreeBerths(c) > 0) { other = true; break; }
+            if (!other)
+                foreach (var q in _u)
+                {
+                    if (FreeBerths(u) <= 0) break;
+                    if (q.S != u.S || !q.C.IsSquadron || !q.OnField || (q.Carrier >= 0 && Takes(_u[q.Carrier]))) continue;
+                    ClearOrder(q); q.Carrier = u.Id; q.HadCarrier = true; q.Kind = OrderKind.Recall; PlanRecall(q);
+                }
             // and launches nothing more by itself: a launch under way stops, the automatic one never comes (an Edict that saw the enemy and
             // left at once put its wing out after the recall and jumped without it; T96d seed 257). A Launch order still launches. rule: §13.1, §14.3
             u.LaunchLeft = -1; u.AutoLaunched = true;
