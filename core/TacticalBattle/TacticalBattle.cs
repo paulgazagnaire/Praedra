@@ -112,6 +112,12 @@ public sealed partial class TacticalBattle
     private int _nextWing;
 
     public int Tick { get; private set; }
+    /// <summary>Work done by the path searches so far: searches started and tile-heading states taken off their queues. A deterministic
+    /// cost measure for the suite (QA-156: the wall-clock speed test runs alone). Never part of the state hash.</summary>
+    public long PathSearches { get; private set; }
+    public long PathStates { get; private set; }
+    /// <summary>Goal tests the path searches ran (each tile once per search; an attack's goal test is the dearest part of a search).</summary>
+    public long PathGoalTests { get; private set; }
     public Phase Phase { get; private set; } = Phase.Deployment;
     public TacticalResult? Result { get; private set; }
     public int D => _field.D;
