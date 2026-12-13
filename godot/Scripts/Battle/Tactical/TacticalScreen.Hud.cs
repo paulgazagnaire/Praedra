@@ -318,6 +318,8 @@ public partial class TacticalScreen
             r.hull.Value = hs * 1000;
             r.hull.AddThemeStyleboxOverride("fill", Look.Box(hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger));
             r.state.Text = us[0].IsSquadron ? $"{us.Sum(CraftOf)} craft" : StateShort(us[0]) + Hangar(us[0]);
+            bool decided = !us[0].IsSquadron && DecidedItself(us[0]); // the ship's own decision in its own tone (Admiral, 2026-12-13)
+            if (decided) r.state.AddThemeColorOverride("font_color", AutoTone); else r.state.AddThemeColorOverride("font_color", Look.Soft);
             bool picked = r.ids.Any(_sel.Contains) || r.ids.Contains(_inspect);
             ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
             // a row flashes red for half a second when its ship or wing is hit (Admiral, after the film strips)
@@ -354,6 +356,8 @@ public partial class TacticalScreen
     string StateShort(UnitView u) =>
         u.WaitingForWing ? "waiting for wing" : u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
         : _covering.Contains(u.Id) && u.Order != OrderKind.Retreat ? "covering the withdrawal"
+        : u.SelfDefence ? (u.Order == OrderKind.Move ? "back to its post" : "self-defence")
+        : u.OrderAuto && u.Order == OrderKind.Attack ? "attacking, own choice"
         : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships
@@ -455,7 +459,7 @@ public partial class TacticalScreen
         if (picked.Count == 1)
         {
             var u = first;
-            _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+            _unitBox.AddChild(Ui.Label(OrderWords(u), null, OrderTone(u), 14));
             if (u.Reach != null)
             {
                 // the four firing sides: damage a second (working guns, before hits and shields) and reach; the strongest side in white
@@ -479,7 +483,7 @@ public partial class TacticalScreen
             if (u.IsSquadron) _unitBox.AddChild(Ui.Label(SquadronLine(u), null, Look.Soft, 13));
         }
         else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
-            _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, Look.Text, 14)); // one order for the lot (a wing defending a ship)
+            _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, OrderTone(first), 14)); // one order for the lot (a wing defending a ship)
         // carrier and special buttons share one row that wraps, so the panel stays short (Admiral, after #604: max 280 px)
         _actionRow = new HFlowContainer();
         _actionRow.AddThemeConstantOverride("h_separation", 8);
@@ -616,7 +620,7 @@ public partial class TacticalScreen
         _unitBox.AddChild(Ui.Label(NameOf(u.Id) + (u.IsFlagship ? ", flagship" : "") + $"  ({TacticalLook.SideName(u.Side)})", null, SideColor(u.Side), 18, wrap: false));
         _unitBox.AddChild(BarRow("Shield", u.Shield, u.ShieldMax, new Color("9fd8ff")));
         _unitBox.AddChild(BarRow("Hull", u.Hull, u.HullMax, u.HullMax > 0 && u.Hull * 10 > u.HullMax * 6 ? Ui.Good : Ui.Warn));
-        if (u.Own) _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+        if (u.Own) _unitBox.AddChild(Ui.Label(OrderWords(u), null, OrderTone(u), 14));
         else if (_you != null) _unitBox.AddChild(Ui.Label("Right-click it with your ships picked to attack it.", null, Look.Muted, 13));
     }
 
@@ -634,11 +638,36 @@ public partial class TacticalScreen
         return h;
     }
 
+    /// <summary>The tone of what a ship decided on its own (self-defence, the way back to its post, an automatic attack), set apart from the
+    /// white of what the player ordered: a player must always tell what they ordered from what the ship decided (Admiral, 2026-12-13).</summary>
+    public static readonly Color AutoTone = new("b39af7");
+
+    /// <summary>True when the words of OrderWords(u) are the ship's own decision, not the player's order.</summary>
+    bool DecidedItself(UnitView u) =>
+        OrderedWords(u) == null && !u.WaitingForWing && u.CountdownTicksLeft < 0 && (u.OrderAuto || u.SelfDefence);
+
+    Color OrderTone(UnitView u) => DecidedItself(u) ? AutoTone : Look.Text;
+
     string OrderWords(UnitView u)
     {
         if (OrderedWords(u) is string ordered) return ordered;
         if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land.";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
+        // rule: m7-battle-tactical §12 self-defence: a Defensive ship hit by an enemy it sees but cannot reach closes on it, then goes back
+        if (u.SelfDefence)
+            return u.Order switch
+            {
+                OrderKind.Attack => $"Closing on the {NameOf(u.OrderTarget)} that is hitting it (self-defence).",
+                OrderKind.Move => "Going back to its post: the firing has stopped (self-defence).",
+                _ => "Self-defence: waits for the firing to stop, then goes back to its post.",
+            };
+        if (u.OrderAuto)
+            return u.Order switch
+            {
+                OrderKind.Attack => $"Attacking {NameOf(u.OrderTarget)} on its own ({u.Behaviour.ToString().ToLowerInvariant()}).",
+                OrderKind.Defend => $"Guarding {NameOf(u.OrderTarget)} on its own.",
+                _ => $"{u.Order} on its own.",
+            };
         return u.Order switch
         {
             OrderKind.Move => $"Moving{(u.Path?.Count > 0 ? $", {u.Path.Count} tile{(u.Path.Count == 1 ? "" : "s")} to the next waypoint" : ", planning its path")}{(u.Waypoints?.Count > 1 ? $" ({u.Waypoints.Count} waypoints)" : "")}.",

@@ -102,7 +102,7 @@ public sealed class TacticalScript
         },
         // a ship under fire that cannot reply (Admiral on #610): a Passive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
         // but sight only 6), spotted by a passive Wasp (sight 10) close by
-        "underfire" => new BattleTestSetup
+        "underfire" or "selfdefence" => new BattleTestSetup
         {
             Name = "script-underfire", You = "Hand", Enemy = "Still", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
             Hand = { new() { Class = "Mandate", Count = 1 } },
@@ -143,7 +143,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -1186,6 +1186,69 @@ public partial class TacticalScreen
         else sc.Log("no hulk ending in this run: the dead-in-space line is not checked here");
         await AwaitReport(sc);
         await Shot(sc, "underfire-3-report.png");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>
+    /// Self-defence on the screen (Admiral, 2026-12-13): a Defensive Mandate parked 7 steps from a Grudge that out-ranges it closes on it by
+    /// itself (rules lead #609, sheet §12). The panel and roster must say so in the own-decision tone and its path must be dashed; a player's
+    /// order given by real clicks on the running battle then reads in white with a solid path. A player always tells what they ordered from
+    /// what the ship decided.
+    /// </summary>
+    public async Task ScriptSelfDefence(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        var them = _you == Side.Hand ? Side.Collective : Side.Hand;
+        int mandate = _b.ObserverView().Own.First(u => u.Side == _eyes && u.ClassName == "Mandate").Id;
+        var grudge = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Grudge");
+        var wasp = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Wasp");
+        SelectIds(new[] { mandate }); OrderBehaviour(Behaviour.Defensive);
+        _b.Submit(them, new SetBehaviourOrder(new[] { grudge.Id }, Behaviour.Defensive));
+        _b.Submit(them, new SetBehaviourOrder(new[] { wasp.Id }, Behaviour.Passive));
+        var ma = Own(mandate).Anchor;
+        var goal = _b.Field.Tiles.Where(t => _b.Field.Open(t) && Field.Steps(t, grudge.Anchor) == 7 && t != wasp.Anchor)
+            .OrderBy(t => Field.Steps(t, wasp.Anchor)).ThenBy(t => Field.Steps(t, ma)).ThenBy(Field.Order).First();
+        OrderMove(new List<int> { mandate }, goal, -1, false);
+        _sel.Clear(); HudSelectionChanged();
+        _paused = false; _speed = 4;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 150 && !(Own(mandate) is { SelfDefence: true, Order: OrderKind.Attack })) await Frames(1);
+        var v = Own(mandate);
+        sc.Check(v is { SelfDefence: true, OrderAuto: true, Order: OrderKind.Attack } && v.OrderTarget == grudge.Id,
+            $"the Defensive Mandate closes on the Grudge by itself (engine at {TacticalLook.Clock(_view.Tick)}: {v?.Order} on {v?.OrderTarget}, self-defence {v?.SelfDefence}, auto {v?.OrderAuto})");
+        if (v is not { SelfDefence: true }) { sc.Finish(GetTree()); return; }
+        _speed = 1;
+        // the real click on the ship, the battle running
+        FocusOn(new[] { mandate }); _distGoal = _dist = 9000; _pivot = _pivotGoal; await Frames(20);
+        await Click(MouseButton.Left, ScreenOf(Own(mandate).Anchor));
+        await Frames(12);
+        sc.Check(_sel.Count == 1 && _sel.Contains(mandate), $"a left click on the running battle picks the Mandate (picked: {string.Join(", ", _sel.Select(NameOf))})");
+        sc.Check(!_paused, "the battle kept running");
+        string want = $"Closing on the {NameOf(grudge.Id)} that is hitting it (self-defence).";
+        var label = AllLabels(_unitBox).FirstOrDefault(l => l.Text.StartsWith("Closing on"));
+        sc.Check(label != null && label.Text == want, $"the panel says \"{want}\" (panel: \"{label?.Text ?? string.Join(" / ", AllLabels(_unitBox).Select(l => l.Text))}\")");
+        sc.Check(label != null && label.GetThemeColor("font_color") == AutoTone, $"in the own-decision tone, not the white of an order ({label?.GetThemeColor("font_color")})");
+        var row = _rosterRows.Values.FirstOrDefault(r => r.ids.Contains(mandate));
+        sc.Check(row.state != null && row.state.Text.StartsWith("self-defence") && row.state.GetThemeColor("font_color") == AutoTone,
+            $"the roster says \"self-defence\" in the same tone (roster: \"{row.state?.Text}\")");
+        await Frames(3);
+        sc.Check(Own(mandate)?.Path is { Count: > 0 } ? DashesPainted > 0 : true, $"its path is drawn dashed ({DashesPainted} dashes, path {Own(mandate)?.Path?.Count ?? 0} tiles)");
+        if (Own(mandate)?.Path is not { Count: > 0 }) sc.Log("no path at this moment (already in reach): the dashes are not checked here");
+        await Shot(sc, "selfdefence-1-closing.png");
+        // a player's order by a real right click: white words, solid path
+        var away = _b.Field.Tiles.Where(t => _b.Field.Open(t) && Field.Steps(t, Own(mandate).Anchor) is >= 3 and <= 4)
+            .OrderByDescending(t => Field.Steps(t, grudge.Anchor)).ThenBy(Field.Order).First();
+        await Click(MouseButton.Right, ScreenOf(away));
+        await Frames(15);
+        v = Own(mandate);
+        sc.Check(v is { Order: OrderKind.Move, OrderAuto: false }, $"a right click on {away} gives the player's own move (engine: {v?.Order}, auto {v?.OrderAuto}, self-defence {v?.SelfDefence})");
+        var words = AllLabels(_unitBox).FirstOrDefault(l => l.Text.StartsWith("Moving"));
+        sc.Check(words != null && words.GetThemeColor("font_color") == Look.Text, $"the panel says \"{words?.Text}\" in white ({words?.GetThemeColor("font_color")})");
+        await Frames(3);
+        sc.Check(DashesPainted == 0, $"and its path is solid ({DashesPainted} dashes)");
+        sc.Check(!_paused, "the battle kept running through both clicks");
+        await Shot(sc, "selfdefence-2-your-order.png");
         sc.Finish(GetTree());
     }
 

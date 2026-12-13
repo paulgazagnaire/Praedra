@@ -358,6 +358,10 @@ public partial class FirstFiveFilm : CanvasLayer
         await Watch(9 * 60, () => b.FfEnded || !IsInstanceValid(b), "hands off");
         if (!IsInstanceValid(b) || !b.FfEnded) { Log("THE BATTLE DID NOT END in 9 minutes"); return; }
         Log($"FEED from the order to the end: {string.Join(" | ", b.FfSaid.Skip(said1))}");
+        // the exact replay: the setup, every order the ENGINE received with its tick, and the result hash (rules lead, 2026-12-13)
+        Log($"REPLAY setup {b.FfSetupJson}");
+        foreach (var line in b.FfOrderLog()) Log($"REPLAY order {line}");
+        Log($"REPLAY result {b.FfResult?.Ticks} ticks, hash {b.FfResult?.Hash:X16}");
 
         await Shot($"the ending banner: {b.FfEndBanner}");
         await Watch(8, () => b.FfReportOpen || !IsInstanceValid(b), "the ending banner, then the report");
