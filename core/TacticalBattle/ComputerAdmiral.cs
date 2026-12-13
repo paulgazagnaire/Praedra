@@ -136,6 +136,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         foreach (var u in caps)
         {
             _ownCost.TryAdd(u.Id, C(u.ClassName).Cost);
+            _ownHs.TryAdd(u.Id, C(u.ClassName).HullMilli + C(u.ClassName).ShieldPoolMilli);
             _ownShare[u.Id] = Share(u.Hull, u.HullMax);
             if (u.Order == OrderKind.Retreat) _wentOut.Add(u.Id); else _wentOut.Remove(u.Id);
         }
@@ -182,9 +183,13 @@ public sealed class ComputerAdmiral : IComputerAdmiral
 
         // ---- unarmed hulls (troop and cargo ships) stand behind the line, outside every seen enemy's reach, and hold no slot in it. rule: §16.4.12
         var line = caps.Where(u => u.Order != OrderKind.Retreat && !ShotOut(u) && !(_a.UnarmedStandOff && Unarmed(u))).ToList();
-        if (_a.UnarmedStandOff && seen.Count > 0)
+        // fragile hulls stand back with the unarmed ones while a sturdier ship holds the line (FragileBackPercent; report 23 dissection: the
+        // Collective's Wasp was the first capital ship lost in 91-100% of main battles). rule: §16.5.9
+        var fragile = _a.FragileBackPercent > 0 ? line.Where(Fragile).ToList() : new List<UnitView>();
+        if (fragile.Count > 0 && fragile.Count < line.Count) line = line.Except(fragile).ToList(); else fragile.Clear();
+        if ((_a.UnarmedStandOff || fragile.Count > 0) && seen.Count > 0)
         {
-            var util = caps.Where(Unarmed).ToList();
+            var util = caps.Where(u => (_a.UnarmedStandOff && Unarmed(u)) || fragile.Contains(u)).ToList();
             if (util.Count > 0) StandBack(view, util, line, seen, orders, tick);
         }
 
@@ -254,6 +259,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// 3 value rate: among those in reach, the highest threat x 1000 / kill time (else the nearest), with the same hysteresis.
     /// 4 the script's score among those in reach, with the same hysteresis; with nobody in reach the seen enemy nearest the fleet's mean.
     /// 5 rule 2 while the read's ratio is 100 or more (we are the stronger), else rule 0.
+    /// 6 cost rate: among those in reach, the highest class cost x 1000 / kill time (else the nearest), with the same hysteresis (report 23).
     /// Threat = the enemy's cost-weighted mean facing dps against our ships (16.2). With nobody seen: the target kept while marked within
     /// TargetMemoryTicks, else the marker nearest the fleet. rule: §16.5 (Step 7)
     /// </summary>
@@ -298,12 +304,15 @@ public sealed class ComputerAdmiral : IComputerAdmiral
             case 2:
             case 3:
             case 4:
+            case 6:
                 {
                     long Score(UnitView e)
                     {
-                        if (rule != 3) return ScriptScore(e);
+                        if (rule is not (3 or 6)) return ScriptScore(e);
                         long k = Ttk(e);
-                        return k == long.MaxValue ? -1 : Threat(e) * 1000 / Math.Max(1, k);
+                        if (k == long.MaxValue) return -1;
+                        // 6: cost destroyed per second (Admiral on report 22: one try at a rule that might hold in every seat)
+                        return rule == 6 ? (long)C(e.ClassName).Cost * 1_000_000 / Math.Max(1, k) : Threat(e) * 1000 / Math.Max(1, k);
                     }
                     var reach = seen.Where(e => Ttk(e) < long.MaxValue).ToList();
                     var pool = reach.Count > 0 || rule != 2 ? reach : seen;
@@ -341,6 +350,12 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     {
         if (_t < 0) return;
         var te = seen.FirstOrDefault(e => e.Id == _t);
+        // EnterTogetherTicks: a ship that would come into its reach of the target more than N ticks before the line's slowest ship waits where
+        // it is, unless a seen enemy already has it in reach (report 23 dissection: the fast Wasp ran ahead of the line and died first).
+        // rule: §16.5.9 (report 23)
+        long slow = 0;
+        if (_a.EnterTogetherTicks > 0 && te != null)
+            slow = ships.Where(u => Armed(u) && u.Order is not (OrderKind.Retreat or OrderKind.HoldBeam)).Select(u => ArriveTicks(u, te)).DefaultIfEmpty(0).Max();
         foreach (var u in ships)
         {
             if (!Armed(u) || u.Order is OrderKind.Retreat or OrderKind.HoldBeam) continue;
@@ -349,6 +364,12 @@ public sealed class ComputerAdmiral : IComputerAdmiral
             {
                 var alt = seen.Where(e => CanHurt(u, e)).OrderBy(e => Field.Dist2(e.Anchor, u.Anchor)).ThenBy(e => e.Id).FirstOrDefault();
                 if (alt != null) tt = alt.Id;
+            }
+            if (slow > 0 && ArriveTicks(u, te!) is long at && at > 0 && at + _a.EnterTogetherTicks < slow
+                && !seen.Any(e => Gap(u.Tiles, e.Tiles) <= C(e.ClassName).LongestReach))
+            {
+                if (u.Order != OrderKind.None && Free(u, tick)) Give(orders, new StopOrder(new[] { u.Id }), new[] { u }, tick);
+                continue;
             }
             if ((_a.HoldLongReach == 2 || (_a.HoldLongReach == 1 && _style == Side.Hand)) && seen.FirstOrDefault(e => e.Id == tt) is UnitView tv && OutRanges(u, tv))
             {
@@ -368,6 +389,15 @@ public sealed class ComputerAdmiral : IComputerAdmiral
             if (!Free(u, tick)) continue;
             Give(orders, new AttackOrder(new[] { u.Id }, tt), new[] { u }, tick);
         }
+    }
+
+    /// <summary>Ticks a ship needs at full speed to close to its longest reach of e (0 when already there). rule: §16.5.9 (report 23)</summary>
+    private long ArriveTicks(UnitView u, UnitView e)
+    {
+        var c = C(u.ClassName);
+        int gap = Gap(u.Tiles, e.Tiles) - c.LongestReach;
+        if (gap <= 0) return 0;
+        return (long)gap * _p.StepOrtho / Math.Max(1, _p.SpeedBase + _p.SpeedPerSublight * c.Sublight);
     }
 
     /// <summary>The target stands inside our longest reach and outside its own of us (footprints, hex steps).</summary>
@@ -829,6 +859,17 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         }
         if (best is Tile b) Give(orders, new MoveOrder(new[] { u.Id }, new[] { b }), new[] { u }, tick);
     }
+
+    /// <summary>A fragile hull: its class hull + shield under FragileBackPercent of the mean over the side's capital ship classes (fixed at the
+    /// first call). rule: §16.5.9 (report 23)</summary>
+    private bool Fragile(UnitView u)
+    {
+        if (_fragileMean < 0) _fragileMean = _ownHs.Count == 0 ? 0 : _ownHs.Values.Sum() / _ownHs.Count;
+        var k = C(u.ClassName);
+        return (k.HullMilli + k.ShieldPoolMilli) * 100 < _a.FragileBackPercent * _fragileMean;
+    }
+    private long _fragileMean = -1;
+    private readonly Dictionary<int, long> _ownHs = new(); // own capital ship -> its class hull + shield (lookup only)
 
     /// <summary>An unarmed hull: born with no weapon at all (troop and cargo ships). rule: §16.4.12</summary>
     private bool Unarmed(UnitView u) => !C(u.ClassName).HasWeapon;
