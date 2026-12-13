@@ -22,6 +22,13 @@ internal static class TacticalPace
         new("Edict film, Hand home 8%", "Barricade,Homeward,Rake:3,Shiv:2,Wasp,Dodger", "Edict,Mandate:2,Decree:2,Warrant:2,Writ:2", 8, Side.Hand),
         new("Decree 8 mirror, Hand home 8%, Hand style both", "Decree:8", "Decree:8", 8, Side.Hand, Side.Hand),
         new("Decree 8 mirror, open neutral, Hand style both", "Decree:8", "Decree:8", 0, null, Side.Hand),
+        // the Admiral's 1.35x-cost rows (2026-12-13: the Hand fights with more until Paul answers): the fair preset and the main matchup at 1.35x
+        new("fair preset (H 1.36x), open neutral", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2",
+            "Mandate:3,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", 8, null),
+        new("fair preset (H 1.36x), Collective home 8%", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2",
+            "Mandate:3,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", 8, Side.Collective),
+        new("main at H 1.34x, open neutral", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 0, null),
+        new("main at H 1.34x, Hand home 8%", "Ark:2,Rake:2,Grudge:2,Wasp:2", "Mandate:2,Decree:4,Writ:4", 8, Side.Hand),
     };
 
     /// <summary>The setup screen's loadout: carriers in fleet order filled up to their room with the squadrons in list order; the rest start launched.</summary>
