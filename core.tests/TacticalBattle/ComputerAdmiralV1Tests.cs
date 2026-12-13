@@ -59,18 +59,20 @@ public class ComputerAdmiralV1Tests
 
     private static ComputerAdmiralV1 Adm(Side s) => new(TacticalData.Default, NoClose, s);
 
-    [Theory] // m7-battle-tactical T122 (Admiral 2026-12-13: a Collective that has exchanged fire does not leave unhurt; lever CollectiveStaysOnceFired)
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheCollectiveStaysOnceFiredUntilItLosesAShip(bool stays)
+    [Theory] // m7-battle-tactical T122 (Admiral 2026-12-13: a Collective that has exchanged fire does not take the Beaten leave unhurt; lever
+             // CollectiveStaysOnceFired; it checks the Beaten leave only, AfterHit and Late stay open)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 1)] // CollectiveStayMaxTicks 1: the Beaten leave opens again at once, as with the lever off
+    public void TheCollectiveStaysOnceFiredUntilItLosesAShip(bool stays, int maxTicks)
     {
         // the old First battle (Rake 2 + Grudge v Mandate 3 + Statute, open, 8% debris), the Hand giving no orders, seeds 1-10: as adopted the
         // Collective reads itself beaten once it sees the whole Hand fleet and leaves after the first shot with no ship lost (the film's seeds
         // 1, 2, 3, 7, 10); with the lever on it never leaves "beaten" before it has lost a ship
         int unhurtBeaten = 0;
-        for (ulong seed = 1; seed <= 10; seed++)
+        for (ulong seed = 1; seed <= 40; seed++)
         {
-            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays };
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays, CollectiveStayMaxTicks = maxTicks, CollectiveStayBreakRatio = 0 };
             var setup = new TacticalSetup
             {
                 Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Statute"),
@@ -79,8 +81,195 @@ public class ComputerAdmiralV1Tests
             var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
             if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
         }
-        if (stays) Assert.Equal(0, unhurtBeaten);
+        if (stays && maxTicks == 0) Assert.Equal(0, unhurtBeaten);
         else Assert.True(unhurtBeaten >= 3, $"only {unhurtBeaten} unhurt 'beaten' leaves: the case is empty");
+    }
+
+    [Fact] // m7-battle-tactical T122d (Ponytail on #611: the shipped combination, stay on + break ratio 25 + finish 250, on the adopted First battle)
+    public void TheFirstBattleWithTheShippedLeaveRules()
+    {
+        // First battle as adopted (Rake 2, Grudge, Wasp v Mandate 2, Injunction, Statute, open, 8% debris), the Hand giving no orders, default
+        // admiral params, seeds 1-100 at the default field size: the Collective leaves having lost nothing in 7 battles, none of them after fire
+        // with nobody losing anything. Before the finish it was 10 and 3 (appendix E5b): the shipped finish (CollectiveFinishTicks 250, report 23
+        // appendix H3) turns 3 unhurt leaves into hurt battles, the Collective staying to kill a cripple and taking fire while it does
+        Assert.True(new ComputerAdmiralParams().CollectiveStaysOnceFired);
+        Assert.Equal(25, new ComputerAdmiralParams().CollectiveStayBreakRatio);
+        Assert.Equal(250, new ComputerAdmiralParams().CollectiveFinishTicks);
+        int unhurt = 0, nobody = 0;
+        for (ulong seed = 1; seed <= 100; seed++)
+        {
+            var p = new TacticalParams();
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge", "Wasp"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Injunction", "Statute"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, new ComputerAdmiralParams())).Run();
+            bool left = r.Units.Any(u => u.Side == Side.Collective && u.End == UnitEnd.Retreated && !TacticalData.Default.Class(u.ClassName).IsSquadron);
+            if (left && r.CostLost[(int)Side.Collective] == 0) { unhurt++; if (r.FirstShotTick >= 0 && r.CostLost[(int)Side.Hand] == 0) nobody++; }
+        }
+        Assert.Equal((7, 0), (unhurt, nobody));
+    }
+
+    [Theory] // m7-battle-tactical T123 (Admiral 2026-12-13, on the screen lead's Shiv film: a side that shot first did not refuse battle)
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASideThatHitSomethingNeverRefusedBattle(bool shivs)
+    {
+        // 10 Hand ships (no orders) on an open D 30 field, seed 1. Shiv 2 + Wasp 2 hit two Decrees, then read themselves outmatched and leave:
+        // FiredAndLeft, the Hand's report "Enemy withdrew". Rake 2 + Wasp read the same before any shot: Refused, "Enemy refused"
+        var p = new TacticalParams();
+        var setup = new TacticalSetup
+        {
+            Collective = shivs ? Side_(Commander.Computer, "Shiv", "Shiv", "Wasp", "Wasp") : Side_(Commander.Computer, "Rake", "Rake", "Wasp"),
+            Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Decree", "Injunction", "Injunction", "Statute", "Statute"),
+            BattleSeed = 1, FieldSeed = 1, DebrisPercent = 0, Diameter = 30,
+        };
+        var adm = Make(true, p, Side.Collective);
+        var b = TB.Create(setup with { KeepEvents = true }, TacticalData.Default, p, null, adm);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running) { b.Step(); own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>()); theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        var r = b.Result!;
+        Assert.Equal(LeaveCase.CollectiveOutmatched, adm.Left); // the same leave rule in both: the reason says what happened
+        Assert.Equal(r.BreakOff[(int)Side.Collective], Assert.Single(own).Reason); // told as it is, to itself and (a reason it can see) to the Hand
+        Assert.All(theirs, t => Assert.Equal(r.BreakOff[(int)Side.Collective], t.Reason));
+        bool hit = r.Units.Any(u => u.Side == Side.Collective && u.DealtShield + u.DealtHull > 0);
+        Assert.Equal(shivs, hit);
+        Assert.Equal(shivs ? BreakOffReason.FiredAndLeft : BreakOffReason.Refused, r.BreakOff[(int)Side.Collective]);
+        Assert.Equal(shivs ? TacticalOutcome.EnemyWithdrew : TacticalOutcome.EnemyRefused, r.Outcome[(int)Side.Hand]);
+        Assert.True(r.EnemyWithdrew(Side.Hand));
+    }
+
+    [Theory] // m7-battle-tactical T124 (Admiral on report 23 H3: finish the cripple before leaving; CollectiveFinishTicks)
+    [InlineData(0, 4, 1680, 2640)]
+    [InlineData(150, 11, 2220, 2700)]
+    [InlineData(250, 16, 2520, 2940)]  // the adopted DEFAULT: Hand +50% cost lost, Collective +11%
+    public void TheCollectiveFinishesACrippleBeforeItLeaves(int finish, int expectKilled, int expectHandLost, int expectCollectiveLost)
+    {
+        // Rake 3 v Rake 3, Hand computer v Collective computer, open, 8% debris, seeds 1-40: the battles in which the Collective breaks off after a
+        // hit naming a ship it saw destroyed, the Hand's total cost lost and the Collective's; with the finish all three go up, the Hand's most
+        // (the price, accepted knowingly by the Admiral: §16.5.8; exact seeded counts)
+        int killed = 0, handLost = 0, collLost = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveFinishTicks = finish };
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Rake"), Hand = Side_(Commander.Computer, "Rake", "Rake", "Rake"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, Make(true, p, Side.Hand), Make(true, p, Side.Collective, a)).Run();
+            int h = r.BreakOffHit[(int)Side.Collective];
+            if (r.BreakOff[(int)Side.Collective] == BreakOffReason.AfterHit && h >= 0 && r.Units[h].End == UnitEnd.Destroyed) killed++;
+            handLost += (int)r.CostLost[(int)Side.Hand]; collLost += (int)r.CostLost[(int)Side.Collective];
+        }
+        Assert.Equal((expectKilled, expectHandLost, expectCollectiveLost), (killed, handLost, collLost));
+    }
+
+    [Fact] // m7-battle-tactical T123b (Ponytail on #611 and #614: a leave before the first shot is a refusal however hopeless the read; a reason
+           // that changes at the end is told again)
+    public void AHopelessLeaveBeforeAnyShotIsARefusal()
+    {
+        // Wasp 2 against the 10 Hand ships of T123 (open, D 30, seed 1): the read is under HandLeaveRatio before any shot, so the admiral's case is
+        // Beaten, but the reason is Refused
+        var p = new TacticalParams();
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Wasp", "Wasp"),
+            Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Decree", "Injunction", "Injunction", "Statute", "Statute"),
+            BattleSeed = 1, FieldSeed = 1, DebrisPercent = 0, Diameter = 30, KeepEvents = true,
+        };
+        var adm = Make(true, p, Side.Collective);
+        var b = TB.Create(setup, TacticalData.Default, p, null, adm);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running) { b.Step(); own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>()); theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        var r = b.Result!;
+        Assert.Equal(LeaveCase.Beaten, adm.Left);
+        Assert.True(r.FirstShotTick < 0 || r.FirstShotTick > adm.LeaveTick, "the fixture must leave before any shot");
+        bool hit = r.Units.Any(u => u.Side == Side.Collective && u.DealtShield + u.DealtHull > 0);
+        var want = hit ? BreakOffReason.FiredAndLeft : BreakOffReason.Refused;
+        Assert.Equal(want, r.BreakOff[(int)Side.Collective]);
+        Assert.Equal(BreakOffReason.Refused, own[0].Reason); // told at the order
+        Assert.Equal(want, own[^1].Reason); // and, if it changed, again at the end
+        Assert.Equal(want, theirs[^1].Reason);
+        Assert.False(hit); // as it stands the Wasps never hit anything: a plain refusal (the end re-tell is T123c)
+    }
+
+    [Fact] // m7-battle-tactical T123d (Dev lead on #616: the Hand's floor leave before any shot is a refusal too, as intended in §16.5.8)
+    public void TheHandsHopelessLeaveBeforeAnyShotIsARefusal()
+    {
+        // a Writ (Hand computer, 14) against a Barricade (248) giving no orders, open, D 30, seed 1: the Hand reads itself under HandLeaveRatio
+        // before any shot (case HandBeaten) and its reason is Refused, the Collective's report "Enemy refused"
+        var p = new TacticalParams();
+        var setup = new TacticalSetup
+        {
+            Hand = Side_(Commander.Computer, "Writ"),
+            Collective = Side_(Commander.Player, "Barricade"),
+            BattleSeed = 1, FieldSeed = 1, DebrisPercent = 0, Diameter = 30,
+        };
+        var adm = Make(true, p, Side.Hand);
+        var r = TB.Create(setup, TacticalData.Default, p, adm, null).Run();
+        Assert.Equal(LeaveCase.HandBeaten, adm.Left);
+        Assert.True(r.FirstShotTick < 0 || r.FirstShotTick >= adm.LeaveTick, $"the fixture must leave before any shot ({r.FirstShotTick} v {adm.LeaveTick})"); // a shot in the order's own tick comes after it
+        Assert.DoesNotContain(r.Units, u => u.Side == Side.Hand && u.DealtShield + u.DealtHull > 0);
+        Assert.Equal(BreakOffReason.Refused, r.BreakOff[(int)Side.Hand]);
+        Assert.Equal(TacticalOutcome.EnemyRefused, r.Outcome[(int)Side.Collective]);
+    }
+
+    [Theory] // m7-battle-tactical T122c (Admiral on the #609 follow-up: once fired the Collective still leaves at once when it reads a fleet it has no
+             // business fighting; CollectiveStayBreakRatio)
+    [InlineData(0, 0)]
+    [InlineData(20, 3)]
+    [InlineData(25, 5)]  // the shipped DEFAULT: pinned exactly, its neighbours differ (Ponytail on #611)
+    [InlineData(30, 11)]
+    public void AHopelessCollectiveStillBreaksOffAfterFiring(int breakRatio, int expected)
+    {
+        // Rake 2 + Grudge (164) against Mandate 4, Decree 2, Statute (622), open, 8% debris, the Hand giving no orders: with the break
+        // ratio it leaves "beaten" after the first shot without waiting to lose a ship in some battles, more the higher the ratio; with 0 never (seeds 1-40: exact seeded counts)
+        int unhurtBeaten = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStayBreakRatio = breakRatio };
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"),
+                Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Statute"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
+            if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
+        }
+        Assert.Equal(expected, unhurtBeaten);
+    }
+
+    private sealed class Keep : ITacticalAdmiral
+    {
+        public IAdmiralContext? Ctx;
+        public void Attach(IAdmiralContext context) => Ctx = context;
+        public void Think(SideView view, IOrderSink orders) { }
+    }
+
+    [Fact] // m7-battle-tactical T122b (Ponytail on #609: the admiral counts a ship lost only when it was destroyed, not when it left the field)
+    public void TheAdmiralCountsOnlyDestroyedShipsAsLost()
+    {
+        // a standing Collective (no admiral orders) against the Hand's computer admiral; one Rake is ordered out at once and jumps; the others die
+        var p = new TacticalParams(); var keep = new Keep();
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Computer, "Mandate", "Mandate", "Mandate", "Mandate", "Decree", "Decree"),
+            BattleSeed = 3, FieldSeed = 3, DebrisPercent = 0, Diameter = 20,
+        };
+        var b = TB.Create(setup, TacticalData.Default, p, Make(true, p, Side.Hand), keep);
+        b.Begin();
+        b.Submit(Side.Collective, new RetreatOrder(new[] { 0 }));
+        while (b.Phase == Phase.Running && b.Tick < 12000) b.Step();
+        var r = b.Result!;
+        Assert.Contains(r.Units, u => u.Side == Side.Collective && u.End == UnitEnd.Destroyed);
+        Assert.Contains(r.Units, u => u.Side == Side.Collective && u.End == UnitEnd.Retreated);
+        foreach (var u in r.Units)
+            Assert.Equal(u.Side == Side.Collective && u.End == UnitEnd.Destroyed, keep.Ctx!.OwnDestroyed(u.Id));
     }
 
     [Fact] // m7-battle-tactical T84 (spec test 1: T37 and T38 against the computer admiral)
@@ -291,7 +480,7 @@ public class ComputerAdmiralV1Tests
             Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
         };
         // version 2 keeps case (a) as an option (CollectiveTradeTurnPercent 0); its DEFAULT, the trade turning, is T115
-        var adm = Make(cmd, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints, CollectiveTradeTurnPercent = 0 });
+        var adm = Make(cmd, NoClose, Side.Collective, new ComputerAdmiralParams { CollectiveHitDropPoints = DropPoints, CollectiveTradeTurnPercent = 0, CollectiveFinishTicks = 0 });
         var b = TB.Create(setup, null, NoClose, null, adm);
         b.PutForTest(0, new Tile(0, -6), 3);
         // the Decrees stand in the Rake's sight (7) but out of their own reach of it (6), 7 steps NW and NE of it (one on each broadside when

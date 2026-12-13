@@ -1116,6 +1116,9 @@ public sealed partial class TacticalBattle
         _endedByCap = cap;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
         FinishSquadrons(); // launched squadrons dock or are lost. rule: m7-battle-tactical §13.5, §13.6, §17.3
+        // a side that refused but hit something on its way out did not refuse battle (Admiral 2026-12-13). rule: m7-battle-tactical §16.5.8
+        var retold = new bool[2]; // told Refused during play, FiredAndLeft now: told again at the end (Ponytail on #611)
+        for (int s = 0; s < 2; s++) if (_breakReason[s] == BreakOffReason.Refused && HasHit(s)) { _breakReason[s] = BreakOffReason.FiredAndLeft; retold[s] = true; }
         Phase = Phase.Ended;
         bool Left(int s) => _u.Any(x => x.S == s && (x.End == UnitEnd.Retreated || x.End == UnitEnd.ForcedOut));
         BattleOutcome O(int s, bool alive, bool otherAlive) =>
@@ -1172,7 +1175,11 @@ public sealed partial class TacticalBattle
         };
         // a battle never ends silently (Admiral on #610): a break-off the enemy never saw during play is told to it now, with its true reason
         for (int s = 0; s < 2; s++)
+        {
             if (_brokeOff[s] && !_breakSeen[s]) { _breakSeen[s] = true; Emit(Notice(s, 1 - s, atEnd: true), 1 << (1 - s)); }
+            else if (retold[s]) Emit(Notice(s, 1 - s, atEnd: true), 1 << (1 - s));
+            if (retold[s]) Emit(Notice(s, s, atEnd: true), MaskOf(s));
+        }
         Emit(new BattleEnded(Tick, Result), 7);
     }
 }

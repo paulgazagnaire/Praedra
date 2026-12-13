@@ -112,19 +112,31 @@ public partial class TacticalScreen
             return ("Your fleet has left the field.", r.BreakOff[(int)me] switch
             {
                 BreakOffReason.Refused => "It refused battle.",
+                BreakOffReason.FiredAndLeft => $"It broke off {FiredWords(me)}.",
+                BreakOffReason.Beaten when r.CostLost[(int)me] == 0 => "It broke off: it was badly outmatched.",
                 BreakOffReason.Beaten => "It was beaten and broke off.",
                 BreakOffReason.AfterHit => "It broke off after a hit.",
                 BreakOffReason.Late => "It broke off.",
                 _ => "",
             }, Ui.Warn);
+        // their last ship went down while it was leaving: destroyed, not "left the field" (found by the outmatched script, a Shiv caught on its way out)
+        if (theirs == BattleOutcome.Annihilated)
+            return ("The enemy fleet is destroyed.", r.EndedHulks ? "Their last ships are dead in space: hulks without guns or engines."
+                : reason != BreakOffReason.None ? "It was breaking off when its last ship went down." : "", Ui.Good);
         if (reason != BreakOffReason.None || theirs == BattleOutcome.Retreated)
         {
             var hit = BreakOffHit(r, me);
             string why = reason switch
             {
                 BreakOffReason.Refused => "They refused battle.",
+                // the result's reason: a side told "refused" during play that hit something on its way out is FiredAndLeft here (#611)
+                BreakOffReason.FiredAndLeft => $"They broke off {FiredWords(them)}.",
                 // "beaten" only when they lost more than you, so the banner agrees with the headline (Ponytail on #610)
                 BreakOffReason.Beaten when TheyLostMore(r, me) => "They were beaten and broke off.",
+                // a Beaten leave with no ship lost: it fired, then left outmatched (rules lead #611; a leave before any shot is Refused, #616):
+                // "badly outmatched" (Admiral).
+                // Ships lost = the engine's CostLost; the feed reads the same once the battle has ended (BreakOffWords)
+                BreakOffReason.Beaten when r.CostLost[1 - (int)me] == 0 => "They broke off: they were badly outmatched.",
                 BreakOffReason.Beaten => "They broke off.",
                 BreakOffReason.AfterHit or BreakOffReason.Late when hit is { } h => $"They broke off after {(h.Sunk ? "destroying" : "crippling")} {h.Words}.",
                 BreakOffReason.AfterHit or BreakOffReason.Late => "They broke off.",
@@ -132,8 +144,6 @@ public partial class TacticalScreen
             };
             return ("The enemy has left the field.", why, Ui.Warn);
         }
-        if (theirs == BattleOutcome.Annihilated)
-            return ("The enemy fleet is destroyed.", r.EndedHulks ? "Their last ships are dead in space: hulks without guns or engines." : "", Ui.Good);
         if (r.EndedNoFight) return ("The battle is over.", "Nobody can hurt anybody any more.", Ui.Warn);
         if (r.EndedByCap) return ("The battle is over.", "The 20-minute limit is reached.", Ui.Warn);
         return ("The battle is over.", "", Ui.Warn);

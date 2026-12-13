@@ -45,8 +45,10 @@ public partial class TacticalScreen
         var hit = BreakOffHit(r, me);
         // what the enemy did as it left (shared by every "enemy gone" headline)
         string TheyLeft() => theirReason == BreakOffReason.Refused ? "They refused battle: they left before any contact."
+            : theirReason == BreakOffReason.FiredAndLeft ? $"They broke off {FiredWords(them)}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
             : hit is { } h && theirReason is BreakOffReason.AfterHit or BreakOffReason.Late ? $"They left after {(h.Sunk ? "destroying" : "crippling")} {h.Words}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
-            : theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing."
+            : theirLostCost == 0 && theirReason == BreakOffReason.Beaten ? $"{ThemCap} broke off without losing a ship: it was badly outmatched."
+            : theirLostCost == 0 ? $"{ThemCap} jumped out without losing a ship."
             : $"{ThemCap} jumped out after losing {theyLostWords}.";
         string YouLeft() => iOrderedRetreat ? $"You ordered the retreat: {Ships(jumpedOnOrder)} jumped out" + (myLostCost > 0 ? $", after losing {LostWords(r, my)}." : ".")
             : $"Your fleet left the field" + (myLostCost > 0 ? $" after losing {LostWords(r, my)}." : ".");

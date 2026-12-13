@@ -100,6 +100,35 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Homeward", Count = 1 },
                 new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 }, new() { Class = "Fang", Count = 3 }, new() { Class = "Swift", Count = 3 }, new() { Class = "Breaker", Count = 2 } },
         },
+        // a lone Wasp against ten leaves before any shot: Refused, never Beaten (rules lead #616), "They refused battle."
+        "refused-early" => new BattleTestSetup
+        {
+            Name = "script-refused-early", You = "Hand", Enemy = "Computer", Owner = "Neutral", Diameter = 16, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Injunction", Count = 2 }, new() { Class = "Statute", Count = 2 } },
+            Collective = { new() { Class = "Wasp", Count = 1 } },
+        },
+        // the same, a Shiv: it fires, breaks off and is caught on its way out (the banner said "the enemy has left the field": fixed)
+        "caught" => new BattleTestSetup
+        {
+            Name = "script-caught", You = "Hand", Enemy = "Computer", Owner = "Neutral", Diameter = 20, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Injunction", Count = 2 }, new() { Class = "Statute", Count = 2 } },
+            Collective = { new() { Class = "Shiv", Count = 1 } },
+        },
+        // the rules lead's #611 case (T122c hopeless-fight seeds, #611 949970e): the Collective fires, is beaten and leaves having lost nothing;
+        // seed 19 = 1671 ticks, result hash F5ABC439DB0B799F, the Hand loses nothing
+        "beaten-fired" => new BattleTestSetup
+        {
+            Name = "script-beaten-fired", You = "Hand", Enemy = "Computer", Owner = "Neutral", Seed = 19, FieldNumber = 19, Debris = 8,
+            Hand = { new() { Class = "Mandate", Count = 4 }, new() { Class = "Decree", Count = 2 }, new() { Class = "Statute", Count = 1 } },
+            Collective = { new() { Class = "Rake", Count = 2 }, new() { Class = "Grudge", Count = 1 } },
+        },
+        // Shivs and Wasps that hit two Decrees and leave: FiredAndLeft (#611 949970e), never "refused battle" (Admiral)
+        "fired-left" => new BattleTestSetup
+        {
+            Name = "script-fired-left", You = "Hand", Enemy = "Computer", Owner = "Neutral", Diameter = 30, Seed = 1, FieldNumber = 1, Debris = 0,
+            Hand = { new() { Class = "Mandate", Count = 3 }, new() { Class = "Decree", Count = 3 }, new() { Class = "Injunction", Count = 2 }, new() { Class = "Statute", Count = 2 } },
+            Collective = { new() { Class = "Shiv", Count = 2 }, new() { Class = "Wasp", Count = 2 } },
+        },
         // a ship under fire that cannot reply (Admiral on #610): a Passive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
         // but sight only 6), spotted by a passive Wasp (sight 10) close by
         "underfire" or "selfdefence" => new BattleTestSetup
@@ -143,7 +172,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind is "refused-early" or "caught" or "beaten-fired" or "fired-left" ? s.ScriptOutmatched(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -1252,6 +1281,83 @@ public partial class TacticalScreen
         sc.Check(DashesPainted == 0, $"and its path is solid ({DashesPainted} dashes)");
         sc.Check(!_paused, "the battle kept running through both clicks");
         await Shot(sc, "selfdefence-2-your-order.png");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>
+    /// The break-off words at the end of a battle, on four fixtures. beaten-fired: the rules lead's seed 19, the Collective fires, is beaten and
+    /// leaves having lost nothing (#611): "badly outmatched" (Admiral); Beaten is not told to the enemy during play (sheet §16.5.8), so the
+    /// banner and the report carry it. refused-early: a lone Wasp leaves before any shot: Refused (rules lead #616), "They refused battle."
+    /// fired-left: Shivs hit two Decrees and leave: FiredAndLeft, "after hitting your Decree". caught: a Shiv destroyed on its way out.
+    /// </summary>
+    public async Task ScriptOutmatched(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = false; _speed = 8;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 200) await Frames(1);
+        sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
+        var r = _b.Result;
+        if (r == null) { sc.Finish(GetTree()); return; }
+        int coll = (int)Side.Collective;
+        if (sc.Kind == "caught")
+        {
+            sc.Log($"the Collective: break-off {r.BreakOff[coll]}, outcome {r.Summary.CollectiveOutcome}");
+            sc.Check(r.BreakOff[coll] != BreakOffReason.None && r.Summary.CollectiveOutcome == Praedra.Core.Battle.BattleOutcome.Annihilated, "the Shiv broke off and was destroyed on its way out (the engine)");
+            await Frames(3);
+            sc.Check(EndBannerText.StartsWith("The enemy fleet is destroyed.") && EndBannerText.Contains("It was breaking off when its last ship went down."), $"the banner says so, not \"left the field\": \"{EndBannerText}\"");
+            await Shot(sc, "caught-1-banner.png");
+            await AwaitReport(sc);
+            sc.Finish(GetTree()); return;
+        }
+        if (sc.Kind == "fired-left")
+        {
+            sc.Log($"the Collective: break-off {r.BreakOff[coll]}, outcome {r.Outcome[(int)Side.Hand]}; feed: {string.Join(" | ", _said.Where(l => l.Contains("breaks off") || l.Contains("refuses")))}");
+            sc.Check(r.BreakOff[coll] == BreakOffReason.FiredAndLeft, $"the engine: the Collective hit something and left (FiredAndLeft; got {r.BreakOff[coll]})");
+            await Frames(3);
+            sc.Check(EndBannerText.Contains("They broke off after hitting your ") && !EndBannerText.Contains("refused"), $"the banner names the ship they hit, never \"refused\": \"{EndBannerText}\"");
+            string fedName = _said.FirstOrDefault(l => l.StartsWith("The Collective breaks off after hitting "))?["The Collective breaks off ".Length..].TrimEnd('.');
+            sc.Check(fedName != null && EndBannerText.Contains($"They broke off {fedName}."), $"the feed during play named the same ship as the banner (feed: \"{fedName}\")");
+            await Shot(sc, "fired-left-1-banner.png");
+            await AwaitReport(sc);
+            var lines = AllLabels(this).Select(l => l.Text).ToList();
+            sc.Check(lines.Any(t => t.StartsWith("Enemy withdrew")) && lines.Any(t => t.StartsWith("They broke off after hitting your ")) && !lines.Any(t => t.Contains("refused")),
+                $"the report: \"{lines.FirstOrDefault(t => t.StartsWith("Enemy withdrew"))}\" / \"{lines.FirstOrDefault(t => t.StartsWith("They broke off"))}\", no \"refused\"");
+            await Shot(sc, "fired-left-2-report.png");
+            sc.Finish(GetTree()); return;
+        }
+        if (sc.Kind == "refused-early")
+        {
+            bool shot = _salvoLog.Any(x => !IsYours(x.Shooter));
+            sc.Log($"the Collective: break-off {r.BreakOff[coll]}, outcome {r.Outcome[(int)Side.Hand]}, fired {shot}");
+            sc.Check(r.BreakOff[coll] == BreakOffReason.Refused && !shot, $"the engine: the Wasp left before any shot, Refused (got {r.BreakOff[coll]}, fired {shot})");
+            sc.Check(_said.Contains("The Collective refuses battle."), "the feed says \"The Collective refuses battle.\" during play");
+            await Frames(3);
+            sc.Check(EndBannerText.Contains("They refused battle.") && !EndBannerText.Contains("outmatched"), $"the ending banner: \"{EndBannerText}\"");
+            await Shot(sc, "refused-early-1-banner.png");
+            await AwaitReport(sc);
+            var lines = AllLabels(this).Select(l => l.Text).ToList();
+            sc.Check(lines.Any(t => t.StartsWith("Enemy withdrew")) && lines.Contains("They refused battle: they left before any contact."),
+                $"the report: \"{lines.FirstOrDefault(t => t.StartsWith("Enemy withdrew"))}\" / \"{lines.FirstOrDefault(t => t.StartsWith("They refused"))}\"");
+            await Shot(sc, "refused-early-2-report.png");
+            sc.Finish(GetTree()); return;
+        }
+        if (sc.Kind == "beaten-fired")
+            sc.Check(r.Ticks == 1671 && r.Hash.ToString("X16") == "F5ABC439DB0B799F", $"the screen plays the rules lead's seed 19 bit for bit ({r.Ticks} ticks, hash {r.Hash:X16}; headless 1671, F5ABC439DB0B799F)");
+        bool fired = _salvoLog.Any(x => !IsYours(x.Shooter));
+        sc.Log($"the Collective: break-off {r.BreakOff[coll]}, lost cost {r.CostLost[coll]}, fired {fired}; feed: {string.Join(" | ", _said.TakeLast(4))}");
+        sc.Check(r.BreakOff[coll] == BreakOffReason.Beaten && r.CostLost[coll] == 0 && fired, $"the Collective fired, then left Beaten without a loss: #611's leave (fired {fired})");
+        await Frames(3);
+        sc.Check(EndBannerText.Contains("They broke off: they were badly outmatched."), $"the ending banner: \"{EndBannerText}\"");
+        await Shot(sc, $"{sc.Kind}-1-banner.png");
+        await AwaitReport(sc);
+        bool inReport = AllLabels(this).Any(l => l.Text.Contains("The Collective broke off without losing a ship: it was badly outmatched."));
+        sc.Check(inReport, "the report says \"The Collective broke off without losing a ship: it was badly outmatched.\"");
+        // during play Beaten reaches the enemy as a plain break-off (§16.5.8): the banner and the report carry the truth
+        sc.Check(_said.Contains("The Collective breaks off.") && !_said.Any(l => l.Contains("badly outmatched") || l.Contains("is beaten")),
+                "the feed said only \"The Collective breaks off.\" during play (Beaten is hidden from the enemy, §16.5.8)");
+        await Shot(sc, $"{sc.Kind}-2-report.png");
         sc.Finish(GetTree());
     }
 
