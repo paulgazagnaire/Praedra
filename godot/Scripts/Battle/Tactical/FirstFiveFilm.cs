@@ -33,13 +33,43 @@ public partial class FirstFiveFilm : CanvasLayer
     double _t0;
     Node _lastScreen;
 
-    /// <summary>A newcomer has no last setup: the test mode opens on the first preset.</summary>
+    /// <summary>The player's own files the film must not see (a newcomer has no last setup and has never seen the keys help) and must not
+    /// lose: moved aside at the start and put back when the film ends, however it ends (Ponytail and the Development lead, #607: the first
+    /// version deleted them, so a run on Paul's Mac would have wiped his remembered battle setup).</summary>
+    static string[] PlayerFiles => new[]
+    {
+        Path.Combine(ProjectSettings.GlobalizePath(BattleTestSetup.SaveDir), "_last.json"),
+        ProjectSettings.GlobalizePath(TacticalScreen.KeysSeenFile),
+    };
+
+    const string Aside = ".before-first-five";
+
+    /// <summary>Moves the player's files aside. An aside copy left by a film that crashed is the player's real file: it is kept, and the
+    /// film-made file in its place is dropped.</summary>
     public static void ForgetLastSetup()
     {
-        string f = Path.Combine(ProjectSettings.GlobalizePath(BattleTestSetup.SaveDir), "_last.json");
-        if (File.Exists(f)) File.Delete(f);
-        TacticalScreen.ForgetKeysSeen();
+        foreach (var f in PlayerFiles)
+        {
+            if (File.Exists(f + Aside)) { if (File.Exists(f)) File.Delete(f); }
+            else if (File.Exists(f)) File.Move(f, f + Aside);
+        }
     }
+
+    /// <summary>Puts the player's files back; a file only the film made goes.</summary>
+    public static void RestorePlayerFiles()
+    {
+        foreach (var f in PlayerFiles)
+        {
+            if (File.Exists(f + Aside)) File.Move(f + Aside, f, overwrite: true);
+            else if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    bool _restored;
+
+    void Restore() { if (_restored) return; _restored = true; RestorePlayerFiles(); }
+
+    public override void _ExitTree() => Restore();
 
     public override void _Ready()
     {
@@ -225,6 +255,7 @@ public partial class FirstFiveFilm : CanvasLayer
         Sheet();
         Log("END of the film");
         await Frames(10);
+        Restore();
         GetTree().Quit();
     }
 

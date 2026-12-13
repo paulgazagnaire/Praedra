@@ -204,7 +204,7 @@ public partial class TacticalScreen
 
     PanelContainer _keys;
     string _keysText = "";
-    const string KeysSeenFile = "user://battle-keys-seen";
+    internal const string KeysSeenFile = "user://battle-keys-seen";
 
     /// <summary>The help: one small panel at the right, left of the camera buttons and under the fight bar, never over mid-field; grouped, the
     /// keys a MacBook has, one name per key (Admiral, #607 review: half the size of the first one). Shown by itself once, on the first battle
@@ -310,6 +310,4 @@ public partial class TacticalScreen
         }
     }
 
-    /// <summary>The film forgets that the help was seen, so it films a first battle.</summary>
-    internal static void ForgetKeysSeen() { if (FileAccess.FileExists(KeysSeenFile)) DirAccess.RemoveAbsolute(ProjectSettings.GlobalizePath(KeysSeenFile)); }
 }
