@@ -475,8 +475,9 @@ public class ComputerAdmiralTests
     public void EnemyOnAClosingRowStaysInTheRead()
     {
         var setup = new TacticalSetup { Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Decree", "Writ"), Owner = Side.Hand, Diameter = 30, BattleSeed = 1 };
-        var adm = new ComputerAdmiral(TacticalData.Default, new TacticalParams(), Side.Collective);
-        var b = TB.Create(setup, null, new TacticalParams(), null, adm); // the Collective attacks from the north
+        var p = new TacticalParams { NoFightTicks = 1_000_000 }; // nobody here can hurt anybody: rule B (§17.3) off, this tests the read
+        var adm = new ComputerAdmiral(TacticalData.Default, p, Side.Collective);
+        var b = TB.Create(setup, null, p, null, adm); // the Collective attacks from the north
         b.Begin();
         // the attacker's Rake: guns, engines and hyperdrive shot away. It never fires (the quiet clock runs on), never moves, never leaves
         b.PutForTest(0, new Tile(0, -8), 3);

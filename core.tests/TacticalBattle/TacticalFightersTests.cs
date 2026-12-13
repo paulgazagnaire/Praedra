@@ -684,7 +684,7 @@ public class TacticalFightersTests
         var seen = b.View(Side.Collective).Enemies.Single(e => e.Id == q.Id);
         Assert.Equal(12, seen.Craft);
         // closing clock: each side sees only its own entry
-        var c2 = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams(), owner: Side.Hand);
+        var c2 = Fix(new[] { "Writ" }, new[] { "Writ" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         c2.Begin();
         Assert.True(c2.View(Side.Collective).TicksToClose[(int)Side.Collective] > 0);
         Assert.Equal(-1, c2.View(Side.Hand).TicksToClose[(int)Side.Collective]);

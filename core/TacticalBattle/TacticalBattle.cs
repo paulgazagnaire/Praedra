@@ -47,6 +47,7 @@ public sealed partial class TacticalBattle
         public List<Tile> Reserved = new();
         public int Wait; public bool BlockedNoted; public bool LegPlanned; public bool NeedReplan; public bool Chase; public Tile SightAnchor = new(int.MinValue, 0); public int SightFacing = -1;
         public int Countdown = -1; public Tile Edge; public bool HasEdge; public int EdgeTries;
+        public bool Backing; public bool ReplanAfterBack; // backing one hex astern, boxed in (Admiral on QA-154 A)
         public int JumpWait; public bool JumpNow; // a retreating carrier: ticks waited for its wing after the countdown; told to jump now (QA-152)
         // specials. rule: m7-battle-tactical §14.4, §15
         public bool Interdicting; public bool FieldLive; public Compass Hint; public int HintTick;
@@ -104,6 +105,7 @@ public sealed partial class TacticalBattle
     private long _seq;
     private int _firstSight = -1, _firstShot = -1, _forcedOut;
     private bool _endedByCap;
+    private int _noFightFrom = -1; // first beat of the current stretch in which no unit can hurt any enemy (Admiral on QA-154 B)
     private int[] _zoneDepth = new int[2];
     // wing ids: a carrier's launched squadrons take the carrier's id; squadrons that start launched take WingBase + side; SetWing takes new ones
     private const int WingBase = 1 << 20;

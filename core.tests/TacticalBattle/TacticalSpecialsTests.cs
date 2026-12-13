@@ -13,7 +13,7 @@ namespace Praedra.Core.Tests.TacticalBattle;
 /// </summary>
 public class TacticalSpecialsTests
 {
-    private static readonly TacticalParams NoClose = new() { ClosingField = false };
+    private static readonly TacticalParams NoClose = new() { ClosingField = false, NoFightTicks = 1_000_000 }; // rule B (§17.3) off here: several fixtures pit ships that cannot hurt each other (Writ lasers v shields)
 
     private static SideSetup Side_(Commander c, params string[] ships) =>
         new(new[] { new FleetSetup(ships.Select(s => new ShipSetup(s)).ToList(), 40) }, c);
@@ -337,7 +337,7 @@ public class TacticalSpecialsTests
     [Fact] // m7-battle-tactical T55 (nobody forced out while the field is on; out at the tick it ends)
     public void ForcedOutWaitsForTheFieldToEnd()
     {
-        var b = Fix(new[] { "Snare" }, new[] { "Subpoena" }, new TacticalParams(), owner: Side.Hand);
+        var b = Fix(new[] { "Snare" }, new[] { "Subpoena" }, new TacticalParams { NoFightTicks = 1_000_000 }, owner: Side.Hand);
         b.Begin();
         Passive(b, 0, 1);
         b.PutForTest(0, new Tile(0, -13), 3);
