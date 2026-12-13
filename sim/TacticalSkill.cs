@@ -121,8 +121,11 @@ internal static class TacticalSkill
         void ITacticalAdmiral.Deploy(SideView view, IOrderSink orders) => _a.Deploy(view, new S(orders, _i));
     }
 
-    private static (ITacticalAdmiral A, ComputerAdmiralV1? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
+    private static (ITacticalAdmiral A, IComputerAdmiral? Inner) Make(string policy, Side side, ComputerAdmiralParams? aset, TacticalData data, TacticalParams p)
     {
+        // "focus@v2": a player policy on top of version 2 (Step 7 re-measure: what can a player still add); plain names wrap version 1 (report 20)
+        bool onV2 = policy.EndsWith("@v2", StringComparison.Ordinal);
+        if (onV2) policy = policy[..^3];
         switch (policy)
         {
             case "none": { var c = new ComputerAdmiralV1(data, p, side, aset); return (c, c); }
@@ -133,7 +136,7 @@ internal static class TacticalSkill
             case "v3": return (new V3(data, p, false), null);
             case "v3w": return (new V3(data, p, true), null);
         }
-        var inner = new ComputerAdmiralV1(data, p, side, aset);
+        IComputerAdmiral inner = onV2 ? new ComputerAdmiral(data, p, side, aset) : new ComputerAdmiralV1(data, p, side, aset);
         Policy pol = policy switch
         {
             "rotate" => new Rotate(), "aggressive" => new Aggro(), "scrwings" => new ScrWings(), "scrfight" => new ScrFight(false), "nrfight" => new NrFight(), "v2" => new V2(), "scrfight-lv" => new ScrFight(true), "pin" => new Pin(), "cover" => new Cover(), "focus" => new Focus(), "refuse" => new Refuse(),
@@ -196,7 +199,7 @@ internal static class TacticalSkill
         foreach (var u in res.Units) { int k = u.Side == ps ? 0 : 1; DealtH[k] += u.DealtHull; DealtS[k] += u.DealtShield; }
         foreach (var sv in b.DrainEvents(null).OfType<Salvo>())
             if (sv.Shooter >= 0) { var sh = res.Units[sv.Shooter]; if (!data.Class(sh.ClassName).IsSquadron) Salvoes[sh.Side == ps ? 0 : 1]++; }
-        string why = pa0 is ComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
+        string why = pa0 is IComputerAdmiral c2 ? c2.Left.ToString() : inner?.Left.ToString() ?? "";
         if (why != "") Leaves[why] = Leaves.GetValueOrDefault(why) + 1;
         foreach (var u in res.Units) if (u.End == UnitEnd.Destroyed && !data.Class(u.ClassName).IsSquadron) ShipsLost[u.Side == ps ? 0 : 1]++;
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
@@ -255,11 +258,11 @@ internal static class TacticalSkill
 
     private abstract class Policy
     {
-        public ComputerAdmiralV1 Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
+        public IComputerAdmiral Inner = null!; public TacticalData D = null!; public TacticalMath M = null!; public TacticalParams P = null!; public Side S;
         public SideView V = null!;
         /// <summary>Units the policy controls now: the inner admiral's orders for them are dropped.</summary>
         public readonly HashSet<int> Held = new();
-        public void Init(ComputerAdmiralV1 inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
+        public void Init(IComputerAdmiral inner, TacticalData d, TacticalParams p, Side s) { Inner = inner; D = d; P = p; M = new TacticalMath(d, p); S = s; }
         public virtual void Before(SideView v) { }
         public virtual void After(SideView v, IOrderSink sink) { }
         public virtual TacticalOrder? Filter(TacticalOrder o)
