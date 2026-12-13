@@ -205,6 +205,8 @@ public partial class BattleSetupScreen : Control
             x => { _s.Speed = float.Parse(x, System.Globalization.CultureInfo.InvariantCulture); }, "Test mode only: the finished game has pause and one speed.");
         Choice(v, "Damage", new[] { ("Default", "0"), ("100%", "100"), ("70%", "70"), ("50%", "50") }, _s.DamagePercent.ToString(System.Globalization.CultureInfo.InvariantCulture),
             x => { _s.DamagePercent = int.Parse(x, System.Globalization.CultureInfo.InvariantCulture); }, "How hard every gun hits in the played battle. Lower means longer battles. Default is the game's setting (50% today).");
+        Choice(v, "Backdrop", new[] { ("Stars and planet", "planet"), ("Stars", "stars"), ("Off", "off") }, _s.Backdrop,
+            x => { _s.Backdrop = x; }, "What lies behind the battle: stars and the system's planet far below, stars only, or plain black (fastest).");
         Choice(v, "Camera slant", new[] { ("45°", "45"), ("55°", "55"), ("60°", "60") }, _s.Pitch.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
             x => { _s.Pitch = float.Parse(x, System.Globalization.CultureInfo.InvariantCulture); }, "How steeply the camera looks down. 45° shows more depth, 60° reads positions best; 55° is the default.");
         return panel;

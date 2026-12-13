@@ -29,6 +29,15 @@ public partial class TacticalScreen
     /// <summary>How long a wreck stays before it shrinks away (seconds of battle time). A drawing setting, DEFAULT 30 (Admiral's item 3).</summary>
     public static float WreckSeconds = 30f;
 
+    /// <summary>The drawing test's feel case only: every third ship is drawn as if under a fifth of its hull (fires, smoke, vapour). Set on the
+    /// drawing test's own screen and dies with it; never set in play (it was static once and leaked into the next real battle).</summary>
+    public bool BenchBurnThird;
+    /// <summary>Ships drawn burning last frame only because of <see cref="BenchBurnThird"/> (the script check: zero in a real battle).</summary>
+    internal int ForcedBurning { get; private set; }
+    internal int BoltsInFlight => _bolts.Count;
+    internal int SquadronsShown => _draw.Values.Count(d => d.Squad && d.Visible && !d.Gone);
+    internal void BenchSpeed(float speed) => _speed = speed;
+
     /// <summary>Wrecks drawn now (the scripted run checks them).</summary>
     public int WrecksShown => _wrecks.Count;
     /// <summary>Puffs drawn now, glowing and smoky.</summary>
@@ -126,12 +135,14 @@ public partial class TacticalScreen
     void DamageEffects(float dt)
     {
         if (dt <= 0) return;
+        int forced = 0;
         foreach (var d in _draw.Values)
         {
             if (!d.Visible || d.Gone || d.Squad) continue;
             var u = Unit(d.Id);
             if (u == null || u.HullMax <= 0) continue;
             float h = (float)u.Hull / u.HullMax;
+            if (BenchBurnThird && d.Id % 3 == 0) { if (h > 0.18f) forced++; h = Math.Min(h, 0.18f); } // the drawing test's feel case: a third of the ships drawn burning
             if (h >= 0.5f) continue;
             float L = Math.Max(d.Length, 80);
             // fires burn in fixed spots on the hull (placed by the ship's id): one under half hull, two under a third, three under a fifth,
@@ -160,6 +171,7 @@ public partial class TacticalScreen
             }
             _burnClock[d.Id] = clock;
         }
+        ForcedBurning = forced;
     }
 
     /// <summary>The roll of a badly hurt ship: none above a quarter hull, up to 9 degrees near nothing, its side picked by its id.</summary>
