@@ -53,8 +53,8 @@ public partial class BattleSetupScreen : Control
     {
         // plain words from what the rules lead measured (#609 dd4fea8 recount, wins as the end report names them): no percentages, and
         // no claim that was not measured (Admiral). "New player" = orders attack-nearest and watches; "good admiral" = the computer admiral.
-        (BattleTestSetup.FirstName, "A small fight on open ground. A new player wins about 3 in 5, a good admiral about 2 in 3."),
-        (BattleTestSetup.FairName, "Big matched fleets, nobody owns the field. A good admiral wins about half; one order and watching nearly always loses."),
+        (BattleTestSetup.FirstName, "A small fight on open ground. Give no orders and you win about 1 in 2; send every ship at the enemy and about 2 in 3."),
+        (BattleTestSetup.FairName, "Big matched fleets, nobody owns the field. A good admiral wins about half; sending every ship at the nearest enemy nearly always loses."),
         (BattleTestSetup.HomeGroundName, "Their system: they know the debris and place second. A good admiral wins about 1 in 3."),
         (BattleTestSetup.HardName, "Their system, and a weaker Hand fleet. A good admiral wins about 1 in 5."),
     };

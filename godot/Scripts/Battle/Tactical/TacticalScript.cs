@@ -100,8 +100,8 @@ public sealed class TacticalScript
             Collective = { new() { Class = "Barricade", Count = 1 }, new() { Class = "Rake", Count = 2 }, new() { Class = "Shiv", Count = 1 }, new() { Class = "Homeward", Count = 1 },
                 new() { Class = "Wasp", Count = 1 }, new() { Class = "Dodger", Count = 1 }, new() { Class = "Fang", Count = 3 }, new() { Class = "Swift", Count = 3 }, new() { Class = "Breaker", Count = 2 } },
         },
-        // a ship under fire that cannot reply (Admiral on #610): a Defensive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
-        // but sight only 6), spotted by a passive Wasp (sight 10) that also stays out of the Mandate's reach
+        // a ship under fire that cannot reply (Admiral on #610): a Passive Mandate parked 7 steps from a Grudge (reach 8 against its 6,
+        // but sight only 6), spotted by a passive Wasp (sight 10) close by
         "underfire" => new BattleTestSetup
         {
             Name = "script-underfire", You = "Hand", Enemy = "Still", Owner = "Neutral", Diameter = 22, Seed = 1, FieldNumber = 1, Debris = 0,
@@ -1139,14 +1139,17 @@ public partial class TacticalScreen
         var them = _you == Side.Hand ? Side.Collective : Side.Hand;
         int mandate = _b.ObserverView().Own.First(u => u.Side == _eyes && u.ClassName == "Mandate").Id;
         var grudge = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Grudge");
-        SelectIds(new[] { mandate }); OrderBehaviour(Behaviour.Defensive);
+        // Passive: since the rules lead's self-defence (#609 cb5d248) a Defensive ship closes in on what hits it from beyond its reach, so
+        // the warning is for a ship that will not reply on its own (Passive, or a shooter it cannot see)
+        SelectIds(new[] { mandate }); OrderBehaviour(Behaviour.Passive);
         var wasp = _b.ObserverView().Own.First(u => u.Side == them && u.ClassName == "Wasp");
         _b.Submit(them, new SetBehaviourOrder(new[] { grudge.Id }, Behaviour.Defensive)); // fires at what is in reach, never closes
         _b.Submit(them, new SetBehaviourOrder(new[] { wasp.Id }, Behaviour.Passive));
         int myReach = Own(mandate)?.Reach?.Max() ?? -1;
         var ma = Own(mandate).Anchor;
-        var goal = _b.Field.Tiles.Where(t => _b.Field.Open(t) && Field.Steps(t, grudge.Anchor) == 7 && Field.Steps(t, wasp.Anchor) is >= 7 and <= 9)
-            .OrderBy(t => Field.Steps(t, ma)).ThenBy(Field.Order).First();
+        // as close to the spotting Wasp as can be: a quiet Passive ship is seen from fewer tiles (stealth, sheet §9)
+        var goal = _b.Field.Tiles.Where(t => _b.Field.Open(t) && Field.Steps(t, grudge.Anchor) == 7 && t != wasp.Anchor)
+            .OrderBy(t => Field.Steps(t, wasp.Anchor)).ThenBy(t => Field.Steps(t, ma)).ThenBy(Field.Order).First();
         sc.Log($"the Mandate (reach {myReach}) goes to {goal}, 7 steps from the Grudge at {grudge.Anchor} (Grudge reach {string.Join("/", grudge.Reach ?? new int[0])}, sees {grudge.Sight}; the Wasp at {wasp.Anchor} sees {wasp.Sight})");
         sc.Check(myReach >= 0 && myReach < 7, $"the Mandate cannot reach 7 steps (its reach {myReach})");
         OrderMove(new List<int> { mandate }, goal, -1, false);
