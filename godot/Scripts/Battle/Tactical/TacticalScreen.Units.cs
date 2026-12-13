@@ -155,13 +155,13 @@ public partial class TacticalScreen
             }
             d.ShownF = Mathf.Lerp(d.PrevF, d.CurF, frac);
             d.Node.Position = d.Shown;
-            d.Node.Rotation = new Vector3(0, TacticalLook.Yaw(d.ShownF), 0);
+            d.Node.Rotation = new Vector3(0, TacticalLook.Yaw(d.ShownF), ListAngle(d)); // a badly hurt ship lists (feel pass B)
         }
     }
 
     // ---------------------------------------------------------------- shots and flashes (decoration: the engine already decided every hit)
 
-    sealed class Bolt { public Vector3 From, To; public float Delay, T, Life; public Color C; public float W; public bool Hit; public float HitSize; public WeaponKind Kind; }
+    sealed class Bolt { public Vector3 From, To; public float Delay, T, Life; public Color C; public float W; public bool Hit; public float HitSize; public WeaponKind Kind; public int Target; public Vector3 Off; }
     sealed class Flash { public Vector3 At; public float Delay, T, Life, Size; public Color C; }
     readonly List<Bolt> _bolts = new();
     readonly List<Flash> _flashes = new();
@@ -178,6 +178,7 @@ public partial class TacticalScreen
         _flashMesh = Instances(FlashMesh(true), FlashPool);
         _boltBuf = new float[BoltPieces * 16];
         _flashBuf = new float[FlashPool * 16];
+        BuildWrecks();
     }
 
     MultiMeshInstance3D Instances(Mesh mesh, int n)
@@ -257,7 +258,7 @@ public partial class TacticalScreen
             var dir = (aim - from).Normalized();
             var to = hit ? aim : aim + dir * _fx.RandfRange(1500, 3000) + new Vector3(-dir.Z, 0, dir.X) * _fx.RandfRange(-500, 500);
             float life = Math.Max(0.15f, (to - from).Length() / speed);
-            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon switch { WeaponKind.HeavyCannon => 170, WeaponKind.Torpedo => 220, _ => 90 }, Kind = s.Weapon });
+            _bolts.Add(new Bolt { From = from, To = to, Delay = _fx.Randf() * 0.95f, Life = life, C = colour, W = w, Hit = hit, HitSize = s.Weapon switch { WeaponKind.HeavyCannon => 170, WeaponKind.Torpedo => 220, _ => 90 }, Kind = s.Weapon, Target = s.Target, Off = to - tgt.Shown });
         }
         if (_bolts.Count > BoltPool) _bolts.RemoveRange(0, _bolts.Count - BoltPool);
     }
@@ -267,10 +268,7 @@ public partial class TacticalScreen
     void OnDestroyed(int id)
     {
         if (!_draw.TryGetValue(id, out var d)) return;
-        float L = d.Squad ? 220 : Math.Max(150, d.Length); // a squadron going down is a cluster of small bursts, not a ship's
-        for (int i = 0; i < 14; i++)
-            _flashes.Add(new Flash { At = d.Shown + Jitter(L * 0.4f), Delay = i * 0.08f + _fx.Randf() * 0.1f, Life = 0.9f, Size = L * _fx.RandfRange(0.25f, 0.6f), C = new Color("ffd9a0") });
-        _flashes.Add(new Flash { At = d.Shown, Delay = 0.05f, Life = 1.6f, Size = L * 1.1f, C = new Color("fff2dc") });
+        BreakUp(d); // feel pass B: a blast, then the hull in charred pieces that drift for WreckSeconds (a squadron: small bursts only)
         d.Gone = true;
         d.Node.Visible = false;
         d.Visible = false;
@@ -294,9 +292,11 @@ public partial class TacticalScreen
             var b = _bolts[i];
             if (b.Delay > 0) { b.Delay -= dt; continue; }
             b.T += dt;
+            // a shot that hits follows its target, so it lands on the hull where the ship is now, not where it was when fired
+            if (b.Hit && _draw.TryGetValue(b.Target, out var td) && td.Visible && !td.Gone) b.To = td.Shown + b.Off;
             if (b.T >= b.Life)
             {
-                if (b.Hit) _flashes.Add(new Flash { At = b.To, Life = 0.25f, Size = b.HitSize, C = b.C.Lerp(Colors.White, 0.5f) });
+                if (b.Hit) HitEffect(b.Target, b.To, b.From, b.HitSize); // feel pass B: a shield flare, or sparks, fire and smoke on bare hull
                 _bolts.RemoveAt(i);
             }
         }
@@ -354,6 +354,7 @@ public partial class TacticalScreen
             Put(_flashBuf, nf++, new Transform3D(camBasis.Scaled(new Vector3(s, s, s)), f.At), c);
         }
         Push(_flashMesh, _flashBuf, nf);
+        WrecksProcess(dt);
     }
 
     static void Put(float[] buf, int i, Transform3D t, Color c)
@@ -562,6 +563,9 @@ public partial class TacticalScreen
 
     static void Diamond(CanvasItem ci, Vector2 p, float r, Color c, bool filled, float width = 1)
     {
+        // off screen (a ship near the horizon at close zoom projects tens of thousands of pixels away, where a small diamond cannot be
+        // triangulated in floats): nothing to draw
+        if (!float.IsFinite(p.X) || !float.IsFinite(p.Y) || !float.IsFinite(r) || r < 0.5f || !ci.GetViewportRect().Grow(200).HasPoint(p)) return;
         var pts = new[] { p + new Vector2(0, -r), p + new Vector2(r, 0), p + new Vector2(0, r), p + new Vector2(-r, 0) };
         if (filled) ci.DrawColoredPolygon(pts, c);
         else ci.DrawPolyline(new[] { pts[0], pts[1], pts[2], pts[3], pts[0] }, c, width);
