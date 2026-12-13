@@ -7,7 +7,7 @@ namespace PraedraViewer;
 
 // Lanes you hold (Paul 2026-12-13: "a controlled lane segment must visually represent its state ... dots transferring between the 2 systems,
 // like a very high point of view of the commercial traffic ... a small change of color"; then "so be subtle with it").
-// A great-route link that pays you a toll takes a little of your colour and carries traffic: one-pixel dots of your colour going both ways, one
+// A great-route link that pays you a toll is drawn in your colour, a little wider, and carries traffic: one-pixel dots of your colour going both ways, one
 // stream on each side of the line. A link of yours a raider has cut turns amber and its traffic stops. Pointing at a great-route link lights it,
 // and the screen shows what it gains you (GameScreen.Lanes.cs). rule: m6-lane-tolls §T-7 (own side only; the enemy's tolls are never shown).
 public partial class GalaxyView
@@ -20,8 +20,10 @@ public partial class GalaxyView
     /// <summary>The great-route link under the mouse (its index in Galaxy.Lanes), or -1. Only when no system is under it.</summary>
     public int HoveredLane { get; private set; } = -1;
 
-    // how much of your colour a paying link takes, and of amber a cut one (a small change, Paul): the line keeps its width
-    const float PayingTint = 0.45f, CutTint = 0.55f, CutRouteAlpha = 0.6f;
+    // a paying link in your full colour and a cut one in amber, both a little wider than a plain great route, so a held lane reads at the
+    // opening zoom (Paul 2026-12-13 card: "A, plus a stronger tint"; a 0.45 tint at the old width hardly showed)
+    const float PayingAlpha = 1f, CutTint = 0.85f, CutRouteAlpha = 0.9f;
+    const float HeldLaneWidth = 1.5f;        // layout px; plain great routes 1, the focused system's links 1.6
     const float LaneHoverPx = 5f;            // layout px from a link that still points at it
     const float TrafficSpacing = 28f;        // layout px between two dots of one stream, on average
     const float TrafficSpeed = 8f;           // layout px per second: slow, seen from very high up
@@ -41,13 +43,16 @@ public partial class GalaxyView
 
     bool TrafficShown => _showRoutes && (TrafficAtEveryZoom || _zoom >= NameZoom);
 
-    /// <summary>A great-route link's colour: the quiet grey, a little of yours while it pays, amber while a raider has it cut.</summary>
+    /// <summary>A great-route link's colour: the quiet grey, yours while it pays, amber while a raider has it cut.</summary>
     Color GreatLaneColor(Lane lane)
     {
         if (IsCutLane?.Invoke(lane) == true) return new Color(MajorRouteColor.Lerp(Ui.Warn, CutTint), CutRouteAlpha);
-        if (IsPayingLane?.Invoke(lane) == true) return new Color(MajorRouteColor.Lerp(SideColor(Player ?? Side.Hand), PayingTint), PayingRouteAlpha);
+        if (IsPayingLane?.Invoke(lane) == true) return new Color(SideColor(Player ?? Side.Hand), PayingAlpha);
         return new Color(MajorRouteColor, GreatRouteAlpha);
     }
+
+    /// <summary>A great-route link's width: a held link (paying or cut) a little wider than a plain one.</summary>
+    float GreatLaneWidth(Lane lane) => IsPayingLane?.Invoke(lane) == true || IsCutLane?.Invoke(lane) == true ? HeldLaneWidth : GreatRouteWidth;
 
     /// <summary>The great-route link nearest the point within LaneHoverPx, away from the dots at its ends, or -1.</summary>
     int LaneAt(Vector2 at)
