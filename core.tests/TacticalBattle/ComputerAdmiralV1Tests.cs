@@ -139,6 +139,36 @@ public class ComputerAdmiralV1Tests
         Assert.True(r.EnemyWithdrew(Side.Hand));
     }
 
+    [Fact] // m7-battle-tactical T123b (Ponytail on #611 and #614: a leave before the first shot is a refusal however hopeless the read; a reason
+           // that changes at the end is told again)
+    public void AHopelessLeaveBeforeAnyShotIsARefusal()
+    {
+        // Wasp 2 against the 10 Hand ships of T123 (open, D 30, seed 1): the read is under HandLeaveRatio before any shot, so the admiral's case is
+        // Beaten, but the reason is Refused
+        var p = new TacticalParams();
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Wasp", "Wasp"),
+            Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Decree", "Injunction", "Injunction", "Statute", "Statute"),
+            BattleSeed = 1, FieldSeed = 1, DebrisPercent = 0, Diameter = 30, KeepEvents = true,
+        };
+        var adm = Make(true, p, Side.Collective);
+        var b = TB.Create(setup, TacticalData.Default, p, null, adm);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        while (b.Phase == Phase.Running) { b.Step(); own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>()); theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        var r = b.Result!;
+        Assert.Equal(LeaveCase.Beaten, adm.Left);
+        Assert.True(r.FirstShotTick < 0 || r.FirstShotTick > adm.LeaveTick, "the fixture must leave before any shot");
+        bool hit = r.Units.Any(u => u.Side == Side.Collective && u.DealtShield + u.DealtHull > 0);
+        var want = hit ? BreakOffReason.FiredAndLeft : BreakOffReason.Refused;
+        Assert.Equal(want, r.BreakOff[(int)Side.Collective]);
+        Assert.Equal(BreakOffReason.Refused, own[0].Reason); // told at the order
+        Assert.Equal(want, own[^1].Reason); // and, if it changed, again at the end
+        Assert.Equal(want, theirs[^1].Reason);
+        Assert.False(hit); // as it stands the Wasps never hit anything: a plain refusal (the end re-tell is T123c)
+    }
+
     [Theory] // m7-battle-tactical T122c (Admiral on the #609 follow-up: once fired the Collective still leaves at once when it reads a fleet it has no
              // business fighting; CollectiveStayBreakRatio)
     [InlineData(0, 0)]

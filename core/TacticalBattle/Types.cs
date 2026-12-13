@@ -132,9 +132,9 @@ public sealed record HulksLost(int Tick, Side Side) : TacticalEvent(Tick);
 /// names the enemy capital ship it destroyed or crippled (Hit, HitClass: "after destroying the Warrant, the Collective breaks off"); Refused
 /// is told as "the Collective refuses battle" (Admiral on #609). rule: m7-battle-tactical §16.4, §16.5.8</summary>
 public sealed record BreakingOff(int Tick, Side Side, BreakOffReason Reason = BreakOffReason.None, int Hit = -1, string? HitClass = null, bool HitDestroyed = false) : TacticalEvent(Tick);
-/// <summary>Why a side broke off. rule: m7-battle-tactical §16.5.8</summary>
 /// <summary>Why a side broke off. Refused = it never hit anything; FiredAndLeft = it had hit something (a ship of the other side took damage from
-/// it) and then left on a refusal (Admiral 2026-12-13: a side that shot first did not refuse battle). rule: m7-battle-tactical §16.5.8</summary>
+/// it, squadrons included) and then left on a refusal (Admiral 2026-12-13: a side that shot first did not refuse battle); a leave before the
+/// first shot is Refused whatever the read, Beaten only after it. rule: m7-battle-tactical §16.5.8</summary>
 public enum BreakOffReason { None = 0, AfterHit = 1, Refused = 2, Beaten = 3, Late = 4, FiredAndLeft = 5 }
 public enum BlockCause { Interdiction = 0, Held = 1 }
 /// <summary>The sector of the field around the centre hex: on hexes only the 6 hex directions N, NE, SE, S, SW, NW are used (E and W never), or the centre hex itself. rule: m7-battle-tactical §15.1</summary>

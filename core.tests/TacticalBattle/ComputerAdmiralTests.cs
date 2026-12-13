@@ -350,6 +350,39 @@ public class ComputerAdmiralTests
         }
     }
 
+    private sealed class RefuseFirst : ITacticalAdmiral
+    {
+        public void Think(SideView view, IOrderSink orders) { if (view.Tick == 0) orders.Submit(new BreakOffOrder(BreakOffReason.Refused, -1)); }
+    }
+
+    [Fact] // m7-battle-tactical T123c (Ponytail on #611: a refusal that later hits something becomes FiredAndLeft, and both sides are told again)
+    public void ARefusalThatLaterHitsIsToldAgainAsFiredAndLeft()
+    {
+        var setup = new TacticalSetup
+        {
+            Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Mandate", "Mandate"),
+            Diameter = 30, DebrisPercent = 0, BattleSeed = 1, KeepEvents = true,
+        };
+        var b = TB.Create(setup, null, Quiet, null, new RefuseFirst());
+        b.PutForTest(0, new Tile(0, -6), 3);
+        b.PutForTest(1, new Tile(0, 12), 0); b.PutForTest(2, new Tile(2, 12), 0); // far out of reach: nothing is hit when it refuses
+        foreach (int id in new[] { 1, 2 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        b.Begin();
+        var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
+        void Drain() { own.AddRange(b.DrainEvents(Side.Collective).OfType<BreakingOff>()); theirs.AddRange(b.DrainEvents(Side.Hand).OfType<BreakingOff>()); }
+        for (int k = 0; k < 20; k++) { b.Step(); Drain(); }
+        Assert.Equal(BreakOffReason.Refused, Assert.Single(own).Reason);
+        b.PutForTest(1, new Tile(0, -1), 0); // a Mandate comes into its reach and its sight: it fires
+        for (int k = 0; k < 300 && b.Result == null; k++)
+        {
+            b.Step(); Drain();
+            if (b.Result == null && b.Phase == Phase.Running && b.ObserverView().Own.Any(u => u.Id == 1 && u.Shield < u.ShieldMax)) b.KillForTest(0);
+        }
+        Assert.Equal(BreakOffReason.FiredAndLeft, b.Result!.BreakOff[(int)Side.Collective]);
+        Assert.Equal(new[] { BreakOffReason.Refused, BreakOffReason.FiredAndLeft }, own.Select(o => o.Reason));
+        Assert.Equal(BreakOffReason.FiredAndLeft, theirs[^1].Reason);
+    }
+
     [Theory] // m7-battle-tactical T117, §16.5.8 fog (Ponytail on #609: the notice must not tell the breaking side what it never saw)
     [InlineData(0)] // names a ship it never saw: no name
     [InlineData(1)] // names a ship it saw, alive: named, not destroyed
