@@ -194,6 +194,7 @@ public partial class GalaxyView : Control
         InitTerritory();
         InitZones();
         InitHalos();
+        InitTraffic();
         ResetView();
     }
 
@@ -352,9 +353,10 @@ public partial class GalaxyView : Control
     void HoverAt(Vector2 at)
     {
         int h = Pick(at);
-        int hs = h >= 0 ? -1 : SectorAt(at);
-        if (h == Hovered && hs == HoveredSector) return;
-        Hovered = h; HoveredSector = hs;
+        int hl = h >= 0 ? -1 : LaneAt(at);   // a great-route link, when no dot is under the mouse
+        int hs = h >= 0 || hl >= 0 ? -1 : SectorAt(at);
+        if (h == Hovered && hs == HoveredSector && hl == HoveredLane) return;
+        Hovered = h; HoveredSector = hs; HoveredLane = hl;
         MouseDefaultCursorShape = h >= 0 || hs >= 0 ? CursorShape.PointingHand : CursorShape.Arrow;
         StateChanged?.Invoke(); QueueRedraw();
     }
@@ -366,7 +368,7 @@ public partial class GalaxyView : Control
     public override void _Notification(int what)
     {
         if (what == NotificationMouseExit) MousePos = null;
-        if (what == NotificationMouseExit && (Hovered != -1 || HoveredSector != -1)) { Hovered = -1; HoveredSector = -1; StateChanged?.Invoke(); QueueRedraw(); }
+        if (what == NotificationMouseExit && (Hovered != -1 || HoveredSector != -1 || HoveredLane != -1)) { Hovered = -1; HoveredSector = -1; HoveredLane = -1; StateChanged?.Invoke(); QueueRedraw(); }
         if (what == NotificationResized) Changed();
     }
 
@@ -497,9 +499,12 @@ public partial class GalaxyView : Control
             var lane = Galaxy.Lanes[_drawOrder[k]];
             var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
             if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
-            if (lane.Tier == 1) DrawLine(a, b, new Color(MajorRouteColor, IsPayingLane?.Invoke(lane) == true ? PayingRouteAlpha : GreatRouteAlpha), GreatRouteWidth, true);
+            if (lane.Tier == 1) DrawLine(a, b, GreatLaneColor(lane), GreatRouteWidth, true);   // yours paying, cut, or plain (GalaxyView.Traffic.cs)
             else DrawLine(a, b, new Color(LaneColor, RouteAlpha), RouteWidth, true);
         }
+        // the great-route link under the mouse lights up as the focused system's links do (its card: GameScreen.Lanes.cs)
+        if (_showRoutes && HoveredLane >= 0 && HoveredLane < Galaxy.Lanes.Count)
+            DrawLine(SystemScreen(Galaxy.Lanes[HoveredLane].A), SystemScreen(Galaxy.Lanes[HoveredLane].B), new Color(1f, 1f, 1f, 0.7f), FocusGreatWidth, true);
         // route links of the focused system, drawn on top
         if (_showRoutes && focus >= 0)
             foreach (var nb in Galaxy.NeighboursOf(focus))

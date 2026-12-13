@@ -127,6 +127,27 @@ public class LaneTollTests
         Assert.Equal(h.Economy.BaseCapacity(Side.Hand) + 99, h.Economy.Capacity(Side.Hand));
     }
 
+    // m6-lane-tolls T-4: the screens' query names the links that earn the bonus: all 6 with the capital on the road, none once its stretch is broken off
+    [Fact]
+    public void T_4_JoinedLinksQuery()
+    {
+        var h = Host();
+        Hold(h, Side.Hand, Road);
+        Days(h, 1);
+        Assert.Equal(h.Tolls.PayingLinks(Side.Hand), h.Tolls.JoinedLinks(Side.Hand));
+        Assert.Equal(10, h.Tolls.BonusPercentOf(Side.Hand));
+        Assert.Equal(20, h.Tolls.BonusPercentOf(Side.Collective));
+        var h2 = Host();
+        Hold(h2, Side.Hand, "Pyrite", "Hartwell", "Stibium", "Tiryal", "Nalivol", "Lowlight"); // Ardlinn neutral, the capital not held
+        Days(h2, 1);
+        Assert.Empty(h2.Tolls.JoinedLinks(Side.Hand));
+        Assert.Equal(4, h2.Tolls.PayingLinks(Side.Hand).Count);
+        Assert.True(h.Tolls.NearCapital(Side.Hand, "Charter"));
+        Assert.True(h.Tolls.NearCapital(Side.Hand, "Pyrite"));      // one lane from Charter (CapitalJoinHops 1)
+        Assert.False(h.Tolls.NearCapital(Side.Hand, "Stibium"));
+        Assert.False(h2.Tolls.NearCapital(Side.Hand, "Pyrite"));    // the capital not held: no capital, nothing near it
+    }
+
     // m6-lane-tolls T-3: a stretch of 5 stops is 4 links = 60, no capital needed (Decided: every held segment pays on its own)
     [Fact]
     public void T_3_FiveStopsPayFourLinks()

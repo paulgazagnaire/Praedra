@@ -42,8 +42,9 @@ public partial class GameScreen
         if (_pickMission) UpdateMissionPreview();
         // the card only over a dot (pick 8): over a sector's open space its outline, name and system names already say it all
         int h = _view.Hovered;
-        if (h >= 0 && !InMoveMode) ShowHover(HoverText(h), h);
-        else ShowHover(null);
+        if (h >= 0 && !InMoveMode) { HideLaneHover(); ShowHover(HoverText(h), h); }
+        else if (_view.HoveredLane >= 0 && !InMoveMode) ShowLaneHover(_view.HoveredLane);   // a great-route link: what it gains you (GameScreen.Lanes.cs)
+        else { HideLaneHover(); ShowHover(null); }
 
         if (_view.Selected != _lastSelectedSystem || _view.SelectedFleet != _lastSelectedFleet)
         {
