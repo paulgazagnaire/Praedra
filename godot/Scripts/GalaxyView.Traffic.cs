@@ -90,6 +90,11 @@ public partial class GalaxyView
         return h + 0x9E3779B9u;
     }
 
+    /// <summary>Lanes and dashes in game pixels (1 layout px, 2 screen px on Retina; Paul 22:08 "I kinda think that would look better"), or in
+    /// single screen pixels (off).</summary>
+    public static bool TrafficInGamePixels = true;
+    static float TrafficCell(GalaxyView v) => TrafficInGamePixels ? v.LayoutPx() : 1f;   // screen pixels per traffic pixel
+
     sealed partial class TrafficLayer : Node2D
     {
         readonly GalaxyView _v;
@@ -107,7 +112,7 @@ public partial class GalaxyView
         public override void _Process(double delta)
         {
             if (!_v._showRoutes || _v.IsPayingLane == null) return;
-            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond);
+            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond / TrafficCell(_v));
             if (shift == _shift) return;
             _shift = shift;
             QueueRedraw();
@@ -116,10 +121,10 @@ public partial class GalaxyView
         public override void _Draw()
         {
             if (!_v._showRoutes || _v.IsPayingLane == null || _v.Galaxy == null) return;
-            float unit = _v.LayoutPx();   // screen pixels per layout pixel (2 on a Retina screen)
-            var screen = new Rect2(Vector2.Zero, _v.Size * unit).Grow(4);   // in screen pixels, from the map's own origin
+            float unit = _v.LayoutPx() / TrafficCell(_v);   // traffic pixels per layout pixel (2 for single screen pixels on a Retina screen, else 1)
+            var screen = new Rect2(Vector2.Zero, _v.Size * unit).Grow(4);   // in traffic pixels, from the map's own origin
             var col = new Color(MajorRouteColor, PayingRouteAlpha);       // today's colour of a paying link (Paul: keep it for now)
-            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond);
+            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond / TrafficCell(_v));
             _pts.Clear(); _idx.Clear();
             for (int k = 0; k < _v.Galaxy.Lanes.Count; k++)
             {
