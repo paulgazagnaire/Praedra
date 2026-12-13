@@ -150,7 +150,9 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         if (!_leaving && theirs.Count > 0)
         {
             LeaveCase why = LeaveCase.None;
-            if (ratio < _a.HandLeaveRatio) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
+            // the Collective that has exchanged fire stays until it has lost a ship (CollectiveStaysOnceFired). rule: §16.5.8
+            bool committed = _style == Side.Collective && _a.CollectiveStaysOnceFired && _firstShot >= 0 && ShipsLost(view) == 0;
+            if (ratio < _a.HandLeaveRatio && !committed) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
             else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
             if (why != LeaveCase.None)
             {
@@ -631,6 +633,9 @@ public sealed class ComputerAdmiral : IComputerAdmiral
 
     /// <summary>Cost we have lost: each own capital ship's cost x the hull share it has lost, its whole cost once it is gone (destroyed; one ordered
     /// out keeps the damage it had when it left).</summary>
+    /// <summary>Own capital ships destroyed (not those ordered out). rule: §16.5.8</summary>
+    private int ShipsLost(SideView view) => _ownCost.Keys.Count(id => !_wentOut.Contains(id) && view.Own.All(o => o.Id != id));
+
     private long OwnLost(SideView view)
     {
         long lost = 0;

@@ -54,7 +54,7 @@ internal static class TacticalSkill
             lostP += lp; lostO += lo; trade.Add(lo - lp);
             if (res.EndedByCap) caps++;
             if (pl) pLeft++; if (ol) oLeft++;
-            if (Environment.GetEnvironmentVariable("SKILL_SEEDS") == "1") Console.WriteLine($"    seed {s}: {(pWin ? "policy" : oWin ? "other" : "none")} end {res.Ticks / 10} s lost policy {lp:F0} other {lo:F0}");
+            if (Environment.GetEnvironmentVariable("SKILL_SEEDS") == "1") Console.WriteLine($"    seed {s}: {(pWin ? "policy" : oWin ? "other" : "none")} end {res.Ticks / 10} s ({res.Ticks} ticks, hash {res.Hash:X16}) lost policy {lp:F0} other {lo:F0}");
         }
         trade.Sort();
         Console.WriteLine($"| {row} | {policy} ({ps}) | {n} | {pw} | {ow} | {nw} | {lostO / n:F0} / {lostP / n:F0} | {trade.Average():F0} ({trade[n / 4]:F0} / {trade[n / 2]:F0} / {trade[3 * n / 4]:F0}) | {trade.Count(x => x > 0)} | {pLeft} / {oLeft} | {caps} | {Refused} {string.Join(",", Why.Select(kv => kv.Key + ":" + kv.Value))} | {Beams} | {Acts / Math.Max(1, n)} |");
@@ -88,6 +88,7 @@ internal static class TacticalSkill
             Console.WriteLine($"    capital ships lost a battle: policy side {ShipsLost[0] / (double)n:F2}, other {ShipsLost[1] / (double)n:F2}; policy side's leaves: " + string.Join(", ", Leaves.Select(kv => kv.Key + " " + kv.Value)));
             var rl = RaidLen.OrderBy(x => x).ToList();
             Console.WriteLine($"    OUTCOME policy side: wins by cost {WinsByCost}, field held {FieldHeld}; " + string.Join(", ", Outcomes.Select(kv => kv.Key + " " + kv.Value)));
+            Console.WriteLine($"    MARKS: something destroyed {SomethingDies}, Collective left having lost nothing {CollUnhurt} (after fire, nobody lost anything {CollUnhurtNobody})");
             Console.WriteLine($"    Collective raids {rl.Count}: with a hit {RaidHit}; from the first shot median {(rl.Count == 0 ? 0 : rl[rl.Count / 2])} s; Collective break-offs: " + string.Join(", ", CollEnds.Select(kv => kv.Key + " " + kv.Value)));
         }
         if (Environment.GetEnvironmentVariable("SKILL_ORDERS") == "1")
@@ -113,7 +114,7 @@ internal static class TacticalSkill
     private static readonly SortedDictionary<string, int> Leaves = new(StringComparer.Ordinal);
     private static readonly long[] ShipsLost = new long[2];
     private static readonly List<int> RaidLen = new();
-    private static int RaidHit, WinsByCost, FieldHeld;
+    private static int RaidHit, WinsByCost, FieldHeld, SomethingDies, CollUnhurt, CollUnhurtNobody;
     private static readonly SortedDictionary<string, int> Outcomes = new(StringComparer.Ordinal);
     private static readonly SortedDictionary<string, int> CollEnds = new(StringComparer.Ordinal);
     private static readonly List<List<Tile>> Tracks = new();
@@ -161,6 +162,7 @@ internal static class TacticalSkill
             case "nearest": return (new Nearest(), null);
             case "idle": return (new Idle(), null);
             case "move90": return (new MoveOnce(900), null);
+            case "one75": return (new OneShip(750), null);
             case "v3": return (new V3(data, p, false), null);
             case "v3w": return (new V3(data, p, true), null);
         }
@@ -186,7 +188,7 @@ internal static class TacticalSkill
             FieldSeed = Environment.GetEnvironmentVariable("SKILL_FIELD") is string fs ? ulong.Parse(fs) : seed, BattleSeed = seed, DebrisPercent = r.Debris, KeepEvents = true,
         };
         Side os = ps == Side.Hand ? Side.Collective : Side.Hand;
-        var (pa0, inner) = Make(policy, ps, Aset, data, p);
+        var (pa0, inner) = policy == "film" ? (new FilmOne(seed), null) : Make(policy, ps, Aset, data, p);
         var (other0, _) = Make(OtherPolicy, os, OAset, data, p);
         ITacticalAdmiral pa = new Counting(pa0, 0), other = new Counting(other0, 1);
         var b = ps == Side.Hand ? TacticalBattle.Create(setup, data, p, pa, other) : TacticalBattle.Create(setup, data, p, other, pa);
@@ -219,6 +221,14 @@ internal static class TacticalSkill
             int R = res.D / 2;
             string z = zone is not Tile zt ? "none" : Field.Steps(zt, new Tile(0, 0)) * 3 <= R ? "centre" : Dirs.AsCompass[Dirs.Toward(new Tile(0, 0), zt)].ToString();
             Zones[z] = Zones.GetValueOrDefault(z) + 1;
+        }
+        else if (pa0 is FilmOne fo && fo.Spec is string[] sp)
+        {
+            // the film's order goes in at its exact tick, not on an admiral's beat (the engine applies it at the start of that tick)
+            b.Begin();
+            int at = int.Parse(sp[1]);
+            while (b.Phase == Phase.Running) { if (b.Tick == at) fo.Give(b, ps); b.Step(); }
+            res = b.Result!;
         }
         else res = b.Run();
         var ev = b.DrainEvents(ps);
@@ -264,6 +274,11 @@ internal static class TacticalSkill
         { var oc = res.Outcome[(int)ps]; Outcomes[oc.ToString()] = Outcomes.GetValueOrDefault(oc.ToString()) + 1; if (oc.IsWin()) WinsByCost++;
           if (oc is TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused) FieldHeld++; }
         bool Left(Side sd) => res.Units.Any(u => u.Side == sd && u.End == UnitEnd.Retreated && !data.Class(u.ClassName).IsSquadron);
+        // the Admiral's First battle marks (2026-12-13): something destroyed on either side; the Collective leaves having lost nothing (and of
+        // those, after fire was exchanged with nobody losing anything)
+        { long lh = res.CostLost[(int)Side.Hand], lc = res.CostLost[(int)Side.Collective];
+          if (lh + lc > 0) SomethingDies++;
+          if (Left(Side.Collective) && lc == 0) { CollUnhurt++; if (res.FirstShotTick >= 0 && lh == 0) CollUnhurtNobody++; } }
         return (res, Left(ps), Left(os));
     }
 
@@ -378,6 +393,44 @@ internal static class TacticalSkill
     private sealed class Idle : ITacticalAdmiral
     {
         public void Think(SideView v, IOrderSink sink) { }
+    }
+
+    // the screen's filmed one-order play (Admiral 2026-12-13, film-strips/first-battle-seeds-v2/replay): per seed one order, exactly as the
+    // engine's order log has it: SKILL_FILM="seed:tick:unit:A:target;seed:tick:unit:M:x,y;..." (no entry for a seed = no order)
+    private sealed class FilmOne : ITacticalAdmiral
+    {
+        public readonly string[]? Spec;
+        public FilmOne(ulong seed) => Spec = (Environment.GetEnvironmentVariable("SKILL_FILM") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.Split(':')).FirstOrDefault(x => x[0] == seed.ToString());
+        public void Think(SideView v, IOrderSink sink) { } // the order is given by the run loop at its exact tick
+        public void Give(TacticalBattle b, Side side)
+        {
+            int u = int.Parse(Spec![2]);
+            if (Spec[3] == "A") b.Submit(side, new AttackOrder(new[] { u }, int.Parse(Spec[4])));
+            else { var xy = Spec[4].Split(','); b.Submit(side, new MoveOrder(new[] { u }, new[] { new Tile(int.Parse(xy[0]), int.Parse(xy[1])) })); }
+        }
+    }
+
+    // the screen's filmed play as a permanent row (Admiral 2026-12-13): at 1:15 the own capital ship nearest the fleet's middle attacks the enemy
+    // nearest it that is seen; with none seen it moves 5 steps toward the field's centre; then nothing
+    private sealed class OneShip : ITacticalAdmiral
+    {
+        private readonly int _at; private bool _done;
+        public OneShip(int at) => _at = at;
+        public void Think(SideView v, IOrderSink sink)
+        {
+            if (_done || v.Tick < _at) return;
+            _done = true;
+            var own = v.Own.Where(u => !u.IsSquadron && u.Order != OrderKind.Retreat).ToList();
+            if (own.Count == 0) return;
+            var c = Mean(own);
+            var u = own.OrderBy(x => Field.Dist2(x.Anchor, c)).ThenBy(x => x.Id).First();
+            var e = v.Enemies.Where(x => !x.IsSquadron).OrderBy(x => Field.Steps(x.Anchor, u.Anchor)).ThenBy(x => x.Id).FirstOrDefault();
+            if (e != null) { sink.Submit(new AttackOrder(new[] { u.Id }, e.Id)); return; }
+            var to = Enumerable.Range(-6, 13).SelectMany(dx => Enumerable.Range(-6, 13).Select(dy => new Tile(u.Anchor.X + dx, u.Anchor.Y + dy)))
+                .Where(t => Field.Steps(u.Anchor, t) == 5).OrderBy(t => Field.Steps(t, new Tile(0, 0))).ThenBy(t => t.X).ThenBy(t => t.Y).First();
+            sink.Submit(new MoveOrder(new[] { u.Id }, new[] { to }));
+        }
     }
 
     private sealed class MoveOnce : ITacticalAdmiral

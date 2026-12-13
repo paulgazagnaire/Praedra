@@ -59,6 +59,30 @@ public class ComputerAdmiralV1Tests
 
     private static ComputerAdmiralV1 Adm(Side s) => new(TacticalData.Default, NoClose, s);
 
+    [Theory] // m7-battle-tactical T122 (Admiral 2026-12-13: a Collective that has exchanged fire does not leave unhurt; lever CollectiveStaysOnceFired)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheCollectiveStaysOnceFiredUntilItLosesAShip(bool stays)
+    {
+        // the old First battle (Rake 2 + Grudge v Mandate 3 + Statute, open, 8% debris), the Hand giving no orders, seeds 1-10: as adopted the
+        // Collective reads itself beaten once it sees the whole Hand fleet and leaves after the first shot with no ship lost (the film's seeds
+        // 1, 2, 3, 7, 10); with the lever on it never leaves "beaten" before it has lost a ship
+        int unhurtBeaten = 0;
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays };
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Statute"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
+            if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
+        }
+        if (stays) Assert.Equal(0, unhurtBeaten);
+        else Assert.True(unhurtBeaten >= 3, $"only {unhurtBeaten} unhurt 'beaten' leaves: the case is empty");
+    }
+
     [Fact] // m7-battle-tactical T84 (spec test 1: T37 and T38 against the computer admiral)
     public void ComputerAdmiralSeesOnlyItsFog()
     {

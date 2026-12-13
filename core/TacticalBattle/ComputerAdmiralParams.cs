@@ -105,6 +105,10 @@ public sealed record ComputerAdmiralParams
     /// lose by more than this percent of its own starting cost; with it on, a hit side under CollectiveLeaveRatio leaves at once (0 = off: any
     /// deficit turns it). rule: m7-battle-tactical §16.5.8 (Admiral on report 23)</summary>
     public int CollectiveTradeMarginPercent { get; init; } = 0;
+    /// <summary>Version 2, the Collective's character: once fire has been exchanged it does not leave under HandLeaveRatio until it has lost a
+    /// capital ship; refusing battle happens before the first shot or not at all (Admiral 2026-12-13: a First battle where the Collective leaves
+    /// unhurt half the time is the fleeing AI the Steam data punishes). Admiral DEFAULT on (2026-12-13, report 23 appendix E). rule: m7-battle-tactical §16.5.8</summary>
+    public bool CollectiveStaysOnceFired { get; init; } = true;
     /// <summary>Version 2's fleet target is kept this long after it was last seen (10 s, the script's focus memory). rule: §16.4.5</summary>
     public int TargetMemoryTicks { get; init; } = 100;
     /// <summary>Version 2's fleet target changes only for a kill at most this share of the current one's time (70%: 30% quicker). rule: §16.4.5</summary>
