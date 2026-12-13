@@ -18,7 +18,7 @@ public sealed partial class TacticalBattle
             switch (u.Kind)
             {
                 case OrderKind.Attack:
-                    if (u.SelfDefence && SelfDefenceEnds(u)) break;
+                    if (u.SelfDefence && (SelfDefenceEnds(u) || AtLeash(u) && StopAtLeash(u))) break;
                     PlanAttackBeat(u); break;
                 case OrderKind.HoldBeam: PlanAttackBeat(u); break; // closes like an attack, to beam reach. rule: m7-battle-tactical §15.2
                 case OrderKind.Move when u.Auto && u.Beh == Behaviour.Defensive: SelfDefend(u); break; // going back to its post
@@ -90,10 +90,13 @@ public sealed partial class TacticalBattle
     private bool SelfDefend(U u)
     {
         if (!_p.SelfDefence || u.C.IsSquadron || !u.C.HasWeapon) return false;
-        bool hit = u.Assailant >= 0 && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks;
-        if (hit && _u[u.Assailant] is var a && a.OnField && _seen[u.S][a.Id] && SublightNow(u) > 0 && !CanReply(u, a))
+        if (!_p.SelfDefenceOnOwnGround && _setup.Owner is Side ow && Si(ow) == u.S) return false; // measured lever: the home side keeps its posts
+        bool hit = UnderFire(u);
+        if (u.OrderedUnderFire) { if (hit) return false; u.OrderedUnderFire = false; } // its own order holds until it is quiet again
+        if (hit && _u[u.Assailant] is var a && a.OnField && _seen[u.S][a.Id] && SublightNow(u) > 0 && !CanReply(u, a) && !AtLeash(u))
         {
-            if (!u.HasPost) { u.HasPost = true; u.Post = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Anchor; u.PostFacing = u.Kind == OrderKind.Move ? u.FinalFacing : u.Facing; }
+            // the leash's centre is where the defence began; hit again on its way back, it keeps that centre
+            if (!u.HasPost) { if (!(u.Auto && u.Kind == OrderKind.Move)) u.DefenceFrom = u.Anchor; u.HasPost = true; u.Post = u.Kind == OrderKind.Move && u.Waypoints.Count > 0 ? u.Waypoints[^1] : u.Anchor; u.PostFacing = u.Kind == OrderKind.Move ? u.FinalFacing : u.Facing; }
             ClearOrder(u);
             u.Kind = OrderKind.Attack; u.Target = a.Id; u.Auto = true; u.SelfDefence = true;
             PlanAttackBeat(u);
@@ -110,6 +113,21 @@ public sealed partial class TacticalBattle
         }
         return false;
     }
+
+    /// <summary>A ship on self-defence has gone SelfDefenceLeashSteps from where its defence began. rule: m7-battle-tactical §12</summary>
+    private bool AtLeash(U u) => _p.SelfDefenceLeashSteps > 0 && u.HasPost && Field.Steps(u.Anchor, u.DefenceFrom) >= _p.SelfDefenceLeashSteps;
+
+    /// <summary>At the leash it stops (the post is kept) and waits for quiet. rule: m7-battle-tactical §12</summary>
+    private bool StopAtLeash(U u)
+    {
+        bool post = u.HasPost; var at = u.Post; int pf = u.PostFacing; var from = u.DefenceFrom;
+        ClearOrder(u);
+        u.HasPost = post; u.Post = at; u.PostFacing = pf; u.DefenceFrom = from;
+        return true;
+    }
+
+    /// <summary>An enemy capital ship it saw has hit it within SelfDefenceQuietTicks. rule: m7-battle-tactical §12</summary>
+    private bool UnderFire(U u) => u.Assailant >= 0 && Tick - u.AssailedTick < _p.SelfDefenceQuietTicks;
 
     /// <summary>The self-defence Attack is over: the assailant is gone or unseen (no chase), or it has not hit us for SelfDefenceQuietTicks. The
     /// ship stops (its post is kept; Behave takes it back once quiet). rule: m7-battle-tactical §12</summary>
@@ -738,9 +756,10 @@ public sealed partial class TacticalBattle
             v.LastHitBeat = beat;
             if (!v.C.IsSquadron)
             {
-                // who hit it hardest this beat among enemy capital ships (ties lowest id): its self-defence target. rule: m7-battle-tactical §12
+                // who hit it hardest this beat among the enemy capital ships its side sees or that firing reveals (ties lowest id): its
+                // self-defence target; an unseen shooter is never one (Ponytail on #609). rule: m7-battle-tactical §12
                 U? hardest = null; long most = 0;
-                foreach (var r in v.Recs.Where(r => !r.A.C.IsSquadron && r.A.S != v.S).GroupBy(r => r.A.Id).OrderBy(g => g.Key))
+                foreach (var r in v.Recs.Where(r => !r.A.C.IsSquadron && r.A.S != v.S && (_seen[v.S][r.A.Id] || r.A.RevealUntil >= Tick)).GroupBy(r => r.A.Id).OrderBy(g => g.Key))
                 {
                     long d = r.Sum(x => x.Dmg);
                     if (d > most) { most = d; hardest = r.First().A; }

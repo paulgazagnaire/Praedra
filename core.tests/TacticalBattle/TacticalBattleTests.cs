@@ -1494,6 +1494,164 @@ public class TacticalBattleTests
         Assert.True(worst <= 2, $"the Grudge fired {worst} salvoes in a row unanswered");
     }
 
+    [Theory] // m7-battle-tactical T121b (Ponytail on #609: self-defence under real fog; an unseen shooter, lost sight, the way back to post)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void SelfDefenceNeedsASeenAttackerAndEndsAtItsPost(int seed, bool reveals)
+    {
+        // default sight (Mandate 6, Wasp 10): three Defensive Mandates; a Grudge (reach 8) is put 7 steps from the nearest, out of their
+        // sight, and a Passive Wasp 9 steps out spots for it. reveals false (FiringRevealsTicks 0): the Mandates never see who hits them, so
+        // they never move (an unseen shooter is no self-defence target). reveals true (the default): firing shows the Grudge, the Mandates
+        // close; then both Collective ships go Passive and fly off: once the Grudge is out of sight no Mandate keeps an Attack (no chase), and
+        // after the quiet time each is back on the tile it stood on, its view no longer flagged
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var p = reveals ? new TacticalParams() : new TacticalParams { FiringRevealsTicks = 0 };
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Mandate", "Mandate", "Mandate"), Collective = S(Commander.Player, "Grudge", "Wasp"),
+            FieldSeed = (ulong)seed, BattleSeed = (ulong)seed, DebrisPercent = 0, Diameter = 30,
+        }, null, p);
+        b.Begin();
+        const int grudge = 0, wasp = 1; // ids: the Collective's capital ships first, then the Hand's
+        var hand = b.View(Side.Hand).Own.Select(u => u.Id).ToList();
+        var posts = b.View(Side.Hand).Own.ToDictionary(u => u.Id, u => u.Anchor);
+        int Near(Tile t) => posts.Values.Min(a => Field.Steps(a, t));
+        var line = Enumerable.Range(-14, 29).Select(y => new Tile(0, y)).OrderBy(t => Field.Steps(t, new Tile(0, 0))).ToList();
+        var gt = line.First(t => Near(t) == 7);
+        var wt = line.Where(t => Near(t) == 9).OrderBy(t => Field.Steps(t, gt)).First();
+        b.PutForTest(grudge, gt, 0);
+        b.PutForTest(wasp, wt, 0);
+        b.SetBehaviourForTest(wasp, Behaviour.Passive);
+        Assert.Empty(b.View(Side.Hand).Enemies); // the Mandates see neither
+        b.Submit(Side.Collective, new AttackOrder(new[] { grudge }, hand.OrderBy(h => Field.Steps(posts[h], gt)).First()));
+        int hits = 0, flagged = 0;
+        bool moved = false;
+        for (int i = 0; i < 600 && b.Phase == Phase.Running; i++)
+        {
+            b.Step();
+            hits += b.DrainEvents(null).OfType<Salvo>().Count(sv => sv.Shooter == grudge && hand.Contains(sv.Target) && sv.Hits > 0);
+            var own = b.View(Side.Hand).Own;
+            if (own.Any(u => u.SelfDefence)) flagged++;
+            if (own.Any(u => u.Anchor != posts[u.Id])) moved = true;
+            if (reveals && flagged > 0 && i > 300) break;
+        }
+        Assert.True(hits > 0, "the Grudge never hit"); // the case is not empty: the Mandates are being hit
+        if (!reveals)
+        {
+            Assert.Equal(0, flagged);
+            Assert.False(moved, "a Mandate moved on an unseen shooter");
+            Assert.All(b.View(Side.Hand).Own, u => Assert.Equal(OrderKind.None, u.Order));
+            return;
+        }
+        Assert.True(flagged > 0 && moved, "the Mandates never closed on a seen attacker");
+        // both Collective ships stop firing and leave towards the far side
+        var away = line.Where(t => Near(t) >= 16 && Field.Steps(t, gt) < Field.Steps(t, posts.Values.First())).OrderBy(t => Near(t)).Last();
+        b.SetBehaviourForTest(grudge, Behaviour.Passive);
+        b.Submit(Side.Collective, new MoveOrder(new[] { grudge, wasp }, new[] { away }));
+        int unseenTicks = 0, chase = 0, home = -1;
+        for (int i = 0; i < 1200 && b.Phase == Phase.Running; i++)
+        {
+            b.Step();
+            b.DrainEvents(null);
+            var v = b.View(Side.Hand);
+            bool unseen = v.Enemies.All(e => e.Id != grudge);
+            unseenTicks = unseen ? unseenTicks + 1 : 0;
+            if (unseenTicks > 10 && v.Own.Any(u => u.Order == OrderKind.Attack)) chase++; // one beat to notice
+            if (home < 0 && unseenTicks > 0 && v.Own.All(u => u.Anchor == posts[u.Id] && u.Order == OrderKind.None && !u.SelfDefence && (u.Path == null || u.Path.Count == 0))) home = b.Tick;
+        }
+        Assert.Equal(0, chase);
+        Assert.True(home > 0, "the Mandates never went back to their posts");
+    }
+
+    [Theory] // m7-battle-tactical T121d (the self-defence levers, Ponytail on #609; Admiral 2026-12-13: SelfDefenceOnOwnGround DEFAULT off)
+    [InlineData(0, false, false)] // defaults, open field: they close (T121)
+    [InlineData(1, false, false)] // leash 1: none goes more than 1 step from where its defence began
+    [InlineData(0, false, true)]  // defaults, the Hand at home: the Mandates keep their posts
+    [InlineData(0, true, true)]   // own-ground lever on, the Hand at home: they close as in the open
+    public void SelfDefenceLeversLeashAndOwnGround(int leash, bool ownGround, bool handHome)
+    {
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var p = new TacticalParams { SightBase = 12, SelfDefenceLeashSteps = leash, SelfDefenceOnOwnGround = ownGround };
+        if (!ownGround) Assert.Equal(new TacticalParams().SelfDefenceOnOwnGround, ownGround); // the DEFAULT (Admiral: off)
+        var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Mandate", "Mandate", "Mandate"), Collective = S(Commander.Player, "Grudge"),
+            FieldSeed = 1, BattleSeed = 1, DebrisPercent = 0, Diameter = 24, Owner = handHome ? Side.Hand : null,
+        }, data, p);
+        if (b.Phase != Phase.Running) b.Begin();
+        int g = b.View(Side.Collective).Own.Single().Id;
+        var start = b.View(Side.Hand).Own.ToDictionary(u => u.Id, u => u.Anchor);
+        var goal = Enumerable.Range(-11, 24).Select(y => new Tile(0, -y)).First(t => start.Values.Min(a => Field.Steps(a, t)) == 7);
+        b.Submit(Side.Collective, new MoveOrder(new[] { g }, new[] { goal }));
+        int far = 0, hits = 0;
+        for (int i = 0; i < 1200 && b.Phase == Phase.Running; i++)
+        {
+            b.Step();
+            hits += b.DrainEvents(null).OfType<Salvo>().Count(sv => sv.Shooter == g && sv.Hits > 0);
+            foreach (var u in b.View(Side.Hand).Own) far = Math.Max(far, Field.Steps(u.Anchor, start[u.Id]));
+        }
+        Assert.True(hits > 0, "the Grudge never hit");
+        if (!ownGround && handHome) Assert.Equal(0, far);
+        else if (leash > 0) Assert.InRange(far, 1, leash + 1); // it may finish the step under way when the leash is reached
+        else Assert.True(far >= 1, "the Mandates never closed");
+    }
+
+    [Fact] // m7-battle-tactical T121c (an order of its own given under fire wins over self-defence until the ship is quiet again)
+    public void AStopUnderFireHoldsUntilTheShipIsQuiet()
+    {
+        // the T121 fixture: the Mandates close on the Grudge; the player stops them while the Grudge still fires. They stay stopped (before
+        // the rule the reflex came back the next beat: a ship stopped by its admiral crept on). The Grudge goes quiet, then fires again
+        // after the quiet time: that is a new attack, and the Mandates close once more
+        static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
+        var p = new TacticalParams { SightBase = 12 };
+        var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p);
+        var b = TB.Create(new TacticalSetup
+        {
+            Hand = S(Commander.Player, "Mandate", "Mandate", "Mandate"), Collective = S(Commander.Player, "Grudge"),
+            FieldSeed = 1, BattleSeed = 1, DebrisPercent = 0, Diameter = 24,
+        }, data, p);
+        b.Begin();
+        int g = b.View(Side.Collective).Own.Single().Id;
+        var hand = b.View(Side.Hand).Own.Select(u => u.Id).ToList();
+        var anchors = b.View(Side.Hand).Own.Select(u => u.Anchor).ToList();
+        var goal = Enumerable.Range(-11, 24).Select(y => new Tile(0, -y)).First(t => anchors.Min(a => Field.Steps(a, t)) == 7);
+        b.Submit(Side.Collective, new MoveOrder(new[] { g }, new[] { goal }));
+        bool Closing() => b.View(Side.Hand).Own.Any(u => u.SelfDefence && u.Order == OrderKind.Attack);
+        for (int i = 0; i < 1800 && b.Phase == Phase.Running && !Closing(); i++) b.Step();
+        Assert.True(Closing(), "the Mandates never closed");
+        Assert.All(b.View(Side.Hand).Own.Where(u => u.SelfDefence && u.Order == OrderKind.Attack), u => Assert.True(u.OrderAuto)); // the ship's own move
+        var stopped = b.View(Side.Hand).Own.Where(u => u.SelfDefence).Select(u => u.Id).ToHashSet(); // each was under fire when stopped
+        b.Submit(Side.Hand, new StopOrder(hand));
+        for (int i = 0; i < 50; i++) b.Step(); // a stop finishes the step under way to the next tile
+        var held = b.View(Side.Hand).Own.ToDictionary(u => u.Id, u => u.Anchor);
+        int hitsWhileStopped = 0;
+        for (int i = 0; i < 150 && b.Phase == Phase.Running; i++) // 15 s
+        {
+            b.Step();
+            hitsWhileStopped += b.DrainEvents(null).OfType<Salvo>().Count(sv => sv.Shooter == g && sv.Hits > 0);
+            // a Mandate not yet hit when the stop came defends itself once hit (the rule is per ship; Passive holds a ship whatever comes)
+            Assert.All(b.View(Side.Hand).Own.Where(u => stopped.Contains(u.Id)), u => { Assert.Equal(held[u.Id], u.Anchor); Assert.NotEqual(OrderKind.Attack, u.Order); });
+        }
+        Assert.True(hitsWhileStopped > 0, "the Grudge stopped firing, so the stop was never tested");
+        // quiet: the Grudge holds its fire for longer than the quiet time; nobody moves (the stop forgot the post)
+        b.Submit(Side.Collective, new SetBehaviourOrder(new[] { g }, Behaviour.Passive));
+        b.Submit(Side.Collective, new StopOrder(new[] { g }));
+        for (int i = 0; i < p.SelfDefenceQuietTicks + 20 && b.Phase == Phase.Running; i++) b.Step();
+        held = b.View(Side.Hand).Own.ToDictionary(u => u.Id, u => u.Anchor);
+        // a new attack after the quiet time: self-defence again (the Mandates moved nearer while stopped, so the Grudge first backs off)
+        var far = Enumerable.Range(-11, 24).Select(y => new Tile(0, -y)).First(t => held.Values.Min(a => Field.Steps(a, t)) == 7);
+        b.Submit(Side.Collective, new MoveOrder(new[] { g }, new[] { far }));
+        for (int i = 0; i < 300 && b.Phase == Phase.Running; i++) b.Step();
+        b.Submit(Side.Collective, new SetBehaviourOrder(new[] { g }, Behaviour.Defensive));
+        b.Submit(Side.Collective, new AttackOrder(new[] { g }, hand[0]));
+        bool again = false;
+        for (int i = 0; i < 600 && b.Phase == Phase.Running && !again; i++) { b.Step(); again = Closing(); }
+        Assert.True(again, "a new attack after the quiet time did not bring self-defence back");
+    }
+
     [Theory] // m7-battle-tactical T120 (Admiral 2026-12-13: one outcome class by cost, one test per class, the 10% even band at its edges)
     [InlineData(10, 100, 50, false, false, TacticalOutcome.Victory)]          // enemy lost half: we lost less
     [InlineData(50, 100, 50, true, false, TacticalOutcome.Victory)]           // equal loss is still a plain victory

@@ -36,6 +36,14 @@ public sealed record TacticalParams
     /// replying). rule: m7-battle-tactical §12</summary>
     public bool SelfDefence { get; init; } = true;
     public int SelfDefenceQuietTicks { get; init; } = 200;
+    /// <summary>How far, in hex steps from where its defence began, a ship on self-defence may go (0 = no limit). At the limit it stops and waits
+    /// for quiet, then goes back. Measured lever (rules lead, Ponytail on #609: a do-nothing defender on its home ground was drawn out ship by
+    /// ship). rule: m7-battle-tactical §12</summary>
+    public int SelfDefenceLeashSteps { get; init; } = 0;
+    /// <summary>Self-defence also for the side fighting on its own home ground. Admiral DEFAULT off (2026-12-13, report 23 appendix D: a
+    /// do-nothing Hand at home in the main matchup wins 57 keeping its posts, 36 drawn out by self-defence); the defender keeps its posts, the
+    /// attacker and both sides in open battles keep the reflex. rule: m7-battle-tactical §12</summary>
+    public bool SelfDefenceOnOwnGround { get; init; } = false;
 
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
