@@ -8,6 +8,7 @@ CollectiveHitMinPercent,0,DEFAULT,"m7-battle-tactical §16.5.8 (Admiral on repor
 CollectiveInterdictRatio,150,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveLateTicks,2400,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveLeaveRatio,60,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
+CollectiveStayBreakRatio,25,Admiral,"m7-battle-tactical §16.5.8 (Admiral on the #609 follow-up: once fired it still leaves as Beaten under this read; highest of 15-35 keeping the First battle marks, report 23 E5)"
 CollectiveStayMaxTicks,0,DEFAULT,"m7-battle-tactical §16.5.8 (measured lever: after this long from the first shot the Beaten leave opens again; 0 = no limit)"
 CollectiveStayRatio,130,Admiral,"m7-battle-tactical §16.4 (10-computer-admiral-spec.md)"
 CollectiveStaysOnceFired,on,Admiral,"m7-battle-tactical §16.5.8 (Admiral 2026-12-13, report 23 appendix E: after the first shot the floor leave waits for a lost ship)"

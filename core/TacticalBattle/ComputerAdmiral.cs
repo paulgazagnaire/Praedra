@@ -152,7 +152,7 @@ public sealed class ComputerAdmiral : IComputerAdmiral
             LeaveCase why = LeaveCase.None;
             // the Collective that has exchanged fire stays until it has lost a ship (CollectiveStaysOnceFired). rule: §16.5.8
             bool committed = _style == Side.Collective && _a.CollectiveStaysOnceFired && _firstShot >= 0 && ShipsLost(view) == 0
-                && (_a.CollectiveStayMaxTicks <= 0 || tick - _firstShot < _a.CollectiveStayMaxTicks);
+                && (_a.CollectiveStayMaxTicks <= 0 || tick - _firstShot < _a.CollectiveStayMaxTicks) && ratio >= _a.CollectiveStayBreakRatio;
             if (ratio < _a.HandLeaveRatio && !committed) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
             else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
             if (why != LeaveCase.None)

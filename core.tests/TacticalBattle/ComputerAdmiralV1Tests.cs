@@ -70,9 +70,9 @@ public class ComputerAdmiralV1Tests
         // Collective reads itself beaten once it sees the whole Hand fleet and leaves after the first shot with no ship lost (the film's seeds
         // 1, 2, 3, 7, 10); with the lever on it never leaves "beaten" before it has lost a ship
         int unhurtBeaten = 0;
-        for (ulong seed = 1; seed <= 10; seed++)
+        for (ulong seed = 1; seed <= 40; seed++)
         {
-            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays, CollectiveStayMaxTicks = maxTicks };
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStaysOnceFired = stays, CollectiveStayMaxTicks = maxTicks, CollectiveStayBreakRatio = 0 };
             var setup = new TacticalSetup
             {
                 Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"), Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Statute"),
@@ -83,6 +83,31 @@ public class ComputerAdmiralV1Tests
         }
         if (stays && maxTicks == 0) Assert.Equal(0, unhurtBeaten);
         else Assert.True(unhurtBeaten >= 3, $"only {unhurtBeaten} unhurt 'beaten' leaves: the case is empty");
+    }
+
+    [Theory] // m7-battle-tactical T122c (Admiral on the #609 follow-up: once fired the Collective still leaves at once when it reads a fleet it has no
+             // business fighting; CollectiveStayBreakRatio)
+    [InlineData(0)]
+    [InlineData(25)]
+    public void AHopelessCollectiveStillBreaksOffAfterFiring(int breakRatio)
+    {
+        // Rake 2 + Grudge (164) against Mandate 4, Decree 2, Statute (622), open, 8% debris, the Hand giving no orders: with the break
+        // ratio it leaves "beaten" after the first shot without waiting to lose a ship in some battles; with 0 never (seeds 1-40: these leaves are rare, none in seeds 1-10)
+        int unhurtBeaten = 0;
+        for (ulong seed = 1; seed <= 40; seed++)
+        {
+            var p = new TacticalParams(); var a = new ComputerAdmiralParams { CollectiveStayBreakRatio = breakRatio };
+            var setup = new TacticalSetup
+            {
+                Collective = Side_(Commander.Computer, "Rake", "Rake", "Grudge"),
+                Hand = Side_(Commander.Player, "Mandate", "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Statute"),
+                BattleSeed = seed, FieldSeed = seed, DebrisPercent = 8,
+            };
+            var r = TB.Create(setup, TacticalData.Default, p, null, Make(true, p, Side.Collective, a)).Run();
+            if (r.BreakOff[(int)Side.Collective] == BreakOffReason.Beaten && r.FirstShotTick >= 0 && r.CostLost[(int)Side.Collective] == 0) unhurtBeaten++;
+        }
+        if (breakRatio == 0) Assert.Equal(0, unhurtBeaten);
+        else Assert.True(unhurtBeaten >= 1, "the break ratio never let a hopeless Collective go");
     }
 
     private sealed class Keep : ITacticalAdmiral
