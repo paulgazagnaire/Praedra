@@ -40,6 +40,8 @@ public partial class TacticalScreen
         return b.Reason switch
         {
             BreakOffReason.Refused => $"{Cap(who)} refuses battle",
+            // the strength-ratio leave with no ship lost (rules lead #611, CollectiveStayBreakRatio): the Admiral's words
+            BreakOffReason.Beaten when !_killLog.Any(k => IsYours(k.Unit) == Blue(b.Side)) => $"{Cap(who)} breaks off: it is badly outmatched",
             BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
             BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
             _ => $"{Cap(who)} breaks off",
