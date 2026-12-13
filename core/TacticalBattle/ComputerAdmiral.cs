@@ -268,13 +268,15 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         if (caps.Count == 0) return;
 
         // ---- the read. rule: §16.4.2
-        // an enemy standing on a row due to close soon is left alone: it is about to be forced out, and going after it means parking on a
-        // closing row (Admiral, QA-154). rule: §16.4.10
-        var seen = view.Enemies.Where(e => !e.IsSquadron && !Soon(e.Anchor)).OrderBy(e => e.Id).ToList();
-        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !seen.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
+        // every seen enemy counts in the strength read until it has left the field or is destroyed: one standing on a row due to close can
+        // still shoot and may step off (Admiral on #594). It is only left out of the targets: going after it means parking on a closing row
+        // (Admiral, QA-154). rule: §16.4.2, §16.4.10
+        var known = view.Enemies.Where(e => !e.IsSquadron).OrderBy(e => e.Id).ToList();
+        var seen = known.Where(e => !Soon(e.Anchor)).ToList();
+        var fresh = view.Markers.Where(mk => tick - mk.LastSeenTick <= _a.MarkerMemoryTicks && !known.Any(e => e.Id == mk.Id)).OrderBy(mk => mk.Id).ToList();
         // hull left plus shield MAXIMUM of ships still alive, never current shields: a leave follows real damage, not a shield flicker (Admiral on #585)
         var mine = caps.Select(u => new Fighting(C(u.ClassName), Share(u.Hull, u.HullMax), u.ShieldMax, u.Hits is { Count: > 1 } h ? h[1] : 0)).ToList();
-        var theirs = seen.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
+        var theirs = known.Select(e => new Fighting(C(e.ClassName), Share(e.Hull, e.HullMax), e.ShieldMax, 0))
             .Concat(fresh.Select(mk => new Fighting(C(mk.ClassName), Share(mk.Hull, mk.HullMax), mk.ShieldMax, 0))).ToList();
         int ratio = 100;
         if (theirs.Count > 0)
@@ -290,7 +292,7 @@ public sealed class ComputerAdmiral : ITacticalAdmiral
         long pool = caps.Sum(u => u.Hull + u.Shield);
         bool shot = _lastPool >= 0 && pool < _lastPool;
         _lastPool = pool;
-        Track(view, seen, fresh, shot, tick);
+        Track(view, known, fresh, shot, tick);
         if (_contactRatio < 0 && _firstShot >= 0 && theirs.Count > 0) _contactRatio = ratio; // the ratio when the shooting started
 
         Rows(view, orders, tick);
