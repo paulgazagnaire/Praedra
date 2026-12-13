@@ -48,6 +48,7 @@ public partial class TacticalScreen
         var startYaw = _yawGoal;
         var frames = new List<(int Second, Image Img)>();
         int nextMark = 0, kills = KillsSeen, killShots = 0;
+        bool breakShot = false, coverShot = false;
         if (_b.Phase == Phase.Deployment) BeginBattle();
         _paused = false;
 
@@ -65,6 +66,25 @@ public partial class TacticalScreen
                 string file = $"{strip}-kill-{++killShots:00}-{sec / 60}m{sec % 60:00}s.png";
                 GetViewport().GetTexture().GetImage().SavePng(sc.Path(file));
                 sc.Log($"picture {file}");
+            }
+            // the computer admiral breaking off, and the first rearguard: a picture of each notice (Admiral on #609)
+            if (_breakOff is (Side bs, _) && !breakShot)
+            {
+                breakShot = true;
+                await Frames(3);
+                _filmStamp.Text = $"{strip}   {TacticalLook.Clock(_b.Tick)}   {TacticalLook.SideName(bs)} breaks off";
+                await Frames(1);
+                string file = $"{strip}-breakoff-{sec / 60}m{sec % 60:00}s.png";
+                GetViewport().GetTexture().GetImage().SavePng(sc.Path(file));
+                sc.Log($"picture {file}; feed: {string.Join(" | ", _said.TakeLast(3))}");
+            }
+            if (_covering.Count > 0 && !coverShot)
+            {
+                coverShot = true;
+                await Frames(3);
+                string file = $"{strip}-covering-{sec / 60}m{sec % 60:00}s.png";
+                GetViewport().GetTexture().GetImage().SavePng(sc.Path(file));
+                sc.Log($"picture {file}; feed: {string.Join(" | ", _said.TakeLast(3))}");
             }
             if (sec >= nextMark)
             {
@@ -88,7 +108,13 @@ public partial class TacticalScreen
         if (_b.Result is TacticalResult r)
             sc.Log($"result: Hand {r.Summary.HandOutcome}, Collective {r.Summary.CollectiveOutcome}, first sight {TacticalLook.Clock(r.FirstSightTick)}, first shot {TacticalLook.Clock(r.FirstShotTick)}, " +
                 $"Hand lost {r.Units.Count(u => u.Side == Side.Hand && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)}, Collective lost {r.Units.Count(u => u.Side == Side.Collective && u.End != UnitEnd.OnField && u.End != UnitEnd.Retreated)}");
+        // the ending banner is up now (Admiral on #610); the report opens after it
+        sc.Log($"ending banner: {EndBannerText}");
+        double waitFrom = Time.GetTicksMsec() / 1000.0;
+        while (_ended && !ReportOpen && Time.GetTicksMsec() / 1000.0 - waitFrom < EndBannerSeconds + 3) await Frames(1);
+        await Frames(5);
         await Shot(sc, $"{strip}-report.png");
+        sc.Log($"REPORT {string.Join(" || ", ReportWords())}");
 
         // one sheet a minute: six pictures in three columns and two rows at half size
         for (int m = 0; m * 6 < frames.Count; m++)
@@ -109,6 +135,16 @@ public partial class TacticalScreen
             sc.Log($"sheet {file}: {string.Join(" ", part.Select(p => $"{p.Second / 60}:{p.Second % 60:00}"))}");
         }
         sc.Finish(GetTree());
+    }
+
+    /// <summary>The end report's words, top to bottom (headline, verdict, the field line, the tables).</summary>
+    IEnumerable<string> ReportWords()
+    {
+        if (_reportScroll?.GetParent() is not Node v) yield break;
+        var stack = new Stack<Node>(); stack.Push(v);
+        var found = new List<Label>();
+        while (stack.Count > 0) { var n = stack.Pop(); if (n is Label l && l.Visible) found.Add(l); foreach (Node c in n.GetChildren()) stack.Push(c); }
+        foreach (var l in found.OrderBy(l => l.GlobalPosition.Y)) yield return l.Text.Replace("\n", " // ");
     }
 
     /// <summary>The film's only camera move: the opening play view (distance, turn, framing ahead of the fleet) kept over the Hand's live ships.</summary>

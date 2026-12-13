@@ -23,7 +23,7 @@ public partial class TacticalScreen
     static bool SquadronClass(string cls) => TacticalBoot.Data.TryClass(cls, out var c) && c.IsSquadron;
     static bool Lost(UnitEnd e) => e is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier;
 
-    /// <summary>The headline and its colour mood (+1 good, 0 neutral, -1 bad), and the two verdict lines.</summary>
+    /// <summary>The headline and its colour mood (+1 good, 0 warning, 2 plain, -1 bad), and the two verdict lines.</summary>
     (string Head, int Mood, string Line1, string Line2) Verdict(TacticalResult r, Side me)
     {
         var them = me == Side.Hand ? Side.Collective : Side.Hand;
@@ -33,41 +33,66 @@ public partial class TacticalScreen
         var their = r.Units.Where(u => u.Side == them).ToList();
         int myLostCost = my.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
         int theirLostCost = their.Where(u => Lost(u.End)).Sum(u => CostOf(u.ClassName));
-        bool iOrderedRetreat = _b.OrderLog.Any(o => o.Side == me && o.Order is RetreatOrder);
+        int jumpedOnOrder = JumpedOnYourOrder(r, me);
+        bool iOrderedRetreat = jumpedOnOrder > 0;
         int myPushed = my.Count(u => u.End == UnitEnd.ForcedOut && !SquadronClass(u.ClassName));
         int myNoBerth = my.Count(u => u.End is UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier);
         string Them = TacticalLook.SideName(them); // "the Collective"
         string ThemCap = char.ToUpperInvariant(Them[0]) + Them[1..]; // at the start of a sentence
         string theyLostWords = LostWords(r, their);
 
+        var theirReason = r.BreakOff[(int)them];
+        var hit = BreakOffHit(r, me);
+        // what the enemy did as it left (shared by every "enemy gone" headline)
+        string TheyLeft() => theirReason == BreakOffReason.Refused ? "They refused battle: they left before any contact."
+            : hit is { } h && theirReason is BreakOffReason.AfterHit or BreakOffReason.Late ? $"They left after {(h.Sunk ? "destroying" : "crippling")} {h.Words}{(theirLostCost > 0 ? $", losing {theyLostWords}" : "")}."
+            : theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing."
+            : $"{ThemCap} jumped out after losing {theyLostWords}.";
+        string YouLeft() => iOrderedRetreat ? $"You ordered the retreat: {Ships(jumpedOnOrder)} jumped out" + (myLostCost > 0 ? $", after losing {LostWords(r, my)}." : ".")
+            : $"Your fleet left the field" + (myLostCost > 0 ? $" after losing {LostWords(r, my)}." : ".");
+
+        // THE HEADLINE comes from the engine's outcome class (rules lead #609 dd4fea8, sheet m7-battle-tactical §17.4: costs of destroyed
+        // units and hulks, half of the starting cost, the exchange). The cards' "wins" are the same classes: TacticalOutcomes.IsWin().
+        var o = r.Outcome[(int)me];
+        bool losing = o is TacticalOutcome.Defeat or TacticalOutcome.DefeatWinningExchange or TacticalOutcome.DrivenOff or TacticalOutcome.Withdrew or TacticalOutcome.WithdrewWinningExchange;
         string head; int mood; string line1;
-        if (mine == BattleOutcome.Annihilated) { head = "Defeat: your fleet is destroyed"; mood = -1; line1 = "Your fleet was destroyed."; }
-        else if (mine == BattleOutcome.Retreated && iOrderedRetreat)
+        if (mine == BattleOutcome.Annihilated)
         {
-            head = "You withdrew"; mood = 0;
-            line1 = $"You ordered the retreat: {Ships(my.Count(u => u.End == UnitEnd.Retreated && !SquadronClass(u.ClassName)))} jumped out.";
+            head = "Defeat: your fleet is destroyed"; mood = -1;
+            line1 = r.EndedHulks ? "Your last ships were hulks, without guns or engines: they count as destroyed." : "Your fleet was destroyed.";
         }
-        else if (mine == BattleOutcome.Retreated && myPushed > 0)
+        else if (losing && myPushed > 0 && !iOrderedRetreat)
         {
             head = "Pushed out by the closing field"; mood = -1;
             line1 = $"Your edge of the field closed on you: {Ships(myPushed)} pushed out" + (myNoBerth > 0 ? $", and {myNoBerth} squadron{(myNoBerth == 1 ? "" : "s")} lost with no carrier to land on." : ".");
         }
-        else if (mine == BattleOutcome.Retreated) { head = "You left the field"; mood = -1; line1 = "Your fleet left the field."; }
-        else if (theirs is BattleOutcome.Annihilated or BattleOutcome.Retreated && theirLostCost > myLostCost)
-        {
-            head = "Victory"; mood = 1;
-            line1 = theirs == BattleOutcome.Annihilated ? $"{ThemCap}'s fleet was destroyed." : $"{ThemCap} jumped out after losing {theyLostWords}.";
-        }
-        else if (theirs == BattleOutcome.Annihilated) { head = "Enemy destroyed, at a heavy price"; mood = 0; line1 = $"{ThemCap}'s fleet was destroyed, but you lost more than it was worth."; }
-        else if (theirs == BattleOutcome.Retreated)
-        {
-            head = "Enemy withdrew"; mood = 0;
-            line1 = theirLostCost == 0 ? $"{ThemCap} jumped out unhurt: it lost nothing." : $"{ThemCap} jumped out after losing {theyLostWords}, less than you lost.";
-        }
         else
         {
-            head = "Indecisive"; mood = 0;
-            line1 = r.EndedByCap ? "Nobody won before the 20-minute limit." : r.EndedNoFight ? "Nobody could hurt anybody any more: the battle ended." : "Neither side won the field.";
+            (head, mood) = o switch
+            {
+                TacticalOutcome.Victory => ("Victory", 1),
+                TacticalOutcome.CostlyVictory => ("Costly victory", 1),
+                TacticalOutcome.EnemyDrivenOff => ("Enemy driven off", 1),
+                TacticalOutcome.EnemyWithdrew => ("Enemy withdrew", 2),
+                TacticalOutcome.EnemyWithdrewWinningExchange => ("Enemy withdrew after winning the exchange", 0),
+                TacticalOutcome.EnemyRefused => ("Enemy withdrew", 2),
+                TacticalOutcome.Defeat => ("Defeat", -1),
+                TacticalOutcome.DefeatWinningExchange => ("Defeat, after winning the exchange", -1),
+                TacticalOutcome.DrivenOff => ("Driven off", -1),
+                TacticalOutcome.Withdrew => ("You withdrew", 0),
+                TacticalOutcome.WithdrewWinningExchange => ("You withdrew after winning the exchange", 2),
+                TacticalOutcome.RefusedBattle => ("You refused battle", 2),
+                _ => ("Indecisive", 0),
+            };
+            line1 = o switch
+            {
+                TacticalOutcome.Victory or TacticalOutcome.CostlyVictory when theirs == BattleOutcome.Annihilated =>
+                    r.EndedHulks ? $"{ThemCap}'s last ships were left as hulks: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.",
+                TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew
+                    or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused => TheyLeft(),
+                TacticalOutcome.Indecisive => r.EndedByCap ? "Nobody won before the 20-minute limit." : r.EndedNoFight ? "Nobody could hurt anybody any more: the battle ended." : "Neither side won the field.",
+                _ => YouLeft(),
+            };
         }
 
         // line 2: the trade, and its main cause
@@ -97,7 +122,7 @@ public partial class TacticalScreen
     static string Ships(int n) => n == 1 ? "1 ship" : $"{n} ships";
 
     /// <summary>"the Warrant 2 and the Statute 2, and 3 squadrons", "nothing", or "5 ships and 2 squadrons" when long.</summary>
-    static string LostWords(TacticalResult r, List<UnitRecord> side)
+    string LostWords(TacticalResult r, List<UnitRecord> side)
     {
         var ships = side.Where(u => Lost(u.End) && !SquadronClass(u.ClassName)).Select(u => "the " + NameOfRecord(u, r)).ToList();
         int sq = side.Count(u => Lost(u.End) && SquadronClass(u.ClassName));
@@ -108,10 +133,10 @@ public partial class TacticalScreen
     }
 
     /// <summary>The report table's rows: ships one by one, then squadrons folded to one row per class and side (Admiral: ships first).</summary>
-    static IEnumerable<(string Name, Side Side, string End, long Hull, long Dealt, long Taken, int Hit, int Shots, int Kills)> ReportRows(TacticalResult r, Side me)
+    IEnumerable<(string Name, Side Side, string End, long Hull, long Dealt, long Taken, int Hit, int Shots, int Kills)> ReportRows(TacticalResult r, Side me)
     {
         foreach (var u in r.Units.Where(x => !SquadronClass(x.ClassName)).OrderBy(x => x.Side != me).ThenBy(x => x.Id))
-            yield return (NameOfRecord(u, r), u.Side, EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
+            yield return (NameOfRecord(u, r), u.Side, u.End == UnitEnd.Destroyed && u.Hull > 0 ? "Dead in space" : EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
         foreach (var g in r.Units.Where(x => SquadronClass(x.ClassName)).GroupBy(x => (x.Side, x.ClassName)).OrderBy(g => g.Key.Side != me).ThenBy(g => g.Min(x => x.Id)))
         {
             int n = g.Count(), lost = g.Count(x => Lost(x.End));
@@ -121,4 +146,11 @@ public partial class TacticalScreen
                 g.Sum(x => x.ShotsHit), g.Sum(x => x.Shots), g.Sum(x => x.Kills));
         }
     }
+
+    /// <summary>The strategic result, labelled so it cannot be read as a win: the side whose Summary is Victorious holds the field (Admiral on
+    /// #609: after a refusal the side left alone holds the field, yet its report says "Enemy withdrew").</summary>
+    static string FieldHeld(TacticalResult r) =>
+        r.Summary.HandOutcome == BattleOutcome.Victorious ? $"Field held by: {TacticalLook.SideName(Side.Hand)}."
+        : r.Summary.CollectiveOutcome == BattleOutcome.Victorious ? $"Field held by: {TacticalLook.SideName(Side.Collective)}."
+        : "Field held by: nobody.";
 }

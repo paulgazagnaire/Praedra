@@ -21,6 +21,8 @@ public partial class TacticalScreen
     (string Title, string Line)? Objective()
     {
         if (_you == null) return null;
+        // the enemy breaking off changes the job: catch it before it jumps (rules lead #609)
+        if (_breakOff is (Side bs, _) && !Blue(bs)) return ("They break off", $"{Cap(TacticalLook.SideName(bs))} is leaving: hit it before it jumps out.");
         if (_view.IsDefender) return ("You defend", "You defend. Hold your ground: the enemy must come to you.");
         if (_view.IsAttacker) return ("You attack", "You attack. The enemy holds the far side. Engage before your edge closes.");
         return ("Fight", "Destroy the enemy fleet or drive it off.");
@@ -114,7 +116,8 @@ public partial class TacticalScreen
         var view = new Rect2(new Vector2(250, 215), screen - new Vector2(250 + 110, 215 + 70));
         var centre = view.GetCenter();
         var p = _cam.IsPositionBehind(w) ? centre + (centre - _cam.UnprojectPosition(w)) * 4 : _cam.UnprojectPosition(w);
-        string words = deploying ? $"The enemy arrived here ({(_view.North ? "6" : "12")} o'clock)" : $"The enemy comes from here ({(_view.North ? "6" : "12")} o'clock)";
+        // no clock words: the field's 12 and 6 o'clock are not the screen's top and bottom once the view turns (film-refused: "6 o'clock" at the top)
+        string words = deploying ? "The enemy arrived here" : "The enemy comes from here";
         var col = TacticalLook.EnemyLight;
         Vector2 at = p, dir = (p - centre).Normalized();
         if (!view.HasPoint(p))
@@ -302,6 +305,7 @@ public partial class TacticalScreen
     /// <summary>The help that came up by itself goes on the first click or key (it stays when the ? button opened it).</summary>
     public override void _Input(InputEvent e)
     {
+        if (EndingSkip(e)) return;
         if (!_keysAuto || !_keys.Visible) return;
         if (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Echo: false })
         {

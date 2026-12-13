@@ -303,6 +303,7 @@ public partial class TacticalScreen
         _occ.SurfaceEnd();
 
         _over.SurfaceBegin(Mesh.PrimitiveType.Lines, TacticalLook.Over);
+        DashesPainted = 0;
         // the tile under the mouse at 30%
         if (_hover is Tile h && _b.Field.In(h)) TacticalLook.TileOutline(_over, TacticalLook.World(h), new Color(1, 1, 1, HoverAlpha), 1f, 5f);
         // paths and attack lines of your ships: 100% for the picked ones, 20% for the rest (Paul's design)
@@ -312,11 +313,13 @@ public partial class TacticalScreen
             bool sel = _sel.Contains(u.Id);
             float a = sel ? 1f : 0.2f;
             var from = d.Shown with { Y = 6 };
-            _over.SurfaceSetColor(new Color(TacticalLook.You, a));
+            // a path the ship chose itself (self-defence, back to its post, an automatic attack) is DASHED in the own-decision tone (Admiral, 2026-12-13)
+            bool auto = DecidedItself(u);
+            _over.SurfaceSetColor(new Color(auto ? AutoTone : TacticalLook.You, a));
             foreach (var t in u.Path)
             {
                 var to = TacticalLook.World(t) with { Y = 6 };
-                _over.SurfaceAddVertex(from); _over.SurfaceAddVertex(to);
+                if (auto) DashedSegment(from, to); else { _over.SurfaceAddVertex(from); _over.SurfaceAddVertex(to); }
                 from = to;
             }
             // waypoints beyond the planned path (the engine plans one leg at a time): straight, fainter
@@ -355,6 +358,23 @@ public partial class TacticalScreen
 
     IReadOnlyList<(int Unit, Tile Tile)> _ghosts = Array.Empty<(int, Tile)>();
     (Tile, string, int) _ghostFor;
+
+    /// <summary>Dash length and gap of an automatic path, in world units (a tile is TacticalLook.T across).</summary>
+    const float DashOn = TacticalLook.T * 0.22f, DashOff = TacticalLook.T * 0.16f;
+    /// <summary>Lines counted by the last paint as dashes (for the scripts: the dashed path must be on the screen, not only in the code).</summary>
+    internal int DashesPainted;
+
+    void DashedSegment(Vector3 from, Vector3 to)
+    {
+        float len = from.DistanceTo(to);
+        if (len < 1f) return;
+        var dir = (to - from) / len;
+        for (float s = 0; s < len; s += DashOn + DashOff)
+        {
+            _over.SurfaceAddVertex(from + dir * s); _over.SurfaceAddVertex(from + dir * Mathf.Min(s + DashOn, len));
+            DashesPainted++;
+        }
+    }
 
     void DrawOrderGhosts(DragOrder g)
     {

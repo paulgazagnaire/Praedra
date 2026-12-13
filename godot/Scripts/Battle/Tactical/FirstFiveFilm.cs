@@ -283,6 +283,9 @@ public partial class FirstFiveFilm : CanvasLayer
             await Frames(10); _lastScreen = Screen();
         }
         if (System.Environment.GetEnvironmentVariable("FIRST_FIVE_ONLY") == "deployment") { await Deployment(); return; } // a quick look at one stage
+        // seed runs (Admiral on #610: First battle across 10 seeds): the same preset on field and battle seed N
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_SEED"), out int seedN) && Screen() is BattleSetupScreen setupScreen)
+        { setupScreen.FfSeed(seedN); Log($"SEED RUN: field and battle seed {seedN}"); }
         await ClickButton("Play", "LEFT CLICK Play (nothing changed)");
         await Frames(20); _lastScreen = Screen();
 
@@ -349,11 +352,20 @@ public partial class FirstFiveFilm : CanvasLayer
         if (own.Count > 0) Log($"ORDER one second after play, the {own[0].Name} has: {b.FfOrder(own[0].Id)}");
 
         Stage("To the end, hands off");
+        if (float.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_FAST"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fast) && fast > 1)
+        { b.FfSpeed = fast; Log($"hands off at {fast}x (seed run)"); }
         int said1 = b.FfSaid.Count;
         await Watch(9 * 60, () => b.FfEnded || !IsInstanceValid(b), "hands off");
         if (!IsInstanceValid(b) || !b.FfEnded) { Log("THE BATTLE DID NOT END in 9 minutes"); return; }
         Log($"FEED from the order to the end: {string.Join(" | ", b.FfSaid.Skip(said1))}");
+        // the exact replay: the setup, every order the ENGINE received with its tick, and the result hash (rules lead, 2026-12-13)
+        Log($"REPLAY setup {b.FfSetupJson}");
+        foreach (var line in b.FfOrderLog()) Log($"REPLAY order {line}");
+        Log($"REPLAY result {b.FfResult?.Ticks} ticks, hash {b.FfResult?.Hash:X16}");
 
+        await Shot($"the ending banner: {b.FfEndBanner}");
+        await Watch(8, () => b.FfReportOpen || !IsInstanceValid(b), "the ending banner, then the report");
+        if (!IsInstanceValid(b) || !b.FfReportOpen) { Log("THE REPORT DID NOT OPEN after the ending banner"); return; }
         Stage("End report");
         await Wait(1.0);
         await Shot("the end report");

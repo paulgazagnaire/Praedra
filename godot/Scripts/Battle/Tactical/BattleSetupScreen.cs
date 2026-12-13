@@ -21,6 +21,9 @@ public partial class BattleSetupScreen : Control
     public event Action DrawingTest;
 
     BattleTestSetup _s;
+
+    /// <summary>For the first-five film's seed runs (FIRST_FIVE_SEED): the same battle on another field and other dice.</summary>
+    internal void FfSeed(int n) { _s.Seed = n; _s.FieldNumber = n; }
     VBoxContainer _root;
     LineEdit _saveName;
 
@@ -45,13 +48,15 @@ public partial class BattleSetupScreen : Control
     /// <summary>"More settings" open or closed; closed when the test mode opens (Admiral, after the first-five film: one click to play).</summary>
     static bool _more;
 
-    /// <summary>The three measured battles a newcomer picks from; the rest of the ready-made battles live under More settings.</summary>
+    /// <summary>The four measured battles a newcomer picks from; the rest of the ready-made battles live under More settings.</summary>
     static readonly (string Name, string Line)[] Cards =
     {
-        // one line each, saying what the rules lead measured (#606, 100 battles each, computer admiral against computer admiral)
-        (BattleTestSetup.FairName, "Matched fleets, nobody owns the field: about half are won."),
-        (BattleTestSetup.WinnableName, "Their system: they know the debris and place second. The Hand brings one Decree more."),
-        (BattleTestSetup.HardName, "The fair fleet on their home ground: about one in four is won."),
+        // plain words from what the rules lead measured (#609 dd4fea8 recount, wins as the end report names them): no percentages, and
+        // no claim that was not measured (Admiral). "New player" = orders attack-nearest and watches; "good admiral" = the computer admiral.
+        (BattleTestSetup.FirstName, "A small fight on open ground. Give no orders and you win about 3 in 5; send every ship at the nearest enemy and about 2 in 3."),
+        (BattleTestSetup.FairName, "Big matched fleets, nobody owns the field. A good admiral wins about half; sending every ship at the nearest enemy nearly always loses."),
+        (BattleTestSetup.HomeGroundName, "Their system: they know the debris and place second. A good admiral wins about 1 in 3."),
+        (BattleTestSetup.HardName, "Their system, and a weaker Hand fleet. A good admiral wins about 1 in 5."),
     };
 
     void Build()
@@ -131,7 +136,7 @@ public partial class BattleSetupScreen : Control
     Control Card(string name, string line)
     {
         bool picked = _s.Name == name;
-        var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(300, 74), SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = line };
+        var b = new Button { FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(300, 100), SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = line }; // four cards: three lines of words fit (first-five film on #610)
         b.Pressed += () => { var keep = _s.You; _s = BattleTestSetup.Preset(name).Copy(); if (keep is "Hand" or "Collective" && keep != _s.You) { bool def = Defending; _s.You = keep; SetRole(def); } Rebuild(); };
         var v = Ui.VBox(4);
         v.MouseFilter = MouseFilterEnum.Ignore;

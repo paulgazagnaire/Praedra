@@ -26,6 +26,25 @@ public partial class TacticalScreen
     readonly Dictionary<int, Tile> _exits = new();
     /// <summary>A side's fleet breaking off, and the tick the screen heard it (the banner keeps it 15 battle seconds).</summary>
     (Side side, int tick)? _breakOff;
+    /// <summary>Each side's break-off as the engine told it (reason, and the enemy capital ship it names), for the feed, banner and report.</summary>
+    readonly BreakingOff[] _breakOffSaid = new BreakingOff[2];
+    /// <summary>Ships told to be covering their fleet's withdrawal (CoveringWithdrawal).</summary>
+    readonly HashSet<int> _covering = new();
+
+    /// <summary>What a break-off says (Admiral on #609): the hit it names ("After destroying your Warrant 2, the Collective breaks off"),
+    /// or "The Collective refuses battle". No full stop: the feed adds one, the banner its own end.</summary>
+    string BreakOffWords(BreakingOff b)
+    {
+        string who = Blue(b.Side) ? "your fleet" : TacticalLook.SideName(b.Side);
+        string hit = b.Hit < 0 ? null : (IsYours(b.Hit) ? "your " : "") + (_names.TryGetValue(b.Hit, out var n) ? n : b.HitClass ?? NameOf(b.Hit));
+        return b.Reason switch
+        {
+            BreakOffReason.Refused => $"{Cap(who)} refuses battle",
+            BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
+            BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
+            _ => $"{Cap(who)} breaks off",
+        };
+    }
     const int BreakOffShown = 150;
     /// <summary>Seconds a pulled ship takes to slide one tile on screen (the engine moves it in one tick, every 3 s).</summary>
     const float SlideSeconds = 1.2f;
@@ -159,9 +178,15 @@ public partial class TacticalScreen
                 break;
             case BreakingOff b:
                 _breakOff = (b.Side, b.Tick);
+                _breakOffSaid[(int)b.Side] = b;
                 PlayUi("alarm-sighted", -4);
-                Feed($"{Cap(TacticalLook.SideName(b.Side))} fleet is breaking off.", Blue(b.Side) ? Ui.Text2 : TacticalLook.Warn);
+                Feed(BreakOffWords(b) + ".", Blue(b.Side) ? Ui.Text2 : TacticalLook.Warn);
                 _bannerTick = -1;
+                break;
+            case CoveringWithdrawal cw:
+                // the ship that cannot get out turns to fight while its fleet leaves (rules lead #609, §16.4.11)
+                _covering.Add(cw.Unit);
+                Feed($"{NameOf(cw.Unit)} is covering the withdrawal.", IsYours(cw.Unit) ? Ui.Text2 : TacticalLook.Warn);
                 break;
         }
     }
@@ -177,7 +202,7 @@ public partial class TacticalScreen
         if (_view.Phase != Phase.Running || _ended) return;
         // a computer admiral breaking off (Steam: a fleeing enemy the player is not told about is hated)
         if (_breakOff is (Side bs, int at) && _view.Tick - at < BreakOffShown)
-            lines.Add((Blue(bs) ? $"Your fleet is breaking off: it heads for the edge." : $"{Cap(TacticalLook.SideName(bs))} fleet is breaking off: it heads for the edge to jump out.", Ui.Warn));
+            lines.Add((_breakOffSaid[(int)bs] is BreakingOff said ? BreakOffWords(said) + ": it heads for the edge to jump out." : $"{Cap(TacticalLook.SideName(bs))} fleet is breaking off.", Ui.Warn));
         // trapped: an enemy field covers the whole field
         var hints = TrapHints;
         if (hints.Count > 0)
@@ -379,6 +404,7 @@ public partial class TacticalScreen
             Text(ci, font, p + new Vector2(-34, r + 22), "backing out", TacticalLook.Warn);
             BackingShown.Add(NameOf(id));
         }
+        PaintUnderFire(ci, font);
         // the trapped side's hint in words, at the arrow on the rim
         foreach (var h in TrapHints.Where(x => x.Unit < 0 && x.Hint != Compass.Centre))
         {

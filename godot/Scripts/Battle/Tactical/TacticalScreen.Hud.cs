@@ -226,7 +226,7 @@ public partial class TacticalScreen
 
     static (double Hold, double Fade) FeedLife(FeedRank r) => r switch { FeedRank.Loss => (8, 3), FeedRank.Notice => (5, 2), _ => (10, 4) };
 
-    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal)
+    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1)
     {
         double now = Time.GetTicksMsec() / 1000.0;
         Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
@@ -243,6 +243,7 @@ public partial class TacticalScreen
         l.HorizontalAlignment = HorizontalAlignment.Right;
         l.AddThemeConstantOverride("outline_size", rank == FeedRank.Loss ? 6 : 4);
         l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
+        if (focus >= 0) FeedFocus(l, focus);
         _feedBox.AddChild(l);
         _feed.Add(new FeedLine { L = l, At = now, Text = text, Rank = rank });
         // too many lines: the oldest notice goes first, then the oldest warning; a loss only when nothing else is left
@@ -317,6 +318,9 @@ public partial class TacticalScreen
             r.hull.Value = hs * 1000;
             r.hull.AddThemeStyleboxOverride("fill", Look.Box(hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger));
             r.state.Text = us[0].IsSquadron ? $"{us.Sum(CraftOf)} craft" : StateShort(us[0]) + Hangar(us[0]);
+            bool decided = !us[0].IsSquadron && DecidedItself(us[0]); // the ship's own decision in its own tone and tagged (Admiral, 2026-12-13)
+            if (decided) r.state.Text = $"{AutoTag} · {r.state.Text}";
+            if (decided) r.state.AddThemeColorOverride("font_color", AutoTone); else r.state.AddThemeColorOverride("font_color", Look.Soft);
             bool picked = r.ids.Any(_sel.Contains) || r.ids.Contains(_inspect);
             ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
             // a row flashes red for half a second when its ship or wing is hit (Admiral, after the film strips)
@@ -349,8 +353,12 @@ public partial class TacticalScreen
         return $"{whose}: " + string.Join(", ", wing.GroupBy(x => x.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
     }
 
-    static string StateShort(UnitView u) =>
+    // a rearguard stays behind on purpose: "covering", not "attacking" (rules lead #609, CoveringWithdrawal)
+    string StateShort(UnitView u) =>
         u.WaitingForWing ? "waiting for wing" : u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        : _covering.Contains(u.Id) && u.Order != OrderKind.Retreat ? "covering the withdrawal"
+        : u.SelfDefence ? (u.Order == OrderKind.Move ? "back to its post" : "self-defence")
+        : u.OrderAuto && u.Order == OrderKind.Attack ? "attacking, own choice"
         : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships
@@ -452,7 +460,7 @@ public partial class TacticalScreen
         if (picked.Count == 1)
         {
             var u = first;
-            _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+            _unitBox.AddChild(OrderLine(u));
             if (u.Reach != null)
             {
                 // the four firing sides: damage a second (working guns, before hits and shields) and reach; the strongest side in white
@@ -476,7 +484,7 @@ public partial class TacticalScreen
             if (u.IsSquadron) _unitBox.AddChild(Ui.Label(SquadronLine(u), null, Look.Soft, 13));
         }
         else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
-            _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, Look.Text, 14)); // one order for the lot (a wing defending a ship)
+            _unitBox.AddChild(OrderLine(first, "All: ")); // one order for the lot (a wing defending a ship)
         // carrier and special buttons share one row that wraps, so the panel stays short (Admiral, after #604: max 280 px)
         _actionRow = new HFlowContainer();
         _actionRow.AddThemeConstantOverride("h_separation", 8);
@@ -613,7 +621,7 @@ public partial class TacticalScreen
         _unitBox.AddChild(Ui.Label(NameOf(u.Id) + (u.IsFlagship ? ", flagship" : "") + $"  ({TacticalLook.SideName(u.Side)})", null, SideColor(u.Side), 18, wrap: false));
         _unitBox.AddChild(BarRow("Shield", u.Shield, u.ShieldMax, new Color("9fd8ff")));
         _unitBox.AddChild(BarRow("Hull", u.Hull, u.HullMax, u.HullMax > 0 && u.Hull * 10 > u.HullMax * 6 ? Ui.Good : Ui.Warn));
-        if (u.Own) _unitBox.AddChild(Ui.Label(OrderWords(u), null, Look.Text, 14));
+        if (u.Own) _unitBox.AddChild(OrderLine(u));
         else if (_you != null) _unitBox.AddChild(Ui.Label("Right-click it with your ships picked to attack it.", null, Look.Muted, 13));
     }
 
@@ -631,11 +639,56 @@ public partial class TacticalScreen
         return h;
     }
 
+    /// <summary>The tone of what a ship decided on its own (self-defence, the way back to its post, an automatic attack), set apart from the
+    /// white of what the player ordered: a player must always tell what they ordered from what the ship decided (Admiral, 2026-12-13).</summary>
+    public static readonly Color AutoTone = new("b39af7");
+
+    /// <summary>True when the words of OrderWords(u) are the ship's own decision, not the player's order.</summary>
+    bool DecidedItself(UnitView u) =>
+        OrderedWords(u) == null && !u.WaitingForWing && u.CountdownTicksLeft < 0 && (u.OrderAuto || u.SelfDefence);
+
+    Color OrderTone(UnitView u) => DecidedItself(u) ? AutoTone : Look.Text;
+
+    /// <summary>The order line of the panel. What the ship decided itself carries a small boxed "auto" tag before the words as well as
+    /// the violet tone: a difference carried by hue alone fails anyone who does not see violet well (Admiral, 2026-12-13).</summary>
+    Control OrderLine(UnitView u, string prefix = "")
+    {
+        var words = Ui.Label(prefix + OrderWords(u), null, OrderTone(u), 14);
+        if (!DecidedItself(u)) return words;
+        var row = Ui.HBox(6);
+        var tag = Ui.Label(AutoTag, null, AutoTone, 11, wrap: false);
+        tag.AddThemeStyleboxOverride("normal", Ui.Box(new Color(0, 0, 0, 0), 2, AutoTone, 1, 4, 0));
+        tag.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        tag.TooltipText = "The ship decided this itself. Give it an order to take it back.";
+        row.AddChild(tag);
+        words.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        row.AddChild(words);
+        return row;
+    }
+
+    /// <summary>The tag of a ship's own decision, in the panel (boxed) and at the start of its roster state.</summary>
+    public const string AutoTag = "auto";
+
     string OrderWords(UnitView u)
     {
         if (OrderedWords(u) is string ordered) return ordered;
         if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land.";
         if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
+        // rule: m7-battle-tactical §12 self-defence: a Defensive ship hit by an enemy it sees but cannot reach closes on it, then goes back
+        if (u.SelfDefence)
+            return u.Order switch
+            {
+                OrderKind.Attack => $"Closing on the {NameOf(u.OrderTarget)} that is hitting it (self-defence).",
+                OrderKind.Move => "Going back to its post: the firing has stopped (self-defence).",
+                _ => "Self-defence: waits for the firing to stop, then goes back to its post.",
+            };
+        if (u.OrderAuto)
+            return u.Order switch
+            {
+                OrderKind.Attack => $"Attacking {NameOf(u.OrderTarget)} on its own ({u.Behaviour.ToString().ToLowerInvariant()}).",
+                OrderKind.Defend => $"Guarding {NameOf(u.OrderTarget)} on its own.",
+                _ => $"{u.Order} on its own.",
+            };
         return u.Order switch
         {
             OrderKind.Move => $"Moving{(u.Path?.Count > 0 ? $", {u.Path.Count} tile{(u.Path.Count == 1 ? "" : "s")} to the next waypoint" : ", planning its path")}{(u.Waypoints?.Count > 1 ? $" ({u.Waypoints.Count} waypoints)" : "")}.",
@@ -750,13 +803,16 @@ public partial class TacticalScreen
         panel.AddChild(v);
         Side me = _eyes;
         var (head, mood, line1, line2) = Verdict(r, me);
-        if (_you == null) { head = $"{TacticalLook.SideName(Side.Hand)}: {r.Summary.HandOutcome}; {TacticalLook.SideName(Side.Collective)}: {r.Summary.CollectiveOutcome}"; mood = 0; }
-        v.AddChild(Ui.Label(head, null, mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        if (_you == null) { head = FieldHeld(r); mood = 0; }
+        v.AddChild(Ui.Label(head, null, mood == 2 ? Look.Text : mood > 0 ? Ui.Good : mood < 0 ? Ui.Danger : Ui.Warn, 28, wrap: false));
+        // the amber headline while you still hold the field reads as a defeat without its consequence (Admiral on #610)
+        if (_you != null && r.Outcome[(int)me] == TacticalOutcome.EnemyWithdrewWinningExchange) v.AddChild(Ui.Label("You hold the field.", null, Look.Text, 17));
         // the two-line verdict above the tables: what ended it, then the trade and its cause (Admiral, after the first-five film)
         if (_you != null)
         {
             v.AddChild(Ui.Label(line1, null, Look.Text, 17));
             v.AddChild(Ui.Label(line2, null, Look.Text, 17));
+            v.AddChild(Ui.Label(FieldHeld(r), null, Look.Soft, 14));
         }
         v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)}. Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
@@ -777,10 +833,10 @@ public partial class TacticalScreen
         v.AddChild(MonoLabel(tot.ToString().TrimEnd(), Look.Text));
 
         var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"{"Ship",-24}{"Side",-12}{"End",-12}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
+        sb.AppendLine($"{"Ship",-24}{"Side",-12}{"End",-15}{"Hull left",10}{"Dealt",9}{"Taken",9}{"Hits",11}{"Kills",6}");
         var rows = ReportRows(r, me).ToList();
         foreach (var u in rows)
-            sb.AppendLine($"{(u.Name.Length > 23 ? u.Name[..23] : u.Name),-24}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-12}{u.Hull / 1000,10:N0}{u.Dealt / 1000,9:N0}{u.Taken / 1000,9:N0}{$"{u.Hit}/{u.Shots}",11}{u.Kills,6}");
+            sb.AppendLine($"{(u.Name.Length > 23 ? u.Name[..23] : u.Name),-24}{(u.Side == Side.Hand ? "Hand" : "Collective"),-12}{u.End,-15}{u.Hull / 1000,10:N0}{u.Dealt / 1000,9:N0}{u.Taken / 1000,9:N0}{$"{u.Hit}/{u.Shots}",11}{u.Kills,6}");
         var table = MonoLabel(sb.ToString().TrimEnd(), Look.Text);
         // every row fits: the height comes from the font's real line height; past 60% of the screen it scrolls
         float lineH = (Ui.Mono ?? ThemeDB.FallbackFont).GetHeight(13) + 2;
@@ -812,10 +868,14 @@ public partial class TacticalScreen
         _ => e.ToString(),
     };
 
-    static string NameOfRecord(UnitRecord u, TacticalResult r)
+    /// <summary>A ship's name in the report: the name the feed used during the battle, so the two agree (film on #610: the feed's "Rake 2
+    /// jumped out" was the report's "Rake 1"); a ship never seen gets its class and the next number after the ones that were seen.</summary>
+    string NameOfRecord(UnitRecord u, TacticalResult r)
     {
-        var same = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side).Select(x => x.Id).OrderBy(x => x).ToList();
-        return same.Count > 1 ? $"{u.ClassName} {same.IndexOf(u.Id) + 1}" : u.ClassName;
+        if (_names.TryGetValue(u.Id, out var n)) return n;
+        var unseen = r.Units.Where(x => x.ClassName == u.ClassName && x.Side == u.Side && !_names.ContainsKey(x.Id)).Select(x => x.Id).OrderBy(x => x).ToList();
+        int seen = _nameCount.GetValueOrDefault((u.Side, u.ClassName));
+        return seen + unseen.Count > 1 ? $"{u.ClassName} {seen + unseen.IndexOf(u.Id) + 1}" : u.ClassName;
     }
 
     /// <summary>The camera's buttons, right edge (Admiral after Paul's first play: the camera must never depend on a gesture or a wheel).</summary>
