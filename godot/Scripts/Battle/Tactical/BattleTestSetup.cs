@@ -150,19 +150,41 @@ public sealed class BattleTestSetup
         return s;
     }
 
-    /// <summary>The ready-made battles of the setup screen. "Normal" is the brief's normal battle: about 10 ships against 7.</summary>
+    // the Collective fleet of the measured battles: the old "Normal" list (cost 630)
+    const string CollectiveTen = "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2";
+
+    /// <summary>
+    /// The four measured battles of the setup screen, measured by the rules lead on the computer admiral v2 with self-defence (#609 cb5d248;
+    /// First battle re-cut on #609 29d430d with CollectiveStaysOnceFired on): the Hand seat against the computer Collective, 8% debris,
+    /// pooled over three field sizes; wins per 100 counted as the end report names them (Victory, Costly victory, Enemy driven off:
+    /// TacticalOutcomes.IsWin). First battle (Mandate:2,Injunction,Statute against Rake:2,Grudge,Wasp, Admiral 2026-12-13): no orders 58,
+    /// one move at 90 s 65, one ship at 1:15 (the first-five film's play) 58, attack-nearest 64, good admiral (the computer) 79; something
+    /// destroyed in 98+ of 100, the Collective leaving unhurt in 9 or fewer. Fair: attack-nearest 6, good admiral
+    /// 54. Attack their home ground: 6 and 35. Hard: 8 and 20. The first is the test mode's default (Admiral). "Hopeless" is the old "Normal".
+    /// </summary>
     public static readonly BattleTestSetup[] Presets =
     {
-        // squadrons ride their side's carriers (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4): a battle with fighters
-        // as the game will have them, not the room filled to the brim
+        // squadrons ride their side's carriers in fleet order (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4)
+        Make(FirstName, "Mandate:2,Injunction,Statute", "Rake:2,Grudge,Wasp", owner: "Neutral"),
+        Make(FairName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen, owner: "Neutral"),
+        Make(HomeGroundName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:3,Sickle:6,Gleaner:3,Thresher:2", CollectiveTen),
+        Make(HardName, "Mandate:2,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen),
+        Make(Hopeless, "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", CollectiveTen),
         Make("Skirmish, 3 against 3", "Mandate,Writ,Warrant", "Rake,Shiv,Wasp"),
-        Make("Normal, 10 against 7", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2"),
-        Make("You defend, 7 against 10", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2", owner: "Collective", you: "Collective"),
-        Make("Carriers and fighters, 4 against 4", "Mandate:2,Decree:2,Sickle:6,Gleaner:4,Thresher:2", "Barricade,Homeward,Rake:2,Fang:5,Swift:4,Ox:2,Breaker:2"),
+        Make("You defend, 7 against 10", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", CollectiveTen, owner: "Collective", you: "Collective"),
+        Make(Carriers, "Mandate:2,Decree:2,Sickle:6,Gleaner:4,Thresher:2", "Barricade,Homeward,Rake:2,Fang:5,Swift:4,Ox:2,Breaker:2"),
         Make("Big, 20 against 20", "Edict,Mandate:3,Mandate II:2,Decree:3,Decree II:2,Warrant:3,Writ:3,Statute,Injunction,Subpoena,Sickle:10,Gleaner:8,Thresher:4,Winnower:2",
             "Barricade:2,Homeward:2,Rake:4,Shiv:3,Wasp:3,Dodger:2,Grudge,Snare,Ark,Jubilee,Fang:8,Swift:6,Ox:4,Breaker:4"),
         Make("Watch two computer admirals", "Mandate:2,Decree:2,Warrant:2,Writ:2,Sickle:4,Gleaner:2", "Barricade,Rake:2,Shiv:2,Homeward,Wasp,Fang:4,Swift:2", you: "Watch"),
     };
+
+    public const string FirstName = "First battle, 4 against 4";
+    public const string FairName = "Fair fight, open ground";
+    public const string HomeGroundName = "Attack their home ground";
+    public const string HardName = "Hard: their ground, a weaker fleet";
+    public const string Hopeless = "Hopeless: 10 against 7 on their ground";
+    public const string Carriers = "Carriers and fighters, 4 against 4";
+    public static BattleTestSetup Preset(string name) => Presets.First(p => p.Name == name);
 
     // ---------------------------------------------------------------- saved setups
 
@@ -193,7 +215,7 @@ public sealed class BattleTestSetup
     /// <summary>The setup last fought, so the test mode opens where you left it.</summary>
     public static BattleTestSetup Last
     {
-        get { var s = Load("_last") ?? Presets[1].Copy(); if (s.Name == "_last") s.Name = ""; return s; }
+        get { var s = Load("_last") ?? Presets[0].Copy(); if (s.Name == "_last") s.Name = ""; return s; }
         set { var c = value.Copy(); c.Name = "_last"; c.Save(); }
     }
 }

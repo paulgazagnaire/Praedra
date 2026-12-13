@@ -473,8 +473,8 @@ public sealed partial class TacticalBattle
     public IReadOnlyList<Tile> ClosingTiles(Side side, int rows)
     {
         int s = Si(side);
-        if (!_attacker[s]) return Array.Empty<Tile>();
-        return _field.Tiles.Where(t => ClosedAfter(s, rows, t)).ToList();
+        if (!_attacker[s] || rows <= 0) return Array.Empty<Tile>();
+        return _field.Tiles.Where(t => InZoneRows(t, _field.Radius, rows, _north[s])).ToList(); // closed hex rows from the side's edge
     }
 
     // ================================================================== orders in. rule: m7-battle-tactical §11
@@ -598,6 +598,10 @@ public sealed partial class TacticalBattle
                 }
         }
     }
+
+    /// <summary>What Step would answer to this order now (null = taken), without submitting it: the screen shows an order given while paused at
+    /// once, and only if it will be taken. Reads only. rule: m7-battle-tactical §11</summary>
+    public string? WouldReject(Side side, TacticalOrder o) => Phase == Phase.Ended ? Reject.Ended : Check(Si(side), o);
 
     private string? Check(int s, TacticalOrder o)
     {

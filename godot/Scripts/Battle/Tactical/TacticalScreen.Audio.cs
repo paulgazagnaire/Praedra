@@ -48,6 +48,9 @@ public partial class TacticalScreen
         foreach (var name in new[] { "explosion-small", "explosion-large", "jump-out", "ui-select", "ui-move", "ui-attack", "ui-refused",
                      "alarm-ship-lost", "alarm-closing", "alarm-interdiction", "alarm-sighted" })
             _sfx[name] = new[] { Load(name) }.Where(s => s != null).ToArray();
+        // sound slots with no recording of their own yet: they borrow the order confirmation until Paul hears the set (sounds frozen, #592)
+        foreach (var name in new[] { "ui-launch", "ui-recall", "ui-jump" })
+            _sfx[name] = ResourceLoader.Exists($"res://audio/battle/{name}.ogg") ? new[] { Load(name) } : _sfx.GetValueOrDefault("ui-move") ?? Array.Empty<AudioStream>();
         var root = new Node { Name = "Sound" };
         AddChild(root);
         for (int i = 0; i < WorldVoices; i++)

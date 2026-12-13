@@ -26,6 +26,25 @@ public partial class TacticalScreen
     readonly Dictionary<int, Tile> _exits = new();
     /// <summary>A side's fleet breaking off, and the tick the screen heard it (the banner keeps it 15 battle seconds).</summary>
     (Side side, int tick)? _breakOff;
+    /// <summary>Each side's break-off as the engine told it (reason, and the enemy capital ship it names), for the feed, banner and report.</summary>
+    readonly BreakingOff[] _breakOffSaid = new BreakingOff[2];
+    /// <summary>Ships told to be covering their fleet's withdrawal (CoveringWithdrawal).</summary>
+    readonly HashSet<int> _covering = new();
+
+    /// <summary>What a break-off says (Admiral on #609): the hit it names ("After destroying your Warrant 2, the Collective breaks off"),
+    /// or "The Collective refuses battle". No full stop: the feed adds one, the banner its own end.</summary>
+    string BreakOffWords(BreakingOff b)
+    {
+        string who = Blue(b.Side) ? "your fleet" : TacticalLook.SideName(b.Side);
+        string hit = b.Hit < 0 ? null : (IsYours(b.Hit) ? "your " : "") + (_names.TryGetValue(b.Hit, out var n) ? n : b.HitClass ?? NameOf(b.Hit));
+        return b.Reason switch
+        {
+            BreakOffReason.Refused => $"{Cap(who)} refuses battle",
+            BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
+            BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
+            _ => $"{Cap(who)} breaks off",
+        };
+    }
     const int BreakOffShown = 150;
     /// <summary>Seconds a pulled ship takes to slide one tile on screen (the engine moves it in one tick, every 3 s).</summary>
     const float SlideSeconds = 1.2f;
@@ -112,7 +131,9 @@ public partial class TacticalScreen
                 _holdArmed = false; _viewDirty = true;
                 return true;
             }
-            return false;
+            // armed: a right click that finds no enemy ship stays an aim (it never becomes a move); Esc or a new pick drops it (Admiral, #604)
+            CursorNote("Hold beam: right-click an enemy ship (Esc cancels)", TacticalLook.Danger);
+            return true;
         }
         if (_retreatArmed && Ground(at) is Vector3 g && TacticalLook.TileAt(g) is var t && _b.Field.In(t) && _b.Field.IsEdge(t))
         {
@@ -157,9 +178,15 @@ public partial class TacticalScreen
                 break;
             case BreakingOff b:
                 _breakOff = (b.Side, b.Tick);
+                _breakOffSaid[(int)b.Side] = b;
                 PlayUi("alarm-sighted", -4);
-                Feed($"{Cap(TacticalLook.SideName(b.Side))} fleet is breaking off.", Blue(b.Side) ? Ui.Text2 : TacticalLook.Warn);
+                Feed(BreakOffWords(b) + ".", Blue(b.Side) ? Ui.Text2 : TacticalLook.Warn);
                 _bannerTick = -1;
+                break;
+            case CoveringWithdrawal cw:
+                // the ship that cannot get out turns to fight while its fleet leaves (rules lead #609, §16.4.11)
+                _covering.Add(cw.Unit);
+                Feed($"{NameOf(cw.Unit)} is covering the withdrawal.", IsYours(cw.Unit) ? Ui.Text2 : TacticalLook.Warn);
                 break;
         }
     }
@@ -175,7 +202,7 @@ public partial class TacticalScreen
         if (_view.Phase != Phase.Running || _ended) return;
         // a computer admiral breaking off (Steam: a fleeing enemy the player is not told about is hated)
         if (_breakOff is (Side bs, int at) && _view.Tick - at < BreakOffShown)
-            lines.Add((Blue(bs) ? $"Your fleet is breaking off: it heads for the edge." : $"{Cap(TacticalLook.SideName(bs))} fleet is breaking off: it heads for the edge to jump out.", Ui.Warn));
+            lines.Add((_breakOffSaid[(int)bs] is BreakingOff said ? BreakOffWords(said) + ": it heads for the edge to jump out." : $"{Cap(TacticalLook.SideName(bs))} fleet is breaking off.", Ui.Warn));
         // trapped: an enemy field covers the whole field
         var hints = TrapHints;
         if (hints.Count > 0)
@@ -337,6 +364,10 @@ public partial class TacticalScreen
     /// <summary>Jump countdowns over the markers (yours and the enemy's: a jump spooling up is seen by both, §18.2): a ring that fills to the
     /// jump, the seconds left, "blocked" while a field or a beam stops it. Drawn on the overlay; the script reads what was drawn.</summary>
     public readonly List<string> CountdownsShown = new();
+    /// <summary>Your ships that were told to back out (BackingOut), with the tick: "backing out" shows over them while they step astern.</summary>
+    readonly Dictionary<int, int> _backingOut = new();
+    /// <summary>The "backing out" notices drawn this frame (ship names; the script reads them).</summary>
+    public readonly List<string> BackingShown = new();
 
     void PaintSpecials(CanvasItem ci, Font font)
     {
@@ -358,6 +389,22 @@ public partial class TacticalScreen
             Text(ci, font, p + new Vector2(-30, -r - 8), text, col);
             CountdownsShown.Add($"{NameOf(u.Id)}: {text}");
         }
+        // backing out: one of your capital ships with no way forward steps one hex astern at half speed (#596); the words show while it
+        // steps astern and for a moment after the event, never on an enemy (the event is the owner's only)
+        BackingShown.Clear();
+        foreach (var (id, tick) in _backingOut.OrderBy(x => x.Key).ToList())
+        {
+            var u = Unit(id);
+            if (u == null || !_draw.TryGetValue(id, out var d) || d.Gone) { _backingOut.Remove(id); continue; }
+            var step = TacticalLook.World(u.StepTo) - TacticalLook.World(u.StepFrom);
+            bool astern = u.StepFrom != u.StepTo && step.Dot(TacticalLook.FacingVector(u.Facing)) < 0;
+            if (!astern && _view.Tick - tick > 20) { _backingOut.Remove(id); continue; }
+            if (MarkerAt(d) is not Vector2 p) continue;
+            float r = TacticalLook.MarkerSize(d.C?.Size ?? SizeClass.Medium) + 9;
+            Text(ci, font, p + new Vector2(-34, r + 22), "backing out", TacticalLook.Warn);
+            BackingShown.Add(NameOf(id));
+        }
+        PaintUnderFire(ci, font);
         // the trapped side's hint in words, at the arrow on the rim
         foreach (var h in TrapHints.Where(x => x.Unit < 0 && x.Hint != Compass.Centre))
         {
@@ -376,7 +423,7 @@ public partial class TacticalScreen
         foreach (var u in picked.Where(u => u.HeldBy != -1))
             _unitBox.AddChild(Ui.Label($"{NameOf(u.Id)} is held by {(u.HeldBy >= 0 ? NameOf(u.HeldBy) + "'s" : "an unseen ship's")} Hold beam: it cannot move or jump out.", null, TacticalLook.Danger, 13));
         if (wells.Count == 0 && beams.Count == 0) return;
-        var row = Ui.HBox(8);
+        var row = _actionRow;
         if (wells.Count > 0)
         {
             bool on = wells.All(u => u.Interdicting);
@@ -390,8 +437,13 @@ public partial class TacticalScreen
                 $"Then right-click an enemy ship smaller than this one (no squadrons). It closes to {BeamReach(beams[0])} tiles, holds it (no moving, no jumping out) and pulls it in, one tile every {_p.PullTicks / 10} s."));
             if (holding.Count > 0) row.AddChild(Ui.Button("Let go", () => { foreach (var u in holding) OrderHoldBeam(u.Id, -1); }, "Switch the Hold beam off."));
         }
-        _unitBox.AddChild(row);
-        if (_holdArmed) _unitBox.AddChild(Ui.Label("Hold beam ready: right-click an enemy ship. Esc to cancel.", null, Beam, 13));
+    }
+
+    /// <summary>The notes under the action row: Hold beam armed, interdiction field on.</summary>
+    void SpecialNotes(List<UnitView> picked)
+    {
+        var wells = picked.Where(HasWell).ToList();
+        if (_holdArmed && picked.Any(HasHoldBeam)) _unitBox.AddChild(Ui.Label("Hold beam ready: right-click an enemy ship. Esc to cancel.", null, Beam, 13));
         if (wells.Any(u => u.Interdicting)) _unitBox.AddChild(Ui.Label("Interdiction field on: no enemy ship can jump out.", null, Violet, 13));
     }
 }

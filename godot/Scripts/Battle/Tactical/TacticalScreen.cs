@@ -161,22 +161,26 @@ public partial class TacticalScreen : Control
         PlaceUnits(frac, _paused || _ended || _b.Phase != Phase.Running ? 0 : dt * _speed);
         EffectsProcess(dt * (_paused ? 0 : _speed));
         DrivesProcess();
+        SquadronsProcess();
         BackdropProcess(dt);
         AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
         DrawSpecials();
         _overlay.QueueRedraw();
         HudProcess(dt);
+        EndingProcess(dt);
         Script?.Process(dt);
     }
 
     /// <summary>After each engine tick: read the view and the events.</summary>
     void AfterTick()
     {
+        if (_b.Phase != Phase.Deployment) _ordered.Clear(); // the engine has taken the orders given while paused: its view shows them now
         RefreshView();
         foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
+        UnderFireTick();
         FlushSquadronLines();
-        if (_b.Phase == Phase.Ended && !_ended) { _ended = true; WriteLog(); ShowReport(); }
+        if (_b.Phase == Phase.Ended && !_ended) BeginEnding(); // the ending banner, then the report (Admiral on #610)
     }
 
     void RefreshView()
@@ -191,6 +195,7 @@ public partial class TacticalScreen : Control
             else _aboard.Remove(u.Id);
         SyncUnits();
         FieldFromView();
+        FightTrack();
         _viewDirty = true;
     }
 
@@ -243,29 +248,37 @@ public partial class TacticalScreen : Control
     {
         switch (e)
         {
-            case Salvo s: OnSalvo(s); SoundSalvo(s); SoundSquadron(s); break;
-            case Damage d: OnDamage(d); SoundDamage(d); break;
+            case Salvo s: _salvoLog.Add((s.Shooter, s.Target, s.Guns, s.Hits)); UnderFireSalvo(s); OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
+            case Damage d: OnDamage(d); OnHitCounted(d); SoundDamage(d); break;
             case UnitDestroyed d:
+                _killLog.Add((d.Tick, d.Unit, d.By));
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
-                Feed($"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good);
+                // a hulk removed by the hulk rule is "dead in space", as the report calls it (Admiral on #610)
+                Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is dead in space." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                OnLossCounted(d.Unit);
                 break;
+            // the computer admirals' refused orders are theirs, not yours: not shown when you watch (Admiral, after the film strips)
+            case OrderRejected when _you == null: break;
+            case OrderRejected r when _toldRefused.Remove(r.Seq): break; // already refused when it was given, paused
             case OrderRejected r:
                 PlayUi("ui-refused", -8);
                 Feed($"Order refused{(_orderWords.TryGetValue(r.Seq, out var w) ? $" ({w})" : "")}: {TacticalLook.RejectWords(r.Reason)}.", TacticalLook.Danger);
+                CursorNote($"Refused: {TacticalLook.RejectWords(r.Reason)}", TacticalLook.Danger);
                 break;
             case CannotHurtYet c:
-                Feed($"{NameOf(c.Unit)} cannot hurt {NameOf(c.Target)} yet: no gun of it gets through. It closes to range and holds fire.", TacticalLook.Warn);
+                Feed($"{NameOf(c.Unit)} cannot hurt {NameOf(c.Target)} yet: no gun of it gets through. It closes to range and holds fire.", TacticalLook.Warn, FeedRank.Notice);
                 break;
-            case CannotTurn c: Feed($"{NameOf(c.Unit)} cannot turn: the facing you gave is dropped, the move stands.", TacticalLook.Warn); break;
-            case PathBlocked p: if (IsYours(p.Unit)) Feed($"{NameOf(p.Unit)} is blocked and looks for another way.", Ui.Text3); break;
-            case TargetLost t: if (IsYours(t.Unit)) Feed($"{NameOf(t.Unit)} lost its target.", Ui.Text3); break;
-            case EnemySighted s: SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
+            case CannotTurn c: Feed($"{NameOf(c.Unit)} cannot turn: the facing you gave is dropped, the move stands.", TacticalLook.Warn, FeedRank.Notice); break;
+            case PathBlocked p: if (IsYours(p.Unit)) Feed($"{NameOf(p.Unit)} is blocked and looks for another way.", Ui.Text3, FeedRank.Notice); break;
+            case TargetLost t: if (IsYours(t.Unit)) Feed($"{NameOf(t.Unit)} lost its target.", Ui.Text3, FeedRank.Notice); break;
+            case EnemySighted s when FirstSighting(s.Unit): SoundSighted(); if (!_fogOff) Feed($"Enemy sighted: {NameOf(s.Unit)}.", TacticalLook.Enemy); break;
+            case EnemySighted: break; // seen again after slipping out of sight: the marker shows it, the messages stay quiet
             case RetreatStarted r: Feed($"{NameOf(r.Unit)} heads for the edge to jump out.", Ui.Text2); break;
             case CountdownStarted c: Feed($"{NameOf(c.Unit)} at the edge: jump in {_p.JumpTicks / 10} s.", Ui.Text2); break;
             case UnitRetreated r when _aboard.Contains(r.Unit): Feed($"{NameOf(r.Unit)} left aboard its carrier.", Ui.Text3); break;
-            case UnitRetreated r: SoundJump(r.Unit); OnLeft(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
-            case ForcedOut f: SoundJump(f.Unit); OnLeft(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
+            case UnitRetreated r: SoundJump(r.Unit); OnLeft(r.Unit); OnGoneCounted(r.Unit); Feed($"{NameOf(r.Unit)} jumped out.", Ui.Text2); break;
+            case ForcedOut f: SoundJump(f.Unit); OnLeft(f.Unit); OnGoneCounted(f.Unit); Feed($"{NameOf(f.Unit)} was pushed off the field by the closing field.", TacticalLook.Warn); break;
             case ClosingWarning c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"{(Blue(c.Side) ? "Your" : "The enemy's")} edge of the field starts closing in {c.TicksLeft / 10} s: {(Blue(c.Side) ? "attack, or be pushed out" : "they must attack")}.", TacticalLook.Warn); break;
             case RowClosed c: if (Blue(c.Side)) PlayUi("alarm-closing", -6); Feed($"A row of {(Blue(c.Side) ? "your" : "the enemy's")} edge closed.", TacticalLook.Warn); break;
             case FlagshipChanged f: if (f.To >= 0) Feed($"Flagship of {TacticalLook.SideName(f.Side)}: {NameOf(f.To)}.", Ui.Text2); break;
@@ -279,16 +292,22 @@ public partial class TacticalScreen : Control
             case SquadronLost q:
                 OnLeft(q.Squadron, quiet: true);
                 Feed(q.Reason == UnitEnd.LostWithCarrier ? $"{NameOf(q.Squadron)} was lost with its carrier."
-                    : $"{NameOf(q.Squadron)} had no carrier with room to land on: lost.", IsYours(q.Squadron) ? TacticalLook.Danger : Ui.Good);
+                    : $"{NameOf(q.Squadron)} had no carrier with room to land on: lost.", IsYours(q.Squadron) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                OnLossCounted(q.Squadron);
                 break;
             case DebrisFound f:
                 // your ships came upon debris you did not know: it is on your map now (one line at most every 20 s)
-                if (_view.Tick - _lastDebrisLine >= 200) { _lastDebrisLine = _view.Tick; Feed($"{NameOf(f.Unit)} found debris: it is on your map now.", Ui.Text3); }
+                if (_view.Tick - _lastDebrisLine >= 200) { _lastDebrisLine = _view.Tick; Feed($"{NameOf(f.Unit)} found debris: it is on your map now.", Ui.Text3, FeedRank.Notice); }
                 break;
             case HidingEnded:
                 PlayUi("alarm-sighted", -4);
                 Feed("No more hiding: every ship on the field is in sight of both sides until the end.", TacticalLook.Warn);
                 break;
+            // a capital ship with no way forward backs one hex astern at half speed (own side only). rule: m7-battle-tactical §18.3 (#596)
+            case BackingOut bo: if (IsYours(bo.Unit)) { _backingOut[bo.Unit] = bo.Tick; Feed($"{NameOf(bo.Unit)} is backing out: no way forward, it backs one hex astern.", Ui.Text3, FeedRank.Notice); } break;
+            // 30 s with nobody able to hurt anybody: the battle ends indecisive. rule: m7-battle-tactical §17.3 (#596)
+            case NoFightLeft: Feed("Nobody can hurt anybody: the battle ends.", TacticalLook.Warn); break;
+            case HulksLost h: _hulkTick = h.Tick; Feed(Blue(h.Side) ? "Your last ships are hulks, without guns or engines: they count as destroyed." : $"{Cap(TacticalLook.SideName(h.Side))}'s last ships are hulks, without guns or engines: they count as destroyed.", Blue(h.Side) ? TacticalLook.Danger : Ui.Good); break;
             case BattleEnded: break;
             default: OnSpecialEvent(e); break;
         }
@@ -312,6 +331,8 @@ public partial class TacticalScreen : Control
 
     bool IsYours(int id) => Unit(id) is UnitView u ? Blue(u.Side) : _lastSide.TryGetValue(id, out var s) && Blue(s);
     readonly Dictionary<int, Side> _lastSide = new();
+    /// <summary>The tick the hulk rule ended the battle (its removals are "dead in space"), or -1.</summary>
+    int _hulkTick = -1;
 
     // ---------------------------------------------------------------- orders in (the only way the screen changes the battle)
 
@@ -323,6 +344,8 @@ public partial class TacticalScreen : Control
         _orderWords[seq] = words;
         SoundOrder(o);
         Ping(o);
+        // paused: the engine takes it at its next step; show it now (Admiral, after the first-five film)
+        if (_b.Phase == Phase.Running && _paused) OrderedWhilePaused(o, seq, words);
         // during deployment orders apply at once: show it now
         if (_b.Phase == Phase.Deployment) AfterTick();
         return seq;
