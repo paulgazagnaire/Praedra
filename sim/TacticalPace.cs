@@ -142,6 +142,9 @@ internal static class TacticalPace
         return ds.Count == 0 ? -1 : ds[ds.Count / 2];
     }
 
+    /// <summary>PACE_TGT=1: salvoes and hits by shooter class and target class, over the run (diagnostic).</summary>
+    public static readonly SortedDictionary<string, (int S, int H)> Tgt = new(StringComparer.Ordinal);
+
     public static Out One(Case k, ulong seed, TacticalParams p, ComputerAdmiralParams? a, int diameter, bool field1)
     {
         var data = TacticalData.Default;
@@ -176,6 +179,11 @@ internal static class TacticalPace
                 var sh = ov.Own.FirstOrDefault(u => u.Id == e.Shooter); var tg = ov.Own.FirstOrDefault(u => u.Id == e.Target);
                 if (first < 0) first = e.Tick;
                 if (tg != null) o.Salvoes[(int)tg.Side]++;
+                if (sh != null && tg != null && Environment.GetEnvironmentVariable("PACE_TGT") == "1")
+                {
+                    var key = $"{sh.ClassName}>{tg.ClassName}";
+                    Tgt.TryGetValue(key, out var v); Tgt[key] = (v.S + 1, v.H + e.Hits);
+                }
                 if (sh != null && o.Break[(int)sh.Side] >= 0) o.FiredAfter[(int)sh.Side]++;
                 else if (sh != null) o.FiredBefore[(int)sh.Side]++;
                 if (sh == null || tg == null || sh.IsSquadron) continue;
@@ -446,6 +454,8 @@ internal static class TacticalPace
             ? new[] { new Case($"custom C {coll} ({Cost(coll)}) v H {hand} ({Cost(hand)})", coll, hand, debris, owner) }
             : Cases.Where(c => only == "" || c.Name.Contains(only)).ToArray();
         foreach (var k in cases) Row(k, n, p, ap, d, field1, detail);
+        if (Environment.GetEnvironmentVariable("PACE_TGT") == "1")
+            foreach (var kv in Tgt) Console.WriteLine($"    salvoes {kv.Key}: {kv.Value.S} ({kv.Value.H} hits)");
         return 0;
     }
 }
