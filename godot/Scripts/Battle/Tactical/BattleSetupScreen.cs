@@ -48,10 +48,10 @@ public partial class BattleSetupScreen : Control
     /// <summary>The three measured battles a newcomer picks from; the rest of the ready-made battles live under More settings.</summary>
     static readonly (string Name, string Line)[] Cards =
     {
-        // one line each, nothing claimed that is not measured yet (the rules lead's re-measured fleets come with the deploy closer)
-        ("Fair fight, open ground", "Matched fleets, and nobody owns the field."),
-        ("Attack their home ground (winnable)", "Their system: they know the debris and place second; the attackers bring more ships."),
-        ("Hard: outgunned on their ground", "Fewer ships against their home ground."),
+        // one line each, saying what the rules lead measured (#606, 100 battles each, computer admiral against computer admiral)
+        (BattleTestSetup.FairName, "Matched fleets, nobody owns the field: about half are won."),
+        (BattleTestSetup.WinnableName, "Their system: they know the debris and place second. The Hand brings one Decree more."),
+        (BattleTestSetup.HardName, "The fair fleet on their home ground: about one in four is won."),
     };
 
     void Build()

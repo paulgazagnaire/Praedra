@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Praedra.Core.TacticalBattle;
 
 namespace PraedraViewer.Battle;
 
@@ -43,22 +44,13 @@ public partial class TacticalScreen
         // only your own rows at the bottom edge)
         var points = mine.Select(u => TacticalLook.World(u.Anchor)).Append(Vector3.Zero).ToList();
         var mid = centre * 0.55f; // a little nearer your fleet than halfway: the slant shows more ground at the top of the screen
-        // a defender deploying sees the attacker arrive: frame it too, or the bar says "enemy seen" over an empty screen (first-five film)
-        // (in deployment the attacker is known as markers: where it arrived, film 2 of #607)
-        var known = _b.View(_eyes);
-        var seen = known.Enemies.Where(e => !e.IsSquadron).Select(e => TacticalLook.World(e.Anchor))
-            .Concat(known.Markers.Where(m => m.Side != _eyes && !SquadronClass(m.ClassName)).Select(m => TacticalLook.World(m.Anchor))).ToList();
-        if (seen.Count > 0)
-        {
-            points.AddRange(seen);
-            var foes = seen.Aggregate(Vector3.Zero, (a, b) => a + b) / seen.Count;
-            mid = centre + (foes - centre) * 0.45f;
-        }
         float reach = points.Max(p => (p - mid).Length());
         _pivot = _pivotGoal = mid;
         _dist = _distGoal = Math.Clamp(reach * 2.6f + 6000f, MinDist, MaxDist);
         CameraApply();
-        FitOnScreen(points, seen.Count > 0);
+        // the defender deploying gets the same play zoom on its own fleet; the arrow points to where the attacker arrived (Admiral, #607 review:
+        // the whole field made the ships too small to place)
+        FitOnScreen(points, _b.Phase == Phase.Deployment);
     }
 
     /// <summary>Slides and pulls the opening camera back until every point to frame is in the clear part of the screen: under the fight bar,
@@ -80,7 +72,7 @@ public partial class TacticalScreen
             var d = box.GetCenter() - clear.GetCenter();
             float k = perPx * _dist;
             _pivot += Right * d.X * k - Forward * d.Y * k / Mathf.Sin(Mathf.DegToRad(Pitch));
-            if (box.Size.X > clear.Size.X || box.Size.Y > clear.Size.Y) _dist = Math.Min(_dist * 1.08f, MaxDist * 1.8f); // the opening may stand further back than a zoom can
+            if (box.Size.X > clear.Size.X || box.Size.Y > clear.Size.Y) _dist = Math.Min(_dist * 1.08f, MaxDist);
             _pivotGoal = _pivot; _distGoal = _dist;
             CameraApply();
         }

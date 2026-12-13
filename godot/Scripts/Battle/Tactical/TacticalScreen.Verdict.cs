@@ -15,6 +15,10 @@ public partial class TacticalScreen
     /// <summary>Every kill as the engine reported it (tick, unit, by whom; -1 = no shooter, e.g. the closing field).</summary>
     readonly List<(int Tick, int Unit, int By)> _killLog = new();
 
+    /// <summary>Every salvo this side was told of (shooter, target, guns, hits). Every salvo between the two fleets has one of yours at one end,
+    /// so the ship-on-ship hit rates of both sides are complete.</summary>
+    readonly List<(int Shooter, int Target, int Guns, int Hits)> _salvoLog = new();
+
     static int CostOf(string cls) => TacticalBoot.Data.TryClass(cls, out var c) ? c.Cost : 0;
     static bool SquadronClass(string cls) => TacticalBoot.Data.TryClass(cls, out var c) && c.IsSquadron;
     static bool Lost(UnitEnd e) => e is UnitEnd.Destroyed or UnitEnd.LostNoBerth or UnitEnd.LostWithCarrier;
@@ -70,11 +74,15 @@ public partial class TacticalScreen
         string trade = my.Any(u => Lost(u.End)) || their.Any(u => Lost(u.End))
             ? $"You lost {LostWords(r, my)}; {Them} lost {theyLostWords}"
             : "Nobody lost a ship";
-        int myShots = my.Sum(u => u.Shots), theirShots = their.Sum(u => u.Shots);
-        int myPct = myShots == 0 ? -1 : 100 * my.Sum(u => u.ShotsHit) / myShots, theirPct = theirShots == 0 ? -1 : 100 * their.Sum(u => u.ShotsHit) / theirShots;
+        // capital ships' guns against capital ships only (Admiral, #607 review: anti-squadron lasers lifted the rate)
+        var shipOf = r.Units.Where(u => !SquadronClass(u.ClassName)).ToDictionary(u => u.Id, u => u.Side);
+        (int Guns, int Hits) Rate(Side s) => _salvoLog.Where(x => shipOf.TryGetValue(x.Shooter, out var a) && a == s && shipOf.TryGetValue(x.Target, out var t) && t != s)
+            .Aggregate((0, 0), (acc, x) => (acc.Item1 + x.Guns, acc.Item2 + x.Hits));
+        var (myShots, myHits) = Rate(me); var (theirShots, theirHits) = Rate(them);
+        int myPct = myShots == 0 ? -1 : 100 * myHits / myShots, theirPct = theirShots == 0 ? -1 : 100 * theirHits / theirShots;
         string cause = "";
         if (myPct >= 0 && theirPct >= 0 && Math.Abs(myPct - theirPct) >= 20)
-            cause = $": their guns hit {theirPct}% of the time, yours {myPct}%";
+            cause = $": their ships' guns hit your ships {theirPct}% of the time, yours {myPct}%";
         else
         {
             // the class that made most of the kills on your side, when it made at least half of them

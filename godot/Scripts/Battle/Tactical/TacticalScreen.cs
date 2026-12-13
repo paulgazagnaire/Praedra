@@ -246,7 +246,7 @@ public partial class TacticalScreen : Control
     {
         switch (e)
         {
-            case Salvo s: OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
+            case Salvo s: _salvoLog.Add((s.Shooter, s.Target, s.Guns, s.Hits)); OnSalvo(s); OnFireSeen(s); SoundSalvo(s); SoundSquadron(s); break;
             case Damage d: OnDamage(d); OnHitCounted(d); SoundDamage(d); break;
             case UnitDestroyed d:
                 _killLog.Add((d.Tick, d.Unit, d.By));

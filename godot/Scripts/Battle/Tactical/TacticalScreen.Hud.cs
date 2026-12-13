@@ -33,7 +33,6 @@ public partial class TacticalScreen
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
     readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
     int _hoverListTile = int.MinValue;
-    bool _keysAutoHidden;
     bool _retreatArmed;
 
     static readonly float[] Speeds = { 0.5f, 1f, 2f, 4f };
@@ -169,7 +168,6 @@ public partial class TacticalScreen
     {
         _clock.Text = TacticalLook.Clock(_view.Tick);
         KeysProcess();
-        if (_view.Tick == 600 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; } // the first battle's help goes after a minute of play
         WarningsProcess(dt);
         CursorNoteProcess();
         ObjectiveProcess();
@@ -760,7 +758,7 @@ public partial class TacticalScreen
             v.AddChild(Ui.Label(line1, null, Look.Text, 17));
             v.AddChild(Ui.Label(line2, null, Look.Text, 17));
         }
-        v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)} (target about 6:00). Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
+        v.AddChild(Ui.Label($"Battle time {TacticalLook.Clock(r.Ticks)}. Field {r.D} tiles across. First sighting {(r.FirstSightTick < 0 ? "never" : TacticalLook.Clock(r.FirstSightTick))}, first shot {(r.FirstShotTick < 0 ? "never" : TacticalLook.Clock(r.FirstShotTick))}." +
             (r.EndedByCap ? " Ended at the 20-minute cap." : "") + (r.EndedNoFight ? " Nobody can hurt anybody: the battle ends." : "") + (r.ForcedOutCount > 0 ? $" {r.ForcedOutCount} pushed out by the closing field." : ""), null, Look.Text, 14));
         // per side first: what each side brought, lost, took away and did (Admiral, step 2 review: totals per side)
         var tot = new System.Text.StringBuilder();

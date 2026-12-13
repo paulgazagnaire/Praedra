@@ -156,17 +156,21 @@ public sealed class BattleTestSetup
     // lasers do nothing against a shield and every Collective unit has one)
     const string HandEven = "Mandate:3,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2";
 
+    // the fair fleet with one Decree more: the measured attacker on their home ground
+    const string HandWinnable = "Mandate:3,Decree:4,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2";
+
     /// <summary>
-    /// The ready-made battles of the setup screen. The first three were measured by the rules lead (2026-12-13, `sim tactical pace`, 100 battles
-    /// each, computer admiral against computer admiral, debris 8, field and battle seeds 1..100): Hand wins 52, 41 and 20 of 100. The first is the
-    /// test mode's default (Admiral). "Hopeless" is the old "Normal" (Hand 0 of 100).
+    /// The ready-made battles of the setup screen. The first three were measured by the rules lead on the deploy-closer field (#606, 100 battles
+    /// each, computer admiral against computer admiral): the Hand wins 47 (open ground), 46 (their home ground, one Decree more) and 23 (their
+    /// home ground, the fair fleet) of 100. Decree:5 jumps to 86, so the winnable fleet stops at 4. The first is the test mode's default
+    /// (Admiral). "Hopeless" is the old "Normal" (Hand 0 of 100).
     /// </summary>
     public static readonly BattleTestSetup[] Presets =
     {
         // squadrons ride their side's carriers in fleet order (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4)
-        Make("Fair fight, open ground", HandEven, CollectiveTen, owner: "Neutral"),
-        Make("Attack their home ground (winnable)", HandEven, CollectiveTen),
-        Make("Hard: outgunned on their ground", "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen),
+        Make(FairName, HandEven, CollectiveTen, owner: "Neutral"),
+        Make(WinnableName, HandWinnable, CollectiveTen),
+        Make(HardName, HandEven, CollectiveTen),
         Make(Hopeless, "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", CollectiveTen),
         Make("Skirmish, 3 against 3", "Mandate,Writ,Warrant", "Rake,Shiv,Wasp"),
         Make("You defend, 7 against 10", "Mandate:2,Decree:2,Warrant:2,Writ:2,Injunction,Statute,Sickle:4,Gleaner:3,Thresher:1", CollectiveTen, owner: "Collective", you: "Collective"),
@@ -176,6 +180,9 @@ public sealed class BattleTestSetup
         Make("Watch two computer admirals", "Mandate:2,Decree:2,Warrant:2,Writ:2,Sickle:4,Gleaner:2", "Barricade,Rake:2,Shiv:2,Homeward,Wasp,Fang:4,Swift:2", you: "Watch"),
     };
 
+    public const string FairName = "Fair fight, open ground";
+    public const string WinnableName = "Attack their home ground (winnable)";
+    public const string HardName = "Hard: even fleets on their ground";
     public const string Hopeless = "Hopeless: 10 against 7 on their ground";
     public const string Carriers = "Carriers and fighters, 4 against 4";
     public static BattleTestSetup Preset(string name) => Presets.First(p => p.Name == name);

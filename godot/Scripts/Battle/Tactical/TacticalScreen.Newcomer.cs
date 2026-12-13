@@ -102,7 +102,9 @@ public partial class TacticalScreen
     /// <summary>Until the first enemy is seen: an arrow to the enemy's side of the field (both sides know who deploys at 12 and 6 o'clock).</summary>
     void PaintEnemySide(CanvasItem ci, Font font)
     {
-        if (_you == null || _ended || _view.Phase != Phase.Running || _enemySeen.Count > 0) return;
+        // running: until the first sighting; deploying (you defend): you saw them arrive, so the arrow says where
+        bool deploying = _view.Phase == Phase.Deployment;
+        if (_you == null || _ended || (!deploying && (_view.Phase != Phase.Running || _enemySeen.Count > 0))) return;
         int r = _b.Field.Radius;
         var tile = _view.North ? new Tile(0, r) : new Tile(0, -r);
         while (!_b.Field.In(tile) && r-- > 0) tile = _view.North ? new Tile(0, r) : new Tile(0, -r);
@@ -112,7 +114,7 @@ public partial class TacticalScreen
         var view = new Rect2(new Vector2(250, 215), screen - new Vector2(250 + 110, 215 + 70));
         var centre = view.GetCenter();
         var p = _cam.IsPositionBehind(w) ? centre + (centre - _cam.UnprojectPosition(w)) * 4 : _cam.UnprojectPosition(w);
-        string words = $"The enemy comes from here ({(_view.North ? "6" : "12")} o'clock)";
+        string words = deploying ? $"The enemy arrived here ({(_view.North ? "6" : "12")} o'clock)" : $"The enemy comes from here ({(_view.North ? "6" : "12")} o'clock)";
         var col = TacticalLook.EnemyLight;
         Vector2 at = p, dir = (p - centre).Normalized();
         if (!view.HasPoint(p))
@@ -204,8 +206,9 @@ public partial class TacticalScreen
     string _keysText = "";
     const string KeysSeenFile = "user://battle-keys-seen";
 
-    /// <summary>The help: one panel, grouped, the keys a MacBook has, one name per key; right of the fight bar's column and under it, so it
-    /// never covers the fight bar (Admiral, after the first-five film). Shown by itself once, on the first battle ever.</summary>
+    /// <summary>The help: one small panel at the right, left of the camera buttons and under the fight bar, never over mid-field; grouped, the
+    /// keys a MacBook has, one name per key (Admiral, #607 review: half the size of the first one). Shown by itself once, on the first battle
+    /// ever, after the objective banner; that one goes on the first click or key, or after KeysAutoSeconds.</summary>
     void BuildKeys()
     {
         var groups = new (string Title, (string Key, string Does)[] Rows)[]
@@ -215,97 +218,96 @@ public partial class TacticalScreen
                 (TacticalLook.SlideKeys, "slide"),
                 (TacticalLook.TurnKeys, "turn"),
                 ("Pinch", "zoom"),
-                ("Two-finger scroll", "slide"),
-                ("Option + two-finger scroll", "turn"),
-                ("F", "centre on the picked ships"),
-                ("G", "go to the fight"),
-                ("H", "the whole field"),
+                ("F / G / H", "centre / fight / whole field"),
             }),
             ("SELECT", new[]
             {
-                ("Click", "pick a ship, or a squadron's whole wing"),
+                ("Click", "pick"),
                 ("Shift + click", "add to the pick"),
-                ("Drag", "pick everything in a box"),
-                ("Double click", "every ship of that class"),
-                ("Command + click", "one squadron alone"),
-                ("Command + 1 to 9", "keep the pick as a group"),
-                ("1 to 9", "pick that group again"),
-                ("Hold Option", "names on the field"),
+                ("Drag", "box pick"),
+                ("Double click", "the whole class"),
+                ("Command + 1-9", "keep a group"),
             }),
             ("ORDERS", new[]
             {
-                ("Two-finger click", "move there, or attack the enemy under it"),
-                ("Shift + two-finger click", "add a waypoint"),
-                ("Option + two-finger click", "then point the bow and click"),
-                ("Two-finger click your ship", "squadrons picked: defend it"),
+                ("Two-finger click", "move, or attack"),
+                ("Shift + two-finger", "add a waypoint"),
+                ("Option + two-finger", "set the facing"),
                 ("X", "stop"),
-                ("Space", "pause or play: orders work while paused"),
-                ("Hold R", "how far your guns reach"),
+                ("Space", "pause: orders still work"),
+                ("Hold R", "gun reach"),
             }),
             ("SPECIALS", new[]
             {
-                ("Ship panel, bottom left", "Retreat, Hold beam, Interdiction, Launch, Recall"),
-                ("Esc", "drop an armed Retreat or Hold beam, then the pick"),
+                ("Ship panel", "Retreat, Hold beam, Launch"),
+                ("Esc", "cancel"),
             }),
         };
-        var panel = _keys = Ui.Hud(16, 12);
+        var panel = _keys = Ui.Hud(12, 8);
         panel.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         panel.GrowHorizontal = GrowDirection.Begin;
         panel.OffsetRight = -140; // left of the camera buttons
-        panel.OffsetTop = 270;    // under the fight bar, the objective and the enemy-side arrow
-        var v = Ui.VBox(6);
+        panel.OffsetTop = 200;    // under the fight bar and the objective
+        var v = Ui.VBox(4);
         var head = Ui.HBox(8);
-        var title = Ui.Label("Mouse, trackpad and keys", null, Look.Text, 16, wrap: false);
+        var title = Ui.Label("Keys", null, Look.Text, 16, wrap: false);
         title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(title);
         head.AddChild(Ui.Button("Close", () => _keys.Visible = false, "Hide this help. The ? button at the top brings it back."));
         v.AddChild(head);
-        // two columns of groups, each one grid so the words line up under each other
-        var cols = Ui.HBox(32);
+        var grid = new GridContainer { Columns = 2 };
+        grid.AddThemeConstantOverride("h_separation", 10);
+        grid.AddThemeConstantOverride("v_separation", 0);
         var lines = new List<string>();
-        foreach (var half in new[] { groups[..2], groups[2..] })
+        bool first = true;
+        foreach (var (t, rows) in groups)
         {
-            var grid = new GridContainer { Columns = 2 };
-            grid.AddThemeConstantOverride("h_separation", 12);
-            grid.AddThemeConstantOverride("v_separation", 1);
-            bool first = true;
-            foreach (var (t, rows) in half)
+            if (!first) { grid.AddChild(Ui.Space(5)); grid.AddChild(Ui.Space(5)); }
+            first = false;
+            grid.AddChild(Ui.Label(t, null, Look.Muted, 14, wrap: false));
+            grid.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
+            foreach (var (k, d) in rows)
             {
-                if (!first) { grid.AddChild(Ui.Space(8)); grid.AddChild(Ui.Space(8)); }
-                first = false;
-                grid.AddChild(Ui.Label(t, null, Look.Muted, 14, wrap: false));
-                grid.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore });
-                foreach (var (k, d) in rows)
-                {
-                    grid.AddChild(Ui.Label(k, null, Look.Text, 14, wrap: false));
-                    grid.AddChild(Ui.Label(d, null, Look.Soft, 14, wrap: false));
-                    lines.Add($"{k} {d}");
-                }
+                grid.AddChild(Ui.Label(k, null, Look.Text, 14, wrap: false));
+                grid.AddChild(Ui.Label(d, null, Look.Soft, 14, wrap: false));
+                lines.Add($"{k} {d}");
             }
-            grid.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-            cols.AddChild(grid);
         }
-        v.AddChild(cols);
+        v.AddChild(grid);
         _keysText = string.Join("\n", lines);
         panel.AddChild(v);
-        // the first battle ever: shown once the objective banner has gone, then only on the ? button
         panel.Visible = false;
         _keysFirstTime = Script == null && !FileAccess.FileExists(KeysSeenFile); // the old scripts click by place: they never had the help open
         if (_keysFirstTime) using (var f = FileAccess.Open(KeysSeenFile, FileAccess.ModeFlags.Write)) f?.StoreString("seen");
         AddChild(panel);
     }
 
-    bool _keysFirstTime;
+    const double KeysAutoSeconds = 12;
+    bool _keysFirstTime, _keysAuto;
+    double _keysAutoAt;
 
-    /// <summary>Every frame: the first battle's help comes up after the objective banner, never over it.</summary>
+    /// <summary>Every frame: the first battle's help comes up after the objective banner (never while deploying), and goes after 12 s.</summary>
     void KeysProcess()
     {
+        double now = Time.GetTicksMsec() / 1000.0;
+        if (_keysAuto && (!_keys.Visible || now - _keysAutoAt >= KeysAutoSeconds)) { _keysAuto = false; _keys.Visible = false; }
         if (!_keysFirstTime) return;
-        // not while deploying: the help would cover the rows you place your ships on; after Begin, once the banner has gone
         bool bannerDone = (_objShownAt >= 0 && !_objBanner.Visible) || (_view.Phase == Phase.Running && Objective() == null);
         if (!bannerDone) return;
         _keysFirstTime = false;
         _keys.Visible = true;
+        _keysAuto = true; _keysAutoAt = now;
+    }
+
+    /// <summary>The help that came up by itself goes on the first click or key (it stays when the ? button opened it).</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (!_keysAuto || !_keys.Visible) return;
+        if (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Echo: false })
+        {
+            _keysAuto = false;
+            _keys.Visible = false;
+        }
     }
 
     /// <summary>The film forgets that the help was seen, so it films a first battle.</summary>
