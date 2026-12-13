@@ -273,6 +273,9 @@ public sealed record UnitView
     public int OrderTarget { get; init; } = -1;
     /// <summary>Own (and observer) view: out on self-defence (§12): closing on the ship hitting it, waiting for quiet, or going back to its post.</summary>
     public bool SelfDefence { get; init; }
+    /// <summary>Own (and observer) view: its current order is one the ship took itself (self-defence, the way back to its post, an automatic
+    /// attack of its behaviour), not one the player gave. For the screen's tone and dashed path.</summary>
+    public bool OrderAuto { get; init; }
     public IReadOnlyList<Tile>? Waypoints { get; init; }
     public IReadOnlyList<Tile>? Path { get; init; }
     /// <summary>Reach in tiles per side (fore, aft, port, starboard), longest battery of that side.</summary>

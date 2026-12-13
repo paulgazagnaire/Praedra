@@ -1565,15 +1565,16 @@ public class TacticalBattleTests
         Assert.True(home > 0, "the Mandates never went back to their posts");
     }
 
-    [Theory] // m7-battle-tactical T121d (the two measured self-defence levers, Ponytail on #609; DEFAULTs keep the rule as adopted)
-    [InlineData(0, true, false)]  // defaults: they close (T121)
-    [InlineData(1, true, false)]  // leash 1: none goes more than 1 step from where its defence began
-    [InlineData(0, false, false)] // own-ground lever off, open field: no change
-    [InlineData(0, false, true)]  // own-ground lever off, the Hand at home: the Mandates keep their posts
+    [Theory] // m7-battle-tactical T121d (the self-defence levers, Ponytail on #609; Admiral 2026-12-13: SelfDefenceOnOwnGround DEFAULT off)
+    [InlineData(0, false, false)] // defaults, open field: they close (T121)
+    [InlineData(1, false, false)] // leash 1: none goes more than 1 step from where its defence began
+    [InlineData(0, false, true)]  // defaults, the Hand at home: the Mandates keep their posts
+    [InlineData(0, true, true)]   // own-ground lever on, the Hand at home: they close as in the open
     public void SelfDefenceLeversLeashAndOwnGround(int leash, bool ownGround, bool handHome)
     {
         static SideSetup S(Commander c, params string[] ships) => new(new[] { new FleetSetup(ships.Select(x => new ShipSetup(x)).ToList(), 40) }, c);
         var p = new TacticalParams { SightBase = 12, SelfDefenceLeashSteps = leash, SelfDefenceOnOwnGround = ownGround };
+        if (!ownGround) Assert.Equal(new TacticalParams().SelfDefenceOnOwnGround, ownGround); // the DEFAULT (Admiral: off)
         var data = TacticalData.Load(Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data"), p);
         var b = TB.Create(new TacticalSetup
         {
@@ -1621,6 +1622,7 @@ public class TacticalBattleTests
         bool Closing() => b.View(Side.Hand).Own.Any(u => u.SelfDefence && u.Order == OrderKind.Attack);
         for (int i = 0; i < 1800 && b.Phase == Phase.Running && !Closing(); i++) b.Step();
         Assert.True(Closing(), "the Mandates never closed");
+        Assert.All(b.View(Side.Hand).Own.Where(u => u.SelfDefence && u.Order == OrderKind.Attack), u => Assert.True(u.OrderAuto)); // the ship's own move
         var stopped = b.View(Side.Hand).Own.Where(u => u.SelfDefence).Select(u => u.Id).ToHashSet(); // each was under fire when stopped
         b.Submit(Side.Hand, new StopOrder(hand));
         for (int i = 0; i < 50; i++) b.Step(); // a stop finishes the step under way to the next tile

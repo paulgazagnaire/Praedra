@@ -67,7 +67,7 @@ public sealed partial class TacticalBattle
         return v with
         {
             FirepowerMilli = fire,
-            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, SelfDefence = u.SelfDefence || u.HasPost || (u.Auto && u.Kind == OrderKind.Move && !u.C.IsSquadron), Waypoints = u.Waypoints.ToList(),
+            Own = true, Hits = u.Hits.ToArray(), Behaviour = u.Beh, Order = u.Kind, OrderTarget = u.Target, SelfDefence = u.SelfDefence || u.HasPost || (u.Auto && u.Kind == OrderKind.Move && !u.C.IsSquadron), OrderAuto = u.Auto && u.Kind != OrderKind.None, Waypoints = u.Waypoints.ToList(),
             Path = u.Path.Skip(u.PathIdx).ToList(), Reach = reach, Sight = u.C.Sight,
             // fighters. rule: m7-battle-tactical §13, §18.2
             Wing = u.C.IsSquadron ? u.Wing : -1, Docked = u.Docked, Carrier = u.Carrier, TorpedoesLeft = u.Torps,
