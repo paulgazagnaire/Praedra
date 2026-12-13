@@ -368,6 +368,7 @@ public sealed partial class TacticalBattle
                 if (e.S == s || !e.OnField) continue;
                 bool now = _hidingEnded; // after hiding ends everyone on the field is seen. rule: m7-battle-tactical §17.2a
                 if (!now) foreach (var v in _u) if (v.S == s && v.OnField && Sees(v, e)) { now = true; break; }
+                if (!now && Tick <= e.RevealUntil) now = true; // a unit that fired is seen by the side it fired at, on its tile, for a while. rule: m7-battle-tactical §6.7
                 bool was = _seen[s][e.Id];
                 if (now) _lastSeen[s][e.Id] = (e.Anchor, e.Facing, e.Hull, e.Shield, Tick);
                 if (now == was) continue;
@@ -595,7 +596,7 @@ public sealed partial class TacticalBattle
             long hr = u.HullRatio, cap = u.C.ShieldPoolMilli * hr / Milli.One;
             if (u.Shield >= cap) continue;
             int gh = Math.Min(u.Hits[0], 4);
-            long inc = u.C.RegenMilli * hr / Milli.One * (4 - gh) / 4;
+            long inc = u.C.RegenMilli * hr / Milli.One * (4 - gh) / 4 * _p.ShieldRegenPercent / 100; // pace lever. rule: m7-battle-tactical §10.9
             u.Shield = Math.Min(cap, u.Shield + Math.Max(0, inc));
         }
     }
@@ -655,6 +656,7 @@ public sealed partial class TacticalBattle
                 if (_rng.NextUInt() < thr) { hits++; t.Recs.Add(new Rec { A = u, W = b.Weapon, Dmg = dmg, Pct = pct }); }
             u.Shots += guns; u.ShotsHit += hits;
             u.LastShot = Tick;
+            if (_p.FiringRevealsTicks > 0) u.RevealUntil = Tick + _p.FiringRevealsTicks; // rule: m7-battle-tactical §6.7
             _lastShot[u.S] = Tick;
             if (_firstShot < 0) _firstShot = Tick;
             if (_setup.KeepEvents)
@@ -768,10 +770,14 @@ public sealed partial class TacticalBattle
     {
         if (!v.OnField) return;
         if (by >= 0) _u[by].Kills++;
-        int seenMask = 0;
-        for (int s = 0; s < 2; s++) if (s == v.S || _seen[s][v.Id]) seenMask |= 1 << s;
+        // each side that saw it die is told by whom only if it sees the killer (its own ship, or a seen enemy): an unseen killer is -1, as an
+        // unseen shooter's salvo is (Ponytail on #607: a "destroyed by" line must never name an unseen ship). rule: m7-battle-tactical §18.4
+        var to = new (int Mask, int By)[2];
+        for (int s = 0; s < 2; s++)
+            if (s == v.S || _seen[s][v.Id]) to[s] = (1 << s, by < 0 || _u[by].S == s || _seen[s][by] ? by : -1);
         Gone(v, UnitEnd.Destroyed);
-        Emit(new UnitDestroyed(Tick, v.Id, by), seenMask | 4);
+        Emit(new UnitDestroyed(Tick, v.Id, by), ObserverBit);
+        for (int s = 0; s < 2; s++) if (to[s].Mask != 0) Emit(new UnitDestroyed(Tick, v.Id, to[s].By), to[s].Mask);
     }
 
     /// <summary>Takes a unit off the field: tiles freed, seen flags and markers dropped for sides that saw it go, flagship moved.</summary>
@@ -954,16 +960,57 @@ public sealed partial class TacticalBattle
             if (AnyCanHurt()) _noFightFrom = -1;
             else if (_noFightFrom < 0) _noFightFrom = Tick;
             else if (Tick - _noFightFrom >= _p.NoFightTicks) { Emit(new NoFightLeft(Tick), 7); Finish(false, true); return; }
+            // a side with only hulks left that the other side can hurt loses after HulkTicks; its hulks count as destroyed (Admiral on QA-155)
+            if (_p.HulksEndBattle)
+            {
+                int hs = HulkSide(Hand) ? Hand : HulkSide(Coll) ? Coll : -1;
+                if (hs < 0 || !CanHurtSide(1 - hs)) { _hulksFrom = -1; _hulkSide = -1; }
+                else if (_hulksFrom < 0 || _hulkSide != hs) { _hulksFrom = Tick; _hulkSide = hs; }
+                else if (Tick - _hulksFrom >= _p.HulkTicks)
+                {
+                    Emit(new HulksLost(Tick, SideOf(hs)), 7);
+                    foreach (var v in _u) if (v.S == hs && v.OnField) Kill(v, -1);
+                    Finish(false, false, true);
+                    return;
+                }
+            }
         }
         if (Tick + 1 >= _p.TickCap) Finish(true);
     }
 
     /// <summary>Some unit can damage some enemy unit on the field: a working weapon whose shot hurts it with its shield as it is now, or a
     /// squadron's torpedoes left. Docked squadrons of a carrier on the field count (they can launch). rule: m7-battle-tactical §17.3</summary>
-    private bool AnyCanHurt()
+    private bool AnyCanHurt() => CanHurtSide(Hand) || CanHurtSide(Coll);
+
+    /// <summary>A hulk: a capital ship with no working weapon that can neither move nor jump out: no working engines, or no working hyperdrive
+    /// (it can only run about the field until it is killed or the battle ends; deploy-closer PR, a 20-minute grind of a gunless Grudge with
+    /// engines and a shot-out hyperdrive). A ship whose jump countdown runs, or a carrier waiting for its wing after it, is leaving, not a hulk;
+    /// it is one again while an interdiction field or a Hold beam keeps the countdown stopped, and the hulk clock then starts over (Admiral on
+    /// Ponytail's #601 finding). rule: §17.3 (QA-155)</summary>
+    private bool Hulk(U u) => !u.C.IsSquadron && (u.Countdown < 0 || u.CountBlocked) && (SublightNow(u) <= 0 || !HyperdriveOk(u))
+        && !u.C.Batteries.Where((b, i) => Guns(u, b) > 0).Any() && (u.Torps <= 0 || u.Hits[1] >= 4);
+
+    /// <summary>Side s has units in the battle and every one of them is a hulk (a squadron out or docked aboard a carrier on the field is not).</summary>
+    private bool HulkSide(int s)
+    {
+        bool any = false;
+        foreach (var u in _u)
+        {
+            if (u.S != s || u.End != UnitEnd.OnField) continue;
+            bool present = u.OnField || (u.Docked && u.Carrier >= 0 && _u[u.Carrier].OnField);
+            if (!present) continue;
+            if (u.C.IsSquadron || !Hulk(u)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    /// <summary>Side s can hurt some enemy unit on the field now (as <see cref="AnyCanHurt"/>, one side only).</summary>
+    private bool CanHurtSide(int s)
     {
         foreach (var u in _u)
         {
+            if (u.S != s) continue;
             bool present = u.OnField || (u.Docked && u.Carrier >= 0 && _u[u.Carrier].OnField);
             if (!present || u.End != UnitEnd.OnField) continue;
             foreach (var t in _u)
@@ -978,7 +1025,7 @@ public sealed partial class TacticalBattle
         return false;
     }
 
-    private void Finish(bool cap, bool noFight = false)
+    private void Finish(bool cap, bool noFight = false, bool hulks = false)
     {
         _endedByCap = cap;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
@@ -1014,7 +1061,7 @@ public sealed partial class TacticalBattle
         {
             Summary = summary, Units = units, Ticks = ticks, D = _field.D, FieldSeed = _setup.FieldSeed, BattleSeed = _setup.BattleSeed,
             Hash = StateHash(), FirstSightTick = _firstSight, FirstShotTick = _firstShot, ClosedRowsMax = Math.Max(_closed[0], _closed[1]),
-            EndedByCap = cap, EndedNoFight = noFight, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
+            EndedByCap = cap, EndedNoFight = noFight, EndedHulks = hulks, ForcedOutCount = _forcedOut, BlockedByInterdiction = new[] { _blockedByInterdiction[Hand], _blockedByInterdiction[Coll] },
         };
         Emit(new BattleEnded(Tick, Result), 7);
     }
