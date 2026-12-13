@@ -12,7 +12,8 @@ namespace PraedraViewer.Battle;
 // Sound (design brief: sound in the first version; screen brief step 4). Every sound is made in code by tools/sounds/make_sounds.py and
 // listed in godot/audio/battle/SOUND-SOURCES.md. What plays is decided by the engine's events, never by the screen guessing: a gun per
 // Salvo by its weapon, a hit on shield or hull per Damage when the bolts land, an explosion per UnitDestroyed by hull size, a jump per
-// retreat, alarms for your losses, enemy sighted and the closing field, a confirmation per order you give and a buzz per refusal.
+// retreat, alarms for your losses, enemy sighted and the closing field, a confirmation per order you give and a buzz per refusal; a fighter
+// fly-by per launch and now and then while a squadron fires.
 // Battle sounds sit where they happen on screen (left/right and fainter the farther from the middle) and get quieter as you zoom out;
 // a cap on voices and on repeats of one sound keeps a big battle loud but not a wall of noise.
 public partial class TacticalScreen
@@ -153,6 +154,20 @@ public partial class TacticalScreen
         else if (_draw.TryGetValue(s.Target, out var tg) && tg.Visible) PlayAt(gun, tg.Shown, db - 9); // a shooter you cannot see: faint, at the target
     }
 
+    /// <summary>A carrier's squadrons go out: the fly-by at the carrier (one a launch, however many squadrons).</summary>
+    void SoundLaunch(int carrier) { if (_draw.TryGetValue(carrier, out var d) && d.Visible) PlayAt("fighter-pass", d.Shown, -3); }
+
+    /// <summary>When a squadron fires: its fly-by now and then (at most one every 4 s a squadron), under the guns; the guns play as for any salvo.</summary>
+    void SoundSquadron(Salvo s)
+    {
+        if (s.Shooter < 0 || !_draw.TryGetValue(s.Shooter, out var d) || !d.Squad || !d.Visible) return;
+        if (_now - _passAt.GetValueOrDefault(s.Shooter, -10) < 4) return;
+        _passAt[s.Shooter] = _now;
+        PlayAt("fighter-pass", d.Shown, -6);
+    }
+
+    readonly Dictionary<int, double> _passAt = new();
+
     void SoundDamage(Damage d)
     {
         if (!_draw.TryGetValue(d.Target, out var t) || !t.Visible) return;
@@ -165,7 +180,7 @@ public partial class TacticalScreen
         if (!_draw.TryGetValue(id, out var d)) return;
         bool big = d.C?.Size is SizeClass.Large or SizeClass.Huge;
         PlayAt(big ? "explosion-large" : "explosion-small", d.Shown, big ? 2 : 0);
-        if (_you != null && IsYours(id)) PlayUi("alarm-ship-lost", -4); // no alarm when you only watch
+        if (_you != null && IsYours(id) && !d.Squad) PlayUi("alarm-ship-lost", -4); // no alarm when you only watch, nor for each squadron
     }
 
     void SoundJump(int id) { if (_draw.TryGetValue(id, out var d)) PlayAt("jump-out", d.Shown, -2); }

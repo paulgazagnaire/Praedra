@@ -68,6 +68,11 @@ public partial class BattleBench : Control
     DisplayServer.VSyncMode _oldVsync;
     string _renderer;
     Button _again;
+    PanelContainer _panel;
+    // the last case (Admiral 2026-12-13): the real battle screen, 20 v 20, with a third of the ships drawn burning, so the numbers cover
+    // the feel pass (hits, fires, smoke, wrecks, drives, backdrop). Settles at 4x so the fleets meet, then measures at 1x.
+    TacticalScreen _feel; int _feelPhase; bool _feelDone; int _feelPuffPeak;
+    const float FeelSettle = 12f;
     const string ResultFile = "user://battle-drawing-test.txt", FirstPassFile = "user://battle-drawing-test-opengl.txt";
 
     public override void _Ready()
@@ -97,7 +102,7 @@ public partial class BattleBench : Control
         _boltsMesh = Instances(BoltMesh(), 20000, true);
         _flashMesh = Instances(FlashMesh(), 4000, true);
 
-        var panel = new PanelContainer();
+        var panel = _panel = new PanelContainer();
         panel.AddThemeStyleboxOverride("panel", new StyleBoxFlat { BgColor = new Color(0.035f, 0.043f, 0.067f, 0.88f), ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 12 });
         panel.Position = new Vector2(16, 16);
         AddChild(panel);
@@ -111,7 +116,7 @@ public partial class BattleBench : Control
         box.AddChild(_table);
         var row = new HBoxContainer();
         box.AddChild(row);
-        row.AddChild(Ui.Button("Back to the start screen", () => { Restore(); Done?.Invoke(); }));
+        row.AddChild(Ui.Button("Back to the start screen", Back));
         // the game draws with the Compatibility renderer (OpenGL); the same test with Godot's Mobile renderer (Metal on a Mac) shows
         // whether switching renderers would buy speed. It needs a restart, so the game starts itself again and this window closes.
         if (_renderer == "gl_compatibility")
@@ -126,13 +131,22 @@ public partial class BattleBench : Control
     public override void _ExitTree() => Restore();
     void Restore() => DisplayServer.WindowSetVsyncMode(_oldVsync);
 
+    /// <summary>"Back to the start screen", also mid-test (the script check leaves during the feel case, as a player may).</summary>
+    internal void Back() { Restore(); Done?.Invoke(); }
+
+    /// <summary>Short phases (as `--bench-fast`), for the script check.</summary>
+    internal void Fast() { Settle = 0.5f; Measure = 1.5f; }
+
+    /// <summary>For the script check: the feel case's battle screen while it runs, else null.</summary>
+    internal TacticalScreen FeelScreen => _feel;
+
     // ---------------------------------------------------------------- stages
 
     void NextStage()
     {
         // order: 20 full, 20 light, 40 full, 40 light, 80 full, 80 light
         _stage++;
-        if (_stage >= Stages.Length * 2) { Finish(); return; }
+        if (_stage >= Stages.Length * 2) { if (!_feelDone) StartFeel(); else Finish(); return; }
         _light = _stage % 2 == 1;
         Populate(Stages[_stage / 2]);
         _phase = 0; _clock = 0; _frames.Clear(); _info.Clear(); _updateMs.Clear();
@@ -221,6 +235,7 @@ public partial class BattleBench : Control
         sb.AppendLine("smooth = 1% low at 50 fps or more; playable = 30 or more; too slow = under 30. shots = most bolts in flight at once.");
         sb.AppendLine("full = every ship and craft at full detail at any distance; light = far ships lose their small parts, fighters are simple darts.");
         sb.AppendLine("test ms = this test's own work per frame (moving ships, craft and shots), not drawing.");
+        if (_feelNote != null) sb.AppendLine(_feelNote);
         return sb.ToString();
     }
 
@@ -237,8 +252,68 @@ public partial class BattleBench : Control
 
     // ---------------------------------------------------------------- per frame
 
+    void StartFeel()
+    {
+        Populate(0);
+        _world.Visible = false; _cam.Current = false;
+        var setup = new BattleTestSetup
+        {
+            Name = "drawing-test-feel", You = "Watch", Enemy = "Computer", Owner = "Neutral", Diameter = 24, Debris = 8, FieldNumber = 3, Seed = 3, Fog = false, Speed = 4,
+        };
+        foreach (var g in HandMix.Take(20).GroupBy(x => x)) setup.Hand.Add(new() { Class = g.Key, Count = g.Count() });
+        foreach (var g in CollMix.Take(20).GroupBy(x => x)) setup.Collective.Add(new() { Class = g.Key, Count = g.Count() });
+        // the burning third lives on this screen only and goes with it (a static flag leaked into the next real battle)
+        _feel = new TacticalScreen { Setup = setup, BenchBurnThird = true };
+        AddChild(_feel);
+        MoveChild(_panel, -1);
+        _feelPhase = 0; _clock = 0; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _feelPuffPeak = 0;
+    }
+
+    void FeelProcess(double delta)
+    {
+        _clock += (float)delta;
+        // phases: 0 settle at 4x (the fleets meet), 1 measure with stars and planet, 2 a short settle with the backdrop off, 3 measure again
+        bool measuring = _feelPhase is 1 or 3;
+        if (measuring)
+        {
+            _frames.Add(delta); _updateMs.Add(0);
+            _info.Add((RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame),
+                RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame),
+                RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)));
+            _boltPeak = Math.Max(_boltPeak, _feel.BoltsInFlight);
+            _feelPuffPeak = Math.Max(_feelPuffPeak, _feel.PuffsShown);
+        }
+        float limit = measuring ? Measure : _feelPhase == 0 ? FeelSettle : Settle;
+        _status.Text = $"Battle drawing test: the battle screen, 20 v 20, a third of the ships burning, backdrop {_feel.BackdropMode}, {(measuring ? "measuring" : "settling")} ({(int)(limit - _clock) + 1} s). Last step.";
+        if (_clock < limit) return;
+        _clock = 0;
+        if (!measuring)
+        {
+            if (_feelPhase == 0) _feel.BenchSpeed(1);
+            _feelPhase++; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _boltPeak = 0; return;
+        }
+        if (_frames.Count > 0)
+        {
+            var sorted = _frames.OrderBy(x => x).ToList();
+            double p99 = sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(sorted.Count * 0.99) - 1)];
+            _results.Add(new Result
+            {
+                Capitals = 40, Squads = _feel.SquadronsShown, CraftN = _feel.SquadronsShown * Craft, Detail = "feel", View = _feel.BackdropMode == "off" ? "no bg" : "bg",
+                Fps = _frames.Count / _frames.Sum(), Low1 = 1.0 / p99, Worst = sorted[^1] * 1000, Bolts = _boltPeak, Update = 0,
+                Draws = (long)_info.Average(i => (double)i.d), Prims = (long)_info.Average(i => (double)i.p), Objects = (long)_info.Average(i => (double)i.o),
+            });
+        }
+        if (_feelPhase == 1) { _feel.SetBackdrop("off"); _feelPhase = 2; _table.Text = Report(); return; }
+        _feelNote = $"feel = the real battle screen, 20 v 20 (computer admirals, fog off), a third of the ships drawn burning, {_feelPuffPeak} glow and smoke puffs at most; its camera, 1x; bg = stars and planet, no bg = backdrop off.";
+        _feel.QueueFree(); _feel = null; _feelDone = true;
+        _world.Visible = true; _cam.Current = true;
+        Finish();
+    }
+    string _feelNote;
+
     public override void _Process(double delta)
     {
+        if (_feel != null) { FeelProcess(delta); return; }
         float dt = (float)delta;
         ulong t0 = Time.GetTicksUsec();
         if (_ships.Count > 0) Animate(dt);
@@ -424,24 +499,16 @@ public partial class BattleBench : Control
         return m;
     }
 
-    /// <summary>The octagon grid at 5% (design brief, Battlefield), one line mesh.</summary>
+    /// <summary>The hex grid at 5% (the battle screen's own tiles, Paul's six-sided grid of 2026-12-12), one line mesh, every edge once.</summary>
     static MeshInstance3D Grid()
     {
         var pts = new List<Vector3>();
-        float r = Tile / 2 / Mathf.Cos(Mathf.Pi / 8) * 0.96f; // octagons with small square gaps at the corners
         int n = (int)(FieldRadius / Tile);
-        for (int gx = -n; gx <= n; gx++)
-            for (int gz = -n; gz <= n; gz++)
-            {
-                var c = new Vector3(gx * Tile, 0, gz * Tile);
-                if (c.Length() > FieldRadius) continue;
-                for (int i = 0; i < 8; i++)
-                {
-                    float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-                    pts.Add(c + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * r);
-                    pts.Add(c + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * r);
-                }
-            }
+        foreach (var t in Praedra.Core.TacticalBattle.Field.DiscTiles(n))
+        {
+            var c = TacticalLook.World(t);
+            for (int d = 0; d < 3; d++) { var (a, b) = TacticalLook.TileEdge(c, d); pts.Add(a); pts.Add(b); }
+        }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pts.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
