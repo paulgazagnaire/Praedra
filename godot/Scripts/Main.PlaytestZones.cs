@@ -63,6 +63,16 @@ public partial class Main
         Expect(panel.Contains("YOUR ZONE", StringComparison.Ordinal) && (string.IsNullOrEmpty(sector) || !panel.Contains(sector.ToUpperInvariant(), StringComparison.Ordinal)),
             $"the head over {home} says your zone, not its sector ({sector}): " + panel.Replace("\n", " / "));
         gs.View.Select(-1);
+
+        // pointing at a world names that world only: its old sector mates stay unnamed (Paul 2026-12-13, they peeked out behind the hover card)
+        view.FocusOn(hi, 2.4f);
+        var mates = g.Systems.Where(x => !string.IsNullOrEmpty(sector) && !x.IsOutsideSectors && x.Sector == sector && x.Index != hi)
+            .Select(x => x.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        gs.HoverTextFor(home);
+        Expect(gs.NameWanted(home), $"pointing at {home} names it");
+        Expect(mates.Count > 0 && mates.All(n => !gs.NameWanted(n)),
+            $"but none of its old sector mates ({string.Join(", ", mates)}): " + string.Join(", ", mates.Where(gs.NameWanted)));
+        gs.ShotSectorHover("-");
         GameBoot.InfluenceZonesOn = null;
     }
 }

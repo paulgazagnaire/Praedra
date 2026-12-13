@@ -13,9 +13,10 @@ uniform vec4 enemy_col : source_color = vec4(0.94, 0.5, 0.28, 1.0);
 uniform float unit_px = 1.0;            // one layout pixel, in screen pixels
 uniform float cell_px = 4.0;            // one step of the edge, in screen pixels (4 layout pixels)
 uniform vec2 grid_origin = vec2(0.0);   // the step grid's origin, tied to the map
-uniform float edge_alpha = 0.85;
-uniform float fill_lit = 0.18;          // the checker's two pixels: about as quiet as an even 10% fill
-uniform float fill_dim = 0.03;
+// Paul 2026-12-13: edge opacity down 50% (0.85 -> 0.425), fill down 20% (0.18/0.03 -> 0.144/0.024); the legend swatch matches (GameScreen.Influence.cs)
+uniform float edge_alpha = 0.425;
+uniform float fill_lit = 0.144;         // the checker's two pixels: about as quiet as an even 8% fill
+uniform float fill_dim = 0.024;
 
 // the middle of the step cell holding a screen pixel, moved to the middle of a whole pixel (a read on a pixel corner gets a blend of four)
 vec2 snap(vec2 px) {

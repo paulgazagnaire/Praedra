@@ -40,11 +40,35 @@ public partial class TacticalScreen
         return b.Reason switch
         {
             BreakOffReason.Refused => $"{Cap(who)} refuses battle",
+            // it hit something and left (rules lead #611 FiredAndLeft): never "refuses battle" (Admiral)
+            BreakOffReason.FiredAndLeft => $"{Cap(who)} breaks off {_firedSaid[(int)b.Side] ??= FiredWordsNow(b.Side)}",
+            // a Beaten leave with no ship lost (the strength-ratio leaves, before contact or after fire): the Admiral's words
+            BreakOffReason.Beaten when LostNoShip(b.Side) => $"{Cap(who)} breaks off: it is badly outmatched",
             BreakOffReason.Beaten => $"{Cap(who)} is beaten and breaks off",
             BreakOffReason.AfterHit or BreakOffReason.Late when hit != null => $"After {(b.HitDestroyed ? "destroying" : "crippling")} {hit}, {who} breaks off",
             _ => $"{Cap(who)} breaks off",
         };
     }
+    /// <summary>"after hitting your Decree 2" (the other side's ship that side s's salvos hit most, as this screen was told of them), else
+    /// "after an exchange of fire" (Admiral, 2026-12-13: a side that fired never "refused battle").</summary>
+    string FiredWords(Side s) => _firedSaid[(int)s] ?? FiredWordsNow(s);
+    /// <summary>The words the feed used when side s broke off, kept so the banner and report name the same ship (the hits on its way out
+    /// can change which ship was hit most). Null until then.</summary>
+    readonly string[] _firedSaid = new string[2];
+
+    string FiredWordsNow(Side s)
+    {
+        var hit = _salvoLog.Where(x => x.Hits > 0 && IsYours(x.Shooter) == Blue(s) && IsYours(x.Target) != Blue(s))
+            .GroupBy(x => x.Target).Select(g => (Id: g.Key, Hits: g.Sum(x => x.Hits))).OrderByDescending(x => x.Hits).ThenBy(x => x.Id).ToList();
+        if (hit.Count == 0) return "after an exchange of fire";
+        int id = hit[0].Id;
+        return $"after hitting {(IsYours(id) ? "your " : "the ")}{NameOf(id)}";
+    }
+
+    /// <summary>Side s has lost no ship. Once the battle has ended (an enemy's Beaten reaches you only then, §16.5.8) the engine's CostLost
+    /// answers, the same source as the ending banner and the report, so the three never disagree; during play (your own fleet's break-off,
+    /// or watching) the kills this screen was told of: every loss of your own side is told to you.</summary>
+    bool LostNoShip(Side s) => _b.Result is TacticalResult r ? r.CostLost[(int)s] == 0 : !_killLog.Any(k => IsYours(k.Unit) == Blue(s));
     const int BreakOffShown = 150;
     /// <summary>Seconds a pulled ship takes to slide one tile on screen (the engine moves it in one tick, every 3 s).</summary>
     const float SlideSeconds = 1.2f;
