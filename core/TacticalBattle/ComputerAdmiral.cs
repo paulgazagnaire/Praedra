@@ -55,6 +55,10 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     private long _lastDist;
     private HashSet<Tile> _debris = new(); // the side's known debris this think (membership only)
     private readonly HashSet<int> _cover = new(); // the rearguard (membership only). rule: §16.4.11
+    private readonly HashSet<int> _covering = new(), _goers = new(); // the covered withdrawal (membership only). rule: §16.5.8
+    private bool _coverSplit;
+    private int _finishUntil = -1, _finishTarget = -1; // finish the cripple: -1 not started, -2 done (once per battle). rule: §16.5.8
+    private LeaveCase _finishWhy;
     private readonly HashSet<int> _rescue = new(); // units sent off a closing row this beat (membership only)
     private readonly Dictionary<int, int> _given = new(); // unit -> tick of its last order from this admiral (lookup only)
     private readonly Dictionary<int, long> _enemyPool = new(); // lookup only
@@ -155,12 +159,45 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 && (_a.CollectiveStayMaxTicks <= 0 || tick - _firstShot < _a.CollectiveStayMaxTicks) && ratio >= _a.CollectiveStayBreakRatio;
             if (ratio < _a.HandLeaveRatio && !committed) why = _style == Side.Hand ? LeaveCase.HandBeaten : LeaveCase.Beaten;
             else if (_style == Side.Collective && _a.CollectiveCharacter && ratio < _a.CollectiveStayRatio) why = CollectiveLeave(view, ratio, tick);
+            // finish the cripple (Admiral on report 23 H2: the exit works, its timing wastes the lead): before an exit after the first shot, a
+            // crippled enemy capital ship within reach of the line is fought until it dies or CollectiveFinishTicks pass; not under the break
+            // ratio. rule: §16.5.8
+            if (_style == Side.Collective && _a.CollectiveFinishTicks > 0 && _firstShot >= 0)
+            {
+                if (_finishUntil >= 0)
+                {
+                    bool gone = !view.Enemies.Any(e => e.Id == _finishTarget);
+                    // the exit it delayed, unless a fresher reason stands now (e.g. beaten under the break ratio)
+                    if (gone || tick >= _finishUntil || ratio < _a.CollectiveStayBreakRatio) { if (why == LeaveCase.None) why = _finishWhy; _finishUntil = -2; }
+                    else
+                    {
+                        why = LeaveCase.None;
+                        var go = caps.Where(u => Armed(u) && u.Order != OrderKind.Retreat && !(u.Order == OrderKind.Attack && u.OrderTarget == _finishTarget) && Free(u, tick)).ToList();
+                        if (go.Count > 0) Give(orders, new AttackOrder(go.Select(u => u.Id).ToList(), _finishTarget), go, tick);
+                        return;
+                    }
+                }
+                else if (_finishUntil == -1 && why != LeaveCase.None && ratio >= _a.CollectiveStayBreakRatio)
+                {
+                    var armed = caps.Where(Armed).ToList();
+                    var target = view.Enemies.Where(e => !e.IsSquadron && Share(e.Hull, e.HullMax) * 100 < (long)_a.CripplePercent * 1000
+                            && armed.Any(u => u.Tiles.Min(t => e.Tiles.Min(x => Field.Steps(t, x))) <= C(u.ClassName).LongestReach))
+                        .OrderBy(e => Share(e.Hull, e.HullMax)).ThenBy(e => e.Id).FirstOrDefault();
+                    if (target != null)
+                    {
+                        _finishUntil = tick + _a.CollectiveFinishTicks; _finishTarget = target.Id; _finishWhy = why;
+                        var go = armed.Where(u => u.Order != OrderKind.Retreat && Free(u, tick)).ToList();
+                        if (go.Count > 0) Give(orders, new AttackOrder(go.Select(u => u.Id).ToList(), target.Id), go, tick);
+                        return;
+                    }
+                }
+            }
             if (why != LeaveCase.None)
             {
                 _leaving = true; LeaveTick = tick; LeaveRatio = ratio; Left = why;
                 _breakWhy = why switch
                 {
-                    LeaveCase.CollectiveAfterHit => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
+                    LeaveCase.CollectiveAfterHit or LeaveCase.CollectiveAhead => BreakOffReason.AfterHit, LeaveCase.CollectiveLate => BreakOffReason.Late,
                     LeaveCase.CollectiveOutmatched => BreakOffReason.Refused,
                     _ => _firstShot < 0 ? BreakOffReason.Refused : BreakOffReason.Beaten, // no shot yet: a refusal, however hopeless (Ponytail on #614)
                 };
@@ -613,10 +650,16 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         if (_a.CollectiveHitMinPercent > 0 && HitCost(view) * 100 < (long)_a.CollectiveHitMinPercent * _enemyCost.Values.Sum())
             // the hit is not yet worth the trip: fight on unless outmatched (Admiral on report 21)
             return ratio < _a.CollectiveLeaveRatio ? LeaveCase.CollectiveAfterHit : tick - _firstShot >= _a.CollectiveLateTicks ? LeaveCase.CollectiveLate : LeaveCase.None;
+        // hit first, then leave (Paul; Admiral on the QA r362 mirrors): after a kill or cripple that puts it ahead in cost traded by at least
+        // CollectiveLeadLeavePercent of the enemy's starting cost (as seen), it takes the lead and goes; the trade-turned exit below stays the
+        // other door. rule: §16.5.8
+        if (_a.CollectiveLeadLeavePercent > 0
+            && (EnemyLost(view) - OwnLost(view)) * 100 >= (long)_a.CollectiveLeadLeavePercent * _enemyCost.Values.Sum())
+            return LeaveCase.CollectiveAhead;
         if (_a.CollectiveTradeTurnPercent > 0)
         {
             // the trade has turned: what we have lost (hull and ships, at cost) reaches this share of what we have seen the enemy lose
-            long own = OwnLost(view), enemy = EnemyLost(view);
+            long own = _a.CollectiveTradeShipsOnly ? OwnShipsLost(view) : OwnLost(view), enemy = _a.CollectiveTradeShipsOnly ? HitCost(view) : EnemyLost(view);
             if (_a.CollectiveTradeMarginPercent > 0)
             {
                 // the trade has turned only once we are behind by more than this share of our own starting cost (Admiral on report 23: a 412-cost
@@ -637,6 +680,19 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// out keeps the damage it had when it left).</summary>
     /// <summary>Own capital ships destroyed: not those ordered out, nor those the closing field pushed off (Ponytail on #609). rule: §16.5.8</summary>
     private int ShipsLost(SideView view) => _ownCost.Keys.Count(id => view.Own.All(o => o.Id != id) && (_ctx?.OwnDestroyed(id) ?? !_wentOut.Contains(id)));
+
+    /// <summary>Cost of own capital ships destroyed or crippled (hull under CripplePercent): the ships-only trade read. rule: §16.5.8</summary>
+    private long OwnShipsLost(SideView view)
+    {
+        long lost = 0;
+        foreach (var kv in _ownCost.OrderBy(kv => kv.Key))
+        {
+            var u = view.Own.FirstOrDefault(o => o.Id == kv.Key);
+            if (u != null) { if (Share(u.Hull, u.HullMax) * 100 < (long)_a.CripplePercent * 1000) lost += kv.Value; }
+            else if (!_wentOut.Contains(kv.Key) || _ownShare[kv.Key] * 100 < (long)_a.CripplePercent * 1000) lost += kv.Value;
+        }
+        return lost;
+    }
 
     private long OwnLost(SideView view)
     {
@@ -696,8 +752,11 @@ public sealed class ComputerAdmiral : IComputerAdmiral
     /// <summary>The engine would take a Move for this own unit: engines that still turn and no Hold beam on it. rule: §11 (Move), §16.1</summary>
     private bool CanMove(UnitView u) => u.HeldBy == -1 && EnginesTurn(u);
 
-    /// <summary>Its engines still turn: the engine's integer sublight, sublight x (4 - engine hits) / 4, is above 0 (Ponytail on #606). rule: §3</summary>
-    private bool EnginesTurn(UnitView u) => u.Hits is not { Count: > 3 } h || C(u.ClassName).Sublight * (4 - Math.Min(h[3], 4)) / 4 > 0;
+    /// <summary>The engine's integer sublight now: sublight x (4 - engine hits) / 4 (the covered withdrawal's "slow"). rule: §3, §16.5.8</summary>
+    private int Speed(UnitView u) => C(u.ClassName).Sublight * (4 - (u.Hits is { Count: > 3 } h ? Math.Min(h[3], 4) : 0)) / 4;
+
+    /// <summary>Its engines still turn: the engine's integer sublight is above 0 (Ponytail on #606). rule: §3</summary>
+    private bool EnginesTurn(UnitView u) => Speed(u) > 0;
 
     /// <summary>Gives an order the engine takes: a move leaves out the units that cannot move (one would refuse the whole order) and is never aimed
     /// at known debris or off the field. rule: §16.1 (an admiral gives only orders the engine takes)</summary>
@@ -801,14 +860,35 @@ public sealed class ComputerAdmiral : IComputerAdmiral
                 orders.Submit(new CoverWithdrawalOrder(cover.Select(u => u.Id).ToList()));
             }
         }
+        // the covered withdrawal (CollectiveCoverWithdrawal): hurt and slow ships go first, the healthy fast ones fight on until the goers are
+        // about to jump. rule: §16.5.8
+        if (_style == Side.Collective && _a.CollectiveCoverWithdrawal)
+        {
+            if (!_coverSplit)
+            {
+                _coverSplit = true;
+                var able = caps.Where(u => CanJump(u) && EnginesTurn(u)).ToList();
+                int fast = able.Count == 0 ? 0 : able.Max(Speed);
+                var goers = able.Where(u => Share(u.Hull, u.HullMax) * 100 < (long)_a.CoverHurtPercent * 1000 || Speed(u) < fast || !Armed(u)).ToList();
+                var holders = able.Except(goers).ToList();
+                if (goers.Count > 0 && holders.Count > 0) { foreach (var u in holders) _covering.Add(u.Id); foreach (var u in goers) _goers.Add(u.Id); }
+            }
+            if (_covering.Count > 0)
+            {
+                bool done = tick - LeaveTick >= _a.CoverMaxTicks || _goers.All(id =>
+                    view.Own.FirstOrDefault(o => o.Id == id) is not UnitView g || CannotGetOut(g)
+                    || (g.CountdownTicksLeft >= 0 && g.CountdownTicksLeft <= _a.CoverJumpWaitTicks));
+                if (done) _covering.Clear();
+            }
+        }
         foreach (var u in caps)
         {
-            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick) || _cover.Contains(u.Id)) continue;
+            if (u.Order == OrderKind.Retreat || !CanJump(u) || !Free(u, tick) || _cover.Contains(u.Id) || _covering.Contains(u.Id)) continue;
             Away(u, em, ids, edges, moved, plain);
         }
         if (ids.Count > 0) Give(orders, new RetreatOrder(ids, edges), moved, tick);
         if (plain.Count > 0) Give(orders, new RetreatOrder(plain.Select(u => u.Id).ToList()), plain, tick);
-        var stay = caps.Where(u => (!CanJump(u) || _cover.Contains(u.Id)) && Armed(u)).ToList();
+        var stay = caps.Where(u => (!CanJump(u) || _cover.Contains(u.Id) || _covering.Contains(u.Id)) && Armed(u)).ToList();
         if (stay.Count > 0 && seen.Count > 0)
         {
             if (_t < 0 || !seen.Any(e => e.Id == _t)) _t = seen.OrderBy(e => Field.Dist2(e.Anchor, Mean(stay.Select(u => u.Anchor).ToList()))).ThenBy(e => e.Id).First().Id;
@@ -830,6 +910,17 @@ public sealed class ComputerAdmiral : IComputerAdmiral
         var toEnemy = em - u.Anchor;
         var e = _ctx?.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0)
             ?? _ctx?.NearestEdge(u.Id, t => Field.Dist2(t, em) >= here) ?? _ctx?.NearestEdge(u.Id, _ => true);
+        // leave behind debris (LeaveBehindDebrisPercent): the nearest edge away whose line to the enemy crosses known debris, if its path is at
+        // most this percent longer. rule: §16.5.8
+        if (_a.LeaveBehindDebrisPercent > 0 && _ctx != null && e is Tile plainEdge && _ctx.KnownClear(plainEdge, em))
+        {
+            var d = _ctx.NearestEdge(u.Id, t => Dirs.Dot2(t - u.Anchor, toEnemy) <= 0 && !_ctx.KnownClear(t, em));
+            if (d is Tile de)
+            {
+                long a = _ctx.PathTicks(u.Id, plainEdge), b = _ctx.PathTicks(u.Id, de);
+                if (a >= 0 && b >= 0 && b * 100 <= a * (100 + _a.LeaveBehindDebrisPercent)) e = de;
+            }
+        }
         if (e is Tile et) { ids.Add(u.Id); edges.Add(et); moved.Add(u); }
         else plain.Add(u);
     }
