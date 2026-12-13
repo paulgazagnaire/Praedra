@@ -92,4 +92,84 @@ public class TacticalScreenViewTests
             }
         }
     }
+
+    // m7-battle-tactical SV4: the move preview gives squadrons the tiles the order then sets (shape kept, stacked, room overflow in id order,
+    // each member's end counting for the next), and leaves the battle as it was
+    [Fact]
+    public void SV4_MovePreviewOfSquadronsEqualsTheOrdersWaypoints()
+    {
+        var b = TB.Create(new TacticalSetup
+        {
+            Collective = new(new[] { new FleetSetup(new[] { new ShipSetup("Rake") }, 40) }, Commander.None),
+            Hand = new(new[] { new FleetSetup(new[] { new ShipSetup("Mandate", Squadrons: new[] { "Sickle", "Sickle", "Sickle", "Gleaner", "Gleaner", "Thresher" }),
+                new ShipSetup("Decree", Squadrons: new[] { "Sickle", "Gleaner" }), new ShipSetup("Warrant") }, 40) }, Commander.None),
+            Diameter = 30, DebrisPercent = 10, BattleSeed = 1, FieldSeed = 2,
+        }, null, new TacticalParams { ClosingField = false });
+        b.Begin();
+        foreach (var c in b.View(Side.Hand).Own.Where(u => u.DockedSquadrons is { Count: > 0 })) b.Submit(Side.Hand, new LaunchOrder(c.Id));
+        for (int i = 0; i < 80; i++) b.Step();
+        var squads = b.View(Side.Hand).Own.Where(u => u.IsSquadron && !u.Docked).Select(u => u.Id).ToList();
+        Assert.Equal(8, squads.Count);
+        var ships = b.View(Side.Hand).Own.Where(u => !u.IsSquadron).ToList();
+        var all = squads.Concat(ships.Select(u => u.Id)).ToList();
+        int checkedMoves = 0;
+        // to an empty tile, onto a ship's tile (room 4, the rest overflow), and squadrons with ships in one order
+        foreach (var (ids, dest) in new[] { (squads, new Tile(0, 0)), (squads, ships[1].Anchor), (all, new Tile(2, -1)), (squads.Take(3).ToList(), ships[0].Anchor) })
+        {
+            if (!b.Field.In(dest) || b.View(Side.Hand).KnownDebris.Contains(dest)) continue;
+            ulong before = b.StateHash();
+            var preview = b.PreviewMove(Side.Hand, ids, dest);
+            Assert.Equal(before, b.StateHash());
+            b.Submit(Side.Hand, new MoveOrder(ids, new[] { dest }));
+            b.Step();
+            var after = b.View(Side.Hand).Own.ToDictionary(u => u.Id);
+            foreach (var (id, t) in preview) Assert.Equal(t, after[id].Waypoints![^1]);
+            checkedMoves++;
+            for (int i = 0; i < 20; i++) b.Step();
+        }
+        Assert.True(checkedMoves >= 3);
+    }
+
+    // m7-battle-tactical SV5: the row the screen shows as closing next (ClosingTiles at ClosedRows + 1) is the row that then closes: its tiles
+    // are closed after the RowClosed event, and an attacker's ship anchored on it is pushed out
+    [Fact]
+    public void SV5_NextClosingRowIsTheRowThatCloses()
+    {
+        var b = TB.Create(new TacticalSetup
+        {
+            Collective = new(new[] { new FleetSetup(new[] { new ShipSetup("Rake") }, 40) }, Commander.None),
+            Hand = new(new[] { new FleetSetup(new[] { new ShipSetup("Warrant"), new ShipSetup("Writ") }, 40) }, Commander.None),
+            Owner = Side.Collective, Diameter = 24, DebrisPercent = 0, BattleSeed = 1, FieldSeed = 1,
+        }, null, new TacticalParams());
+        b.Begin();
+        Assert.Empty(b.ClosingTiles(Side.Collective, 1)); // the defender's edge never closes
+        // the attacker's ships go and park well inside their half (hexes: the first closed rows take the whole deployment zone, so ships left
+        // there are pushed out by the first closing and the battle ends after one; parked deeper, at least two closings pass before they go)
+        var hand = b.View(Side.Hand).Own.Select(u => u.Id).OrderBy(id => id).ToList();
+        b.Submit(Side.Hand, new SetBehaviourOrder(hand, Behaviour.Passive));
+        b.Submit(Side.Hand, new MoveOrder(new[] { hand[0] }, new[] { new Tile(0, -4) }));
+        b.Submit(Side.Hand, new MoveOrder(new[] { hand[1] }, new[] { new Tile(2, -5) }));
+        int rowsSeen = 0, pushed = 0;
+        for (int i = 0; i < 6000 && b.Phase == Phase.Running && (rowsSeen < 2 || pushed == 0); i++)
+        {
+            var v = b.View(Side.Hand);
+            var now = b.ClosingTiles(Side.Hand, v.ClosedRows[(int)Side.Hand]).ToHashSet();
+            var next = b.ClosingTiles(Side.Hand, v.ClosedRows[(int)Side.Hand] + 1).Where(t => !now.Contains(t)).ToList();
+            var onNext = v.Own.Where(u => next.Contains(u.Anchor)).Select(u => u.Id).ToList();
+            b.Step();
+            var closed = b.DrainEvents(Side.Hand).OfType<RowClosed>().Where(r => r.Side == Side.Hand).ToList();
+            if (closed.Count == 0) continue;
+            rowsSeen++;
+            Assert.NotEmpty(next);
+            var after = b.View(Side.Hand);
+            var nowClosed = b.ClosingTiles(Side.Hand, after.ClosedRows[(int)Side.Hand]).ToHashSet();
+            Assert.All(next, t => Assert.Contains(t, nowClosed));
+            Assert.Equal(next.Count + now.Count, b.ClosingTiles(Side.Hand, after.ClosedRows[(int)Side.Hand]).Count);
+            foreach (int id in onNext) Assert.DoesNotContain(after.Own, u => u.Id == id);
+            pushed += onNext.Count;
+        }
+        // the ships stand still where they parked: later rows reach them and the battle ends with them pushed out; at least two closings
+        // were seen, so the announcement moved on from one closing row to the next
+        Assert.True(rowsSeen >= 2 && pushed > 0, $"rows {rowsSeen}, pushed {pushed}");
+    }
 }

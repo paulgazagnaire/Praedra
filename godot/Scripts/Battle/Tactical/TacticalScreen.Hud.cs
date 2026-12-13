@@ -15,7 +15,7 @@ namespace PraedraViewer.Battle;
 public partial class TacticalScreen
 {
     TacticalOverlay _overlay;
-    Label _clock, _phase, _closing;
+    Label _clock, _phase;
     Button _pauseBtn, _beginBtn, _fogBtn;
     readonly List<Button> _speedBtns = new();
     VBoxContainer _rosterBox;
@@ -26,7 +26,8 @@ public partial class TacticalScreen
     VBoxContainer _feedBox;
     readonly List<(Label l, double at)> _feed = new();
     string _rosterKey = "";
-    readonly Dictionary<int, (Control row, ProgressBar shield, ProgressBar hull, Label state)> _rosterRows = new();
+    /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
+    readonly Dictionary<string, (Control row, ProgressBar shield, ProgressBar hull, Label state, int[] ids)> _rosterRows = new();
     int _hoverListTile = int.MinValue;
     bool _keysAutoHidden;
     bool _retreatArmed; double _retreatArmedAt;
@@ -76,12 +77,7 @@ public partial class TacticalScreen
         row.AddChild(_phase);
         AddChild(top);
 
-        _closing = Ui.Label("", null, Ui.Warn, 16, wrap: false);
-        _closing.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterTop);
-        _closing.GrowHorizontal = GrowDirection.Both;
-        _closing.OffsetTop = 60;
-        _closing.HorizontalAlignment = HorizontalAlignment.Center;
-        AddChild(_closing);
+        BuildWarnings();
 
         // ---- roster (left)
         _rosterPanel = Ui.Hud(8, 8);
@@ -99,8 +95,10 @@ public partial class TacticalScreen
 
         // ---- unit panel (bottom centre)
         _unitPanel = Ui.Hud(12, 8);
-        _unitPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.CenterBottom);
-        _unitPanel.GrowHorizontal = GrowDirection.Both;
+        // bottom left, under the roster (Admiral, #589 review: the picked ship must never be covered by its own panel; the camera centres it)
+        _unitPanel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft);
+        _unitPanel.GrowHorizontal = GrowDirection.End;
+        _unitPanel.OffsetLeft = 8;
         _unitPanel.GrowVertical = GrowDirection.Begin;
         _unitPanel.OffsetBottom = -8;
         _unitPanel.CustomMinimumSize = new Vector2(560, 0);
@@ -127,7 +125,7 @@ public partial class TacticalScreen
         AddChild(_hoverPanel);
 
         // ---- keys (top right)
-        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
+        var keys = _keys = Ui.Label($"Left click pick · Shift add · drag box · double click all of a class · Ctrl+1-9 keep a group\nClick a squadron: its whole wing · Ctrl+click: that squadron alone · squadrons over a ship of yours: right click defends it\nRight click (two-finger tap) move or attack · right drag or Option+right click facing · Shift+right waypoint · X stop · Space pause\nPinch or wheel zoom · two-finger scroll slide · Option+scroll or {TacticalLook.TurnKeys} turn · {TacticalLook.SlideKeys} slide · F centre · Home whole field · Alt names",
             null, Look.Soft, 12, wrap: false);
         keys.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight);
         keys.GrowHorizontal = GrowDirection.Begin;
@@ -154,15 +152,8 @@ public partial class TacticalScreen
     {
         _clock.Text = TacticalLook.Clock(_view.Tick);
         if (_view.Tick == 300 && _keys.Visible && !_keysAutoHidden) { _keysAutoHidden = true; _keys.Visible = false; }
-        // the closing field: warn the attacker before it bites (m7-battle-tactical §17; TicksToClose per side)
-        string warn = "";
-        foreach (var s in new[] { Side.Hand, Side.Collective })
-        {
-            int left = _view.TicksToClose[(int)s];
-            if (left < 0 || left > 300 || _view.Phase != Phase.Running) continue;
-            warn = Blue(s) ? $"Attack! Your edge of the field closes in {left / 10 + 1} s" : $"The enemy's edge closes in {left / 10 + 1} s";
-        }
-        _closing.Text = warn;
+        WarningsProcess(dt);
+        HoverListProcess();
         if (_viewDirty) { _viewDirty = false; RosterRefresh(); UnitPanelRefresh(); }
         double now = Time.GetTicksMsec() / 1000.0;
         for (int i = _feed.Count - 1; i >= 0; i--)
@@ -171,10 +162,13 @@ public partial class TacticalScreen
             if (age > 14) { _feed[i].l.QueueFree(); _feed.RemoveAt(i); continue; }
             _feed[i].l.Modulate = new Color(1, 1, 1, age < 10 ? 1 : (float)(1 - (age - 10) / 4));
         }
-        if (_retreatArmed && now - _retreatArmedAt > 3) { _retreatArmed = false; _viewDirty = true; }
+        if (_retreatArmed && now - _retreatArmedAt > 8) { _retreatArmed = false; _viewDirty = true; }
     }
 
     /// <summary>A line in the messages, bottom right; it fades after 10 s. Also kept in the script's log.</summary>
+    /// <summary>Every message shown since the battle began (the scripted run checks them after they fade).</summary>
+    readonly List<string> _said = new();
+
     void Feed(string text, Color c)
     {
         var l = Ui.Label(text, null, c, 14);
@@ -187,30 +181,36 @@ public partial class TacticalScreen
         _feed.Add((l, Time.GetTicksMsec() / 1000.0));
         while (_feed.Count > 7) { _feed[0].l.QueueFree(); _feed.RemoveAt(0); }
         Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
+        _said.Add(text);
     }
 
     // ---------------------------------------------------------------- roster
 
     void RosterRefresh()
     {
-        var own = (_you == null ? _view.Own : _view.Own.Where(Mine)).OrderBy(u => u.Side).ThenBy(u => u.Id).ToList();
-        string key = string.Join(",", own.Select(u => u.Id));
+        var own = (_you == null ? _own : _own.Where(Mine)).OrderBy(u => u.Side).ThenBy(u => u.Id).ToList();
+        // ships one row each; squadrons one row per wing (a wing is picked as one unit), after the ships
+        var rows = own.Where(u => !u.IsSquadron).Select(u => (key: "s" + u.Id, ids: new[] { u.Id }, side: u.Side, name: NameOf(u.Id)))
+            .Concat(own.Where(u => u.IsSquadron).GroupBy(u => (u.Side, u.Wing)).Select(g => g.OrderBy(x => x.Id).ToList())
+                .Select(g => (key: "w" + g[0].Wing + "_" + (int)g[0].Side, ids: g.Select(x => x.Id).ToArray(), side: g[0].Side, name: WingTitle(g, true))))
+            .ToList();
+        string key = string.Join(";", rows.Select(r => r.key + ":" + string.Join(",", r.ids)));
         if (key != _rosterKey)
         {
             _rosterKey = key;
             foreach (Node c in _rosterBox.GetChildren()) c.QueueFree();
             _rosterRows.Clear();
-            foreach (var u in own)
+            foreach (var r in rows)
             {
-                int id = u.Id;
+                var ids = r.ids;
                 var b = new Button { FocusMode = FocusModeEnum.None, Flat = true, CustomMinimumSize = new Vector2(210, 34), MouseDefaultCursorShape = CursorShape.PointingHand };
                 b.GuiInput += ev =>
                 {
                     if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
                     {
-                        if (mb.DoubleClick) FocusOn(new[] { id });
-                        else if (_you != null) SelectIds(new[] { id }, mb.ShiftPressed);
-                        else { _inspect = id; HudSelectionChanged(); }
+                        if (mb.DoubleClick) FocusOn(ids);
+                        else if (_you != null) SelectIds(ids, mb.ShiftPressed);
+                        else { _inspect = ids[0]; HudSelectionChanged(); }
                     }
                 };
                 var v = Ui.VBox(1);
@@ -219,7 +219,7 @@ public partial class TacticalScreen
                 v.OffsetLeft = 6; v.OffsetRight = -6; v.OffsetTop = 2;
                 var head = Ui.HBox(6);
                 head.MouseFilter = MouseFilterEnum.Ignore;
-                head.AddChild(Ui.Label(NameOf(id), null, SideColor(u.Side), 13, wrap: false));
+                head.AddChild(Ui.Label(r.name, null, SideColor(r.side), 13, wrap: false));
                 var state = Ui.Label("", null, Look.Soft, 12, wrap: false);
                 state.SizeFlagsHorizontal = SizeFlags.ExpandFill;
                 state.HorizontalAlignment = HorizontalAlignment.Right;
@@ -230,31 +230,47 @@ public partial class TacticalScreen
                 v.AddChild(sh); v.AddChild(hu);
                 b.AddChild(v);
                 _rosterBox.AddChild(b);
-                _rosterRows[id] = (b, sh, hu, state);
+                _rosterRows[r.key] = (b, sh, hu, state, ids);
             }
-            _rosterScroll.CustomMinimumSize = new Vector2(220, Math.Min(own.Count * 37, GetViewportRect().Size.Y - 300));
+            _rosterScroll.CustomMinimumSize = new Vector2(220, Math.Min(rows.Count * 37, GetViewportRect().Size.Y - 320));
         }
-        foreach (var u in own)
+        foreach (var (_, r) in _rosterRows)
         {
-            if (!_rosterRows.TryGetValue(u.Id, out var r)) continue;
-            r.shield.Value = u.ShieldMax <= 0 ? 0 : 1000.0 * u.Shield / u.ShieldMax;
-            float hs = u.HullMax <= 0 ? 0 : (float)u.Hull / u.HullMax;
+            var us = r.ids.Select(Unit).Where(u => u != null).ToList();
+            if (us.Count == 0) continue;
+            long shMax = us.Sum(u => u.ShieldMax), hMax = us.Sum(u => u.HullMax);
+            r.shield.Value = shMax <= 0 ? 0 : 1000.0 * us.Sum(u => u.Shield) / shMax;
+            float hs = hMax <= 0 ? 0 : (float)us.Sum(u => u.Hull) / hMax;
             r.hull.Value = hs * 1000;
             r.hull.AddThemeStyleboxOverride("fill", Look.Box(hs > 0.6f ? Ui.Good : hs > 0.3f ? Ui.Warn : Ui.Danger));
-            r.state.Text = StateShort(u);
-            ((Button)r.row).Modulate = _sel.Contains(u.Id) || _inspect == u.Id ? Colors.White : new Color(1, 1, 1, 0.82f);
-            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(_sel.Contains(u.Id) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0)));
+            r.state.Text = us[0].IsSquadron ? $"{us.Sum(CraftOf)} craft" : StateShort(us[0]) + Hangar(us[0]);
+            bool picked = r.ids.Any(_sel.Contains) || r.ids.Contains(_inspect);
+            ((Button)r.row).Modulate = picked ? Colors.White : new Color(1, 1, 1, 0.82f);
+            if (r.row is Button rb) rb.AddThemeStyleboxOverride("normal", Look.Box(r.ids.Any(_sel.Contains) ? new Color(TacticalLook.You, 0.16f) : new Color(0, 0, 0, 0)));
         }
         _rosterPanel.Visible = own.Count > 0;
     }
 
+    /// <summary>A carrier's hangar in a few words for its roster row: " · 3 aboard" (nothing for a ship that carries none).</summary>
+    static string Hangar(UnitView u) => u.DockedSquadrons is { Count: > 0 } d ? $" · {d.Count} aboard" : "";
+
+    /// <summary>A wing's name: "Mandate 2's wing" while it is the wing a carrier launched (the wing id is the carrier's id), else "Wing" and its
+    /// squadrons ("Wing: 2 Sickle, Gleaner").</summary>
+    string WingTitle(IReadOnlyList<UnitView> wing, bool brief = false)
+    {
+        var carrier = wing[0].Wing >= 0 ? Unit(wing[0].Wing) : null;
+        string whose = carrier != null && !carrier.IsSquadron && carrier.Side == wing[0].Side ? $"{NameOf(carrier.Id)}'s wing" : "Wing";
+        if (brief) return wing.Count == 1 ? $"{whose}: {NameOf(wing[0].Id)}" : $"{whose} ({wing.Count})";
+        return $"{whose}: " + string.Join(", ", wing.GroupBy(x => x.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
+    }
+
     static string StateShort(UnitView u) =>
-        u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
-        : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", _ => u.Behaviour.ToString().ToLowerInvariant() };
+        u.WaitingForWing ? "waiting for wing" : u.CountdownTicksLeft >= 0 ? $"jump {u.CountdownTicksLeft / 10 + 1} s"
+        : u.Order switch { OrderKind.Move => "moving", OrderKind.Attack => "attacking", OrderKind.Retreat => "retreating", OrderKind.Defend => "defending", OrderKind.Recall => "recalled", _ => u.Behaviour.ToString().ToLowerInvariant() };
 
     // ---------------------------------------------------------------- the panel of the picked ships
 
-    void HudSelectionChanged() { _retreatArmed = false; _viewDirty = true; }
+    void HudSelectionChanged() { _retreatArmed = false; _holdArmed = false; _viewDirty = true; }
 
     void UnitPanelRefresh()
     {
@@ -266,8 +282,14 @@ public partial class TacticalScreen
         if (shown != null) { InspectPanel(shown); return; }
 
         var first = picked[0];
-        string title = picked.Count == 1 ? NameOf(first.Id) + (first.IsFlagship ? ", flagship" : "")
-            : $"{picked.Count} ships: " + string.Join(", ", picked.GroupBy(u => u.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
+        var squads = picked.Where(u => u.IsSquadron).ToList();
+        int ships = picked.Count - squads.Count;
+        bool oneWing = squads.Count == picked.Count && squads.Select(u => u.Wing).Distinct().Count() == 1 && squads.Count == _own.Count(u => u.IsSquadron && u.Wing == first.Wing && u.Side == first.Side);
+        string Count(int n, string one) => n == 1 ? $"1 {one}" : $"{n} {one}s";
+        string title = picked.Count == 1 ? NameOf(first.Id) + (first.IsFlagship ? ", flagship" : "") + (first.IsSquadron ? $", {CraftOf(first)} craft" : "")
+            : oneWing && squads.Count > 1 ? WingTitle(squads)
+            : string.Join(", ", new[] { ships > 0 ? Count(ships, "ship") : null, squads.Count > 0 ? Count(squads.Count, "squadron") : null }.Where(x => x != null)) + ": "
+                + string.Join(", ", picked.GroupBy(u => u.ClassName).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}" : g.Key));
         _unitBox.AddChild(Ui.Label(title, null, TacticalLook.You, 18, wrap: false));
         long hull = picked.Sum(u => u.Hull), hullMax = picked.Sum(u => u.HullMax), sh = picked.Sum(u => u.Shield), shMax = picked.Sum(u => u.ShieldMax);
         _unitBox.AddChild(BarRow("Shield", sh, shMax, new Color("9fd8ff")));
@@ -291,12 +313,17 @@ public partial class TacticalScreen
                 row.TooltipText = "Damage a second of each firing side (working guns, before hit chance and shields) @ reach in tiles. Turn your strongest side to the enemy.";
                 _unitBox.AddChild(row);
             }
-            if (u.Hits != null && u.Hits.Any(h => h > 0))
+            if (u.Hits != null && u.Hits.Any(h => h > 0) && !u.IsSquadron)
             {
                 string[] names = { "shield generator", "guns", "Hold beam", "engines", "jump drive" };
                 _unitBox.AddChild(Ui.Label("Damaged: " + string.Join(", ", u.Hits.Select((h, i) => (h, i)).Where(x => x.h > 0).Select(x => $"{names[Math.Min(x.i, names.Length - 1)]} {x.h}/4")), null, Ui.Warn, 13));
             }
+            if (u.IsSquadron) _unitBox.AddChild(Ui.Label(SquadronLine(u), null, Look.Soft, 13));
         }
+        else if (picked.Select(u => (u.Order, u.OrderTarget)).Distinct().Count() == 1 && first.Order != OrderKind.None)
+            _unitBox.AddChild(Ui.Label("All: " + OrderWords(first), null, Look.Text, 14)); // one order for the lot (a wing defending a ship)
+        if (_you != null) CarrierRows(picked);
+        if (_you != null) SpecialRows(picked);
         if (_you == null) return;
         // behaviour: what a ship does with no order (m7-battle-tactical §12)
         var beh = Ui.HBox(6);
@@ -316,13 +343,87 @@ public partial class TacticalScreen
         _unitBox.AddChild(beh);
         var acts = Ui.HBox(8);
         acts.AddChild(Ui.Button("Stop (X)", OrderStop, "Cancel the orders of the picked ships (and a retreat): they stay where they are."));
-        acts.AddChild(Ui.Button(_retreatArmed ? "Retreat: click again" : "Retreat", () =>
+        // squadrons: several picked become one wing (or a part of a wing flies on its own)
+        if (squads.Count > 1 && !oneWing)
+            acts.AddChild(Ui.Button("Make one wing", OrderWing, "The picked squadrons fly as one wing from now on: a click on any of them picks them all."));
+        if (ships > 0)
         {
-            if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
-            _retreatArmed = false; OrderRetreat();
-        }, "The picked ships head for the nearest edge and jump out after a 15 s countdown. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident."));
+            // before a retreat order: the squadrons the picked ships leaving together would leave with no carrier to land on (engine, §13.6)
+            var leaving = picked.Where(u => !u.IsSquadron).Select(u => u.Id).ToList();
+            int strand = ships == 1 ? picked.First(u => !u.IsSquadron).StrandedIfLeaves : _b.StrandedIfTheseLeave(_you!.Value, leaving);
+            // already retreating: a second retreat order makes a carrier that waits for its wing jump now (rules lead, QA-152)
+            bool leavingAll = picked.Where(u => !u.IsSquadron).All(u => u.Order == OrderKind.Retreat);
+            string label = leavingAll
+                ? (_retreatArmed ? "Jump now: click again" : "Jump now")
+                : _retreatArmed ? (strand > 0 ? $"Retreat: click again ({strand} stranded)" : "Retreat: click again or pick an edge") : "Retreat";
+            acts.AddChild(Ui.Button(label, () =>
+            {
+                if (!_retreatArmed) { _retreatArmed = true; _retreatArmedAt = Time.GetTicksMsec() / 1000.0; _viewDirty = true; return; }
+                _retreatArmed = false; OrderRetreat();
+            }, leavingAll
+                ? "These ships are already leaving. A carrier waits up to 10 s for its squadrons to land before it jumps. Jump now leaves without the ones still out. Click twice."
+                : "The picked ships head for the nearest edge and jump out after a 15 s countdown. A carrier calls its squadrons back and waits up to 10 s for them. An enemy interdiction field stops the countdown. Click twice: a retreat is never an accident. Or, after the first click, right-click a lit edge tile to leave there."));
+            if (_retreatArmed && strand > 0)
+                _unitBox.AddChild(Ui.Label($"Warning: if {(ships == 1 ? "it leaves" : "they leave")}, {strand} squadron{(strand == 1 ? "" : "s")} will have no carrier with room to land on and will be lost at the end. Recall them first, or click again to leave anyway."
+                    , null, TacticalLook.Danger, 13));
+        }
         acts.AddChild(Ui.Button("Centre (F)", () => FocusOn(_sel)));
         _unitBox.AddChild(acts);
+    }
+
+    /// <summary>One squadron in a line: its carrier, torpedoes, docking.</summary>
+    string SquadronLine(UnitView u)
+    {
+        var parts = new List<string>();
+        if (u.Own)
+        {
+            parts.Add(u.Carrier >= 0 ? $"From {NameOf(u.Carrier)}" : "No carrier: it lands on any carrier with room at the end, or is lost");
+            if (Class(u.ClassName)?.Torpedoes > 0) parts.Add($"{u.TorpedoesLeft} torpedo{(u.TorpedoesLeft == 1 ? "" : "es")} left");
+            if (u.DockTicksLeft >= 0) parts.Add($"docking in {u.DockTicksLeft / 10 + 1} s");
+        }
+        return string.Join(". ", parts) + ".";
+    }
+
+    /// <summary>
+    /// The picked carriers (m7-battle-tactical §13): Launch and Recall for all of them; with one carrier picked, its hangar too: each squadron
+    /// aboard with its craft and its repair (in the hangar a squadron mends up to its living craft's full hull; lost craft are not replaced, §13.4).
+    /// </summary>
+    void CarrierRows(List<UnitView> picked)
+    {
+        var carriers = picked.Where(u => !u.IsSquadron && Class(u.ClassName)?.FighterSquadrons > 0).ToList();
+        if (carriers.Count == 0) return;
+        if (carriers.Count == 1)
+        {
+            var c = carriers[0];
+            int room = Class(c.ClassName).FighterSquadrons;
+            var aboard = (c.DockedSquadrons ?? Array.Empty<int>()).Select(Unit).Where(x => x != null).ToList();
+            var outNow = _own.Where(x => x.IsSquadron && x.Carrier == c.Id).ToList();
+            _unitBox.AddChild(Ui.Label($"Hangar: {aboard.Count} aboard, {outNow.Count} out, room {room}" + (c.LaunchTicksLeft >= 0 ? $". Launching in {c.LaunchTicksLeft / 10 + 1} s" : ""), null, Look.Text, 14));
+            foreach (var q in aboard)
+            {
+                long cap = _p.DockReplacesCraft ? q.HullMax : Math.Min(q.HullMax, (long)CraftOf(q) * _p.CraftHullMilli); // §13.4
+                bool mending = q.Hull < cap;
+                var row = Ui.HBox(8);
+                var n = Ui.Label(NameOf(q.Id), null, TacticalLook.YouLight, 13, wrap: false);
+                n.CustomMinimumSize = new Vector2(110, 0);
+                row.AddChild(n);
+                row.AddChild(Ui.Label($"{CraftOf(q)}/12 craft", null, Look.Text, 13, wrap: false));
+                var bar = Ui.Bar(q.HullMax <= 0 ? 0 : (float)q.Hull / q.HullMax, mending ? Ui.Warn : Ui.Good, 5, new Color(1, 1, 1, 0.06f));
+                bar.CustomMinimumSize = new Vector2(90, 5);
+                bar.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+                row.AddChild(bar);
+                row.AddChild(Ui.Label(mending ? $"repairing, {q.Hull / 1000}/{cap / 1000}" : CraftOf(q) < 12 ? "repaired (lost craft are not replaced)" : "ready", null, mending ? Ui.Warn : Look.Soft, 12, wrap: false));
+                _unitBox.AddChild(row);
+            }
+        }
+        var row2 = Ui.HBox(8);
+        bool anyAboard = carriers.Any(c => c.DockedSquadrons is { Count: > 0 });
+        bool anyOut = _own.Any(x => x.IsSquadron && carriers.Any(c => c.Id == x.Carrier));
+        row2.AddChild(Ui.Button("Launch", () => OrderLaunch(carriers.Where(c => c.DockedSquadrons is { Count: > 0 }).Select(c => c.Id)),
+            anyAboard ? "Put every squadron aboard out on the field, as one wing, in 5 s." : "No squadron is aboard.", null, !anyAboard));
+        row2.AddChild(Ui.Button("Recall", () => OrderRecall(carriers.Where(c => _own.Any(x => x.IsSquadron && x.Carrier == c.Id)).Select(c => c.Id)),
+            anyOut ? "Call this carrier's squadrons home: they fly back and dock 2 s after reaching it, then repair." : "None of its squadrons is out.", null, !anyOut));
+        _unitBox.AddChild(row2);
     }
 
     void InspectPanel(UnitView u)
@@ -350,38 +451,89 @@ public partial class TacticalScreen
 
     string OrderWords(UnitView u)
     {
-        if (u.CountdownTicksLeft >= 0) return $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
+        if (u.WaitingForWing) return "At the edge: waiting up to 10 s for its squadrons to land (Jump now leaves without them).";
+        if (u.CountdownTicksLeft >= 0) return JumpBlocked(u) ? "At the edge: the jump is blocked (interdiction field or Hold beam)." : $"At the edge: jumps out in {u.CountdownTicksLeft / 10 + 1} s.";
         return u.Order switch
         {
             OrderKind.Move => $"Moving{(u.Path?.Count > 0 ? $", {u.Path.Count} tile{(u.Path.Count == 1 ? "" : "s")} to the next waypoint" : ", planning its path")}{(u.Waypoints?.Count > 1 ? $" ({u.Waypoints.Count} waypoints)" : "")}.",
             OrderKind.Attack => $"Attacking {NameOf(u.OrderTarget)}.",
             OrderKind.Retreat => "Retreating: heading for the edge.",
             OrderKind.Defend => $"Defending {NameOf(u.OrderTarget)}.",
+            OrderKind.HoldBeam => u.Holding >= 0 ? $"Hold beam on {NameOf(u.Holding)}: pulling it in." : $"Hold beam: closing on {NameOf(u.OrderTarget)}.",
+            OrderKind.Recall => u.DockTicksLeft >= 0 ? $"Docking in {u.DockTicksLeft / 10 + 1} s." : $"Recalled: flying home to {NameOf(u.Carrier)}.",
             _ => $"No order: {u.Behaviour.ToString().ToLowerInvariant()}.",
         };
     }
 
     // ---------------------------------------------------------------- the units of one tile (hover list)
 
+    /// <summary>Seconds the mouse rests on a crowded tile before its list opens.</summary>
+    const double HoverDelay = 0.35;
+    int _hoverPendingKey = int.MinValue; double _hoverPendingAt; Vector2 _hoverPendingPos; bool _hoverNow;
+
+    /// <summary>Every frame: open a crowded tile's list once the mouse has rested on it for HoverDelay.</summary>
+    void HoverListProcess()
+    {
+        if (_hoverPendingKey != int.MinValue && Time.GetTicksMsec() / 1000.0 - _hoverPendingAt >= HoverDelay) HoverList(_hoverPendingPos);
+    }
+
+    /// <summary>A click on a crowded tile opens its list at once.</summary>
+    void OpenHoverListNow(Vector2 at) { _hoverNow = true; _hoverListTile = int.MinValue; HoverList(at); _hoverNow = false; }
+
     void HoverList(Vector2 at)
     {
         if (_hoverPanel.GetGlobalRect().HasPoint(at) && _hoverPanel.Visible) return;
-        var units = _hover is Tile t ? AllUnits.Where(u => u.Tiles.Contains(t)).ToList() : new List<UnitView>();
+        var units = _hover is Tile t ? AllUnits.Where(u => u.Tiles.Contains(t)).OrderBy(u => !Blue(u.Side)).ThenBy(u => u.IsSquadron).ThenBy(u => u.Id).ToList() : new List<UnitView>();
         var marks = _hover is Tile t2 ? _view.Markers.Where(m => m.Tiles.Contains(t2) && units.All(u => u.Id != m.Id)).ToList() : new List<MarkerView>();
         int key = units.Count + marks.Count > 1 && _hover is Tile k ? k.X * 1000 + k.Y : int.MinValue;
+        if (key != _hoverPendingKey) _hoverPendingKey = int.MinValue; // the mouse left the tile it waited on: the wait starts again
         if (key == _hoverListTile) { if (key != int.MinValue) _hoverPanel.Position = at + new Vector2(18, 12); return; }
+        // a crowded tile's list opens after the mouse rests on it a moment (Paul: on hover), or at once on a click (OpenHoverListNow)
+        if (key != int.MinValue && !_hoverNow)
+        {
+            if (_hoverPendingKey != key) { _hoverPendingKey = key; _hoverPendingAt = Time.GetTicksMsec() / 1000.0; }
+            _hoverPendingPos = at;
+            if (Time.GetTicksMsec() / 1000.0 - _hoverPendingAt < HoverDelay) { if (_hoverListTile != int.MinValue) { _hoverListTile = int.MinValue; foreach (Node c in _hoverBox.GetChildren()) c.QueueFree(); _hoverPanel.Visible = false; } return; }
+        }
+        _hoverNow = false;
+        _hoverPendingKey = int.MinValue;
         _hoverListTile = key;
         foreach (Node c in _hoverBox.GetChildren()) c.QueueFree();
         _hoverPanel.Visible = key != int.MinValue;
         if (!_hoverPanel.Visible) return;
-        _hoverBox.AddChild(Ui.Label("On this tile:", null, Look.Muted, 12, wrap: false));
+        bool several = units.Count(Mine) > 1;
+        _hoverBox.AddChild(Ui.Label(several ? "On this tile (Shift+click picks several):" : "On this tile:", null, Look.Muted, 12, wrap: false));
         foreach (var u in units)
         {
             int id = u.Id;
-            _hoverBox.AddChild(Ui.Button(NameOf(id), () => { if (Mine(u)) SelectIds(new[] { id }, Input.IsKeyPressed(Key.Shift)); else { _inspect = id; HudSelectionChanged(); } }));
+            // one line a unit, a squadron alone (not its wing): the way to pick one squadron out of a crowded tile
+            string text = NameOf(id) + (u.IsSquadron ? $" ({CraftOf(u)} craft)" : "") + (Blue(u.Side) ? "" : $", {TacticalLook.SideName(u.Side)}");
+            var b = Ui.Button(text, () =>
+            {
+                if (!Mine(u)) { _inspect = id; HudSelectionChanged(); return; }
+                if (Input.IsKeyPressed(Key.Shift)) { if (!_sel.Remove(id)) _sel.Add(id); _inspect = -1; HudSelectionChanged(); }
+                else SelectIds(new[] { id });
+                HoverListMarks();
+            });
+            b.SetMeta("unit", id);
+            if (!Blue(u.Side)) b.AddThemeColorOverride("font_color", TacticalLook.Enemy);
+            _hoverBox.AddChild(b);
         }
         foreach (var m in marks) _hoverBox.AddChild(Ui.Label($"{m.ClassName} (last seen {TacticalLook.Clock(_view.Tick - m.LastSeenTick)} ago)", null, Look.Soft, 12, wrap: false));
         _hoverPanel.Position = at + new Vector2(18, 12);
+        HoverListMarks();
+    }
+
+    /// <summary>Marks the picked units in the tile list ("> " before the name: the pixel font has no tick), so a Shift+click pick shows at once.</summary>
+    void HoverListMarks()
+    {
+        foreach (var n in _hoverBox.GetChildren())
+            if (n is Button b && b.HasMeta("unit"))
+            {
+                int id = (int)b.GetMeta("unit");
+                string t = b.Text.StartsWith("> ") ? b.Text[2..] : b.Text;
+                b.Text = (_sel.Contains(id) ? "> " : "") + t;
+            }
     }
 
     // ---------------------------------------------------------------- the report

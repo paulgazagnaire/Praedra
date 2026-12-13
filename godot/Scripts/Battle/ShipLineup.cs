@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle;
 /// <summary>
 /// Every ship model of one group side by side at true relative size, each with its name, so a reviewer can check the models
 /// against the designs (tactical battle, step 1). `-- --ship-lineup FILE.png hand|collective|fighters|all [--dither]`.
-/// Ships stand bow up the screen (north), in a row ordered by length; the octagon tile (1,000 m) is drawn under them for scale.
+/// Ships stand bow up the screen (north), in a row ordered by length; the hex tile (1,000 m across its flat sides) is drawn under them for scale.
 /// </summary>
 public partial class ShipLineup : Control
 {
@@ -66,7 +66,7 @@ public partial class ShipLineup : Control
         }
 
         var title = Ui.Label((Group == "fighters" ? "Fighters and drones" : Group == "hand" ? "The Hand's ships" : Group == "collective" ? "The Collective's ships" : "All ships")
-            + " at true relative size" + (fighters ? "" : "; the octagon at left is one battle tile, 1,000 m") + ". Lengths are over everything, engine bells included (the lore tables give the hull alone, so they read shorter). The harvester has no model (stand-in).", null, Look.Text, 16);
+            + " at true relative size" + (fighters ? "" : "; the hex at left is one battle tile, 1,000 m across") + ". Lengths are over everything, engine bells included (the lore tables give the hull alone, so they read shorter). The harvester has no model (stand-in).", null, Look.Text, 16);
         title.Position = new Vector2(16, 12);
         title.AutowrapMode = TextServer.AutowrapMode.Off;
         AddChild(title);
@@ -136,14 +136,9 @@ public partial class ShipLineup : Control
 
     static MeshInstance3D Tile(Vector3 c)
     {
-        float r = 500 / Mathf.Cos(Mathf.Pi / 8) * 0.96f;
-        var pts = new Vector3[16];
-        for (int i = 0; i < 8; i++)
-        {
-            float a0 = Mathf.Pi / 8 + i * Mathf.Pi / 4, a1 = a0 + Mathf.Pi / 4;
-            pts[i * 2] = c + new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0)) * r;
-            pts[i * 2 + 1] = c + new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1)) * r;
-        }
+        var p = TacticalLook.TileCorners(c);
+        var pts = new Vector3[12];
+        for (int i = 0; i < 6; i++) { pts[i * 2] = p[i]; pts[i * 2 + 1] = p[(i + 1) % 6]; }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pts;
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
