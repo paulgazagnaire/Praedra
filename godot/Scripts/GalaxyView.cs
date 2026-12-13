@@ -193,6 +193,7 @@ public partial class GalaxyView : Control
         AddChild(_backdrop);
         InitTerritory();
         InitZones();
+        InitHalos();
         ResetView();
     }
 
@@ -447,6 +448,7 @@ public partial class GalaxyView : Control
 
     public override void _Draw()
     {
+        DrawCount++;   // the halo layer redraws after the map does (GalaxyView.Halos.cs)
         if (Galaxy == null) return;
         // the backdrop paints the background itself, and its veil, so the sector colours (drawn after it, behind the map) sit over the veil
         if (_backdrop == null) DrawRect(new Rect2(Vector2.Zero, Size), Ui.MapBg);
@@ -546,6 +548,7 @@ public partial class GalaxyView : Control
                 if (!screenRect.HasPoint(p)) continue;
                 float r = radius * m.Size;
                 if (m.Ring) { DrawArc(p, r, 0, Mathf.Tau, 32, m.Color, 2.5f, true); continue; }
+                if (DitherHalos) continue;   // the dotted halos (GalaxyView.Halos.cs)
                 for (int k = 4; k >= 1; k--) DrawCircle(p, r * k / 4f, new Color(m.Color, m.Color.A * 0.24f));
             }
 
