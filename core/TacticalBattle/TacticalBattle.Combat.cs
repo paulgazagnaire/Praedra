@@ -1116,6 +1116,8 @@ public sealed partial class TacticalBattle
         _endedByCap = cap;
         bool aliveH = !Out(Hand), aliveC = !Out(Coll);
         FinishSquadrons(); // launched squadrons dock or are lost. rule: m7-battle-tactical §13.5, §13.6, §17.3
+        // a side that refused but hit something on its way out did not refuse battle (Admiral 2026-12-13). rule: m7-battle-tactical §16.5.8
+        for (int s = 0; s < 2; s++) if (_breakReason[s] == BreakOffReason.Refused && HasHit(s)) _breakReason[s] = BreakOffReason.FiredAndLeft;
         Phase = Phase.Ended;
         bool Left(int s) => _u.Any(x => x.S == s && (x.End == UnitEnd.Retreated || x.End == UnitEnd.ForcedOut));
         BattleOutcome O(int s, bool alive, bool otherAlive) =>

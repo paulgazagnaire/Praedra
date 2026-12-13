@@ -304,7 +304,7 @@ public class ComputerAdmiralTests
     [Fact] // m7-battle-tactical T116, §16.5.8 (Admiral on #609: the refusal before contact is told as "refuses battle" and reported as "Enemy withdrew")
     public void ARefusalBeforeContactIsToldAndReportedAsWithdrawn()
     {
-        // T90's field without the interdiction field: a version 2 Rake sees two Mandates and a Subpoena first (ratio under 60): it refuses
+        // T90's field without the interdiction field: a version 2 Rake sees two Mandates and a Subpoena first (ratio under 60): it leaves after its opening volley
         var setup = new TacticalSetup
         {
             Collective = Side_(Commander.Computer, "Rake"), Hand = Side_(Commander.None, "Subpoena", "Mandate", "Mandate"),
@@ -315,6 +315,8 @@ public class ComputerAdmiralTests
         b.PutForTest(0, new Tile(0, -6), 3);
         b.PutForTest(1, new Tile(0, -1), 0); b.PutForTest(2, new Tile(-4, -1), 0); b.PutForTest(3, new Tile(4, -5), 0);
         foreach (int id in new[] { 1, 2, 3 }) b.SetBehaviourForTest(id, Behaviour.Passive);
+        // the Rake sees them only within its reach, so its first volley lands in the tick it reads itself outmatched: a side that hit something
+        // leaves as FiredAndLeft, never Refused (Admiral 2026-12-13; the pure refusal is T123's Rake case)
         b.Begin();
         var own = new List<BreakingOff>(); var theirs = new List<BreakingOff>();
         while (b.Phase == Phase.Running && b.Tick < 3000)
@@ -326,10 +328,10 @@ public class ComputerAdmiralTests
         Assert.Equal(LeaveCase.CollectiveOutmatched, adm.Left);
         Assert.Equal(Phase.Ended, b.Phase);
         var told = Assert.Single(own);
-        Assert.Equal(BreakOffReason.Refused, told.Reason);
+        Assert.Equal(BreakOffReason.FiredAndLeft, told.Reason);
         Assert.Equal(-1, told.Hit);
-        Assert.Equal(BreakOffReason.Refused, Assert.Single(theirs).Reason);
-        Assert.Equal(BreakOffReason.Refused, b.Result!.BreakOff[(int)Side.Collective]);
+        Assert.Equal(BreakOffReason.FiredAndLeft, Assert.Single(theirs).Reason);
+        Assert.Equal(BreakOffReason.FiredAndLeft, b.Result!.BreakOff[(int)Side.Collective]);
         Assert.True(b.Result.EnemyWithdrew(Side.Hand));
         Assert.False(b.Result.EnemyWithdrew(Side.Collective));
     }
