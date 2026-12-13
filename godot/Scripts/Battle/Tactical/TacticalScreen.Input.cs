@@ -49,7 +49,7 @@ public partial class TacticalScreen
 
     void OnMotion(InputEventMouseMotion mm)
     {
-        _mouseSeen = true;
+        _mouseSeen = true; _mouseAt = mm.Position;
         if (_turnDrag) { _yawGoal -= mm.Relative.X * 0.006f; _yaw = _yawGoal; }
         UpdateHover(mm.Position);
         if (_leftDown && (mm.Position - _leftStart).Length() > 6) _box = new Rect2(_leftStart, mm.Position - _leftStart).Abs();
@@ -93,6 +93,7 @@ public partial class TacticalScreen
 
     void OnButton(InputEventMouseButton mb)
     {
+        _mouseAt = mb.Position;
         switch (mb.ButtonIndex)
         {
             case MouseButton.WheelUp when mb.Pressed: Zoom(1, mb.Position); break;
@@ -133,10 +134,11 @@ public partial class TacticalScreen
             case Key.E: Turn(1); return;
         }
         if (k.Keycode == Key.F) { CentreKey(); return; }
+        if (k.Keycode == Key.G) { GoToFight(); return; }
         switch (k.Keycode)
         {
             case Key.Space: TogglePause(); break;
-            case Key.Home: ShowWholeField(); break;
+            case Key.Home or Key.H: ShowWholeField(); break;
             case Key.Minus or Key.KpSubtract: ZoomBy(1 / 0.8f, GetViewportRect().Size / 2); break;
             case Key.Equal or Key.Plus or Key.KpAdd: ZoomBy(0.8f, GetViewportRect().Size / 2); break;
             case Key.Escape when _drag is { Aim: true }: _drag = null; break;
@@ -168,6 +170,9 @@ public partial class TacticalScreen
         {
             if (!d.Visible || d.Gone || MarkerAt(d) is not Vector2 p) continue;
             float r = TacticalLook.MarkerSize(d.C?.Size ?? Praedra.Core.Battle.SizeClass.Medium) + 6;
+            // a squadron: the whole drawn marker (arrow, craft count to its right, strength bar below) plus a margin, since it flies while the
+            // hand moves to it (film: the click on a flying wing missed)
+            if (Unit(d.Id) is { IsSquadron: true }) { p += new Vector2(10, 2); r = Math.Max(r, 30); }
             float dist = (p - at).Length();
             if (dist <= r && dist < bestD) { best = d.Id; bestD = dist; }
         }
@@ -223,7 +228,10 @@ public partial class TacticalScreen
 
     void StartOrder(Vector2 at, bool append)
     {
-        if (_you == null || !PickedOwn().Any() || Ground(at) is not Vector3 g) return;
+        if (_you == null) return;
+        // a right click with nothing picked used to do nothing at all (orders film, #604): say why, where the eyes are
+        if (!PickedOwn().Any()) { CursorNote("Select a ship first", Look.Soft, 2.5); return; }
+        if (Ground(at) is not Vector3 g) return;
         var t = TacticalLook.TileAt(g);
         int target = -1;
         int under = PickAt(at);
@@ -254,10 +262,34 @@ public partial class TacticalScreen
         Send(new DefendOrder(squads.ToList(), ship), $"{squads.Count} squadron{(squads.Count == 1 ? "" : "s")} defend {NameOf(ship)}");
 
     /// <summary>Launch: each picked carrier puts its docked squadrons out (m7-battle-tactical §11 Launch, 5 s).</summary>
-    public void OrderLaunch(IEnumerable<int> carriers) { foreach (var c in carriers) Send(new LaunchOrder(c), $"{NameOf(c)} launch"); }
+    public void OrderLaunch(IEnumerable<int> carriers)
+    {
+        var list = carriers.ToList();
+        foreach (var c in list) Send(new LaunchOrder(c), $"{NameOf(c)} launch");
+        if (list.Count == 0) return;
+        PlayUi("ui-launch", -8);
+        Feed($"{string.Join(", ", list.Select(NameOf))}: launching {(list.Count == 1 ? "its" : "their")} squadrons in 5 s.", TacticalLook.YouLight, FeedRank.Notice);
+    }
 
     /// <summary>Recall: each picked carrier calls its squadrons home; they dock 2 s after reaching it (m7-battle-tactical §11 Recall, §13.3).</summary>
-    public void OrderRecall(IEnumerable<int> carriers) { foreach (var c in carriers) Send(new RecallOrder(c), $"{NameOf(c)} recall"); }
+    public void OrderRecall(IEnumerable<int> carriers)
+    {
+        var list = carriers.ToList();
+        foreach (var c in list) Send(new RecallOrder(c), $"{NameOf(c)} recall");
+        if (list.Count == 0) return;
+        PlayUi("ui-recall", -8);
+        Feed($"{string.Join(", ", list.Select(NameOf))} {(list.Count == 1 ? "calls its" : "call their")} squadrons home.", TacticalLook.YouLight, FeedRank.Notice);
+    }
+
+    /// <summary>The second retreat order of a carrier waiting at the edge: said and heard, since the engine answers it only with the jump itself.</summary>
+    void JumpNowSaid(IEnumerable<int> carriers)
+    {
+        var list = carriers.ToList();
+        if (list.Count == 0) return;
+        PlayUi("ui-jump", -6);
+        int left = _own.Count(x => x.IsSquadron && list.Contains(x.Carrier));
+        Feed($"{string.Join(", ", list.Select(NameOf))}: jump now{(left > 0 ? $", leaving {left} squadron{(left == 1 ? "" : "s")} behind" : "")}.", TacticalLook.Warn);
+    }
 
     /// <summary>The picked squadrons become one wing (m7-battle-tactical §13.2: split or merge).</summary>
     public void OrderWing()
@@ -270,6 +302,7 @@ public partial class TacticalScreen
     public long OrderMove(IReadOnlyList<int> units, Tile dest, int facing, bool append)
     {
         string words = $"move {units.Count} ship{(units.Count == 1 ? "" : "s")} to {dest}{(facing >= 0 ? $", facing {FacingWords(facing)}" : "")}{(append ? ", added waypoint" : "")}";
+        RememberArrival(units, dest, facing, append);
         return Send(new MoveOrder(units.ToList(), new[] { dest }, facing, append), words);
     }
 
