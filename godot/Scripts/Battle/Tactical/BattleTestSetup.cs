@@ -154,16 +154,18 @@ public sealed class BattleTestSetup
     const string CollectiveTen = "Barricade,Rake:2,Shiv,Homeward,Wasp,Dodger,Fang:3,Swift:3,Breaker:2";
 
     /// <summary>
-    /// The four measured battles of the setup screen, measured by the rules lead on the computer admiral v2 with self-defence (#609 cb5d248):
-    /// the Hand seat against the computer Collective, 8% debris, pooled over three field sizes; wins per 100 counted as the end report names
-    /// them (Victory, Costly victory, Enemy driven off: TacticalOutcomes.IsWin). First battle (Mandate:3,Statute, Admiral's pick): a player
-    /// who gives no orders 48, one move at 1:30 62, attack-nearest 67, good admiral (the computer) 80. Fair: attack-nearest 6, good admiral
+    /// The four measured battles of the setup screen, measured by the rules lead on the computer admiral v2 with self-defence (#609 cb5d248;
+    /// First battle re-cut on #609 29d430d with CollectiveStaysOnceFired on): the Hand seat against the computer Collective, 8% debris,
+    /// pooled over three field sizes; wins per 100 counted as the end report names them (Victory, Costly victory, Enemy driven off:
+    /// TacticalOutcomes.IsWin). First battle (Mandate:2,Injunction,Statute against Rake:2,Grudge,Wasp, Admiral 2026-12-13): no orders 58,
+    /// one move at 90 s 65, one ship at 1:15 (the first-five film's play) 58, attack-nearest 64, good admiral (the computer) 79; something
+    /// destroyed in 98+ of 100, the Collective leaving unhurt in 9 or fewer. Fair: attack-nearest 6, good admiral
     /// 54. Attack their home ground: 6 and 35. Hard: 8 and 20. The first is the test mode's default (Admiral). "Hopeless" is the old "Normal".
     /// </summary>
     public static readonly BattleTestSetup[] Presets =
     {
         // squadrons ride their side's carriers in fleet order (Mandate 6, Decree 2, Injunction and Statute 1; Barricade 10, Homeward 4)
-        Make(FirstName, "Mandate:3,Statute", "Rake:2,Grudge", owner: "Neutral"),
+        Make(FirstName, "Mandate:2,Injunction,Statute", "Rake:2,Grudge,Wasp", owner: "Neutral"),
         Make(FairName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen, owner: "Neutral"),
         Make(HomeGroundName, "Mandate:3,Decree:2,Injunction:2,Statute:2,Warrant:3,Sickle:6,Gleaner:3,Thresher:2", CollectiveTen),
         Make(HardName, "Mandate:2,Decree:3,Injunction:2,Statute:2,Warrant:2,Sickle:6,Gleaner:4,Thresher:2", CollectiveTen),
@@ -176,7 +178,7 @@ public sealed class BattleTestSetup
         Make("Watch two computer admirals", "Mandate:2,Decree:2,Warrant:2,Writ:2,Sickle:4,Gleaner:2", "Barricade,Rake:2,Shiv:2,Homeward,Wasp,Fang:4,Swift:2", you: "Watch"),
     };
 
-    public const string FirstName = "First battle, 4 against 3";
+    public const string FirstName = "First battle, 4 against 4";
     public const string FairName = "Fair fight, open ground";
     public const string HomeGroundName = "Attack their home ground";
     public const string HardName = "Hard: their ground, a weaker fleet";
