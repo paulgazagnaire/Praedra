@@ -21,6 +21,11 @@ public sealed record TacticalParams
     public int NoFightTicks { get; init; } = 300;
     /// <summary>Backing astern costs this many times a forward step (half speed). Admiral (QA-154 A). rule: m7-battle-tactical §7.8</summary>
     public int BackStepFactor { get; init; } = 2;
+    /// <summary>A side whose every remaining unit is a hulk (no working weapon, no working engines) loses once the other side could hurt one
+    /// for HulkTicks: switch, Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
+    public bool HulksEndBattle { get; init; } = true;
+    /// <summary>Ticks the hulk side waits before it is counted destroyed (10 s). Admiral (QA-155). rule: m7-battle-tactical §17.3</summary>
+    public int HulkTicks { get; init; } = 100;
 
     // ---- grid. rule: m7-battle-tactical §2
     /// <summary>Progress points of an edge step. Decided (1.4x), DEFAULT (integers). rule: m7-battle-tactical §2.3</summary>
@@ -29,9 +34,9 @@ public sealed record TacticalParams
     public int FieldMin { get; init; } = 20;
     /// <summary>Largest field diameter, and the master debris layout's. DEFAULT. rule: m7-battle-tactical §2.6, §5.1</summary>
     public int FieldMax { get; init; } = 48;
-    /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT (a fit: F 10 gives 30, the brief's normal battle). rule: m7-battle-tactical §2.6</summary>
-    public int FieldBase { get; init; } = 18;
-    public int FieldPerRoot { get; init; } = 4;
+    /// <summary>D = FieldBase + FieldPerRoot x isqrt(F). DEFAULT 14 + 3 (Admiral, deploy closer: first home-ground lever; F 17 gives 26). rule: m7-battle-tactical §2.6</summary>
+    public int FieldBase { get; init; } = 14;
+    public int FieldPerRoot { get; init; } = 3;
 
     // ---- scale. rule: m7-battle-tactical §3
     /// <summary>reach tiles = max(1, floor(range_dat x RangeNum / RangeDen)): 7.5 range units per tile. Brief. rule: m7-battle-tactical §3</summary>
@@ -102,6 +107,12 @@ public sealed record TacticalParams
     public int TacticalDamagePercent { get; init; } = 50;
     /// <summary>Beats without a hit before shields regenerate. Today. rule: m7-battle-tactical §10.9</summary>
     public int ShieldRegenPause { get; init; } = 5;
+    /// <summary>Shield regeneration in the played battle, in percent (pace report lever: follows TacticalDamagePercent when set to 50).
+    /// Admiral 2026-12-13, DEFAULT 100 = today. rule: m7-battle-tactical §10.9</summary>
+    public int ShieldRegenPercent { get; init; } = 100;
+    /// <summary>Ticks a unit that fires stays seen by its target's side, on its tile, after each shot (then a last-seen marker). 0 = off.
+    /// Admiral 2026-12-13 (pace and fairness report A), DEFAULT 30 (3 s). rule: m7-battle-tactical §6.7</summary>
+    public int FiringRevealsTicks { get; init; } = 30;
     /// <summary>Today's switches. rule: m4-battle-new Lead updates 3, 4</summary>
     public bool LaserPenetratesShield { get; init; }
     public bool TorpedoesVsShields { get; init; }
