@@ -68,6 +68,28 @@ public partial class GalaxyView
     // Fixed at start from a hash: screen only, no game state, no draws from the game's dice.
     static readonly bool[] DashesOut = DashPattern(0x9E3779B9u), DashesBack = DashPattern(0x85EBCA6Bu);
 
+    /// <summary>The inverse look (Paul 2026-12-14: "a 2-pixel wide game size solid line, and here and there a void pixel moving in both
+    /// directions"): each lane is lit all along, with a single empty pixel every VoidMinGap to VoidMaxGap pixels, travelling its way.
+    /// Off: the dense dashes above.</summary>
+    public static bool TrafficVoids = true;
+    const int VoidMinGap = 6, VoidMaxGap = 20;   // lit pixels between two voids
+    static readonly bool[] VoidsOut = VoidPattern(0x27D4EB2Fu), VoidsBack = VoidPattern(0x165667B1u);
+
+    static bool[] VoidPattern(uint seed)
+    {
+        var on = new bool[TrafficPeriod];
+        Array.Fill(on, true);
+        uint h = seed;
+        int i = 0;
+        while (i < TrafficPeriod)
+        {
+            h = Hash(h);
+            i += VoidMinGap + (int)(h % (VoidMaxGap - VoidMinGap + 1));
+            if (i < TrafficPeriod) on[i++] = false;
+        }
+        return on;
+    }
+
     static bool[] DashPattern(uint seed)
     {
         var on = new bool[TrafficPeriod];
@@ -146,8 +168,8 @@ public partial class GalaxyView
                 {
                     int maj = start + s * sgn;
                     int mi = Mathf.FloorToInt(minor0 + (maj + 0.5f - major0) * slope - 0.5f);
-                    bool outLit = DashesOut[(s - shift + outAt) & (TrafficPeriod - 1)];   // from A to B
-                    bool backLit = DashesBack[(s + shift + backAt) & (TrafficPeriod - 1)];   // from B to A
+                    bool outLit = (TrafficVoids ? VoidsOut : DashesOut)[(s - shift + outAt) & (TrafficPeriod - 1)];   // from A to B
+                    bool backLit = (TrafficVoids ? VoidsBack : DashesBack)[(s + shift + backAt) & (TrafficPeriod - 1)];   // from B to A
                     if (outLit) Pixel(xMajor ? new Vector2(maj, mi) : new Vector2(mi, maj), screen, unit);
                     if (backLit) Pixel(xMajor ? new Vector2(maj, mi + 1) : new Vector2(mi + 1, maj), screen, unit);
                 }
