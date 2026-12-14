@@ -337,6 +337,20 @@ public sealed class TollModule
 
     private int BonusPercent(Side side) => side == Side.Hand ? Params.CapitalBonusHandPercent : Params.CapitalBonusCollectivePercent;
 
+    /// <summary>The capital bonus of <paramref name="side"/> in percent (+10 the Hand, +20 the Collective), for the screens. rule: m6-lane-tolls §T-3.</summary>
+    public int BonusPercentOf(Side side) => BonusPercent(side);
+
+    /// <summary>
+    /// The paying links of <paramref name="side"/> on stretches joined to its capital (they earn the bonus), link order; empty with no capital.
+    /// The same test <see cref="RoomOf"/> counts. rule: m6-lane-tolls §T-4.
+    /// </summary>
+    public IReadOnlyList<TollLink> JoinedLinks(Side side)
+    {
+        var paying = PayingLinks(side);
+        var joined = JoinedOrders(side, paying);
+        return paying.Where(l => joined.Contains(l.Order)).ToList();
+    }
+
     /// <summary>
     /// Today's toll room of <paramref name="side"/> from the given paying links: the stretches (connected pieces of the paying network, junctions
     /// included), the ones joined to the capital (a stop of theirs is the capital or within CapitalJoinHops lanes of it, any lane), the bonus on
@@ -345,36 +359,44 @@ public sealed class TollModule
     public int RoomOf(Side side, IReadOnlyList<TollLink> paying)
     {
         if (paying.Count == 0) return 0;
-        var near = JoinStops(side); // lookup only
-        int joined = 0;
-        if (near.Count > 0)
-        {
-            // the stretches that touch a stop near the capital: breadth first over the paying links from those stops
-            var at = new Dictionary<string, List<TollLink>>(StringComparer.Ordinal); // lookup only
-            foreach (var l in paying)
-                foreach (var s in new[] { l.A, l.B })
-                {
-                    if (!at.TryGetValue(s, out var list)) at[s] = list = new List<TollLink>();
-                    list.Add(l);
-                }
-            var reached = new HashSet<int>(); // link orders, membership only
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var queue = new Queue<string>(near.Where(at.ContainsKey).OrderBy(s => s, StringComparer.Ordinal));
-            foreach (var s in queue) seen.Add(s);
-            while (queue.Count > 0)
-            {
-                var s = queue.Dequeue();
-                foreach (var l in at[s])
-                {
-                    reached.Add(l.Order);
-                    string o = l.Other(s);
-                    if (seen.Add(o)) queue.Enqueue(o);
-                }
-            }
-            joined = reached.Count;
-        }
+        int joined = JoinedOrders(side, paying).Count;
         return RoomFor(paying.Count - joined, joined, BonusPercent(side), Params);
     }
+
+    /// <summary>The orders of the <paramref name="paying"/> links on stretches that touch a stop near the capital (membership only). rule: m6-lane-tolls §T-4.</summary>
+    private HashSet<int> JoinedOrders(Side side, IReadOnlyList<TollLink> paying)
+    {
+        var reached = new HashSet<int>(); // link orders, membership only
+        if (paying.Count == 0) return reached;
+        var near = JoinStops(side); // lookup only
+        if (near.Count == 0) return reached;
+        // the stretches that touch a stop near the capital: breadth first over the paying links from those stops
+        var at = new Dictionary<string, List<TollLink>>(StringComparer.Ordinal); // lookup only
+        foreach (var l in paying)
+            foreach (var s in new[] { l.A, l.B })
+            {
+                if (!at.TryGetValue(s, out var list)) at[s] = list = new List<TollLink>();
+                list.Add(l);
+            }
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var queue = new Queue<string>(near.Where(at.ContainsKey).OrderBy(s => s, StringComparer.Ordinal));
+        foreach (var s in queue) seen.Add(s);
+        while (queue.Count > 0)
+        {
+            var s = queue.Dequeue();
+            foreach (var l in at[s])
+            {
+                reached.Add(l.Order);
+                string o = l.Other(s);
+                if (seen.Add(o)) queue.Enqueue(o);
+            }
+        }
+        return reached;
+    }
+
+    /// <summary>Is <paramref name="stop"/> the capital of <paramref name="side"/> or within CapitalJoinHops lanes of it (a stretch through it is joined)?
+    /// For the screens. rule: m6-lane-tolls §T-4.</summary>
+    public bool NearCapital(Side side, string stop) => JoinStops(side).Contains(stop);
 
     /// <summary>The capital and the systems within CapitalJoinHops lanes of it (any lane of the lanes file); empty with no capital. rule: m6-lane-tolls §T-4.</summary>
     private HashSet<string> JoinStops(Side side)

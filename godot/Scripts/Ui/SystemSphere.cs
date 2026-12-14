@@ -26,6 +26,9 @@ public static class SystemSphere
 
     static readonly Dictionary<(Color, int), ImageTexture> Cache = new();
 
+    /// <summary>The darkest tone of a sphere of this colour (its shaded rim, not the outline): held lanes take it (Paul 2026-12-14).</summary>
+    public static Color DarkTone(Color c) => Lean(c.Darkened(DarkBy), DarkLean, CoolHue);
+
     /// <summary>The sphere of this colour, <paramref name="across"/> pixels wide, plus its outline: (across + 2) layout px square. Pass only
     /// the fixed map colours: the cache keeps one texture per colour and size and never empties, so a faded or animated colour would
     /// fill it (Ponytail on #379).</summary>

@@ -79,6 +79,7 @@ public partial class GameScreen : Control
         _view.IsUprising = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Host.Support.IsUprising(n); };
         _view.IsBlockaded = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Game.State.Blockades.ContainsKey(n); };
         _view.IsPayingLane = IsPayingLane; // the player's own paying toll links only (rule: m6-lane-tolls §T-7)
+        _view.IsCutLane = IsCutLane;       // and the ones a raider has cut (GameScreen.Lanes.cs)
         _view.ZoneSources = ZoneSources;   // influence zones as you know them (rule: m6-influence-zones)
         _view.Mark = LayerMarkOf;
         _view.StateChanged += OnViewChanged;
@@ -214,6 +215,7 @@ public partial class GameScreen : Control
         TickToasts(delta);
         TickTip();
         TickHover(delta);
+        TickLaneHover(delta);
         TickSectorView(delta);
         TickMgmt(delta);
 

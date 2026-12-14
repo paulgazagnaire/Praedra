@@ -13,12 +13,23 @@ public partial class GalaxyView
     public static bool DitherHalos = true;
     /// <summary>A dot field fades out over its whole radius, so it reaches a little further than the stacked discs did.</summary>
     const float DitherHaloReach = 1.35f;
-    /// <summary>Layout px of empty space between the sphere and its halo (Paul 2026-12-13: "a 2 px void margin between the sphere and the halo").</summary>
-    const float HaloGap = 2f;
+    /// <summary>Layout px of empty space kept around every sphere's outline: no lane, halo or traffic touches a sphere (Paul 2026-12-14: "a 3px margin around the system spheres. So nothing visually touches the spheres"; it replaces the halos' 2 px gap of 2026-12-13).</summary>
+    internal const float SphereMargin = 3f;
+    /// <summary>How far from a system's centre other marks must stop: its sphere, its 1 px outline, then SphereMargin.</summary>
+    internal float SphereClear(int i) => SphereRadius(i) + 1f + SphereMargin;
+    /// <summary>A link between two systems shortened so it stops SphereClear short of each; false when nothing is left.</summary>
+    internal bool Trimmed(int i, int j, out Vector2 a, out Vector2 b)
+    {
+        a = SystemScreen(i); b = SystemScreen(j);
+        var d = b - a; float len = d.Length(), ca = SphereClear(i), cb = SphereClear(j);
+        if (len <= ca + cb + 1f) return false;
+        var u = d / len; a += u * ca; b -= u * cb;
+        return true;
+    }
     const int HaloSegments = 40;
 
     /// <summary>The radius of the sphere drawn for a system (unknown and neutral smaller, at least MinSphere across, whole pixels). _Draw
-    /// sizes the spheres with it and the halos start HaloGap outside it, so the gap holds if sphere sizes change.</summary>
+    /// sizes the spheres with it and the halos start SphereClear from its centre, so the gap holds if sphere sizes change.</summary>
     internal float SphereRadius(int i)
     {
         float r = SystemRadius;
@@ -93,7 +104,7 @@ public partial class GalaxyView
             if (!DitherHalos || _v.Mark == null || _v.Galaxy == null) return;
             var screen = new Rect2(Vector2.Zero, _v.Size).Grow(80);
             float radius = _v.SystemRadius;
-            // one ring per halo, from HaloGap outside the sphere to its reach, all in one draw: UV.x runs 0 at the inner edge to 1 at the rim,
+            // one ring per halo, from SphereMargin outside the sphere to its reach, all in one draw: UV.x runs 0 at the inner edge to 1 at the rim,
             // so every halo starts at the same density whatever its sphere's size (Paul 2026-12-13)
             var pts = _pts; var cols = _cols; var uvs = _uvs; var idx = _idx;
             pts.Clear(); cols.Clear(); uvs.Clear(); idx.Clear();
@@ -102,7 +113,7 @@ public partial class GalaxyView
                 if (_v.Mark(i) is not { } m || m.Ring) continue;
                 var p = _v.SystemScreen(i);
                 if (!screen.HasPoint(p)) continue;
-                float outer = radius * m.Size * DitherHaloReach, inner = _v.SphereRadius(i) + HaloGap;
+                float outer = radius * m.Size * DitherHaloReach, inner = _v.SphereClear(i);
                 if (outer <= inner + 1f) continue;
                 int b = pts.Count;
                 for (int k = 0; k < HaloSegments; k++)
