@@ -460,6 +460,7 @@ public partial class GameScreen
     }
     internal Vector2? FleetMarker(int id) => _fleets.MarkerOf(id);
     /// <summary>How far above a system's centre its outermost ring reaches, in px on the map.</summary>
+    internal float ReachLeft(string system) => G.TryFindSystem(system, out int i) ? _view.ReachLeft(i) : 0;
     internal float RingTop(string system) => G.TryFindSystem(system, out int i) ? _view.SystemRadius + _view.RingOut(i) : 0;
     internal Vector2 SystemOnScreen(string system) => G.TryFindSystem(system, out int i) ? _view.SystemScreen(i) : Vector2.Zero;
     /// <summary>The hover card's words, set at once (shown or not).</summary>

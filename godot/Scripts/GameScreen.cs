@@ -76,6 +76,7 @@ public partial class GameScreen : Control
         _view.IsUnknown = i => { string n = G.Systems[i].Name; return !S.Explored(n) && S.OwnerOf(n) != S.Player; };
         _view.IsDestroyed = i => S.IsDestroyed(G.Systems[i].Name); // rule: m5-harvester §2 effect 6 (the side's own picture knows)
         _view.IsHq = i => HqSideAt(i) != null;
+        _view.HqSide = HqSideAt;   // the seal is the HQ's side's, its colour the holder's as you know it
         _view.IsUprising = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Host.Support.IsUprising(n); };
         _view.IsBlockaded = i => { string n = G.Systems[i].Name; return S.Sees(n) && S.Game.State.Blockades.ContainsKey(n); };
         _view.IsPayingLane = IsPayingLane; // the player's own paying toll links only (rule: m6-lane-tolls §T-7)

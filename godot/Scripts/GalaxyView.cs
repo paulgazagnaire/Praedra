@@ -67,6 +67,8 @@ public partial class GalaxyView : Control
     public Func<int, Side?> OwnerOf;
     /// <summary>True for a headquarters / capital system.</summary>
     public Func<int, bool> IsHq;
+    /// <summary>Whose headquarters a system is (null for none): picks the seal, which stays the HQ's side's even when another side holds the world.</summary>
+    public Func<int, Praedra.Core.Clock.Side?> HqSide;
     /// <summary>True for a system the player's side has never explored (fog of war): drawn dimmed, owner unknown.</summary>
     public Func<int, bool> IsUnknown;
     /// <summary>Set by the owner: returns the system index of an enemy fleet marker under a screen point, or -1 (clicking it selects that system).</summary>
@@ -144,7 +146,7 @@ public partial class GalaxyView : Control
     /// parked fleets start outside it.</summary>
     public float RingOut(int i) =>
         DrawsDestroyed(i) || IsUnknown?.Invoke(i) == true ? 0f
-        : IsBlockaded?.Invoke(i) == true ? 15f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - SystemRadius : 12.25f) : IsHq?.Invoke(i) == true ? 9f : 1.2f;
+        : IsBlockaded?.Invoke(i) == true ? 15f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - SystemRadius : 12.25f) : DrawsSeal(i) ? Math.Max(1.2f, SphereRadius(i) + 1f - SystemRadius) : IsHq?.Invoke(i) == true ? 9f : 1.2f;
 
     public void Init(Galaxy galaxy)
     {
@@ -535,19 +537,19 @@ public partial class GalaxyView : Control
                 if (!screenRect.HasPoint(p)) continue;
                 float r = radius * m.Size;
                 if (m.Ring) { DrawArc(p, r, 0, Mathf.Tau, 32, m.Color, 2.5f, true); CutRing(p, r, 2.5f); continue; }
-                if (DitherHalos) CutDisc(p, HaloCut(i, r * DitherHaloReach));
+                if (DitherHalos) CutDisc(p, HaloCut(i, HaloOuter(i, r * DitherHaloReach)));
                 if (DitherHalos) continue;   // the dotted halos (GalaxyView.Halos.cs)
                 for (int k = 4; k >= 1; k--) DrawCircle(p, r * k / 4f, new Color(m.Color, m.Color.A * 0.24f));
             }
 
         // systems: a pixel sphere in the owner's colour; neutral = a smaller grey one; unexplored = a smaller dark grey one (Paul 2026-11-24).
-        // Bigger double ring = headquarters, red ring = uprising, yellow ring = blockade.
+        // Headquarters = its side's seal (GalaxyView.Seal.cs), red ring = uprising, yellow ring = blockade.
         float focusOut = 0, hoverOut = 0;   // the outermost state ring of the selected and the hovered system, so their marks go outside it
         for (int i = 0; i < _pos.Length; i++)
         {
             var p = SphereCentre(i);
             if (!screenRect.HasPoint(p)) continue;
-            CutDisc(p, DrawsDestroyed(i) ? radius * 1.5f : SphereRadius(i) + 1f);
+            if (!DrawsSeal(i)) CutDisc(p, DrawsDestroyed(i) ? radius * 1.5f : SphereRadius(i) + 1f);   // a seal cuts round its own pixels
             if (Burns(i)) CutDisc(p, FireOuter(i));
             if (DrawsDestroyed(i))
             {
@@ -573,8 +575,9 @@ public partial class GalaxyView : Control
                 continue;
             }
             var fill = SideColor(owner.Value);
-            DrawSphere(p, fill, SphereRadius(i));
-            if (IsHq?.Invoke(i) == true)
+            if (DrawsSeal(i)) DrawSeal(i, fill);   // a headquarters: its side's seal, no rings (Paul 2026-12-14)
+            else DrawSphere(p, fill, SphereRadius(i));
+            if (IsHq?.Invoke(i) == true && !SealHeadquarters)
             {
                 DrawArc(p, radius + 5f, 0, Mathf.Tau, 28, Colors.White, 2f, true);
                 DrawArc(p, radius + 8f, 0, Mathf.Tau, 32, fill, 2f, true);
@@ -587,7 +590,7 @@ public partial class GalaxyView : Control
                 for (int k = 0; k < 12; k++) DrawArc(p, radius + 14f, k * Mathf.Tau / 12f, k * Mathf.Tau / 12f + Mathf.Tau / 24f, 4, Ui.Warn, 2f, true);
             if (i == focus || i == Hovered)
             {
-                float o = blockaded ? 14f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - radius : 11f) : IsHq?.Invoke(i) == true ? 8f : 0f;
+                float o = blockaded ? 14f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - radius : 11f) : DrawsSeal(i) ? SphereRadius(i) - radius : IsHq?.Invoke(i) == true ? 8f : 0f;
                 if (i == focus) focusOut = o; else hoverOut = o;
             }
         }

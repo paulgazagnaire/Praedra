@@ -17,6 +17,8 @@ public partial class GalaxyView
     /// falloff 2.4 in MapHalo.gdshader: 1 - (0.25 / 0.9)^(1 / 2.4)). Cut at the rim, the faint outer dots took nearly every route away on a
     /// layer that marks many worlds (Ponytail on #620).</summary>
     const float HaloCutAt = 0.41f;
+    /// <summary>A halo's outer radius: a seal's halo keeps the dotted band a sphere's would have, pushed out past the seal.</summary>
+    internal float HaloOuter(int i, float outer) => DrawsSeal(i) ? outer + SphereClear(i) - (PlainSphereRadius(i) + 1f + SphereMargin) : outer;
     /// <summary>The radius routes keep clear of around a dotted halo of this outer radius.</summary>
     internal float HaloCut(int i, float outer) => SphereClear(i) + Math.Max(0f, outer - SphereClear(i)) * HaloCutAt;
     /// <summary>Layout px of empty space kept around every sphere's outline: no lane, halo or traffic touches a sphere (Paul 2026-12-14: "a 3px margin around the system spheres. So nothing visually touches the spheres"; it replaces the halos' 2 px gap of 2026-12-13).</summary>
@@ -26,6 +28,7 @@ public partial class GalaxyView
     /// exact spot. Rings, halos, fire and lane ends centre here, or the gap around the sphere looks lopsided (Paul 2026-12-14).</summary>
     internal Vector2 SphereCentre(int i)
     {
+        if (DrawsSeal(i)) return SealCentre(i);   // a headquarters' seal (GalaxyView.Seal.cs)
         float w = 2 * SphereRadius(i) + 2;
         var half = new Vector2(w, w) / 2f;
         return (SystemScreen(i) - half).Round() + half;
@@ -35,9 +38,11 @@ public partial class GalaxyView
     internal bool Trimmed(int i, int j, out Vector2 a, out Vector2 b)
     {
         a = SphereCentre(i); b = SphereCentre(j);
-        var d = b - a; float len = d.Length(), ca = SphereClear(i), cb = SphereClear(j);
+        var d = b - a; float len = d.Length();
+        if (len < 1f) return false;
+        var u = d / len; float ca = ClearToward(i, u), cb = ClearToward(j, -u);   // a seal's clear follows its outline
         if (len <= ca + cb + 1f) return false;
-        var u = d / len; a += u * ca; b -= u * cb;
+        a += u * ca; b -= u * cb;
         return true;
     }
     const int HaloSegments = 40;
@@ -45,6 +50,11 @@ public partial class GalaxyView
     /// <summary>The radius of the sphere drawn for a system (unknown and neutral smaller, at least MinSphere across, whole pixels). _Draw
     /// sizes the spheres with it and the halos start SphereClear from its centre, so the gap holds if sphere sizes change.</summary>
     internal float SphereRadius(int i)
+    {
+        if (DrawsSeal(i)) return SealReach(i) - 1f;   // its farthest pixel stands where a sphere's outline would
+        return PlainSphereRadius(i);
+    }
+    float PlainSphereRadius(int i)
     {
         float r = SystemRadius;
         if (!DrawsDestroyed(i))
@@ -130,7 +140,7 @@ public partial class GalaxyView
                 if (_v.Mark(i) is not { } m || m.Ring) continue;
                 var p = _v.SphereCentre(i);
                 if (!screen.HasPoint(p)) continue;
-                float outer = radius * m.Size * DitherHaloReach, inner = _v.SphereClear(i);
+                float outer = _v.HaloOuter(i, radius * m.Size * DitherHaloReach), inner = _v.SphereClear(i);
                 if (outer <= inner + 1f) continue;
                 int b = pts.Count;
                 for (int k = 0; k < HaloSegments; k++)
