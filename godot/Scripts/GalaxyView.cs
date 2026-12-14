@@ -141,7 +141,7 @@ public partial class GalaxyView : Control
     /// parked fleets start outside it.</summary>
     public float RingOut(int i) =>
         DrawsDestroyed(i) || IsUnknown?.Invoke(i) == true ? 0f
-        : IsBlockaded?.Invoke(i) == true ? 15f : IsUprising?.Invoke(i) == true ? 12.25f : IsHq?.Invoke(i) == true ? 9f : 1.2f;
+        : IsBlockaded?.Invoke(i) == true ? 15f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - SystemRadius : 12.25f) : IsHq?.Invoke(i) == true ? 9f : 1.2f;
 
     public void Init(Galaxy galaxy)
     {
@@ -195,6 +195,8 @@ public partial class GalaxyView : Control
         InitZones();
         InitHalos();
         InitTraffic();
+        InitFire();
+        InitLanes();
         ResetView();
     }
 
@@ -451,6 +453,8 @@ public partial class GalaxyView : Control
     {
         _halos?.QueueRedraw();   // the dotted halos follow the map's marks in the same frame (GalaxyView.Halos.cs)
         _traffic?.QueueRedraw();  // and the lanes' traffic its links (GalaxyView.Traffic.cs)
+        _lanes?.QueueRedraw(); _fire?.QueueRedraw();   // the routes (cut around marks) and the fire draw in their own layers
+        ClearCuts();
         if (Galaxy == null) return;
         // the backdrop paints the background itself, and its veil, so the sector colours (drawn after it, behind the map) sit over the veil
         if (_backdrop == null) DrawRect(new Rect2(Vector2.Zero, Size), Ui.MapBg);
@@ -492,37 +496,11 @@ public partial class GalaxyView : Control
             DrawPolyline(Closed(sectorShape), new Color(hc, lit ? (areaHover ? 0.75f : 0.5f) : 0.3f), SectorEdgeWidth);
         }
 
-        // lanes (planets/15, Paul 2026-10-16): ships fly anywhere, the drawn links are the fast stretches.
-        // Major routes (3x) are brighter and thicker than minor routes (1.5x); nothing else is drawn between systems.
-        for (int k = 0; _showRoutes && k < _drawOrder.Length; k++)
-        {
-            var lane = Galaxy.Lanes[_drawOrder[k]];
-            var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
-            if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
-            if (!Trimmed(lane.A, lane.B, out a, out b)) continue;   // SphereMargin: lanes stop short of the spheres
-            if (lane.Tier == 1) { if (!CarriesTraffic(lane)) DrawLine(a, b, new Color(MajorRouteColor, GreatRouteAlpha), GreatRouteWidth, true); }   // a paying link of yours is traffic instead (GalaxyView.Traffic.cs)
-            else DrawLine(a, b, new Color(LaneColor, RouteAlpha), RouteWidth, true);
-        }
-        // the great-route link under the mouse lights up as the focused system's links do (its card: GameScreen.Lanes.cs)
-        if (_showRoutes && HoveredLane >= 0 && HoveredLane < Galaxy.Lanes.Count)
-            if (Trimmed(Galaxy.Lanes[HoveredLane].A, Galaxy.Lanes[HoveredLane].B, out var ha, out var hb)) DrawLine(ha, hb, new Color(1f, 1f, 1f, 0.7f), FocusGreatWidth, true);
-        // route links of the focused system, drawn on top
-        if (_showRoutes && focus >= 0)
-            foreach (var nb in Galaxy.NeighboursOf(focus))
-                if (Trimmed(focus, nb.System, out var fa, out var fb)) DrawLine(fa, fb, new Color(1f, 1f, 1f, 0.7f), nb.Lane.Tier == 1 ? FocusGreatWidth : FocusRouteWidth, true);
-
-        // route preview: solid along a route link, dashed for a free jump through open space
+        // the routes, the pointed and focused links and the move preview: DrawRoutes, on the lane layer under the map (GalaxyView.Cuts.cs)
         if (PathPreview is { Count: > 1 })
         {
-            for (int k = 0; k + 1 < PathPreview.Count; k++)
-            {
-                if (!Trimmed(PathPreview[k], PathPreview[k + 1], out var a, out var b)) continue;
-                bool route = PathRouteHop != null && k < PathRouteHop.Count ? PathRouteHop[k] : Galaxy.FindLane(PathPreview[k], PathPreview[k + 1]) != null;
-                if (route) DrawLine(a, b, PathColor, PreviewWidth, true);
-                else DrawDashedLine(a, b, PathColor, PreviewJumpWidth, PreviewJumpDash, true, true);
-            }
             for (int k = 1; k + 1 < PathPreview.Count; k++) // the stops on the way
-                DrawCircle(SystemScreen(PathPreview[k]), 3.2f, PathColor);
+                DrawCircle(SphereCentre(PathPreview[k]), 3.2f, PathColor);
         }
         // known traps on the way: a red ring with a cross-hair, so the player sees where the fleet can be pulled out of the deep
         if (PathTraps != null)
@@ -550,10 +528,11 @@ public partial class GalaxyView : Control
             for (int i = 0; i < _pos.Length; i++)
             {
                 if (Mark(i) is not { } m) continue;
-                var p = SystemScreen(i);
+                var p = SphereCentre(i);
                 if (!screenRect.HasPoint(p)) continue;
                 float r = radius * m.Size;
-                if (m.Ring) { DrawArc(p, r, 0, Mathf.Tau, 32, m.Color, 2.5f, true); continue; }
+                if (m.Ring) { DrawArc(p, r, 0, Mathf.Tau, 32, m.Color, 2.5f, true); CutRing(p, r, 2.5f); continue; }
+                if (DitherHalos) CutDisc(p, r * DitherHaloReach);
                 if (DitherHalos) continue;   // the dotted halos (GalaxyView.Halos.cs)
                 for (int k = 4; k >= 1; k--) DrawCircle(p, r * k / 4f, new Color(m.Color, m.Color.A * 0.24f));
             }
@@ -563,8 +542,10 @@ public partial class GalaxyView : Control
         float focusOut = 0, hoverOut = 0;   // the outermost state ring of the selected and the hovered system, so their marks go outside it
         for (int i = 0; i < _pos.Length; i++)
         {
-            var p = SystemScreen(i);
+            var p = SphereCentre(i);
             if (!screenRect.HasPoint(p)) continue;
+            CutDisc(p, DrawsDestroyed(i) ? radius * 1.5f : SphereRadius(i) + 1f);
+            if (IsUprising?.Invoke(i) == true && FireUprisings && !DrawsDestroyed(i) && IsUnknown?.Invoke(i) != true) CutDisc(p, FireOuter(i));
             if (DrawsDestroyed(i))
             {
                 // destroyed by the harvester: a dark grey disc with a red-grey X, no owner, no HQ ring; the lanes through it still work
@@ -594,32 +575,73 @@ public partial class GalaxyView : Control
             {
                 DrawArc(p, radius + 5f, 0, Mathf.Tau, 28, Colors.White, 2f, true);
                 DrawArc(p, radius + 8f, 0, Mathf.Tau, 32, fill, 2f, true);
+                CutRing(p, radius + 6.5f, 5f);
             }
-            if (IsUprising?.Invoke(i) == true) DrawArc(p, radius + 11f, 0, Mathf.Tau, 32, Ui.Danger, 2.5f, true);
+            if (IsUprising?.Invoke(i) == true && !FireUprisings) DrawArc(p, radius + 11f, 0, Mathf.Tau, 32, Ui.Danger, 2.5f, true);   // else the fire (GalaxyView.Fire.cs)
             bool blockaded = IsBlockaded?.Invoke(i) == true;
+            if (blockaded) CutRing(p, radius + 14f, 2f);
             if (blockaded) // dashed, so it differs from the uprising ring by shape too, not only by colour
                 for (int k = 0; k < 12; k++) DrawArc(p, radius + 14f, k * Mathf.Tau / 12f, k * Mathf.Tau / 12f + Mathf.Tau / 24f, 4, Ui.Warn, 2f, true);
             if (i == focus || i == Hovered)
             {
-                float o = blockaded ? 14f : IsUprising?.Invoke(i) == true ? 11f : IsHq?.Invoke(i) == true ? 8f : 0f;
+                float o = blockaded ? 14f : IsUprising?.Invoke(i) == true ? (FireUprisings ? FireOuter(i) - radius : 11f) : IsHq?.Invoke(i) == true ? 8f : 0f;
                 if (i == focus) focusOut = o; else hoverOut = o;
             }
         }
         // the selection ring sits just outside the system's own rings: on your HQ it used to fall between the HQ's two rings and hardly showed
         // (ui-inspo review 2026-11-14)
-        if (focus >= 0) DrawArc(SystemScreen(focus), radius + (focusOut > 0 ? focusOut + 4f : 4f), 0, Mathf.Tau, 32, Colors.White, 2f, true);
-        if (Hovered >= 0 && Hovered != focus) DrawArc(SystemScreen(Hovered), radius + (hoverOut > 0 ? hoverOut + 3.5f : 3f), 0, Mathf.Tau, 32, new Color(1, 1, 1, 0.6f), 1.5f, true);
+        if (focus >= 0) { DrawArc(SphereCentre(focus), radius + (focusOut > 0 ? focusOut + 4f : 4f), 0, Mathf.Tau, 32, Colors.White, 2f, true); CutRing(SphereCentre(focus), radius + (focusOut > 0 ? focusOut + 4f : 4f), 2f); }
+        if (Hovered >= 0 && Hovered != focus) { DrawArc(SphereCentre(Hovered), radius + (hoverOut > 0 ? hoverOut + 3.5f : 3f), 0, Mathf.Tau, 32, new Color(1, 1, 1, 0.6f), 1.5f, true); CutRing(SphereCentre(Hovered), radius + (hoverOut > 0 ? hoverOut + 3.5f : 3f), 1.5f); }
 
         // no capital or HQ tags on the map, for either side (Paul 2026-11-11 "Remove this as well" for your own; 2026-11-14 "Remove it" for
         // the enemy's): the capital ring, the system card and the HQ buttons still show them
         var taken = new LabelSpace();
         var markers = LabelObstacles?.Invoke().ToList() ?? new List<Rect2>(); // fleet markers and the boxes on the map
+        foreach (var mk in markers) CutRect(mk);
 
         // the hovered sector's name, just above its outline (only on hover: for the selected system it would sit on its fleets' names)
         if (markedShape != null) SectorName(markedShape, MarkedSector, taken, markers);
         if (sectorShape != null && lit) SectorName(sectorShape, hoverSector, taken, markers);
 
         DrawSystemNames(focus, radius, screenRect, taken);
+    }
+
+    /// <summary>The routes and the move preview, on the lane layer, after _Draw has listed what they must keep clear of.</summary>
+    void DrawRoutes(CanvasItem on)
+    {
+        if (Galaxy == null) return;
+        int focus = Selected >= 0 ? Selected : Hovered;
+        var screenRect = new Rect2(Vector2.Zero, Size).Grow(40);
+        // lanes (planets/15, Paul 2026-10-16): ships fly anywhere, the drawn links are the fast stretches.
+        // Major routes (3x) are brighter and thicker than minor routes (1.5x); nothing else is drawn between systems.
+        for (int k = 0; _showRoutes && k < _drawOrder.Length; k++)
+        {
+            var lane = Galaxy.Lanes[_drawOrder[k]];
+            var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
+            if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
+            if (!Trimmed(lane.A, lane.B, out a, out b)) continue;   // SphereMargin: lanes stop short of the spheres
+            if (lane.Tier == 1) { if (!CarriesTraffic(lane)) CutLine(on, a, b, new Color(MajorRouteColor, GreatRouteAlpha), GreatRouteWidth); }   // a paying link of yours is traffic instead (GalaxyView.Traffic.cs)
+            else CutLine(on, a, b, new Color(LaneColor, RouteAlpha), RouteWidth);
+        }
+        // the great-route link under the mouse lights up as the focused system's links do (its card: GameScreen.Lanes.cs)
+        if (_showRoutes && HoveredLane >= 0 && HoveredLane < Galaxy.Lanes.Count)
+            if (Trimmed(Galaxy.Lanes[HoveredLane].A, Galaxy.Lanes[HoveredLane].B, out var ha, out var hb)) CutLine(on, ha, hb, new Color(1f, 1f, 1f, 0.7f), FocusGreatWidth);
+        // route links of the focused system, drawn on top
+        if (_showRoutes && focus >= 0)
+            foreach (var nb in Galaxy.NeighboursOf(focus))
+                if (Trimmed(focus, nb.System, out var fa, out var fb)) CutLine(on, fa, fb, new Color(1f, 1f, 1f, 0.7f), nb.Lane.Tier == 1 ? FocusGreatWidth : FocusRouteWidth);
+
+        // route preview: solid along a route link, dashed for a free jump through open space
+        if (PathPreview is { Count: > 1 })
+        {
+            for (int k = 0; k + 1 < PathPreview.Count; k++)
+            {
+                if (!Trimmed(PathPreview[k], PathPreview[k + 1], out var a, out var b)) continue;
+                bool route = PathRouteHop != null && k < PathRouteHop.Count ? PathRouteHop[k] : Galaxy.FindLane(PathPreview[k], PathPreview[k + 1]) != null;
+                if (route) CutLine(on, a, b, PathColor, PreviewWidth);
+                else CutLine(on, a, b, PathColor, PreviewJumpWidth, true, PreviewJumpDash);
+            }
+        }
     }
 
     /// <summary>A system's pixel sphere (<see cref="SystemSphere"/>), centred on its place and set on whole layout pixels so its pixels stay
@@ -657,7 +679,7 @@ public partial class GalaxyView : Control
         }
         DrawStringOutline(_font, box.Position + new Vector2(0, _font.GetAscent(fs)), text, HorizontalAlignment.Left, -1, fs, 4, new Color(0, 0, 0, 0.9f));
         DrawString(_font, box.Position + new Vector2(0, _font.GetAscent(fs)), text, HorizontalAlignment.Left, -1, fs, new Color(SectorColor, 0.95f));
-        taken.Add(box);
+        taken.Add(box); CutRect(box.Grow(2f));
     }
 
     // ---- system names ----
@@ -727,6 +749,7 @@ public partial class GalaxyView : Control
             if (spot == null && key) spot = new Rect2(p + new Vector2(gap, -size.Y / 2f), size); // the focused name always shows
             if (spot is not { } at) continue;
             taken.Add(at.GrowIndividual(NamePad.X, NamePad.Y, NamePad.X, NamePad.Y)); // the next name keeps its distance
+            CutRect(at.Grow(2f));   // its black outline
             var baseLine = at.Position + new Vector2(0, _font.GetAscent(fs));
             bool unknown = IsUnknown?.Invoke(i) == true;
             float a = key ? 1f : unknown ? 0.45f : OwnerOf?.Invoke(i) == null ? 0.72f : 0.92f;
