@@ -667,6 +667,7 @@ public partial class GameScreen
         Item(new Glyph(Glyph.Kind.Cross, Ui.Danger, 11), "Destroyed by a harvester");
         // the headquarters is its side's seal (Paul 2026-12-14), at the legend's 1x
         Item(IconPic.Of(S.Player == Side.Collective ? SystemTile.Braid : SystemTile.Hand, 1, Ui.You), "Your headquarters");
+        Item(IconPic.Of(S.Player == Side.Collective ? SystemTile.Hand : SystemTile.Braid, 1, Ui.Enemy), "Enemy headquarters, once found");
         Item(new Glyph(Glyph.Kind.Ring, Ui.Danger, 14), "Uprising: yards and mines stop");
         Item(new Glyph(Glyph.Kind.DashedRing, Ui.Warn, 14), "Blockade: yards and mines stop");
         Item(Map("fleet-defensive", Ui.You), "Your fleet, Defensive (it fights)");

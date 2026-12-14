@@ -67,6 +67,8 @@ public partial class GalaxyView : Control
     public Func<int, Side?> OwnerOf;
     /// <summary>True for a headquarters / capital system.</summary>
     public Func<int, bool> IsHq;
+    /// <summary>Whose headquarters a system is (null for none): picks the seal, which stays the HQ's side's even when another side holds the world.</summary>
+    public Func<int, Praedra.Core.Clock.Side?> HqSide;
     /// <summary>True for a system the player's side has never explored (fog of war): drawn dimmed, owner unknown.</summary>
     public Func<int, bool> IsUnknown;
     /// <summary>Set by the owner: returns the system index of an enemy fleet marker under a screen point, or -1 (clicking it selects that system).</summary>

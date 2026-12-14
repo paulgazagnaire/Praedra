@@ -55,7 +55,11 @@ public partial class GalaxyView
 
     static bool Lit(string[] grid, int x, int y) { int t = grid[y][x] - '0'; return t >= 1 && t <= 4; }
 
-    SealShape SealShapeAt(int i) => ShapeOf(SealOf(OwnerOf(i).Value));
+    /// <summary>The seal of the side whose headquarters this is (Ponytail on #624: a captured Charter still shows the Hand's seal, in its
+    /// captor's colour); the holder's when nothing says whose. Only called where DrawsSeal holds, so OwnerOf has a value.</summary>
+    string[] SealAt(int i) => SealOf(HqSide?.Invoke(i) ?? OwnerOf(i).Value);
+
+    SealShape SealShapeAt(int i) => ShapeOf(SealAt(i));
 
     /// <summary>The seal's top left corner, on whole layout pixels so its pixels stay square, with its lit middle on the system's spot.</summary>
     Vector2 SealTopLeft(int i) => (SystemScreen(i) - SealShapeAt(i).Mid * SealScale).Round();
@@ -93,7 +97,7 @@ public partial class GalaxyView
     /// <summary>Draw the seal in its holder's map colour, four tones as the windows draw it; lanes keep SphereMargin off every pixel.</summary>
     void DrawSeal(int i, Color c)
     {
-        var grid = SealOf(OwnerOf(i).Value);
+        var grid = SealAt(i);
         var tl = SealTopLeft(i);
         PixelIcons.Draw(this, grid, tl, SealScale, PixelIcons.RampOf(c), c);
         foreach (var r in SealShapeAt(i).Runs) CutRect(new Rect2(tl + r.Position * SealScale, r.Size * SealScale));
