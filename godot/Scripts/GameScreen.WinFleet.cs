@@ -24,7 +24,7 @@ namespace PraedraViewer;
 
 /// <summary>
 /// A fleet's window, Paul's Paper design (fleet-new-frame-1 to -4, 2026-11-23; export praedra/specs/ui/paper/fleet-new-2026-11-23/), in
-/// the Infrastructure window's look. One column, so four fleets stand side by side. The head: the name, the window buttons, the status with
+/// the Infrastructure window's look. One column, so three fleets stand side by side. The head: the name, the window buttons, the status with
 /// a 2 px bar (where it is, or how far along its trip). A strip of tabs: Command (its orders, its behaviour, its three posts, its
 /// passengers), Ships, Fighters and Troops. Everything it holds is a card, three a row: a picture on the darker surface, the name under it
 /// (a ship adds its cargo and hull). The buttons of a tab sit under its cards (Unload, Load, Ground at the planet). What the design left out
@@ -37,9 +37,9 @@ public partial class GameScreen
 {
     const int FleetListW = 150;   // the Ground window's fleet rows, two to a row
     const int FleetBodyW = MgWidth - 34 - 4;   // the window's page (BodyWidth of a one-column window)
-    // a card, as Paul's frames of 2026-11-23: its picture tile 96 x 48 on the darker surface, 4 px, its name; three a row, 16 px between rows.
-    // Across, the design's page is 312 px (12 px between cards); here the scroll grabber keeps 4 px of it, so 9 px between cards
-    const int CardW = 96, CardPicH = 48;
+    // a card, as Paul's frame of 2026-12-14 ("ui-update-dec-14-columns"): its picture tile 136 x 80 on the darker surface, 4 px, its name;
+    // three a row, 16 px between rows. Across, the design's page is 425 px (8.5 px between cards); here the scroll grabber keeps 4 px of it
+    const int CardW = 136, CardPicH = 80;
     const int CardGapX = (FleetBodyW - 3 * CardW) / 2, CardGapY = 16;
     const int LeaderCardH = CardPicH + 4 + 2 * 20 + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
     const int WideEmptyH = 100;   // the design's full-width "Drop regiments here to load them" (the frames of 2026-11-28: 100 px)

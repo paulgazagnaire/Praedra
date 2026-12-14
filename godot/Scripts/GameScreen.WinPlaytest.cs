@@ -111,7 +111,7 @@ public partial class GameScreen
     /// <summary>The left edge of Sibyl's panel, on the screen.</summary>
     internal float DrawerLeft => _mgLayer.Size.X - DrawerWidth;
     internal void PlayCloseDrawer() => CloseDrawer();
-    /// <summary>Each open window whose content wants more than its column width (W4: 344, or 698 for a wide one), with that width.</summary>
+    /// <summary>Each open window whose content wants more than its column width (W4: 459, or 760 for the wide Infrastructure window), with that width.</summary>
     internal List<string> MgTooWide()
     {
         PlayRebuildMg();
@@ -210,7 +210,7 @@ public partial class GameScreen
     }
 
     /// <summary>
-    /// The open windows that are not one or two columns wide (344 or 698, rule W4), or whose head, page or panel asks for more than that, as
+    /// The open windows that are not one or two columns wide (459 or 760, rule W4), or whose head, page or panel asks for more than that, as
     /// "key: wanted in width". A font or padding change widens a window and nothing else fails (review 39: Infrastructure at 708).
     /// </summary>
     internal List<string> WidthProblems()

@@ -95,23 +95,24 @@ public partial class GameScreen
     PanelContainer _dragHint;
     Label _dragHintText, _dragHintWarn;
 
-    // Four tall columns side by side (Paul 2026-11-03: "I liked this grid. I think 4 windows side by side could fit"; 1440 wide screen)
-    const int MgWidth = 344;
-    const int SlotGap = 10;
-    // Every window is one or two of those columns wide (Paul 2026-11-15: "Make sure every window is either one or two columns by default").
-    // Two columns: both columns and the gap between them, so a wide window lines up with the windows beside it.
-    const int TwoColumns = 2 * MgWidth + SlotGap;
-    // the wide Infrastructure window, exactly two columns: the build column (three build tiles a row), the gap, and the planet column (two
-    // yard cards or three tiles a row) taking what is left after the window's edges, margins and scroll grabber (BodyWidth)
+    // Three tall columns side by side on a 1440 wide screen, 459 wide, 16 apart and 16 from the left edge (Paul's Paper frame
+    // "ui-update-dec-14-columns", 2026-12-14: four of 344 were "too cramped and crowded"; before that, 2026-11-03, four side by side)
+    const int MgWidth = 459;
+    const int SlotGap = 16;
+    // the wide Infrastructure window: the build column (three build tiles a row), the gap, and the planet column (two yard cards or three
+    // tiles a row) taking what is left after the window's edges, margins and scroll grabber (BodyWidth)
     const int InfraRight = 3 * TileW + 2 * 6;
-    const int WideWidth = TwoColumns;
+    // The Infrastructure window keeps its own width, 760, as Paul draws it over the three columns (frame "ui-update-dec-14-columns-2")
+    const int WideWidth = 760;
+    // Dialogs keep the sizes they had (one and two of the old 344 columns): the frames of 2026-12-14 resize the windows only
+    const int DialogNarrow = 344, DialogWide = 698;
     const int InfraLeft = WideWidth - 34 - 4 - WinGap - InfraRight;
 
     static float WidthOf(MgWin w) => w.Wide ? WideWidth : MgWidth;
 
-    /// <summary>A planet's Infrastructure window is two columns wide: what stands there on the left, what it can build on the right, so it
+    /// <summary>A planet's Infrastructure window is wide (760, Paul's frame of 2026-12-14): what stands there on the left, what it can build on the right, so it
     /// needs no scrolling (Paul 2026-11-14, impeccable critique); one you don't hold has the same window (Paul 2026-11-24). A fleet's window
-    /// and a Ground window are one column, so four stand side by side (Paul 2026-11-21).</summary>
+    /// and a Ground window are one column, so three stand side by side (Paul 2026-11-21; three since 2026-12-14).</summary>
     bool WantsWide(MgWin w) => w.Kind == MgKind.Infra && w.System != null && !S.IsDestroyed(w.System);
 
     internal int MgmtCount => _mgWins.Count;
@@ -206,7 +207,7 @@ public partial class GameScreen
         w.Head = Ui.VBox(WinGap);
         headPad.AddChild(w.Head);
         v.AddChild(headPad);
-        // the head moves the window; let go near one of the four places and it snaps there
+        // the head moves the window; let go near one of the column places and it snaps there
         Vector2? grab = null;
         headPad.MouseFilter = MouseFilterEnum.Stop;
         headPad.MouseDefaultCursorShape = CursorShape.Move;
@@ -286,7 +287,7 @@ public partial class GameScreen
     /// <summary>A window is at most the full free height of its column.</summary>
     float SlotHeight => Math.Max(240, _mgLayer.Size.Y - TopClear - BottomClear);
 
-    /// <summary>The places a window snaps to: tall columns side by side across the screen (four on a 1440 wide screen), from the left or
+    /// <summary>The places a window snaps to: tall columns side by side across the screen (three on a 1440 wide screen), from the left or
     /// from the right. A wide window starts on any column it fits from. Beside Sibyl's panel: only the columns left of it while it is open.</summary>
     List<Vector2> Slots(bool leftFirst = true, float width = MgWidth, bool besideDrawer = false)
     {
@@ -352,8 +353,8 @@ public partial class GameScreen
     {
         if (_mgLayer == null) return;
         float edge = _mgLayer.Size.X - DrawerWidth;
-        int stacked = 0;   // no free column left: the windows step aside one over the other, a head lower, so the one under keeps its
-                           // name and its buttons (review 32)
+        int stacked = 0;   // no free column left: the windows step aside one over the other, each a head lower than the last, so the one
+                           // under keeps its name and its buttons (review 32; with three wide columns two windows can stack here)
         foreach (var w in _mgWins.ToList())
         {
             var at = w.Panel.Position;
@@ -361,7 +362,7 @@ public partial class GameScreen
             var others = _mgWins.Where(x => x != w).Select(x => new Rect2(x.Panel.Position, new Vector2(WidthOf(x), Math.Max(120, x.Panel.Size.Y)))).ToList();
             var free = Slots(leftFirst: false, width: WidthOf(w), besideDrawer: true)
                 .Where(p => !others.Any(o => o.Intersects(new Rect2(p + new Vector2(4, 4), new Vector2(WidthOf(w) - 8, 112))))).ToList();
-            var to = free.Count > 0 ? free[0] : ClampWin(new Vector2(edge - WidthOf(w) - 8 - 28 * stacked, at.Y + HeadDrop + 36 * stacked++), new Vector2(WidthOf(w), 200));
+            var to = free.Count > 0 ? free[0] : ClampWin(new Vector2(edge - WidthOf(w) - 8 - 28 * stacked, at.Y + HeadDrop * ++stacked), new Vector2(WidthOf(w), 200));
             w.Panel.Position = to;
             _asideForDrawer[w] = (_asideForDrawer.TryGetValue(w, out var was) ? was.From : at, to);
             Fit(w, w.Scroll.ScrollVertical);

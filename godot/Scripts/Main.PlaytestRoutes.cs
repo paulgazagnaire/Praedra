@@ -112,7 +112,7 @@ public partial class Main
             // rule W4: a moving fleet's head ("Moving", its ETA) is the longest a Fleet window gets, and it stays one column (review 40)
             gs.OpenMgmt(GameScreen.MgKind.Fleet, fleet: f.Id); gs.PlayRefresh();
             var wide = gs.WidthProblems();
-            Expect(wide.Count == 0, $"the moving {f.Name}'s window is 344 wide and nothing in it asks for more: {string.Join("; ", wide.DefaultIfEmpty("all fit"))}");
+            Expect(wide.Count == 0, $"the moving {f.Name}'s window is 459 wide and nothing in it asks for more: {string.Join("; ", wide.DefaultIfEmpty("all fit"))}");
             while (gs.MgmtCount > 0) gs.PressKey(Key.Escape);
         }
 
