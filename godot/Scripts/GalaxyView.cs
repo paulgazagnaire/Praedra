@@ -532,7 +532,7 @@ public partial class GalaxyView : Control
                 if (!screenRect.HasPoint(p)) continue;
                 float r = radius * m.Size;
                 if (m.Ring) { DrawArc(p, r, 0, Mathf.Tau, 32, m.Color, 2.5f, true); CutRing(p, r, 2.5f); continue; }
-                if (DitherHalos) CutDisc(p, r * DitherHaloReach);
+                if (DitherHalos) CutDisc(p, HaloCut(i, r * DitherHaloReach));
                 if (DitherHalos) continue;   // the dotted halos (GalaxyView.Halos.cs)
                 for (int k = 4; k >= 1; k--) DrawCircle(p, r * k / 4f, new Color(m.Color, m.Color.A * 0.24f));
             }
@@ -545,7 +545,7 @@ public partial class GalaxyView : Control
             var p = SphereCentre(i);
             if (!screenRect.HasPoint(p)) continue;
             CutDisc(p, DrawsDestroyed(i) ? radius * 1.5f : SphereRadius(i) + 1f);
-            if (IsUprising?.Invoke(i) == true && FireUprisings && !DrawsDestroyed(i) && IsUnknown?.Invoke(i) != true) CutDisc(p, FireOuter(i));
+            if (Burns(i)) CutDisc(p, FireOuter(i));
             if (DrawsDestroyed(i))
             {
                 // destroyed by the harvester: a dark grey disc with a red-grey X, no owner, no HQ ring; the lanes through it still work

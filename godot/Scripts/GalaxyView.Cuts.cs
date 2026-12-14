@@ -18,11 +18,13 @@ public partial class GalaxyView
     void CutRing(Vector2 c, float r, float width) => _cutRings.Add((c, Math.Max(0, r - width / 2f - SphereMargin), r + width / 2f + SphereMargin));
     void CutRect(Rect2 r) => _cutRects.Add(r.Grow(SphereMargin));
 
-    // the parts of [0, 1] along a to b that stay visible
+    // the parts of [0, 1] along a to b that stay visible; the list is reused, so read it before the next call
     readonly List<(float, float)> _blocked = new();
+    readonly List<(float a, float b)> _keep = new();
     internal List<(float a, float b)> Visible(Vector2 a, Vector2 b)
     {
-        var keep = new List<(float, float)>();
+        var keep = _keep;
+        keep.Clear();
         if (!CutLanesAround) { keep.Add((0f, 1f)); return keep; }
         _blocked.Clear();
         var d = b - a;

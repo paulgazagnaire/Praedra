@@ -14,6 +14,9 @@ public partial class GalaxyView
     /// <summary>Seconds since start: the clock the moving map marks (traffic, fire) run on.</summary>
     internal static float MapClock => Time.GetTicksMsec() / 1000f;
 
+    /// <summary>True where the fire is drawn: an uprising on a world held by a side, as the red ring was (never unknown, neutral or harvested).</summary>
+    internal bool Burns(int i) => FireUprisings && IsUprising?.Invoke(i) == true && !DrawsDestroyed(i) && IsUnknown?.Invoke(i) != true && OwnerOf?.Invoke(i) != null;
+
     FireLayer _fire;
 
     void InitFire()
@@ -28,6 +31,7 @@ public partial class GalaxyView
     {
         readonly GalaxyView _v;
         readonly ShaderMaterial _mat;
+        readonly List<Vector2> _pts = new(), _uvs = new(); readonly List<Color> _cols = new(); readonly List<int> _idx = new();
         public FireLayer(GalaxyView v)
         {
             _v = v; ShowBehindParent = true;
@@ -47,11 +51,12 @@ public partial class GalaxyView
         {
             if (!FireUprisings || _v.IsUprising == null || _v.Galaxy == null) return;
             var screen = new Rect2(Vector2.Zero, _v.Size).Grow(60);
-            var pts = new List<Vector2>(); var cols = new List<Color>(); var uvs = new List<Vector2>(); var idx = new List<int>();
+            _pts.Clear(); _cols.Clear(); _uvs.Clear(); _idx.Clear();
+            var pts = _pts; var cols = _cols; var uvs = _uvs; var idx = _idx;
             const int seg = 48;
             for (int i = 0; i < _v._pos.Length; i++)
             {
-                if (_v.IsUprising(i) != true) continue;
+                if (!_v.Burns(i)) continue;
                 var p = _v.SphereCentre(i);
                 if (!screen.HasPoint(p)) continue;
                 float inner = _v.SphereClear(i), outer = _v.FireOuter(i);

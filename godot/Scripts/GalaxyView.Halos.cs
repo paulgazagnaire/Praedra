@@ -13,6 +13,12 @@ public partial class GalaxyView
     public static bool DitherHalos = true;
     /// <summary>A dot field fades out over its whole radius, so it reaches a little further than the stacked discs did.</summary>
     const float DitherHaloReach = 1.35f;
+    /// <summary>How far into a halo the routes stop, from its inner edge to its rim: where its dots fall to a quarter of the field (peak 0.9,
+    /// falloff 2.4 in MapHalo.gdshader: 1 - (0.25 / 0.9)^(1 / 2.4)). Cut at the rim, the faint outer dots took nearly every route away on a
+    /// layer that marks many worlds (Ponytail on #620).</summary>
+    const float HaloCutAt = 0.41f;
+    /// <summary>The radius routes keep clear of around a dotted halo of this outer radius.</summary>
+    internal float HaloCut(int i, float outer) => SphereClear(i) + Math.Max(0f, outer - SphereClear(i)) * HaloCutAt;
     /// <summary>Layout px of empty space kept around every sphere's outline: no lane, halo or traffic touches a sphere (Paul 2026-12-14: "a 3px margin around the system spheres. So nothing visually touches the spheres"; it replaces the halos' 2 px gap of 2026-12-13).</summary>
     internal const float SphereMargin = 2f;   // Paul 2026-12-14: 3 px, then "Make it 2px", for lanes against halos, rings and names too
     /// <summary>How far from a system's centre other marks must stop: its sphere, its 1 px outline, then SphereMargin.</summary>
