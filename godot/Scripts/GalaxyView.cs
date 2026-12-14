@@ -21,6 +21,9 @@ public partial class GalaxyView : Control
     public const float NameZoom = 3.4f;
     // Room kept free around every name, so two names never touch: space is part of the label.
     static readonly Vector2 NamePad = new(7, 3);
+    /// <summary>The system names' face: Pixel Operator at its own 16 px (Paul 2026-12-14), the Inter face if the font is missing.</summary>
+    Font NameFace => Ui.Operator ?? _font;
+    const int NameSize = 16;
     const float PickRadiusPx = 11f;
     const float Margin = 40f;
 
@@ -731,9 +734,12 @@ public partial class GalaxyView : Control
         foreach (var (i, _) in order)
         {
             bool key = i == focus || i == Hovered;
-            int fs = key ? 14 : 13;
+            // Pixel Operator 16, the windows' pixel face (Paul 2026-12-14: "replace the systems' name font to the Pixel one"): one font pixel
+            // to a layout pixel, so one size for every name; the pointed or selected name stands out by full white only
+            var font = NameFace;
+            const int fs = NameSize;
             string text = Galaxy.Systems[i].Name;
-            var size = _font.GetStringSize(text, HorizontalAlignment.Left, -1, fs);
+            var size = font.GetStringSize(text, HorizontalAlignment.Left, -1, fs);
             var p = SystemScreen(i);
             float gap = radius + RingOut(i) + (key ? 6f : 3f);   // start outside the system's own rings
             Rect2? spot = null;
@@ -750,11 +756,11 @@ public partial class GalaxyView : Control
             if (spot is not { } at) continue;
             taken.Add(at.GrowIndividual(NamePad.X, NamePad.Y, NamePad.X, NamePad.Y)); // the next name keeps its distance
             CutRect(at.Grow(2f));   // its black outline
-            var baseLine = at.Position + new Vector2(0, _font.GetAscent(fs));
+            var baseLine = (at.Position + new Vector2(0, font.GetAscent(fs))).Round();   // on whole pixels, or the pixel letters blur
             bool unknown = IsUnknown?.Invoke(i) == true;
             float a = key ? 1f : unknown ? 0.45f : OwnerOf?.Invoke(i) == null ? 0.72f : 0.92f;
-            DrawStringOutline(_font, baseLine, text, HorizontalAlignment.Left, -1, fs, 4, new Color(0, 0, 0, 0.85f));
-            DrawString(_font, baseLine, text, HorizontalAlignment.Left, -1, fs, new Color(1, 1, 1, a));
+            DrawStringOutline(font, baseLine, text, HorizontalAlignment.Left, -1, fs, 4, new Color(0, 0, 0, 0.85f));
+            DrawString(font, baseLine, text, HorizontalAlignment.Left, -1, fs, new Color(1, 1, 1, a));
         }
     }
 
