@@ -136,7 +136,7 @@ public partial class GalaxyView
         public override void _Process(double delta)
         {
             if (!_v._showRoutes || _v.IsPayingLane == null) return;
-            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond / TrafficCell(_v));
+            int shift = Mathf.FloorToInt(MapClock * TrafficPixelsPerSecond / TrafficCell(_v));
             if (shift == _shift) return;
             _shift = shift;
             QueueRedraw();
@@ -148,13 +148,13 @@ public partial class GalaxyView
             float unit = _v.LayoutPx() / TrafficCell(_v);   // traffic pixels per layout pixel (2 for single screen pixels on a Retina screen, else 1)
             var screen = new Rect2(Vector2.Zero, _v.Size * unit).Grow(4);   // in traffic pixels, from the map's own origin
             var col = SystemSphere.DarkTone(_v.SideColor(_v.Player ?? Praedra.Core.Clock.Side.Hand));   // the darkest tone of your spheres (Paul 2026-12-14)
-            int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond / TrafficCell(_v));
+            int shift = Mathf.FloorToInt(MapClock * TrafficPixelsPerSecond / TrafficCell(_v));
             _pts.Clear(); _idx.Clear();
             for (int k = 0; k < _v.Galaxy.Lanes.Count; k++)
             {
                 var lane = _v.Galaxy.Lanes[k];
                 if (!_v.CarriesTraffic(lane)) continue;
-                var a = _v.SystemScreen(lane.A) * unit; var b = _v.SystemScreen(lane.B) * unit;
+                var a = _v.SphereCentre(lane.A) * unit; var b = _v.SphereCentre(lane.B) * unit;
                 var d = b - a;
                 bool xMajor = Mathf.Abs(d.X) >= Mathf.Abs(d.Y);
                 float run = xMajor ? Mathf.Abs(d.X) : Mathf.Abs(d.Y);
@@ -168,8 +168,12 @@ public partial class GalaxyView
                 uint lh = Hash((uint)k * 2654435761u);
                 int outAt = (int)(lh % TrafficPeriod), backAt = (int)((lh >> 12) % TrafficPeriod);
                 // one pixel column at a time along the link's long axis: the true line passes between the two lanes' pixels
+                var vis = _v.Visible(_v.SphereCentre(lane.A), _v.SphereCentre(lane.B));   // CutLanesAround: clear of names, rings, halos, fleets
                 for (int s = from; s <= to; s++)
                 {
+                    float tt = s / run; bool shown = false;
+                    foreach (var (va, vb) in vis) if (tt >= va && tt <= vb) { shown = true; break; }
+                    if (!shown) continue;
                     int maj = start + s * sgn;
                     int mi = Mathf.FloorToInt(minor0 + (maj + 0.5f - major0) * slope - 0.5f);
                     bool outLit = (TrafficVoids ? VoidsOut : DashesOut)[(s - shift + outAt) & (TrafficPeriod - 1)];   // from A to B

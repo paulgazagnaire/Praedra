@@ -13,14 +13,28 @@ public partial class GalaxyView
     public static bool DitherHalos = true;
     /// <summary>A dot field fades out over its whole radius, so it reaches a little further than the stacked discs did.</summary>
     const float DitherHaloReach = 1.35f;
+    /// <summary>How far into a halo the routes stop, from its inner edge to its rim: where its dots fall to a quarter of the field (peak 0.9,
+    /// falloff 2.4 in MapHalo.gdshader: 1 - (0.25 / 0.9)^(1 / 2.4)). Cut at the rim, the faint outer dots took nearly every route away on a
+    /// layer that marks many worlds (Ponytail on #620).</summary>
+    const float HaloCutAt = 0.41f;
+    /// <summary>The radius routes keep clear of around a dotted halo of this outer radius.</summary>
+    internal float HaloCut(int i, float outer) => SphereClear(i) + Math.Max(0f, outer - SphereClear(i)) * HaloCutAt;
     /// <summary>Layout px of empty space kept around every sphere's outline: no lane, halo or traffic touches a sphere (Paul 2026-12-14: "a 3px margin around the system spheres. So nothing visually touches the spheres"; it replaces the halos' 2 px gap of 2026-12-13).</summary>
-    internal const float SphereMargin = 3f;
+    internal const float SphereMargin = 2f;   // Paul 2026-12-14: 3 px, then "Make it 2px", for lanes against halos, rings and names too
     /// <summary>How far from a system's centre other marks must stop: its sphere, its 1 px outline, then SphereMargin.</summary>
+    /// <summary>The centre of the sphere as drawn: the sprite sits on whole layout pixels, so its middle can be half a pixel off the system's
+    /// exact spot. Rings, halos, fire and lane ends centre here, or the gap around the sphere looks lopsided (Paul 2026-12-14).</summary>
+    internal Vector2 SphereCentre(int i)
+    {
+        float w = 2 * SphereRadius(i) + 2;
+        var half = new Vector2(w, w) / 2f;
+        return (SystemScreen(i) - half).Round() + half;
+    }
     internal float SphereClear(int i) => SphereRadius(i) + 1f + SphereMargin;
     /// <summary>A link between two systems shortened so it stops SphereClear short of each; false when nothing is left.</summary>
     internal bool Trimmed(int i, int j, out Vector2 a, out Vector2 b)
     {
-        a = SystemScreen(i); b = SystemScreen(j);
+        a = SphereCentre(i); b = SphereCentre(j);
         var d = b - a; float len = d.Length(), ca = SphereClear(i), cb = SphereClear(j);
         if (len <= ca + cb + 1f) return false;
         var u = d / len; a += u * ca; b -= u * cb;
@@ -62,7 +76,10 @@ public partial class GalaxyView
     internal Vector2 DotGridOrigin(float unit)
     {
         float screenPx = GetWindow().Size.X / Mathf.Max(1f, GetViewportRect().Size.X) * GetGlobalTransformWithCanvas().Scale.X;
+        // the dots sit on whole layout pixels from the view's corner, like the sphere sprites, so a ring of dots is even around them
+        var corner = GetGlobalTransformWithCanvas().Origin * screenPx;
         var o = GetGlobalTransformWithCanvas() * WorldToScreen(Vector2.Zero) * screenPx;
+        o = corner + ((o - corner) / unit).Round() * unit;
         float period = 8 * unit;
         return new Vector2(Mathf.PosMod(o.X, period), Mathf.PosMod(o.Y, period));
     }
@@ -111,7 +128,7 @@ public partial class GalaxyView
             for (int i = 0; i < _v._pos.Length; i++)
             {
                 if (_v.Mark(i) is not { } m || m.Ring) continue;
-                var p = _v.SystemScreen(i);
+                var p = _v.SphereCentre(i);
                 if (!screen.HasPoint(p)) continue;
                 float outer = radius * m.Size * DitherHaloReach, inner = _v.SphereClear(i);
                 if (outer <= inner + 1f) continue;
