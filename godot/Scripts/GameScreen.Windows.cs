@@ -110,7 +110,7 @@ public partial class GameScreen
 
     static float WidthOf(MgWin w) => w.Wide ? WideWidth : MgWidth;
 
-    /// <summary>A planet's Infrastructure window is two columns wide: what stands there on the left, what it can build on the right, so it
+    /// <summary>A planet's Infrastructure window is wide (760, Paul's frame of 2026-12-14): what stands there on the left, what it can build on the right, so it
     /// needs no scrolling (Paul 2026-11-14, impeccable critique); one you don't hold has the same window (Paul 2026-11-24). A fleet's window
     /// and a Ground window are one column, so three stand side by side (Paul 2026-11-21; three since 2026-12-14).</summary>
     bool WantsWide(MgWin w) => w.Kind == MgKind.Infra && w.System != null && !S.IsDestroyed(w.System);

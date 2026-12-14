@@ -168,8 +168,8 @@ public partial class GameScreen
         if (_secWin == null) return;
         var vp = _secLayer.Size;
         int n = Math.Max(1, count >= 0 ? count : _secCards.Count);
-        // two window columns, like the wide Infrastructure window (Paul 2026-11-15: every window one or two columns); narrower only when the
-        // screen has no room for two
+        // the old two-column width, 698, as the wide dialogs (Paul 2026-11-15; the 2026-12-14 columns resize windows only); narrower only
+        // when the screen has no room for it
         float w = Math.Min(DialogWide, vp.X - 32);
         int fit = Math.Clamp((int)((w - 2 * GridPad + CardGap) / (TileWidth + CardGap)), 1, 6);
         int cols = Math.Min(fit, Math.Max(2, (int)Math.Ceiling(Math.Sqrt(n))));

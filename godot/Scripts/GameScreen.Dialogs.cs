@@ -93,7 +93,7 @@ public partial class GameScreen
         _modalLayer.AddChild(_modalCenter);
 
         // report
-        _reportPanel = NewModal(DialogWide);   // every window and dialog is one or two window columns wide (Paul 2026-11-15)
+        _reportPanel = NewModal(DialogWide);   // dialogs keep the old one- and two-column widths, 344 and 698 (Paul 2026-11-15; the 2026-12-14 columns resize windows only)
         var rv = ModalBox(_reportPanel);
         _reportTitle = DialogHead(rv, "Report", DialogWide, () => HideModal(_reportPanel));
         _reportBody = Ui.Label("", null, Ui.Text2);
