@@ -5,13 +5,13 @@ using Praedra.Core.Map;
 
 namespace PraedraViewer;
 
-// Lanes you hold (Paul 2026-12-13, second design): "A controlled segment's design changes from a solid line to a 2way VERY dense traffic
-// representation ... if today's segment is 2px wide, then we'll have two 1px lanes hugging each other with traffic in both ways ... dots of
-// different sizes: 1px, 2px, and 3px length, varying a lot and moving in both directions ... keep the same color as today for now".
-// So a great-route link that pays you a toll has no line: two lanes, one screen pixel each, side by side where the line was (as wide as
-// today's line on a Retina screen), packed with dashes 1 to 3 pixels long, one lane going each way. A link a raider has cut is a plain
-// line again: its traffic has stopped. Pointing at a great-route link lights it, and the screen shows what it gains you (GameScreen.Lanes.cs).
-// rule: m6-lane-tolls §T-7 (own side only; the enemy's tolls are never shown).
+// Lanes you hold (Paul 2026-12-13/14, after two rejected looks: a tinted line, then dense dashes). A great-route link that pays you a toll is
+// a solid line 2 game px wide (two 1 px lanes side by side) in the darkest tone of your spheres, with empty pixels sliding along it, one lane
+// each way: "a 2-pixel wide game size solid line, and here and there a void pixel moving in both directions"; then "a connected lane becomes
+// blue (use the darkest tint you have on the system spheres)" and gaps of "two (1 and 3 px)". Like every route it stops SphereMargin short of
+// the spheres. A link a raider has cut is a plain line again: its traffic has stopped. Pointing at a great-route link lights it, and the
+// screen shows what it gains you (GameScreen.Lanes.cs). The dense-dash look stays behind TrafficVoids off, the single-screen-pixel one behind
+// TrafficInGamePixels off. rule: m6-lane-tolls §T-7 (own side only; the enemy's tolls are never shown).
 public partial class GalaxyView
 {
     /// <summary>True for a great-route link of yours that a raider has cut: no traffic. Set by the owner. rule: m6-lane-tolls §T-5, §T-7.</summary>
@@ -73,6 +73,7 @@ public partial class GalaxyView
     /// Off: the dense dashes above.</summary>
     public static bool TrafficVoids = true;
     const int VoidMinGap = 6, VoidMaxGap = 20;   // lit pixels between two voids
+    const int VoidLongEvery = 3;                  // one void in this many is 3 px long, the rest 1 px (Paul 2026-12-14: "two (1 and 3 px)")
     static readonly bool[] VoidsOut = VoidPattern(0x27D4EB2Fu), VoidsBack = VoidPattern(0x165667B1u);
 
     static bool[] VoidPattern(uint seed)
@@ -85,7 +86,8 @@ public partial class GalaxyView
         {
             h = Hash(h);
             i += VoidMinGap + (int)(h % (VoidMaxGap - VoidMinGap + 1));
-            if (i < TrafficPeriod) on[i++] = false;
+            int len = (h >> 20) % VoidLongEvery == 0 ? 3 : 1;
+            for (int k = 0; k < len && i < TrafficPeriod; k++) on[i++] = false;
         }
         return on;
     }
@@ -145,7 +147,7 @@ public partial class GalaxyView
             if (!_v._showRoutes || _v.IsPayingLane == null || _v.Galaxy == null) return;
             float unit = _v.LayoutPx() / TrafficCell(_v);   // traffic pixels per layout pixel (2 for single screen pixels on a Retina screen, else 1)
             var screen = new Rect2(Vector2.Zero, _v.Size * unit).Grow(4);   // in traffic pixels, from the map's own origin
-            var col = new Color(MajorRouteColor, PayingRouteAlpha);       // today's colour of a paying link (Paul: keep it for now)
+            var col = SystemSphere.DarkTone(_v.SideColor(_v.Player ?? Praedra.Core.Clock.Side.Hand));   // the darkest tone of your spheres (Paul 2026-12-14)
             int shift = Mathf.FloorToInt(Time.GetTicksMsec() / 1000f * TrafficPixelsPerSecond / TrafficCell(_v));
             _pts.Clear(); _idx.Clear();
             for (int k = 0; k < _v.Galaxy.Lanes.Count; k++)
@@ -161,10 +163,12 @@ public partial class GalaxyView
                 float slope = xMajor ? d.Y / d.X : d.X / d.Y;
                 float major0 = xMajor ? a.X : a.Y, minor0 = xMajor ? a.Y : a.X;
                 int start = Mathf.FloorToInt(major0), n = (int)run;
+                float perMajor = run / d.Length();   // major-axis pixels per pixel along the link
+                int from = Mathf.CeilToInt(_v.SphereClear(lane.A) * unit * perMajor), to = n - Mathf.CeilToInt(_v.SphereClear(lane.B) * unit * perMajor);
                 uint lh = Hash((uint)k * 2654435761u);
                 int outAt = (int)(lh % TrafficPeriod), backAt = (int)((lh >> 12) % TrafficPeriod);
                 // one pixel column at a time along the link's long axis: the true line passes between the two lanes' pixels
-                for (int s = 0; s <= n; s++)
+                for (int s = from; s <= to; s++)
                 {
                     int maj = start + s * sgn;
                     int mi = Mathf.FloorToInt(minor0 + (maj + 0.5f - major0) * slope - 0.5f);

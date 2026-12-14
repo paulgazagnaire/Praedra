@@ -434,8 +434,7 @@ public partial class GalaxyView : Control
     // Route widths and brightness (Paul 2026-11-18, pick 4 "a bit too big": great 1.8 -> 1.0 px, others 1.0 -> 0.6 px, the pointed
     // system's links 2.6 / 1.8 -> 1.6 / 1.0 px). In layout px: the window scale multiplies them (x1.11 at 1600x1000, about x2.1 on Retina).
     const float GreatRouteWidth = 1.0f, GreatRouteAlpha = 0.40f;
-    // a great-route link that pays the player a toll is drawn as two lanes of traffic in this colour (GalaxyView.Traffic.cs; m6-lane-tolls §T-7)
-    const float PayingRouteAlpha = 0.80f;
+    // a great-route link that pays the player a toll is drawn as traffic in your spheres' dark tone (GalaxyView.Traffic.cs; m6-lane-tolls §T-7)
     const float RouteWidth = 0.6f, RouteAlpha = 0.22f;
     const float FocusGreatWidth = 1.6f, FocusRouteWidth = 1.0f;
     // the move preview: solid legs on a route, dashes for a free jump (one dashed style per meaning, map declutter 2026-11-18)
@@ -500,23 +499,24 @@ public partial class GalaxyView : Control
             var lane = Galaxy.Lanes[_drawOrder[k]];
             var a = SystemScreen(lane.A); var b = SystemScreen(lane.B);
             if (!screenRect.HasPoint(a) && !screenRect.HasPoint(b) && !SegmentMayCross(a, b)) continue;
+            if (!Trimmed(lane.A, lane.B, out a, out b)) continue;   // SphereMargin: lanes stop short of the spheres
             if (lane.Tier == 1) { if (!CarriesTraffic(lane)) DrawLine(a, b, new Color(MajorRouteColor, GreatRouteAlpha), GreatRouteWidth, true); }   // a paying link of yours is traffic instead (GalaxyView.Traffic.cs)
             else DrawLine(a, b, new Color(LaneColor, RouteAlpha), RouteWidth, true);
         }
         // the great-route link under the mouse lights up as the focused system's links do (its card: GameScreen.Lanes.cs)
         if (_showRoutes && HoveredLane >= 0 && HoveredLane < Galaxy.Lanes.Count)
-            DrawLine(SystemScreen(Galaxy.Lanes[HoveredLane].A), SystemScreen(Galaxy.Lanes[HoveredLane].B), new Color(1f, 1f, 1f, 0.7f), FocusGreatWidth, true);
+            if (Trimmed(Galaxy.Lanes[HoveredLane].A, Galaxy.Lanes[HoveredLane].B, out var ha, out var hb)) DrawLine(ha, hb, new Color(1f, 1f, 1f, 0.7f), FocusGreatWidth, true);
         // route links of the focused system, drawn on top
         if (_showRoutes && focus >= 0)
             foreach (var nb in Galaxy.NeighboursOf(focus))
-                DrawLine(SystemScreen(focus), SystemScreen(nb.System), new Color(1f, 1f, 1f, 0.7f), nb.Lane.Tier == 1 ? FocusGreatWidth : FocusRouteWidth, true);
+                if (Trimmed(focus, nb.System, out var fa, out var fb)) DrawLine(fa, fb, new Color(1f, 1f, 1f, 0.7f), nb.Lane.Tier == 1 ? FocusGreatWidth : FocusRouteWidth, true);
 
         // route preview: solid along a route link, dashed for a free jump through open space
         if (PathPreview is { Count: > 1 })
         {
             for (int k = 0; k + 1 < PathPreview.Count; k++)
             {
-                var a = SystemScreen(PathPreview[k]); var b = SystemScreen(PathPreview[k + 1]);
+                if (!Trimmed(PathPreview[k], PathPreview[k + 1], out var a, out var b)) continue;
                 bool route = PathRouteHop != null && k < PathRouteHop.Count ? PathRouteHop[k] : Galaxy.FindLane(PathPreview[k], PathPreview[k + 1]) != null;
                 if (route) DrawLine(a, b, PathColor, PreviewWidth, true);
                 else DrawDashedLine(a, b, PathColor, PreviewJumpWidth, PreviewJumpDash, true, true);
