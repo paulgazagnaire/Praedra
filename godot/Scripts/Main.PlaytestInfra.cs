@@ -49,8 +49,8 @@ public partial class Main
         }
 
         var st0 = gs.InfraState(sys);
-        Expect(st0 is { Width: 698 } && st0.Value.Want <= st0.Value.Width + 0.5f,
-            $"your planet's Infrastructure window ({sys}) is two columns wide (698) and nothing in it asks for more ({st0?.Want:0} wanted)");
+        Expect(st0 is { Width: 760 } && st0.Value.Want <= st0.Value.Width + 0.5f,
+            $"your planet's Infrastructure window ({sys}) is 760 wide and nothing in it asks for more ({st0?.Want:0} wanted)");
         string text = gs.MgText(key);
         Expect(text.Contains($"{sys.ToUpperInvariant()}: INFRASTRUCTURE") && new[] { "System energy", "Raw material", "Construction yards", "Orbital shipyards", "Training facilities", "Buildings", "Build", "How many" }.All(x => text.Contains(x, StringComparison.OrdinalIgnoreCase)),
             "it has the design's parts: " + text.Replace("\n", " / "));
@@ -214,7 +214,7 @@ public partial class Main
     }
 
     /// <summary>
-    /// Rule W4: every window is one or two columns wide (344 or 698), at the widest it gets: the Infrastructure and Ground windows of your
+    /// Rule W4: every window is one column (459) or, for Infrastructure, 760 wide, at the widest it gets: the Infrastructure and Ground windows of your
     /// planet with the most energy slots and of the planet you don't hold with the most, both pages of the strip. A font change resizes
     /// every label, and only a measure catches a window grown by a few pixels (review 39: 708 at Charter's 15 slots).
     /// </summary>
@@ -230,7 +230,7 @@ public partial class Main
             var page0 = gs.WidthProblems();
             gs.Click($"Strip next {at}");
             var page1 = gs.WidthProblems();
-            Expect(page0.Count == 0 && page1.Count == 0, $"{at}'s Infrastructure ({eco.SlotsOf(at).Energy} energy slots, both pages) and Ground windows are 698 and 344 wide, nothing asks for more: "
+            Expect(page0.Count == 0 && page1.Count == 0, $"{at}'s Infrastructure ({eco.SlotsOf(at).Energy} energy slots, both pages) and Ground windows are 760 and 459 wide, nothing asks for more: "
                 + string.Join("; ", page0.Concat(page1).DefaultIfEmpty("all fit")));
             while (gs.MgmtCount > 0) gs.PressKey(Key.Escape);
         }

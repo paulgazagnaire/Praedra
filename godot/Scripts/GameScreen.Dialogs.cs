@@ -93,9 +93,9 @@ public partial class GameScreen
         _modalLayer.AddChild(_modalCenter);
 
         // report
-        _reportPanel = NewModal(TwoColumns);   // every window and dialog is one or two window columns wide (Paul 2026-11-15)
+        _reportPanel = NewModal(DialogWide);   // every window and dialog is one or two window columns wide (Paul 2026-11-15)
         var rv = ModalBox(_reportPanel);
-        _reportTitle = DialogHead(rv, "Report", TwoColumns, () => HideModal(_reportPanel));
+        _reportTitle = DialogHead(rv, "Report", DialogWide, () => HideModal(_reportPanel));
         _reportBody = Ui.Label("", null, Ui.Text2);
         DialogBody(_reportPanel, rv, most: ReportMost).AddChild(_reportBody);
         var go = Ui.Button("Go there", () => { if (_reportMessage?.System is string sys) { HideModal(_reportPanel); GoTo(sys, true); } }, "Centre the map on the place");
@@ -103,11 +103,11 @@ public partial class GameScreen
         rv.AddChild(go);
 
         // confirm: no ×, Cancel says it (and Esc)
-        _confirmPanel = NewModal(MgWidth);
+        _confirmPanel = NewModal(DialogNarrow);
         var cv = ModalBox(_confirmPanel);
-        _confirmTitle = DialogHead(cv, "", MgWidth, null);
+        _confirmTitle = DialogHead(cv, "", DialogNarrow, null);
         _confirmBody = Ui.Label("", null, Ui.Text2);
-        _confirmBody.CustomMinimumSize = new Vector2(MgWidth - 2 * WinPad, 0);
+        _confirmBody.CustomMinimumSize = new Vector2(DialogNarrow - 2 * WinPad, 0);
         cv.AddChild(_confirmBody);
         var crow = Ui.HBox(8);
         cv.AddChild(crow);
@@ -122,11 +122,11 @@ public partial class GameScreen
         _goalPanel = NewModal(GoalWidth);
         _savePanel = NewModal(SaveWidth);
         _settingsPanel = NewModal(SettingsWidth);
-        _victoryPanel = NewModal(TwoColumns);
+        _victoryPanel = NewModal(DialogWide);
         _modalLayer.Resized += () => { foreach (var p in _modalStack) FitDialog(p); };   // a new window or text size (Settings)
     }
 
-    const int GoalWidth = TwoColumns, SaveWidth = TwoColumns, SettingsWidth = TwoColumns;
+    const int GoalWidth = DialogWide, SaveWidth = DialogWide, SettingsWidth = DialogWide;
     const int DialogGap = 12;   // between the parts of a dialog; 24 under its head, as in a window
     const int DialogMargin = WinPad;   // a dialog keeps 16 px clear of the screen's top and bottom (QA-105)
     const int DialogBodyLeast = 120;   // a body that scrolls is never shorter than this
@@ -364,9 +364,9 @@ public partial class GameScreen
 
     void BuildHowTo()
     {
-        _howPanel = NewModal(TwoColumns);
+        _howPanel = NewModal(DialogWide);
         var v = ModalBox(_howPanel);
-        DialogHead(v, "How to play", TwoColumns, null, Ui.Label("Battle rules: " + GameBoot.RulesName(S.Rules), "Hint", wrap: false));   // Got it closes it
+        DialogHead(v, "How to play", DialogWide, null, Ui.Label("Battle rules: " + GameBoot.RulesName(S.Rules), "Hint", wrap: false));   // Got it closes it
         var lines = DialogBody(_howPanel, v, 6);   // the text at its full height; it scrolls only when the screen is too short for it (a large text size)
         foreach (var (h, ls) in HowTo)
         {

@@ -170,7 +170,7 @@ public partial class GameScreen
         int n = Math.Max(1, count >= 0 ? count : _secCards.Count);
         // two window columns, like the wide Infrastructure window (Paul 2026-11-15: every window one or two columns); narrower only when the
         // screen has no room for two
-        float w = Math.Min(TwoColumns, vp.X - 32);
+        float w = Math.Min(DialogWide, vp.X - 32);
         int fit = Math.Clamp((int)((w - 2 * GridPad + CardGap) / (TileWidth + CardGap)), 1, 6);
         int cols = Math.Min(fit, Math.Max(2, (int)Math.Ceiling(Math.Sqrt(n))));
         _secGrid.Columns = cols;
@@ -304,7 +304,7 @@ public partial class GameScreen
 
         // ---- head: 32 px Pixel Operator capitals, 24 px when the name is too long for the head
         string upper = _secName.ToUpperInvariant();
-        float width = _secWin.Size.X > 0 ? _secWin.Size.X : TwoColumns;
+        float width = _secWin.Size.X > 0 ? _secWin.Size.X : DialogWide;
         int size = Ui.TitleSize(upper, width - 2 - 2 * WinPad - NameGap - 3 * WinButton - 2 * 8);
         _secTitle.Text = upper;
         _secTitle.AddThemeFontOverride("font", Ui.TitleFont);
