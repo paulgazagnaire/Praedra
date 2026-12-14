@@ -107,7 +107,7 @@ public partial class FleetLayer : Control
             var key = (f.At, f.Side);
             if (!_orbit.TryGetValue(key, out var ids)) _orbit[key] = ids = new List<int>();
             ids.Add(f.Id);
-            pos = ParkedAt(s, f.Side == (Player ?? Side.Hand) ? 0 : 1);   // yours first, the other side's above
+            pos = ParkedAt(s, f.Side == (Player ?? Side.Hand) ? 0 : 1);   // yours first, the other side's further left
             heading = ParkedHeading;
             return true;
         }
@@ -139,14 +139,14 @@ public partial class FleetLayer : Control
         return true;
     }
 
-    /// <summary>Where a parked marker goes: above the dot, just outside the system's outermost ring (on an HQ or an uprising the marker
-    /// used to sit across the rings); the enemy's (slot 1) one row above yours (slot 0).</summary>
+    /// <summary>Where a parked marker goes: left of the dot at 9 o'clock (Paul 2026-12-14: "Put the orbiting fleet icon to the left of the
+    /// system"), just outside the system's outermost ring, seal or fire; the enemy's (slot 1) one place further left than yours (slot 0).</summary>
     Vector2 ParkedAt(int system, int slot)
     {
         var map = Map;
-        // the marker reaches about 7 px below its centre (with its ring); 2 px of air above the ring
-        float first = Mathf.Max(13f, map.SystemRadius + map.RingOut(system) + 9f);
-        return map.SystemScreen(system) + new Vector2(-6f, -first - 16f * slot);
+        // the marker reaches 8 px right of its centre with its dark outline; SphereMargin (2 px) of air between it and the system
+        float first = Mathf.Max(13f, map.ReachLeft(system) + 8f + GalaxyView.SphereMargin);
+        return map.SystemScreen(system) + new Vector2(-first - 16f * slot, 0f);
     }
 
     /// <summary>Your fleet markers drawn now: the fleet each one stands for and how many fleets share it (for the playtest).</summary>

@@ -7,7 +7,7 @@ namespace PraedraViewer;
 /// <summary>
 /// Playtest of the map declutter (Paul's "All A", 2026-11-18): only your systems are named, from zoom 3.4, and the others while you point
 /// at their sector or a dot of it, or select them; no words on fleets and movers at the opening zoom, short names from 3.4, "Fleet 1 · day
-/// 6" on the selected fleet or the glyph under the mouse; Alt names everything; parked fleets sit above the rings; the hover card is one
+/// 6" on the selected fleet or the glyph under the mouse; Alt names everything; parked fleets sit left of the system; the hover card is one
 /// line and waits for the mouse to rest; H, Shift+H and the menu go to the HQs. A fresh Hand game, as Paul plays it.
 /// </summary>
 public partial class Main
@@ -55,7 +55,7 @@ public partial class Main
         gs.HoldAlt(true); gs.LoseFocus();
         Expect(!gs.AllNamesShown, "switching away from the game while holding Alt lets go of it");
 
-        // ---- words on fleets and movers (pick 2), parked fleets above the rings
+        // ---- words on fleets and movers (pick 2), parked fleets left of the system
         var parked = s.Game.State.Fleets.Values.Where(f => f.Side == me && f.At == home).OrderBy(f => f.Id).FirstOrDefault();
         view.FocusOn(homeIdx, 2.4f);
         gs.PlayRefresh();
@@ -77,8 +77,9 @@ public partial class Main
             Expect(overlap == null, "no word on the map prints over another or past the screen's edge" + (overlap != null ? ": " + overlap : ""));
             if (gs.FleetMarker(parked.Id) is { } p)
             {
-                float ringTop = gs.SystemOnScreen(home).Y - gs.RingTop(home);
-                Expect(p.Y + 7f <= ringTop, $"{parked.Name} parked at {home} sits above its HQ rings (triangle bottom {p.Y + 7f:0}, rings from {ringTop:0})");
+                float sealLeft = gs.SystemOnScreen(home).X - gs.ReachLeft(home);
+                Expect(p.X + 7f <= sealLeft && Mathf.Abs(p.Y - gs.SystemOnScreen(home).Y) < 1f,
+                    $"{parked.Name} parked at {home} sits at 9 o'clock, left of its seal (mark's right side {p.X + 7f:0}, seal from {sealLeft:0}; Paul 2026-12-14)");
             }
             else Expect(false, $"{parked.Name} has a marker on the map");
         }

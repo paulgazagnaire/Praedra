@@ -164,7 +164,8 @@ public partial class GalaxyView
                 float major0 = xMajor ? a.X : a.Y, minor0 = xMajor ? a.Y : a.X;
                 int start = Mathf.FloorToInt(major0), n = (int)run;
                 float perMajor = run / d.Length();   // major-axis pixels per pixel along the link
-                int from = Mathf.CeilToInt(_v.SphereClear(lane.A) * unit * perMajor), to = n - Mathf.CeilToInt(_v.SphereClear(lane.B) * unit * perMajor);
+                var u = d.Normalized();   // a seal's clear follows its outline (GalaxyView.Seal.cs)
+                int from = Mathf.CeilToInt(_v.ClearToward(lane.A, u) * unit * perMajor), to = n - Mathf.CeilToInt(_v.ClearToward(lane.B, -u) * unit * perMajor);
                 uint lh = Hash((uint)k * 2654435761u);
                 int outAt = (int)(lh % TrafficPeriod), backAt = (int)((lh >> 12) % TrafficPeriod);
                 // one pixel column at a time along the link's long axis: the true line passes between the two lanes' pixels
