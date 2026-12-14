@@ -27,7 +27,7 @@ public partial class GameScreen
     HashSet<Praedra.Core.Map.Lane> _cutLanes;
     (Praedra.Core.Setup.GameHost, int) _cutKey;
 
-    /// <summary>Your great-route links a raider has cut: amber on the map, no traffic. rule: m6-lane-tolls §T-5, §T-7 (own side only).</summary>
+    /// <summary>Your great-route links a raider has cut: a plain line on the map again, no traffic (Paul 2026-12-13); the card says "cut". rule: m6-lane-tolls §T-5, §T-7 (own side only).</summary>
     bool IsCutLane(Praedra.Core.Map.Lane lane)
     {
         if (S?.Host == null) return false;
@@ -141,6 +141,12 @@ public partial class GameScreen
         int per = tolls.Params.TollPerLink, bonus = tolls.BonusPercentOf(me);
         string capital = tolls.CapitalOf(me);
         long gain = links.Sum(l => paying.Contains(l.Key) ? (long)per * (100 + (joinedKeys.Contains(l.Key) ? bonus : 0)) : 0);
+        // the cap: never promise more room than it leaves (Ponytail on #618). What the link adds is today's room less the room without it.
+        var payingList = tolls.PayingLinks(me);
+        int roomNow = tolls.RoomOf(me, payingList);
+        int roomWithout = tolls.RoomOf(me, payingList.Where(l => !links.Any(x => x.Key == l.Key)).ToList());
+        long over = 0;   // hundredths the cap takes off this link
+        if (gain > 0 && gain > (roomNow - roomWithout) * 100L && roomNow >= tolls.Params.TollCap) { over = gain - (roomNow - roomWithout) * 100L; gain -= over; }
 
         var v = new VBoxContainer { CustomMinimumSize = new Vector2(LaneCardW, 0), MouseFilter = MouseFilterEnum.Ignore };
         v.AddThemeConstantOverride("separation", 16);
@@ -148,6 +154,7 @@ public partial class GameScreen
 
         // amber, only when a raid is on this link: cut now, or a raider near it counting down (the alert's words, rule: m6-lane-tolls §T-7)
         string raid = null;
+        int soonest = int.MaxValue;   // two raiders in reach: the nearer cut is the one to say (Ponytail on #618)
         foreach (var t in tolls.RaidTimers(me))
         {
             var mine = links.Where(l => t.CutLinks.Contains(l.Key)).ToList();
@@ -155,7 +162,8 @@ public partial class GameScreen
             var reach = tolls.WouldCut(t.Stop, me);
             if (!links.Any(l => reach.Any(r => r.Key == l.Key))) continue;
             int? k = tolls.DaysToMoreCut(t.Days, reach.Count);
-            if (k is not int days) continue;
+            if (k is not int days || days >= soonest) continue;
+            soonest = days;
             raid = t.Cutting ? $"Raider at {t.Stop}: {Ui.Count(t.CutLinks.Count, "link", "links")} cut, more in {Ui.Count(days, "day", "days")}."
                 : $"Raider at {t.Stop}: tolls cut in {Ui.Count(days, "day", "days")}.";
         }
@@ -174,6 +182,7 @@ public partial class GameScreen
             else if (cutKeys.Contains(l.Key)) EcoLine(here, $"{l.Route} toll", "0", EcoNote.Say("cut", Ui.Warn));
             else EcoLine(here, $"{l.Route} toll", "0");
         }
+        if (over > 0) EcoLine(here, $"Over the cap of {tolls.Params.TollCap}", "-" + Room(over));
 
         int room = S.Host.Economy.TollRoom(me);
         var all = EcoSection(ledger, "ALL YOUR TOLLS", $"{room} of {tolls.Params.TollCap}");
@@ -195,8 +204,12 @@ public partial class GameScreen
             var joinedStops = joined.SelectMany(l => new[] { l.A, l.B }).ToHashSet(StringComparer.Ordinal);
             bool wouldJoin = capital != null && new[] { a, b }.Any(x => tolls.NearCapital(me, x) || joinedStops.Contains(x));
             long could = (long)per * (100 + (wouldJoin ? bonus : 0)) * links.Count;
+            long left = Math.Max(0, tolls.Params.TollCap - roomNow) * 100L;   // the cap: never promise more than it leaves (Ponytail on #618)
+            bool full = could > left;
+            if (full) could = left;
             how = enemyBoth ? "The enemy holds both ends."
-                : $"Hold {string.Join(" and ", need)} to earn {Room(could)} room" + (wouldJoin ? $", joined to {capital}." : ".");
+                : full && could == 0 ? $"Your tolls are at the cap of {tolls.Params.TollCap}: holding {string.Join(" and ", need)} adds no room."
+                : $"Hold {string.Join(" and ", need)} to earn {Room(could)} room" + (full ? $", up to the cap of {tolls.Params.TollCap}." : wouldJoin ? $", joined to {capital}." : ".");
         }
         v.AddChild(LaneWords(how, Look.Muted));
         return v;
