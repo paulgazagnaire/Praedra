@@ -24,7 +24,7 @@ public static class ShipPortrait
     const float FillX = 0.88f, FillY = 0.80f;
     // One dither dot = 2 screen pixels (the game's dither rule, galaxy-backdrop.json).
     const float DotPx = 2f;
-    const int Keep = 24; // pictures kept ready; older ones are drawn again when next shown
+    const int Keep = 96; // pictures kept ready (every class at two box sizes and more); older ones are drawn again when next shown
 
     static readonly Dictionary<(string Cls, int W, int H), ImageTexture> _made = new();
     static readonly Queue<(string, int, int)> _order = new();
@@ -57,7 +57,8 @@ public static class ShipPortrait
     {
         if (!Has(cls) || box.X < 8 || box.Y < 8) return null;
         if (Engine.GetMainLoop() is not SceneTree tree) return null;
-        float scale = Math.Max(1f, tree.Root.GetStretchTransform().Scale.X); // the window's pixels per game unit (stretch mode canvas_items)
+        // the window's pixels per game unit (stretch mode canvas_items; 2 on a Retina screen, under 1 in a window smaller than the base size)
+        float scale = Math.Max(0.25f, tree.Root.GetStretchTransform().Scale.X);
         int w = Mathf.RoundToInt(box.X * scale), h = Mathf.RoundToInt(box.Y * scale);
         var key = (cls, w, h);
         if (_made.TryGetValue(key, out var have)) return have;
@@ -116,6 +117,12 @@ public static class ShipPortrait
 
     static async void Draw(SceneTree tree, string cls, int w, int h, ImageTexture into)
     {
+        try { await DrawNow(tree, cls, w, h, into); }
+        catch (Exception e) { _made.Remove((cls, w, h)); GD.PushError("Ship illustration of " + cls + " failed: " + e); } // not kept empty: the next card tries again
+    }
+
+    static async System.Threading.Tasks.Task DrawNow(SceneTree tree, string cls, int w, int h, ImageTexture into)
+    {
         var model = ShipModels.Get(cls);
         if (model == null) return;
         var port = new SubViewport
@@ -130,7 +137,9 @@ public static class ShipPortrait
             if (child is not MeshInstance3D mi || mi.Mesh == null) continue;
             for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
                 if (mi.Mesh.SurfaceGetMaterial(s) == ShipModels.HullMaterial) mi.SetSurfaceOverrideMaterial(s, Hull);
-            foreach (var p in mi.Mesh.GetFaces()) points.Add(p + mi.Position);
+            // each surface's own corners (shared ones once), not a copy of every triangle
+            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                foreach (var p in mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) points.Add(mi.Transform * p);
         }
         port.AddChild(ship);
         var (eye, target, radius) = Frame(points, (float)w / h);
