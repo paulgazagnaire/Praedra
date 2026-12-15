@@ -1,0 +1,42 @@
+[
+ {
+  "file": "v2-00-artboard.html",
+  "name": "Research v2 - the Hand - tree - 2026-12-15",
+  "parent": null,
+  "divs": 1,
+  "style_hint": "",
+  "note": "create the artboard from this root"
+ },
+ {
+  "file": "v2-01-head.html",
+  "name": "head",
+  "parent": "artboard",
+  "divs": 6,
+  "style_hint": "",
+  "note": ""
+ },
+ {
+  "file": "v2-02-body-with-facilities.html",
+  "name": "body",
+  "parent": "artboard",
+  "divs": 492,
+  "style_hint": "",
+  "note": "body written WITH its first column so Paper keeps it a frame"
+ },
+ {
+  "file": "v2-03-centre.html",
+  "name": "centre",
+  "parent": "body",
+  "divs": 545,
+  "style_hint": "",
+  "note": ""
+ },
+ {
+  "file": "v2-04-ships.html",
+  "name": "track Ships",
+  "parent": "body",
+  "divs": 1041,
+  "style_hint": "",
+  "note": ""
+ }
+]

@@ -1,0 +1,50 @@
+[
+ {
+  "file": "v2-picker-00-artboard.html",
+  "name": "Research v2 - the Hand - picking a researcher - 2026-12-15",
+  "parent": null,
+  "divs": 1,
+  "style_hint": "width:1440px;height:860px;background:#090B11;display:flex;flex-direction:column;overflow:hidden;position:relative",
+  "note": "create the artboard from this root"
+ },
+ {
+  "file": "v2-picker-01-head.html",
+  "name": "head",
+  "parent": "artboard",
+  "divs": 6,
+  "style_hint": "width:1440px;height:64px;background:#10141E;padding:12px 24px;display:flex;align-items:center;justify-content:space-betw",
+  "note": ""
+ },
+ {
+  "file": "v2-picker-02-body-with-facilities.html",
+  "name": "body",
+  "parent": "artboard",
+  "divs": 492,
+  "style_hint": "display:flex;gap:32px;padding:20px 24px 24px;align-items:flex-start;flex:1;box-sizing:border-box",
+  "note": "body written WITH its first column so Paper keeps it a frame"
+ },
+ {
+  "file": "v2-picker-03-centre.html",
+  "name": "centre",
+  "parent": "body",
+  "divs": 545,
+  "style_hint": "width:424px;display:flex;flex-direction:column;gap:24px;flex-shrink:0;align-self:stretch",
+  "note": ""
+ },
+ {
+  "file": "v2-picker-04-ships.html",
+  "name": "track Ships",
+  "parent": "body",
+  "divs": 1041,
+  "style_hint": "width:452px;display:flex;flex-direction:column;gap:12px;flex-shrink:0;",
+  "note": ""
+ },
+ {
+  "file": "v2-picker-05-picker.html",
+  "name": "picker",
+  "parent": "artboard",
+  "divs": 257,
+  "style_hint": "position:absolute;left:572px;top:270px;width:360px;background:#10141E;border:1px solid #54638A;padding:8px;display:flex;",
+  "note": "position:absolute: re-apply left/top/width after writing"
+ }
+]
