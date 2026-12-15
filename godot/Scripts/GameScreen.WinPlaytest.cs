@@ -187,8 +187,6 @@ public partial class GameScreen
     /// <summary>Why a card of the Infrastructure window of a system cannot be ordered (its hover's reason), or null.</summary>
     internal string InfraWhy(string system, string card) => InfraState(system) == null ? null : _shownBuildRows.FirstOrDefault(b => b.Row.Name == card)?.Why;
 
-    /// <summary>The width a planet's Infrastructure window should have now: two columns, or what is left beside Sibyl's open panel.</summary>
-    internal float InfraWidthNow(string system) => _mgWins.FirstOrDefault(x => x.Kind == MgKind.Infra && x.System == system) is { } w && BesideWidth(w) > 0 ? BesideWidth(w) : WideWidth;
     internal bool DrawerShown => DrawerOpen;
 
     internal (string Cell, int Page, List<(string Name, bool Usable)> Cards, float Want, float Width)? InfraState(string system)
