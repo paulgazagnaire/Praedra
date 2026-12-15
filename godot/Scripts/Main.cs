@@ -54,6 +54,7 @@ public partial class Main : Control
             Swap(new Battle.ShipLineup { ShotPath = lineup, Group = at + 2 < _args.Length && !_args[at + 2].StartsWith("--") ? _args[at + 2] : "hand", Dither = _args.Contains("--dither"), Far = int.TryParse(Arg("--far"), out int far) ? far : 0 });
             return;
         }
+        if (Arg("--ship-portraits") is string portraits) { Swap(new ShipPortraitSheet { ShotPath = portraits, Group = ArgAfter("--ship-portraits", 2) ?? "hand", CardW = int.TryParse(ArgAfter("--ship-portraits", 3), out int pw) ? pw : 0, CardH = int.TryParse(ArgAfter("--ship-portraits", 4), out int ph) ? ph : 0 }); return; }
         if (smoke) { Smoke(); GetTree().Quit(); return; }
 
         // --zones on|off: switch InfluenceZones for the games started or loaded here (screenshots; rule: m6-influence-zones §Switch)

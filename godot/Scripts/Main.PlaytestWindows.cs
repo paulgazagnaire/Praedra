@@ -389,6 +389,9 @@ public partial class Main
 
         // ---------------------------------------------------------------- painted unit pictures (art/units/units.json; Lictors first, Paul 2026-11-06)
         Expect(UnitArt.Has("Lictors") && UnitArt.Thumb("Lictors") != null && UnitArt.Card("Lictors", "tip") != null, "the Lictors have their painted picture, tile crop and hover card");
+        // ship illustrations are drawn from the models, never stored (Paul 2026-12-15): every class with a model has one, the harvester has none
+        Expect(Battle.ShipModels.Entries.All(e => ShipPortrait.Has(e.Class) == !e.StandIn) && !ShipPortrait.Has("Lictors"), "every ship and fighter with a model has a drawn illustration, and nothing else has");
+        Expect(ShipPortrait.Frame(new[] { new Vector3(-50, -10, -300), new Vector3(50, 10, 300) }, 16f / 9) is var fr && fr.Eye.DistanceTo(fr.Target) > 300, "an illustration's camera stands back far enough to show the whole ship");
         string cap = Praedra.Core.Control.ControlModule.CapitalSystem;
         if (me == Praedra.Core.Clock.Side.Hand && s.OwnerOf(cap) == Praedra.Core.Clock.Side.Hand)
         {

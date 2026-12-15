@@ -15,7 +15,7 @@ public partial class GalaxyBackdrop : Control
     // the approved two-arm spiral the systems were laid out on (specs/creative/galaxy-shape/README.md, build_gal.py):
     // disc radius 480 units, arm pitch 17 degrees, arms start at 67 degrees; the winding is 1/tan(pitch) * 0.35 per e-fold of radius
     // (the arm start and pitch are now the look's: GalaxyLook "phase" and "pitch")
-    const float DiscRadius = 480f;
+    internal const float DiscRadius = 480f;
     const float WindScale = 0.35f;
     const int DensitySize = 128;      // the density map's pixels per side, over the centre +- 1.15 disc radii
     const float DensitySigma = 0.055f; // the blur of each system on the density map, in disc radii
@@ -42,7 +42,7 @@ public partial class GalaxyBackdrop : Control
         _material.SetShaderParameter("galaxy_radius", DiscRadius);
         _material.SetShaderParameter("density", DensityMap(centre, systems));
         _look = GalaxyLook.Load();
-        ApplyLook(_look);
+        ApplyLook(_material, _look);
         // the dither's dots are whole buffer pixels shown enlarged, so they must not be smoothed
         if (_look.DitherOn) TextureFilter = TextureFilterEnum.Nearest;
         SetProcess(_look.Moves);
@@ -54,42 +54,43 @@ public partial class GalaxyBackdrop : Control
         AddChild(_buffer);
     }
 
-    /// <summary>The look's numbers into the shader, as the Galaxy Maker's draw() hands them to its own.</summary>
-    void ApplyLook(GalaxyLook l)
+    /// <summary>The look's numbers into the shader, as the Galaxy Maker's draw() hands them to its own. Also used by the ship
+    /// illustrations, which show a piece of the same galaxy behind each ship (ShipPortrait).</summary>
+    internal static void ApplyLook(ShaderMaterial m, GalaxyLook l)
     {
-        _material.SetShaderParameter("arm", new Vector4(Mathf.DegToRad(l["phase"]), WindScale / Mathf.Tan(Mathf.DegToRad(l["pitch"])), l["sharp"], l["wobble"]));
-        _material.SetShaderParameter("light_mix", new Vector4(l["bulge"], l["bulgeSize"], l["disc"], l["arms"]));
-        _material.SetShaderParameter("shape_mix", new Vector4(l["rim"], l["follow"], l["clouds"], l["knots"]));
-        _material.SetShaderParameter("dust_mix", new Vector4(l["lanes"], l["web"], l["laneOff"], l["bright"]));
-        _material.SetShaderParameter("star_mix", new Vector4(l["stars"], l["field"], l["starDens"], l["dim"]));
-        _material.SetShaderParameter("move", new Vector4(l["drift"], l["breathe"], l["twinkle"], l["twShare"]));
-        _material.SetShaderParameter("twinkle_speed", l["twSpeed"]);
-        _material.SetShaderParameter("depth_mix", new Vector4(l["par"], l["far"], l["motes"], l["moteSize"]));
-        _material.SetShaderParameter("relief_mix", new Vector4(l["relief"], Mathf.DegToRad(l["sun"]), l["contour"], l["contourN"]));
-        _material.SetShaderParameter("mesh_mix", new Vector4(l["mesh"], l["meshN"], l["lift"], l["cap"]));
-        _material.SetShaderParameter("live_mix", new Vector4(l["waves"], l["wavePace"], l["pulse"], 0f));
+        m.SetShaderParameter("arm", new Vector4(Mathf.DegToRad(l["phase"]), WindScale / Mathf.Tan(Mathf.DegToRad(l["pitch"])), l["sharp"], l["wobble"]));
+        m.SetShaderParameter("light_mix", new Vector4(l["bulge"], l["bulgeSize"], l["disc"], l["arms"]));
+        m.SetShaderParameter("shape_mix", new Vector4(l["rim"], l["follow"], l["clouds"], l["knots"]));
+        m.SetShaderParameter("dust_mix", new Vector4(l["lanes"], l["web"], l["laneOff"], l["bright"]));
+        m.SetShaderParameter("star_mix", new Vector4(l["stars"], l["field"], l["starDens"], l["dim"]));
+        m.SetShaderParameter("move", new Vector4(l["drift"], l["breathe"], l["twinkle"], l["twShare"]));
+        m.SetShaderParameter("twinkle_speed", l["twSpeed"]);
+        m.SetShaderParameter("depth_mix", new Vector4(l["par"], l["far"], l["motes"], l["moteSize"]));
+        m.SetShaderParameter("relief_mix", new Vector4(l["relief"], Mathf.DegToRad(l["sun"]), l["contour"], l["contourN"]));
+        m.SetShaderParameter("mesh_mix", new Vector4(l["mesh"], l["meshN"], l["lift"], l["cap"]));
+        m.SetShaderParameter("live_mix", new Vector4(l["waves"], l["wavePace"], l["pulse"], 0f));
         // the space around the galaxy (Galaxy Maker PR #335): far galaxies and haze, nothing drawn while both are 0
-        _material.SetShaderParameter("sky_a", new Vector4(l["sky"], l["skyN"], l["skySize"], l["skyDepth"]));
-        _material.SetShaderParameter("sky_b", new Vector4(l["haze"], l["hazeSize"], l["clear"], l["skySpin"]));
-        _material.SetShaderParameter("sky_w0", new Vector4(l["wSpiral"], l["wBar"], l["wEll"], l["wEdge"]));
-        _material.SetShaderParameter("sky_w1", new Vector4(l["wRing"], l["wIrr"], l["tiny"], l["skySeed"]));
+        m.SetShaderParameter("sky_a", new Vector4(l["sky"], l["skyN"], l["skySize"], l["skyDepth"]));
+        m.SetShaderParameter("sky_b", new Vector4(l["haze"], l["hazeSize"], l["clear"], l["skySpin"]));
+        m.SetShaderParameter("sky_w0", new Vector4(l["wSpiral"], l["wBar"], l["wEll"], l["wEdge"]));
+        m.SetShaderParameter("sky_w1", new Vector4(l["wRing"], l["wIrr"], l["tiny"], l["skySeed"]));
         foreach (var (key, uniform) in new[] { ("cBulge", "c_bulge"), ("cDisc", "c_disc"), ("cArm", "c_arm"), ("cKnot", "c_knot"), ("cDust", "c_dust"), ("cBg", "c_bg"), ("cLine", "c_line"),
                      ("cSkyA", "c_sky_a"), ("cSkyB", "c_sky_b"), ("cHaze", "c_haze") })
-            _material.SetShaderParameter(uniform, l.Colour(key));
-        _material.SetShaderParameter("dither_on", l.DitherOn);
+            m.SetShaderParameter(uniform, l.Colour(key));
+        m.SetShaderParameter("dither_on", l.DitherOn);
         if (!l.DitherOn) return;
-        _material.SetShaderParameter("dither_a", new Vector4(l.Pattern, l.Palette.Length, l.Contrast, l.Brightness));
-        _material.SetShaderParameter("dither_levels", (float)l.Levels);
+        m.SetShaderParameter("dither_a", new Vector4(l.Pattern, l.Palette.Length, l.Contrast, l.Brightness));
+        m.SetShaderParameter("dither_levels", (float)l.Levels);
         var pal = new Vector3[4];
         for (int i = 0; i < l.Palette.Length; i++) pal[i] = GalaxyLook.Rgb(l.Palette[i]);
-        _material.SetShaderParameter("dither_pal", pal);
-        _material.SetShaderParameter("glitch_a", new Vector4(l.GlitchOn ? l.Glitch("gAmt") : 0f, l.Glitch("gTile"), l.Glitch("gPatch"), l.Glitch("gVar")));
-        _material.SetShaderParameter("glitch_b", new Vector4(l.Glitch("gPace"), l.Glitch("gFlat"), l.Glitch("gMix"), l.Glitch("gSeed")));
+        m.SetShaderParameter("dither_pal", pal);
+        m.SetShaderParameter("glitch_a", new Vector4(l.GlitchOn ? l.Glitch("gAmt") : 0f, l.Glitch("gTile"), l.Glitch("gPatch"), l.Glitch("gVar")));
+        m.SetShaderParameter("glitch_b", new Vector4(l.Glitch("gPace"), l.Glitch("gFlat"), l.Glitch("gMix"), l.Glitch("gSeed")));
         if (l.Pattern == 3) // Grain
         {
             const int N = 64;
             var img = Image.CreateFromData(N, N, false, Image.Format.R8, GalaxyLook.BlueNoise(N));
-            _material.SetShaderParameter("blue_noise", ImageTexture.CreateFromImage(img));
+            m.SetShaderParameter("blue_noise", ImageTexture.CreateFromImage(img));
         }
     }
 

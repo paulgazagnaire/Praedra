@@ -47,15 +47,18 @@ public static class UnitInfo
         v.AddThemeConstantOverride("separation", 10);
         v.SetMeta(UiTest.FullName, "Info card " + cls);
 
+        // a ship or fighter: its illustration, drawn here from its own model (Paul 2026-12-15; no picture files, his rule stands)
+        var drawn = UnitArt.Full(cls) == null ? ShipPortrait.For(cls, new Vector2I(Width, Width * 9 / 16)) : null;
         if (UnitArt.Full(cls) is Texture2D painted)
         {
             var pic = UnitArt.Rect(painted);
             pic.CustomMinimumSize = new Vector2(Width, Width * 9 / 16);
             v.AddChild(pic);
         }
+        else if (drawn != null) v.AddChild(ShipPortrait.Rect(drawn, new Vector2(Width, Width * 9 / 16)));
         var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         head.AddThemeConstantOverride("separation", 14);
-        if (UnitArt.Full(cls) == null && icon is { Length: > 0 })
+        if (UnitArt.Full(cls) == null && drawn == null && icon is { Length: > 0 })
         {
             // the pixel icon, a whole number of screen pixels per icon pixel, about 96 px wide (Paul: icons are code only)
             int scale = Math.Clamp(96 / Math.Max(1, icon[0].Length), 2, 6);

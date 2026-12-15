@@ -52,3 +52,12 @@ xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/all.png all 
 xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/hand.png gallery-hand    # one cell each: gallery-hand, gallery-collective, gallery-fighters
 xvfb-run -a $G --path . --resolution 1440x810 -- --ship-lineup /tmp/far.png gallery-hand --far 2   # the far versions
 ```
+
+## Illustrations
+
+The hover cards' ship pictures are not files: `godot/Scripts/Ui/ShipPortrait.cs` draws each one from the class's model above, from the
+canvas's "Bow 3/4" camera with the dither on (Paul 2026-12-15). So a re-converted model changes its illustration too. To see them all:
+
+```
+xvfb-run -a $G --path . --resolution 1440x810 -- --ship-portraits /tmp/p.png hand      # or collective, fighters
+```
