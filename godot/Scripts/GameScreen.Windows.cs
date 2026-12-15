@@ -102,15 +102,16 @@ public partial class GameScreen
     // the wide Infrastructure window: the build column (three build tiles a row), the gap, and the planet column (two yard cards or three
     // tiles a row) taking what is left after the window's edges, margins and scroll grabber (BodyWidth)
     const int InfraRight = 3 * TileW + 2 * 6;
-    // The Infrastructure window keeps its own width, 760, as Paul draws it over the three columns (frame "ui-update-dec-14-columns-2")
-    const int WideWidth = 760;
+    // The Infrastructure window spans two columns: 459 + 16 + 459 = 934 (Paul's frame "ui-update-dec-14-columns-2", 2026-12-15: 929 there,
+    // 760 the day before; 934 keeps it on the column grid, so the column beside it stays 16 away)
+    const int WideWidth = 2 * MgWidth + SlotGap;
     // Dialogs keep the sizes they had (one and two of the old 344 columns): the frames of 2026-12-14 resize the windows only
     const int DialogNarrow = 344, DialogWide = 698;
     const int InfraLeft = WideWidth - 34 - 4 - WinGap - InfraRight;
 
     static float WidthOf(MgWin w) => w.Wide ? WideWidth : MgWidth;
 
-    /// <summary>A planet's Infrastructure window is wide (760, Paul's frame of 2026-12-14): what stands there on the left, what it can build on the right, so it
+    /// <summary>A planet's Infrastructure window is wide (two columns, 934, Paul's frame of 2026-12-15): what stands there on the left, what it can build on the right, so it
     /// needs no scrolling (Paul 2026-11-14, impeccable critique); one you don't hold has the same window (Paul 2026-11-24). A fleet's window
     /// and a Ground window are one column, so three stand side by side (Paul 2026-11-21; three since 2026-12-14).</summary>
     bool WantsWide(MgWin w) => w.Kind == MgKind.Infra && w.System != null && !S.IsDestroyed(w.System);
