@@ -951,7 +951,9 @@ public partial class GameScreen
     /// </summary>
     PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, params Control[] more)
     {
-        var p = new PanelContainer { MouseFilter = MouseFilterEnum.Pass, CustomMinimumSize = new Vector2(CardW, 0) };
+        // a ship or squadron: its hover carries its illustration (Paul 2026-12-15)
+        var p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new PanelContainer();
+        p.MouseFilter = MouseFilterEnum.Pass; p.CustomMinimumSize = new Vector2(CardW, 0);
         p.SetMeta("card", "card");
         p.AddThemeStyleboxOverride("panel", CardBox(new Color(0, 0, 0, 0)));
         var v = Boxed(new VBoxContainer(), 4);
@@ -1011,8 +1013,21 @@ public partial class GameScreen
         LeaderSprite(id) is { } grid ? IconPic.Of(grid, 2, ink) : new Control { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32) };
 
     /// <summary>A unit's pixel icon at 2 px a pixel (icons are code only, Paul 2026-11-18): its class's own sprite when one is drawn
-    /// (Paul 2026-11-23, one picture per class), else its kind's.</summary>
-    static Control UnitPic(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null) =>
+    /// (Paul 2026-11-23, one picture per class), else its kind's.
+    /// A ship or fighter class with a model shows its illustration instead, filling the card's picture place (Paul 2026-12-15: "remove
+    /// the pixel art icons and add the real ship 3D images"), drawn from the model, so still no picture file.</summary>
+    static Control UnitPic(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null)
+    {
+        if (ShipPortrait.For(cls, new Vector2I(CardW, CardPicH)) is { } drawn)
+        {
+            var pic = ShipPortrait.Rect(drawn, new Vector2(CardW, CardPicH));
+            pic.SetMeta("ship", cls);
+            return pic;
+        }
+        return UnitPicIcon(kind, hand, size4, ink, cls);
+    }
+
+    static Control UnitPicIcon(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null) =>
         PixelIcons.Unit(kind, hand, size4, cls) is { } grid ? IconPic.Of(grid, 2, ink) : new Control { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32) };
 
     /// <summary>A leader as a card: their picture and name. Drags unless an order already moves them today, or they cannot act; their

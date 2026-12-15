@@ -22,30 +22,31 @@ public static class ShipPortrait
     static readonly Vector3 Key = new Vector3(80, 120, -60).Normalized(), Rim = new Vector3(-90, -30, 80).Normalized();
     // How much of the picture the ship may fill, across and down.
     const float FillX = 0.88f, FillY = 0.80f;
-    // One dither dot = 2 screen pixels (the game's dither rule, galaxy-backdrop.json).
-    const float DotPx = 2f;
+    // One dither dot = 3 screen pixels (Paul 2026-12-15, picked over the map's 2: at card size 2 barely reads as dither).
+    // A small card (the Fleet window's 136 x 80) keeps 2: at 3 a ship that small turns to mush.
+    const float DotPx = 3f, SmallDotPx = 2f;
+    const int SmallBox = 200;
+    /// <summary>The tile behind an illustration: lighter than the other picture tiles, so the Hand's dark hulls stand off it (Paul 2026-12-15).</summary>
+    public static readonly Color Tile = new("242c40");
     const int Keep = 96; // pictures kept ready (every class at two box sizes and more); older ones are drawn again when next shown
 
     static readonly Dictionary<(string Cls, int W, int H), ImageTexture> _made = new();
     static readonly Queue<(string, int, int)> _order = new();
-    static ShaderMaterial _hull;
+    static readonly Dictionary<float, ShaderMaterial> _hulls = new();
 
     /// <summary>Does this class have a model to draw an illustration from?</summary>
     public static bool Has(string cls) => cls != null && ShipModels.Find(cls) is { StandIn: false, Model: not null };
 
     /// <summary>The hull material of illustrations: the battle's ship shader with the dither on and the design canvas's lights.</summary>
-    static ShaderMaterial Hull
+    static ShaderMaterial Hull(float dot)
     {
-        get
-        {
-            if (_hull != null) return _hull;
-            _hull = new ShaderMaterial { Shader = ShipModels.HullMaterial.Shader };
-            _hull.SetShaderParameter("dither", true);
-            _hull.SetShaderParameter("dot_px", DotPx);
-            _hull.SetShaderParameter("key_dir", Key);
-            _hull.SetShaderParameter("rim_dir", Rim);
-            return _hull;
-        }
+        if (_hulls.TryGetValue(dot, out var m)) return m;
+        m = new ShaderMaterial { Shader = ShipModels.HullMaterial.Shader };
+        m.SetShaderParameter("dither", true);
+        m.SetShaderParameter("dot_px", dot);
+        m.SetShaderParameter("key_dir", Key);
+        m.SetShaderParameter("rim_dir", Rim);
+        return _hulls[dot] = m;
     }
 
     /// <summary>
@@ -67,7 +68,7 @@ public static class ShipPortrait
         var tex = ImageTexture.CreateFromImage(blank);
         _made[key] = tex; _order.Enqueue(key);
         while (_order.Count > Keep) _made.Remove(_order.Dequeue()); // a picture still on screen lives on until its box goes
-        Draw(tree, cls, w, h, tex);
+        Draw(tree, cls, w, h, tex, box.X < SmallBox ? SmallDotPx : DotPx);
         return tex;
     }
 
@@ -75,7 +76,7 @@ public static class ShipPortrait
     public static Control Rect(Texture2D tex, Vector2 box)
     {
         var tile = new Panel { MouseFilter = Control.MouseFilterEnum.Ignore, CustomMinimumSize = box };
-        tile.AddThemeStyleboxOverride("panel", Look.Box(Look.PicTile));
+        tile.AddThemeStyleboxOverride("panel", Look.Box(Tile));
         var pic = new TextureRect
         {
             Texture = tex, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
@@ -84,6 +85,19 @@ public static class ShipPortrait
         pic.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         tile.AddChild(pic);
         return tile;
+    }
+
+    /// <summary>A hover card for one ship or squadron: its illustration (380 x 213) over the card's own words, or null with no model.</summary>
+    public static Control Card(string cls, string text)
+    {
+        const int w = 380, h = w * 9 / 16;
+        if (For(cls, new Vector2I(w, h)) is not Texture2D tex) return null;
+        var v = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        v.AddThemeConstantOverride("separation", 8);
+        v.AddChild(Rect(tex, new Vector2(w, h)));
+        if (!string.IsNullOrEmpty(text))
+            v.AddChild(new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(w, 0) });
+        return v;
     }
 
     /// <summary>Where the camera stands and what it looks at so the whole ship fills the picture: (camera position, target, bounding radius).</summary>
@@ -115,13 +129,13 @@ public static class ShipPortrait
         return (mid + back * dist, mid, radius);
     }
 
-    static async void Draw(SceneTree tree, string cls, int w, int h, ImageTexture into)
+    static async void Draw(SceneTree tree, string cls, int w, int h, ImageTexture into, float dot)
     {
-        try { await DrawNow(tree, cls, w, h, into); }
+        try { await DrawNow(tree, cls, w, h, into, dot); }
         catch (Exception e) { _made.Remove((cls, w, h)); GD.PushError("Ship illustration of " + cls + " failed: " + e); } // not kept empty: the next card tries again
     }
 
-    static async System.Threading.Tasks.Task DrawNow(SceneTree tree, string cls, int w, int h, ImageTexture into)
+    static async System.Threading.Tasks.Task DrawNow(SceneTree tree, string cls, int w, int h, ImageTexture into, float dot)
     {
         var model = ShipModels.Get(cls);
         if (model == null) return;
@@ -136,7 +150,7 @@ public static class ShipPortrait
         {
             if (child is not MeshInstance3D mi || mi.Mesh == null) continue;
             for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                if (mi.Mesh.SurfaceGetMaterial(s) == ShipModels.HullMaterial) mi.SetSurfaceOverrideMaterial(s, Hull);
+                if (mi.Mesh.SurfaceGetMaterial(s) == ShipModels.HullMaterial) mi.SetSurfaceOverrideMaterial(s, Hull(dot));
             // each surface's own corners (shared ones once), not a copy of every triangle
             for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
                 foreach (var p in mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) points.Add(mi.Transform * p);
@@ -163,4 +177,11 @@ public static class ShipPortrait
             port.QueueFree();
         }
     }
+}
+
+/// <summary>A card whose hover shows its class's illustration over its usual words (the Fleet window's ships and squadrons). Screens only.</summary>
+public partial class ShipHoverCard : PanelContainer
+{
+    public string Cls;
+    public override Control _MakeCustomTooltip(string forText) => ShipPortrait.Card(Cls, forText);
 }

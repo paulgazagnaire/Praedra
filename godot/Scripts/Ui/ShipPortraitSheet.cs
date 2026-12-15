@@ -7,12 +7,13 @@ namespace PraedraViewer;
 
 /// <summary>
 /// Every ship illustration on one screen, drawn by <see cref="ShipPortrait"/> exactly as the hover cards draw them, so a reviewer can
-/// check them all at once. `-- --ship-portraits FILE.png hand|collective|fighters`. Screens only.
+/// check them all at once. `-- --ship-portraits FILE.png hand|collective|fighters [W H]`. Screens only.
 /// </summary>
 public partial class ShipPortraitSheet : Control
 {
     public string Group = "hand";
     public string ShotPath;
+    public int CardW, CardH;
 
     public override void _Ready()
     {
@@ -25,6 +26,7 @@ public partial class ShipPortraitSheet : Control
         int rows = (list.Count + cols - 1) / cols;
         // the card's own shape (16:9), as large as fits
         int w = (int)Math.Min((view.X - 16 * (cols + 1)) / cols, ((view.Y - 16) / rows - 34) * 16 / 9), h = w * 9 / 16;
+        if (CardW > 0) { w = CardW; h = CardH; cols = Math.Max(1, (int)(view.X - 16) / (w + 16)); } // a given card size, e.g. the Fleet window's 136 x 80
         for (int i = 0; i < list.Count; i++)
         {
             var at = new Vector2(16 + i % cols * (w + 16), 12 + i / cols * (h + 34));
