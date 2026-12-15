@@ -49,8 +49,10 @@ public partial class Main
         }
 
         var st0 = gs.InfraState(sys);
-        Expect(st0 is { Width: 934 } && st0.Value.Want <= st0.Value.Width + 0.5f,
-            $"your planet's Infrastructure window ({sys}) is 934 wide (two columns) and nothing in it asks for more ({st0?.Want:0} wanted)");
+        // two columns (934); beside Sibyl's open panel, what is left there (904 on a 1440 wide screen; Ponytail on #627)
+        float wantW = gs.InfraWidthNow(sys);
+        Expect(st0 is { } s0 && s0.Width == wantW && (wantW == 934 || gs.DrawerShown) && s0.Want <= s0.Width + 0.5f,
+            $"your planet's Infrastructure window ({sys}) is {wantW:0} wide ({(gs.DrawerShown ? "beside Sibyl's open panel" : "two columns")}) and nothing in it asks for more ({st0?.Want:0} wanted in {st0?.Width:0})");
         string text = gs.MgText(key);
         Expect(text.Contains($"{sys.ToUpperInvariant()}: INFRASTRUCTURE") && new[] { "System energy", "Raw material", "Construction yards", "Orbital shipyards", "Training facilities", "Buildings", "Build", "How many" }.All(x => text.Contains(x, StringComparison.OrdinalIgnoreCase)),
             "it has the design's parts: " + text.Replace("\n", " / "));
