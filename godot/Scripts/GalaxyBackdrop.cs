@@ -15,7 +15,7 @@ public partial class GalaxyBackdrop : Control
     // the approved two-arm spiral the systems were laid out on (specs/creative/galaxy-shape/README.md, build_gal.py):
     // disc radius 480 units, arm pitch 17 degrees, arms start at 67 degrees; the winding is 1/tan(pitch) * 0.35 per e-fold of radius
     // (the arm start and pitch are now the look's: GalaxyLook "phase" and "pitch")
-    const float DiscRadius = 480f;
+    internal const float DiscRadius = 480f;
     const float WindScale = 0.35f;
     const int DensitySize = 128;      // the density map's pixels per side, over the centre +- 1.15 disc radii
     const float DensitySigma = 0.055f; // the blur of each system on the density map, in disc radii
@@ -42,7 +42,7 @@ public partial class GalaxyBackdrop : Control
         _material.SetShaderParameter("galaxy_radius", DiscRadius);
         _material.SetShaderParameter("density", DensityMap(centre, systems));
         _look = GalaxyLook.Load();
-        ApplyLook(_look);
+        ApplyLook(_material, _look);
         // the dither's dots are whole buffer pixels shown enlarged, so they must not be smoothed
         if (_look.DitherOn) TextureFilter = TextureFilterEnum.Nearest;
         SetProcess(_look.Moves);
@@ -54,8 +54,9 @@ public partial class GalaxyBackdrop : Control
         AddChild(_buffer);
     }
 
-    /// <summary>The look's numbers into the shader, as the Galaxy Maker's draw() hands them to its own.</summary>
-    void ApplyLook(GalaxyLook l)
+    /// <summary>The look's numbers into the shader, as the Galaxy Maker's draw() hands them to its own. Also used by the ship
+    /// illustrations, which show a piece of the same galaxy behind each ship (ShipPortrait).</summary>
+    internal static void ApplyLook(ShaderMaterial _material, GalaxyLook l)
     {
         _material.SetShaderParameter("arm", new Vector4(Mathf.DegToRad(l["phase"]), WindScale / Mathf.Tan(Mathf.DegToRad(l["pitch"])), l["sharp"], l["wobble"]));
         _material.SetShaderParameter("light_mix", new Vector4(l["bulge"], l["bulgeSize"], l["disc"], l["arms"]));

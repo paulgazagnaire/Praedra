@@ -26,8 +26,16 @@ public static class ShipPortrait
     // A small card (the Fleet window's 136 x 80) keeps 2: at 3 a ship that small turns to mush.
     const float DotPx = 3f, SmallDotPx = 2f;
     const int SmallBox = 200;
-    /// <summary>The tile behind an illustration: lighter than the other picture tiles, so the Hand's dark hulls stand off it (Paul 2026-12-15).</summary>
-    public static readonly Color Tile = new("242c40");
+    /// <summary>The tile under an illustration while it is being drawn, and the light added to the space behind the ship: lighter than the
+    /// other picture tiles, so the Hand's dark hulls stand off it (Paul 2026-12-15).</summary>
+    public static readonly Color Tile = new("1a2133");
+    // Behind every ship: a piece of the map's own galaxy (GalaxyBackdrop.gdshader with the look of galaxy-backdrop.json; Paul 2026-12-15:
+    // "the flat background color is so ... boring ... You already have the code to generate the galaxy background. Re-use it"), a
+    // different piece for each class, still (no movement), dithered with the illustration's own dot. SpaceSpan: how much of the disc's
+    // radius the picture's width shows. SpaceGain: the galaxy's light is kept dim on the map; here it is the picture, so it is raised.
+    const float SpaceSpan = 0.42f, SpaceGain = 0.5f;
+    static GalaxyLook _look;
+    static ImageTexture _flatDensity;
     const int Keep = 96; // pictures kept ready (every class at two box sizes and more); older ones are drawn again when next shown
 
     static readonly Dictionary<(string Cls, int W, int H), ImageTexture> _made = new();
@@ -133,6 +141,54 @@ public static class ShipPortrait
         return (mid + back * dist, mid, radius);
     }
 
+    /// <summary>The ship over its piece of space. The space is lifted by <see cref="Tile"/> so no hull is darker than what is behind it.</summary>
+    static Image Compose(Image ship, Image back, int w, int h, int d)
+    {
+        var o = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
+        o.Fill(Tile);
+        if (back != null && !back.IsEmpty())
+        {
+            if (back.GetFormat() != Image.Format.Rgba8) back.Convert(Image.Format.Rgba8);
+            back.Resize(back.GetWidth() * d, back.GetHeight() * d, Image.Interpolation.Nearest);
+            byte[] b = back.GetData(), t = o.GetData();
+            int bwid = back.GetWidth();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int bi = (y * bwid + x) * 4, ti = (y * w + x) * 4;
+                    for (int c = 0; c < 3; c++) t[ti + c] = (byte)Math.Min(255, t[ti + c] + (int)(b[bi + c] * SpaceGain));
+                }
+            o = Image.CreateFromData(w, h, false, Image.Format.Rgba8, t);
+        }
+        o.BlendRect(ship, new Rect2I(0, 0, w, h), Vector2I.Zero);
+        return o;
+    }
+
+    /// <summary>The galaxy shader set to show one class's own piece of the disc, still, one buffer pixel per dot.</summary>
+    static ShaderMaterial SpaceMaterial(string cls, int bw, int bh)
+    {
+        _look ??= GalaxyLook.Load();
+        var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/GalaxyBackdrop.gdshader") };
+        GalaxyBackdrop.ApplyLook(m, _look);
+        _flatDensity ??= ImageTexture.CreateFromImage(Image.CreateFromData(1, 1, false, Image.Format.L8, new byte[] { 128 })); // no map here: evenly crowded
+        m.SetShaderParameter("density", _flatDensity);
+        // where in the disc: from the class's name, so a class always has the same sky and two classes rarely share one
+        uint hsh = 2166136261; foreach (char ch in cls) hsh = (hsh ^ ch) * 16777619;
+        float ang = (hsh & 0xffff) / 65535f * Mathf.Tau, rad = 0.22f + ((hsh >> 16) & 0xff) / 255f * 0.5f;
+        float R = GalaxyBackdrop.DiscRadius;
+        m.SetShaderParameter("galaxy_center", Vector2.Zero);
+        m.SetShaderParameter("galaxy_radius", R);
+        m.SetShaderParameter("view_size", new Vector2(bw, bh));
+        m.SetShaderParameter("view_center", new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * rad * R);
+        m.SetShaderParameter("px_per_unit", bw / (SpaceSpan * R));
+        m.SetShaderParameter("pixel_scale", 1f);
+        m.SetShaderParameter("buffer_px", new Vector2(bw, bh));
+        m.SetShaderParameter("time", 0f);
+        m.SetShaderParameter("move", Vector4.Zero);
+        m.SetShaderParameter("glitch_a", new Vector4(0f, 8f, 0.3f, 8f)); // no glitch tiles: they would fight the ship for the eye
+        return m;
+    }
+
     static async void Draw(SceneTree tree, string cls, int w, int h, ImageTexture into, float dot)
     {
         try { await DrawNow(tree, cls, w, h, into, dot); }
@@ -160,6 +216,11 @@ public static class ShipPortrait
                 foreach (var p in mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) points.Add(mi.Transform * p);
         }
         port.AddChild(ship);
+        // the space behind: one buffer pixel per dither dot, as the map draws it
+        int d = Math.Max(1, Mathf.RoundToInt(dot)), bw = (w + d - 1) / d, bh = (h + d - 1) / d;
+        var space = new SubViewport { Size = new Vector2I(bw, bh), Disable3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, GuiDisableInput = true };
+        space.AddChild(new ColorRect { Material = SpaceMaterial(cls, bw, bh), Size = new Vector2(bw, bh), MouseFilter = Control.MouseFilterEnum.Ignore });
+        tree.Root.CallDeferred(Node.MethodName.AddChild, space);
         var (eye, target, radius) = Frame(points, (float)w / h);
         float dist = eye.DistanceTo(target);
         var cam = new Camera3D { Fov = FovDeg, Near = Math.Max(dist - radius * 2.2f, dist * 0.02f), Far = dist + radius * 2.2f, Current = true };
@@ -173,13 +234,15 @@ public static class ShipPortrait
         if (GodotObject.IsInstanceValid(port))
         {
             var img = port.GetTexture()?.GetImage(); // null with no screen (headless test runs): the picture stays empty
+            var back = GodotObject.IsInstanceValid(space) ? space.GetTexture()?.GetImage() : null;
             if (img != null && !img.IsEmpty() && img.GetWidth() == w && img.GetHeight() == h)
             {
                 if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
-                into.Update(img);
+                into.Update(Compose(img, back, w, h, d));
             }
             port.QueueFree();
         }
+        if (GodotObject.IsInstanceValid(space)) space.QueueFree();
     }
 }
 
