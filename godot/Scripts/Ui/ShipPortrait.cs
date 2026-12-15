@@ -146,7 +146,7 @@ public static class ShipPortrait
     {
         var o = Image.CreateEmpty(w, h, false, Image.Format.Rgba8);
         o.Fill(Tile);
-        if (back != null && !back.IsEmpty())
+        if (back != null && !back.IsEmpty() && back.GetWidth() * d >= w && back.GetHeight() * d >= h)
         {
             if (back.GetFormat() != Image.Format.Rgba8) back.Convert(Image.Format.Rgba8);
             back.Resize(back.GetWidth() * d, back.GetHeight() * d, Image.Interpolation.Nearest);
@@ -204,45 +204,53 @@ public static class ShipPortrait
             Size = new Vector2I(w, h), OwnWorld3D = true, TransparentBg = true, Msaa3D = Viewport.Msaa.Disabled, // hard edges: a dither has no half tones
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always, HandleInputLocally = false, GuiDisableInput = true,
         };
-        var ship = ShipModels.Spawn(cls, far: false);
-        var points = new List<Vector3>();
-        foreach (var child in ship.GetChildren())
+        SubViewport space = null;
+        try
         {
-            if (child is not MeshInstance3D mi || mi.Mesh == null) continue;
-            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                if (mi.Mesh.SurfaceGetMaterial(s) == ShipModels.HullMaterial) mi.SetSurfaceOverrideMaterial(s, Hull(dot));
-            // each surface's own corners (shared ones once), not a copy of every triangle
-            for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                foreach (var p in mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) points.Add(mi.Transform * p);
-        }
-        port.AddChild(ship);
-        // the space behind: one buffer pixel per dither dot, as the map draws it
-        int d = Math.Max(1, Mathf.RoundToInt(dot)), bw = (w + d - 1) / d, bh = (h + d - 1) / d;
-        var space = new SubViewport { Size = new Vector2I(bw, bh), Disable3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, GuiDisableInput = true };
-        space.AddChild(new ColorRect { Material = SpaceMaterial(cls, bw, bh), Size = new Vector2(bw, bh), MouseFilter = Control.MouseFilterEnum.Ignore });
-        tree.Root.CallDeferred(Node.MethodName.AddChild, space);
-        var (eye, target, radius) = Frame(points, (float)w / h);
-        float dist = eye.DistanceTo(target);
-        var cam = new Camera3D { Fov = FovDeg, Near = Math.Max(dist - radius * 2.2f, dist * 0.02f), Far = dist + radius * 2.2f, Current = true };
-        port.AddChild(cam);
-        cam.LookAtFromPosition(eye, target, Vector3.Up);
-        tree.Root.CallDeferred(Node.MethodName.AddChild, port); // deferred: the picture may be asked for while the tree is being built
-        await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
-        // two drawn frames: the first may already have been on its way when the picture was asked for
-        await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
-        if (GodotObject.IsInstanceValid(port))
-        {
-            var img = port.GetTexture()?.GetImage(); // null with no screen (headless test runs): the picture stays empty
-            var back = GodotObject.IsInstanceValid(space) ? space.GetTexture()?.GetImage() : null;
-            if (img != null && !img.IsEmpty() && img.GetWidth() == w && img.GetHeight() == h)
+            var ship = ShipModels.Spawn(cls, far: false);
+            var points = new List<Vector3>();
+            foreach (var child in ship.GetChildren())
             {
-                if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
-                into.Update(Compose(img, back, w, h, d));
+                if (child is not MeshInstance3D mi || mi.Mesh == null) continue;
+                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                    if (mi.Mesh.SurfaceGetMaterial(s) == ShipModels.HullMaterial) mi.SetSurfaceOverrideMaterial(s, Hull(dot));
+                // each surface's own corners (shared ones once), not a copy of every triangle
+                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                    foreach (var p in mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex].AsVector3Array()) points.Add(mi.Transform * p);
             }
-            port.QueueFree();
+            port.AddChild(ship);
+            // the space behind: one buffer pixel per dither dot, as the map draws it
+            int d = Math.Max(1, Mathf.RoundToInt(dot)), bw = (w + d - 1) / d, bh = (h + d - 1) / d;
+            space = new SubViewport { Size = new Vector2I(bw, bh), Disable3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, GuiDisableInput = true };
+            space.AddChild(new ColorRect { Material = SpaceMaterial(cls, bw, bh), Size = new Vector2(bw, bh), MouseFilter = Control.MouseFilterEnum.Ignore });
+            tree.Root.CallDeferred(Node.MethodName.AddChild, space);
+            var (eye, target, radius) = Frame(points, (float)w / h);
+            float dist = eye.DistanceTo(target);
+            var cam = new Camera3D { Fov = FovDeg, Near = Math.Max(dist - radius * 2.2f, dist * 0.02f), Far = dist + radius * 2.2f, Current = true };
+            port.AddChild(cam);
+            cam.LookAtFromPosition(eye, target, Vector3.Up);
+            tree.Root.CallDeferred(Node.MethodName.AddChild, port); // deferred: the picture may be asked for while the tree is being built
+            await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+            // two drawn frames: the first may already have been on its way when the picture was asked for
+            await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            await tree.ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw);
+            if (GodotObject.IsInstanceValid(port))
+            {
+                var img = port.GetTexture()?.GetImage(); // null with no screen (headless test runs): the picture stays empty
+                var back = GodotObject.IsInstanceValid(space) ? space.GetTexture()?.GetImage() : null;
+                if (img != null && !img.IsEmpty() && img.GetWidth() == w && img.GetHeight() == h)
+                {
+                    if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
+                    into.Update(Compose(img, back, w, h, d));
+                }
+            }
         }
-        if (GodotObject.IsInstanceValid(space)) space.QueueFree();
+        finally
+        {
+            // whatever happened above, neither buffer may stay in the tree: it would be drawn every frame for the rest of the session
+            if (GodotObject.IsInstanceValid(port)) port.QueueFree();
+            if (space != null && GodotObject.IsInstanceValid(space)) space.QueueFree();
+        }
     }
 }
 
