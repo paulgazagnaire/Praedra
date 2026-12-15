@@ -1022,6 +1022,7 @@ public partial class GameScreen
         {
             var pic = ShipPortrait.Rect(drawn, new Vector2(CardW, CardPicH));
             pic.SetMeta("ship", cls);
+            if (ink != Ui.You) pic.Modulate = new Color(1, 1, 1, 0.45f); // a unit that cannot act now: dimmed, as its icon was drawn in the soft grey
             return pic;
         }
         return UnitPicIcon(kind, hand, size4, ink, cls);

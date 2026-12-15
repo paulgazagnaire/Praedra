@@ -96,7 +96,11 @@ public static class ShipPortrait
         v.AddThemeConstantOverride("separation", 8);
         v.AddChild(Rect(tex, new Vector2(w, h)));
         if (!string.IsNullOrEmpty(text))
-            v.AddChild(new Label { Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(w, 0) });
+        {
+            var words = Look.Words(text, 12, Look.Text); // the game's hover words, not the default font
+            words.AutowrapMode = TextServer.AutowrapMode.WordSmart; words.CustomMinimumSize = new Vector2(w, 0);
+            v.AddChild(words);
+        }
         return v;
     }
 
