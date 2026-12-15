@@ -1,0 +1,51 @@
+[
+ {
+  "file": "00-artboard.html",
+  "name": "Research - the Hand - full screen - 2026-12-15",
+  "parent": null,
+  "divs": 1,
+  "note": "create the artboard (root): name, 1440x860, styles"
+ },
+ {
+  "file": "01-head.html",
+  "name": "head",
+  "parent": "artboard",
+  "divs": 6,
+  "note": ""
+ },
+ {
+  "file": "02-body.html",
+  "name": "body",
+  "parent": "artboard",
+  "divs": 1,
+  "note": "flex row, gap 16, padding 16/20/4"
+ },
+ {
+  "file": "03-facilities.html",
+  "name": "left",
+  "parent": "body",
+  "divs": 585,
+  "note": "left column, 496 wide"
+ },
+ {
+  "file": "04-centre.html",
+  "name": "centre",
+  "parent": "body",
+  "divs": 756,
+  "note": "centre column, 328 wide"
+ },
+ {
+  "file": "05-ships.html",
+  "name": "track Ships",
+  "parent": "body",
+  "divs": 1018,
+  "note": "right column, 544 wide"
+ },
+ {
+  "file": "06-picker.html",
+  "name": "picker",
+  "parent": "artboard",
+  "divs": 173,
+  "note": "position:absolute left 578 top 356; re-apply after writing"
+ }
+]
