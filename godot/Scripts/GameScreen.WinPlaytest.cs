@@ -187,6 +187,8 @@ public partial class GameScreen
     /// <summary>Why a card of the Infrastructure window of a system cannot be ordered (its hover's reason), or null.</summary>
     internal string InfraWhy(string system, string card) => InfraState(system) == null ? null : _shownBuildRows.FirstOrDefault(b => b.Row.Name == card)?.Why;
 
+    internal bool DrawerShown => DrawerOpen;
+
     internal (string Cell, int Page, List<(string Name, bool Usable)> Cards, float Want, float Width)? InfraState(string system)
     {
         if (_mgWins.FirstOrDefault(w => w.Kind == MgKind.Infra && w.System == system) is not { } w) return null;
@@ -210,7 +212,7 @@ public partial class GameScreen
     }
 
     /// <summary>
-    /// The open windows that are not one or two columns wide (459 or 934, rule W4), or whose head, page or panel asks for more than that, as
+    /// The open windows that are not one or two columns wide (459 or 934, rule W4; a wide one beside Sibyl's open panel takes what is left there), or whose head, page or panel asks for more than that, as
     /// "key: wanted in width". A font or padding change widens a window and nothing else fails (review 39: Infrastructure at 708).
     /// </summary>
     internal List<string> WidthProblems()
@@ -221,7 +223,7 @@ public partial class GameScreen
             RebuildMg(w);
             float width = WidthOf(w);
             float want = Math.Max(Math.Max(w.Head.GetCombinedMinimumSize().X, w.Body.GetCombinedMinimumSize().X + 2 * WinPad) + 2, w.Panel.GetCombinedMinimumSize().X);
-            if (width is not (MgWidth or WideWidth) || want > width + 0.5f) bad.Add($"{w.Key}{(w.Kind == MgKind.Infra ? $" page {w.Page}" : "")}: {want:0} in {width:0}");
+            if ((width is not (MgWidth or WideWidth) && width != w.Beside) || want > width + 0.5f) bad.Add($"{w.Key}{(w.Kind == MgKind.Infra ? $" page {w.Page}" : "")}: {want:0} in {width:0}");
         }
         return bad;
     }

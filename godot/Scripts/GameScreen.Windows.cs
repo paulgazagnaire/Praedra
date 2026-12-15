@@ -42,6 +42,7 @@ public partial class GameScreen
         public string Tab;      // the tab shown
         public bool Min;        // folded to its head
         public bool Wide;       // two columns wide: your planet's Infrastructure (Paul 2026-11-14: two columns, no scrolling)
+        public float Beside;    // beside Sibyl's open panel, where two columns don't fit: the narrower width a wide window takes there (0: its own)
         public PanelContainer Panel;
         public MarginContainer HeadPad, BodyPad;
         public VBoxContainer Head, Body;
@@ -99,17 +100,30 @@ public partial class GameScreen
     // "ui-update-dec-14-columns", 2026-12-14: four of 344 were "too cramped and crowded"; before that, 2026-11-03, four side by side)
     const int MgWidth = 459;
     const int SlotGap = 16;
-    // the wide Infrastructure window: the build column (three build tiles a row), the gap, and the planet column (two yard cards or three
-    // tiles a row) taking what is left after the window's edges, margins and scroll grabber (BodyWidth)
-    const int InfraRight = 3 * TileW + 2 * 6;
     // The Infrastructure window spans two columns: 459 + 16 + 459 = 934 (Paul's frame "ui-update-dec-14-columns-2", 2026-12-15: 929 there,
     // 760 the day before; 934 keeps it on the column grid, so the column beside it stays 16 away)
     const int WideWidth = 2 * MgWidth + SlotGap;
     // Dialogs keep the sizes they had (one and two of the old 344 columns): the frames of 2026-12-14 resize the windows only
     const int DialogNarrow = 344, DialogWide = 698;
-    const int InfraLeft = WideWidth - 34 - 4 - WinGap - InfraRight;
 
-    static float WidthOf(MgWin w) => w.Wide ? WideWidth : MgWidth;
+    static float WidthOf(MgWin w) => w.Wide ? (w.Beside > 0 ? w.Beside : WideWidth) : MgWidth;
+
+    /// <summary>Two columns (934) and Sibyl's open panel (512) don't fit side by side on a 1440 wide screen: beside the open panel a wide window
+    /// takes what is left between the screen's edge and the panel, 904 there, rather than hiding the panel's tabs (Ponytail on #627). 0 when it
+    /// keeps its own width.</summary>
+    float BesideWidth(MgWin w)
+    {
+        if (!w.Wide || !DrawerOpen || _mgLayer == null) return 0;
+        float room = _mgLayer.Size.X - DrawerWidth - 16 - 8;   // 16 from the left edge, as the columns; 8 clear of the panel
+        return room >= WideWidth ? 0 : Math.Max(MgWidth, MathF.Floor(room));
+    }
+
+    /// <summary>A wide window takes its width beside or away from Sibyl's panel, and is rebuilt when that changes, so its cards follow.</summary>
+    void FitBesideDrawer()
+    {
+        foreach (var w in _mgWins.ToList())
+            if (BesideWidth(w) != w.Beside) RebuildMg(w);
+    }
 
     /// <summary>A planet's Infrastructure window is wide (two columns, 934, Paul's frame of 2026-12-15): what stands there on the left, what it can build on the right, so it
     /// needs no scrolling (Paul 2026-11-14, impeccable critique); one you don't hold has the same window (Paul 2026-11-24). A fleet's window
@@ -151,6 +165,7 @@ public partial class GameScreen
             w = new MgWin { Kind = kind, System = system, Fleet = fleet, Tab = tab };
             if (kind == MgKind.Infra) w.Shows = TabOfSection(_buildSection);   // the yard last opened
             w.Wide = WantsWide(w);
+            w.Beside = BesideWidth(w);
             BuildMgWin(w);
             _mgWins.Add(w);
             PlaceNew(w);
@@ -353,6 +368,7 @@ public partial class GameScreen
     void StepAsideForDrawer()
     {
         if (_mgLayer == null) return;
+        FitBesideDrawer();
         float edge = _mgLayer.Size.X - DrawerWidth;
         int stacked = 0;   // no free column left: the windows step aside one over the other, each a head lower than the last, so the one
                            // under keeps its name and its buttons (review 32; with three wide columns two windows can stack here)
@@ -394,6 +410,7 @@ public partial class GameScreen
         foreach (var (w, (from, to)) in _asideForDrawer)
             if (_mgWins.Contains(w) && IsInstanceValid(w.Panel) && w.Panel.Position == to) { w.Panel.Position = from; Fit(w, w.Scroll.ScrollVertical); }
         _asideForDrawer.Clear();
+        FitBesideDrawer();   // a wide window narrowed beside the panel takes its two columns again
     }
 
     void ToggleMin(MgWin w)
@@ -501,9 +518,10 @@ public partial class GameScreen
         NewDay();
         if (w.Kind == MgKind.Fleet && (!S.Game.State.Fleets.TryGetValue(w.Fleet, out var gone) || gone.Side != Me)) { CloseMgmt(w); return; } // merged away or lost
         float keep = w.Scroll.ScrollVertical;
-        if (WantsWide(w) != w.Wide)   // the planet changed hands while its window was open
+        if (WantsWide(w) != w.Wide || BesideWidth(w) != w.Beside)   // the planet changed hands while its window was open, or Sibyl's panel opened or shut
         {
-            w.Wide = !w.Wide;
+            w.Wide = WantsWide(w);
+            w.Beside = BesideWidth(w);
             w.Panel.CustomMinimumSize = new Vector2(WidthOf(w), 0);
             w.Body.CustomMinimumSize = new Vector2(BodyWidth(w), 0);
             w.Panel.Position = ClampWin(w.Panel.Position, new Vector2(WidthOf(w), 200));
