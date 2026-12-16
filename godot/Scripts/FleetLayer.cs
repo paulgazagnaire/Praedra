@@ -140,12 +140,13 @@ public partial class FleetLayer : Control
     }
 
     /// <summary>Where a parked marker goes: left of the dot at 9 o'clock (Paul 2026-12-14: "Put the orbiting fleet icon to the left of the
-    /// system"), just outside the system's outermost ring, seal or fire; the enemy's (slot 1) one place further left than yours (slot 0).</summary>
+    /// system"), outside the system's outermost ring, seal or fire, ParkedExtraGap further out; the enemy's (slot 1) one place further left
+    /// than yours (slot 0). The fleet's name is placed from the marker, so it moves with it.</summary>
     Vector2 ParkedAt(int system, int slot)
     {
         var map = Map;
-        // the marker reaches 8 px right of its centre with its dark outline; SphereMargin (2 px) of air between it and the system
-        float first = Mathf.Max(13f, map.ReachLeft(system) + 8f + GalaxyView.SphereMargin);
+        // the marker reaches 8 px right of its centre with its dark outline; SphereMargin (2 px) of air between it and the system, plus ParkedExtraGap
+        float first = Mathf.Max(13f, map.ReachLeft(system) + 8f + GalaxyView.SphereMargin) + ParkedExtraGap;
         return map.SystemScreen(system) + new Vector2(-first - 16f * slot, 0f);
     }
 
@@ -688,6 +689,8 @@ public partial class FleetLayer : Control
 
     /// <summary>Where a parked fleet points: up-right (Paul 2026-11-22).</summary>
     internal static readonly Vector2 ParkedHeading = new Vector2(1, -1).Normalized();
+    /// <summary>Extra px between a parked fleet marker (and so its name) and its system: Paul 2026-12-16, "move the fleet icon and text 4 px to the left".</summary>
+    internal const float ParkedExtraGap = 4f;
     /// <summary>The light's eight directions, clockwise from the top left (screen y grows down).</summary>
     static readonly Vector2I[] LightDirs = { new(-1, -1), new(0, -1), new(1, -1), new(1, 0), new(1, 1), new(0, 1), new(-1, 1), new(-1, 0) };
     const int TopLeft = 0;
