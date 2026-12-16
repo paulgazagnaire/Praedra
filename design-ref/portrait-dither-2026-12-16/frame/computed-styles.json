@@ -1,0 +1,404 @@
+{
+  "a2HED": {
+    "display": "flex",
+    "flexDirection": "column",
+    "alignItems": "center",
+    "borderRadius": "2px",
+    "width": "136px",
+    "padding": "8px",
+    "gap": 8,
+    "backgroundColor": "#0C0F17"
+  },
+  "a2HEE": {
+    "width": "120px",
+    "height": "72px",
+    "justifyItems": "center",
+    "alignContent": "center",
+    "borderRadius": "1px",
+    "flexShrink": 0,
+    "backgroundColor": "#090B11"
+  },
+  "a2HEF": {
+    "width": "32px",
+    "height": "32px",
+    "overflow": "visible",
+    "position": "relative"
+  },
+  "a2HFQ": {
+    "fontSize": "16px",
+    "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+    "textAlign": "center",
+    "alignSelf": "stretch",
+    "lineHeight": "20px",
+    "whiteSpace": "pre-wrap",
+    "color": "#B8C2E0"
+  },
+  "a2HEG": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "2px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#C5DDE7"
+  },
+  "a2HEH": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "2px",
+    "width": "10px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HEI": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "4px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HEJ": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "4px",
+    "width": "12px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HEK": {
+    "position": "absolute",
+    "left": "6px",
+    "top": "6px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HEL": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "6px",
+    "width": "14px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HEM": {
+    "position": "absolute",
+    "left": "22px",
+    "top": "6px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HEN": {
+    "position": "absolute",
+    "left": "6px",
+    "top": "8px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HEO": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "8px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HEP": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "8px",
+    "width": "14px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HEQ": {
+    "position": "absolute",
+    "left": "24px",
+    "top": "8px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HER": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "10px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HES": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "10px",
+    "width": "12px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HET": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "12px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HEU": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "12px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HEV": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "12px",
+    "width": "6px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HEW": {
+    "position": "absolute",
+    "left": "18px",
+    "top": "12px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HEX": {
+    "position": "absolute",
+    "left": "20px",
+    "top": "12px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HEY": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "14px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HEZ": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "14px",
+    "width": "10px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HF0": {
+    "position": "absolute",
+    "left": "20px",
+    "top": "14px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HF1": {
+    "position": "absolute",
+    "left": "8px",
+    "top": "16px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HF2": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "16px",
+    "width": "10px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HF3": {
+    "position": "absolute",
+    "left": "20px",
+    "top": "16px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HF4": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "18px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HF5": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "18px",
+    "width": "6px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HF6": {
+    "position": "absolute",
+    "left": "18px",
+    "top": "18px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HF7": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "20px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HF8": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "20px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HF9": {
+    "position": "absolute",
+    "left": "4px",
+    "top": "22px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFA": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "22px",
+    "width": "6px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFB": {
+    "position": "absolute",
+    "left": "18px",
+    "top": "22px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFC": {
+    "position": "absolute",
+    "left": "2px",
+    "top": "24px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFD": {
+    "position": "absolute",
+    "left": "4px",
+    "top": "24px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFE": {
+    "position": "absolute",
+    "left": "12px",
+    "top": "24px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFF": {
+    "position": "absolute",
+    "left": "14px",
+    "top": "24px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFG": {
+    "position": "absolute",
+    "left": "16px",
+    "top": "24px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFH": {
+    "position": "absolute",
+    "left": "18px",
+    "top": "24px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFI": {
+    "position": "absolute",
+    "left": "26px",
+    "top": "24px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFJ": {
+    "position": "absolute",
+    "left": "2px",
+    "top": "26px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFK": {
+    "position": "absolute",
+    "left": "4px",
+    "top": "26px",
+    "width": "6px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFL": {
+    "position": "absolute",
+    "left": "10px",
+    "top": "26px",
+    "width": "4px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HFM": {
+    "position": "absolute",
+    "left": "14px",
+    "top": "26px",
+    "width": "2px",
+    "height": "2px",
+    "backgroundColor": "#A9CFE5"
+  },
+  "a2HFN": {
+    "position": "absolute",
+    "left": "16px",
+    "top": "26px",
+    "width": "4px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  },
+  "a2HFO": {
+    "position": "absolute",
+    "left": "20px",
+    "top": "26px",
+    "width": "8px",
+    "height": "2px",
+    "backgroundColor": "#70A8DA"
+  },
+  "a2HFP": {
+    "position": "absolute",
+    "left": "2px",
+    "top": "28px",
+    "width": "26px",
+    "height": "2px",
+    "backgroundColor": "#2D5188"
+  }
+}

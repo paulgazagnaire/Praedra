@@ -1,0 +1,558 @@
+{
+  "file": {
+    "id": "01M4XB1NAX45Y7V9FT3DQMTQK1",
+    "name": "Praedra",
+    "page": "UIs---V2--human",
+    "pageId": "p-3-1"
+  },
+  "exportedAt": "2026-12-16",
+  "parent": {
+    "id": "a2HED",
+    "name": "card-component-test",
+    "type": "Frame",
+    "worldX": -2297,
+    "worldY": 10331,
+    "w": 136,
+    "h": 136,
+    "styles": {
+      "display": "flex",
+      "flexDirection": "column",
+      "alignItems": "center",
+      "borderRadius": "2px",
+      "width": "136px",
+      "padding": "8px",
+      "gap": 8,
+      "backgroundColor": "#0C0F17"
+    }
+  },
+  "frame": {
+    "id": "a2HEE",
+    "name": "illustration-portrait-dither-test",
+    "type": "Frame",
+    "x": 8,
+    "y": 8,
+    "worldX": -2289,
+    "worldY": 10339,
+    "w": 120,
+    "h": 72,
+    "styles": {
+      "width": "120px",
+      "height": "72px",
+      "justifyItems": "center",
+      "alignContent": "center",
+      "borderRadius": "1px",
+      "flexShrink": 0,
+      "backgroundColor": "#090B11"
+    },
+    "children": [
+      {
+        "id": "a2HEF",
+        "name": "game-icon-leader-civil",
+        "type": "Frame",
+        "x": 44,
+        "y": 20,
+        "worldX": -2245,
+        "worldY": 10359,
+        "w": 32,
+        "h": 32,
+        "styles": {
+          "width": "32px",
+          "height": "32px",
+          "overflow": "visible",
+          "position": "relative"
+        },
+        "children": [
+          {
+            "id": "a2HEG",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 2,
+            "w": 2,
+            "h": 2,
+            "fill": "#C5DDE7"
+          },
+          {
+            "id": "a2HEH",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 2,
+            "w": 10,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HEI",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 4,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HEJ",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 4,
+            "w": 12,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HEK",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 6,
+            "y": 6,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HEL",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 6,
+            "w": 14,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HEM",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 22,
+            "y": 6,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HEN",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 6,
+            "y": 8,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HEO",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 8,
+            "w": 2,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HEP",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 8,
+            "w": 14,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HEQ",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 24,
+            "y": 8,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HER",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 10,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HES",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 10,
+            "w": 12,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HET",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 12,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HEU",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 12,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HEV",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 12,
+            "w": 6,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HEW",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 18,
+            "y": 12,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HEX",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 20,
+            "y": 12,
+            "w": 2,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HEY",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 14,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HEZ",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 14,
+            "w": 10,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HF0",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 20,
+            "y": 14,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HF1",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 8,
+            "y": 16,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HF2",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 16,
+            "w": 10,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HF3",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 20,
+            "y": 16,
+            "w": 2,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HF4",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HF5",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 18,
+            "w": 6,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HF6",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 18,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HF7",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 20,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HF8",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 20,
+            "w": 8,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HF9",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 4,
+            "y": 22,
+            "w": 8,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFA",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 22,
+            "w": 6,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFB",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 18,
+            "y": 22,
+            "w": 8,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFC",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 2,
+            "y": 24,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFD",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 4,
+            "y": 24,
+            "w": 8,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFE",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 12,
+            "y": 24,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFF",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 14,
+            "y": 24,
+            "w": 2,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFG",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 16,
+            "y": 24,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFH",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 18,
+            "y": 24,
+            "w": 8,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFI",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 26,
+            "y": 24,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFJ",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 2,
+            "y": 26,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFK",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 4,
+            "y": 26,
+            "w": 6,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFL",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 10,
+            "y": 26,
+            "w": 4,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HFM",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 14,
+            "y": 26,
+            "w": 2,
+            "h": 2,
+            "fill": "#A9CFE5"
+          },
+          {
+            "id": "a2HFN",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 16,
+            "y": 26,
+            "w": 4,
+            "h": 2,
+            "fill": "#2D5188"
+          },
+          {
+            "id": "a2HFO",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 20,
+            "y": 26,
+            "w": 8,
+            "h": 2,
+            "fill": "#70A8DA"
+          },
+          {
+            "id": "a2HFP",
+            "name": "Rectangle",
+            "type": "Rectangle",
+            "x": 2,
+            "y": 28,
+            "w": 26,
+            "h": 2,
+            "fill": "#2D5188"
+          }
+        ]
+      }
+    ]
+  },
+  "sibling": {
+    "id": "a2HFQ",
+    "name": "Gleaner",
+    "type": "Text",
+    "x": 8,
+    "y": 88,
+    "w": 120,
+    "h": 40,
+    "text": "Cassia\nRavilla",
+    "styles": {
+      "fontSize": "16px",
+      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+      "textAlign": "center",
+      "alignSelf": "stretch",
+      "lineHeight": "20px",
+      "whiteSpace": "pre-wrap",
+      "color": "#B8C2E0"
+    }
+  },
+  "imageLayers": [],
+  "palette": {
+    "#C5DDE7": "highlight (1 px-block)",
+    "#A9CFE5": "light",
+    "#70A8DA": "mid",
+    "#2D5188": "shadow",
+    "#090B11": "portrait box bg",
+    "#0C0F17": "card bg",
+    "#B8C2E0": "name text"
+  }
+}
