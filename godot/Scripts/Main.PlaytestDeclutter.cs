@@ -80,6 +80,10 @@ public partial class Main
                 float sealLeft = gs.SystemOnScreen(home).X - gs.ReachLeft(home);
                 Expect(p.X + 7f <= sealLeft && Mathf.Abs(p.Y - gs.SystemOnScreen(home).Y) < 1f,
                     $"{parked.Name} parked at {home} sits at 9 o'clock, left of its seal (mark's right side {p.X + 7f:0}, seal from {sealLeft:0}; Paul 2026-12-14)");
+                // Paul 2026-12-16: "move the fleet icon and text 4 px to the left": outline edge (8 px right of the centre), margin, then 4 px more
+                float air = sealLeft - (p.X + 8f);
+                Expect(air >= GalaxyView.SphereMargin + FleetLayer.ParkedExtraGap - 0.5f,
+                    $"{parked.Name}'s mark keeps {GalaxyView.SphereMargin + FleetLayer.ParkedExtraGap:0} px from its seal (margin + 4 px, Paul 2026-12-16): {air:0.0}");
             }
             else Expect(false, $"{parked.Name} has a marker on the map");
         }
