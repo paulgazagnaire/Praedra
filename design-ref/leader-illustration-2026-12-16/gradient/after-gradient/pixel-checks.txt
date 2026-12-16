@@ -1,0 +1,9 @@
+Paul test-gradient frame, after vs before: px>0 0, max 0
+cassia-office (Office) vs Paul frame: px>12 0, px>0 0, max 0 of 8640
+cassia-no-background (None) vs before: changed px 0, max 0, changed px in top 40 rows 0
+cassia-ship-window vs before: changed px 2090, max 50, changed px in top 40 rows 0
+cassia-ship-window-moving vs before: changed px 2063, max 50, changed px in top 40 rows 0
+cassia-city vs before: changed px 2388, max 42, changed px in top 40 rows 0
+cassia-office vs before: changed px 2387, max 46, changed px in top 40 rows 0
+frame outside the 5 shaded instances changed px: 0
+Cassia's card: changed px 2090, rows 48-79, cols 8-127
