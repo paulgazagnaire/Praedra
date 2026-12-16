@@ -1,0 +1,14 @@
+cassia-no-background 1x: 8640/8640 within 12, worst 5
+cassia-no-background frame-2x-export: 34560/34560 within 12, worst 5
+cassia-ship-window 1x: 8640/8640 within 12, worst 10
+cassia-ship-window frame-2x-export: 34560/34560 within 12, worst 10
+cassia-ship-window-moving 1x: 8640/8640 within 12, worst 6
+cassia-ship-window-moving frame-2x-export: 34560/34560 within 12, worst 6
+cassia-city 1x: 8581/8640 within 12, worst 15
+cassia-city frame-2x-export: 34324/34560 within 12, worst 15
+cassia-office 1x: 8640/8640 within 12, worst 5
+cassia-office frame-2x-export: 34560/34560 within 12, worst 5
+cassia-ship-window-2x 1x: 34560/34560 within 12, worst 10
+cassia-ship-window-2x frame-2x-export: 138240/138240 within 12, worst 10
+card leader-illustration 1x: 8640/8640 within 12, worst 10
+cassia-city 1x vs source composite: 8581/8640 within 12, worst 15
