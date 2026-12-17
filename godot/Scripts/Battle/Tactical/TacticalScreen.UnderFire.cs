@@ -59,9 +59,11 @@ public partial class TacticalScreen
         foreach (var (id, f) in _fire.OrderBy(x => x.Key))
         {
             if (!CannotReply(id, f) || !_draw.TryGetValue(id, out var d) || d.Gone || MarkerAt(d) is not Vector2 p) continue;
+            CannotReplyShown.Add(NameOf(id));
+            // at play zoom "CANNOT REPLY" lies on the plane under the ship (TacticalScreen.Rings.cs); the words over it only when far
+            if (GroundLabelsShown.TryGetValue(id, out var g) && g.Contains("CANNOT REPLY")) continue;
             float r = TacticalLook.MarkerSize(d.C?.Size ?? SizeClass.Medium) + 9;
             Text(ci, font, p + new Vector2(-40, r + 38), "cannot reply", TacticalLook.Danger);
-            CannotReplyShown.Add(NameOf(id));
         }
     }
 

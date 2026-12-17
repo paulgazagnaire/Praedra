@@ -165,6 +165,7 @@ public partial class TacticalScreen : Control
         BackdropProcess(dt);
         AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
+        long ringsAt = System.Diagnostics.Stopwatch.GetTimestamp(); DrawRings(); RingsMs = System.Diagnostics.Stopwatch.GetElapsedTime(ringsAt).TotalMilliseconds;
         DrawSpecials();
         _overlay.QueueRedraw();
         HudProcess(dt);

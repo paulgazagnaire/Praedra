@@ -65,6 +65,9 @@ public sealed class TacticalScript
         // battle film strips (Admiral, after #599): the computer admiral on both sides, fog on through the Hand's eyes, 1x, whole battles
         // 1. the main open matchup: the old "Normal, 10 against 7", now "Hopeless" (the Hand attacks into the Collective's system)
         "film-open" => Film(BattleTestSetup.Preset(BattleTestSetup.Hopeless)),
+        // ship rings and damage on the ground (Admiral, 2026-12-17): you command the Hand against the computer, mid-fight pictures at play zoom
+        "rings-first" => Play(BattleTestSetup.Preset(BattleTestSetup.FirstName)),
+        "rings-fair" => Play(BattleTestSetup.Preset(BattleTestSetup.FairName)),
         // 2. the Hand defends with an Edict and escorts against a Collective line led by a Barricade, 8% debris
         "film-edict" => Film(new BattleTestSetup
         {
@@ -161,6 +164,13 @@ public sealed class TacticalScript
     };
 
     /// <summary>A film strip's battle: the setup as given, watched (two computer admirals) with fog on through the Hand's eyes, at 1x.</summary>
+    static BattleTestSetup Play(BattleTestSetup from)
+    {
+        var s = from.Copy();
+        s.You = "Hand"; s.Enemy = "Computer"; s.Fog = true; s.Speed = 1; s.Backdrop = "planet"; s.Seed = 2; s.FieldNumber = 2;
+        return s;
+    }
+
     static BattleTestSetup Film(BattleTestSetup from)
     {
         var s = from.Copy();
@@ -172,7 +182,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind is "refused-early" or "caught" or "beaten-fired" or "fired-left" ? s.ScriptOutmatched(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind.StartsWith("rings-") ? s.ScriptRings(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind is "refused-early" or "caught" or "beaten-fired" or "fired-left" ? s.ScriptOutmatched(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -1358,6 +1368,98 @@ public partial class TacticalScreen
         sc.Check(_said.Contains("The Collective breaks off.") && !_said.Any(l => l.Contains("badly outmatched") || l.Contains("is beaten")),
                 "the feed said only \"The Collective breaks off.\" during play (Beaten is hidden from the enemy, §16.5.8)");
         await Shot(sc, $"{sc.Kind}-2-report.png");
+        sc.Finish(GetTree());
+    }
+
+    /// <summary>
+    /// Ship rings and damage on the ground (Admiral, 2026-12-17): a real battle against the computer admiral, hands off, to the middle of the
+    /// fight; pictures at play zoom and close, running and paused.
+    /// </summary>
+    public async Task ScriptRings(TacticalScript sc)
+    {
+        await Frames(10);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = false; _speed = 4;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        while (!_ended && _lastFire == null && Time.GetTicksMsec() / 1000.0 - t0 < 120) await Frames(1);
+        sc.Check(_lastFire != null, $"the fight starts (first shot at {TacticalLook.Clock(_view.Tick)})");
+        int until = _view.Tick + 450; // 45 s of fighting
+        while (!_ended && _view.Tick < until && Time.GetTicksMsec() / 1000.0 - t0 < 200) await Frames(1);
+        _speed = 1;
+        sc.Log($"mid-fight at {TacticalLook.Clock(_view.Tick)}: {_own.Count(u => Mine(u) && !u.IsSquadron)} of your ships, {AllUnits.Count(u => !Mine(u) && !u.IsSquadron)} enemy ships seen");
+        // the pictures first, at the moment the pictures before the rings were taken (first shot + 45 s, no click yet)
+        foreach (var (name, dist) in new[] { ("play", 14000f), ("close", 8000f) })
+        {
+            if (_lastFire is Vector3 at) _pivotGoal = _pivot = new Vector3(at.X, 0, at.Z);
+            _distGoal = _dist = dist;
+            await Frames(20);
+            await Shot(sc, $"{sc.Kind}-{name}.png");
+            foreach (var u in _own.Where(u => Mine(u) && !u.IsSquadron).OrderBy(u => u.Id))
+                sc.Log($"  {NameOf(u.Id)}: hull {u.Hull}/{u.HullMax}, hits [{string.Join(",", u.Hits ?? Array.Empty<int>())}], fire [{string.Join(",", u.FirepowerMilli ?? Array.Empty<long>())}], ground [{string.Join(", ", GroundStates(u))}]");
+        }
+        if (_lastFire is Vector3 fight) _pivotGoal = _pivot = new Vector3(fight.X, 0, fight.Z);
+        _distGoal = _dist = 14000;
+        await WaitSeconds(1.5);
+        // one ring per ship seen, none for squadrons (Admiral 2026-12-17: the ring is the "this is a unit" cue)
+        int seen = AllUnits.Count(u => !u.IsSquadron && _draw.TryGetValue(u.Id, out var dd) && dd.Visible && !dd.Gone);
+        sc.Check(seen > 0 && RingsDrawn == seen, $"one ring under every ship on screen ({RingsDrawn} rings, {seen} ships seen)");
+        sc.Check(Math.Abs(GridAlphaNow - 0.02f) < 0.004f, $"the grid steps back to 2% while the battle runs (now {GridAlphaNow * 100:0.0}%)");
+        // a real Space pauses: the grid comes back to 5%
+        await PressKey(Godot.Key.Space); await WaitSeconds(0.8);
+        sc.Check(_paused && Math.Abs(GridAlphaNow - 0.05f) < 0.004f, $"Space pauses and the grid is back at 5% (paused {_paused}, {GridAlphaNow * 100:0.0}%)");
+        await PressKey(Godot.Key.Space); await WaitSeconds(0.8);
+        sc.Check(!_paused && Math.Abs(GridAlphaNow - 0.02f) < 0.004f, $"Space plays and the grid is back at 2% ({GridAlphaNow * 100:0.0}%)");
+        // a real right-button order drag on a running battle: 5% while the button is held, 2% again after
+        var mine = _own.Where(u => Mine(u) && !u.IsSquadron && _draw.TryGetValue(u.Id, out var dm) && dm.Visible && !dm.Gone).OrderBy(u => u.Id).FirstOrDefault();
+        sc.Check(mine != null, "a ship of yours to order");
+        if (mine != null)
+        {
+            await Reveal(_draw[mine.Id].Shown);
+            await Click(MouseButton.Left, _cam.UnprojectPosition(_draw[mine.Id].Shown));
+            sc.Check(_sel.Contains(mine.Id), $"a left click picks the {NameOf(mine.Id)}");
+            var from = _cam.UnprojectPosition(TacticalLook.World(new Tile(mine.Anchor.X - 2, mine.Anchor.Y + 1)));
+            var to = from + new Vector2(90, 0);
+            MoveMouse(from, Vector2.Zero); await Frames(1);
+            Mouse(MouseButton.Right, true, from); await Frames(1);
+            for (int i = 1; i <= 6; i++) { MoveMouse(from.Lerp(to, i / 6f), (to - from) / 6); await Frames(1); }
+            await WaitSeconds(0.8);
+            sc.Check(_drag != null && Math.Abs(GridAlphaNow - 0.05f) < 0.004f, $"while an order is being given the grid is at 5% (dragging {_drag != null}, {GridAlphaNow * 100:0.0}%)");
+            Mouse(MouseButton.Right, false, to); await WaitSeconds(0.8);
+            sc.Check(_drag == null && Math.Abs(GridAlphaNow - 0.02f) < 0.004f, $"order given, the grid steps back to 2% ({GridAlphaNow * 100:0.0}%)");
+            if (_lastFire is Vector3 back) _pivotGoal = _pivot = new Vector3(back.X, 0, back.Z);
+            _distGoal = _dist = 14000;
+        }
+        // damage on the ground: watch 14 s of play; every label is your own ship's, at most two, most serious first, as the engine reports them;
+        // bright for 6 s after the state begins, then calm while it lasts
+        int bad = 0, enemy = 0, labelled = 0; bool bright = false, calm = false; var said = new SortedSet<string>();
+        double end = Now + 14;
+        while (Now < end && !_ended)
+        {
+            await Frames(1);
+            double now = Time.GetTicksMsec() / 1000.0;
+            foreach (var (id, shown) in GroundLabelsShown)
+            {
+                var u = Unit(id);
+                if (u == null || !Mine(u)) { enemy++; continue; }
+                labelled = Math.Max(labelled, GroundLabelsShown.Count);
+                var want = GroundStates(u).Take(2).ToArray();
+                if (shown.Length > 2 || (GroundLabelsTick == _view.Tick && !shown.SequenceEqual(want))) { bad++; sc.Log($"label mismatch {NameOf(id)}: shown [{string.Join(", ", shown)}] engine [{string.Join(", ", want)}]"); }
+                for (int i = 0; i < shown.Length; i++)
+                {
+                    said.Add(shown[i]);
+                    float a = _groundLabels[id][i].Modulate.A, age = (float)(now - _labelSince[(id, shown[i])]);
+                    if (age < LabelBright - 0.1f) { bright |= a == 1f; if (a != 1f) bad++; }
+                    else if (age > LabelBright + 0.1f) { calm |= Math.Abs(a - LabelRest) < 0.01f; if (Math.Abs(a - LabelRest) > 0.01f) bad++; }
+                }
+            }
+        }
+        sc.Log($"ground labels seen: {(said.Count == 0 ? "none" : string.Join(", ", said))} (most ships labelled at once {labelled})");
+        sc.Check(bad == 0 && enemy == 0, $"every label is your own ship's, at most two, as the engine reports them, bright then calm ({bad} wrong, {enemy} on enemies)");
+        if (sc.Kind == "rings-first")
+        {
+            sc.Check(said.Count > 0, "the First battle shows damage on the ground");
+            sc.Check(bright && calm, $"a label is bright for its first 6 s and calm after (bright {bright}, calm {calm})");
+        }
         sc.Finish(GetTree());
     }
 
