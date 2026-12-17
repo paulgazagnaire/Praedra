@@ -428,7 +428,6 @@ public partial class TacticalScreen
             Text(ci, font, p + new Vector2(-34, r + 22), "backing out", TacticalLook.Warn);
             BackingShown.Add(NameOf(id));
         }
-        PaintUnderFire(ci, font);
         // the trapped side's hint in words, at the arrow on the rim
         foreach (var h in TrapHints.Where(x => x.Unit < 0 && x.Hint != Compass.Centre))
         {

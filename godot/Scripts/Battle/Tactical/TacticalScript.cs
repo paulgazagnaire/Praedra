@@ -68,6 +68,14 @@ public sealed class TacticalScript
         // ship rings and damage on the ground (Admiral, 2026-12-17): you command the Hand against the computer, mid-fight pictures at play zoom
         "rings-first" => Play(BattleTestSetup.Preset(BattleTestSetup.FirstName)),
         "rings-fair" => Play(BattleTestSetup.Preset(BattleTestSetup.FairName)),
+        // a battle your side ends as a hulk (Admiral on #630; found with a headless probe: a lone Mandate against a Grudge and a Rake loses its
+        // guns and its jump drive with its engines working in 19 of 60 seeds, never its engines): the banner, the words, the report
+        "rings-hulk" => new BattleTestSetup
+        {
+            Name = "rings-hulk", You = "Hand", Enemy = "Computer", Owner = "Neutral", Fog = true, Speed = 1, Backdrop = "planet", Debris = 8, FieldNumber = 2, Seed = 2,
+            Hand = { new() { Class = "Mandate", Count = 1 } },
+            Collective = { new() { Class = "Grudge", Count = 1 }, new() { Class = "Rake", Count = 1 } },
+        },
         // 2. the Hand defends with an Edict and escorts against a Collective line led by a Barricade, 8% debris
         "film-edict" => Film(new BattleTestSetup
         {
@@ -163,7 +171,8 @@ public sealed class TacticalScript
         },
     };
 
-    /// <summary>A film strip's battle: the setup as given, watched (two computer admirals) with fog on through the Hand's eyes, at 1x.</summary>
+    /// <summary>A preset played as the Hand against the computer admiral, fog on, at 1x (the rings scripts: the pictures before and after
+    /// the rings are taken from this same battle).</summary>
     static BattleTestSetup Play(BattleTestSetup from)
     {
         var s = from.Copy();
@@ -171,6 +180,7 @@ public sealed class TacticalScript
         return s;
     }
 
+    /// <summary>A film strip's battle: the setup as given, watched (two computer admirals) with fog on through the Hand's eyes, at 1x.</summary>
     static BattleTestSetup Film(BattleTestSetup from)
     {
         var s = from.Copy();
@@ -182,7 +192,7 @@ public sealed class TacticalScript
     {
         _s = s;
         Log($"battle script '{Kind}', renderer {RenderingServer.GetCurrentRenderingMethod()}, pitch {TacticalScreen.Pitch}");
-        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind.StartsWith("rings-") ? s.ScriptRings(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind is "refused-early" or "caught" or "beaten-fired" or "fired-left" ? s.ScriptOutmatched(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
+        _ = Guarded(s, Kind is "look" or "debris" ? s.ScriptLook(this) : Kind == "specials" ? s.ScriptSpecials(this) : Kind == "fighters" ? s.ScriptFighters(this) : Kind == "closing" ? s.ScriptClosing(this) : Kind == "camera" ? s.ScriptCamera(this) : Kind == "feel" ? s.ScriptFeel(this) : Kind == "notices" ? s.ScriptNotices(this) : Kind == "underfire" ? s.ScriptUnderFire(this) : Kind == "rings-hulk" ? s.ScriptRingsHulk(this) : Kind.StartsWith("rings-") ? s.ScriptRings(this) : Kind == "selfdefence" ? s.ScriptSelfDefence(this) : Kind is "refused-early" or "caught" or "beaten-fired" or "fired-left" ? s.ScriptOutmatched(this) : Kind == "after-bench" ? s.ScriptAfterBench(this) : Kind == "film-orders" ? s.ScriptOrdersFilm(this) : Kind.StartsWith("film") ? s.ScriptFilm(this) : s.ScriptOrders(this));
     }
 
     /// <summary>A script that throws is a failure with its exception in the log, not a run that hangs until the time limit.</summary>
@@ -192,7 +202,10 @@ public sealed class TacticalScript
         catch (Exception e) { Log("EXCEPTION " + e); Failures++; Finish(s.GetTree()); }
     }
 
-    public void Process(float dt) { }
+    /// <summary>A check run after every frame of the battle screen while a script plays (the rings scripts' audits).</summary>
+    internal Action EachFrame;
+
+    public void Process(float dt) => EachFrame?.Invoke();
 
     public void Log(string line) { _log.Add(line); GD.Print(line); }
 
@@ -1169,8 +1182,8 @@ public partial class TacticalScreen
 {
     /// <summary>The rules lead's #596 events on screen: "backing out" over your ship (the event is fed to the screen: making a real boxed-in
     /// ship needs the engine's test hooks), and a real battle of two unarmed ships ending with "Nobody can hurt anybody" in the report.</summary>
-    /// <summary>A ship of yours hit for 6 s without firing back gets "cannot reply" over it and one feed line; a real click on the line, with the
-    /// battle running, selects the ship and centres on it (Admiral on #610). The hulks at the end are "dead in space" in the feed and the report.</summary>
+    /// <summary>A ship of yours hit for 6 s without firing back gets its ring pulsing red and one feed line; a real click on the line, with the
+    /// battle running, selects the ship and centres on it (Admiral on #610). The hulks at the end are "dead in space" (no engines) or "out of the fight" in the feed and the report.</summary>
     public async Task ScriptUnderFire(TacticalScript sc)
     {
         await Frames(10);
@@ -1202,7 +1215,7 @@ public partial class TacticalScreen
         _speed = 1;
         var id = _fire.Where(x => CannotReply(x.Key, x.Value)).Select(x => x.Key).FirstOrDefault(-1);
         await Frames(3);
-        sc.Check(CannotReplyShown.Count > 0, $"\"cannot reply\" shows over the ship ({string.Join(", ", CannotReplyShown)})");
+        sc.Check(CannotReplyShown.Count > 0, $"the ship's ring pulses red: it cannot reply ({string.Join(", ", CannotReplyShown)})");
         await Shot(sc, "underfire-1-warning.png");
         // the click: the battle runs, the camera looks elsewhere first, the mouse goes to the line
         ShowWholeField(); await Frames(30);
@@ -1220,9 +1233,13 @@ public partial class TacticalScreen
         t0 = Time.GetTicksMsec() / 1000.0;
         while (!_ended && Time.GetTicksMsec() / 1000.0 - t0 < 120) await Frames(1);
         sc.Check(_ended, $"the battle ends (at {TacticalLook.Clock(_view.Tick)})");
-        if (_b.Result is { EndedHulks: true })
-            sc.Check(_said.Any(l => l.EndsWith("is dead in space.")), "a hulk the hulk rule removes is \"dead in space\" in the feed");
-        else sc.Log("no hulk ending in this run: the dead-in-space line is not checked here");
+        if (_b.Result is { EndedHulks: true } hr)
+            foreach (var u in hr.Units.Where(x => x.End == UnitEnd.Destroyed && x.Hull > 0 && _killLog.Any(k => k.Unit == x.Id && k.By < 0)))
+            {
+                string want = u.Hits[3] >= 4 ? "is dead in space." : "is out of the fight.";
+                sc.Check(_said.Contains($"{NameOf(u.Id)} {want}"), $"a hulk the hulk rule removes says \"{NameOf(u.Id)} {want}\" (engines {(u.Hits[3] >= 4 ? "out" : "working")})");
+            }
+        else sc.Log("no hulk ending in this run: the hulk line is not checked here");
         await AwaitReport(sc);
         await Shot(sc, "underfire-3-report.png");
         sc.Finish(GetTree());
@@ -1375,9 +1392,80 @@ public partial class TacticalScreen
     /// Ship rings and damage on the ground (Admiral, 2026-12-17): a real battle against the computer admiral, hands off, to the middle of the
     /// fight; pictures at play zoom and close, running and paused.
     /// </summary>
+    /// <summary>What the rings audit counted, frame by frame, over a whole scripted battle (Admiral on #630: a check for each of the four).</summary>
+    sealed class RingsAudit
+    {
+        public int Frames, DeadWithEngines, CannotReplyOnGround, PulseMissing, PulseFrames, Covered, WarnMost, WarnSameShip, WarnTooSoon, LossDropped, Merged;
+        public readonly SortedSet<string> Words = new();
+        public readonly Dictionary<object, double> Lines = new();
+        public readonly Dictionary<int, double> WarnBorn = new();
+    }
+
+    RingsAudit StartRingsAudit(TacticalScript sc)
+    {
+        var a = new RingsAudit();
+        sc.EachFrame = () =>
+        {
+            double now = Now;
+            a.Frames++;
+            // 1. the words name what is out; "dead in space" only with no engines
+            foreach (var (id, shown) in GroundLabelsShown)
+                foreach (var w in shown)
+                {
+                    a.Words.Add(w);
+                    if (w == "CANNOT REPLY") a.CannotReplyOnGround++;
+                    if (w == "DEAD IN SPACE" && Unit(id) is UnitView du && du.Hits is { } h && h[3] < 4) a.DeadWithEngines++;
+                }
+            // 2. a label never covers another ship's ring (unless shown on pick or hover, place 0)
+            foreach (var (id, rect) in GroundLabelRects)
+                if (GroundLabelPlace.GetValueOrDefault(id) != 0 && RingRects.Any(o => o.Key != id && o.Value.Intersects(rect))) a.Covered++;
+            // 3. "cannot reply" is the ring pulsing red
+            foreach (var u in _own.Where(x => !x.IsSquadron && _fire.TryGetValue(x.Id, out var f) && CannotReply(x.Id, f) && _ringOf.ContainsKey(x.Id) && _ringOf[x.Id].Node.Visible))
+            {
+                a.PulseFrames++;
+                if (_ringOf[u.Id].Key.Red <= 0) a.PulseMissing++;
+            }
+            // 4. the feed: two warnings at most, one line per ship per 20 s, repeats merged, kills and losses keep their place
+            var warns = _feed.Where(f => f.Rank == FeedRank.Warning).ToList();
+            a.WarnMost = Math.Max(a.WarnMost, warns.Count);
+            if (warns.Where(f => f.Ship >= 0).GroupBy(f => f.Ship).Any(g => g.Count() > 1)) a.WarnSameShip++;
+            // a line that comes back inside its 20 s (pushed out by the cap, or faded) is the same line with its count: same First
+            foreach (var f in warns.Where(f => f.Ship >= 0 && !a.Lines.ContainsKey(f)))
+            {
+                if (a.WarnBorn.TryGetValue(f.Ship, out var born) && f.First != born && f.First - born < WarnMergeSeconds - 0.05) { a.WarnTooSoon++; sc.Log($"two warning lines for {NameOf(f.Ship)} within 20 s"); }
+                a.WarnBorn[f.Ship] = f.First;
+            }
+            if (warns.Any(f => f.Count > 1)) a.Merged++;
+            foreach (var f in _feed) a.Lines.TryAdd(f, now);
+            foreach (var (line, born) in a.Lines.ToList())
+            {
+                var fl = (FeedLine)line;
+                if (_feed.Contains(fl)) continue;
+                var (hold, fade) = FeedLife(fl.Rank);
+                // a kill or loss goes early only when every line left is a kill or loss too (seven of them)
+                if (fl.Rank == FeedRank.Loss && now - fl.At < hold + fade - 0.5 && _feed.Any(x => x.Rank != FeedRank.Loss)) { a.LossDropped++; sc.Log($"a loss line left early for a lesser line: {fl.Text}"); }
+                a.Lines.Remove(line);
+            }
+        };
+        return a;
+    }
+
+    void CheckRingsAudit(TacticalScript sc, RingsAudit a, bool needPulse)
+    {
+        sc.EachFrame = null;
+        sc.Log($"audit over {a.Frames} frames: words {(a.Words.Count == 0 ? "none" : string.Join(", ", a.Words))}; red pulse {a.PulseFrames} ship-frames; most warnings on screen {a.WarnMost}; merged lines seen in {a.Merged} frames");
+        sc.Check(a.DeadWithEngines == 0, $"\"DEAD IN SPACE\" only on a ship with no engines ({a.DeadWithEngines} frames on one with engines)");
+        sc.Check(a.Covered == 0, $"no label covers another ship's ring ({a.Covered} label-frames did)");
+        sc.Check(a.CannotReplyOnGround == 0, $"\"CANNOT REPLY\" is never a ground label ({a.CannotReplyOnGround})");
+        sc.Check(a.PulseMissing == 0 && (!needPulse || a.PulseFrames > 0), $"a ship that cannot reply has its ring pulsing red ({a.PulseFrames} ship-frames, {a.PulseMissing} without the pulse)");
+        sc.Check(a.WarnMost <= WarnLinesMax && a.WarnSameShip == 0 && a.WarnTooSoon == 0, $"the feed holds two warnings at most, one line per ship per 20 s (most {a.WarnMost}, same ship twice {a.WarnSameShip}, too soon {a.WarnTooSoon})");
+        sc.Check(a.LossDropped == 0, $"kills and losses keep their place in the feed ({a.LossDropped} pushed out early)");
+    }
+
     public async Task ScriptRings(TacticalScript sc)
     {
         await Frames(10);
+        var audit = StartRingsAudit(sc);
         if (_b.Phase == Phase.Deployment) BeginBattle();
         _paused = false; _speed = 4;
         double t0 = Time.GetTicksMsec() / 1000.0;
@@ -1447,7 +1535,7 @@ public partial class TacticalScreen
                 for (int i = 0; i < shown.Length; i++)
                 {
                     said.Add(shown[i]);
-                    float a = _groundLabels[id][i].Modulate.A, age = (float)(now - _labelSince[(id, shown[i])]);
+                    float a = _groundLabels[id][i].Modulate.A, age = (float)LabelAge(id, shown[i]);
                     if (age < LabelBright - 0.1f) { bright |= a == 1f; if (a != 1f) bad++; }
                     else if (age > LabelBright + 0.1f) { calm |= Math.Abs(a - LabelRest) < 0.01f; if (Math.Abs(a - LabelRest) > 0.01f) bad++; }
                 }
@@ -1459,7 +1547,96 @@ public partial class TacticalScreen
         {
             sc.Check(said.Count > 0, "the First battle shows damage on the ground");
             sc.Check(bright && calm, $"a label is bright for its first 6 s and calm after (bright {bright}, calm {calm})");
+            sc.Check(said.Contains("GUNS OUT") && said.Contains("JUMP DRIVE OUT") && !said.Contains("DEAD IN SPACE"),
+                "the Mandate with no guns and no jump drive but working engines says GUNS OUT and JUMP DRIVE OUT, not DEAD IN SPACE");
         }
+        // the labels' places as the camera turns round the fight: real Q presses, a sixth of a turn each
+        var places = new SortedSet<string>(); int crowdedId = -1;
+        for (int turn = 0; turn < 6 && !_ended; turn++)
+        {
+            await PressKey(Godot.Key.Q); await WaitSeconds(1.0);
+            foreach (var (id, p) in GroundLabelPlace) { places.Add(p switch { -1 => "under", 1 => "above", 0 => "picked", _ => "held back" }); if (p == 2 && crowdedId < 0) crowdedId = id; }
+        }
+        sc.Log($"label places seen as the camera turns: {(places.Count == 0 ? "none" : string.Join(", ", places))}");
+        if (sc.Kind == "rings-first" && !_ended)
+        {
+            // crowd a labelled ship on purpose, as a player can: real clicks send your two other ships to just above and just below it on
+            // screen; its words then have no room under nor above (held back), and come back while the pointer is on it
+            var lab = _own.Where(u => Mine(u) && !u.IsSquadron && GroundLabelsShown.ContainsKey(u.Id)).OrderBy(u => u.Id).FirstOrDefault();
+            var others = _own.Where(u => Mine(u) && !u.IsSquadron && u.Id != lab?.Id && _draw.ContainsKey(u.Id)).OrderBy(u => u.Id).Take(2).ToList();
+            sc.Check(lab != null && others.Count == 2, $"a labelled ship and two others to crowd it ({(lab == null ? "none labelled" : NameOf(lab.Id))}, {others.Count} others)");
+            if (lab != null && others.Count == 2)
+            {
+                _speed = 2;
+                var right = _cam.GlobalBasis.X with { Y = 0 }; right = right.Normalized();
+                var away = -right.Cross(Vector3.Up);
+                var at = _draw[lab.Id].Shown with { Y = 0 };
+                for (int i = 0; i < 2; i++)
+                {
+                    var goal = TacticalLook.TileAt(at + away * (i == 0 ? 1.8f : -1.8f) * TacticalLook.T);
+                    await Reveal(at);
+                    await Click(MouseButton.Left, _cam.UnprojectPosition(_draw[others[i].Id].Shown));
+                    await Click(MouseButton.Right, _cam.UnprojectPosition(TacticalLook.World(goal)));
+                    sc.Log($"  {NameOf(others[i].Id)} sent to {goal} ({(i == 0 ? "above" : "below")} the {NameOf(lab.Id)} on screen)");
+                }
+                await Click(MouseButton.Left, new Vector2(720, 700)); // pick nothing: the pointer leaves the ships
+                _distGoal = 14000; _pivotGoal = at;
+                double tc = Now;
+                while (!_ended && Now - tc < 60 && GroundLabelPlace.GetValueOrDefault(lab.Id) != 2) await Frames(1);
+                sc.Check(GroundLabelPlace.GetValueOrDefault(lab.Id) == 2 && !GroundLabelsShown.ContainsKey(lab.Id),
+                    $"with a ring above and below it on screen, the {NameOf(lab.Id)}'s words are held back (after {Now - tc:0} s)");
+                await Shot(sc, "rings-first-crowded.png");
+                if (_draw.TryGetValue(lab.Id, out var cd))
+                {
+                    MoveMouse(_cam.UnprojectPosition(cd.Shown), Vector2.Zero); await WaitSeconds(0.5);
+                    sc.Check(_hoverUnit == lab.Id && GroundLabelPlace.GetValueOrDefault(lab.Id) == 0 && GroundLabelsShown.ContainsKey(lab.Id),
+                        $"they show while the pointer is on the {NameOf(lab.Id)}");
+                    await Shot(sc, "rings-first-crowded-hover.png");
+                    MoveMouse(new Vector2(720, 700), Vector2.Zero);
+                }
+            }
+        }
+        // the whole battle's audit: speed 4 to the end, the camera on the fight
+        _speed = 4;
+        double tEnd = Now;
+        while (!_ended && Now - tEnd < 150) { if (_lastFire is Vector3 lf) _pivotGoal = new Vector3(lf.X, 0, lf.Z); await Frames(1); }
+        CheckRingsAudit(sc, audit, needPulse: true);
+        sc.Finish(GetTree());
+    }
+
+    public async Task ScriptRingsHulk(TacticalScript sc)
+    {
+        await Frames(10);
+        var audit = StartRingsAudit(sc);
+        if (_b.Phase == Phase.Deployment) BeginBattle();
+        _paused = false; _speed = 4;
+        var mandate = _own.First(u => Mine(u) && !u.IsSquadron);
+        string bannerSeen = null; int bannerTick = -1, stretchTick = -1; bool shot = false; var words = new SortedSet<string>();
+        double t0 = Now;
+        while (!_ended && Now - t0 < 200)
+        {
+            if (Unit(mandate.Id) is UnitView mv && _draw.TryGetValue(mv.Id, out var md)) { _pivotGoal = md.Shown with { Y = 0 }; _distGoal = 14000; }
+            if (GroundLabelsShown.TryGetValue(mandate.Id, out var w)) foreach (var x in w) words.Add(x);
+            if (stretchTick < 0 && _b.HulkStretch is (Side hs, int from) && hs == _eyes) stretchTick = from;
+            if (bannerSeen == null && BannerLines.FirstOrDefault(l => l.Contains("can neither fight nor leave")) is string bl) { bannerSeen = bl; bannerTick = _view.Tick; }
+            if (bannerSeen != null && !shot) { _speed = 1; await WaitSeconds(0.5); await Shot(sc, "rings-hulk-1-banner.png"); shot = true; _speed = 4; }
+            await Frames(1);
+        }
+        sc.Check(_ended && _b.Result is { EndedHulks: true }, $"the battle ends by the hulk rule (ended {_ended}, at {TacticalLook.Clock(_view.Tick)})");
+        sc.Log($"the Mandate's ground words: {(words.Count == 0 ? "none" : string.Join(", ", words))}; hulk stretch from tick {stretchTick}, banner first at tick {bannerTick}: \"{bannerSeen}\"");
+        sc.Check(bannerSeen != null && bannerSeen.StartsWith("Your last ships can neither fight nor leave: the battle ends in") && bannerTick >= stretchTick && bannerTick - stretchTick <= 2
+            && _b.Result is { } res && res.Ticks - bannerTick >= 80,
+            "when the hulk timer starts for your side, the banner says your last ships can neither fight nor leave and the battle ends in 10 s");
+        var rec = _b.Result?.Units.First(u => u.Id == mandate.Id);
+        bool enginesOut = rec != null && rec.Hits[3] >= 4;
+        sc.Check(words.Contains("GUNS OUT") && (enginesOut || !words.Contains("DEAD IN SPACE")), $"its ground words name what is out ({string.Join(", ", words)}; engines {(enginesOut ? "out" : "working")})");
+        string want = enginesOut ? "is dead in space." : "is out of the fight.";
+        sc.Check(_said.Contains($"{NameOf(mandate.Id)} {want}"), $"the feed says \"{NameOf(mandate.Id)} {want}\"");
+        await AwaitReport(sc);
+        var row = _b.Result is { } r2 ? ReportRows(r2, _eyes).FirstOrDefault(x => x.Name == NameOfRecord(rec, r2)) : default;
+        sc.Check(row.End == (enginesOut ? "Dead in space" : "Out of the fight"), $"the report says \"{row.End}\" for the {row.Name}");
+        await Shot(sc, "rings-hulk-2-report.png");
+        CheckRingsAudit(sc, audit, needPulse: false);
         sc.Finish(GetTree());
     }
 

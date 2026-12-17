@@ -172,7 +172,7 @@ public partial class TacticalScreen
         if (now - _darkSaid.GetValueOrDefault(s.Target, -999) > 20)
         {
             _darkSaid[s.Target] = now;
-            Feed($"{NameOf(s.Target)} is under fire from an unseen ship.", TacticalLook.Warn);
+            Feed($"{NameOf(s.Target)} is under fire from an unseen ship.", TacticalLook.Warn, FeedRank.Warning, ship: s.Target);
         }
     }
 

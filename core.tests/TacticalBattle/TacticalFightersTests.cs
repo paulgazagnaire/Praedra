@@ -626,6 +626,24 @@ public class TacticalFightersTests
         Assert.NotEqual(OrderKind.Recall, U(c, t).Order);
     }
 
+    [Fact] // m7-battle-tactical T104, §17.3: the hulk stretch is readable while it runs (the screen warns before the battle ends; Admiral on #630)
+    public void HulkStretchIsReadable()
+    {
+        var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+        b.Begin();
+        Passive(b, new[] { 0, 1 });
+        Steps(b, 5);
+        Assert.Null(b.HulkStretch);
+        b.SetHitsForTest(0, 1, 4); b.SetHitsForTest(0, 3, 4);
+        int at = b.Tick;
+        Steps(b, 20);
+        Assert.Equal(Phase.Running, b.Phase);
+        Assert.True(b.HulkStretch.HasValue);
+        var s = b.HulkStretch!.Value;
+        Assert.Equal(Side.Collective, s.Side);
+        Assert.InRange(s.FromTick, at, at + 10); // checked once a beat (BeatTicks 10)
+    }
+
     [Fact] // m7-battle-tactical T104, §17.3 (Admiral on QA-155: a side left with only hulks loses once the other side can hurt it)
     public void HulksEndTheBattle()
     {

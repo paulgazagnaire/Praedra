@@ -8,7 +8,8 @@ namespace PraedraViewer.Battle;
 
 // A ship of yours hit for 6 s that has not fired back (Admiral, after the First battle seed films: three Mandates on Defensive were picked
 // apart by a Grudge out of their reach and never told). Built only from the Salvo events this side is told of: a hit on your ship, a shot by
-// your ship. One feed line per stretch (click it to select the ship and centre on it), and "cannot reply" over the ship while it lasts.
+// your ship. One feed line per stretch (click it to select the ship and centre on it; repeats merge, TacticalScreen.Hud.cs), and the ship's ring
+// pulses red while it lasts (TacticalScreen.Rings.cs; Admiral on #630: a moment, not damage, so no words on the ground).
 public partial class TacticalScreen
 {
     /// <summary>Hit this long (ticks) without firing: warn (Admiral: 6 s).</summary>
@@ -20,7 +21,7 @@ public partial class TacticalScreen
     sealed class FireStretch { public int From = -1, LastHit = -1; public bool Told; }
     readonly Dictionary<int, FireStretch> _fire = new();
 
-    /// <summary>Your ships shown as "cannot reply" this frame (the scripts read them).</summary>
+    /// <summary>Your ships whose ring pulses "cannot reply" this frame (the scripts read them).</summary>
     public readonly List<string> CannotReplyShown = new();
 
     void UnderFireSalvo(Salvo s)
@@ -48,22 +49,8 @@ public partial class TacticalScreen
             if (!f.Told && CannotReply(id, f))
             {
                 f.Told = true;
-                Feed($"{NameOf(id)} is under fire and cannot reply: move it closer or pull it back.", TacticalLook.Warn, FeedRank.Normal, focus: id);
+                Feed($"{NameOf(id)} is under fire and cannot reply: move it closer or pull it back.", TacticalLook.Warn, FeedRank.Warning, focus: id);
             }
-        }
-    }
-
-    void PaintUnderFire(CanvasItem ci, Font font)
-    {
-        CannotReplyShown.Clear();
-        foreach (var (id, f) in _fire.OrderBy(x => x.Key))
-        {
-            if (!CannotReply(id, f) || !_draw.TryGetValue(id, out var d) || d.Gone || MarkerAt(d) is not Vector2 p) continue;
-            CannotReplyShown.Add(NameOf(id));
-            // at play zoom "CANNOT REPLY" lies on the plane under the ship (TacticalScreen.Rings.cs); the words over it only when far
-            if (GroundLabelsShown.TryGetValue(id, out var g) && g.Contains("CANNOT REPLY")) continue;
-            float r = TacticalLook.MarkerSize(d.C?.Size ?? SizeClass.Medium) + 9;
-            Text(ci, font, p + new Vector2(-40, r + 38), "cannot reply", TacticalLook.Danger);
         }
     }
 

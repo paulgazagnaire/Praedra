@@ -14,10 +14,12 @@ namespace PraedraViewer.Battle;
 ///    several tiles). On it four segments for the firing sides, as bright as the share of that side's firepower still working; a side whose
 ///    guns are all shot away goes dark. Inside it a thin arc for the shield left. Picked: brighter, and the screen's pulse. At play zoom the
 ///    ring is the "this is a unit" cue: the hex outline and the diamond step back.
-/// 2. short labels in capitals pinned to the plane under the ship, for what the engine reports to your side about your own ships: "DEAD IN
-///    SPACE", "ENGINES OUT", "JUMP DRIVE OUT", "GUNS PORT OUT" (or "GUNS OUT"), "CANNOT REPLY". Two at most, the most serious first; bright for
-///    6 s, then calmer while the state lasts; gone with it. The engine tells a side nothing of an enemy ship's guns or engines (§18.2), so
-///    enemy ships carry no labels and their ring segments are even. The feed lines stay.
+/// 2. short labels in capitals pinned to the plane under the ship, for lasting damage the engine reports to your side about your own ships:
+///    the parts that are out ("GUNS OUT", "GUNS PORT OUT", "ENGINES OUT", "JUMP DRIVE OUT"), or "DEAD IN SPACE" when it has no working gun
+///    and no engines. Two at most, the most serious first; bright for 6 s of play, then calmer while the state lasts; gone with it. A label
+///    never covers another ship's ring: under the ring, else above it, else only while that ship is picked or under the pointer. The engine
+///    tells a side nothing of an enemy ship's guns or engines (§18.2), so enemy ships carry no labels and their ring segments are even.
+///    "Cannot reply" is a moment, not damage: the ring pulses red, and the feed says it (Admiral on #630).
 /// 3. the hex grid fades from 5% to 2% while the battle runs, back to 5% while paused or while an order is being given.
 /// Drawn, not a rule.
 /// </summary>
@@ -108,12 +110,17 @@ public partial class TacticalScreen
     /// selection, a firing side's share, the shield), moved and turned every frame. Building every ring every frame cost about 1 ms at 20 v 20.</summary>
     readonly Dictionary<int, (MeshInstance3D Node, ArrayMesh Mesh, RingKey Key)> _ringOf = new();
 
-    readonly record struct RingKey(int R, Color Col, int Sel, int S0, int S1, int S2, int S3, int Shield);
+    readonly record struct RingKey(int R, Color Col, int Sel, int S0, int S1, int S2, int S3, int Shield, int Red);
+
+    /// <summary>Steps of the red pulse under a ship that cannot reply (the ring is rebuilt per step, only while it pulses).</summary>
+    const int RedSteps = 6;
 
     void DrawRings()
     {
         var drawn = new HashSet<int>();
         RingsDrawn = 0;
+        CannotReplyShown.Clear();
+        float beat = 0.5f + 0.5f * Mathf.Sin((float)Time.GetTicksMsec() / 1000f * 6f);
         if (!BenchRingsOff)
             foreach (var u in AllUnits)
             {
@@ -128,8 +135,11 @@ public partial class TacticalScreen
                 // what the ring shows, in steps: a side's share in 32nds (-1 no guns ever, 0 all gone), the shield in 48ths
                 int Share(int arc) => !own ? 99 : max[arc] <= 0 ? -1 : (int)Math.Ceiling(32.0 * u.FirepowerMilli[arc] / max[arc]);
                 int sel = _sel.Contains(u.Id) || _inspect == u.Id ? 2 : _hoverUnit == u.Id ? 1 : 0;
+                // under fire and cannot reply (TacticalScreen.UnderFire.cs): the ring pulses red while it lasts
+                int red = 0;
+                if (own && _fire.TryGetValue(u.Id, out var f) && CannotReply(u.Id, f)) { red = 1 + (int)Math.Round(beat * (RedSteps - 1)); CannotReplyShown.Add(NameOf(u.Id)); }
                 var key = new RingKey((int)RingRadius(u, d), SideColor(u.Side), sel, Share(0), Share(1), Share(2), Share(3),
-                    u.ShieldMax > 0 ? (int)Math.Ceiling(48.0 * Math.Max(0, u.Shield) / u.ShieldMax) : 0);
+                    u.ShieldMax > 0 ? (int)Math.Ceiling(48.0 * Math.Max(0, u.Shield) / u.ShieldMax) : 0, red);
                 if (!_ringOf.TryGetValue(u.Id, out var ring))
                 {
                     var mesh = new ArrayMesh();
@@ -159,8 +169,13 @@ public partial class TacticalScreen
         float r = k.R, lift = k.Sel == 2 ? 0.3f : k.Sel == 1 ? 0.15f : 0f;
         bool sel = k.Sel == 2;
         var col = k.Col;
-        // the thin ring, all round: the unit
-        Band(Vector3.Zero, bow, r - RingW * 0.5f, r + RingW * 0.5f, 0, Mathf.Tau, new Color(col.Lerp(Colors.White, sel ? 0.45f : 0f), 0.55f + lift));
+        // the thin ring, all round: the unit; red and wider while it cannot reply, beating between half and full
+        if (k.Red > 0)
+        {
+            float b = (k.Red - 1) / (float)(RedSteps - 1);
+            Band(Vector3.Zero, bow, r - RingW * 1.2f, r + RingW * 1.2f, 0, Mathf.Tau, new Color(TacticalLook.Danger, 0.45f + 0.5f * b));
+        }
+        else Band(Vector3.Zero, bow, r - RingW * 0.5f, r + RingW * 0.5f, 0, Mathf.Tau, new Color(col.Lerp(Colors.White, sel ? 0.45f : 0f), 0.55f + lift));
         // the firing sides outside it: lit by the share of that side's guns still working (yours); even for the enemy (not told)
         int[] shares = { k.S0, k.S1, k.S2, k.S3 };
         foreach (var (arc, mid) in RingSides)
@@ -187,7 +202,7 @@ public partial class TacticalScreen
     // ---------------------------------------------------------------- damage on the ground
 
     readonly Dictionary<int, Label3D[]> _groundLabels = new();
-    /// <summary>When each (ship, label) began, real seconds: bright for its first 6 s.</summary>
+    /// <summary>When each (ship, label) began, in seconds of play (_labelClock): bright for its first 6 s.</summary>
     readonly Dictionary<(int, string), double> _labelSince = new();
 
     readonly Dictionary<int, List<string>> _statesNow = new();
@@ -210,44 +225,83 @@ public partial class TacticalScreen
         var armed = Enumerable.Range(0, 4).Where(k => max[k] > 0).ToList();
         var dark = armed.Where(k => u.FirepowerMilli[k] <= 0).ToList();
         bool gunless = armed.Count > 0 && dark.Count == armed.Count && (u.TorpedoesLeft <= 0 || u.Hits[1] >= 4);
-        // the engine's hulk: no working weapon and it can neither move nor jump (§17.3); not while a jump countdown runs
-        if (gunless && (engines || jump) && u.CountdownTicksLeft < 0) { s.Add("DEAD IN SPACE"); }
-        else
-        {
-            if (engines) s.Add("ENGINES OUT");
-            if (jump) s.Add("JUMP DRIVE OUT");
-            if (armed.Count > 0 && dark.Count == armed.Count) s.Add("GUNS OUT");
-            else if (dark.Count > 0) s.Add("GUNS " + string.Join(" ", dark.Select(k => TacticalLook.ArcName((Arc)k).ToUpperInvariant())) + " OUT");
-        }
-        if (_fire.TryGetValue(u.Id, out var f) && CannotReply(u.Id, f)) s.Add("CANNOT REPLY");
+        // "dead in space" only for no working weapon AND no engines (Admiral on #630); otherwise the labels name the parts that are out, the
+        // most serious first. (The engine's hulk, §17.3, also counts a gunless ship whose jump drive is out: it can still move, so it says so.)
+        if (gunless && engines && u.CountdownTicksLeft < 0) { s.Add("DEAD IN SPACE"); return s; }
+        if (gunless) s.Add("GUNS OUT");
+        if (engines) s.Add("ENGINES OUT");
+        if (jump) s.Add("JUMP DRIVE OUT");
+        if (!gunless && dark.Count > 0) s.Add("GUNS " + string.Join(" ", dark.Select(k => TacticalLook.ArcName((Arc)k).ToUpperInvariant())) + " OUT");
         return s;
+    }
+
+    /// <summary>Seconds of play for the labels' bright spell: it stops while the game is paused (Ponytail on #630).</summary>
+    double _labelClock;
+    /// <summary>Screen rectangles of the rings and of the labels shown this frame (for the overlap rule and the scripts).</summary>
+    internal readonly Dictionary<int, Rect2> RingRects = new();
+    internal readonly Dictionary<int, Rect2> GroundLabelRects = new();
+    /// <summary>Labels held back this frame because both places would cover another ship's ring (shown on pick or hover).</summary>
+    internal int GroundLabelsCrowded;
+    /// <summary>Where each own ship's labels went this frame: -1 under its ring, 1 above, 0 crowded but shown (picked or under the pointer),
+    /// 2 crowded and held back.</summary>
+    internal readonly Dictionary<int, int> GroundLabelPlace = new();
+
+    /// <summary>A flat rectangle on the plane (centre, half widths along right and away) as the screen sees it.</summary>
+    Rect2 ScreenRect(Vector3 c, Vector3 right, Vector3 away, float halfW, float halfH)
+    {
+        var r = new Rect2(_cam.UnprojectPosition(c + right * halfW + away * halfH), Vector2.Zero);
+        r = r.Expand(_cam.UnprojectPosition(c - right * halfW + away * halfH));
+        r = r.Expand(_cam.UnprojectPosition(c + right * halfW - away * halfH));
+        return r.Expand(_cam.UnprojectPosition(c - right * halfW - away * halfH));
     }
 
     void GroundLabels()
     {
-        double now = Time.GetTicksMsec() / 1000.0;
-        GroundLabelsShown.Clear();
+        if (!_paused && !_ended) _labelClock += GetProcessDeltaTime();
+        double now = _labelClock;
+        GroundLabelsShown.Clear(); GroundLabelRects.Clear(); RingRects.Clear(); GroundLabelsCrowded = 0; GroundLabelPlace.Clear();
         var camRight = _cam.GlobalBasis.X with { Y = 0 };
         if (camRight.LengthSquared() < 1e-6f) camRight = Vector3.Right;
         camRight = camRight.Normalized();
         var away = -camRight.Cross(Vector3.Up); // on the plane, away from the camera (screen up)
         var basis = new Basis(camRight, away, Vector3.Up);
+        // every ring on screen is something a label must not cover (its firing sides included)
+        foreach (var u in AllUnits)
+        {
+            if (u.IsSquadron || !_draw.TryGetValue(u.Id, out var rd) || !rd.Visible || rd.Gone || _cam.IsPositionBehind(rd.Shown)) continue;
+            float rr = RingRadius(u, rd) + RingW * 0.5f + 4 + SegW;
+            RingRects[u.Id] = ScreenRect(rd.Shown with { Y = RingY }, camRight, away, rr, rr);
+        }
         var live = new HashSet<int>();
         var all = new Dictionary<int, List<string>>();
         GroundLabelsTick = _view.Tick;
-        foreach (var u in _own)
+        float k = Math.Max(1f, _dist / 8000f); // the words keep a readable size on screen as the camera pulls back (play zoom is about 14 km)
+        float pix = 3.0f * k, line = 200 * k;
+        foreach (var u in _own.OrderBy(x => x.Id))
         {
             if (u.IsSquadron) continue;
             var states = all[u.Id] = GroundStates(u);
             if (!_draw.TryGetValue(u.Id, out var d) || !d.Visible || d.Gone) continue;
             foreach (var st in states) _labelSince.TryAdd((u.Id, st), now);
             if (states.Count == 0 || BenchRingsOff || !TacticalLook.MarkerFade || HullPixels(d) < LabelMinPixels) continue; // shown from the opening camera in, not at whole-field zoom
+            var shown = states.Take(2).ToArray();
+            float r0 = RingRadius(u, d) + RingW * 0.5f + 4 + SegW + 90 * k;
+            float halfW = shown.Max(t => Ui.WinFace.GetStringSize(t, HorizontalAlignment.Left, -1, 52).X) * pix * 0.5f + 20 * k;
+            float halfH = (shown.Length - 1) * line * 0.5f + 52 * pix * 0.5f;
+            var c = d.Shown with { Y = RingY + 2 };
+            // where the block may go: under the ring (toward the camera), else above it; never over another ship's ring, nor over a label
+            // already placed this frame; if both are taken, only while this ship is picked or under the pointer
+            bool Clear(Rect2 rect) => !RingRects.Any(o => o.Key != u.Id && o.Value.Intersects(rect)) && !GroundLabelRects.Values.Any(o => o.Intersects(rect));
+            float mid = r0 + (shown.Length - 1) * line * 0.5f;
+            var under = ScreenRect(c - away * mid, camRight, away, halfW, halfH);
+            var over = ScreenRect(c + away * mid, camRight, away, halfW, halfH);
+            int place = Clear(under) ? -1 : Clear(over) ? 1 : 0;
+            bool picked = _sel.Contains(u.Id) || _inspect == u.Id || _hoverUnit == u.Id;
+            if (place == 0 && !picked) { GroundLabelsCrowded++; GroundLabelPlace[u.Id] = 2; continue; }
+            GroundLabelPlace[u.Id] = place;
+            if (place == 0) place = -1;
             live.Add(u.Id);
             if (!_groundLabels.TryGetValue(u.Id, out var ls)) _groundLabels[u.Id] = ls = new[] { NewGroundLabel(), NewGroundLabel() };
-            // the words keep a readable size on screen as the camera pulls back (play zoom is about 14 km)
-            float k = Math.Max(1f, _dist / 8000f);
-            float r = RingRadius(u, d) + SegW + 90 * k;
-            var shown = states.Take(2).ToArray();
             for (int i = 0; i < 2; i++)
             {
                 var l = ls[i];
@@ -257,17 +311,22 @@ public partial class TacticalScreen
                 float a = now - _labelSince[(u.Id, shown[i])] < LabelBright ? 1f : LabelRest;
                 l.Modulate = new Color(SideColor(u.Side).Lerp(Colors.White, 0.4f), a);
                 l.OutlineModulate = new Color(0, 0, 0, 0.85f * a);
-                // pinned to the plane under the ship, on the side toward the camera, one line under the other
-                l.PixelSize = 3.0f * k;
-                l.GlobalTransform = new Transform3D(basis, (d.Shown with { Y = RingY + 2 }) - away * (r + i * 200 * k));
+                l.PixelSize = pix;
+                // the most serious word nearest the ring under it, on top above it: read top to bottom either way
+                float at = place < 0 ? -(r0 + i * line) : r0 + (shown.Length - 1 - i) * line;
+                l.GlobalTransform = new Transform3D(basis, c + away * at);
             }
             GroundLabelsShown[u.Id] = shown;
+            GroundLabelRects[u.Id] = place < 0 ? under : over;
         }
         foreach (var (id, ls) in _groundLabels) if (!live.Contains(id)) foreach (var l in ls) l.Visible = false;
         // a state that ended starts over if it comes back
-        foreach (var k in _labelSince.Keys.ToList())
-            if (!all.TryGetValue(k.Item1, out var st) || !st.Contains(k.Item2)) _labelSince.Remove(k);
+        foreach (var key in _labelSince.Keys.ToList())
+            if (!all.TryGetValue(key.Item1, out var st) || !st.Contains(key.Item2)) _labelSince.Remove(key);
     }
+
+    /// <summary>For the scripts: seconds of play since a label's state began.</summary>
+    internal double LabelAge(int id, string state) => _labelSince.TryGetValue((id, state), out var t) ? _labelClock - t : -1;
 
     Label3D NewGroundLabel()
     {
