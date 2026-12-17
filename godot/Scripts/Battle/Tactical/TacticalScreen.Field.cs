@@ -15,6 +15,8 @@ namespace PraedraViewer.Battle;
 public partial class TacticalScreen
 {
     MeshInstance3D _grid, _rocks, _staticFill, _fogMesh;
+    /// <summary>The grid's own material: its fade steps it back while the battle runs (TacticalScreen.Rings.cs).</summary>
+    ShaderMaterial _gridMat;
     ImmediateMesh _occ, _over, _fill;
     int _rocksFor = -1, _fillKey = int.MinValue;
     long _fogKey = long.MinValue;
@@ -25,7 +27,8 @@ public partial class TacticalScreen
 
     void BuildField()
     {
-        _grid = new MeshInstance3D { Name = "Grid", Mesh = GridMesh(_b.Field), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        _gridMat = new ShaderMaterial { Shader = TacticalLook.Lines.Shader };
+        _grid = new MeshInstance3D { Name = "Grid", Mesh = GridMesh(_b.Field, _gridMat), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
         _world.AddChild(_grid);
         _rocks = new MeshInstance3D { Name = "Debris" };
         _world.AddChild(_rocks);
@@ -39,12 +42,13 @@ public partial class TacticalScreen
         _world.AddChild(new MeshInstance3D { Name = "Preview", Mesh = _fill });
         _over = new ImmediateMesh();
         _world.AddChild(new MeshInstance3D { Name = "Marks", Mesh = _over });
+        BuildRings();
     }
 
     /// <summary>The rim circle's radius: the outer hex centres plus a corner and a little (drawn, not a rule).</summary>
     static float RimRadius(Field f) => f.Radius * TacticalLook.T + TacticalLook.S + 60f;
 
-    static ArrayMesh GridMesh(Field f)
+    static ArrayMesh GridMesh(Field f, Material gridMat)
     {
         var pts = new List<Vector3>();
         var cols = new List<Color>();
@@ -60,7 +64,18 @@ public partial class TacticalScreen
                 pts.Add(a); pts.Add(b); cols.Add(c); cols.Add(c);
             }
         }
-        // the field's rim: a circle just outside the outer hexes' corners, a little stronger than the grid
+        var m = new ArrayMesh();
+        void Surface(List<Vector3> p, List<Color> c, Material mat)
+        {
+            var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
+            arrays[(int)Mesh.ArrayType.Vertex] = p.ToArray();
+            arrays[(int)Mesh.ArrayType.Color] = c.ToArray();
+            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+            m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, mat);
+        }
+        Surface(pts, cols, gridMat); // the hex lines: fade while the battle runs
+        pts = new List<Vector3>(); cols = new List<Color>();
+        // the field's rim: a circle just outside the outer hexes' corners, a little stronger than the grid (it never fades: the edge matters)
         float r = RimRadius(f);
         var rim = new Color(1, 1, 1, 0.14f);
         for (int i = 0; i < 128; i++)
@@ -69,11 +84,7 @@ public partial class TacticalScreen
             pts.Add(new Vector3(Mathf.Cos(a0) * r, 0, Mathf.Sin(a0) * r)); pts.Add(new Vector3(Mathf.Cos(a1) * r, 0, Mathf.Sin(a1) * r));
             cols.Add(rim); cols.Add(rim);
         }
-        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = pts.ToArray();
-        arrays[(int)Mesh.ArrayType.Color] = cols.ToArray();
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
-        m.SurfaceSetMaterial(0, TacticalLook.Lines);
+        Surface(pts, cols, TacticalLook.Lines);
         return m;
     }
 
@@ -287,13 +298,17 @@ public partial class TacticalScreen
                 occLines++;
                 continue;
             }
+            // at play zoom the ship ring is the unit's cue (TacticalScreen.Rings.cs): the hex outlines step back with it
+            float keep = _draw.TryGetValue(u.Id, out var rd) ? 1f - RingWeight(rd) : 1f;
+            if (keep <= 0.01f) continue;
+            Color K(Color x) => new(x, x.A * keep);
             foreach (var t in u.Tiles)
             {
                 // picked: a bright line (your colour toward white) and a second one inside (Admiral, after the orders film: the pick was weak)
-                TacticalLook.TileOutline(_occ, TacticalLook.World(t), sel ? c.Lerp(Colors.White, 0.55f) : new Color(c, 0.5f), 1f, 3f);
-                if (sel) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), c.Lerp(Colors.White, 0.3f), 0.93f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.7f), 0.86f, 3f); }
+                TacticalLook.TileOutline(_occ, TacticalLook.World(t), K(sel ? c.Lerp(Colors.White, 0.55f) : new Color(c, 0.5f)), 1f, 3f);
+                if (sel) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), K(c.Lerp(Colors.White, 0.3f)), 0.93f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), K(new Color(c, 0.7f)), 0.86f, 3f); }
                 // an enemy's hex carries a double line (Admiral, after the film strips: orange must win over a white hull)
-                else if (!Blue(u.Side)) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.5f), 0.96f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), new Color(c, 0.35f), 0.92f, 3f); }
+                else if (!Blue(u.Side)) { TacticalLook.TileOutline(_occ, TacticalLook.World(t), K(new Color(c, 0.5f)), 0.96f, 3f); TacticalLook.TileOutline(_occ, TacticalLook.World(t), K(new Color(c, 0.35f)), 0.92f, 3f); }
                 occLines++;
             }
         }

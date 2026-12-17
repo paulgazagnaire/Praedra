@@ -27,7 +27,7 @@ public partial class TacticalScreen
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
     /// <summary>A line of the messages: its label, when it was said (or last repeated), how often, and its rank.</summary>
-    sealed class FeedLine { public Label L; public double At; public string Text; public int Count = 1; public FeedRank Rank; }
+    sealed class FeedLine { public Label L; public double At; public string Text; public int Count = 1; public FeedRank Rank; public int Ship = -1; public double First; }
     readonly List<FeedLine> _feed = new();
     string _rosterKey = "";
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
@@ -222,22 +222,44 @@ public partial class TacticalScreen
 
     /// <summary>The messages in three ranks (Admiral, after the film strips): kills and losses large and lasting; warnings as before; notices
     /// (refused orders, "cannot hurt yet", debris found...) small and grey, a repeat folded into the line before as "x3".</summary>
-    public enum FeedRank { Notice, Normal, Loss }
+    /// <summary>Warning: a moment about one of your ships ("cannot reply", "under fire from an unseen ship"): one line per ship per 20 s, a
+    /// repeat merged as "x3", at most two on screen (Admiral on #630, after six "cannot reply" lines stacked in a column).</summary>
+    public enum FeedRank { Notice, Normal, Loss, Warning }
+
+    /// <summary>A ship's warning line stands for this long (s): a repeat inside it is merged, never a second line.</summary>
+    const double WarnMergeSeconds = 20;
+    const int WarnLinesMax = 2;
+    /// <summary>The last warning line per ship (it may have faded: a repeat inside 20 s comes back as the same line with its count).</summary>
+    readonly Dictionary<int, FeedLine> _warnOf = new();
+    /// <summary>The feed's lines now, for the scripts: text and rank.</summary>
+    internal IEnumerable<(string Text, FeedRank Rank)> FeedNow => _feed.Select(f => (f.L.Text, f.Rank));
 
     static (double Hold, double Fade) FeedLife(FeedRank r) => r switch { FeedRank.Loss => (8, 3), FeedRank.Notice => (5, 2), _ => (10, 4) };
 
-    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1)
+    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1, int ship = -1)
     {
         double now = Time.GetTicksMsec() / 1000.0;
         Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
         _said.Add(text);
+        if (ship < 0) ship = focus;
+        int carried = 1;
+        if (rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var was) && now - was.First < WarnMergeSeconds)
+        {
+            carried = was.Text == text ? was.Count + 1 : 1;
+            if (_feed.Contains(was))
+            {
+                was.Count = carried; was.At = now; was.Text = text;
+                was.L.Text = carried > 1 ? $"{text}  x{carried}" : text;
+                return;
+            }
+        }
         if (rank == FeedRank.Notice && _feed.LastOrDefault(f => f.Rank == FeedRank.Notice && f.Text == text) is FeedLine same && now - same.At < 6)
         {
             same.Count++; same.At = now;
             same.L.Text = $"{text}  x{same.Count}";
             return;
         }
-        var l = Ui.Label(text, null, rank == FeedRank.Notice ? Look.Muted : c, rank switch { FeedRank.Loss => 19, FeedRank.Notice => 12, _ => 14 });
+        var l = Ui.Label(carried > 1 ? $"{text}  x{carried}" : text, null, rank == FeedRank.Notice ? Look.Muted : c, rank switch { FeedRank.Loss => 19, FeedRank.Notice => 12, _ => 14 });
         l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         l.CustomMinimumSize = new Vector2(420, 0);
         l.HorizontalAlignment = HorizontalAlignment.Right;
@@ -245,11 +267,21 @@ public partial class TacticalScreen
         l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
         if (focus >= 0) FeedFocus(l, focus);
         _feedBox.AddChild(l);
-        _feed.Add(new FeedLine { L = l, At = now, Text = text, Rank = rank });
-        // too many lines: the oldest notice goes first, then the oldest warning; a loss only when nothing else is left
+        var line = new FeedLine { L = l, At = now, Text = text, Rank = rank, Count = carried, Ship = ship };
+        line.First = rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var prev) && now - prev.First < WarnMergeSeconds ? prev.First : now;
+        if (rank == FeedRank.Warning && ship >= 0) _warnOf[ship] = line;
+        _feed.Add(line);
+        // at most two warnings on screen: the oldest goes
+        while (_feed.Count(f => f.Rank == FeedRank.Warning) > WarnLinesMax)
+        {
+            var drop = _feed.First(f => f.Rank == FeedRank.Warning);
+            drop.L.QueueFree(); _feed.Remove(drop);
+        }
+        // too many lines: the oldest notice goes first, then the oldest warning, then other lines; kills and losses always keep their place
         while (_feed.Count > 7)
         {
-            var drop = _feed.FirstOrDefault(f => f.Rank == FeedRank.Notice) ?? _feed.FirstOrDefault(f => f.Rank == FeedRank.Normal) ?? _feed[0];
+            var drop = _feed.FirstOrDefault(f => f.Rank == FeedRank.Notice) ?? _feed.FirstOrDefault(f => f.Rank == FeedRank.Warning)
+                ?? _feed.FirstOrDefault(f => f.Rank == FeedRank.Normal) ?? _feed[0];
             drop.L.QueueFree(); _feed.Remove(drop);
         }
     }

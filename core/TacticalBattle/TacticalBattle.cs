@@ -138,6 +138,9 @@ public sealed partial class TacticalBattle
     /// <summary>The order log (tick, side, order) of player orders: all a replay needs besides the setup. rule: m7-battle-tactical §11.1</summary>
     public IReadOnlyList<(int Tick, Side Side, TacticalOrder Order)> OrderLog => _log;
     public long Draws => _rng.Draws;
+    /// <summary>The side left with only hulks while the other can hurt them, and the tick that stretch began; null when there is none. Read
+    /// only, for the screen's warning before the hulk rule ends the battle (Admiral on #630). rule: m7-battle-tactical §17.3</summary>
+    public (Side Side, int FromTick)? HulkStretch => _hulksFrom < 0 ? null : (SideOf(_hulkSide), _hulksFrom);
 
     private TacticalBattle(TacticalSetup setup, TacticalData data, TacticalParams p)
     {

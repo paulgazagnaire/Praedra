@@ -522,9 +522,11 @@ public partial class TacticalScreen
             bool hov = _hoverUnit == d.Id;
             if (d.Squad) { PaintSquadron(ci, font, d, u, p, col, edge, sel, hov, names); continue; }
             // a hull long enough on screen to read by itself: the marker steps back (smaller, fainter), unless picked or under the mouse
-            float big = sel || hov || !TacticalLook.MarkerFade ? 0f : Mathf.Clamp((HullPixels(d) - 30f) / 70f, 0f, 1f);
+            float big = sel || hov ? 0f : RingWeight(d);
+            // the ring on the plane carries the unit at play zoom (TacticalScreen.Rings.cs): the diamond fades out with it, back when
+            // picked or under the mouse
             r *= 1f - 0.4f * big;
-            col.A = 1f - 0.5f * big;
+            col.A = 1f - big;
             var markEdge = new Color(edge, edge.A * col.A);
             // the facing tick: which way the bow points, readable at the whole-field zoom
             var tip3 = d.Shown + TacticalLook.FacingVector(Mathf.RoundToInt(d.ShownF)) * Math.Max(500, d.Length * 0.6f) + Vector3.Up * (d.Height * 0.5f + 60);

@@ -128,6 +128,12 @@ public partial class TacticalScreen
             _bannerDanger = true;
         }
 
+        // your last ships are hulks the enemy can hurt: the engine ends the battle after HulkTicks (m7-battle-tactical §17.3; Admiral on #630)
+        if (running && _b.HulkStretch is (Side hs, int from) && hs == _eyes)
+        {
+            lines.Add(($"Your last ships can neither fight nor leave: the battle ends in {Countdown(Math.Max(0, from + _p.HulkTicks - _view.Tick))}.", TacticalLook.Danger));
+            _bannerDanger = true;
+        }
         SpecialBannerLines(lines, ref _bannerDanger);
         string key = string.Join("\n", lines.Select(l => l.text));
         if (key == string.Join("\n", BannerLines)) return;
