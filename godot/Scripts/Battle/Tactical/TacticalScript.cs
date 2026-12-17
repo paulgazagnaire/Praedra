@@ -698,7 +698,7 @@ public partial class TacticalScreen
         await Until(() => Own(mandate.Id) == null, 3000);
         await Until(() => BannerLines.Any(l => l.Contains("no carrier with room")) || _said.Any(l => l.Contains("had no carrier with room")), 20);
         // on hexes the first row can take the squadrons' only other carrier too, so they are lost at once: then the messages say so
-        sc.Check(Own(mandate.Id) == null && (BannerLines.Any(l => l.Contains("no carrier with room")) || _said.Any(l => l.Contains("had no carrier with room to land on: lost"))), $"the Mandate pushed out: its squadrons out are called out, or their loss told ({BannerLines.LastOrDefault()}; phase {_b.Phase}, tick {_view.Tick}, rows {_view.ClosedRows[H]}, mandate {Own(mandate.Id)?.Anchor})");
+        sc.Check(Own(mandate.Id) == null && (BannerLines.Any(l => l.Contains("no carrier with room")) || _said.Any(l => l.StartsWith("You lost") && l.Contains("squadron"))), $"the Mandate pushed out: its squadrons out are called out, or their loss told ({BannerLines.LastOrDefault()}; phase {_b.Phase}, tick {_view.Tick}, rows {_view.ClosedRows[H]}, mandate {Own(mandate.Id)?.Anchor})");
         FocusOn(_own.Select(u => u.Id)); _distGoal = 22000; await Frames(45);
         await Shot(sc, "closing-4-stranded.png");
         sc.Finish(GetTree());
@@ -1395,7 +1395,9 @@ public partial class TacticalScreen
     /// <summary>What the rings audit counted, frame by frame, over a whole scripted battle (Admiral on #630: a check for each of the four).</summary>
     sealed class RingsAudit
     {
-        public int Frames, DeadWithEngines, CannotReplyOnGround, PulseMissing, PulseFrames, Covered, WarnMost, WarnSameShip, WarnTooSoon, LossDropped, Merged;
+        public int Frames, DeadWithEngines, CannotReplyOnGround, PulseMissing, PulseFrames, Covered, WarnMost, WarnSameShip, WarnTooSoon, LossDropped, Merged,
+            MergeTooLong, NewLineInWindow, SquadNamed, FoldMost, FireToldNoGun, ClosingBesideHulk, NoGunClosing, Merges, FoldBiggest, HulkFrames;
+        public readonly Dictionary<object, int> Counts = new();
         public readonly SortedSet<string> Words = new();
         public readonly Dictionary<object, double> Lines = new();
         public readonly Dictionary<int, double> WarnBorn = new();
@@ -1429,13 +1431,33 @@ public partial class TacticalScreen
             var warns = _feed.Where(f => f.Rank == FeedRank.Warning).ToList();
             a.WarnMost = Math.Max(a.WarnMost, warns.Count);
             if (warns.Where(f => f.Ship >= 0).GroupBy(f => f.Ship).Any(g => g.Count() > 1)) a.WarnSameShip++;
-            // a line that comes back inside its 20 s (pushed out by the cap, or faded) is the same line with its count: same First
+            // a line that comes back inside its 20 s of battle (pushed out by the cap, or faded) is the same line with its count: same FirstTick
             foreach (var f in warns.Where(f => f.Ship >= 0 && !a.Lines.ContainsKey(f)))
             {
-                if (a.WarnBorn.TryGetValue(f.Ship, out var born) && f.First != born && f.First - born < WarnMergeSeconds - 0.05) { a.WarnTooSoon++; sc.Log($"two warning lines for {NameOf(f.Ship)} within 20 s"); }
-                a.WarnBorn[f.Ship] = f.First;
+                if (a.WarnBorn.TryGetValue(f.Ship, out var born) && f.FirstTick != (int)born && f.FirstTick - born < WarnMergeTicks) { a.WarnTooSoon++; sc.Log($"two warning lines for {NameOf(f.Ship)} within 20 s of battle"); }
+                if (a.WarnBorn.TryGetValue(f.Ship, out var b2) && f.FirstTick != (int)b2 && f.Count > 1) { a.NewLineInWindow++; sc.Log($"a new line for {NameOf(f.Ship)} after 20 s of battle carries an old count"); }
+                a.WarnBorn[f.Ship] = f.FirstTick;
+            }
+            // c. a merge never reaches past 20 s of battle from the line's first moment
+            foreach (var f in warns)
+            {
+                int was = a.Counts.GetValueOrDefault(f, f.Count);
+                if (f.Count > was) a.Merges++;
+                if (f.Count > was && f.AtTick - f.FirstTick >= WarnMergeTicks) { a.MergeTooLong++; sc.Log($"a merge {f.AtTick - f.FirstTick} ticks after the line began: {f.L.Text}"); }
+                a.Counts[f] = f.Count;
             }
             if (warns.Any(f => f.Count > 1)) a.Merged++;
+            // b. squadrons: no line names a lost squadron; one folded line per side at most
+            var squadLines = new HashSet<string>(_draw.Values.Where(d => d.C?.IsSquadron == true).Select(d => $"{NameOf(d.Id)} destroyed."));
+            a.SquadNamed += _feed.Count(f => f.Rank == FeedRank.Loss && squadLines.Contains(f.Text));
+            foreach (var f in _feed.Where(f => f.Text.Contains(" lost ") && f.Text.Contains("squadron")))
+                if (int.TryParse(f.Text.Split(' ')[2], out var fn)) a.FoldBiggest = Math.Max(a.FoldBiggest, fn);
+            a.FoldMost = Math.Max(a.FoldMost, Math.Max(_feed.Count(f => f.Text.StartsWith("You lost ") && f.Text.Contains("squadron")), _feed.Count(f => f.Text.StartsWith("They lost ") && f.Text.Contains("squadron"))));
+            // a. no closing line tells a side that cannot fire to fire; none beside the hulk warning
+            bool canFire = SideCanFire(_eyes);
+            bool closing = BannerLines.Any(l => l.Contains("your edge of the field closes in") || l.StartsWith("Your edge is closing"));
+            if (closing && !canFire) { a.NoGunClosing++; if (BannerLines.Any(l => l.Contains("Fire or advance")) || _objClock.Text.Contains("fire")) a.FireToldNoGun++; }
+            if (BannerLines.Any(l => l.Contains("can neither fight nor leave"))) { a.HulkFrames++; if (closing || _objClock.Visible) a.ClosingBesideHulk++; }
             foreach (var f in _feed) a.Lines.TryAdd(f, now);
             foreach (var (line, born) in a.Lines.ToList())
             {
@@ -1443,7 +1465,10 @@ public partial class TacticalScreen
                 if (_feed.Contains(fl)) continue;
                 var (hold, fade) = FeedLife(fl.Rank);
                 // a kill or loss goes early only when every line left is a kill or loss too (seven of them)
-                if (fl.Rank == FeedRank.Loss && now - fl.At < hold + fade - 0.5 && _feed.Any(x => x.Rank != FeedRank.Loss)) { a.LossDropped++; sc.Log($"a loss line left early for a lesser line: {fl.Text}"); }
+                // (a side's squadron line handing over to the next window's line is the same line moving on, not a loss pushed out)
+                string side = fl.Text.Split(' ')[0];
+                bool handedOver = fl.Text.Contains(" lost ") && fl.Text.Contains("squadron") && _feed.Any(x => x.Text.StartsWith(side + " lost ") && x.Text.Contains("squadron"));
+                if (fl.Rank == FeedRank.Loss && !handedOver && now - fl.At < hold + fade - 0.5 && _feed.Any(x => x.Rank != FeedRank.Loss)) { a.LossDropped++; sc.Log($"a loss line left early for a lesser line: {fl.Text}"); }
                 a.Lines.Remove(line);
             }
         };
@@ -1453,6 +1478,7 @@ public partial class TacticalScreen
     void CheckRingsAudit(TacticalScript sc, RingsAudit a, bool needPulse)
     {
         sc.EachFrame = null;
+        sc.Log($"audit: {a.Merges} warning merges, biggest squadron fold {a.FoldBiggest}, {a.NoGunClosing} frames of closing line with no gun, {a.HulkFrames} frames of hulk warning");
         sc.Log($"audit over {a.Frames} frames: words {(a.Words.Count == 0 ? "none" : string.Join(", ", a.Words))}; red pulse {a.PulseFrames} ship-frames; most warnings on screen {a.WarnMost}; merged lines seen in {a.Merged} frames");
         sc.Check(a.DeadWithEngines == 0, $"\"DEAD IN SPACE\" only on a ship with no engines ({a.DeadWithEngines} frames on one with engines)");
         sc.Check(a.Covered == 0, $"no label covers another ship's ring ({a.Covered} label-frames did)");
@@ -1460,6 +1486,13 @@ public partial class TacticalScreen
         sc.Check(a.PulseMissing == 0 && (!needPulse || a.PulseFrames > 0), $"a ship that cannot reply has its ring pulsing red ({a.PulseFrames} ship-frames, {a.PulseMissing} without the pulse)");
         sc.Check(a.WarnMost <= WarnLinesMax && a.WarnSameShip == 0 && a.WarnTooSoon == 0, $"the feed holds two warnings at most, one line per ship per 20 s (most {a.WarnMost}, same ship twice {a.WarnSameShip}, too soon {a.WarnTooSoon})");
         sc.Check(a.LossDropped == 0, $"kills and losses keep their place in the feed ({a.LossDropped} pushed out early)");
+        sc.Check(a.MergeTooLong == 0 && a.NewLineInWindow == 0, $"warning merges count battle time: none past 20 s of battle ({a.MergeTooLong}), a new line after it starts at x1 ({a.NewLineInWindow})");
+        sc.Check(a.SquadNamed == 0 && a.FoldMost <= 1, $"squadron losses fold into one line per side (named squadron lines {a.SquadNamed}, most folded lines a side {a.FoldMost}; told yours {SquadLossesTold[0]}, theirs {SquadLossesTold[1]})");
+        // each script must have met its case, or the rule above was never tried (a skipped check fails)
+        if (sc.Kind == "rings-first") sc.Check(a.Merges > 0, $"a repeated warning was merged in place ({a.Merges} merges)");
+        if (sc.Kind == "rings-fair") sc.Check(a.FoldBiggest >= 2, $"squadron losses were folded (biggest line: {a.FoldBiggest} squadrons)");
+        if (sc.Kind == "rings-hulk") sc.Check(a.NoGunClosing > 0 && a.HulkFrames > 0, $"the closing line was seen with no gun able to fire ({a.NoGunClosing} frames) and the hulk warning shown ({a.HulkFrames} frames)");
+        sc.Check(a.FireToldNoGun == 0 && a.ClosingBesideHulk == 0, $"no closing line tells a side that cannot fire to fire ({a.FireToldNoGun} of {a.NoGunClosing} frames), none beside the hulk warning ({a.ClosingBesideHulk})");
     }
 
     public async Task ScriptRings(TacticalScript sc)

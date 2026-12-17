@@ -51,6 +51,11 @@ public partial class TacticalScreen
         return t;
     }
 
+    /// <summary>Can any unit of this side fire now: a capital ship with a working gun or a torpedo it can still fire, or a squadron with a
+    /// weapon (docked ones too: they can launch)? From your own view only.</summary>
+    bool SideCanFire(Side side) => _own.Any(u => u.Side == side && (u.FirepowerMilli?.Any(x => x > 0) == true || (u.TorpedoesLeft > 0 && (u.Hits == null || u.Hits.Count < 2 || u.Hits[1] < 4))))
+        || _own.Any(u => u.Side == side && u.DockedSquadrons is { Count: > 0 });
+
     /// <summary>Whole seconds left, rounded up, as the clock shows them ("0:08").</summary>
     static string Countdown(int ticks) => TacticalLook.Clock((ticks + 9) / 10 * 10);
 
@@ -73,7 +78,9 @@ public partial class TacticalScreen
         bool running = _view.Phase == Phase.Running && !_ended;
         int eyes = (int)_eyes;
         int left = _view.TicksToClose[eyes];
-        if (running && left >= 0 && left <= BannerTicks)
+        // while the hulk warning shows, the battle ends in seconds whatever the edge does: no closing line (Admiral on #630)
+        bool hulked = running && _b.HulkStretch is (Side hside, _) && hside == _eyes;
+        if (running && !hulked && left >= 0 && left <= BannerTicks)
         {
             // your edge: the countdown, and what stands on the row that closes next (rule: m7-battle-tactical §17.2: a unit whose anchor tile closes
             // is pushed out, a squadron is lost)
@@ -83,8 +90,10 @@ public partial class TacticalScreen
             var row = new HashSet<Tile>(_nextRow);
             string when = Countdown(left);
             bool urgent = left <= FlashTicks;
-            lines.Add((closed == 0 ? $"Fire or advance: your edge of the field closes in {when}"
-                : $"Your edge is closing: the next row goes in {when}. Fire or advance.", urgent ? TacticalLook.Danger : Ui.Warn));
+            // no ship of yours can fire: the line does not tell it to (Admiral on #630)
+            bool fire = SideCanFire(_eyes);
+            lines.Add((closed == 0 ? (fire ? $"Fire or advance: your edge of the field closes in {when}" : $"Advance or retreat: your edge of the field closes in {when}")
+                : fire ? $"Your edge is closing: the next row goes in {when}. Fire or advance." : $"Your edge is closing: the next row goes in {when}. Advance or retreat.", urgent ? TacticalLook.Danger : Ui.Warn));
             var onRow = _own.Where(u => (_you == null || Mine(u)) && row.Contains(u.Anchor)).OrderBy(u => u.IsSquadron).ThenBy(u => u.Id).ToList();
             if (onRow.Count > 0)
             {
@@ -129,9 +138,9 @@ public partial class TacticalScreen
         }
 
         // your last ships are hulks the enemy can hurt: the engine ends the battle after HulkTicks (m7-battle-tactical §17.3; Admiral on #630)
-        if (running && _b.HulkStretch is (Side hs, int from) && hs == _eyes)
+        if (hulked && _b.HulkStretch is (Side, int from))
         {
-            lines.Add(($"Your last ships can neither fight nor leave: the battle ends in {Countdown(Math.Max(0, from + _p.HulkTicks - _view.Tick))}.", TacticalLook.Danger));
+            lines.Add(($"Your last ships can neither fight nor leave: the battle ends in {Countdown(Math.Max(1, from + _p.HulkTicks - _view.Tick))}.", TacticalLook.Danger));
             _bannerDanger = true;
         }
         SpecialBannerLines(lines, ref _bannerDanger);

@@ -95,7 +95,10 @@ public partial class TacticalScreen
         _objLine.Visible = true;
         // the closing clock, calm, from the start (Admiral: not only as a late warning); the quiet clock restarts when your side fires
         int eyes = (int)_eyes, left = _view.TicksToClose[eyes];
-        string clock = left < 0 ? "" : _view.ClosedRows[eyes] > 0 ? "Your edge is closing: fire or advance." : $"Your edge starts closing in {Countdown(left)} unless your ships fire.";
+        bool fire = SideCanFire(_eyes); // a side that cannot fire is not told to (Admiral on #630)
+        bool hulked = _b.HulkStretch is (Side hs, _) && hs == _eyes; // the hulk warning says it ends in seconds: no clock beside it
+        string clock = left < 0 || hulked ? "" : _view.ClosedRows[eyes] > 0 ? (fire ? "Your edge is closing: fire or advance." : "Your edge is closing: advance or retreat.")
+            : fire ? $"Your edge starts closing in {Countdown(left)} unless your ships fire." : $"Your edge starts closing in {Countdown(left)}: advance or retreat.";
         if (_objClock.Text != clock) _objClock.Text = clock;
         _objClock.Visible = clock.Length > 0;
         _objClock.AddThemeColorOverride("font_color", left >= 0 && left <= BannerTicks ? Ui.Warn : Look.Soft);
