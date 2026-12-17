@@ -1,0 +1,13 @@
+Roster frame export 1x (680, 176), profile "Display P3 Gamut with sRGB Transfer", converted to sRGB before comparing with the ART grids.
+Expected = ART background, then the shade (approximated in plain sRGB, alpha 0 to 0.4 over the bottom 32 rows), then ART portrait. Tolerance 12.
+CassiaRavilla  ShipWindow unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+LucanMordant   ShipWindow unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+DecimusVaro    City       unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+IlianVenia     Office     unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+QuintusFerro   ShipWindow unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+JuniaArca      City       unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+SpuriusCato    Office     unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+HostiliaSaxa   ShipWindow unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+FidelisCensor  City       unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+AureliaQuell   Office     unshaded px: 0 over tol, max 1 | shaded px: 0 over tol, max 2
+2x ship-window instance (240x144 drawn at 2x export): 2x2 source-pixel blocks in the top rows that are not uniform: 0 (0 = crisp, no smoothing)
