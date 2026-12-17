@@ -1,5 +1,5 @@
 # Job: Decimus Varo's new painted portrait (Lore Master 2026-12-17: "Same treatment as Cassia and Lucan")
-Source: praedra/art/portraits/painted-2026-12-17/decimus-varo-portrait.jpg, cut with rembg, fitted with crop.py (hair top row 2,
+Source: praedra/art/portraits/painted-2026-12-17/decimus-varo-portrait.jpg (Paul's REPLACED version, 2026-12-17 23:06Z), cut with rembg, fitted with crop.py (hair top row 2,
 head ~30.5 px wide, centre x 58), B settings (14 tones), side fade, encoded as code art. preview.png = Cassia, Lucan, old Varo, new Varo.
 1. Back up the LeaderIllustration code to ~/Repos/paper-exports/2026-12-17-varo/before/; export the roster frame
    "leader-illustration-roster-hand" and the CardLeader cards at 1x.
