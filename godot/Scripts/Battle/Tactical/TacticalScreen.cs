@@ -256,7 +256,8 @@ public partial class TacticalScreen : Control
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
                 // a hulk removed by the hulk rule: "dead in space" with no engines, else "out of the fight", as the report calls it (Admiral on #610, #630)
-                Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is {HulkFeedWords(d.Unit)}." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                if (_draw.TryGetValue(d.Unit, out var dd) && dd.C?.IsSquadron == true) FeedSquadronLost(d.Unit);
+                else Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is {HulkFeedWords(d.Unit)}." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
                 OnLossCounted(d.Unit);
                 break;
             // the computer admirals' refused orders are theirs, not yours: not shown when you watch (Admiral, after the film strips)
@@ -292,8 +293,7 @@ public partial class TacticalScreen : Control
                 break;
             case SquadronLost q:
                 OnLeft(q.Squadron, quiet: true);
-                Feed(q.Reason == UnitEnd.LostWithCarrier ? $"{NameOf(q.Squadron)} was lost with its carrier."
-                    : $"{NameOf(q.Squadron)} had no carrier with room to land on: lost.", IsYours(q.Squadron) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                FeedSquadronLost(q.Squadron); // folded with the side's other squadron losses (Admiral on #630); the report lists each
                 OnLossCounted(q.Squadron);
                 break;
             case DebrisFound f:

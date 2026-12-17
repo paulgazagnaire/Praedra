@@ -27,7 +27,7 @@ public partial class TacticalScreen
     VBoxContainer _unitBox, _hoverBox;
     VBoxContainer _feedBox;
     /// <summary>A line of the messages: its label, when it was said (or last repeated), how often, and its rank.</summary>
-    sealed class FeedLine { public Label L; public double At; public string Text; public int Count = 1; public FeedRank Rank; public int Ship = -1; public double First; }
+    sealed class FeedLine { public Label L; public double At; public string Text; public int Count = 1; public FeedRank Rank; public int Ship = -1, Focus = -1, FirstTick, AtTick; }
     readonly List<FeedLine> _feed = new();
     string _rosterKey = "";
     /// <summary>The roster's rows: one per ship, one per wing of squadrons (key "s12" or "w12"), with the units each row stands for.</summary>
@@ -226,8 +226,10 @@ public partial class TacticalScreen
     /// repeat merged as "x3", at most two on screen (Admiral on #630, after six "cannot reply" lines stacked in a column).</summary>
     public enum FeedRank { Notice, Normal, Loss, Warning }
 
-    /// <summary>A ship's warning line stands for this long (s): a repeat inside it is merged, never a second line.</summary>
-    const double WarnMergeSeconds = 20;
+    /// <summary>A ship's warning line stands for this long (ticks, 20 s of battle): a repeat inside it is merged, never a second line.</summary>
+    const int WarnMergeTicks = 200;
+    /// <summary>A notice repeated inside this much battle time (6 s) is folded into the line before as "x3".</summary>
+    const int NoticeMergeTicks = 60;
     const int WarnLinesMax = 2;
     /// <summary>The last warning line per ship (it may have faded: a repeat inside 20 s comes back as the same line with its count).</summary>
     readonly Dictionary<int, FeedLine> _warnOf = new();
@@ -236,28 +238,31 @@ public partial class TacticalScreen
 
     static (double Hold, double Fade) FeedLife(FeedRank r) => r switch { FeedRank.Loss => (8, 3), FeedRank.Notice => (5, 2), _ => (10, 4) };
 
-    void Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1, int ship = -1)
+    FeedLine Feed(string text, Color c, FeedRank rank = FeedRank.Normal, int focus = -1, int ship = -1)
     {
         double now = Time.GetTicksMsec() / 1000.0;
-        Script?.Log($"[{TacticalLook.Clock(_view?.Tick ?? 0)}] {text}");
+        int tick = _view?.Tick ?? 0;
+        Script?.Log($"[{TacticalLook.Clock(tick)}] {text}");
         _said.Add(text);
         if (ship < 0) ship = focus;
         int carried = 1;
-        if (rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var was) && now - was.First < WarnMergeSeconds)
+        // merge windows count battle time (Admiral on #630: at 4x a merge covers 20 s of battle, not 80); fading counts real time (reading)
+        if (rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var was) && tick - was.FirstTick < WarnMergeTicks)
         {
             carried = was.Text == text ? was.Count + 1 : 1;
             if (_feed.Contains(was))
             {
                 was.Count = carried; was.At = now; was.Text = text;
                 was.L.Text = carried > 1 ? $"{text}  x{carried}" : text;
-                return;
+                if (focus >= 0 && was.Focus < 0) { FeedFocus(was.L, focus); was.Focus = focus; }
+                return was;
             }
         }
-        if (rank == FeedRank.Notice && _feed.LastOrDefault(f => f.Rank == FeedRank.Notice && f.Text == text) is FeedLine same && now - same.At < 6)
+        if (rank == FeedRank.Notice && _feed.LastOrDefault(f => f.Rank == FeedRank.Notice && f.Text == text) is FeedLine same && tick - same.AtTick < NoticeMergeTicks)
         {
-            same.Count++; same.At = now;
+            same.Count++; same.At = now; same.AtTick = tick;
             same.L.Text = $"{text}  x{same.Count}";
-            return;
+            return same;
         }
         var l = Ui.Label(carried > 1 ? $"{text}  x{carried}" : text, null, rank == FeedRank.Notice ? Look.Muted : c, rank switch { FeedRank.Loss => 19, FeedRank.Notice => 12, _ => 14 });
         l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -267,8 +272,10 @@ public partial class TacticalScreen
         l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.9f));
         if (focus >= 0) FeedFocus(l, focus);
         _feedBox.AddChild(l);
-        var line = new FeedLine { L = l, At = now, Text = text, Rank = rank, Count = carried, Ship = ship };
-        line.First = rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var prev) && now - prev.First < WarnMergeSeconds ? prev.First : now;
+        // one line per ship on screen: an older warning of this ship still fading out is replaced by the new one
+        if (rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var old) && _feed.Contains(old)) { old.L.QueueFree(); _feed.Remove(old); }
+        var line = new FeedLine { L = l, At = now, AtTick = tick, Text = text, Rank = rank, Count = carried, Ship = ship, Focus = focus };
+        line.FirstTick = rank == FeedRank.Warning && ship >= 0 && _warnOf.TryGetValue(ship, out var prev) && tick - prev.FirstTick < WarnMergeTicks ? prev.FirstTick : tick;
         if (rank == FeedRank.Warning && ship >= 0) _warnOf[ship] = line;
         _feed.Add(line);
         // at most two warnings on screen: the oldest goes
@@ -284,8 +291,37 @@ public partial class TacticalScreen
                 ?? _feed.FirstOrDefault(f => f.Rank == FeedRank.Normal) ?? _feed[0];
             drop.L.QueueFree(); _feed.Remove(drop);
         }
+        return _feed.Contains(line) ? line : null;
     }
 
+    /// <summary>Squadron losses: one line per side, counted up in place while the losses come within 10 s of battle time of the first ("You
+    /// lost 3 squadrons", "They lost 4 squadrons"); every capital ship keeps its own line, and the report lists the squadrons (Admiral on #630,
+    /// after about 30 "destroyed" lines in one Fair fight, mostly fighters).</summary>
+    const int SquadFoldTicks = 100;
+    readonly Dictionary<bool, (FeedLine Line, int Count, int FromTick)> _squadFold = new();
+    /// <summary>For the scripts: squadron losses told, per side (yours, theirs).</summary>
+    internal readonly int[] SquadLossesTold = new int[2];
+
+    void FeedSquadronLost(int id)
+    {
+        bool yours = IsYours(id);
+        SquadLossesTold[yours ? 0 : 1]++;
+        int tick = _view?.Tick ?? 0;
+        string Words(int n) => $"{(yours ? "You" : "They")} lost {n} squadron{(n == 1 ? "" : "s")}.";
+        if (_squadFold.TryGetValue(yours, out var f) && tick - f.FromTick <= SquadFoldTicks && f.Line != null && _feed.Contains(f.Line))
+        {
+            int n = f.Count + 1;
+            _squadFold[yours] = (f.Line, n, f.FromTick);
+            f.Line.Text = Words(n); f.Line.L.Text = Words(n); f.Line.At = Time.GetTicksMsec() / 1000.0; f.Line.AtTick = tick;
+            Script?.Log($"[{TacticalLook.Clock(tick)}] {Words(n)}");
+            _said.Add(Words(n));
+            return;
+        }
+        // one line per side on screen: the last window's line, if still fading out, gives way to the new one
+        if (_squadFold.TryGetValue(yours, out var last) && last.Line != null && _feed.Contains(last.Line)) { last.Line.L.QueueFree(); _feed.Remove(last.Line); }
+        var line = Feed(Words(1), yours ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+        _squadFold[yours] = (line, 1, tick);
+    }
     // ---------------------------------------------------------------- roster
 
     void RosterRefresh()
