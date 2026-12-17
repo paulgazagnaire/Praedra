@@ -1,0 +1,5 @@
+Frame "card-leader" 128x132 at world (-2293, 10116), page UIs---V2--human, top-level frame
+  LeaderIllustration (Ca3) instance "cassia-no-background" 120x72 at (4,4): leader=CassiaRavilla setting=ShipWindow
+     overrides: root borderRadius 1px; Shade gradient end #00000099 (60%) instead of component default #00000066 (40%)
+  Text "Gleaner" 120x40 at (4,84): "Cassia\nRavilla", Pixel Operator 16/20, #B8C2E0, centred, pre-wrap
+Frame styles: bg #0C0F17, radius 2px, flex column, align center, gap 8, padding 4 4 8 4, width 128
