@@ -178,10 +178,24 @@ public partial class TacticalScreen : Control
     {
         if (_b.Phase != Phase.Deployment) _ordered.Clear(); // the engine has taken the orders given while paused: its view shows them now
         RefreshView();
-        foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
+        foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) { if (e.Tick < _view.Tick - 1) StaleEvents++; OnEvent(e); } // a tick's events carry the tick before the view's (Tick++ ends Step)
         UnderFireTick();
         FlushSquadronLines();
         if (_b.Phase == Phase.Ended && !_ended) BeginEnding(); // the ending banner, then the report (Admiral on #610)
+    }
+
+    /// <summary>For the scripts: events read after their own tick (an old backlog told again). Must stay 0.</summary>
+    internal int StaleEvents;
+
+    /// <summary>Fog on or off (test mode): the screen reads the other reader from now on. Its backlog is everything up to now, which the
+    /// screen has already told (or kept hidden) through the old reader: dropped, so turning the fog off never tells the whole battle again
+    /// (found on the squadron fold, Ponytail on #631). rule: m7-battle-tactical §18.4</summary>
+    void ToggleFog()
+    {
+        _fogOff = !_fogOff;
+        _b.DrainEvents(_fogOff ? null : _eyes);
+        RefreshView();
+        UpdateHud();
     }
 
     void RefreshView()
@@ -256,7 +270,7 @@ public partial class TacticalScreen : Control
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
                 // a hulk removed by the hulk rule: "dead in space" with no engines, else "out of the fight", as the report calls it (Admiral on #610, #630)
-                if (_draw.TryGetValue(d.Unit, out var dd) && dd.C?.IsSquadron == true) FeedSquadronLost(d.Unit);
+                if (IsSquadronUnit(d.Unit)) FeedSquadronLost(d.Unit); // a squadron never drawn folds too, by its class (Ponytail on #631)
                 else Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is {HulkFeedWords(d.Unit)}." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
                 OnLossCounted(d.Unit);
                 break;
