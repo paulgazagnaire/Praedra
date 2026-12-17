@@ -1620,7 +1620,7 @@ public partial class TacticalScreen
             // crowd a labelled ship on purpose, as a player can: real clicks send your two other ships to just above and just below it on
             // screen; its words then have no room under nor above (held back), and come back while the pointer is on it
             var lab = _own.Where(u => Mine(u) && !u.IsSquadron && GroundLabelsShown.ContainsKey(u.Id)).OrderBy(u => u.Id).FirstOrDefault();
-            var others = _own.Where(u => Mine(u) && !u.IsSquadron && u.Id != lab?.Id && _draw.ContainsKey(u.Id)).OrderBy(u => u.Id).Take(2).ToList();
+            var others = _own.Where(u => Mine(u) && !u.IsSquadron && u.Id != lab?.Id && _draw.ContainsKey(u.Id)).OrderBy(u => lab == null ? 0 : Field.Steps(u.Anchor, lab.Anchor)).ThenBy(u => u.Id).Take(2).ToList(); // the two nearest
             sc.Check(lab != null && others.Count == 2, $"a labelled ship and two others to crowd it ({(lab == null ? "none labelled" : NameOf(lab.Id))}, {others.Count} others)");
             if (lab != null && others.Count == 2)
             {
@@ -1630,7 +1630,7 @@ public partial class TacticalScreen
                 var at = _draw[lab.Id].Shown with { Y = 0 };
                 for (int i = 0; i < 2; i++)
                 {
-                    var goal = TacticalLook.TileAt(at + away * (i == 0 ? 1.8f : -1.8f) * TacticalLook.T);
+                    var goal = TacticalLook.TileAt(TacticalLook.World(lab.Anchor) + away * (i == 0 ? 1f : -1f) * TacticalLook.T); // the next tile up and down the screen (1.8 tiles rounded to two tiles away in 4 runs of 5, where the words still fit)
                     await Reveal(at);
                     await Click(MouseButton.Left, _cam.UnprojectPosition(_draw[others[i].Id].Shown));
                     await Click(MouseButton.Right, _cam.UnprojectPosition(TacticalLook.World(goal)));
@@ -1639,7 +1639,13 @@ public partial class TacticalScreen
                 await Click(MouseButton.Left, new Vector2(720, 700)); // pick nothing: the pointer leaves the ships
                 _distGoal = 14000; _pivotGoal = at;
                 double tc = Now;
-                while (!_ended && Now - tc < 60 && GroundLabelPlace.GetValueOrDefault(lab.Id) != 2) await Frames(1);
+                while (!_ended && Now - tc < 60 && GroundLabelPlace.GetValueOrDefault(lab.Id) != 2)
+                {
+                    await Frames(1);
+                    if (Engine.GetFramesDrawn() % 120 == 0 && Unit(lab.Id) is UnitView lv)
+                        sc.Log($"    [{TacticalLook.Clock(_view.Tick)}] {NameOf(lab.Id)} at {lv.Anchor} place {GroundLabelPlace.GetValueOrDefault(lab.Id, -9)} hover {_hoverUnit} sel {string.Join(",", _sel)} words [{string.Join(",", GroundStates(lv))}]; "
+                            + string.Join("; ", others.Select(o => $"{NameOf(o.Id)} at {Unit(o.Id)?.Anchor}")) + $"; screen {_cam.UnprojectPosition(_draw[lab.Id].Shown)}");
+                }
                 sc.Check(GroundLabelPlace.GetValueOrDefault(lab.Id) == 2 && !GroundLabelsShown.ContainsKey(lab.Id),
                     $"with a ring above and below it on screen, the {NameOf(lab.Id)}'s words are held back (after {Now - tc:0} s)");
                 await Shot(sc, "rings-first-crowded.png");
