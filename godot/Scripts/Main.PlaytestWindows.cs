@@ -440,6 +440,10 @@ public partial class Main
             var noFace = s.Host.Characters.Data.All.Where(k => PixelIcons.Leader(k.Side == Praedra.Core.Clock.Side.Hand, PixelIcons.RoleOf(k.Rank, k.CanAdmiral, k.CanGeneral)) == null)
                 .Select(k => k.Name).ToList();
             Expect(noFace.Count == 0, "every leader has a picture for their side and role: missing " + string.Join(", ", noFace));
+            // Paul's portraits (Paper, 2026-12-18) are found by the leader's name: a renamed leader would silently lose theirs (Ponytail on #637)
+            var leaderKeys = s.Host.Characters.Data.All.Select(k => LeaderArt.KeyOf(k.ShownName)).ToHashSet();
+            var orphans = LeaderArt.Keys.Where(k => !leaderKeys.Contains(k)).ToList();
+            Expect(LeaderArt.Keys.Count > 0 && orphans.Count == 0, $"every leader portrait belongs to a leader ({LeaderArt.Keys.Count}): no one for " + string.Join(", ", orphans));
             var roles = s.Host.Characters.Data.All.GroupBy(k => (k.Side, PixelIcons.RoleOf(k.Rank, k.CanAdmiral, k.CanGeneral))).Select(g => $"{g.Key.Side} {g.Key.Item2} {g.Count()}");
             GD.Print("  leader pictures by side and role: " + string.Join(", ", roles.OrderBy(x => x, StringComparer.Ordinal)));
         }

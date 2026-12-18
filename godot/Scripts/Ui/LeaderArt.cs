@@ -43,9 +43,20 @@ public static class LeaderArt
     }
 
     /// <summary>The picture's key for a leader's name: its letters and digits ("Colonel 8812" = Colonel8812, "The Chair" = TheChair).</summary>
-    public static string KeyOf(string name) => name == null ? "" : new string(name.Where(char.IsLetterOrDigit).ToArray());
+    public static string KeyOf(string name)
+    {
+        string key = name == null ? "" : new string(name.Where(char.IsLetterOrDigit).ToArray());
+        return Aliases.TryGetValue(key, out var a) ? a : key;
+    }
+
+    /// <summary>Leaders whose portrait Paul keyed by another name: Eighty-Eight is Colonel 8812, his Tranche number (Lore Master 2026-12-18,
+    /// 03-hand-roster.md: "Called 'Eighty-Eight'. No name.").</summary>
+    static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal) { ["EightyEight"] = "Colonel8812" };
 
     public static bool Has(string name) { Load(); return _leaders.ContainsKey(KeyOf(name)); }
+
+    /// <summary>Every portrait's key, sorted (the playtest checks each one belongs to a leader).</summary>
+    public static IReadOnlyList<string> Keys { get { Load(); return _leaders.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList(); } }
 
     /// <summary>The leader on that background, 120 x 72, to be drawn at whole multiples with nearest filtering; null with no portrait.</summary>
     public static Texture2D For(string name, Setting setting)
