@@ -67,10 +67,16 @@ public partial class Main
         Expect(gs.MgDrop($"L:{lead.Id}", $"Fleet {fid} Passengers") != null, "a chip already moved today can't be dropped again");
         gs.PlayDay();
         Expect(lead.AttachedFleet == fid && lead.Post == post, $"next day {lname} is aboard {fleet.Name} as {GameSession.PostWords(post)}");
+        // Paul's leader cards (Paper, 2026-12-18): the portrait over where the leader is; leaders with no portrait yet keep their sprite
+        bool art = LeaderArt.Has(lname);
+        gs.PlayRefresh();
+        if (art) Expect(gs.LeaderArtOf(lname) is ["ShipWindow"], $"aboard a fleet in orbit, {lname}'s card shows the ship window ({string.Join(", ", gs.LeaderArtOf(lname))})");
         why = gs.MgDrop($"L:{lead.Id}", $"Ground {sys} Leaders");
         Expect(why == null, $"drop {lname} back on the planet: {why ?? "sent"}");
         gs.PlayDay();
         Expect(lead.AttachedFleet == 0 && cm.LocationOf(lead) == sys, $"next day {lname} stands on {sys} again");
+        gs.PlayRefresh();
+        if (art) Expect(gs.LeaderArtOf(lname) is ["City"], $"on the ground, {lname}'s card shows the city ({string.Join(", ", gs.LeaderArtOf(lname))})");
 
         // ---------------------------------------------------------------- through the system General's post: two orders from one drop
         if (s.OwnerOf(sys) == me && cm.ClassOf(lead).CanGeneral && cm.SystemGeneralOf(sys) == null)
@@ -78,6 +84,8 @@ public partial class Main
             Expect(gs.MgDrop($"L:{lead.Id}", $"Ground {sys} General") == null, $"drop {lname} on the General's post of {sys}");
             gs.PlayDay();
             Expect(cm.SystemGeneralOf(sys)?.Id == lead.Id, $"{lname} is the General of {sys}");
+            gs.PlayRefresh();
+            if (art) Expect(gs.LeaderArtOf(lname) is ["Office"], $"as the General of {sys}, {lname}'s card shows the office ({string.Join(", ", gs.LeaderArtOf(lname))})");
             Expect(gs.MgDrop($"L:{lead.Id}", zone) == null, $"drop the General straight onto {fleet.Name}");
             gs.PlayDay();
             Expect(cm.SystemGeneralOf(sys) == null && lead.AttachedFleet == fid, "one drop: the General steps down and joins the fleet the same day");

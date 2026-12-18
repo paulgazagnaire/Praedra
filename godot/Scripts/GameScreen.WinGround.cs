@@ -196,7 +196,7 @@ public partial class GameScreen
             cap.TooltipText = "The system's General adds their leadership to the defenders when the planet is invaded.";
             col.AddChild(cap);
             var gz = DropZone($"Ground {n} General", "make General", d => RefuseSystemGeneral(d, n), d => DropSystemGeneral(d, n));
-            if (gen != null) gz.Flow.AddChild(LeaderCard(gen));
+            if (gen != null) gz.Flow.AddChild(LeaderCard(gen, LeaderArt.Setting.Office));
             else gz.Flow.AddChild(EmptyCard(DropLeader));
             gz.Box.TooltipText = Ui.Wrap(gen == null ? $"Drag a leader standing at {n} here to make them its General. One from another system flies here first."
                 : $"Drag {S.CharName(gen.Id)} off the post to release them.");
