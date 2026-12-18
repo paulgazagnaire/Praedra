@@ -961,7 +961,8 @@ public partial class GameScreen
         // the dark tile behind the picture (Paul 2026-11-24, "I need the dark tile behind pictures everywhere for now"); the sprite itself
         // stays transparent
         var tile = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(CardW, CardPicH) };
-        tile.AddThemeStyleboxOverride("panel", Look.Box(Look.PicTile));
+        // a leader's picture sits in a 1 px #182139 line, as on every card of Paul's leader frame (2026-12-18)
+        tile.AddThemeStyleboxOverride("panel", pic.HasMeta("leader_art") ? Look.Box(Look.PicTile, Look.Edge, 1, 1, 1, 1) : Look.Box(Look.PicTile));
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.AddChild(pic);
         tile.AddChild(center);
@@ -1031,16 +1032,43 @@ public partial class GameScreen
     static Control UnitPicIcon(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null) =>
         PixelIcons.Unit(kind, hand, size4, cls) is { } grid ? IconPic.Of(grid, 2, ink) : new Control { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32) };
 
+    /// <summary>
+    /// Where a leader is, as the background of their picture (Paul 2026-12-18, his CardLeader component): the ship window on board a fleet
+    /// (moving while the fleet travels or they fly alone), the office on a system's General post, the city on the ground. The Ground
+    /// window says Office for its General itself. Everyone aboard a moving fleet gets the moving window, not only its Admiral (our pick;
+    /// Paul's frame shows only the Admiral's).
+    /// </summary>
+    LeaderArt.Setting WhereOf(CharacterRecord c)
+    {
+        if (c.AttachedFleet != 0 && S.Game.State.Fleets.TryGetValue(c.AttachedFleet, out var f))
+            return Still(f) ? LeaderArt.Setting.ShipWindow : LeaderArt.Setting.ShipWindowMoving;
+        if (c.Transit != null) return LeaderArt.Setting.ShipWindowMoving;
+        return S.SystemPostOf(c) != null ? LeaderArt.Setting.Office : LeaderArt.Setting.City;   // a system's General, wherever their card shows
+    }
+
+    /// <summary>A leader's picture on a card: their portrait over where they are, 120 x 72 in the 136 x 80 tile, or their role's sprite when no
+    /// portrait is drawn yet (Paul drew the Hand's first). Dimmed like a unit that cannot act.</summary>
+    Control LeaderPicture(CharacterRecord c, bool can, LeaderArt.Setting where)
+    {
+        if (LeaderArt.For(S.CharName(c.Id), where) is not { } tex) return LeaderPic(c.Id, can ? Ui.You : Look.Soft);
+        var pic = new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest,
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep, CustomMinimumSize = new Vector2(LeaderArt.W, LeaderArt.H) };
+        pic.SetMeta("leader_art", where.ToString());
+        if (!can) pic.Modulate = new Color(1, 1, 1, 0.45f);
+        return pic;
+    }
+
     /// <summary>A leader as a card: their picture and name. Drags unless an order already moves them today, or they cannot act; their
-    /// skills and the posts they can hold are in the hover.</summary>
-    Control LeaderCard(CharacterRecord c)
+    /// skills and the posts they can hold are in the hover. <paramref name="where"/>: the background, when the caller knows it better
+    /// (the Ground window's General post: the office).</summary>
+    Control LeaderCard(CharacterRecord c, LeaderArt.Setting? where = null)
     {
         string name = S.CharName(c.Id);
         var d = new Drag('L', c.Id);
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
         string sub = c.Status != CharacterStatus.Free ? GameSession.StatusWords(c) : Cm.IsOnMission(c.Id) ? "on a mission" : null;
-        var card = FleetCard(LeaderPic(c.Id, can ? Ui.You : Look.Soft), GameSession.CardName(name), sub);
+        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub);
         bool mission = CanJoin(c);
         card.TooltipText = LeaderHover(c, null, can, mission);
         card.SetMeta(UiTest.FullName, "Leader " + name);

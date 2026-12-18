@@ -169,6 +169,35 @@ public partial class GameScreen
     /// <summary>Let every picked unit card go, as Esc would.</summary>
     internal void ClearUnitPicks() => ClearPicks();
 
+    /// <summary>The background of every card of this leader in the open windows (every tab, shown or not), as LeaderArt names it
+    /// ("ShipWindow", "City"...); "sprite" for a card with no portrait; empty with no card.</summary>
+    internal List<string> LeaderArtOf(string name)
+    {
+        var found = new List<string>();
+        var cards = new HashSet<ulong>();   // a page may sit inside the body: each card once
+        void Walk(Node n)
+        {
+            if (n == null) return;
+            if (n is Control c && c.HasMeta(UiTest.FullName) && c.GetMeta(UiTest.FullName).AsString() == "Leader " + name)
+            {
+                if (!cards.Add(c.GetInstanceId())) return;
+                int before = found.Count;
+                void Pic(Node m) { if (m.HasMeta("leader_art")) found.Add(m.GetMeta("leader_art").AsString()); foreach (var k in m.GetChildren()) Pic(k); }
+                Pic(c);
+                if (found.Count == before) found.Add("sprite");
+                return;
+            }
+            foreach (var k in n.GetChildren()) Walk(k);
+        }
+        NewDay();   // the next frame forgets yesterday's drops, whose cards stood in as faded copies
+        foreach (var w in _mgWins.ToList())
+        {
+            RebuildMg(w);   // as the next frame would
+            Walk(w.Head); foreach (var pg in w.Pages.Values) Walk(pg.Page); Walk(w.Body);
+        }
+        return found;
+    }
+
     /// <summary>The hover words of the first button whose words or full name start with <paramref name="prefix"/>, on one line.</summary>
     internal string TipOf(string prefix) => (UiTest.Find<BaseButton>(ClickRoot, prefix)?.TooltipText ?? "").Replace('\n', ' ');
 
