@@ -488,10 +488,13 @@ internal static class SimCli
             "" => enemy, "collective" => Side.Collective, "hand" => Side.Hand, "neutral" or "none" => null,
             _ => throw new ArgumentException("--owner must be Collective, Hand or neutral."),
         };
+        var settings = new GameSettings { IncidentsEnabled = false };
+        // the records the game rolls from: with CharacterChanges on (DEFAULT), Praedra's own skills (m5-characters-and-talent §Rolling the stats)
+        var chars = settings.CharacterChanges ? data.Characters.WithChanges() : data.Characters;
         CharacterClass Char(string name, Side want)
         {
-            var c = data.Characters.All.FirstOrDefault(x => string.Equals(x.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
-                ?? (int.TryParse(name, out var id) && data.Characters.TryGet(id, out var byId) ? byId : null)
+            var c = chars.All.FirstOrDefault(x => string.Equals(x.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? (int.TryParse(name, out var id) && chars.TryGet(id, out var byId) ? byId : null)
                 ?? throw new ArgumentException($"Unknown character '{name}'.");
             if (c.Side != want) throw new ArgumentException($"{c.Name} is not on the {want} side.");
             return c;
@@ -499,7 +502,6 @@ internal static class SimCli
         var team = agents.Select(x => Char(x, side)).ToList();
         var officerClass = officer != null ? Char(officer, enemy) : null;
         var targetClass = targetAgent != null ? Char(targetAgent, enemy) : null;
-        var settings = new GameSettings { IncidentsEnabled = false };
         var inv = System.Globalization.CultureInfo.InvariantCulture;
 
         int ok = 0, failed = 0, foiled = 0, ended = 0, detectRolls = 0, detections = 0, memberRolls = 0; long detChance = 0, succChance = 0, days = 0;

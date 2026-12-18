@@ -101,6 +101,7 @@ public sealed class CharacterData
         foreach (var ch in Changes)
         {
             int i = all.FindIndex(c => c.Id == ch.Character);
+            if (i < 0) throw new KeyNotFoundException($"No character record {ch.Character} for a skill change.");
             var sb = all[i].SkillBase.ToList(); var sv = all[i].SkillVariance.ToList();
             sb[(int)ch.Skill] = ch.Base; sv[(int)ch.Skill] = ch.Variance;
             all[i] = all[i] with { SkillBase = sb, SkillVariance = sv };
