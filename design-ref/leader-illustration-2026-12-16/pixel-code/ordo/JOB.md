@@ -1,9 +1,9 @@
 # Job: add a NEW Hand leader, General Constans Ordo, to the leader dropdowns (Lore Master 2026-12-18: approved painted portrait)
 Source: praedra/art/portraits/painted-2026-12-17/constans-ordo-portrait.jpg, same pipeline as the other 10 (fit, B 14 tones, code art).
-preview.png = Cassia, Aurelia Quell, General Constans Ordo on the office background.
+preview.png = Cassia, Colonel 8812, Constans Ordo on the office background.
 1. Back up the LeaderIllustration (Ca3) and CardLeader component code to ~/Repos/paper-exports/2026-12-18-ordo/before/;
    export the roster frame "leader-illustration-roster-hand" and the 4 CardLeader cards at 1x.
-2. LeaderIllustration, by script: add option `ConstansOrdo` (label "General Constans Ordo") at the END of the `leader` union type and its
+2. LeaderIllustration, by script: add option `ConstansOrdo` (label "Constans Ordo", no rank, like the others) at the END of the `leader` union type and its
    @option doc line, and add ART.leader.ConstansOrdo = the object in ConstansOrdo.json, after Colonel8812. Nothing else changes.
 3. CardLeader, by script: add the same option at the end of its `leader` type and @option line, and the name entry
    ConstansOrdo: 'Constans\nOrdo' in its name map, after Colonel8812. Nothing else changes.
