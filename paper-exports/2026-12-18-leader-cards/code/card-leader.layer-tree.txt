@@ -1,0 +1,41 @@
+Frame <div> "card-leader" (a2OT4) 128×133 [instance of Ca4] [override]
+  Frame <div> "picture" (a2OT4.b) 120×72 [instance of Ca3]
+    SVG <svg> "Background" (a2OT4.b.b) 120×72
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#3D434D) 120×72
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#14171C) 120×72
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#4C535E) 120×72
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#747C88) 110×68
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#30353E) 120×70
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#1A1D23) 110×68
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#101318) 110×54
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#3A4150) 108×53
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#8A93A3) 105×51
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#05060A) 104×50
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#8E9BC0) 81×49
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#54638A) 101×49
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#2C3550) 102×49
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#1E2438) 102×49
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#0A0C16) 54×50
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#121528) 46×50
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#B8C2E0) 47×42
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#1C1B36) 5×15
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#EEF1F8) 9×8
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#173040) 4×6
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#5E6672) 106×2
+    Rectangle <div> "Shade" (a2OT4.b.d) 120×32
+    SVG <svg> "Portrait" (a2OT4.b.c) 120×72
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#252B30) 72×70
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#191B19) 70×70
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#3A4450) 77×70
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#452E29) 60×69
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#060704) 68×67
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#4D5460) 71×67
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#5E6672[1]) 66×66
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#CF9C76) 36×65
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#B57451) 56×65
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#61463D) 38×62
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#86624E) 59×58
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#F1D1AF) 21×61
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#F6AD78) 21×43
+      SVGVisualElement <path> "Path" (a2OT4.b.f@#FCF5DF) 21×57
+  Text <div> "name" (a2OT4.c) 118×40 "Hostilia\nSaxa"

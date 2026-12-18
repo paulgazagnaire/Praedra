@@ -1,0 +1,440 @@
+{
+ "nodes": [
+  {
+   "id": "a2OTH",
+   "name": "cassia-ship-window-2x",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "root_node_p-3-1",
+   "artboardId": null,
+   "location": "UIs---V2--human",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OSA.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OSA",
+   "artboardId": null,
+   "location": "UIs---V2--human \u203a card-leader",
+   "renderedBy": "a2OSA",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OQQ",
+   "name": "cassia-no-background",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OQR",
+   "name": "cassia-ship-window",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OQS",
+   "name": "cassia-ship-window-moving",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORA",
+   "name": "cassia-city",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORB",
+   "name": "cassia-office",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OQT",
+   "name": "cassia-ship-window-2x",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OQN",
+   "artboardId": "a2OQN",
+   "location": "UIs---V2--human \u203a leader-illustration-component-test",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORW",
+   "name": "cassia-ravilla",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORX",
+   "name": "lucan-mordant",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORY",
+   "name": "decimus-varo",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2ORZ",
+   "name": "ilian-venia",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS0",
+   "name": "quintus-ferro",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS1",
+   "name": "junia-arca",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS2",
+   "name": "spurius-cato",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS3",
+   "name": "hostilia-saxa",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS4",
+   "name": "fidelis-censor",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OS5",
+   "name": "aurelia-quell",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OS6",
+   "artboardId": "a2OS6",
+   "location": "UIs---V2--human \u203a leader-illustration-roster-hand",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OSC.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OSC",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OSC",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OSD.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OSD",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OSD",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OSE.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OSE",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OSE",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OT9.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OT9",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OT9",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OT8.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OT8",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OT8",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OT7.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OT7",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OT7",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  },
+  {
+   "id": "a2OT4.b",
+   "name": "picture",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca3"
+    }
+   ],
+   "parentId": "a2OT4",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors \u203a card-leader",
+   "renderedBy": "a2OT4",
+   "instanceOf": {
+    "id": "Ca3",
+    "name": "LeaderIllustration"
+   }
+  }
+ ],
+ "count": 25,
+ "total": 25,
+ "instanceCount": 25
+}

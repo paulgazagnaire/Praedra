@@ -1,0 +1,143 @@
+{
+ "nodes": [
+  {
+   "id": "a2OSA",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "root_node_p-3-1",
+   "artboardId": null,
+   "location": "UIs---V2--human",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OSC",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2GUV",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OSD",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2GUV",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OSE",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2GUV",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OT9",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2OT6",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OT8",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2OT6",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OT7",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2OT6",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  },
+  {
+   "id": "a2OT4",
+   "name": "card-leader",
+   "component": "Frame",
+   "matched": [
+    {
+     "instanceOf": "Ca4"
+    }
+   ],
+   "parentId": "a2GSY",
+   "artboardId": "a2GPE",
+   "location": "UIs---V2--human \u203a fleet-new-frame-1-new-colors",
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader"
+   }
+  }
+ ],
+ "count": 8,
+ "total": 8,
+ "instanceCount": 8
+}

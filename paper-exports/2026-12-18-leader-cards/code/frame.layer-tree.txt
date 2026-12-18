@@ -1,0 +1,850 @@
+Frame "fleet-new-frame-1-new-colors" (a2GPE) 459×1327
+  Frame "fleet" (a2GPF) 457×126
+    Frame "Frame" (a2GPG) 409×40
+      Text "CHARTER" (a2GPH) 92×40 "FLEET 1"
+      Frame "Group: ⋮⋮" (a2GPI) 80×25
+        Text "⋮⋮" (a2GPJ) 26×28 "⋮⋮"
+        Frame "Fold Infra Charter" (a2GPK) 24×25
+          Text "–" (a2GPL) 16×25 "–"
+        Frame "Close Infra Charter" (a2GPM) 24×25
+          Text "×" (a2GPN) 16×25 "×"
+    Frame "Frame" (a2GPO) 409×30
+      Frame "Frame" (a2GPP) 409×20
+        Text "Energy slots  3 of 15" (a2GPQ) 45×20 "Status:"
+        Frame "Frame" (a2GPR) 139×20
+          Text "Energy slots  3 of 15" (a2GPS) 42×20 "Moving"
+          Text "Energy slots  3 of 15" (a2GPT) 5×20 "/"
+          Text "Energy slots  3 of 15" (a2GPU) 76×20 "ETA: 29 days"
+      Frame "Frame" (a2GPV) 409×2
+        Frame "You 70%" (a2GPW) 286×2
+        Frame "Enemy" (a2GPX) 123×2
+  Frame "Frame" (a2GPY) 457×41
+    Frame "Frame" (a2GPZ) 101×41
+      Frame "Frame" (a2GQ0) 53×20
+        Frame "Frame" (a2GQ1) 53×20
+          Text "Shipyard" (a2GQ2) 53×20 "Command"
+    Frame "Frame" (a2GQ3) 96×41
+      Frame "Frame" (a2GQ4) 48×20
+        Text "Shipyard" (a2GQ5) 33×20 "Ships"
+        Text "Shipyard" (a2GQ6) 7×20 "3"
+    Frame "Frame" (a2GQ7) 129×41
+      Frame "Frame" (a2GQ8) 97×20
+        Text "Shipyard" (a2GQ9) 53×20 "Fighters"
+        Text "Shipyard" (a2GQA) 26×20 "9/20"
+    Frame "Frame" (a2GQB) 129×41
+      Frame "Frame" (a2GQC) 97×20
+        Text "Shipyard" (a2GQD) 42×20 "Troops"
+        Text "Shipyard" (a2GQE) 26×20 "4/11"
+  Frame "Frame" (a2GQF) 457×1158
+    Frame "Frame" (a2GQG) 425×68
+      Text "1x" (a2GQH) 86×20 "Fleet actions"
+      Frame "Frame" (a2GQI) 425×40
+        Frame "Frame" (a2GQJ) 130×40
+          Text "Energy slots  3 of 15" (a2GQK) 80×19 "Bombardment"
+          Frame "Frame" (a2GQL) 8×8
+            Rectangle "Rectangle" (a2GQM) 1×1
+            Rectangle "Rectangle" (a2GQN) 1×1
+            Rectangle "Rectangle" (a2GQO) 1×1
+            Rectangle "Rectangle" (a2GQP) 1×1
+            Rectangle "Rectangle" (a2GQQ) 1×1
+            Rectangle "Rectangle" (a2GQR) 1×1
+            Rectangle "Rectangle" (a2GQS) 1×1
+            Rectangle "Rectangle" (a2GQT) 1×1
+            Rectangle "Rectangle" (a2GQU) 1×1
+            Rectangle "Rectangle" (a2GQV) 1×1
+            Rectangle "Rectangle" (a2GQW) 1×1
+            Rectangle "Rectangle" (a2GQX) 1×1
+        Frame "Frame" (a2GQY) 86×40
+          Text "Energy slots  3 of 15" (a2GQZ) 52×19 "Invasion"
+        Frame "Frame" (a2GR0) 64×40
+          Text "Energy slots  3 of 15" (a2GR1) 30×19 "Move"
+    Frame "Frame" (a2GR2) 296×68
+      Text "1x" (a2GR3) 93×20 "Fleet behavior"
+      Frame "Frame" (a2GR4) 296×40
+        Frame "Frame" (a2GR5) 169×40
+          Frame "Frame" (a2GR6) 88×33
+            Text "Energy slots  3 of 15" (a2GR7) 60×19 "Defensive"
+            Frame "game-icon-bar-info-8" (a2GR8) 8×8
+              Rectangle "Rectangle" (a2GR9) 4×1
+              Rectangle "Rectangle" (a2GRA) 1×1
+              Rectangle "Rectangle" (a2GRB) 1×1
+              Rectangle "Rectangle" (a2GRC) 1×1
+              Rectangle "Rectangle" (a2GRD) 2×1
+              Rectangle "Rectangle" (a2GRE) 1×1
+              Rectangle "Rectangle" (a2GRF) 1×1
+              Rectangle "Rectangle" (a2GRG) 1×1
+              Rectangle "Rectangle" (a2GRH) 1×1
+              Rectangle "Rectangle" (a2GRI) 2×1
+              Rectangle "Rectangle" (a2GRJ) 1×1
+              Rectangle "Rectangle" (a2GRK) 1×1
+              Rectangle "Rectangle" (a2GRL) 2×1
+              Rectangle "Rectangle" (a2GRM) 1×1
+              Rectangle "Rectangle" (a2GRN) 1×1
+              Rectangle "Rectangle" (a2GRO) 1×1
+              Rectangle "Rectangle" (a2GRP) 4×1
+          Frame "Frame" (a2GRQ) 73×33
+            Text "Energy slots  3 of 15" (a2GRR) 45×19 "Elusive"
+            Frame "game-icon-bar-info-8" (a2GRS) 8×8
+              Rectangle "Rectangle" (a2GRT) 4×1
+              Rectangle "Rectangle" (a2GRU) 1×1
+              Rectangle "Rectangle" (a2GRV) 1×1
+              Rectangle "Rectangle" (a2GRW) 1×1
+              Rectangle "Rectangle" (a2GRX) 2×1
+              Rectangle "Rectangle" (a2GRY) 1×1
+              Rectangle "Rectangle" (a2GRZ) 1×1
+              Rectangle "Rectangle" (a2GS0) 1×1
+              Rectangle "Rectangle" (a2GS1) 1×1
+              Rectangle "Rectangle" (a2GS2) 2×1
+              Rectangle "Rectangle" (a2GS3) 1×1
+              Rectangle "Rectangle" (a2GS4) 1×1
+              Rectangle "Rectangle" (a2GS5) 2×1
+              Rectangle "Rectangle" (a2GS6) 1×1
+              Rectangle "Rectangle" (a2GS7) 1×1
+              Rectangle "Rectangle" (a2GS8) 1×1
+              Rectangle "Rectangle" (a2GS9) 4×1
+    Frame "Frame" (a2GSA) 425×196
+      Text "1x" (a2GSB) 92×20 "Fleet command"
+      Frame "Frame" (a2GSC) 425×160
+        Frame "Frame" (a2GSD) 128×160
+          Frame "Frame" (a2GSE) 59×20
+            Text "ADMIRAL" (a2GSF) 47×20 "Admiral"
+            Frame "game-icon-bar-info-8" (a2GSG) 8×8
+              Rectangle "Rectangle" (a2GSH) 4×1
+              Rectangle "Rectangle" (a2GSI) 1×1
+              Rectangle "Rectangle" (a2GSJ) 1×1
+              Rectangle "Rectangle" (a2GSK) 1×1
+              Rectangle "Rectangle" (a2GSL) 2×1
+              Rectangle "Rectangle" (a2GSM) 1×1
+              Rectangle "Rectangle" (a2GSN) 1×1
+              Rectangle "Rectangle" (a2GSO) 1×1
+              Rectangle "Rectangle" (a2GSP) 1×1
+              Rectangle "Rectangle" (a2GSQ) 2×1
+              Rectangle "Rectangle" (a2GSR) 1×1
+              Rectangle "Rectangle" (a2GSS) 1×1
+              Rectangle "Rectangle" (a2GST) 2×1
+              Rectangle "Rectangle" (a2GSU) 1×1
+              Rectangle "Rectangle" (a2GSV) 1×1
+              Rectangle "Rectangle" (a2GSW) 1×1
+              Rectangle "Rectangle" (a2GSX) 4×1
+          Frame "Frame" (a2GSY) 128×132
+            Frame <div> "card-leader" (a2OT4) 128×133 [instance of Ca4] [override]
+              Frame <div> "picture" (a2OT4.b) 120×72 [instance of Ca3]
+                SVG <svg> "Background" (a2OT4.b.b) 120×72
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#3D434D) 120×72
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#14171C) 120×72
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#4C535E) 120×72
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#747C88) 110×68
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#30353E) 120×70
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#1A1D23) 110×68
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#101318) 110×54
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#3A4150) 108×53
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#8A93A3) 105×51
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#05060A) 104×50
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#8E9BC0) 81×49
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#54638A) 101×49
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#2C3550) 102×49
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#1E2438) 102×49
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#0A0C16) 54×50
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#121528) 46×50
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#B8C2E0) 47×42
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#1C1B36) 5×15
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#EEF1F8) 9×8
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#173040) 4×6
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#5E6672) 106×2
+                Rectangle <div> "Shade" (a2OT4.b.d) 120×32
+                SVG <svg> "Portrait" (a2OT4.b.c) 120×72
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#252B30) 72×70
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#191B19) 70×70
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#3A4450) 77×70
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#452E29) 60×69
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#060704) 68×67
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#4D5460) 71×67
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#5E6672[1]) 66×66
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#CF9C76) 36×65
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#B57451) 56×65
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#61463D) 38×62
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#86624E) 59×58
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#F1D1AF) 21×61
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#F6AD78) 21×43
+                  SVGVisualElement <path> "Path" (a2OT4.b.f@#FCF5DF) 21×57
+              Text <div> "name" (a2OT4.c) 118×40 "Hostilia\nSaxa"
+        Frame "Frame" (a2GU5) 136×160
+          Frame "Frame" (a2GU6) 59×20
+            Text "ADMIRAL" (a2GU7) 47×20 "General"
+            Frame "game-icon-bar-info-8" (a2GU8) 8×8
+              Rectangle "Rectangle" (a2GU9) 4×1
+              Rectangle "Rectangle" (a2GUA) 1×1
+              Rectangle "Rectangle" (a2GUB) 1×1
+              Rectangle "Rectangle" (a2GUC) 1×1
+              Rectangle "Rectangle" (a2GUD) 2×1
+              Rectangle "Rectangle" (a2GUE) 1×1
+              Rectangle "Rectangle" (a2GUF) 1×1
+              Rectangle "Rectangle" (a2GUG) 1×1
+              Rectangle "Rectangle" (a2GUH) 1×1
+              Rectangle "Rectangle" (a2GUI) 2×1
+              Rectangle "Rectangle" (a2GUJ) 1×1
+              Rectangle "Rectangle" (a2GUK) 1×1
+              Rectangle "Rectangle" (a2GUL) 2×1
+              Rectangle "Rectangle" (a2GUM) 1×1
+              Rectangle "Rectangle" (a2GUN) 1×1
+              Rectangle "Rectangle" (a2GUO) 1×1
+              Rectangle "Rectangle" (a2GUP) 4×1
+          Frame "Frame" (a2GUQ) 136×132
+            Text "Energy slots  3 of 15" (a2GUR) 112×40 "Drop a leader here"
+    Frame "Frame" (a2GUS) 425×318
+      Text "1x" (a2GUT) 70×20 "Passengers"
+      Frame "Frame" (a2GUU) 425×133
+        Frame "Frame" (a2GUV) 425×133
+          Frame <div> "card-leader" (a2OSC) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OSC.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OSC.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OSC.b.d) 120×32
+              SVG <svg> "Portrait" (a2OSC.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#3A2116) 32×63
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#665043) 46×70
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#0B0C09) 31×49
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#9D7A60) 47×67
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#916042) 50×63
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#B59F81) 61×63
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#E3BF9A) 63×62
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#EFDFC2) 70×62
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#F4D6B2) 35×60
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#EAAF84) 39×60
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#DC9970) 29×49
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#FAF0D4) 71×59
+                SVGVisualElement <path> "Path" (a2OSC.b.f@#DFD1B1) 71×19
+            Text <div> "name" (a2OSC.c) 118×40 "Clementia\nNoll"
+          Frame <div> "card-leader" (a2OSD) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OSD.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OSD.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OSD.b.d) 120×32
+              SVG <svg> "Portrait" (a2OSD.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#58565C) 63×70
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#3F3331) 58×70
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#491A0A) 31×46
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#453E41) 65×60
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#B47552) 29×45
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#ECA677) 28×45
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#111512) 76×65
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#FFD8AC) 25×43
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#222931) 81×57
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#3A4557) 69×50
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#27323C) 81×31
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#2F3A49) 80×30
+                SVGVisualElement <path> "Path" (a2OSD.b.f@#4C4B56) 64×30
+            Text <div> "name" (a2OSD.c) 118×40 "Lucan\nMordant"
+          Frame <div> "card-leader" (a2OSE) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OSE.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OSE.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OSE.b.d) 120×32
+              SVG <svg> "Portrait" (a2OSE.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#4E3830) 31×49
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#544D4C) 35×65
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#8A6045) 31×57
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#5E646C) 72×69
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#8F7B68) 48×69
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#D38C5D) 30×51
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#505B68) 71×69
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#F3B47E) 24×46
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#FFDDAA) 18×40
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#2B353D) 55×64
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#1C2023) 61×63
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#3D4956) 71×61
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#0D0A0E) 58×61
+                SVGVisualElement <path> "Path" (a2OSE.b.f@#35414C) 68×24
+            Text <div> "name" (a2OSE.c) 118×40 "Decimus\nVaro"
+      Frame "Frame" (a2OT5) 425×133
+        Frame "Frame" (a2OT6) 425×133
+          Frame <div> "card-leader" (a2OT9) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OT9.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OT9.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OT9.b.d) 120×32
+              SVG <svg> "Portrait" (a2OT9.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#9A8E7D) 49×70
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#C1A687) 55×70
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#D0C2A8) 59×69
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#FBF5DD) 57×69
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#EADBC0) 56×69
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#F2E7CE) 55×69
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#877869) 50×69
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#473126) 45×66
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#846555) 54×65
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#645E58) 51×65
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#EDC5A2) 40×64
+                SVGVisualElement <path> "Path" (a2OT9.b.f@#BD9073) 37×63
+            Text <div> "name" (a2OT9.c) 118×40 "Pythia\nKallos"
+          Frame <div> "card-leader" (a2OT8) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OT8.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OT8.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OT8.b.d) 120×32
+              SVG <svg> "Portrait" (a2OT8.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#5E5559) 45×70
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#573C35) 43×69
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#2D2D30) 44×69
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#5D6377) 65×67
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#9A756A) 34×45
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#BD967D) 33×43
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#DBAC89) 42×64
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#EEBE96) 49×60
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#FEDCB0) 41×54
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#8A8D9B) 73×35
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#A9A6A4) 49×34
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#797B8C) 71×31
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#6B738C) 70×30
+                SVGVisualElement <path> "Path" (a2OT8.b.f@#98989F) 50×29
+            Text <div> "name" (a2OT8.c) 118×40 "Ilian\nVenia"
+          Frame <div> "card-leader" (a2OT7) 128×133 [instance of Ca4] [override]
+            Frame <div> "picture" (a2OT7.b) 120×72 [instance of Ca3]
+              SVG <svg> "Background" (a2OT7.b.b) 120×72
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#3D434D) 120×72
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#14171C) 120×72
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#4C535E) 120×72
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#747C88) 110×68
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#30353E) 120×70
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#1A1D23) 110×68
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#101318) 110×54
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#3A4150) 108×53
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#8A93A3) 105×51
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#05060A) 104×50
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#0A0C16) 60×50
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#121528) 55×50
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#1C1B36) 52×50
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#2A2248) 48×50
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#173040) 40×46
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#B8C2E0) 65×43
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#54638A) 101×38
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#8E9BC0) 81×43
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#EEF1F8) 29×18
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#3A2C58) 8×20
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#22485A) 7×14
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#4B3F72) 3×14
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#5E6672) 106×2
+              Rectangle <div> "Shade" (a2OT7.b.d) 120×32
+              SVG <svg> "Portrait" (a2OT7.b.c) 120×72
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#F4C092) 22×54
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#B59673) 69×70
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#7C553B) 33×62
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#532F19) 32×54
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#A0816B) 66×70
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#FEE0B5) 17×54
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#EBA77B) 25×55
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#876954) 32×62
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#62442E) 33×58
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#18110E) 52×68
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#2F3238) 72×65
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#6F7782) 71×43
+                SVGVisualElement <path> "Path" (a2OT7.b.f@#596270) 72×42
+            Text <div> "name" (a2OT7.c) 118×40 "Aurelia\nQuell"
+    Frame "Frame" (a2H1W) 425×380
+      Text "1x" (a2H1X) 93×20 "Special forces"
+      Frame "Frame" (a2H1Y) 425×344
+        Frame "Frame" (a2H1Z) 425×104
+          Frame "Frame" (a2H20) 136×104
+            Frame "illustration" (a2H21) 136×80
+              Frame "game-icon-agent-speculators" (a2H22) 32×32
+                Rectangle "Rectangle" (a2H23) 2×2
+                Rectangle "Rectangle" (a2H24) 10×2
+                Rectangle "Rectangle" (a2H25) 2×2
+                Rectangle "Rectangle" (a2H26) 2×2
+                Rectangle "Rectangle" (a2H27) 14×2
+                Rectangle "Rectangle" (a2H28) 2×2
+                Rectangle "Rectangle" (a2H29) 8×2
+                Rectangle "Rectangle" (a2H2A) 18×2
+                Rectangle "Rectangle" (a2H2B) 2×2
+                Rectangle "Rectangle" (a2H2C) 8×2
+                Rectangle "Rectangle" (a2H2D) 18×2
+                Rectangle "Rectangle" (a2H2E) 2×2
+                Rectangle "Rectangle" (a2H2F) 8×2
+                Rectangle "Rectangle" (a2H2G) 28×2
+                Rectangle "Rectangle" (a2H2H) 28×2
+                Rectangle "Rectangle" (a2H2I) 24×2
+                Rectangle "Rectangle" (a2H2J) 16×2
+            Text "Gleaner" (a2H2K) 136×20 "Speculators"
+          Frame "Frame" (a2H2L) 136×104
+            Frame "illustration" (a2H2M) 136×80
+              Frame "game-icon-agent-auditors" (a2H2N) 32×32
+                Rectangle "Rectangle" (a2H2O) 2×2
+                Rectangle "Rectangle" (a2H2P) 8×2
+                Rectangle "Rectangle" (a2H2Q) 2×2
+                Rectangle "Rectangle" (a2H2R) 10×2
+                Rectangle "Rectangle" (a2H2S) 2×2
+                Rectangle "Rectangle" (a2H2T) 8×2
+                Rectangle "Rectangle" (a2H2U) 2×2
+                Rectangle "Rectangle" (a2H2V) 2×2
+                Rectangle "Rectangle" (a2H2W) 8×2
+                Rectangle "Rectangle" (a2H2X) 2×2
+                Rectangle "Rectangle" (a2H2Y) 4×2
+                Rectangle "Rectangle" (a2H2Z) 4×2
+                Rectangle "Rectangle" (a2H30) 4×2
+                Rectangle "Rectangle" (a2H31) 2×2
+                Rectangle "Rectangle" (a2H32) 4×2
+                Rectangle "Rectangle" (a2H33) 2×2
+                Rectangle "Rectangle" (a2H34) 2×2
+                Rectangle "Rectangle" (a2H35) 2×2
+                Rectangle "Rectangle" (a2H36) 8×2
+                Rectangle "Rectangle" (a2H37) 4×2
+                Rectangle "Rectangle" (a2H38) 8×2
+                Rectangle "Rectangle" (a2H39) 2×2
+                Rectangle "Rectangle" (a2H3A) 10×2
+                Rectangle "Rectangle" (a2H3B) 4×2
+                Rectangle "Rectangle" (a2H3C) 6×2
+                Rectangle "Rectangle" (a2H3D) 4×2
+                Rectangle "Rectangle" (a2H3E) 2×2
+                Rectangle "Rectangle" (a2H3F) 2×2
+                Rectangle "Rectangle" (a2H3G) 16×2
+                Rectangle "Rectangle" (a2H3H) 4×2
+                Rectangle "Rectangle" (a2H3I) 2×2
+                Rectangle "Rectangle" (a2H3J) 2×2
+                Rectangle "Rectangle" (a2H3K) 2×2
+                Rectangle "Rectangle" (a2H3L) 18×2
+                Rectangle "Rectangle" (a2H3M) 6×2
+                Rectangle "Rectangle" (a2H3N) 14×2
+                Rectangle "Rectangle" (a2H3O) 4×2
+                Rectangle "Rectangle" (a2H3P) 24×2
+            Text "Gleaner" (a2H3Q) 136×20 "Auditors"
+          Frame "Frame" (a2H3R) 136×104
+            Frame "illustration" (a2H3S) 136×80
+              Frame "game-icon-agent-closers" (a2H3T) 32×32
+                Rectangle "Rectangle" (a2H3U) 2×2
+                Rectangle "Rectangle" (a2H3V) 8×2
+                Rectangle "Rectangle" (a2H3W) 2×2
+                Rectangle "Rectangle" (a2H3X) 10×2
+                Rectangle "Rectangle" (a2H3Y) 2×2
+                Rectangle "Rectangle" (a2H3Z) 8×2
+                Rectangle "Rectangle" (a2H40) 2×2
+                Rectangle "Rectangle" (a2H41) 2×2
+                Rectangle "Rectangle" (a2H42) 8×2
+                Rectangle "Rectangle" (a2H43) 2×2
+                Rectangle "Rectangle" (a2H44) 12×2
+                Rectangle "Rectangle" (a2H45) 2×2
+                Rectangle "Rectangle" (a2H46) 4×2
+                Rectangle "Rectangle" (a2H47) 2×2
+                Rectangle "Rectangle" (a2H48) 2×2
+                Rectangle "Rectangle" (a2H49) 2×2
+                Rectangle "Rectangle" (a2H4A) 4×2
+                Rectangle "Rectangle" (a2H4B) 8×2
+                Rectangle "Rectangle" (a2H4C) 4×2
+                Rectangle "Rectangle" (a2H4D) 10×2
+                Rectangle "Rectangle" (a2H4E) 2×2
+                Rectangle "Rectangle" (a2H4F) 2×2
+                Rectangle "Rectangle" (a2H4G) 2×2
+                Rectangle "Rectangle" (a2H4H) 18×2
+                Rectangle "Rectangle" (a2H4I) 2×2
+                Rectangle "Rectangle" (a2H4J) 2×2
+                Rectangle "Rectangle" (a2H4K) 2×2
+                Rectangle "Rectangle" (a2H4L) 2×2
+                Rectangle "Rectangle" (a2H4M) 16×2
+                Rectangle "Rectangle" (a2H4N) 2×2
+                Rectangle "Rectangle" (a2H4O) 2×2
+                Rectangle "Rectangle" (a2H4P) 2×2
+                Rectangle "Rectangle" (a2H4Q) 2×2
+                Rectangle "Rectangle" (a2H4R) 12×2
+                Rectangle "Rectangle" (a2H4S) 4×2
+                Rectangle "Rectangle" (a2H4T) 2×2
+                Rectangle "Rectangle" (a2H4U) 2×2
+                Rectangle "Rectangle" (a2H4V) 16×2
+                Rectangle "Rectangle" (a2H4W) 2×2
+                Rectangle "Rectangle" (a2H4X) 2×2
+                Rectangle "Rectangle" (a2H4Y) 14×2
+                Rectangle "Rectangle" (a2H4Z) 2×2
+                Rectangle "Rectangle" (a2H50) 2×2
+            Text "Gleaner" (a2H51) 136×20 "Closers"
+        Frame "Frame" (a2H52) 425×104
+          Frame "Frame" (a2H53) 136×104
+            Frame "illustration" (a2H54) 136×80
+              Frame "game-icon-agent-closers" (a2H55) 32×32
+                Rectangle "Rectangle" (a2H56) 2×2
+                Rectangle "Rectangle" (a2H57) 8×2
+                Rectangle "Rectangle" (a2H58) 2×2
+                Rectangle "Rectangle" (a2H59) 10×2
+                Rectangle "Rectangle" (a2H5A) 2×2
+                Rectangle "Rectangle" (a2H5B) 8×2
+                Rectangle "Rectangle" (a2H5C) 2×2
+                Rectangle "Rectangle" (a2H5D) 2×2
+                Rectangle "Rectangle" (a2H5E) 8×2
+                Rectangle "Rectangle" (a2H5F) 2×2
+                Rectangle "Rectangle" (a2H5G) 12×2
+                Rectangle "Rectangle" (a2H5H) 2×2
+                Rectangle "Rectangle" (a2H5I) 4×2
+                Rectangle "Rectangle" (a2H5J) 2×2
+                Rectangle "Rectangle" (a2H5K) 2×2
+                Rectangle "Rectangle" (a2H5L) 2×2
+                Rectangle "Rectangle" (a2H5M) 4×2
+                Rectangle "Rectangle" (a2H5N) 8×2
+                Rectangle "Rectangle" (a2H5O) 4×2
+                Rectangle "Rectangle" (a2H5P) 10×2
+                Rectangle "Rectangle" (a2H5Q) 2×2
+                Rectangle "Rectangle" (a2H5R) 2×2
+                Rectangle "Rectangle" (a2H5S) 2×2
+                Rectangle "Rectangle" (a2H5T) 18×2
+                Rectangle "Rectangle" (a2H5U) 2×2
+                Rectangle "Rectangle" (a2H5V) 2×2
+                Rectangle "Rectangle" (a2H5W) 2×2
+                Rectangle "Rectangle" (a2H5X) 2×2
+                Rectangle "Rectangle" (a2H5Y) 16×2
+                Rectangle "Rectangle" (a2H5Z) 2×2
+                Rectangle "Rectangle" (a2H60) 2×2
+                Rectangle "Rectangle" (a2H61) 2×2
+                Rectangle "Rectangle" (a2H62) 2×2
+                Rectangle "Rectangle" (a2H63) 12×2
+                Rectangle "Rectangle" (a2H64) 4×2
+                Rectangle "Rectangle" (a2H65) 2×2
+                Rectangle "Rectangle" (a2H66) 2×2
+                Rectangle "Rectangle" (a2H67) 16×2
+                Rectangle "Rectangle" (a2H68) 2×2
+                Rectangle "Rectangle" (a2H69) 2×2
+                Rectangle "Rectangle" (a2H6A) 14×2
+                Rectangle "Rectangle" (a2H6B) 2×2
+                Rectangle "Rectangle" (a2H6C) 2×2
+            Text "Gleaner" (a2H6D) 136×20 "Closers"
+          Frame "Frame" (a2H6E) 136×104
+            Frame "illustration" (a2H6F) 136×80
+              Frame "game-icon-agent-speculators" (a2H6G) 32×32
+                Rectangle "Rectangle" (a2H6H) 2×2
+                Rectangle "Rectangle" (a2H6I) 10×2
+                Rectangle "Rectangle" (a2H6J) 2×2
+                Rectangle "Rectangle" (a2H6K) 2×2
+                Rectangle "Rectangle" (a2H6L) 14×2
+                Rectangle "Rectangle" (a2H6M) 2×2
+                Rectangle "Rectangle" (a2H6N) 8×2
+                Rectangle "Rectangle" (a2H6O) 18×2
+                Rectangle "Rectangle" (a2H6P) 2×2
+                Rectangle "Rectangle" (a2H6Q) 8×2
+                Rectangle "Rectangle" (a2H6R) 18×2
+                Rectangle "Rectangle" (a2H6S) 2×2
+                Rectangle "Rectangle" (a2H6T) 8×2
+                Rectangle "Rectangle" (a2H6U) 28×2
+                Rectangle "Rectangle" (a2H6V) 28×2
+                Rectangle "Rectangle" (a2H6W) 24×2
+                Rectangle "Rectangle" (a2H6X) 16×2
+            Text "Gleaner" (a2H6Y) 136×20 "Speculators"
+          Frame "Frame" (a2H6Z) 136×104
+            Frame "illustration" (a2H70) 136×80
+              Frame "game-icon-agent-auditors" (a2H71) 32×32
+                Rectangle "Rectangle" (a2H72) 2×2
+                Rectangle "Rectangle" (a2H73) 8×2
+                Rectangle "Rectangle" (a2H74) 2×2
+                Rectangle "Rectangle" (a2H75) 10×2
+                Rectangle "Rectangle" (a2H76) 2×2
+                Rectangle "Rectangle" (a2H77) 8×2
+                Rectangle "Rectangle" (a2H78) 2×2
+                Rectangle "Rectangle" (a2H79) 2×2
+                Rectangle "Rectangle" (a2H7A) 8×2
+                Rectangle "Rectangle" (a2H7B) 2×2
+                Rectangle "Rectangle" (a2H7C) 4×2
+                Rectangle "Rectangle" (a2H7D) 4×2
+                Rectangle "Rectangle" (a2H7E) 4×2
+                Rectangle "Rectangle" (a2H7F) 2×2
+                Rectangle "Rectangle" (a2H7G) 4×2
+                Rectangle "Rectangle" (a2H7H) 2×2
+                Rectangle "Rectangle" (a2H7I) 2×2
+                Rectangle "Rectangle" (a2H7J) 2×2
+                Rectangle "Rectangle" (a2H7K) 8×2
+                Rectangle "Rectangle" (a2H7L) 4×2
+                Rectangle "Rectangle" (a2H7M) 8×2
+                Rectangle "Rectangle" (a2H7N) 2×2
+                Rectangle "Rectangle" (a2H7O) 10×2
+                Rectangle "Rectangle" (a2H7P) 4×2
+                Rectangle "Rectangle" (a2H7Q) 6×2
+                Rectangle "Rectangle" (a2H7R) 4×2
+                Rectangle "Rectangle" (a2H7S) 2×2
+                Rectangle "Rectangle" (a2H7T) 2×2
+                Rectangle "Rectangle" (a2H7U) 16×2
+                Rectangle "Rectangle" (a2H7V) 4×2
+                Rectangle "Rectangle" (a2H7W) 2×2
+                Rectangle "Rectangle" (a2H7X) 2×2
+                Rectangle "Rectangle" (a2H7Y) 2×2
+                Rectangle "Rectangle" (a2H7Z) 18×2
+                Rectangle "Rectangle" (a2H80) 6×2
+                Rectangle "Rectangle" (a2H81) 14×2
+                Rectangle "Rectangle" (a2H82) 4×2
+                Rectangle "Rectangle" (a2H83) 24×2
+            Text "Gleaner" (a2H84) 136×20 "Auditors"
+        Frame "Frame" (a2H85) 425×104
+          Frame "Frame" (a2H86) 136×104
+            Frame "illustration" (a2H87) 136×80
+              Frame "game-icon-agent-notaries" (a2H88) 32×32
+                Rectangle "Rectangle" (a2H89) 2×2
+                Rectangle "Rectangle" (a2H8A) 8×2
+                Rectangle "Rectangle" (a2H8B) 4×2
+                Rectangle "Rectangle" (a2H8C) 2×2
+                Rectangle "Rectangle" (a2H8D) 10×2
+                Rectangle "Rectangle" (a2H8E) 2×2
+                Rectangle "Rectangle" (a2H8F) 4×2
+                Rectangle "Rectangle" (a2H8G) 2×2
+                Rectangle "Rectangle" (a2H8H) 2×2
+                Rectangle "Rectangle" (a2H8I) 10×2
+                Rectangle "Rectangle" (a2H8J) 2×2
+                Rectangle "Rectangle" (a2H8K) 2×2
+                Rectangle "Rectangle" (a2H8L) 2×2
+                Rectangle "Rectangle" (a2H8M) 8×2
+                Rectangle "Rectangle" (a2H8N) 2×2
+                Rectangle "Rectangle" (a2H8O) 2×2
+                Rectangle "Rectangle" (a2H8P) 2×2
+                Rectangle "Rectangle" (a2H8Q) 4×2
+                Rectangle "Rectangle" (a2H8R) 4×2
+                Rectangle "Rectangle" (a2H8S) 4×2
+                Rectangle "Rectangle" (a2H8T) 2×2
+                Rectangle "Rectangle" (a2H8U) 2×2
+                Rectangle "Rectangle" (a2H8V) 2×2
+                Rectangle "Rectangle" (a2H8W) 4×2
+                Rectangle "Rectangle" (a2H8X) 2×2
+                Rectangle "Rectangle" (a2H8Y) 4×2
+                Rectangle "Rectangle" (a2H8Z) 2×2
+                Rectangle "Rectangle" (a2H90) 2×2
+                Rectangle "Rectangle" (a2H91) 4×2
+                Rectangle "Rectangle" (a2H92) 2×2
+                Rectangle "Rectangle" (a2H93) 2×2
+                Rectangle "Rectangle" (a2H94) 2×2
+                Rectangle "Rectangle" (a2H95) 4×2
+                Rectangle "Rectangle" (a2H96) 6×2
+                Rectangle "Rectangle" (a2H97) 8×2
+                Rectangle "Rectangle" (a2H98) 2×2
+                Rectangle "Rectangle" (a2H99) 2×2
+                Rectangle "Rectangle" (a2H9A) 2×2
+                Rectangle "Rectangle" (a2H9B) 2×2
+                Rectangle "Rectangle" (a2H9C) 6×2
+                Rectangle "Rectangle" (a2H9D) 2×2
+                Rectangle "Rectangle" (a2H9E) 8×2
+                Rectangle "Rectangle" (a2H9F) 2×2
+                Rectangle "Rectangle" (a2H9G) 2×2
+                Rectangle "Rectangle" (a2H9H) 2×2
+                Rectangle "Rectangle" (a2H9I) 8×2
+                Rectangle "Rectangle" (a2H9J) 2×2
+                Rectangle "Rectangle" (a2H9K) 2×2
+                Rectangle "Rectangle" (a2H9L) 10×2
+                Rectangle "Rectangle" (a2H9M) 2×2
+                Rectangle "Rectangle" (a2H9N) 12×2
+                Rectangle "Rectangle" (a2H9O) 2×2
+                Rectangle "Rectangle" (a2H9P) 10×2
+                Rectangle "Rectangle" (a2H9Q) 2×2
+                Rectangle "Rectangle" (a2H9R) 12×2
+                Rectangle "Rectangle" (a2H9S) 26×2
+                Rectangle "Rectangle" (a2H9T) 26×2
+            Text "Gleaner" (a2H9U) 136×20 "Notaries"
+          Frame "Frame" (a2H9V) 136×104
+            Frame "illustration" (a2H9W) 136×80
+              Frame "game-icon-agent-repossessors" (a2H9X) 32×32
+                Rectangle "Rectangle" (a2H9Y) 2×2
+                Rectangle "Rectangle" (a2H9Z) 10×2
+                Rectangle "Rectangle" (a2HA0) 2×2
+                Rectangle "Rectangle" (a2HA1) 14×2
+                Rectangle "Rectangle" (a2HA2) 2×2
+                Rectangle "Rectangle" (a2HA3) 14×2
+                Rectangle "Rectangle" (a2HA4) 2×2
+                Rectangle "Rectangle" (a2HA5) 2×2
+                Rectangle "Rectangle" (a2HA6) 2×2
+                Rectangle "Rectangle" (a2HA7) 4×2
+                Rectangle "Rectangle" (a2HA8) 2×2
+                Rectangle "Rectangle" (a2HA9) 4×2
+                Rectangle "Rectangle" (a2HAA) 2×2
+                Rectangle "Rectangle" (a2HAB) 12×2
+                Rectangle "Rectangle" (a2HAC) 2×2
+                Rectangle "Rectangle" (a2HAD) 2×2
+                Rectangle "Rectangle" (a2HAE) 8×2
+                Rectangle "Rectangle" (a2HAF) 2×2
+                Rectangle "Rectangle" (a2HAG) 2×2
+                Rectangle "Rectangle" (a2HAH) 2×2
+                Rectangle "Rectangle" (a2HAI) 8×2
+                Rectangle "Rectangle" (a2HAJ) 2×2
+                Rectangle "Rectangle" (a2HAK) 2×2
+                Rectangle "Rectangle" (a2HAL) 6×2
+                Rectangle "Rectangle" (a2HAM) 12×2
+                Rectangle "Rectangle" (a2HAN) 4×2
+                Rectangle "Rectangle" (a2HAO) 2×2
+                Rectangle "Rectangle" (a2HAP) 10×2
+                Rectangle "Rectangle" (a2HAQ) 2×2
+                Rectangle "Rectangle" (a2HAR) 10×2
+                Rectangle "Rectangle" (a2HAS) 2×2
+                Rectangle "Rectangle" (a2HAT) 2×2
+                Rectangle "Rectangle" (a2HAU) 2×2
+                Rectangle "Rectangle" (a2HAV) 2×2
+                Rectangle "Rectangle" (a2HAW) 2×2
+                Rectangle "Rectangle" (a2HAX) 2×2
+                Rectangle "Rectangle" (a2HAY) 2×2
+                Rectangle "Rectangle" (a2HAZ) 2×2
+                Rectangle "Rectangle" (a2HB0) 2×2
+                Rectangle "Rectangle" (a2HB1) 2×2
+                Rectangle "Rectangle" (a2HB2) 2×2
+                Rectangle "Rectangle" (a2HB3) 2×2
+                Rectangle "Rectangle" (a2HB4) 4×2
+                Rectangle "Rectangle" (a2HB5) 2×2
+                Rectangle "Rectangle" (a2HB6) 10×2
+                Rectangle "Rectangle" (a2HB7) 2×2
+                Rectangle "Rectangle" (a2HB8) 12×2
+                Rectangle "Rectangle" (a2HB9) 2×2
+                Rectangle "Rectangle" (a2HBA) 2×2
+                Rectangle "Rectangle" (a2HBB) 2×2
+                Rectangle "Rectangle" (a2HBC) 2×2
+                Rectangle "Rectangle" (a2HBD) 2×2
+                Rectangle "Rectangle" (a2HBE) 2×2
+                Rectangle "Rectangle" (a2HBF) 2×2
+                Rectangle "Rectangle" (a2HBG) 2×2
+                Rectangle "Rectangle" (a2HBH) 2×2
+                Rectangle "Rectangle" (a2HBI) 2×2
+                Rectangle "Rectangle" (a2HBJ) 2×2
+                Rectangle "Rectangle" (a2HBK) 4×2
+                Rectangle "Rectangle" (a2HBL) 2×2
+                Rectangle "Rectangle" (a2HBM) 10×2
+                Rectangle "Rectangle" (a2HBN) 2×2
+                Rectangle "Rectangle" (a2HBO) 10×2
+                Rectangle "Rectangle" (a2HBP) 2×2
+                Rectangle "Rectangle" (a2HBQ) 26×2
+            Text "Gleaner" (a2HBR) 136×20 "Repossessors"
+          Frame "Frame" (a2HBS) 136×104
+            Frame "illustration" (a2HBT) 136×80
+              Frame "game-icon-agent-auditors" (a2HBU) 32×32
+                Rectangle "Rectangle" (a2HBV) 2×2
+                Rectangle "Rectangle" (a2HBW) 8×2
+                Rectangle "Rectangle" (a2HBX) 2×2
+                Rectangle "Rectangle" (a2HBY) 10×2
+                Rectangle "Rectangle" (a2HBZ) 2×2
+                Rectangle "Rectangle" (a2HC0) 8×2
+                Rectangle "Rectangle" (a2HC1) 2×2
+                Rectangle "Rectangle" (a2HC2) 2×2
+                Rectangle "Rectangle" (a2HC3) 8×2
+                Rectangle "Rectangle" (a2HC4) 2×2
+                Rectangle "Rectangle" (a2HC5) 4×2
+                Rectangle "Rectangle" (a2HC6) 4×2
+                Rectangle "Rectangle" (a2HC7) 4×2
+                Rectangle "Rectangle" (a2HC8) 2×2
+                Rectangle "Rectangle" (a2HC9) 4×2
+                Rectangle "Rectangle" (a2HCA) 2×2
+                Rectangle "Rectangle" (a2HCB) 2×2
+                Rectangle "Rectangle" (a2HCC) 2×2
+                Rectangle "Rectangle" (a2HCD) 8×2
+                Rectangle "Rectangle" (a2HCE) 4×2
+                Rectangle "Rectangle" (a2HCF) 8×2
+                Rectangle "Rectangle" (a2HCG) 2×2
+                Rectangle "Rectangle" (a2HCH) 10×2
+                Rectangle "Rectangle" (a2HCI) 4×2
+                Rectangle "Rectangle" (a2HCJ) 6×2
+                Rectangle "Rectangle" (a2HCK) 4×2
+                Rectangle "Rectangle" (a2HCL) 2×2
+                Rectangle "Rectangle" (a2HCM) 2×2
+                Rectangle "Rectangle" (a2HCN) 16×2
+                Rectangle "Rectangle" (a2HCO) 4×2
+                Rectangle "Rectangle" (a2HCP) 2×2
+                Rectangle "Rectangle" (a2HCQ) 2×2
+                Rectangle "Rectangle" (a2HCR) 2×2
+                Rectangle "Rectangle" (a2HCS) 18×2
+                Rectangle "Rectangle" (a2HCT) 6×2
+                Rectangle "Rectangle" (a2HCU) 14×2
+                Rectangle "Rectangle" (a2HCV) 4×2
+                Rectangle "Rectangle" (a2HCW) 24×2
+            Text "Gleaner" (a2HCX) 136×20 "Auditors"

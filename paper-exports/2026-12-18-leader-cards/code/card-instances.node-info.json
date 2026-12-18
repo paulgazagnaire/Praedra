@@ -1,0 +1,225 @@
+{
+ "nodes": [
+  {
+   "id": "a2OT4",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1693,
+   "worldY": 10218,
+   "x": 0,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2GSY",
+   "childIds": [
+    "a2OT4.b",
+    "a2OT4.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OSC",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1693,
+   "worldY": 10410,
+   "x": 0,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2GUV",
+   "childIds": [
+    "a2OSC.b",
+    "a2OSC.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OSD",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1544.5,
+   "worldY": 10410,
+   "x": 148.5,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2GUV",
+   "childIds": [
+    "a2OSD.b",
+    "a2OSD.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OSE",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1396,
+   "worldY": 10410,
+   "x": 297,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2GUV",
+   "childIds": [
+    "a2OSE.b",
+    "a2OSE.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OT9",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1693,
+   "worldY": 10559,
+   "x": 0,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2OT6",
+   "childIds": [
+    "a2OT9.b",
+    "a2OT9.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OT8",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1544.5,
+   "worldY": 10559,
+   "x": 148.5,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2OT6",
+   "childIds": [
+    "a2OT8.b",
+    "a2OT8.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OT7",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -1396,
+   "worldY": 10559,
+   "x": 297,
+   "y": 0,
+   "isVisible": true,
+   "parentId": "a2OT6",
+   "childIds": [
+    "a2OT7.b",
+    "a2OT7.c"
+   ],
+   "childCount": 2,
+   "artboardId": "a2GPE",
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2OSA",
+   "name": "card-leader",
+   "component": "Frame",
+   "width": 128,
+   "height": 133,
+   "worldX": -2293,
+   "worldY": 10116,
+   "x": -2293,
+   "y": 10116,
+   "isVisible": true,
+   "parentId": "root_node_p-3-1",
+   "childIds": [
+    "a2OSA.b",
+    "a2OSA.c"
+   ],
+   "childCount": 2,
+   "artboardId": null,
+   "textContent": null,
+   "instanceOf": {
+    "id": "Ca4",
+    "name": "CardLeader",
+    "props": "{ /** The leader drawn in the picture. Also sets the default name. */ leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena' | 'TulliaCinnabar' | 'PlacidaRen' | 'PythiaKallos' | 'MantisDoran' | 'DaedalaVoss' | 'Nine' | 'LucrioVance' | 'ClementiaNoll' | 'Lethe' | 'Obol' | 'Usura' | 'Mora' | 'Damnum' | 'Pignus' | 'TheChair'; /** The background behind the leader. None leaves it transparent (portrait only). */ setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office'; /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */ name?: string; style?: Record<string, string | number> }"
+   }
+  },
+  {
+   "id": "a2GPE",
+   "name": "fleet-new-frame-1-new-colors",
+   "component": "Frame",
+   "width": 459,
+   "height": 1327,
+   "worldX": -1710,
+   "worldY": 9786,
+   "x": -1710,
+   "y": 9786,
+   "isVisible": true,
+   "parentId": "root_node_p-3-1",
+   "childIds": [
+    "a2GPF",
+    "a2GPY",
+    "a2GQF"
+   ],
+   "childCount": 3,
+   "artboardId": null,
+   "textContent": null
+  }
+ ]
+}
