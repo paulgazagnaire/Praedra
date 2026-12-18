@@ -629,18 +629,25 @@ public partial class GameScreen
         return words;
     }
 
-    /// <summary>This leader's first card shown in the open windows (null with none).</summary>
+    /// <summary>This leader's first card in the open windows, one shown on screen first, else one on a tab not open (null with none).</summary>
     HoverCard LeaderCardNamed(string name)
     {
-        HoverCard Walk(Node n)
+        HoverCard Walk(Node n, bool shown)
         {
             foreach (var k in n.GetChildren())
             {
-                if (k is HoverCard h && h.IsVisibleInTree() && h.HasMeta(UiTest.FullName) && h.GetMeta(UiTest.FullName).AsString() == "Leader " + name) return h;
-                if (Walk(k) is { } f) return f;
+                if (k is HoverCard h && (!shown || h.IsVisibleInTree()) && h.HasMeta(UiTest.FullName) && h.GetMeta(UiTest.FullName).AsString() == "Leader " + name) return h;
+                if (Walk(k, shown) is { } f) return f;
             }
             return null;
         }
-        return Walk(this);
+        if (Walk(this, true) is { } seen) return seen;
+        foreach (var w in _mgWins.ToList())
+        {
+            RebuildMg(w);   // as the next frame would
+            foreach (var root in new Node[] { w.Head, w.Body }.Concat(w.Pages.Values.Select(pg => (Node)pg.Page)))
+                if (root != null && Walk(root, false) is { } f) return f;
+        }
+        return null;
     }
 }
