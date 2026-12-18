@@ -172,6 +172,13 @@ public sealed partial record SimpleAiParams
     public int InvasionRegimentTarget { get; init; } = 10;
     /// <summary>Troop slots the AI wants on its ships. DEFAULT.</summary>
     public int TroopCapacityTarget { get; init; } = 12;
+    /// <summary>
+    /// HandTroopShipsAsBefore: with the Bond changes on (GameSettings.TroopShipChanges, twice the room for half the price, upkeep unchanged), the
+    /// Hand AI counts its troop ships at their Classic room against TroopCapacityTarget, so it keeps as many troop ships as before (the same
+    /// upkeep, twice the room) instead of half as many, whose saved room and refined went into warships (Dev lead 2026-12-18: the Collective
+    /// beat an unwalled Medium Hand 10 of 24 with the Bond changes, floor 12). The player's ships are not touched. Hand AI only. DEFAULT on.
+    /// </summary>
+    public bool HandTroopShipsAsBefore { get; init; } = true;
     /// <summary>Most fighters in one order. DEFAULT.</summary>
     public int FightersPerOrder { get; init; } = 4;
     /// <summary>Most capital ships in one order. DEFAULT.</summary>

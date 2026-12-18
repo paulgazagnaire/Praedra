@@ -1017,6 +1017,19 @@ public sealed partial class SimpleAi
         return _h.Fleets.ShipClasses.TryGetValue(cls, out var sc) && sc.HoldBeamPower > 0 && sc.HoldBeamPower >= b.New.HoldBeamMinPower;
     }
 
+    /// <summary>
+    /// Troop room the side wants on its troop ships: TroopCapacityTarget, or for the Hand AI with HandTroopShipsAsBefore on, that target scaled
+    /// by the transport's room now over its Classic room, so the Hand keeps the troop-ship count it had before the Bond changes (same upkeep).
+    /// rule: ai tuning, SimpleAiParams.HandTroopShipsAsBefore; m3-ships-and-fighters §Troop ship changes.
+    /// </summary>
+    private int TroopTarget(string transport)
+    {
+        int target = _p.TroopCapacityTarget;
+        if (!_p.HandTroopShipsAsBefore || _side != Side.Hand || !_h.Fleets.ShipClasses.TryGetValue(transport, out var now)
+            || !_h.Data.Ships.TryGetValue(transport, out var classic) || classic.TroopCapacity <= 0) return target;
+        return target * now.TroopCapacity / classic.TroopCapacity;
+    }
+
     /// <summary>HoldShipPercent: Hold ships wanted beyond those built or ordered, for the side's armed warships (built or ordered, the harvester and transports aside).</summary>
     private int HoldShipGap()
     {
@@ -1066,12 +1079,13 @@ public sealed partial class SimpleAi
 
             string? cls = null; int count = 1;
             string transport = _p.Transport(_side);
-            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered
+            int troopTarget = TroopTarget(transport);
+            if (troopCap < troopTarget && Available(transport) && !transportOrdered
                 && !(OptionalBuildsPaidOn && OptionalRefinedLeft < eco.Costs.Get(transport).Cost)) // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
             {
                 cls = transport;
                 int per = Math.Max(1, _h.Fleets.ShipClasses[transport].TroopCapacity);
-                count = Math.Min(2, (_p.TroopCapacityTarget - troopCap + per - 1) / per);
+                count = Math.Min(2, (troopTarget - troopCap + per - 1) / per);
                 if (OptionalBuildsPaidOn) // only as many as the refined pays, and that refined is claimed for today
                 {
                     int cost = eco.Costs.Get(transport).Cost;
