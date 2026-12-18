@@ -1060,8 +1060,9 @@ public partial class GameScreen
 
     /// <summary>A leader as a card: their picture and name. Drags unless an order already moves them today, or they cannot act; their
     /// skills and the posts they can hold are in the hover. <paramref name="where"/>: the background, when the caller knows it better
-    /// (the Ground window's General post: the office).</summary>
-    Control LeaderCard(CharacterRecord c, LeaderArt.Setting? where = null)
+    /// (the Ground window's General post: the office).
+    /// <paramref name="landing"/>: how a leader aboard a fleet gets off, the hover's last line.</summary>
+    Control LeaderCard(CharacterRecord c, LeaderArt.Setting? where = null, string landing = null)
     {
         string name = S.CharName(c.Id);
         var d = new Drag('L', c.Id);
@@ -1071,8 +1072,8 @@ public partial class GameScreen
         var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub);
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
-        card.TooltipText = LeaderHover(c, null, can, mission);
-        if (card is HoverCard hover) hover.Make = () => LeaderTip(c);
+        card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");
+        if (card is HoverCard hover) hover.Make = () => LeaderTip(c, can, mission, landing);
         card.SetMeta(UiTest.FullName, "Leader " + name);
         if (can) MakeDraggable(card, new List<Drag> { d }, name);
         if (mission) MissionMenu(card, c.System, c.Id, null);
@@ -1082,11 +1083,9 @@ public partial class GameScreen
     /// <summary>A leader on a post or among the passengers: their card; they leave the fleet by being dragged off it.</summary>
     Control PostLeader(CharacterRecord c, Fleet f)
     {
-        var card = LeaderCard(c);
-        if (!card.Visible) return card;
-        card.TooltipText += LeadersHere(f) is { } at ? $"\nTo land them, drag them onto {at}."
-            : Still(f) ? $"\nNothing is left of {f.At} to land on." : "\nThey can land once the fleet stops.";
-        return card;
+        string land = LeadersHere(f) is { } at ? $"To land them, drag them onto {at}."
+            : Still(f) ? $"Nothing is left of {f.At} to land on." : "They can land once the fleet stops.";
+        return LeaderCard(c, landing: land);
     }
 
     /// <summary>Where this fleet's leaders come from and land, in the words on screen ("Leaders in Ground at Charter"): the Command tab

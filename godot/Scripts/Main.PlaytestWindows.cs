@@ -70,6 +70,9 @@ public partial class Main
         // Paul's leader cards (Paper, 2026-12-18): the portrait over where the leader is; leaders with no portrait yet keep their sprite
         bool art = LeaderArt.Has(lname);
         gs.PlayRefresh();
+        // the hover card's last notes keep the old hover's how-to lines (Ponytail on #641): aboard a fleet, how to land them
+        Expect(gs.LeaderTipWords(lname) is { } aboardTip && aboardTip.Any(w => w.StartsWith("To land them, drag them onto", StringComparison.Ordinal)),
+            $"aboard a fleet, {lname}'s hover card says how to land them ({string.Join(" | ", gs.LeaderTipWords(lname) ?? new())})");
         if (art) Expect(gs.LeaderArtOf(lname) is ["ShipWindow"], $"aboard a fleet in orbit, {lname}'s card shows the ship window ({string.Join(", ", gs.LeaderArtOf(lname))})");
         why = gs.MgDrop($"L:{lead.Id}", $"Ground {sys} Leaders");
         Expect(why == null, $"drop {lname} back on the planet: {why ?? "sent"}");
@@ -81,8 +84,8 @@ public partial class Main
         var tip = gs.LeaderTipWords(lname);
         int ldr = cm.EffectiveSkill(lead, Praedra.Core.Characters.Skill.Leadership);
         Expect(tip is { Count: > 0 } && tip[0] == lname && tip.IndexOf("Stats") > 0 && tip.IndexOf("Leadership") is int li && li > 0 && tip[li + 1] == ldr.ToString()
-            && tip.IndexOf("Command") > tip.IndexOf("Stats") && tip.Contains("Available ranks"),
-            $"{lname}'s hover card: name, Stats with leadership {ldr}, Command ({string.Join(" | ", tip ?? new())})");
+            && tip.IndexOf("Command") > tip.IndexOf("Stats") && tip.Contains("Available ranks") && tip.Any(w => w.StartsWith("Right-click:", StringComparison.Ordinal)),
+            $"{lname}'s hover card: name, Stats with leadership {ldr}, Command, the right-click note ({string.Join(" | ", tip ?? new())})");
 
         // ---------------------------------------------------------------- through the system General's post: two orders from one drop
         if (s.OwnerOf(sys) == me && cm.ClassOf(lead).CanGeneral && cm.SystemGeneralOf(sys) == null)
