@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace PraedraViewer;
@@ -62,6 +63,25 @@ public static partial class TipCard
         head.AddChild(Look.Words(title, Px, Look.Text));
         col.AddChild(head);
         foreach (var (label, value) in rows) col.AddChild(Row(label, value));
+        card.AddChild(col);
+    }
+
+    /// <summary>A line, then plain notes in the quiet grey, wrapped to the card's width, with no title (what a drag or a right-click does,
+    /// and the like: not in Paul's frame, kept from the hover's old words so the card still says how to use it). Nothing with no notes.</summary>
+    public static void Notes(VBoxContainer card, IReadOnlyList<string> notes)
+    {
+        if (notes.Count == 0) return;
+        card.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore });
+        var col = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        col.AddThemeConstantOverride("separation", 0);
+        foreach (var n in notes)
+        {
+            var l = Look.Words(n, Px, Look.Soft);
+            l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+            l.AddThemeConstantOverride("line_spacing", 0);   // a wrapped note keeps the rows' 20 px line
+            l.CustomMinimumSize = new Vector2(Width, 0);
+            col.AddChild(l);
+        }
         card.AddChild(col);
     }
 
