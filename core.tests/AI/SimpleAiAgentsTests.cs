@@ -137,7 +137,10 @@ public class SimpleAiAgentsTests
         // which rule moved.
         // Ox re-pin 2026-12-11 (Dev lead; Paul renamed the Plough to the Ox): the class name is saved state, so the hash moves; the game plays
         // identically (hashing with "Ox" mapped back to "Plough" gives exactly the previous pins dabe7812...d8d and 62717f17...21ed, checked when re-pinned).
-        Assert.Equal("7798cdf7e48093a0f47d20065f9d02ef45811a066494421a1f6bb446efa108b3", h.StateHash());
+        // Nine re-pin 2026-12-18 (Dev lead; Paul via the Lore Master: Nine combat 10 + 20, espionage 110 + 10, data/design/character-changes.csv): his
+        // skills are saved state and roll differently, so the hash moves; without that file the hashes are exactly the previous pins 7798cdf7...08b3
+        // and c1824555...6bca (main 357b2bf, checked when re-pinned).
+        Assert.Equal("7ebc30d5ff0ccd332003a447cf9d34ef7b22bbbe0466dc42171eb5a046539194", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -151,7 +154,7 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
-        Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
+        Assert.Equal("82d92630c6f72e5dd6d555e48aa72e0f069ee7d1c7be23f470facc84b84febcc", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
@@ -167,7 +170,7 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false });
         m.RunTo(1000);
         Assert.False(h.Tolls.RaidCutRamp);
-        Assert.Equal("7798cdf7e48093a0f47d20065f9d02ef45811a066494421a1f6bb446efa108b3", h.StateHash());
+        Assert.Equal("7ebc30d5ff0ccd332003a447cf9d34ef7b22bbbe0466dc42171eb5a046539194", h.StateHash());
     }
 
     [Fact]
