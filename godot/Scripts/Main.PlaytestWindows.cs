@@ -77,6 +77,12 @@ public partial class Main
         Expect(lead.AttachedFleet == 0 && cm.LocationOf(lead) == sys, $"next day {lname} stands on {sys} again");
         gs.PlayRefresh();
         if (art) Expect(gs.LeaderArtOf(lname) is ["City"], $"on the ground, {lname}'s card shows the city ({string.Join(", ", gs.LeaderArtOf(lname))})");
+        // Paul's hover card (Paper "Character-tooltip-info", 2026-12-18): the name, then Stats and Command with their numbers and posts
+        var tip = gs.LeaderTipWords(lname);
+        int ldr = cm.EffectiveSkill(lead, Praedra.Core.Characters.Skill.Leadership);
+        Expect(tip is { Count: > 0 } && tip[0] == lname && tip.IndexOf("Stats") > 0 && tip.IndexOf("Leadership") is int li && li > 0 && tip[li + 1] == ldr.ToString()
+            && tip.IndexOf("Command") > tip.IndexOf("Stats") && tip.Contains("Available ranks"),
+            $"{lname}'s hover card: name, Stats with leadership {ldr}, Command ({string.Join(" | ", tip ?? new())})");
 
         // ---------------------------------------------------------------- through the system General's post: two orders from one drop
         if (s.OwnerOf(sys) == me && cm.ClassOf(lead).CanGeneral && cm.SystemGeneralOf(sys) == null)

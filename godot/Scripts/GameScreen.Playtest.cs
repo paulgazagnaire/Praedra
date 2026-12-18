@@ -600,4 +600,54 @@ public partial class GameScreen
         var screen = GetViewportRect().Size;
         panel.Position = new Vector2(Mathf.Min(at.X, screen.X - size.X - 8), Mathf.Min(at.Y, screen.Y - size.Y - 8));   // kept on screen, as a tooltip is
     }
+
+    /// <summary>Screenshot: the hover card of this leader's first card in the open windows, on its box beside the card, as the mouse shows it.</summary>
+    public void ShotLeaderTip(string name)
+    {
+        name = name.Replace('_', ' ');
+        PlayRefresh();
+        foreach (var k in MgmtKeys.ToList()) MgText(k);
+        if (LeaderCardNamed(name) is not { Make: not null } c || c.Make() is not Control card) { GD.PrintErr("no leader card " + name); return; }
+        var panel = TipCard.Framed(card);
+        panel.ZIndex = 100;
+        AddChild(panel);
+        var at = c.GetGlobalRect().Position + new Vector2(c.Size.X * 0.5f, c.Size.Y * 0.6f);
+        var size = panel.GetCombinedMinimumSize();
+        var screen = GetViewportRect().Size;
+        panel.Position = new Vector2(Mathf.Min(at.X, screen.X - size.X - 8), Mathf.Min(at.Y, screen.Y - size.Y - 8));   // kept on screen, as a tooltip is
+    }
+
+    /// <summary>Playtest: the words of this leader's hover card in the open windows, top to bottom, one per line (null with no card).</summary>
+    internal List<string> LeaderTipWords(string name)
+    {
+        foreach (var k in MgmtKeys.ToList()) MgText(k);
+        if (LeaderCardNamed(name) is not { Make: not null } c || c.Make() is not Control card) return null;
+        var words = new List<string>();
+        void Walk(Node n) { if (n is Label l) words.Add(l.Text); foreach (var k in n.GetChildren()) Walk(k); }
+        Walk(card);
+        card.Free();
+        return words;
+    }
+
+    /// <summary>This leader's first card in the open windows, one shown on screen first, else one on a tab not open (null with none).</summary>
+    HoverCard LeaderCardNamed(string name)
+    {
+        HoverCard Walk(Node n, bool shown)
+        {
+            foreach (var k in n.GetChildren())
+            {
+                if (k is HoverCard h && (!shown || h.IsVisibleInTree()) && h.HasMeta(UiTest.FullName) && h.GetMeta(UiTest.FullName).AsString() == "Leader " + name) return h;
+                if (Walk(k, shown) is { } f) return f;
+            }
+            return null;
+        }
+        if (Walk(this, true) is { } seen) return seen;
+        foreach (var w in _mgWins.ToList())
+        {
+            RebuildMg(w);   // as the next frame would
+            foreach (var root in new Node[] { w.Head, w.Body }.Concat(w.Pages.Values.Select(pg => (Node)pg.Page)))
+                if (root != null && Walk(root, false) is { } f) return f;
+        }
+        return null;
+    }
 }
