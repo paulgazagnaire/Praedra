@@ -148,8 +148,11 @@ public class SimpleAiAgentsTests
         // cannot switch off): regiments trained for a world outside the network are refused, so the game changes. With SupplyNetwork off the hash is
         // exactly the previous pin 7ebc30d5...9194 (main 63aaecb, checked when re-pinned); the network alone gives 9223c5e8...2d63, the same with the
         // ramp off (RaidCutRampOff below). LaneTollsOff below runs with it off.
-        // Both together (Bond and the network on, 2026-12-18): the pin below; with both off it is exactly 7ebc30d5...9194, checked when re-pinned.
-        Assert.Equal("8abc2c233d530974904ba9574f732fcbec81feacaad058d9c93e0c4823a4b429", h.StateHash());
+        // Both together (Bond and the network on, 2026-12-18) gave 8abc2c23...b429; with both off it is exactly 7ebc30d5...9194, checked when re-pinned.
+        // Mule and Barge re-pin 2026-12-18 (Dev lead; Paul: "Apply the same treatment for troop transport for the collective", m3-ships-and-fighters
+        // §Troop ship changes): the Collective's transports carry twice for half the price, so the game changes again; with TroopShipChanges off the
+        // network-only hash 9223c5e8...2d63 is unchanged (RaidCutRampOff below still passes).
+        Assert.Equal("aeaad57f96ed705ecd13db32537fdb8d74b5bd3e8936b997dd2cb6b3ba2c53f5", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls

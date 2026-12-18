@@ -8,7 +8,7 @@ using Xunit;
 namespace Praedra.Core.Tests.Ships;
 
 /// <summary>rule: m3-ships-and-fighters §Troop ship changes: GameSettings.TroopShipChanges, DEFAULT on (Paul 2026-12-18: twice the troops, half the
-/// cost and build time for Bond and Bond II); off = the Classic numbers.</summary>
+/// cost and build time for Bond and Bond II, and the same for the Collective's Mule and Barge); off = the Classic numbers.</summary>
 public class TroopShipChangesTests
 {
     // m3-ships-and-fighters TS1: Bond 5 refined and 4 regiments, Bond II 8 and 6, upkeep unchanged; the data's own copies keep Classic's numbers
@@ -24,6 +24,22 @@ public class TroopShipChangesTests
         Assert.Equal(10, h.Data.Costs.Get("Bond").Cost);
         int f = h.Fleets.AddFleet(Side.Hand, "Lift", new[] { "Bond", "Bond II" }, "Charter");
         Assert.Equal(10, h.Fleets.FreeTroopSlots(h.Game.State.Fleets[f]));
+    }
+
+    // m3-ships-and-fighters TS6: the Collective's troop transports get the same treatment (Paul 2026-12-18): Mule 5 refined and 4 regiments,
+    // Barge 12 and 12, upkeep unchanged; the data's own copies keep Classic's numbers
+    [Fact]
+    public void TS6_TheCollectiveTransportsGetTheSameTreatment()
+    {
+        var h = GameHost.New(1);
+        Assert.Equal((4, 12), (h.Fleets.ShipClasses["Mule"].TroopCapacity, h.Fleets.ShipClasses["Barge"].TroopCapacity));
+        Assert.Equal((5, 12), (h.Economy.Costs.Get("Mule").Cost, h.Economy.Costs.Get("Mule").Maintenance));
+        Assert.Equal((12, 22), (h.Economy.Costs.Get("Barge").Cost, h.Economy.Costs.Get("Barge").Maintenance));
+        Assert.Equal((2, 6), (h.Data.Ships["Mule"].TroopCapacity, h.Data.Ships["Barge"].TroopCapacity));
+        Assert.Equal((10, 24), (h.Data.Costs.Get("Mule").Cost, h.Data.Costs.Get("Barge").Cost));
+        var off = GameHost.New(1, new GameSettings { TroopShipChanges = false });
+        Assert.Equal((2, 6), (off.Fleets.ShipClasses["Mule"].TroopCapacity, off.Fleets.ShipClasses["Barge"].TroopCapacity));
+        Assert.Equal((10, 24), (off.Economy.Costs.Get("Mule").Cost, off.Economy.Costs.Get("Barge").Cost));
     }
 
     // m3-ships-and-fighters TS2: build time follows the price (m2-construction), so a Bond takes half as long at one yard
