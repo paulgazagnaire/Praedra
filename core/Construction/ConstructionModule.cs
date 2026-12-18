@@ -738,13 +738,18 @@ public sealed partial class ConstructionModule
             else C.Remove(p);
         }
         var obj = E.Objects[id];
-        // rule: m6-supply-network §N-4: a regiment or squadron whose yard is no longer connected to its destination stays at the yard
-        if (dest != p.System && !NetworkAllows(p.Side, obj.Category, p.System, dest)) dest = p.System;
+        // rule: m6-supply-network §N-4: a regiment or squadron whose yard is no longer connected to its destination stays at the yard, and says so;
+        // so does one the network still joins but no path inside it reaches (Ponytail on #636: a map whose lanes miss the zone's inside)
+        string? keptFrom = null;
+        if (dest != p.System && Shipless(obj.Category) && Network is { On: true }
+            && (!NetworkAllows(p.Side, obj.Category, p.System, dest) || !WayFor(p.Side, obj.Category, p.System, dest, DeliverySpeed(_eco.Costs.Get(obj.Class))).Ok))
+        { keptFrom = dest; dest = p.System; }
         int deliveryId = 0;
         if (dest != p.System) deliveryId = Depart(t, p, obj, dest); // the finished unit's own destination (the next queued order may have another)
         else Appear(obj, p.System);
         string cls = obj.Class, yard = p.System; var side = p.Side;
         ctx.Emit((i, _) => new UnitCompleted(i, t, id, cls, side, yard, dest, deliveryId));
+        if (keptFrom != null) ctx.Emit((i, _) => new UnitKeptAtYard(i, t, id, cls, side, yard, keptFrom));
         // The delivery events follow the completion event.
         if (deliveryId != 0) AnnounceDeparture(ctx, t, C.Deliveries[deliveryId]);
         if (dest == p.System) UnitAppeared?.Invoke(ctx, obj, UnitAppearance.Completed);

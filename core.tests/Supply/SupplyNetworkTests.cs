@@ -135,6 +135,8 @@ public class SupplyNetworkTests
         var done = h.Game.Events.OfType<UnitCompleted>().Single(e => e.Class == "Pacifiers");
         Assert.Equal("Charter", done.Destination);
         Assert.Equal("Charter", h.Economy.Objects.Single(o => o.Id == done.Object).System);
+        var kept = h.Game.Events.OfType<UnitKeptAtYard>().Single(); // and the player is told why (Ponytail on #636)
+        Assert.Equal((done.Object, "Charter", "Stibium"), (kept.Object, kept.Yard, kept.Destination));
     }
 
     // m6-supply-network SN6: squadrons fly alone only inside the network
