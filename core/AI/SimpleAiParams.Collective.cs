@@ -278,8 +278,8 @@ public sealed partial record SimpleAiParams
 
     /// <summary>
     /// CutOffTrainingYards (Rooster 2026-12-18, #636; rule: m6-supply-network §N-6): with the supply network on, the side's critical world (the
-    /// Collective's Hearth, the Hand's capital) that no training yard reaches through the network gets up to this many training facilities of
-    /// its own, so its garrison trains on the spot instead of never arriving. Seen on MedA without influence zones (SimpleAiOpponentTests, seeds
+    /// Collective's Hearth, the Hand's capital) that no training yard reaches through the network, while its garrison is short, gets up to this
+    /// many training facilities of its own, so its garrison trains on the spot instead of never arriving. Seen on MedA without influence zones (SimpleAiOpponentTests, seeds
     /// 1-8): the Hearth sat ten lanes inside Hand space, its garrison orders could not reach it, lone ferries died on the way, and the Hand took
     /// it with one regiment on day 208 in 7 of 8 games. One facility trained too slowly (the Hearth fell by day 232-283 to shelling and 4
     /// regiments); two held 4 of 8 games to day 700. Read for both sides. 0 = off. DEFAULT 2: the network is on by default and the AI must cope.
