@@ -13,6 +13,14 @@ public class SimpleAiHandFerryTests
     [Fact]
     public void HandFerryShips_DefaultsToOne() => Assert.Equal(1, new SimpleAiParams().HandFerryShips);
 
+    // m6-supply-network §N-6: Hand ferries carry garrisons only (no rally invasion regiments) and skip worlds shelled in the last 60 days.
+    [Fact]
+    public void HandFerries_GarrisonsOnly_AndNotUnderTheGuns()
+    {
+        Assert.False(new SimpleAiParams().HandFerryRally);
+        Assert.Equal(60, new SimpleAiParams().HandFerryShelledDays);
+    }
+
     // A Medium Hand against a Collective that gives no orders, on the TaskForces check's start (MedA, the old Hand start, capital and control
     // off, SimpleAiTaskForceTests): ferry landings the Hand ordered by the day limit.
     private static int FerryLandings(int seed, int ferries, int days)

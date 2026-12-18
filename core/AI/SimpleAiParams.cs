@@ -177,12 +177,22 @@ public sealed partial record SimpleAiParams
     /// many lone troop ships (Transport, Bond II) as ferries, with Rooster's Collective ferry code (SimpleAiFerry.cs, FerryShips): the garrisons of
     /// held worlds no training yard reaches through the supply network are loaded from spare regiments (or trained at the nearest yard) and landed
     /// by ship. 0 = off: those worlds get no new regiments, and the Hand's conquests far from its yards stay bare (TaskForces check: 10 garrison
-    /// regiments ordered by day 1200 on seed 4 instead of 84 with the network off). Hand only, never the advisor. DEFAULT 1: Medium mirror
-    /// seeds 1-8 to day 3000 (C/H/open), MedE 0 ferries 6/0/2, 1 ferry 3/0/5, 2 ferries 2/0/6 (under the DefaultStart Medium Collective floor
-    /// of 3); MedA 3/0/5, 3/0/5, 2/0/6 (over the MediumMirror bar of 5 open). TaskForces seeds 1-12 with 1 ferry: on wins 12, sooner on 8,
-    /// 76 days sooner on average (2 ferries: 10, 7, about 40). Both Medium floors sit exactly at their bar with 1 ferry.
+    /// regiments ordered by day 1200 on seed 4 instead of 84 with the network off; on ends sooner on 5 of 12 seeds, floor 7). Hand only, never
+    /// the advisor. DEFAULT 1: 2 ferries put the Medium mirror under Paul's DefaultStart Collective floor (MedE seeds 1-8: 2 of 8 won, floor 3).
     /// </summary>
     public int HandFerryShips { get; init; } = 1;
+    /// <summary>
+    /// HandFerryRally (Maverick 2026-12-18, #636; rule: m6-supply-network §N-6): Hand ferries also carry the rally's invasion regiments when no yard
+    /// reaches the rally (as the Collective's do). DEFAULT false, garrisons only: the TaskForces check needs only the garrisons (on ends sooner on 9
+    /// of 12 either way), and invasion troops by ferry cost Paul's unwalled-Hand mark (Medium Collective wins of 24, seeds 1-24: no ferry 15,
+    /// with them 10, garrisons only 15; mark 12).
+    /// </summary>
+    public bool HandFerryRally { get; init; }
+    /// <summary>
+    /// HandFerryShelledDays (Maverick 2026-12-18, #636; rule: m6-supply-network §N-6): Hand ferries skip a world the enemy shelled within this many
+    /// days (regiments landed under the guns die there). 0 = off. DEFAULT 60: garrisons-only ferry, unwalled mark 13 of 24 at 0, 15 at 60.
+    /// </summary>
+    public int HandFerryShelledDays { get; init; } = 60;
     /// <summary>Most fighters in one order. DEFAULT.</summary>
     public int FightersPerOrder { get; init; } = 4;
     /// <summary>Most capital ships in one order. DEFAULT.</summary>

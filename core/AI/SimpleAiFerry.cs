@@ -33,7 +33,8 @@ public sealed partial class SimpleAi
     /// <summary>
     /// The worlds the ferries serve and the regiments each still needs: held worlds no training yard reaches, short of their garrison (regiments
     /// in training for them and aboard a ferry flying there counted), and the rally when no yard reaches it (InvasionReadyAtRally: its invasion
-    /// regiments). Worlds with an enemy fleet seen on them are left until it goes (a troop ship is unarmed). Ordinal order.
+    /// regiments; the Hand's only with HandFerryRally). Worlds with an enemy fleet seen on them are left until it goes (a troop ship is unarmed), and the
+    /// Hand's skip worlds shelled lately (HandFerryShelledDays). Ordinal order.
     /// </summary>
     private List<(string World, int Need, bool Rally)> FerryNeeds()
     {
@@ -45,13 +46,17 @@ public sealed partial class SimpleAi
         foreach (var f in Ferries())
             if (f.Transit != null) inbound[f.Transit.Path[^1]] = inbound.GetValueOrDefault(f.Transit.Path[^1]) + _h.Troops.RegimentsAboard(f).Count;
         var rally = Rally();
+        var shelled = _side == Side.Hand && _p.HandFerryShelledDays > 0
+            ? EnemyBombardmentsSince(Today - _p.HandFerryShelledDays).Select(n => n.System!).ToHashSet(StringComparer.Ordinal)
+            : new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in HeldSystems().OrderBy(s => s, StringComparer.Ordinal))
         {
             if (s == rally || YardReaches(s) || Threats().ContainsKey(s)) continue;
+            if (shelled.Contains(s)) continue; // rule: ai tuning, SimpleAiParams.HandFerryShelledDays
             int need = RegimentsToOrder(s, pending.GetValueOrDefault(s)) - inbound.GetValueOrDefault(s);
             if (need > 0) list.Add((s, need, false));
         }
-        if (rally != null && _p.InvasionReadyAtRally && !YardReaches(rally) && !Threats().ContainsKey(rally))
+        if (rally != null && (_side == Side.Collective || _p.HandFerryRally) && _p.InvasionReadyAtRally && !YardReaches(rally) && !Threats().ContainsKey(rally)) // HandFerryRally: the Hand's rally only when on
         {
             int have = _h.Economy.Objects.Count(o => o.Category == ObjectCategory.Regiment && o.Side == _side && o.AboardShip != 0) + SpareRegimentsAt(rally);
             int need = _p.InvasionRegimentTarget - have - pending.GetValueOrDefault(rally).N;
