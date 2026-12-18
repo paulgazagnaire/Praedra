@@ -17,5 +17,5 @@ for y in range(h):
     toks.append((prev,n)); rows.append(''.join(('_' if k=='_' else L[pal.index(k)])+(str(n) if n>1 else '') for k,n in toks))
 assert len(pal)<=52
 obj={'w':w,'h':h,'pal':pal,'rows':'/'.join(rows)}
-a=json.load(open('art.json')); assert key in a['leader']; a['leader'][key]=obj; json.dump(a,open('art.json','w')); json.dump({key:obj},open(outj,'w'))
+a=json.load(open('art.json')); a['leader'][key]=obj; json.dump(a,open('art.json','w')); json.dump({key:obj},open(outj,'w'))
 old=open('art.js').read(); open('art.js','w').write(old[:old.index('const ART')]+'const ART = '+json.dumps(a,indent=0)+';\n')
