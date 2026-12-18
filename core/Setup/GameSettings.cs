@@ -138,6 +138,12 @@ public sealed record GameSettings
     /// from before the change (no PriceChanges key) loads off, the prices it was played with. rule: m3-ships-and-fighters §Price changes.
     /// </summary>
     public bool PriceChanges { get; init; } = true;
+    /// <summary>
+    /// The skills of data/design/character-changes.csv replace the Classic base and variance of their leaders (Nine combat 10 + 20, espionage
+    /// 110 + 10). New, Decided (Paul 2026-12-18, via the Lore Master: "yes, and BOOST espionage"). Off = the Classic records. DEFAULT on; a save
+    /// from before the change (no CharacterChanges key) loads off, the leaders it rolled. rule: m5-characters-and-talent §Rolling the stats.
+    /// </summary>
+    public bool CharacterChanges { get; init; } = true;
     /// <summary>Yards stop under the Classic blockade flag instead of the economic blockade. rule: m2-construction §Suspension.</summary>
     public bool UseClassicBlockadeFlag { get; init; }
     /// <summary>A suspended yard's running cycle: Pause (DEFAULT, Paul economy/02 "shipyards are paused") or Abandon (Classic, B5b §3). rule: m2-construction §Suspension (Blockade pause, 2026-10-18).</summary>

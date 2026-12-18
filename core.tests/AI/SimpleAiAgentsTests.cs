@@ -138,8 +138,8 @@ public class SimpleAiAgentsTests
         // Ox re-pin 2026-12-11 (Dev lead; Paul renamed the Plough to the Ox): the class name is saved state, so the hash moves; the game plays
         // identically (hashing with "Ox" mapped back to "Plough" gives exactly the previous pins dabe7812...d8d and 62717f17...21ed, checked when re-pinned).
         // Nine re-pin 2026-12-18 (Dev lead; Paul via the Lore Master: Nine combat 10 + 20, espionage 110 + 10, data/design/character-changes.csv): his
-        // skills are saved state and roll differently, so the hash moves; without that file the hashes are exactly the previous pins 7798cdf7...08b3
-        // and c1824555...6bca (main 357b2bf, checked when re-pinned).
+        // skills are saved state and roll differently, so the hash moves; with CharacterChanges off it is exactly the previous pin 7798cdf7...08b3
+        // (main 357b2bf, checked when re-pinned). LaneTollsOff below runs with it off, so it keeps its pin from before the tolls.
         Assert.Equal("7ebc30d5ff0ccd332003a447cf9d34ef7b22bbbe0466dc42171eb5a046539194", h.StateHash());
     }
 
@@ -151,10 +151,10 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
-        Assert.Equal("82d92630c6f72e5dd6d555e48aa72e0f069ee7d1c7be23f470facc84b84febcc", h.StateHash());
+        Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
