@@ -23,6 +23,8 @@ Sources (project folder `praedra/specs/`): `economy/data/slot-values-draft.csv`.
 
 `design/price-changes.csv` (name, cost, maint, source) holds the new refined cost and maintenance of classes too weak for their Classic price (m3-ships-and-fighters §Price changes: Decree II 63/51 and Gleaner 2/2, Paul 2026-12-09 "All A"); each row carries its tag. `PriceChanges` reads it and lays it over the cost table when GameSettings.PriceChanges is on (DEFAULT); the Classic cost file is untouched.
 
+`design/troop-ship-changes.csv` (name, cost, maint, troop_capacity, source) holds the new price and troop room of the troop ships (m3-ships-and-fighters §Troop ship changes: Bond 5 refined and 4 regiments, Bond II 8 and 6, upkeep unchanged; Paul 2026-12-18). `TroopShipChanges` lays it over the ship classes and the cost table when GameSettings.TroopShipChanges is on (DEFAULT; saves from before 2026-12-18 load off); the Classic files are untouched.
+
 `design/repair-rules.csv` is the data table `RepairRules` of m4-retreat-damage-repair section 5 (strategic repair, slot 6.8: yard needed, cadence, hull divisor, hits per call).
 
 `design/weapons.csv` (one row per ship, arc and weapon type; guns, shot damage, reload, exact DAT range) and `design/combat-ship-stats.csv` (one row per ship: cost, hull, shield pool, regen, deflection, size class, sublight, maneuver, hyperdrive, berths, gravity well) are copied from `praedra/specs/ships/data/` (ships/11 per-weapon stats, Proposal values except the DAT columns; unverified vs Classic) and read by the New battle (m4-battle-new §1) and by CombatStrength (§12). `design/battle-new-tables.csv` is the weapon table of m4-battle-new §2 (damage multipliers and hit chances by target size). Copied 2026-10-12.

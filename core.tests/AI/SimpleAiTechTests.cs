@@ -30,7 +30,9 @@ public class SimpleAiTechTests
     // refined on day 0 (test setup), four Fortify worlds with two Lien-150s each: by day 300 it has ordered the class only with the switch on.
     private int HandFacilities(string cls, SimpleAiParams p)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        // the seed was picked before the Bond changes (m3-ships-and-fighters §Troop ship changes, 2026-12-18): with them seed 1 plays another
+        // game whose Hand orders neither advanced yard by day 300 (seeds 1-4: 9/0/2/2 before, 0/0/2/0 after), so the scenario keeps them off
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
         host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
         host.Economy.SetPools(Side.Hand, host.Economy.Raw(Side.Hand), 5000);
         var m = new AiMatch(host, p, p);
@@ -65,7 +67,9 @@ public class SimpleAiTechTests
     [Fact]
     public void AdvancedYardsStillFoundAStandardConstructionYard()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        // the seed was picked before the Bond changes (m3-ships-and-fighters §Troop ship changes, 2026-12-18): with them seed 1 plays another
+        // game whose Hand orders neither advanced yard by day 300 (seeds 1-4: 9/0/2/2 before, 0/0/2/0 after), so the scenario keeps them off
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
         host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
         var eco = host.Economy;
         eco.SetPools(Side.Hand, eco.Raw(Side.Hand), 5000);

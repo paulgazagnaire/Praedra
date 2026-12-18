@@ -158,12 +158,15 @@ public sealed class GameHost
     private GameHost(Game game, GameData data, GameSettings settings)
     {
         Game = game; Data = data; Settings = settings;
-        Fleets = FleetModule.Attach(game, data.Galaxy, WithIndentureRoom(data.Ships, settings.IndentureTroopRoom), data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
+        var ships = WithIndentureRoom(data.Ships, settings.IndentureTroopRoom);
+        if (settings.TroopShipChanges) ships = data.TroopShips.ApplyRoom(ships); // rule: m3-ships-and-fighters §Troop ship changes
+        Fleets = FleetModule.Attach(game, data.Galaxy, ships, data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
 
         // rule: m5-harvester §1 Upkeep (Paul 2026-10-27): the harvester's upkeep is a setting over the Classic data value
         var costs = (settings.Harvester ?? new Praedra.Core.Harvester.HarvesterParams()).Upkeep is int up && data.Costs.TryGet(EconomyModule.HarvesterClass, out _)
             ? data.Costs.WithMaintenance(EconomyModule.HarvesterClass, up) : data.Costs;
         if (settings.PriceChanges) costs = data.Prices.Apply(costs); // rule: m3-ships-and-fighters §Price changes
+        if (settings.TroopShipChanges) costs = data.TroopShips.ApplyPrice(costs); // rule: m3-ships-and-fighters §Troop ship changes
         Economy = EconomyModule.Attach(game, data.Galaxy, data.Slots, costs, Fleets, settings.Economy);
         Economy.IncidentsEnabled = settings.IncidentsEnabled;
         Economy.BlockadeStopsMining = settings.BlockadeStopsMining;
@@ -616,6 +619,17 @@ public sealed class GameHost
     }
 
     /// <summary>
+    /// The Bond and Bond II changes came on 2026-12-18. A save from before that has no TroopShipChanges key, so it loads off (the ships it was
+    /// played with), as with the price changes. rule: m3-ships-and-fighters §Troop ship changes.
+    /// </summary>
+    private static string UpgradeTroopShipChanges(string json)
+    {
+        if (!json.Contains("\"TroopShipChanges\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"TroopShipChanges\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
     /// Nine's new skills came on 2026-12-18. A save from before that has no CharacterChanges key, so it loads off (the Classic records its leaders
     /// were rolled from), as with the price changes. rule: m5-characters-and-talent §Rolling the stats.
     /// </summary>
@@ -652,6 +666,7 @@ public sealed class GameHost
         json = UpgradePriceChanges(json);
         json = UpgradeCharacterChanges(json);
         json = UpgradeSupplyNetwork(json);
+        json = UpgradeTroopShipChanges(json);
         return json;
     }
 

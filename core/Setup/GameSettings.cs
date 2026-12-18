@@ -147,6 +147,11 @@ public sealed record GameSettings
     /// <summary>The supply network joins each zone patch (the zone one cluster reaches) on its own; off = the whole zone of a side is one network.
     /// Decided off (Paul 2026-12-18 card: "Whole zone"). rule: m6-supply-network §N-1 Zone.</summary>
     public bool SupplyZonePatches { get; init; }
+    /// The rows of data/design/troop-ship-changes.csv replace the Classic price and troop room of their classes (Bond 5 refined and 4 regiments,
+    /// Bond II 8 and 6). New, Decided (Paul 2026-12-18: twice the troops, half the cost and build time). Off = the Classic numbers. DEFAULT on; a
+    /// save from before the change (no TroopShipChanges key) loads off, the ships it was played with. rule: m3-ships-and-fighters §Troop ship changes.
+    /// </summary>
+    public bool TroopShipChanges { get; init; } = true;
     /// <summary>
     /// The skills of data/design/character-changes.csv replace the Classic base and variance of their leaders (Nine combat 10 + 20, espionage
     /// 110 + 10). New, Decided (Paul 2026-12-18, via the Lore Master: "yes, and BOOST espionage"). Off = the Classic records. DEFAULT on; a save
