@@ -167,6 +167,9 @@ public sealed partial class SimpleAi
     private (FacilityKind, string)? CutOffTrainingChoice(string from)
     {
         if (_p.CutOffTrainingYards <= 0 || _advisor || !_h.Network.On) return null;
+        // under fog the Collective's Hearth is safe by hiding: yards on its world show the Hand where it is (Hard MedE mirror 5001-5128, 3000 days:
+        // Hearths lost 58 -> 67 with them, paired 13 lost vs 4 saved, every lost Hearth with 0 regiments), so only a Hearth the Hand sees anyway gets them
+        if (_side == Side.Collective && _view != null) return null;
         if (CriticalSystem() is not { } w || !Held(w) || YardReaches(w) || RegimentsToOrder(w) <= 0) return null; // only while its garrison is short
         if (_h.Economy.ObjectsAt(w).Count(o => IsYardClass(o, YardFamily.Training)) >= _p.CutOffTrainingYards) return null;
         if (_h.Support.IsUprising(w) || _h.Economy.FreeEnergy(w) - _reservedEnergy.GetValueOrDefault(w) < 1) return null;
