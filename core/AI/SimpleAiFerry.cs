@@ -158,4 +158,21 @@ public sealed partial class SimpleAi
         }
         return ids;
     }
+
+    /// <summary>
+    /// CutOffTrainingYards: a training facility for the side's critical world (the Collective's Hearth, the Hand's capital) when the supply network
+    /// joins no training yard to it and fewer than CutOffTrainingYards stand or are queued there, so its garrison trains on the spot; null otherwise. Facilities are built
+    /// where a construction yard sends them, the network gates only units travelling alone. rule: m6-supply-network §N-2, §N-6.
+    /// </summary>
+    private (FacilityKind, string)? CutOffTrainingChoice(string from)
+    {
+        if (_p.CutOffTrainingYards <= 0 || _advisor || !_h.Network.On) return null;
+        if (CriticalSystem() is not { } w || !Held(w) || YardReaches(w)) return null;
+        if (_h.Economy.ObjectsAt(w).Count(o => IsYardClass(o, YardFamily.Training)) >= _p.CutOffTrainingYards) return null;
+        if (_h.Support.IsUprising(w) || _h.Economy.FreeEnergy(w) - _reservedEnergy.GetValueOrDefault(w) < 1) return null;
+        if (Ticks(from, w, UnratedSpeed) == int.MaxValue) return null;
+        var kind = TrainingKind();
+        if (!Available(FacilityKinds.ClassName(kind)) || !Affordable(kind)) return null;
+        return (kind, w);
+    }
 }

@@ -147,6 +147,7 @@ public sealed partial class SimpleAi
         foreach (var kind in order)
             if (Available(FacilityKinds.ClassName(kind)) && Affordable(kind) && PickSite(from, kind) is { } first) return (kind, first);
         order.Clear();
+        if (CutOffTrainingChoice(from) is { } cut) return cut; // rule: ai tuning, SimpleAiParams.CutOffTrainingYards (SimpleAiFerry.cs)
         if (FortifyChoice(from) is { } fort) return fort;
         // rule: m2-construction §Build time: a yard adds 1 point per cycle, so throughput is the number of yards; refined that floats is turned into yards.
         if (!_advisor && refined >= _p.ExtraYardRefinedReserve)
