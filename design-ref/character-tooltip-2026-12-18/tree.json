@@ -1,0 +1,1380 @@
+{
+  "file": "Praedra",
+  "fileId": "01M4XB1NAX45Y7V9FT3DQMTQK1",
+  "page": "UIs---V2--human",
+  "pageId": "p-3-1",
+  "exported": "2026-12-18",
+  "root": {
+    "id": "a2OTC",
+    "name": "Character-tooltip-info",
+    "type": "Frame",
+    "text": null,
+    "xInFrame": 0,
+    "yInFrame": 0,
+    "xInParent": null,
+    "yInParent": null,
+    "width": 258,
+    "height": 319,
+    "visible": true,
+    "styles": {
+      "display": "flex",
+      "left": -2185,
+      "top": 10683,
+      "flexDirection": "column",
+      "alignItems": "start",
+      "gap": 8,
+      "padding": "8px",
+      "borderRadius": "2px",
+      "position": "absolute",
+      "backgroundColor": "#10141E",
+      "borderWidth": "1px",
+      "borderStyle": "solid",
+      "borderColor": "#182139"
+    },
+    "children": [
+      {
+        "id": "a2OTX",
+        "name": "CHARTER",
+        "type": "Text",
+        "text": "Cassia Ravilla",
+        "xInFrame": 9,
+        "yInFrame": 9,
+        "xInParent": 8,
+        "yInParent": 8,
+        "width": 240,
+        "height": 30,
+        "visible": true,
+        "styles": {
+          "fontSize": "24px",
+          "textAlign": "left",
+          "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+          "alignSelf": "stretch",
+          "lineHeight": "30px",
+          "whiteSpace": "pre-wrap",
+          "color": "#B8C2E0"
+        },
+        "children": []
+      },
+      {
+        "id": "a2OTY",
+        "name": "Rectangle",
+        "type": "Rectangle",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 47,
+        "xInParent": 8,
+        "yInParent": 46,
+        "width": 240,
+        "height": 1,
+        "visible": true,
+        "styles": {
+          "height": "1px",
+          "alignSelf": "stretch",
+          "flexShrink": 0,
+          "backgroundColor": "#182139"
+        },
+        "children": []
+      },
+      {
+        "id": "a2OTI",
+        "name": "Frame",
+        "type": "Frame",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 56,
+        "xInParent": 8,
+        "yInParent": 55,
+        "width": 240,
+        "height": 100,
+        "visible": true,
+        "styles": {
+          "display": "flex",
+          "flexDirection": "column",
+          "alignItems": "start",
+          "alignSelf": "stretch"
+        },
+        "children": [
+          {
+            "id": "a2OUV",
+            "name": "Frame",
+            "type": "Frame",
+            "text": null,
+            "xInFrame": 9,
+            "yInFrame": 56,
+            "xInParent": 0,
+            "yInParent": 0,
+            "width": 240,
+            "height": 20,
+            "visible": true,
+            "styles": {
+              "display": "flex",
+              "alignItems": "start",
+              "gap": 8,
+              "justifyContent": "space-between",
+              "alignSelf": "stretch"
+            },
+            "children": [
+              {
+                "id": "a2OUW",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 56,
+                "xInParent": 0,
+                "yInParent": 0,
+                "width": 47,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "center",
+                  "gap": 8
+                },
+                "children": [
+                  {
+                    "id": "a2OUX",
+                    "name": "icon-tile-arrow-right-words",
+                    "type": "Frame",
+                    "text": null,
+                    "xInFrame": 9,
+                    "yInFrame": 61,
+                    "xInParent": 0,
+                    "yInParent": 5,
+                    "width": 6,
+                    "height": 10,
+                    "visible": true,
+                    "styles": {
+                      "width": "6px",
+                      "height": "10px",
+                      "flexShrink": "0",
+                      "overflow": "visible",
+                      "position": "relative"
+                    },
+                    "children": [
+                      {
+                        "id": "a2OUY",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 61,
+                        "xInParent": 0,
+                        "yInParent": 0,
+                        "width": 2,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "2px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "0px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OUZ",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 63,
+                        "xInParent": 0,
+                        "yInParent": 2,
+                        "width": 4,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "4px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "2px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OV0",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 65,
+                        "xInParent": 0,
+                        "yInParent": 4,
+                        "width": 6,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "6px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "4px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OV1",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 67,
+                        "xInParent": 0,
+                        "yInParent": 6,
+                        "width": 4,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "4px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "6px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OV2",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 69,
+                        "xInParent": 0,
+                        "yInParent": 8,
+                        "width": 2,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "2px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "8px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "a2OV3",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Stats",
+                    "xInFrame": 23,
+                    "yInFrame": 56,
+                    "xInParent": 14,
+                    "yInParent": 0,
+                    "width": 33,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a2OTS",
+            "name": "Frame",
+            "type": "Frame",
+            "text": null,
+            "xInFrame": 9,
+            "yInFrame": 76,
+            "xInParent": 0,
+            "yInParent": 20,
+            "width": 240,
+            "height": 80,
+            "visible": true,
+            "styles": {
+              "display": "flex",
+              "flexDirection": "column",
+              "alignItems": "start",
+              "alignSelf": "stretch"
+            },
+            "children": [
+              {
+                "id": "a2OTL",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 76,
+                "xInParent": 0,
+                "yInParent": 0,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OTJ",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Leadership  ...........................",
+                    "xInFrame": 9,
+                    "yInFrame": 76,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 211,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OTK",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "150",
+                    "xInFrame": 228,
+                    "yInFrame": 76,
+                    "xInParent": 219,
+                    "yInParent": 0,
+                    "width": 21,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "a2OTM",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 96,
+                "xInParent": 0,
+                "yInParent": 20,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OTO",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Combat  ................................",
+                    "xInFrame": 9,
+                    "yInFrame": 96,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 211,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OTN",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "148",
+                    "xInFrame": 228,
+                    "yInFrame": 96,
+                    "xInParent": 219,
+                    "yInParent": 0,
+                    "width": 21,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "a2OTU",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 116,
+                "xInParent": 0,
+                "yInParent": 40,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OTW",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Espionage  ............................",
+                    "xInFrame": 9,
+                    "yInFrame": 116,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 209,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OTV",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "59",
+                    "xInFrame": 235,
+                    "yInFrame": 116,
+                    "xInParent": 226,
+                    "yInParent": 0,
+                    "width": 14,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "a2OTP",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 136,
+                "xInParent": 0,
+                "yInParent": 60,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OTR",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Diplomacy  ............................",
+                    "xInFrame": 9,
+                    "yInFrame": 136,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 209,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OTQ",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "70",
+                    "xInFrame": 235,
+                    "yInFrame": 136,
+                    "xInParent": 226,
+                    "yInParent": 0,
+                    "width": 14,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a2OTZ",
+        "name": "Rectangle",
+        "type": "Rectangle",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 164,
+        "xInParent": 8,
+        "yInParent": 163,
+        "width": 240,
+        "height": 1,
+        "visible": true,
+        "styles": {
+          "height": "1px",
+          "alignSelf": "stretch",
+          "flexShrink": 0,
+          "backgroundColor": "#182139"
+        },
+        "children": []
+      },
+      {
+        "id": "a2OU0",
+        "name": "Frame",
+        "type": "Frame",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 173,
+        "xInParent": 8,
+        "yInParent": 172,
+        "width": 240,
+        "height": 80,
+        "visible": true,
+        "styles": {
+          "display": "flex",
+          "flexDirection": "column",
+          "alignItems": "start",
+          "gap": 8,
+          "alignSelf": "stretch"
+        },
+        "children": [
+          {
+            "id": "a2OU1",
+            "name": "Frame",
+            "type": "Frame",
+            "text": null,
+            "xInFrame": 9,
+            "yInFrame": 173,
+            "xInParent": 0,
+            "yInParent": 0,
+            "width": 240,
+            "height": 80,
+            "visible": true,
+            "styles": {
+              "display": "flex",
+              "flexDirection": "column",
+              "alignItems": "start",
+              "alignSelf": "stretch"
+            },
+            "children": [
+              {
+                "id": "a2OUB",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 173,
+                "xInParent": 0,
+                "yInParent": 0,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OUO",
+                    "name": "Frame",
+                    "type": "Frame",
+                    "text": null,
+                    "xInFrame": 9,
+                    "yInFrame": 173,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 53,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "display": "flex",
+                      "alignItems": "center",
+                      "gap": 8
+                    },
+                    "children": [
+                      {
+                        "id": "a2OUP",
+                        "name": "icon-tile-arrow-right-words",
+                        "type": "Frame",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 178,
+                        "xInParent": 0,
+                        "yInParent": 5,
+                        "width": 6,
+                        "height": 10,
+                        "visible": true,
+                        "styles": {
+                          "width": "6px",
+                          "height": "10px",
+                          "flexShrink": "0",
+                          "overflow": "visible",
+                          "position": "relative"
+                        },
+                        "children": [
+                          {
+                            "id": "a2OUQ",
+                            "name": "Rectangle",
+                            "type": "Rectangle",
+                            "text": null,
+                            "xInFrame": 9,
+                            "yInFrame": 178,
+                            "xInParent": 0,
+                            "yInParent": 0,
+                            "width": 2,
+                            "height": 2,
+                            "visible": true,
+                            "styles": {
+                              "width": "2px",
+                              "height": "2px",
+                              "position": "absolute",
+                              "left": "0px",
+                              "top": "0px",
+                              "backgroundColor": "#A1ADCE"
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "a2OUR",
+                            "name": "Rectangle",
+                            "type": "Rectangle",
+                            "text": null,
+                            "xInFrame": 9,
+                            "yInFrame": 180,
+                            "xInParent": 0,
+                            "yInParent": 2,
+                            "width": 4,
+                            "height": 2,
+                            "visible": true,
+                            "styles": {
+                              "width": "4px",
+                              "height": "2px",
+                              "position": "absolute",
+                              "left": "0px",
+                              "top": "2px",
+                              "backgroundColor": "#A1ADCE"
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "a2OUS",
+                            "name": "Rectangle",
+                            "type": "Rectangle",
+                            "text": null,
+                            "xInFrame": 9,
+                            "yInFrame": 182,
+                            "xInParent": 0,
+                            "yInParent": 4,
+                            "width": 6,
+                            "height": 2,
+                            "visible": true,
+                            "styles": {
+                              "width": "6px",
+                              "height": "2px",
+                              "position": "absolute",
+                              "left": "0px",
+                              "top": "4px",
+                              "backgroundColor": "#A1ADCE"
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "a2OUT",
+                            "name": "Rectangle",
+                            "type": "Rectangle",
+                            "text": null,
+                            "xInFrame": 9,
+                            "yInFrame": 184,
+                            "xInParent": 0,
+                            "yInParent": 6,
+                            "width": 4,
+                            "height": 2,
+                            "visible": true,
+                            "styles": {
+                              "width": "4px",
+                              "height": "2px",
+                              "position": "absolute",
+                              "left": "0px",
+                              "top": "6px",
+                              "backgroundColor": "#A1ADCE"
+                            },
+                            "children": []
+                          },
+                          {
+                            "id": "a2OUU",
+                            "name": "Rectangle",
+                            "type": "Rectangle",
+                            "text": null,
+                            "xInFrame": 9,
+                            "yInFrame": 186,
+                            "xInParent": 0,
+                            "yInParent": 8,
+                            "width": 2,
+                            "height": 2,
+                            "visible": true,
+                            "styles": {
+                              "width": "2px",
+                              "height": "2px",
+                              "position": "absolute",
+                              "left": "0px",
+                              "top": "8px",
+                              "backgroundColor": "#A1ADCE"
+                            },
+                            "children": []
+                          }
+                        ]
+                      },
+                      {
+                        "id": "a2OUD",
+                        "name": "ADMIRAL",
+                        "type": "Text",
+                        "text": "Talent",
+                        "xInFrame": 23,
+                        "yInFrame": 173,
+                        "xInParent": 14,
+                        "yInParent": 0,
+                        "width": 39,
+                        "height": 20,
+                        "visible": true,
+                        "styles": {
+                          "width": "max-content",
+                          "fontSize": "16px",
+                          "textAlign": "left",
+                          "whiteSpace": "pre",
+                          "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                          "flexShrink": 0,
+                          "lineHeight": "20px",
+                          "color": "#B8C2E0"
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "a2OU8",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 193,
+                "xInParent": 0,
+                "yInParent": 20,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OUA",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Unforcastable  .......................",
+                    "xInFrame": 9,
+                    "yInFrame": 193,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 210,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OU9",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "120",
+                    "xInFrame": 228,
+                    "yInFrame": 193,
+                    "xInParent": 219,
+                    "yInParent": 0,
+                    "width": 21,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "a2OWD",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 213,
+                "xInParent": 0,
+                "yInParent": 40,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OWF",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Can train up to  ......................",
+                    "xInFrame": 9,
+                    "yInFrame": 213,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 210,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OWE",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "120",
+                    "xInFrame": 228,
+                    "yInFrame": 213,
+                    "xInParent": 219,
+                    "yInParent": 0,
+                    "width": 21,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "a2OWG",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 233,
+                "xInParent": 0,
+                "yInParent": 60,
+                "width": 240,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "start",
+                  "gap": 8,
+                  "justifyContent": "space-between",
+                  "alignSelf": "stretch"
+                },
+                "children": [
+                  {
+                    "id": "a2OWI",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Can learn from  .......",
+                    "xInFrame": 9,
+                    "yInFrame": 233,
+                    "xInParent": 0,
+                    "yInParent": 0,
+                    "width": 134,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#54638A"
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "a2OWH",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "The Chair (150)",
+                    "xInFrame": 152,
+                    "yInFrame": 233,
+                    "xInParent": 143,
+                    "yInParent": 0,
+                    "width": 97,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "a2OUN",
+        "name": "Rectangle",
+        "type": "Rectangle",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 261,
+        "xInParent": 8,
+        "yInParent": 260,
+        "width": 240,
+        "height": 1,
+        "visible": true,
+        "styles": {
+          "height": "1px",
+          "alignSelf": "stretch",
+          "flexShrink": 0,
+          "backgroundColor": "#182139"
+        },
+        "children": []
+      },
+      {
+        "id": "a2OVY",
+        "name": "Frame",
+        "type": "Frame",
+        "text": null,
+        "xInFrame": 9,
+        "yInFrame": 270,
+        "xInParent": 8,
+        "yInParent": 269,
+        "width": 240,
+        "height": 40,
+        "visible": true,
+        "styles": {
+          "display": "flex",
+          "flexDirection": "column",
+          "alignItems": "start",
+          "alignSelf": "stretch"
+        },
+        "children": [
+          {
+            "id": "a2OVZ",
+            "name": "Frame",
+            "type": "Frame",
+            "text": null,
+            "xInFrame": 9,
+            "yInFrame": 270,
+            "xInParent": 0,
+            "yInParent": 0,
+            "width": 240,
+            "height": 20,
+            "visible": true,
+            "styles": {
+              "display": "flex",
+              "alignItems": "start",
+              "gap": 8,
+              "justifyContent": "space-between",
+              "alignSelf": "stretch"
+            },
+            "children": [
+              {
+                "id": "a2OW0",
+                "name": "Frame",
+                "type": "Frame",
+                "text": null,
+                "xInFrame": 9,
+                "yInFrame": 270,
+                "xInParent": 0,
+                "yInParent": 0,
+                "width": 67,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "display": "flex",
+                  "alignItems": "center",
+                  "gap": 8
+                },
+                "children": [
+                  {
+                    "id": "a2OW1",
+                    "name": "icon-tile-arrow-right-words",
+                    "type": "Frame",
+                    "text": null,
+                    "xInFrame": 9,
+                    "yInFrame": 275,
+                    "xInParent": 0,
+                    "yInParent": 5,
+                    "width": 6,
+                    "height": 10,
+                    "visible": true,
+                    "styles": {
+                      "width": "6px",
+                      "height": "10px",
+                      "flexShrink": "0",
+                      "overflow": "visible",
+                      "position": "relative"
+                    },
+                    "children": [
+                      {
+                        "id": "a2OW2",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 275,
+                        "xInParent": 0,
+                        "yInParent": 0,
+                        "width": 2,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "2px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "0px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OW3",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 277,
+                        "xInParent": 0,
+                        "yInParent": 2,
+                        "width": 4,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "4px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "2px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OW4",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 279,
+                        "xInParent": 0,
+                        "yInParent": 4,
+                        "width": 6,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "6px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "4px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OW5",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 281,
+                        "xInParent": 0,
+                        "yInParent": 6,
+                        "width": 4,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "4px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "6px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "a2OW6",
+                        "name": "Rectangle",
+                        "type": "Rectangle",
+                        "text": null,
+                        "xInFrame": 9,
+                        "yInFrame": 283,
+                        "xInParent": 0,
+                        "yInParent": 8,
+                        "width": 2,
+                        "height": 2,
+                        "visible": true,
+                        "styles": {
+                          "width": "2px",
+                          "height": "2px",
+                          "position": "absolute",
+                          "left": "0px",
+                          "top": "8px",
+                          "backgroundColor": "#A1ADCE"
+                        },
+                        "children": []
+                      }
+                    ]
+                  },
+                  {
+                    "id": "a2OW7",
+                    "name": "ADMIRAL",
+                    "type": "Text",
+                    "text": "Command",
+                    "xInFrame": 23,
+                    "yInFrame": 270,
+                    "xInParent": 14,
+                    "yInParent": 0,
+                    "width": 53,
+                    "height": 20,
+                    "visible": true,
+                    "styles": {
+                      "width": "max-content",
+                      "fontSize": "16px",
+                      "textAlign": "left",
+                      "whiteSpace": "pre",
+                      "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                      "flexShrink": 0,
+                      "lineHeight": "20px",
+                      "color": "#B8C2E0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "a2OW8",
+            "name": "Frame",
+            "type": "Frame",
+            "text": null,
+            "xInFrame": 9,
+            "yInFrame": 290,
+            "xInParent": 0,
+            "yInParent": 20,
+            "width": 240,
+            "height": 20,
+            "visible": true,
+            "styles": {
+              "display": "flex",
+              "alignItems": "start",
+              "gap": 8,
+              "justifyContent": "space-between",
+              "alignSelf": "stretch"
+            },
+            "children": [
+              {
+                "id": "a2OW9",
+                "name": "ADMIRAL",
+                "type": "Text",
+                "text": "Available ranks  .....",
+                "xInFrame": 9,
+                "yInFrame": 290,
+                "xInParent": 0,
+                "yInParent": 0,
+                "width": 129,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "width": "max-content",
+                  "fontSize": "16px",
+                  "textAlign": "left",
+                  "whiteSpace": "pre",
+                  "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                  "flexShrink": 0,
+                  "lineHeight": "20px",
+                  "color": "#54638A"
+                },
+                "children": []
+              },
+              {
+                "id": "a2OWA",
+                "name": "ADMIRAL",
+                "type": "Text",
+                "text": "Admiral, General",
+                "xInFrame": 146,
+                "yInFrame": 290,
+                "xInParent": 137,
+                "yInParent": 0,
+                "width": 103,
+                "height": 20,
+                "visible": true,
+                "styles": {
+                  "width": "max-content",
+                  "fontSize": "16px",
+                  "textAlign": "left",
+                  "whiteSpace": "pre",
+                  "fontFamily": "\"PixelOperator\", \"Pixel Operator\", system-ui",
+                  "flexShrink": 0,
+                  "lineHeight": "20px",
+                  "color": "#B8C2E0"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

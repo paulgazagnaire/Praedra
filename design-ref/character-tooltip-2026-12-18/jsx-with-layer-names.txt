@@ -1,0 +1,124 @@
+<div id="a2OTC" layer-name="Character-tooltip-info" style={{ alignItems: 'start', backgroundColor: '#10141E', borderColor: '#182139', borderRadius: '2px', borderStyle: 'solid', borderWidth: '1px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSynthesis: 'none', gap: 8, MozOsxFontSmoothing: 'grayscale', overflowWrap: 'anywhere', padding: '8px', WebkitFontSmoothing: 'antialiased' }}>
+  <div id="a2OTX" layer-name="CHARTER" style={{ alignSelf: 'stretch', boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '24px', lineHeight: '30px' }}>
+    Cassia Ravilla
+  </div>
+  <div id="a2OTY" style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+  <div id="a2OTI" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+    <div id="a2OUV" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+      <div id="a2OUW" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+        <div id="a2OUX" layer-name="icon-tile-arrow-right-words" style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+          <div id="a2OUY" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+          <div id="a2OUZ" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+          <div id="a2OV0" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+          <div id="a2OV1" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+          <div id="a2OV2" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+        </div>
+        <div id="a2OV3" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Stats
+        </div>
+      </div>
+    </div>
+    <div id="a2OTS" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+      <div id="a2OTL" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OTJ" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Leadership{'  '}...........................
+        </div>
+        <div id="a2OTK" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          150
+        </div>
+      </div>
+      <div id="a2OTM" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OTO" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Combat{'  '}................................
+        </div>
+        <div id="a2OTN" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          148
+        </div>
+      </div>
+      <div id="a2OTU" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OTW" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Espionage{'  '}............................
+        </div>
+        <div id="a2OTV" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          59
+        </div>
+      </div>
+      <div id="a2OTP" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OTR" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Diplomacy{'  '}............................
+        </div>
+        <div id="a2OTQ" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          70
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="a2OTZ" style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+  <div id="a2OU0" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div id="a2OU1" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+      <div id="a2OUB" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OUO" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+          <div id="a2OUP" layer-name="icon-tile-arrow-right-words" style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+            <div id="a2OUQ" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+            <div id="a2OUR" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+            <div id="a2OUS" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+            <div id="a2OUT" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+            <div id="a2OUU" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+          </div>
+          <div id="a2OUD" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+            Talent
+          </div>
+        </div>
+      </div>
+      <div id="a2OU8" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OUA" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Unforcastable{'  '}.......................
+        </div>
+        <div id="a2OU9" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          120
+        </div>
+      </div>
+      <div id="a2OWD" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OWF" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Can train up to{'  '}......................
+        </div>
+        <div id="a2OWE" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          120
+        </div>
+      </div>
+      <div id="a2OWG" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+        <div id="a2OWI" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Can learn from{'  '}.......
+        </div>
+        <div id="a2OWH" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          The Chair (150)
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="a2OUN" style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+  <div id="a2OVY" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+    <div id="a2OVZ" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+      <div id="a2OW0" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+        <div id="a2OW1" layer-name="icon-tile-arrow-right-words" style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+          <div id="a2OW2" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+          <div id="a2OW3" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+          <div id="a2OW4" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+          <div id="a2OW5" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+          <div id="a2OW6" style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+        </div>
+        <div id="a2OW7" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+          Command
+        </div>
+      </div>
+    </div>
+    <div id="a2OW8" style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+      <div id="a2OW9" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+        Available ranks{'  '}.....
+      </div>
+      <div id="a2OWA" layer-name="ADMIRAL" style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+        Admiral, General
+      </div>
+    </div>
+  </div>
+</div>

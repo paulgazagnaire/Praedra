@@ -1,0 +1,128 @@
+export default function () {
+  return (
+    <div style={{ alignItems: 'start', backgroundColor: '#10141E', borderColor: '#182139', borderRadius: '2px', borderStyle: 'solid', borderWidth: '1px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSynthesis: 'none', gap: 8, MozOsxFontSmoothing: 'grayscale', overflowWrap: 'anywhere', padding: '8px', WebkitFontSmoothing: 'antialiased' }}>
+      <div style={{ alignSelf: 'stretch', boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '24px', lineHeight: '30px' }}>
+        Cassia Ravilla
+      </div>
+      <div style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+      <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+          <div style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+            <div style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Stats
+            </div>
+          </div>
+        </div>
+        <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Leadership{'  '}...........................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              150
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Combat{'  '}................................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              148
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Espionage{'  '}............................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              59
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Diplomacy{'  '}............................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              70
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+      <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+              <div style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+                <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+                <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+                <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+                <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+                <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+              </div>
+              <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+                Talent
+              </div>
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Unforcastable{'  '}.......................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              120
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Can train up to{'  '}......................
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              120
+            </div>
+          </div>
+          <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Can learn from{'  '}.......
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              The Chair (150)
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ alignSelf: 'stretch', backgroundColor: '#182139', boxSizing: 'border-box', flexShrink: 0, height: '1px' }} />
+      <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+          <div style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', gap: 8 }}>
+            <div style={{ boxSizing: 'border-box', flexShrink: '0', height: '10px', overflow: 'visible', position: 'relative', width: '6px' }}>
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '0px', width: '2px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '2px', width: '4px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '4px', width: '6px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '6px', width: '4px' }} />
+              <div style={{ backgroundColor: '#A1ADCE', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '8px', width: '2px' }} />
+            </div>
+            <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+              Command
+            </div>
+          </div>
+        </div>
+        <div style={{ alignItems: 'start', alignSelf: 'stretch', boxSizing: 'border-box', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+          <div style={{ boxSizing: 'border-box', color: '#54638A', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+            Available ranks{'  '}.....
+          </div>
+          <div style={{ boxSizing: 'border-box', color: '#B8C2E0', flexShrink: 0, fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', whiteSpace: 'pre', width: 'max-content' }}>
+            Admiral, General
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
