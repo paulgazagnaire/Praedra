@@ -644,6 +644,27 @@ public class TacticalFightersTests
         Assert.InRange(s.FromTick, at, at + 10); // checked once a beat (BeatTicks 10)
     }
 
+    [Fact] // m7-battle-tactical §18.4: a reader learns a unit's class only from its own units and enemies it has seen (screen, Ponytail on #631)
+    public void KnownClassNameKeepsTheFog()
+    {
+        var b = Fix(new[] { "Rake" }, new[] { "Decree" });
+        b.PutForTest(0, new Tile(0, -14), 3); // the Collective's Rake far north, the Hand's Decree far south: neither sees the other
+        b.PutForTest(1, new Tile(0, 14), 0);
+        Passive(b, new[] { 0, 1 });
+        b.Step();
+        Assert.Empty(b.View(Side.Hand).Enemies);
+        Assert.Equal("Decree", b.KnownClassName(Side.Hand, 1)); // its own ship
+        Assert.Null(b.KnownClassName(Side.Hand, 0));            // an enemy it never saw
+        Assert.Equal("Rake", b.KnownClassName(null, 0));        // the observer knows all
+        Assert.Null(b.KnownClassName(Side.Hand, -1));
+        Assert.Null(b.KnownClassName(Side.Hand, 99));
+        b.PutForTest(0, new Tile(0, 10), 3);                    // the Rake comes into sight
+        b.Step();
+        Assert.Contains(b.View(Side.Hand).Enemies, e => e.Id == 0);
+        Assert.Equal("Rake", b.KnownClassName(Side.Hand, 0));
+        Assert.Null(b.KnownClassName(Side.Collective, 99));
+    }
+
     [Fact] // m7-battle-tactical T104, §17.3 (Admiral on QA-155: a side left with only hulks loses once the other side can hurt it)
     public void HulksEndTheBattle()
     {

@@ -1396,7 +1396,11 @@ public partial class TacticalScreen
     sealed class RingsAudit
     {
         public int Frames, DeadWithEngines, CannotReplyOnGround, PulseMissing, PulseFrames, Covered, WarnMost, WarnSameShip, WarnTooSoon, LossDropped, Merged,
-            MergeTooLong, NewLineInWindow, SquadNamed, FoldMost, FireToldNoGun, ClosingBesideHulk, NoGunClosing, Merges, FoldBiggest, HulkFrames;
+            MergeTooLong, NewLineInWindow, SquadNamed, FoldMost, FireToldNoGun, ClosingBesideHulk, NoGunClosing, Merges, FoldBiggest, HulkFrames,
+            SquadDown, SquadFresh;
+        /// <summary>Per side (yours, theirs): the highest squadron total shown so far, and the line that shows it.</summary>
+        public readonly int[] SquadMax = new int[2];
+        public readonly object[] SquadLine = new object[2];
         public readonly Dictionary<object, int> Counts = new();
         public readonly SortedSet<string> Words = new();
         public readonly Dictionary<object, double> Lines = new();
@@ -1448,10 +1452,24 @@ public partial class TacticalScreen
             }
             if (warns.Any(f => f.Count > 1)) a.Merged++;
             // b. squadrons: no line names a lost squadron; one folded line per side at most
+            // (a squadron the screen never drew would read "a ship destroyed." or "<class> destroyed.": named too)
             var squadLines = new HashSet<string>(_draw.Values.Where(d => d.C?.IsSquadron == true).Select(d => $"{NameOf(d.Id)} destroyed."));
-            a.SquadNamed += _feed.Count(f => f.Rank == FeedRank.Loss && squadLines.Contains(f.Text));
+            a.SquadNamed += _feed.Count(f => f.Rank == FeedRank.Loss && (squadLines.Contains(f.Text) || f.Text == "a ship destroyed."
+                || (f.Text.EndsWith(" destroyed.") && SquadronClass(System.Text.RegularExpressions.Regex.Replace(f.Text[..^" destroyed.".Length], @" \d+$", "")))));
             foreach (var f in _feed.Where(f => f.Text.Contains(" lost ") && f.Text.Contains("squadron")))
-                if (int.TryParse(f.Text.Split(' ')[2], out var fn)) a.FoldBiggest = Math.Max(a.FoldBiggest, fn);
+                if (int.TryParse(f.Text.Split(' ')[2], out var fn))
+                {
+                    a.FoldBiggest = Math.Max(a.FoldBiggest, fn);
+                    // the side's running total: it only goes up; a fresh line (a later 10 s window) carries on from the last one
+                    int k = f.Text.StartsWith("You ") ? 0 : 1;
+                    if (fn < a.SquadMax[k]) { a.SquadDown++; sc.Log($"a squadron count went down: {f.Text} after {a.SquadMax[k]}"); }
+                    if (a.SquadLine[k] != null && !ReferenceEquals(a.SquadLine[k], f) && a.SquadMax[k] > 0)
+                    {
+                        a.SquadFresh++;
+                        sc.Log($"[{TacticalLook.Clock(_view.Tick)}] a fresh squadron line after the 10 s window: \"{f.Text}\" (the last line said {a.SquadMax[k]})");
+                    }
+                    a.SquadLine[k] = f; a.SquadMax[k] = Math.Max(a.SquadMax[k], fn);
+                }
             a.FoldMost = Math.Max(a.FoldMost, Math.Max(_feed.Count(f => f.Text.StartsWith("You lost ") && f.Text.Contains("squadron")), _feed.Count(f => f.Text.StartsWith("They lost ") && f.Text.Contains("squadron"))));
             // a. no closing line tells a side that cannot fire to fire; none beside the hulk warning
             bool canFire = SideCanFire(_eyes);
@@ -1487,10 +1505,16 @@ public partial class TacticalScreen
         sc.Check(a.WarnMost <= WarnLinesMax && a.WarnSameShip == 0 && a.WarnTooSoon == 0, $"the feed holds two warnings at most, one line per ship per 20 s (most {a.WarnMost}, same ship twice {a.WarnSameShip}, too soon {a.WarnTooSoon})");
         sc.Check(a.LossDropped == 0, $"kills and losses keep their place in the feed ({a.LossDropped} pushed out early)");
         sc.Check(a.MergeTooLong == 0 && a.NewLineInWindow == 0, $"warning merges count battle time: none past 20 s of battle ({a.MergeTooLong}), a new line after it starts at x1 ({a.NewLineInWindow})");
-        sc.Check(a.SquadNamed == 0 && a.FoldMost <= 1, $"squadron losses fold into one line per side (named squadron lines {a.SquadNamed}, most folded lines a side {a.FoldMost}; told yours {SquadLossesTold[0]}, theirs {SquadLossesTold[1]})");
+        sc.Check(a.SquadNamed == 0 && a.FoldMost <= 1, $"squadron losses fold into one line per side (named squadron lines {a.SquadNamed}, most folded lines a side {a.FoldMost}; told yours {SquadLossesTold[0]}, theirs {SquadLossesTold[1]}; folded by class without a drawing {SquadUndrawnFolded})");
+        sc.Check(a.SquadDown == 0, $"a side's squadron count only goes up over the battle ({a.SquadDown} times it went down; fresh lines after a window {a.SquadFresh})");
+        sc.Check(StaleEvents == 0, $"no event is told after its own tick, fog switches included ({StaleEvents} late)");
         // each script must have met its case, or the rule above was never tried (a skipped check fails)
         if (sc.Kind == "rings-first") sc.Check(a.Merges > 0, $"a repeated warning was merged in place ({a.Merges} merges)");
-        if (sc.Kind == "rings-fair") sc.Check(a.FoldBiggest >= 2, $"squadron losses were folded (biggest line: {a.FoldBiggest} squadrons)");
+        if (sc.Kind == "rings-fair")
+        {
+            sc.Check(a.FoldBiggest >= 2, $"squadron losses were folded (biggest line: {a.FoldBiggest} squadrons)");
+            sc.Check(a.SquadFresh > 0, $"squadrons were lost across two 10 s windows and the fresh line carried the count on ({a.SquadFresh} fresh lines)");
+        }
         if (sc.Kind == "rings-hulk") sc.Check(a.NoGunClosing > 0 && a.HulkFrames > 0, $"the closing line was seen with no gun able to fire ({a.NoGunClosing} frames) and the hulk warning shown ({a.HulkFrames} frames)");
         sc.Check(a.FireToldNoGun == 0 && a.ClosingBesideHulk == 0, $"no closing line tells a side that cannot fire to fire ({a.FireToldNoGun} of {a.NoGunClosing} frames), none beside the hulk warning ({a.ClosingBesideHulk})");
     }
@@ -1596,7 +1620,7 @@ public partial class TacticalScreen
             // crowd a labelled ship on purpose, as a player can: real clicks send your two other ships to just above and just below it on
             // screen; its words then have no room under nor above (held back), and come back while the pointer is on it
             var lab = _own.Where(u => Mine(u) && !u.IsSquadron && GroundLabelsShown.ContainsKey(u.Id)).OrderBy(u => u.Id).FirstOrDefault();
-            var others = _own.Where(u => Mine(u) && !u.IsSquadron && u.Id != lab?.Id && _draw.ContainsKey(u.Id)).OrderBy(u => u.Id).Take(2).ToList();
+            var others = _own.Where(u => Mine(u) && !u.IsSquadron && u.Id != lab?.Id && _draw.ContainsKey(u.Id)).OrderBy(u => lab == null ? 0 : Field.Steps(u.Anchor, lab.Anchor)).ThenBy(u => u.Id).Take(2).ToList(); // the two nearest
             sc.Check(lab != null && others.Count == 2, $"a labelled ship and two others to crowd it ({(lab == null ? "none labelled" : NameOf(lab.Id))}, {others.Count} others)");
             if (lab != null && others.Count == 2)
             {
@@ -1606,7 +1630,7 @@ public partial class TacticalScreen
                 var at = _draw[lab.Id].Shown with { Y = 0 };
                 for (int i = 0; i < 2; i++)
                 {
-                    var goal = TacticalLook.TileAt(at + away * (i == 0 ? 1.8f : -1.8f) * TacticalLook.T);
+                    var goal = TacticalLook.TileAt(TacticalLook.World(lab.Anchor) + away * (i == 0 ? 1f : -1f) * TacticalLook.T); // the next tile up and down the screen (1.8 tiles rounded to two tiles away in 4 runs of 5, where the words still fit)
                     await Reveal(at);
                     await Click(MouseButton.Left, _cam.UnprojectPosition(_draw[others[i].Id].Shown));
                     await Click(MouseButton.Right, _cam.UnprojectPosition(TacticalLook.World(goal)));
@@ -1615,7 +1639,13 @@ public partial class TacticalScreen
                 await Click(MouseButton.Left, new Vector2(720, 700)); // pick nothing: the pointer leaves the ships
                 _distGoal = 14000; _pivotGoal = at;
                 double tc = Now;
-                while (!_ended && Now - tc < 60 && GroundLabelPlace.GetValueOrDefault(lab.Id) != 2) await Frames(1);
+                while (!_ended && Now - tc < 60 && GroundLabelPlace.GetValueOrDefault(lab.Id) != 2)
+                {
+                    await Frames(1);
+                    if (Engine.GetFramesDrawn() % 120 == 0 && Unit(lab.Id) is UnitView lv)
+                        sc.Log($"    [{TacticalLook.Clock(_view.Tick)}] {NameOf(lab.Id)} at {lv.Anchor} place {GroundLabelPlace.GetValueOrDefault(lab.Id, -9)} hover {_hoverUnit} sel {string.Join(",", _sel)} words [{string.Join(",", GroundStates(lv))}]; "
+                            + string.Join("; ", others.Select(o => $"{NameOf(o.Id)} at {Unit(o.Id)?.Anchor}")) + $"; screen {_cam.UnprojectPosition(_draw[lab.Id].Shown)}");
+                }
                 sc.Check(GroundLabelPlace.GetValueOrDefault(lab.Id) == 2 && !GroundLabelsShown.ContainsKey(lab.Id),
                     $"with a ring above and below it on screen, the {NameOf(lab.Id)}'s words are held back (after {Now - tc:0} s)");
                 await Shot(sc, "rings-first-crowded.png");
@@ -1629,10 +1659,36 @@ public partial class TacticalScreen
                 }
             }
         }
+        if (sc.Kind == "rings-fair" && !_ended)
+        {
+            // the Fog chip, clicked off and on again on the running battle: the screen reads the other side's events from then on, and
+            // nothing from before is told again (each switch used to replay the whole battle's backlog from the first tick)
+            int lateBefore = StaleEvents, linesBefore = _said.Count;
+            sc.Check(await RealClick(_fogBtn) && _fogOff, "a real click on Fog turns the fog off");
+            await WaitSeconds(3);
+            sc.Log($"  fog off: {_said.Count - linesBefore} new feed words in 3 s, {StaleEvents - lateBefore} late events");
+            sc.Check(await RealClick(_fogBtn) && !_fogOff, "a second click turns it back on");
+            await WaitSeconds(2);
+            sc.Check(StaleEvents == lateBefore, $"switching the fog off and on tells nothing from before again ({StaleEvents - lateBefore} late events)");
+        }
         // the whole battle's audit: speed 4 to the end, the camera on the fight
         _speed = 4;
         double tEnd = Now;
         while (!_ended && Now - tEnd < 150) { if (_lastFire is Vector3 lf) _pivotGoal = new Vector3(lf.X, 0, lf.Z); await Frames(1); }
+        if (sc.Kind == "rings-fair" && _b.Result is TacticalResult res)
+        {
+            // "They lost N" counts what you were told, each squadron once. An enemy squadron that dies where you never saw it is never told
+            // (no line, not counted); one seen and destroyed in the same beat, never drawn, is told and folds by its class (Ponytail on #631;
+            // 0 in 204 computer battles probed, so the scripts cannot meet it: the core test KnownClassNameKeepsTheFog covers the lookup)
+            static bool Lost(UnitEnd e) => e is UnitEnd.Destroyed or UnitEnd.LostWithCarrier or UnitEnd.LostNoBerth or UnitEnd.ForcedOut;
+            var theirs = res.Units.Where(u => u.Side != _eyes && SquadronClass(u.ClassName) && Lost(u.End)).ToList();
+            var unseen = theirs.Where(u => !_draw.ContainsKey(u.Id)).ToList();
+            sc.Log($"enemy squadrons lost {theirs.Count}: never drawn {unseen.Count} ({unseen.Count(u => u.End == UnitEnd.Destroyed)} destroyed in space, "
+                + $"{unseen.Count(u => u.End == UnitEnd.LostWithCarrier)} with their carrier); told {SquadLossesTold[1]}, of them folded by class without a drawing {SquadUndrawnFolded}");
+            int told = theirs.Count(u => _squadTold.Contains(u.Id));
+            sc.Check(SquadLossesTold[1] == told && told <= theirs.Count && unseen.Count(u => _squadTold.Contains(u.Id)) == SquadUndrawnFolded,
+                $"\"They lost N squadrons\" counts the enemy losses you were told of, each once ({SquadLossesTold[1]} told, {theirs.Count} lost in all, {SquadUndrawnFolded} seen only as they died)");
+        }
         CheckRingsAudit(sc, audit, needPulse: true);
         sc.Finish(GetTree());
     }

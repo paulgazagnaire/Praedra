@@ -70,7 +70,7 @@ public partial class TacticalScreen
             _speedBtns.Add(b);
             row.AddChild(b);
         }
-        _fogBtn = Ui.Chip("Fog", () => { _fogOff = !_fogOff; RefreshView(); UpdateHud(); }, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
+        _fogBtn = Ui.Chip("Fog", ToggleFog, "Fog of war on or off (test mode). Off shows both sides; the computer admirals still see only their own side.", !_fogOff);
         row.AddChild(_fogBtn);
         row.AddChild(Ui.Chip("Sound", () => { _muted = !_muted; if (_engine != null) _engine.VolumeDb = -80; }, "Battle sounds on or off.", true));
         var help = Ui.Button("?", () => _keys.Visible = !_keys.Visible, "Mouse, trackpad and keys: show or hide the help.");
@@ -294,33 +294,47 @@ public partial class TacticalScreen
         return _feed.Contains(line) ? line : null;
     }
 
-    /// <summary>Squadron losses: one line per side, counted up in place while the losses come within 10 s of battle time of the first ("You
-    /// lost 3 squadrons", "They lost 4 squadrons"); every capital ship keeps its own line, and the report lists the squadrons (Admiral on #630,
-    /// after about 30 "destroyed" lines in one Fair fight, mostly fighters).</summary>
+    /// <summary>Squadron losses: one line per side with the side's running total for the battle ("You lost 3 squadrons", then 4, never back to
+    /// 1). A loss within 10 s of battle time of the line's first moment counts up in that line; a later one starts a fresh line with the new
+    /// total. Every capital ship keeps its own line, and the report lists the squadrons (Admiral on #630, after about 30 "destroyed" lines in
+    /// one Fair fight, mostly fighters; running total: Ponytail and Admiral on #631).</summary>
     const int SquadFoldTicks = 100;
-    readonly Dictionary<bool, (FeedLine Line, int Count, int FromTick)> _squadFold = new();
-    /// <summary>For the scripts: squadron losses told, per side (yours, theirs).</summary>
+    readonly Dictionary<bool, (FeedLine Line, int FromTick)> _squadFold = new();
+    /// <summary>For the scripts: squadron losses told, per side (yours, theirs); each squadron once.</summary>
     internal readonly int[] SquadLossesTold = new int[2];
+    readonly HashSet<int> _squadTold = new();
+    /// <summary>For the scripts: enemy squadrons that died before the screen ever drew them (seen and destroyed in the same tick), folded by
+    /// their class from the engine (Ponytail on #631).</summary>
+    internal int SquadUndrawnFolded;
+
+    /// <summary>Whether a unit is a squadron: from its drawing, else from the class the engine lets this side know (a unit told of but never
+    /// drawn). rule: m7-battle-tactical §18.4</summary>
+    bool IsSquadronUnit(int id)
+    {
+        if (_draw.TryGetValue(id, out var dd)) return dd.C?.IsSquadron == true;
+        var cls = _b.KnownClassName(_fogOff ? null : _eyes, id);
+        return cls != null && SquadronClass(cls);
+    }
 
     void FeedSquadronLost(int id)
     {
+        if (!_squadTold.Add(id)) return; // one squadron counts once, whichever event told of it
         bool yours = IsYours(id);
-        SquadLossesTold[yours ? 0 : 1]++;
+        if (!_draw.ContainsKey(id)) SquadUndrawnFolded++;
+        int n = ++SquadLossesTold[yours ? 0 : 1];
         int tick = _view?.Tick ?? 0;
-        string Words(int n) => $"{(yours ? "You" : "They")} lost {n} squadron{(n == 1 ? "" : "s")}.";
+        string words = $"{(yours ? "You" : "They")} lost {n} squadron{(n == 1 ? "" : "s")}.";
         if (_squadFold.TryGetValue(yours, out var f) && tick - f.FromTick <= SquadFoldTicks && f.Line != null && _feed.Contains(f.Line))
         {
-            int n = f.Count + 1;
-            _squadFold[yours] = (f.Line, n, f.FromTick);
-            f.Line.Text = Words(n); f.Line.L.Text = Words(n); f.Line.At = Time.GetTicksMsec() / 1000.0; f.Line.AtTick = tick;
-            Script?.Log($"[{TacticalLook.Clock(tick)}] {Words(n)}");
-            _said.Add(Words(n));
+            f.Line.Text = words; f.Line.L.Text = words; f.Line.At = Time.GetTicksMsec() / 1000.0; f.Line.AtTick = tick;
+            Script?.Log($"[{TacticalLook.Clock(tick)}] {words}");
+            _said.Add(words);
             return;
         }
         // one line per side on screen: the last window's line, if still fading out, gives way to the new one
         if (_squadFold.TryGetValue(yours, out var last) && last.Line != null && _feed.Contains(last.Line)) { last.Line.L.QueueFree(); _feed.Remove(last.Line); }
-        var line = Feed(Words(1), yours ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
-        _squadFold[yours] = (line, 1, tick);
+        var line = Feed(words, yours ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+        _squadFold[yours] = (line, tick);
     }
     // ---------------------------------------------------------------- roster
 

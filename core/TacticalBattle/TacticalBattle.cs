@@ -141,6 +141,17 @@ public sealed partial class TacticalBattle
     /// <summary>The side left with only hulks while the other can hurt them, and the tick that stretch began; null when there is none. Read
     /// only, for the screen's warning before the hulk rule ends the battle (Admiral on #630). rule: m7-battle-tactical §17.3</summary>
     public (Side Side, int FromTick)? HulkStretch => _hulksFrom < 0 ? null : (SideOf(_hulkSide), _hulksFrom);
+    /// <summary>A unit's class as a reader may know it: its own units and any enemy it has ever seen (null reader: the observer, every unit);
+    /// null otherwise. Read only, for the screen's words on a unit it was told about but never drew: an enemy seen and destroyed in the same
+    /// tick (Ponytail on #631: such a squadron must fold with the others, not get a line of its own). rule: m7-battle-tactical §18.4</summary>
+    public string? KnownClassName(Side? reader, int id)
+    {
+        if (id < 0 || id >= _u.Count) return null;
+        var u = _u[id];
+        if (reader is not Side r) return u.C.Name;
+        int s = Si(r);
+        return u.S == s || _everSeen[s][id] || _sawDestroyed[s][id] ? u.C.Name : null;
+    }
 
     private TacticalBattle(TacticalSetup setup, TacticalData data, TacticalParams p)
     {
