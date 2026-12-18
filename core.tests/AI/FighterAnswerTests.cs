@@ -18,7 +18,9 @@ public class FighterAnswerTests
     public FighterAnswerTests(ITestOutputHelper output) => _out = output;
 
     // FA1: seed 5013 MedE, Hard mirror, day 700 (the Hand flies Threshers and Gleaners): off, the formula's fighter only (Oxen), no trial
-    // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and Fangs in the Collective's bays.
+    // battle; on (for both AIs: the Hand's never reads it), trial battles against the sighted line and a fighter the formula never picks
+    // (Fangs on main 357b2bf, Swifts since Nine's new skills on #633: the pick between two interceptors of the same price and hull tips on the
+    // game's dice, so the test checks what the switch promises, not which fighter wins; Rooster 2026-12-18).
     [Fact]
     public void FA0_OnAtHardOnly()
     {
@@ -30,7 +32,7 @@ public class FighterAnswerTests
     public void FA1_TheCollectiveAnswersTheLineItHasSeen()
     {
         var hard = AiLevels.For(AiLevel.Hard);
-        int Fangs(bool on, out int battles)
+        HashSet<string> Classes(bool on, out int battles)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 5013, Preset = StartPreset.MedE });
             var m = new AiMatch(host, hard with { FighterAnswer = on }, hard with { FighterAnswer = on });
@@ -38,11 +40,12 @@ public class FighterAnswerTests
             battles = m.Collective.TrialBattles;
             var fighters = host.Economy.Objects.Where(o => o.Category == ObjectCategory.Fighter && host.Economy.OwnerOf(o) == Side.Collective).ToList();
             _out.WriteLine($"on {on}: trial battles {battles}, Collective fighters " + string.Join(" ", fighters.GroupBy(o => o.Class).Select(g => g.Key + ":" + g.Count())));
-            return fighters.Count(o => o.Class == "Fang");
+            return fighters.Select(o => o.Class).ToHashSet(StringComparer.Ordinal);
         }
-        Assert.Equal(0, Fangs(false, out int offBattles));
+        var off = Classes(false, out int offBattles);
         Assert.Equal(0, offBattles);
-        Assert.True(Fangs(true, out int onBattles) > 0);
+        var on = Classes(true, out int onBattles);
         Assert.True(onBattles > 0);
+        Assert.True(on.Except(off).Any(), "on: the Collective flies a fighter the formula never picks");
     }
 }

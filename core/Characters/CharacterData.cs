@@ -159,13 +159,15 @@ public sealed class CharacterData
 
     /// <summary>Praedra's own skill numbers over a record (the Classic copy in classic/characters.csv stays as the Classic files have it): each row
     /// sets one skill's base and variance, by the column names of characters.csv (dip, esp, ship, troop, fac, com, lead). The name must be the
-    /// record's name exactly, so a wrong id fails the load. A missing file changes nothing. rule: m5-characters-and-talent §Rolling the stats
+    /// record's name exactly, so a wrong id fails the load, and one skill of a record is set once. A missing file changes nothing; Classic mode
+    /// reads it too, like the ranks. Skills roll at creation, so a saved game keeps the leader it rolled. rule: m5-characters-and-talent §Rolling the stats
     /// (no clamp: a value may exceed 100).</summary>
     private static void ApplyChanges(List<CharacterClass> all, string path)
     {
         if (!File.Exists(path)) return;
         var t = CsvTable.Load(path);
         t.Require("id", "name", "skill", "base", "variance");
+        var seen = new HashSet<(int, string)>(); // membership test only
         for (int r = 0; r < t.RowCount; r++)
         {
             int id = t.GetInt(r, "id"), b = t.GetInt(r, "base"), v = t.GetInt(r, "variance");
@@ -175,6 +177,7 @@ public sealed class CharacterData
             if (all[i].Name != name) throw new DataLoadException($"{t.Where(r)}: '{name}' is not the name of character {id} ('{all[i].Name}').");
             int k = Array.IndexOf(SkillColumns, col);
             if (k < 0) throw new DataLoadException($"{t.Where(r)}: unknown skill '{col}'.");
+            if (!seen.Add((id, col))) throw new DataLoadException($"{t.Where(r)}: character {id} '{col}' is set twice.");
             if (b < 0 || v < 0) throw new DataLoadException($"{t.Where(r)}: base and variance are 0 or more.");
             var sb = all[i].SkillBase.ToList(); var sv = all[i].SkillVariance.ToList();
             sb[k] = b; sv[k] = v;

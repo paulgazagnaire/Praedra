@@ -20,14 +20,16 @@ public class CharacterChangeTests
         Assert.Equal(30, nine.SkillVariance[(int)Skill.Leadership]);
     }
 
-    // a row whose name is not the record's name fails the load, so a wrong id can't change the wrong leader
-    [Fact]
-    public void MismatchedChangeRowFailsTheLoad()
+    // a row whose name is not the record's name fails the load, so a wrong id can't change the wrong leader; so does one skill set twice
+    [Theory]
+    [InlineData("id,name,skill,base,variance\n920,Midwife,esp,110,10\n")]
+    [InlineData("id,name,skill,base,variance\n920,Nine,esp,110,10\n920,Nine,esp,100,0\n")]
+    public void BadChangeRowFailsTheLoad(string csv)
     {
         string dir = Path.Combine(Path.GetTempPath(), "praedra-changes-" + Path.GetRandomFileName());
         Directory.CreateDirectory(dir);
         foreach (var f in Directory.GetFiles(TestData.DesignDir, "*.csv")) File.Copy(f, Path.Combine(dir, Path.GetFileName(f)));
-        File.WriteAllText(Path.Combine(dir, CharacterData.ChangesFile), "id,name,skill,base,variance\n920,Midwife,esp,110,10\n");
+        File.WriteAllText(Path.Combine(dir, CharacterData.ChangesFile), csv);
         try { Assert.Throws<Praedra.Core.Data.DataLoadException>(() => CharacterData.Load(TestData.ClassicDir, dir)); }
         finally { Directory.Delete(dir, true); }
     }
