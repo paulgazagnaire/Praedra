@@ -282,7 +282,10 @@ public sealed partial record SimpleAiParams
     /// many training facilities of its own, so its garrison trains on the spot instead of never arriving. Seen on MedA without influence zones (SimpleAiOpponentTests, seeds
     /// 1-8): the Hearth sat ten lanes inside Hand space, its garrison orders could not reach it, lone ferries died on the way, and the Hand took
     /// it with one regiment on day 208 in 7 of 8 games. One facility trained too slowly (the Hearth fell by day 232-283 to shelling and 4
-    /// regiments); two held 4 of 8 games to day 700. Read for both sides. 0 = off. DEFAULT 2: the network is on by default and the AI must cope.
+    /// regiments); two held 4 of 8 games to day 700. Read for both sides, but never for a fogged Collective: its Hearth is safe by hiding, and yards
+    /// on its world showed the Hand where it was (Hard MedE mirror 5001-5128: Hearths lost 58 -> 67). Every shipped level plays fogged, so
+    /// there the rule is Hand-only, at Charter; the Collective half runs only in fog-off games (tests). 0 = off. DEFAULT 2: the network is on by
+    /// default and the AI must cope.
     /// </summary>
     public int CutOffTrainingYards { get; init; } = 2;
 }
