@@ -367,8 +367,8 @@ public partial class Main
             // the checks the old Build tab had, now on the Infrastructure window's cards (QA round 221: they left with #376)
             Expect(gs.MgText($"Infra {yardSys}").Contains("Research (ship design): level"), "the shipyard cell says where ship research stands and what comes next");
             var greyed = cards.Where(r => !r.Usable).Select(r => r.Name).ToList();
-            var silent = greyed.Where(n => gs.InfraWhy(yardSys, n) is not { } why || gs.Enabled($"Build {n}") || !gs.TipOf($"Build {n}").Contains(why, StringComparison.OrdinalIgnoreCase)).ToList();
-            Expect(silent.Count == 0, $"every shipyard card that cannot be ordered is greyed out and its hover says why ({greyed.Count} greyed){(silent.Count > 0 ? ": not " + string.Join(", ", silent) : "")}");
+            var silent = greyed.Where(n => gs.InfraWhy(yardSys, n) is not { } why || gs.EnabledExact($"Build {n}") || !gs.TipOfExact($"Build {n}").Contains(why, StringComparison.OrdinalIgnoreCase)).ToList();
+            Expect(silent.Count == 0, $"every shipyard card that cannot be ordered is greyed out and its hover says why ({greyed.Count} greyed){(silent.Count > 0 ? ": not " + string.Join(", ", silent.Select(n => $"{n} (why '{gs.InfraWhy(yardSys, n)}', enabled {gs.EnabledExact($"Build {n}")}, hover '{gs.TipOfExact($"Build {n}")}')")) : "")}");
             var ship = cards.FirstOrDefault(r => r.Usable && r.Name != "harvester");
             // By day 192 the playtest's Hand can have no upkeep room left (seen: capacity 1400 for 1481 of upkeep). The Collective's campaigns add only a
             // little sabotage (16 AI-trainer games to day 200: 44 Hand mines and refineries lost with campaigns on, 37 off); the full cause is not traced yet

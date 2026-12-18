@@ -171,6 +171,9 @@ public partial class GameScreen
 
     /// <summary>The hover words of the first button whose words or full name start with <paramref name="prefix"/>, on one line.</summary>
     internal string TipOf(string prefix) => (UiTest.Find<BaseButton>(ClickRoot, prefix)?.TooltipText ?? "").Replace('\n', ' ');
+    /// <summary>The hover and the state of the button named exactly <paramref name="name"/> (a card "Build Decree" beside "Build Decree II").</summary>
+    internal string TipOfExact(string name) => (UiTest.FindExact<BaseButton>(ClickRoot, name)?.TooltipText ?? "").Replace('\n', ' ');
+    internal bool EnabledExact(string name) { Dismiss(name); return UiTest.FindExact<BaseButton>(ClickRoot, name) is { Disabled: false }; }
 
     internal bool RunMenu(string fullName, string item)
     {
