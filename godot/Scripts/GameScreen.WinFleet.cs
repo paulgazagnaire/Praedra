@@ -951,8 +951,8 @@ public partial class GameScreen
     /// </summary>
     PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, params Control[] more)
     {
-        // a ship or squadron: its hover carries its illustration (Paul 2026-12-15)
-        var p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new PanelContainer();
+        // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
+        PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
         p.MouseFilter = MouseFilterEnum.Pass; p.CustomMinimumSize = new Vector2(CardW, 0);
         p.SetMeta("card", "card");
         p.AddThemeStyleboxOverride("panel", CardBox(new Color(0, 0, 0, 0)));
@@ -1070,7 +1070,9 @@ public partial class GameScreen
         string sub = c.Status != CharacterStatus.Free ? GameSession.StatusWords(c) : Cm.IsOnMission(c.Id) ? "on a mission" : null;
         var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub);
         bool mission = CanJoin(c);
+        // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission);
+        if (card is HoverCard hover) hover.Make = () => LeaderTip(c);
         card.SetMeta(UiTest.FullName, "Leader " + name);
         if (can) MakeDraggable(card, new List<Drag> { d }, name);
         if (mission) MissionMenu(card, c.System, c.Id, null);
