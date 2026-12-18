@@ -139,6 +139,15 @@ public sealed record GameSettings
     /// </summary>
     public bool PriceChanges { get; init; } = true;
     /// <summary>
+    /// Regiments and squadrons travel alone only through their side's supply network (lanes held at both ends and not cut, and the inside of the
+    /// side's influence zone); elsewhere they need a ship. New, Decided (Paul 2026-12-18, "YES! BUILD THIS"). Off = they travel alone to any held
+    /// system as before; Classic value off. DEFAULT on; a save from before the rule (no SupplyNetwork key) loads off. rule: m6-supply-network §Switch.
+    /// </summary>
+    public bool SupplyNetwork { get; init; } = true;
+    /// <summary>The supply network joins each zone patch (the zone one cluster reaches) on its own; off = the whole zone of a side is one network.
+    /// Decided off (Paul 2026-12-18 card: "Whole zone"). rule: m6-supply-network §N-1 Zone.</summary>
+    public bool SupplyZonePatches { get; init; }
+    /// <summary>
     /// The skills of data/design/character-changes.csv replace the Classic base and variance of their leaders (Nine combat 10 + 20, espionage
     /// 110 + 10). New, Decided (Paul 2026-12-18, via the Lore Master: "yes, and BOOST espionage"). Off = the Classic records. DEFAULT on; a save
     /// from before the change (no CharacterChanges key) loads off, the leaders it rolled. rule: m5-characters-and-talent §Rolling the stats.

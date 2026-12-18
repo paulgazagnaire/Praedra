@@ -232,6 +232,7 @@ public partial class GameScreen
     {
         string why = S.Host.Construction.CheckSendRegiment(new SendRegimentOrder(0, Me, d.Id, n));
         if (why == RejectReason.NotYourSystem) return $"{n} isn't yours: regiments need a ship to go there. Load them on a fleet.";
+        if (why == RejectReason.NeedsShip) return $"Needs a ship: {n} is outside your supply network. Load them on a fleet."; // rule: m6-supply-network §N-2
         return Words(why);
     }
 
@@ -241,6 +242,7 @@ public partial class GameScreen
         if (S.Host.Economy.Find(d.Id) is not { } o || o.System is not string from) return "";
         int speed = Fm.SpeedOfShip(o);
         if (speed <= 0) return $"{o.Class} can't fly without a carrier: load it on a fleet.";
+        if (Fm.Network is { On: true } net && !net.Connected(Me, from, n)) return $"Needs a ship: {n} is outside your supply network. Load it on a carrier."; // rule: m6-supply-network §N-2
         return Fm.FindPath(from, n, speed).Ok ? null : $"No route from {from} to {n}.";
     }
 

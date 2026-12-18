@@ -9,8 +9,10 @@ namespace Praedra.Core.Tests.AI;
 // m6-advisor-sibyl S1 to S8: Sibyl, the Hand player's advisor, on a Medium start (seed 3). Nothing else plays: the Collective gives no orders.
 public class SibylTests
 {
-    private static GameHost NewHost() =>
-        NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
+    // the worlds these tests pick were chosen before the supply network (2026-12-18), which leaves some of them out of reach of every training
+    // yard; S16 checks Sibyl with the network on
+    private static GameHost NewHost(bool network = false) =>
+        NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA, Settings = new GameSettings { SupplyNetwork = network } });
 
     private static IEnumerable<EconObject> HandFacilities(GameHost h, FacilityKind k) =>
         h.Economy.Objects.Where(o => o.Completed && o.Class == FacilityKinds.ClassName(k) && o.System != null
@@ -48,6 +50,29 @@ public class SibylTests
         Assert.False(s.IsOn(SibylJob.ManageProduction));
         for (int d = 0; d < 5; d++) { Assert.Empty(s.PlanDay()); h.Game.Step(); }
         Assert.DoesNotContain(h.Game.State.Markers.Keys, k => k.StartsWith("sibyl.", StringComparison.Ordinal));
+    }
+
+    // S16 (m6-supply-network §N-6): a world short of its garrison that no training yard reaches through the network gets no order from her (its
+    // regiments must come by ship); a world one reaches still does
+    [Fact]
+    public void S16_AWorldNoYardReaches_GetsNoRegimentOrder()
+    {
+        var h = NewHost(network: true);
+        var s = new Sibyl(h, Side.Hand);
+        var yards = HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct().ToList();
+        bool Reached(string w) => yards.Any(y => h.Network.Connected(Side.Hand, y, w));
+        var worlds = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+            .Where(w => h.Economy.SlotsOf(w).Populated && !yards.Contains(w)).ToList();
+        var g = h.Data.Galaxy;
+        bool LaneToYard(string w) { g.TryFindSystem(w, out int i); return g.NeighboursOf(i).Any(nb => yards.Contains(g.Systems[nb.System].Name)); }
+        string far = worlds.First(w => !Reached(w)), near = worlds.First(LaneToYard); // a held lane to a yard world joins it whatever its support
+        s.Submit(SibylJob.ManageGarrisons, true);
+        s.PlanDay();
+        Riot(h, far); Riot(h, near);
+        Assert.False(Reached(far));
+        var orders = s.PlanDay();
+        Assert.DoesNotContain(orders, x => x.Detail.EndsWith(" for " + far, StringComparison.Ordinal));
+        Assert.Contains(orders, x => x.Detail.EndsWith(" for " + near, StringComparison.Ordinal));
     }
 
     // S8, S2: the switch counts from the next day's plan; then a world short of its garrison gets regiments from a training facility

@@ -61,9 +61,11 @@ public class CollectiveTechUseTests
 
     // GravityShipPercent: seed 1 MedE, Medium mirror, both sides given the ship ladder and 5,000 refined on day 0, no transports wanted (test
     // setup): the Snare (gravity well 1, strength per price far below the Homeward) is ordered only with the share on.
+    // The day was picked before the supply network (2026-12-18): with it seed 1's first Snare comes on day 200 instead of 150 (seeds 1-3 by days
+    // 150/200/300: 1/1/2, 1/1/1, 0/0/2 off; 0/1/2, 1/1/1, 0/0/2 on), so the scenario keeps the network off.
     private int SnaresBy(int day, int percent)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { SupplyNetwork = false } });
         foreach (var side in new[] { Side.Hand, Side.Collective })
         {
             host.Research.SetLevel(side, ResearchKind.Ship, 11);

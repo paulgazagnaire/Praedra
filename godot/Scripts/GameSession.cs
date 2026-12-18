@@ -441,6 +441,7 @@ public sealed partial class GameSession
         RejectReason.AlreadyThere => "it is already there",
         RejectReason.UnknownSystem => "unknown system",
         RejectReason.Unreachable => "there is no route there",
+        RejectReason.NeedsShip => "needs a ship: it is outside your supply network", // rule: m6-supply-network §N-2
         RejectReason.NoYard => "this system has no suitable yard",
         RejectReason.WrongFamily => "this yard cannot build that",
         RejectReason.NotAvailable => "your side cannot build that",

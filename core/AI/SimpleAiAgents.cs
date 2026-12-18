@@ -1059,7 +1059,7 @@ public sealed partial class SimpleAi
         if (want <= 0 || Budget < want * Maint(_p.HuntSpeculatorClass)) return;
         string dest = SpyBase() ?? Capital() ?? "";
         if (dest == "") return;
-        var yard = TrainingYardNear(dest);
+        var yard = TrainingYardNear(dest, ObjectCategory.SpecialForce);
         if (yard == null) return;
         long seq = _h.Construction.SubmitBuild(_side, yard, YardFamily.Training, _p.HuntSpeculatorClass, want, dest == yard ? null : dest);
         Note(seq, "Build", $"{want} x {_p.HuntSpeculatorClass} at {yard} for {dest} (HQ hunt)");
@@ -1103,7 +1103,7 @@ public sealed partial class SimpleAi
         if (Budget < Maint(cls)) return;
         string dest = Capital() ?? "";
         if (dest == "") return;
-        var yard = TrainingYardNear(dest);
+        var yard = TrainingYardNear(dest, ObjectCategory.SpecialForce);
         if (yard == null) return;
         long seq = _h.Construction.SubmitBuild(_side, yard, YardFamily.Training, cls, 1, null);
         Note(seq, "Build", $"1 x {cls} at {yard} (mission agent)");

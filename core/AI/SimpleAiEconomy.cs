@@ -515,12 +515,15 @@ public sealed partial class SimpleAi
     /// <summary>OptionalBuildsPaid: the refined pool less what today's optional orders already claimed (two orders never pass on one pool).</summary>
     private int OptionalRefinedLeft => _h.Economy.Refined(_side) - _optionalRefined;
 
-    private string? TrainingYardNear(string dest)
+    /// <summary>The nearest free training yard whose unit can reach <paramref name="dest"/>: for regiments (the default), only a yard joined to it
+    /// by the supply network (rule: m6-supply-network §N-6; a world no yard reaches must get its regiments by ship).</summary>
+    private string? TrainingYardNear(string dest, ObjectCategory unit = ObjectCategory.Regiment)
     {
         string? best = null; int bt = int.MaxValue;
         foreach (var t in YardSystems(YardFamily.Training))
         {
             if (!CanOrderAt(t, YardFamily.Training)) continue;
+            if (!_h.Construction.NetworkAllows(_side, unit, t, dest)) continue;
             int ticks = Ticks(t, dest, UnratedSpeed);
             if (ticks < bt) { bt = ticks; best = t; }
         }
@@ -581,6 +584,8 @@ public sealed partial class SimpleAi
             if (deficit <= 0) continue;
             if (_advisor && _h.Support.IsUprising(s)) deficit -= RedirectForUprising(s, cls, deficit, pending, redirected);
             if (deficit <= 0) continue;
+            // rule: m6-supply-network §N-6: no training yard reaches this world through the network, so its regiments must come by ship
+            if (!YardSystems(YardFamily.Training).Any(t => _h.Construction.NetworkAllows(_side, ObjectCategory.Regiment, t, s))) continue;
             int count = Math.Min(deficit, _p.GarrisonBatch);
             // rule: m6-advisor-sibyl §Manage Garrisons 6: the advisor keeps a margin on every order, uprisings included (QA-106)
             int room = Budget - (_advisor ? _p.AdvisorUpkeepMargin : 0);
@@ -1093,6 +1098,8 @@ public sealed partial class SimpleAi
                 }
             }
             if (cls == null) continue;
+            // rule: m6-supply-network §N-6: squadrons the network cannot carry to the rally stay at the yard, where the piles load them
+            if (destArg != null && !_h.Construction.NetworkAllows(_side, eco.Costs.Get(cls).Category, y, destArg)) { destArg = null; dest = y; }
             // rule: m2-construction §Build time: an order keeps the yard busy for count x ceil(cost / yards) x 4 days; cap it so the yard can answer news
             {
                 int yardsHere = Math.Max(1, YardsDoneAt(y, YardFamily.Shipyard)); int unitDays = (eco.Costs.Get(cls).Cost + yardsHere - 1) / yardsHere * 4;
