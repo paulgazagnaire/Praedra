@@ -58,7 +58,7 @@ public sealed class CharacterData
 {
     public const string OriginalFile = "characters.csv", AddedFile = "added-heroes.csv", RosterFile = "roster.csv",
         NavigatorFile = "navigator_speed.csv", StartCastFile = "start-cast.csv", VictoryFile = "victory-rules.csv",
-        RanksFile = "character-ranks.csv", TrainersFile = "talent-trainers.csv";
+        RanksFile = "character-ranks.csv", TrainersFile = "talent-trainers.csv", ChangesFile = "character-changes.csv";
 
     /// <summary>Every record (in the game or not), by id ascending.</summary>
     public IReadOnlyList<CharacterClass> All { get; }
@@ -114,6 +114,7 @@ public sealed class CharacterData
         if (all.Select(c => c.Id).Distinct().Count() != all.Count) throw new DataLoadException("characters: a character id appears twice.");
         foreach (var id in nav.Keys.Concat(inGame.Keys))
             if (!all.Any(c => c.Id == id)) throw new DataLoadException($"characters: id {id} in {RosterFile} or {NavigatorFile} has no record.");
+        ApplyChanges(all, Path.Combine(design, ChangesFile));
         ApplyRanks(all, Path.Combine(design, RanksFile));
 
         var cast = new List<StartCastRow>();
@@ -154,6 +155,34 @@ public sealed class CharacterData
             if (trainers.Select(t => t.Character).Distinct().Count() != trainers.Count) throw new DataLoadException($"{TrainersFile}: a trainer appears twice.");
         }
         return new CharacterData(all, cast, keys, trainers);
+    }
+
+    /// <summary>Praedra's own skill numbers over a record (the Classic copy in classic/characters.csv stays as the Classic files have it): each row
+    /// sets one skill's base and variance, by the column names of characters.csv (dip, esp, ship, troop, fac, com, lead). The name must be the
+    /// record's name exactly, so a wrong id fails the load, and one skill of a record is set once. A missing file changes nothing; Classic mode
+    /// reads it too, like the ranks. Skills roll at creation, so a saved game keeps the leader it rolled. rule: m5-characters-and-talent §Rolling the stats
+    /// (no clamp: a value may exceed 100).</summary>
+    private static void ApplyChanges(List<CharacterClass> all, string path)
+    {
+        if (!File.Exists(path)) return;
+        var t = CsvTable.Load(path);
+        t.Require("id", "name", "skill", "base", "variance");
+        var seen = new HashSet<(int, string)>(); // membership test only
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            int id = t.GetInt(r, "id"), b = t.GetInt(r, "base"), v = t.GetInt(r, "variance");
+            string name = t.Get(r, "name").Trim(), col = t.Get(r, "skill").Trim();
+            int i = all.FindIndex(c => c.Id == id);
+            if (i < 0) throw new DataLoadException($"{t.Where(r)}: character {id} has no record.");
+            if (all[i].Name != name) throw new DataLoadException($"{t.Where(r)}: '{name}' is not the name of character {id} ('{all[i].Name}').");
+            int k = Array.IndexOf(SkillColumns, col);
+            if (k < 0) throw new DataLoadException($"{t.Where(r)}: unknown skill '{col}'.");
+            if (!seen.Add((id, col))) throw new DataLoadException($"{t.Where(r)}: character {id} '{col}' is set twice.");
+            if (b < 0 || v < 0) throw new DataLoadException($"{t.Where(r)}: base and variance are 0 or more.");
+            var sb = all[i].SkillBase.ToList(); var sv = all[i].SkillVariance.ToList();
+            sb[k] = b; sv[k] = v;
+            all[i] = all[i] with { SkillBase = sb, SkillVariance = sv };
+        }
     }
 
     /// <summary>Splits the rank off the shown name: each row of character-ranks.csv must be "rank name" = the record's name exactly, so a renamed
