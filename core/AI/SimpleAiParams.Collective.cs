@@ -266,4 +266,13 @@ public sealed partial record SimpleAiParams
     /// DEFAULT 60 (the rules' area).
     /// </summary>
     public int FrontAreaRadius { get; init; } = 60;
+
+    /// <summary>
+    /// FerryShips (Rooster 2026-12-18, #636; rule: m6-supply-network §N-6, "AI transport work: AI trainers"): with the supply network on, regiments
+    /// reach alone only the worlds the network joins to a training yard. The Collective keeps up to this many lone troop ships (Transport) as
+    /// ferries: regiments for the worlds no yard reaches (their garrison, and the rally's invasion regiments) train at the nearest yard, a ferry
+    /// loads them there and lands them on the world (SimpleAiFerry.cs). A missing ferry is ordered like any troop ship. Collective only, never
+    /// the advisor. 0 = off: those worlds get no new regiments (DEFAULT).
+    /// </summary>
+    public int FerryShips { get; init; }
 }
