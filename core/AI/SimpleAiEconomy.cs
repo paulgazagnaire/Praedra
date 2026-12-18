@@ -147,6 +147,7 @@ public sealed partial class SimpleAi
         foreach (var kind in order)
             if (Available(FacilityKinds.ClassName(kind)) && Affordable(kind) && PickSite(from, kind) is { } first) return (kind, first);
         order.Clear();
+        if (CutOffTrainingChoice(from) is { } cut) return cut; // rule: ai tuning, SimpleAiParams.CutOffTrainingYards (SimpleAiFerry.cs)
         if (FortifyChoice(from) is { } fort) return fort;
         // rule: m2-construction §Build time: a yard adds 1 point per cycle, so throughput is the number of yards; refined that floats is turned into yards.
         if (!_advisor && refined >= _p.ExtraYardRefinedReserve)
@@ -504,6 +505,7 @@ public sealed partial class SimpleAi
         if (_view != null && _side == Side.Hand) PlanSpeculatorBuild();
         PlanGarrison();
         PlanInvasionRegiments();
+        PlanFerryTraining(); // FerryShips (SimpleAiFerry.cs): regiments for the worlds the supply network does not reach
         PlanAgentForceBuild(); // after the regiments: a training yard goes to the garrisons first
         PlanHarvesterBuild(); // before the ships: it takes its yard and its budget first (m5-harvester §6.1)
         PlanShips();
@@ -1066,12 +1068,15 @@ public sealed partial class SimpleAi
 
             string? cls = null; int count = 1;
             string transport = _p.Transport(_side);
-            if (troopCap < _p.TroopCapacityTarget && Available(transport) && !transportOrdered
+            // FerryShips (SimpleAiFerry.cs): a ferry missing while the network leaves worlds to serve counts as troop room short
+            bool ferryShort = FerryOn && FerryNeeds().Count > 0
+                && Ferries().Count + eco.Objects.Count(o => !o.Completed && o.Class == transport && eco.OwnerOf(o) == _side) < _p.FerryShips;
+            if ((troopCap < _p.TroopCapacityTarget || ferryShort) && Available(transport) && !transportOrdered
                 && !(OptionalBuildsPaidOn && OptionalRefinedLeft < eco.Costs.Get(transport).Cost)) // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
             {
                 cls = transport;
                 int per = Math.Max(1, _h.Fleets.ShipClasses[transport].TroopCapacity);
-                count = Math.Min(2, (_p.TroopCapacityTarget - troopCap + per - 1) / per);
+                count = Math.Max(ferryShort ? 1 : 0, Math.Min(2, (_p.TroopCapacityTarget - troopCap + per - 1) / per));
                 if (OptionalBuildsPaidOn) // only as many as the refined pays, and that refined is claimed for today
                 {
                     int cost = eco.Costs.Get(transport).Cost;
