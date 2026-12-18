@@ -1043,7 +1043,7 @@ public partial class GameScreen
         if (c.AttachedFleet != 0 && S.Game.State.Fleets.TryGetValue(c.AttachedFleet, out var f))
             return Still(f) ? LeaderArt.Setting.ShipWindow : LeaderArt.Setting.ShipWindowMoving;
         if (c.Transit != null) return LeaderArt.Setting.ShipWindowMoving;
-        return LeaderArt.Setting.City;
+        return S.SystemPostOf(c) != null ? LeaderArt.Setting.Office : LeaderArt.Setting.City;   // a system's General, wherever their card shows
     }
 
     /// <summary>A leader's picture on a card: their portrait over where they are, 120 x 72 in the 136 x 80 tile, or their role's sprite when no

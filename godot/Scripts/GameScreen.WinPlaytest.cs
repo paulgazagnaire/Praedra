@@ -169,7 +169,6 @@ public partial class GameScreen
     /// <summary>Let every picked unit card go, as Esc would.</summary>
     internal void ClearUnitPicks() => ClearPicks();
 
-    /// <summary>The hover words of the first button whose words or full name start with <paramref name="prefix"/>, on one line.</summary>
     /// <summary>The background of every card of this leader in the open windows (every tab, shown or not), as LeaderArt names it
     /// ("ShipWindow", "City"...); "sprite" for a card with no portrait; empty with no card.</summary>
     internal List<string> LeaderArtOf(string name)
@@ -199,6 +198,7 @@ public partial class GameScreen
         return found;
     }
 
+    /// <summary>The hover words of the first button whose words or full name start with <paramref name="prefix"/>, on one line.</summary>
     internal string TipOf(string prefix) => (UiTest.Find<BaseButton>(ClickRoot, prefix)?.TooltipText ?? "").Replace('\n', ' ');
 
     internal bool RunMenu(string fullName, string item)
