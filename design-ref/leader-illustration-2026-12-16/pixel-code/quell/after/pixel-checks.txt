@@ -1,0 +1,21 @@
+card-leader-a2OSA 0
+card-leader-a2OSC 0
+card-leader-a2OSD 0
+card-leader-a2OSE 0
+roster 2666
+a2ORW cassia-ravilla (8, 8, 128, 80) 0
+a2ORX lucan-mordant (144, 8, 264, 80) 0
+a2ORY decimus-varo (280, 8, 400, 80) 0
+a2ORZ ilian-venia (416, 8, 536, 80) 0
+a2OS0 quintus-ferro (552, 8, 672, 80) 0
+a2OS1 junia-arca (8, 96, 128, 168) 0
+a2OS2 spurius-cato (144, 96, 264, 168) 0
+a2OS3 hostilia-saxa (280, 96, 400, 168) 0
+a2OS4 fidelis-censor (416, 96, 536, 168) 0
+a2OS5 aurelia-quell (552, 96, 672, 168) 2666
+cells total 2666
+outside cells 0
+code search 'data:': 0
+code search 'http': 0
+code search '<img': 0
+code search 'url(': 0
