@@ -410,8 +410,9 @@ public partial class Main
             gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close");   // the screens read yards once a day
         }
         string facSys = eco.Objects.Where(o => o.Category == ObjectCategory.Facility && o.Completed && o.System != null && o.Class.Contains("Construction Yard") && s.OwnerOf(o.System) == me)
-            .Select(o => o.System).Distinct().OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault(x => eco.FreeEnergy(x) > 0);
-        Expect(facSys != null, "I own a system with a construction yard and a free energy slot");
+            .Select(o => o.System).Distinct().OrderBy(x => x, StringComparer.Ordinal)
+            .FirstOrDefault(x => eco.FreeEnergy(x) > 0 && !s.Host.Construction.IsSuspendedAt(x)); // a yard in uprising or blockade builds nothing, so it has no time left to show
+        Expect(facSys != null, "I own a system with a working construction yard and a free energy slot");
         if (facSys != null)
         {
             gs.SelectSystem(facSys); gs.PlayRefresh();
