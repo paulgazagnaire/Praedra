@@ -13,8 +13,11 @@ namespace Praedra.Core.AI;
 /// </summary>
 public sealed partial class SimpleAi
 {
-    /// <summary>FerryShips: the Collective's own, never the advisor's, and only while the supply network is on.</summary>
-    private bool FerryOn => _p.FerryShips > 0 && _side == Side.Collective && !_advisor && _h.Network.On;
+    /// <summary>FerryShips for the Collective, HandFerryShips for the Hand: the side's own, never the advisor's, and only while the supply network is on.</summary>
+    private bool FerryOn => FerryCount > 0 && !_advisor && _h.Network.On;
+
+    /// <summary>How many ferries the side keeps: FerryShips (Collective), HandFerryShips (Hand). rule: ai tuning, SimpleAiParams.HandFerryShips.</summary>
+    private int FerryCount => _side == Side.Collective ? _p.FerryShips : _p.HandFerryShips;
 
     /// <summary>Some training yard of the side reaches the world through the supply network (regiments travel there alone). rule: m6-supply-network §N-6.</summary>
     private bool YardReaches(string world) =>
@@ -24,8 +27,8 @@ public sealed partial class SimpleAi
     private bool IsFerryShape(Fleet f) =>
         f.Side == _side && f.Ships.Count == 1 && f.Squadrons.Count == 0 && _h.Economy.Find(f.Ships[0]) is { } o && o.Class == _p.Transport(_side);
 
-    /// <summary>The ferries: lone troop ships, lowest fleet id first, up to FerryShips.</summary>
-    private List<Fleet> Ferries() => S.Fleets.Values.Where(IsFerryShape).OrderBy(f => f.Id).Take(_p.FerryShips).ToList();
+    /// <summary>The ferries: lone troop ships, lowest fleet id first, up to FerryCount.</summary>
+    private List<Fleet> Ferries() => S.Fleets.Values.Where(IsFerryShape).OrderBy(f => f.Id).Take(FerryCount).ToList();
 
     /// <summary>
     /// The worlds the ferries serve and the regiments each still needs: held worlds no training yard reaches, short of their garrison (regiments

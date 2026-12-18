@@ -172,6 +172,17 @@ public sealed partial record SimpleAiParams
     public int InvasionRegimentTarget { get; init; } = 10;
     /// <summary>Troop slots the AI wants on its ships. DEFAULT.</summary>
     public int TroopCapacityTarget { get; init; } = 12;
+    /// <summary>
+    /// HandFerryShips (Maverick 2026-12-18, #636; rule: m6-supply-network §N-6, "AI transport work: AI trainers"): the Hand AI keeps up to this
+    /// many lone troop ships (Transport, Bond II) as ferries, with Rooster's Collective ferry code (SimpleAiFerry.cs, FerryShips): the garrisons of
+    /// held worlds no training yard reaches through the supply network are loaded from spare regiments (or trained at the nearest yard) and landed
+    /// by ship. 0 = off: those worlds get no new regiments, and the Hand's conquests far from its yards stay bare (TaskForces check: 10 garrison
+    /// regiments ordered by day 1200 on seed 4 instead of 84 with the network off). Hand only, never the advisor. DEFAULT 1: Medium mirror
+    /// seeds 1-8 to day 3000 (C/H/open), MedE 0 ferries 6/0/2, 1 ferry 3/0/5, 2 ferries 2/0/6 (under the DefaultStart Medium Collective floor
+    /// of 3); MedA 3/0/5, 3/0/5, 2/0/6 (over the MediumMirror bar of 5 open). TaskForces seeds 1-12 with 1 ferry: on wins 12, sooner on 8,
+    /// 76 days sooner on average (2 ferries: 10, 7, about 40). Both Medium floors sit exactly at their bar with 1 ferry.
+    /// </summary>
+    public int HandFerryShips { get; init; } = 1;
     /// <summary>Most fighters in one order. DEFAULT.</summary>
     public int FightersPerOrder { get; init; } = 4;
     /// <summary>Most capital ships in one order. DEFAULT.</summary>
