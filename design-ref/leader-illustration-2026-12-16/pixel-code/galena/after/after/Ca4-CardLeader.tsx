@@ -1,0 +1,61 @@
+import LeaderIllustration from 'paper:components/Ca3';
+
+// Built from Paul's "card-leader" frame (UIs---V2--human, 2026-12-17). Drawn entirely in code: the picture is
+// LeaderIllustration (pixel art as SVG paths), the name is live text. No images, URLs or data URIs anywhere.
+const NAMES = {
+  CassiaRavilla: 'Cassia\nRavilla',
+  LucanMordant: 'Lucan\nMordant',
+  DecimusVaro: 'Decimus\nVaro',
+  IlianVenia: 'Ilian\nVenia',
+  QuintusFerro: 'Quintus\nFerro',
+  JuniaArca: 'Junia\nArca',
+  SpuriusCato: 'Spurius\nCato',
+  HostiliaSaxa: 'Hostilia\nSaxa',
+  FidelisCensor: 'Fidelis\nCensor',
+  AureliaQuell: 'Aurelia\nQuell',
+  Colonel8812: 'Colonel\n8812',
+  ConstansOrdo: 'Constans\nOrdo',
+  TerminusRade: 'Terminus\nRade',
+  PerpetuaStabil: 'Perpetua\nStabil',
+  CyprianGalena: 'Cyprian\nGalena',
+};
+
+export default function CardLeader({
+  leader = 'CassiaRavilla',
+  setting = 'ShipWindow',
+  name = NAMES[leader] || '',
+}: {
+  /** The leader drawn in the picture. Also sets the default name.
+   * @option CassiaRavilla Cassia Ravilla
+   * @option LucanMordant Lucan Mordant
+   * @option DecimusVaro Decimus Varo
+   * @option IlianVenia Ilian Venia
+   * @option QuintusFerro Quintus Ferro
+   * @option JuniaArca Junia Arca
+   * @option SpuriusCato Spurius Cato
+   * @option HostiliaSaxa Hostilia Saxa
+   * @option FidelisCensor Fidelis Censor
+   * @option AureliaQuell Aurelia Quell
+   * @option Colonel8812 Colonel 8812
+   * @option ConstansOrdo Constans Ordo
+   * @option TerminusRade Terminus Rade
+   * @option PerpetuaStabil Perpetua Stabil
+   * @option CyprianGalena Cyprian Galena */
+  leader?: 'CassiaRavilla' | 'LucanMordant' | 'DecimusVaro' | 'IlianVenia' | 'QuintusFerro' | 'JuniaArca' | 'SpuriusCato' | 'HostiliaSaxa' | 'FidelisCensor' | 'AureliaQuell' | 'Colonel8812' | 'ConstansOrdo' | 'TerminusRade' | 'PerpetuaStabil' | 'CyprianGalena';
+  /** The background behind the leader. None leaves it transparent (portrait only).
+   * @option None None
+   * @option ShipWindow Ship window
+   * @option ShipWindowMoving Ship window, moving
+   * @option City City
+   * @option Office Office */
+  setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office';
+  /** Name under the picture. Defaults to the leader's name on two lines; a line break splits it. */
+  name?: string;
+}) {
+  return (
+    <div layer-name="card-leader" style={{ alignItems: 'center', backgroundColor: '#0C0F17', borderRadius: '2px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSize: '12px', fontSynthesis: 'none', gap: 8, lineHeight: '16px', MozOsxFontSmoothing: 'grayscale', overflowWrap: 'anywhere', paddingBottom: '8px', paddingInline: '4px', paddingTop: '4px', WebkitFontSmoothing: 'antialiased', width: '128px' }} $id="a">
+      <LeaderIllustration layer-name="picture" leader={leader} setting={setting} shade={60} style={{ borderRadius: '1px' }} $id="b" />
+      <div layer-name="name" style={{ alignSelf: 'stretch', boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', whiteSpace: 'pre-wrap' }} $id="c">{name}</div>
+    </div>
+  );
+}
