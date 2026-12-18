@@ -15,8 +15,9 @@ public class IndentureRoomTests
         Assert.Equal(2, h.Fleets.ShipClasses["Indenture"].TroopCapacity);
         int f = h.Fleets.AddFleet(Side.Hand, "Landing", new[] { "Indenture" }, "Charter");
         Assert.Equal(2, h.Fleets.FreeTroopSlots(h.Game.State.Fleets[f]));
-        // only the Indenture changes; Classic's own data copy keeps 1
-        Assert.Equal(3, h.Fleets.ShipClasses["Bond II"].TroopCapacity);
+        // the Indenture room leaves other classes alone (Bond II's 6 is §Troop ship changes); Classic's own data copy keeps 1
+        Assert.Equal(6, h.Fleets.ShipClasses["Bond II"].TroopCapacity);
+        Assert.Equal(3, h.Data.Ships["Bond II"].TroopCapacity);
         Assert.Equal(1, h.Data.Ships["Indenture"].TroopCapacity);
     }
 
@@ -24,7 +25,7 @@ public class IndentureRoomTests
     [Fact]
     public void IR2_NullKeepsClassicsOneRegiment()
     {
-        var h = GameHost.New(1, new GameSettings { IndentureTroopRoom = null });
+        var h = GameHost.New(1, new GameSettings { IndentureTroopRoom = null, TroopShipChanges = false });
         Assert.Equal(1, h.Fleets.ShipClasses["Indenture"].TroopCapacity);
         Assert.Same(h.Data.Ships, h.Fleets.ShipClasses);
     }
