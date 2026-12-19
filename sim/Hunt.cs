@@ -18,7 +18,7 @@ internal static class Hunt
                                                       [--variant-seeds 1-8] [--saves DIR[,DIR]] [--save-days 600] [--jobs N] [--hang-seconds 120]
                                                       [--report hunt.md]
         hunt plays seeds x level pairs (Hand level then Collective level: e easy, m medium, h hard; fog on), each seed from one start preset in turn
-        (--presets all: Easy, MedA, MedE, HardA, HardE; or a list such as meda,mede), to --days or a win. --idle-seeds adds, per seed, a game where
+        (--presets all: Easy, MedA, MedE, HardA, HardE; or a list such as med_a,med_e), to --days or a win. --idle-seeds adds, per seed, a game where
         the Hand gives no orders but Sibyl runs both her jobs, against a Medium and a Hard Collective (a human who leaves the game to Sibyl).
         --variant-seeds adds Medium mirror games under other rules (Classic battles, New support, Classic control, no incidents). --saves plays on
         every save file in those folders (*.txt, *.json) with Medium AIs for --days more days. Every game saves and loads itself at each of
