@@ -69,7 +69,7 @@ internal static class Hunt
 
         var problems = new ConcurrentBag<Problem>();
         var progress = new ConcurrentDictionary<string, (int Day, long Ticks)>();
-        var finished = new ConcurrentBag<(string Label, Side? Winner, int Day, long SlowestMs, double Seconds)>();
+        var finished = new ConcurrentBag<(string Label, Side? Winner, int Day, string End, long SlowestMs, double Seconds)>();
         var clock = Stopwatch.StartNew();
         var hung = new ConcurrentDictionary<string, int>();
         int count = 0;
@@ -93,7 +93,7 @@ internal static class Hunt
             returned[job.Label] = true;
             if (r != null) finished.Add(r.Value);
             int n = Interlocked.Increment(ref count);
-            if (r != null) lock (problems) Console.WriteLine($"  {n}/{work.Count} {job.Label}: {(r.Value.Winner?.ToString() ?? "no winner")} by day {r.Value.Day}, {r.Value.Seconds:0} s");
+            if (r != null) lock (problems) Console.WriteLine($"  {n}/{work.Count} {job.Label}: {(r.Value.Winner is Side w ? $"{w} wins" : r.Value.End == "stall" ? "stalled" : "no winner")} by day {r.Value.Day}, {r.Value.Seconds:0} s");
         }));
         // A hung game never returns: wait for every other game, then give up on the hung ones.
         while (!runner.IsCompleted)
@@ -157,7 +157,7 @@ internal static class Hunt
         _ => throw new ArgumentException($"--levels: '{c}' is not e, m or h."),
     };
 
-    private static (string Label, Side? Winner, int Day, long SlowestMs, double Seconds)? PlayOne(Job job, List<int> saveDays, int stallDays, ConcurrentBag<Problem> problems,
+    private static (string Label, Side? Winner, int Day, string End, long SlowestMs, double Seconds)? PlayOne(Job job, List<int> saveDays, int stallDays, ConcurrentBag<Problem> problems,
                                                                 ConcurrentDictionary<string, (int, long)> progress, Stopwatch clock)
     {
         long started = clock.ElapsedTicks;
@@ -208,7 +208,7 @@ internal static class Hunt
             return null;
         }
         if (slowest > 5000) problems.Add(new Problem("slow", "a day took over 5 s", $"{slowest} ms", job.Label, host.Game.Day));
-        return (job.Label, host.Victory.Winner, host.Game.Day, slowest, (clock.ElapsedTicks - started) / (double)Stopwatch.Frequency);
+        return (job.Label, host.Victory.Winner, host.Game.Day, watch.EndReason ?? "cap", slowest, (clock.ElapsedTicks - started) / (double)Stopwatch.Frequency);
     }
 
     private static (AiMatch, Sibyl?) Attach(GameHost host, Job job)
@@ -263,13 +263,13 @@ internal static class Hunt
         }
     }
 
-    private static string Report(int games, int days, List<(string Label, Side? Winner, int Day, long SlowestMs, double Seconds)> finished, List<Problem> problems, TimeSpan elapsed)
+    private static string Report(int games, int days, List<(string Label, Side? Winner, int Day, string End, long SlowestMs, double Seconds)> finished, List<Problem> problems, TimeSpan elapsed)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"# Crash and softlock hunt");
         sb.AppendLine();
         sb.AppendLine($"{games} games, up to {days} days; {finished.Count} played to the end, {games - finished.Count} stopped by a crash or a hang. Run time {elapsed.TotalMinutes:F0} min.");
-        sb.AppendLine($"Wins: Hand {finished.Count(f => f.Winner == Side.Hand)}, Collective {finished.Count(f => f.Winner == Side.Collective)}, none {finished.Count(f => f.Winner == null)}." +
+        sb.AppendLine($"Wins: Hand {finished.Count(f => f.Winner == Side.Hand)}, Collective {finished.Count(f => f.Winner == Side.Collective)}, none {finished.Count(f => f.Winner == null)} ({finished.Count(f => f.End == "stall")} stalled, {finished.Count(f => f.End == "cap")} at the day cap)." +
                       (finished.Count > 0 ? $" Slowest day {finished.Max(f => f.SlowestMs)} ms ({finished.MaxBy(f => f.SlowestMs).Label}); longest game {finished.Max(f => f.Seconds):F0} s." : ""));
         sb.AppendLine();
         if (problems.Count == 0) { sb.AppendLine("Nothing found."); return sb.ToString(); }

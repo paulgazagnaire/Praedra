@@ -79,20 +79,25 @@ internal static class Tourney
         var all = results.OrderBy(r => r.Seed).ThenBy(r => !r.AIsHand).ToList();
         if (!verbose) foreach (var r in all) Console.WriteLine("  " + Line(r));
         Console.WriteLine();
+        // The 3000-day line first: every older yardstick is a day-3000 number (Ponytail on #646). A game that stopped before day 3000 (only with
+        // --days or --stall-from below 3000) carries its last day as its day-3000 score.
+        if (all.Any(r => r.At3000.Day < StallWatch.DefaultScoreDay && r.At3000.Winner == null))
+            Console.WriteLine($"Note: {all.Count(r => r.At3000.Day < StallWatch.DefaultScoreDay && r.At3000.Winner == null)} games stopped before day 3000 without a winner; their \"by day 3000\" score is their last day's.");
         foreach (var (isA, lvl) in new[] { (true, la), (false, lb) })
         {
             var asE = all.Where(r => r.AIsHand == isA).ToList();
             var asA = all.Where(r => r.AIsHand != isA).ToList();
             Console.WriteLine($"{(isA ? "A" : "B")} = {lvl}:");
-            Console.WriteLine($"  as the Hand:   wins {asE.Count(r => r.Winner == Side.Hand)}/{asE.Count}, losses {asE.Count(r => r.Winner == Side.Collective)}, " +
-                              $"median win day {Median(asE.Where(r => r.Winner == Side.Hand).Select(r => r.Day))}, HQ found in {asE.Count(r => r.HqFoundDay != null)}/{asE.Count} " +
-                              $"(median day {Median(asE.Where(r => r.HqFoundDay != null).Select(r => r.HqFoundDay!.Value))}), mean share {Mean(asE.Select(r => r.Share(Side.Hand)))}%");
-            Console.WriteLine($"  as the Collective: wins {asA.Count(r => r.Winner == Side.Collective)}/{asA.Count}, losses {asA.Count(r => r.Winner == Side.Hand)}, " +
-                              $"median win day {Median(asA.Where(r => r.Winner == Side.Collective).Select(r => r.Day))}, mean share {Mean(asA.Select(r => r.Share(Side.Collective)))}%");
-            Console.WriteLine($"  overall mean share {Mean(asE.Select(r => r.Share(Side.Hand)).Concat(asA.Select(r => r.Share(Side.Collective))))}%");
             Console.WriteLine($"  by day 3000: as the Hand wins {asE.Count(r => r.At3000.Winner == Side.Hand)}/{asE.Count}, losses {asE.Count(r => r.At3000.Winner == Side.Collective)}; " +
                               $"as the Collective wins {asA.Count(r => r.At3000.Winner == Side.Collective)}/{asA.Count}, losses {asA.Count(r => r.At3000.Winner == Side.Hand)}; " +
                               $"overall mean share {Mean(asE.Select(r => r.Share3000(Side.Hand)).Concat(asA.Select(r => r.Share3000(Side.Collective))))}%");
+            Console.WriteLine($"  at the end (up to day {days}):");
+            Console.WriteLine($"    as the Hand:   wins {asE.Count(r => r.Winner == Side.Hand)}/{asE.Count}, losses {asE.Count(r => r.Winner == Side.Collective)}, " +
+                              $"median win day {Median(asE.Where(r => r.Winner == Side.Hand).Select(r => r.Day))}, HQ found in {asE.Count(r => r.HqFoundDay != null)}/{asE.Count} " +
+                              $"(median day {Median(asE.Where(r => r.HqFoundDay != null).Select(r => r.HqFoundDay!.Value))}), mean share {Mean(asE.Select(r => r.Share(Side.Hand)))}%");
+            Console.WriteLine($"    as the Collective: wins {asA.Count(r => r.Winner == Side.Collective)}/{asA.Count}, losses {asA.Count(r => r.Winner == Side.Hand)}, " +
+                              $"median win day {Median(asA.Where(r => r.Winner == Side.Collective).Select(r => r.Day))}, mean share {Mean(asA.Select(r => r.Share(Side.Collective)))}%");
+            Console.WriteLine($"    overall mean share {Mean(asE.Select(r => r.Share(Side.Hand)).Concat(asA.Select(r => r.Share(Side.Collective))))}%");
         }
         Console.WriteLine($"Ends: {all.Count(r => r.End == "win")} won, {all.Count(r => r.End == "stall")} stalled (median day {Median(all.Where(r => r.End == "stall").Select(r => r.Day))}), {all.Count(r => r.End == "cap")} at the day cap.");
         if (csv != null)
