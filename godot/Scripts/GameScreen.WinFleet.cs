@@ -950,7 +950,7 @@ public partial class GameScreen
     /// A card from the design (a ship, a post, a passenger, a squadron, a regiment): its picture centred on the darker surface, 96 x 48,
     /// then its name, centred, two lines at most; a short dim line under that when it has something to say.
     /// </summary>
-    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, params Control[] more)
+    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, params Control[] more)
     {
         // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
         PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
@@ -967,6 +967,7 @@ public partial class GameScreen
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.AddChild(pic);
         tile.AddChild(center);
+        if (chip != null) tile.AddChild(StatusChip(chip));
         v.AddChild(tile);
         v.AddChild(leader ? LeaderName(name) : CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
@@ -974,6 +975,36 @@ public partial class GameScreen
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
         return p;
     }
+
+    /// <summary>
+    /// A leader's status on their picture (Paul 2026-12-19: "a placeholder" until his status chip, tomorrow): words in a rectangle at the
+    /// picture's top right, 4 px in from its edges, so the card keeps one height. Dark fill a little see-through and a quiet 1 px line,
+    /// the words in the cards' ink: it reads at a glance without being the brightest thing on the screen.
+    /// </summary>
+    internal static Control StatusChip(string words)
+    {
+        int inX = (CardW - LeaderArt.W) / 2 + 4, inY = (CardPicH - LeaderArt.H) / 2 + 4;   // the picture's top right, then 4 px in
+        var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_top", inY);
+        place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_bottom", inY);
+        var t = Look.Words(words, 12, Look.Text);
+        var box = Look.Box(new Color(Look.Band, 0.85f), Look.Soft, 1, 1, 1, 1);
+        box.ContentMarginLeft = box.ContentMarginRight = 4; box.ContentMarginTop = box.ContentMarginBottom = 0;
+        t.AddThemeStyleboxOverride("normal", box);
+        t.AddThemeConstantOverride("line_spacing", 0);
+        t.ClipText = true; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        t.SizeFlagsHorizontal = SizeFlags.ShrinkEnd; t.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        t.SetMeta("status_chip", words);
+        place.AddChild(t);
+        return place;
+    }
+
+    /// <summary>A leader's status in a word or two for the chip; null when they are free and not on a mission.</summary>
+    static string ChipWords(CharacterRecord c, bool onMission) => c.Status switch
+    {
+        CharacterStatus.Injured => "injured", CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
+        _ => onMission ? "on a mission" : null,
+    };
 
     /// <summary>A leader's name on their card: always two lines high, a one-line name centred in it, so every leader card is the same height
     /// (Paul 2026-12-19, his "card-leader-reference" in Paper: the name area a fixed 40 px, two 20 px lines, centred both ways).</summary>
@@ -1081,8 +1112,8 @@ public partial class GameScreen
         var d = new Drag('L', c.Id);
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
-        string sub = c.Status != CharacterStatus.Free ? GameSession.StatusWords(c) : Cm.IsOnMission(c.Id) ? "on a mission" : null;
-        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub, leader: true);
+        // the status sits on the picture as a chip, so a leader with one is as high as any other (Paul 2026-12-19)
+        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)));
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");

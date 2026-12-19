@@ -227,8 +227,7 @@ public partial class GameScreen
             foreach (var c in foes)
             {
                 string name = S.CharName(c.Id);
-                string sub = c.Status == CharacterStatus.Free ? null : c.Status.ToString().ToLowerInvariant();
-                var card = FleetCard(LeaderPic(c.Id, Ui.Enemy), GameSession.CardName(name), sub, leader: true);
+                var card = FleetCard(LeaderPic(c.Id, Ui.Enemy), GameSession.CardName(name), leader: true, chip: c.Status == CharacterStatus.Free ? null : c.Status.ToString().ToLowerInvariant());   // status as a chip (Paul 2026-12-19)
                 card.TooltipText = Ui.Wrap($"{name}, a leader of the {S.NameOf(c.Side)}: seen here on day {seen.Stamp}. They may have left since.");
                 card.SetMeta(UiTest.FullName, "Enemy leader " + name);
                 flow.AddChild(card);
