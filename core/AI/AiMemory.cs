@@ -154,6 +154,13 @@ public sealed class AiMemory
     /// plan that failed in one setting may work in another). null = none yet.
     /// </summary>
     public List<AiVerdict>? Verdicts { get; set; }
+    /// <summary>
+    /// The regiments the side's ferries loaded themselves, by id, ascending (SimpleAiParams.HandFerryShips / FerryShips, m6-supply-network §N-6;
+    /// Ponytail on #643): a lone troop ship is claimed as a ferry only while it is empty or carries only these, never invasion troops. Saved, so a
+    /// loaded game keeps its ferries; null = none (an older save, or ferries off).
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<int>? FerryRegiments { get; set; }
 
     // not saved: how far into the feed the notes go (a loaded game's feed starts empty), and the BattleStarted events of the current run of
     // same-day events by system (a battle starts and ends in one Step, and a save is made between Steps).
@@ -313,7 +320,7 @@ public sealed class AiMemory
     internal AiMemory ForSave(int today, Func<Side, string, int?> groundStamp) => new()
     {
         Side = Side, Fog = Fog, Keep = Keep, Plan = Plan, Campaign = Campaign?.Copy(), MoreCampaigns = MoreCampaigns?.Select(c => c.Copy()).ToList(),
-        Verdicts = Verdicts?.Select(v => v with { }).ToList(),
+        Verdicts = Verdicts?.Select(v => v with { }).ToList(), FerryRegiments = FerryRegiments?.ToList(),
         Notes = Notes.Where(n => (long)n.Floor >= (long)today - Keep.For(n.Kind)
             || (Fog && n.Kind == AiNoteKind.Bombardment && groundStamp(Side, n.System!) is int s && n.Floor >= s + 1)).ToList(),
     };

@@ -45,4 +45,28 @@ public class SimpleAiHandFerryTests
         Assert.True(FerryLandings(4, 1, 1200) > 0, "HandFerryShips 1: no ferry landing by day 1200 on seed 4");
         Assert.Equal(0, FerryLandings(4, 0, 1200));
     }
+
+    // m1-clock-and-orders K12 (with AI; Ponytail on #644): the regiments a ferry loaded ride in the AI memory of the save (AiMemory.ForSave), so a
+    // game saved while a Hand ferry carries them goes on exactly as the unbroken one.
+    [Trait("Category", "Play")]
+    [Fact]
+    public void FerryLoads_AreSavedWithTheGame()
+    {
+        var h = NewGame.Create(new NewGameOptions { Seed = 4, Preset = StartPreset.MedA, Settings = new GameSettings {
+            Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false } });
+        var p = AiLevels.For(AiLevel.Medium);
+        var m = new AiMatch(h, p, p, passive: Side.Collective);
+        while (h.Game.Day < 1200 && h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments is not { Count: > 0 }) m.Step();
+        var carried = h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments?.ToList();
+        Assert.True(carried is { Count: > 0 }, "no ferry loaded by day 1200 on seed 4");
+        var loaded = GameHost.Load(h.SaveWithSettings());
+        Assert.Equal(carried, loaded.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments);
+        var a = new AiMatch(h, p, p, passive: Side.Collective);
+        var b = new AiMatch(loaded, p, p, passive: Side.Collective);
+        for (int i = 0; i < 60; i++)
+        {
+            a.Step(); b.Step();
+            Assert.True(h.StateHash() == loaded.StateHash(), $"diverged on day {h.Game.Day}");
+        }
+    }
 }

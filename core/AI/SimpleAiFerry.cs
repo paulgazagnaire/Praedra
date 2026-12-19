@@ -26,7 +26,28 @@ public sealed partial class SimpleAi
     /// <summary>A lone troop ship of the side (one transport, no squadrons): a pile's transports are merged with its warships, so never one.</summary>
     private bool IsFerryShape(Fleet f) =>
         f.Side == _side && f.Ships.Count == 1 && f.Squadrons.Count == 0 && _h.Economy.Find(f.Ships[0]) is { } o && o.Class == _p.Transport(_side)
-        && !AtOrBoundFor(f, Rally()); // a lone transport at the rally or flying there is an invasion transport (Ponytail on #638): never a ferry
+        && !AtOrBoundFor(f, Rally()) // a lone transport at the rally or flying there is an invasion transport (Ponytail on #638): never a ferry
+        && _h.Troops.RegimentsAboard(f).All(r => FerryLoaded(r.Regiment.Id)); // empty, or carrying only what a ferry loaded (Ponytail on #643)
+
+    /// <summary>Did one of the side's ferries load this regiment (AiMemory.FerryRegiments).</summary>
+    private bool FerryLoaded(int regiment) => _mem.FerryRegiments is { } l && l.BinarySearch(regiment) >= 0;
+
+    /// <summary>
+    /// Keep AiMemory.FerryRegiments to regiments still aboard a ship (a landed, lost or never-loaded one drops out), ascending; null when empty.
+    /// Called once a day before the ferries plan. rule: m6-supply-network §N-6.
+    /// </summary>
+    private void PruneFerryRegiments()
+    {
+        if (_mem.FerryRegiments is not { } l) return;
+        l.RemoveAll(id => _h.Economy.Find(id) is not { } o || o.AboardShip == 0);
+        if (l.Count == 0) _mem.FerryRegiments = null;
+    }
+
+    private void NoteFerryLoad(IEnumerable<int> regiments)
+    {
+        var l = _mem.FerryRegiments ??= new();
+        foreach (var id in regiments) { int i = l.BinarySearch(id); if (i < 0) l.Insert(~i, id); }
+    }
 
     /// <summary>The fleet stands at the system or is flying to it.</summary>
     private static bool AtOrBoundFor(Fleet f, string? system) =>
@@ -52,7 +73,7 @@ public sealed partial class SimpleAi
             if (f.Transit != null) inbound[f.Transit.Path[^1]] = inbound.GetValueOrDefault(f.Transit.Path[^1]) + _h.Troops.RegimentsAboard(f).Count;
         var rally = Rally();
         var shelled = _side == Side.Hand && _p.HandFerryShelledDays > 0
-            ? EnemyBombardmentsSince(Today - _p.HandFerryShelledDays).Select(n => n.System!).ToHashSet(StringComparer.Ordinal)
+            ? EnemyBombardmentsSince(Today - _p.HandFerryShelledDays).Where(n => n.System != null).Select(n => n.System!).ToHashSet(StringComparer.Ordinal)
             : new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in HeldSystems().OrderBy(s => s, StringComparer.Ordinal))
         {
@@ -129,6 +150,7 @@ public sealed partial class SimpleAi
     /// </summary>
     private HashSet<int> PlanFerries(List<Fleet> idle)
     {
+        PruneFerryRegiments();
         var ferries = Ferries();
         var ids = new HashSet<int>(ferries.Select(f => f.Id));
         var needs = FerryNeeds().ToDictionary(n => n.World, n => n.Need, StringComparer.Ordinal);
@@ -164,6 +186,7 @@ public sealed partial class SimpleAi
                 if (take <= 0) continue;
                 var load = src.Spares.Take(take).ToList();
                 _loading.UnionWith(load);
+                NoteFerryLoad(load);
                 long seq = _h.Troops.SubmitLoad(_side, f.Id, load);
                 Note(seq, "LoadRegiments", $"{take} onto fleet {f.Id} at {at} (ferry)");
                 continue;
