@@ -1,0 +1,422 @@
+{
+ "parents": [
+  {
+   "nodeId": "a2OSA",
+   "children": [
+    {
+     "id": "a2OSA.b",
+     "name": "picture",
+     "component": "Frame",
+     "childCount": 3,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 3,
+     "y": 3,
+     "instanceOf": {
+      "id": "Ca3",
+      "name": "LeaderIllustration"
+     }
+    },
+    {
+     "id": "a2OSA.c",
+     "name": "name",
+     "component": "Text",
+     "childCount": 0,
+     "worldX": -2288,
+     "worldY": 10200,
+     "x": 4,
+     "y": 83
+    }
+   ],
+   "count": 2
+  },
+  {
+   "nodeId": "a2OSA.b",
+   "children": [
+    {
+     "id": "a2OSA.b.b",
+     "name": "Background",
+     "component": "SVG",
+     "childCount": 23,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "id": "a2OSA.b.d",
+     "name": "Shade",
+     "component": "Rectangle",
+     "childCount": 0,
+     "worldX": -2289,
+     "worldY": 10160.001,
+     "x": 0,
+     "y": 40.0009765625
+    },
+    {
+     "id": "a2OSA.b.c",
+     "name": "Portrait",
+     "component": "SVG",
+     "childCount": 11,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 0,
+     "y": 0
+    }
+   ],
+   "count": 3
+  },
+  {
+   "nodeId": "a2OSA.b.b",
+   "children": [
+    {
+     "id": "a2OSA.b.f@#3D434D",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "id": "a2OSA.b.f@#14171C",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "id": "a2OSA.b.f@#4C535E",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2289,
+     "worldY": 10120,
+     "x": 0,
+     "y": 0
+    },
+    {
+     "id": "a2OSA.b.f@#747C88",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2283.999,
+     "worldY": 10121.999,
+     "x": 5.0009765625,
+     "y": 1.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#30353E",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2289,
+     "worldY": 10121.999,
+     "x": 0,
+     "y": 1.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#1A1D23",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2283.999,
+     "worldY": 10122.999,
+     "x": 5.0009765625,
+     "y": 2.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#101318",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2283.999,
+     "worldY": 10122.999,
+     "x": 5.0009765625,
+     "y": 2.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#3A4150",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2283,
+     "worldY": 10124,
+     "x": 6,
+     "y": 4
+    },
+    {
+     "id": "a2OSA.b.f@#8A93A3",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2282,
+     "worldY": 10125.001,
+     "x": 7,
+     "y": 5.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#05060A",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2281,
+     "worldY": 10126.001,
+     "x": 8,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#0A0C16",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2236.999,
+     "worldY": 10126.001,
+     "x": 52.0009765625,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#121528",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2232,
+     "worldY": 10126.001,
+     "x": 57,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#1C1B36",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2229,
+     "worldY": 10126.001,
+     "x": 60,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#2A2248",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2225,
+     "worldY": 10126.001,
+     "x": 64,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#173040",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2217,
+     "worldY": 10126.999,
+     "x": 72,
+     "y": 6.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#B8C2E0",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2251.999,
+     "worldY": 10126.999,
+     "x": 37.0009765625,
+     "y": 6.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#54638A",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2281,
+     "worldY": 10129,
+     "x": 8,
+     "y": 9
+    },
+    {
+     "id": "a2OSA.b.f@#8E9BC0",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2268,
+     "worldY": 10130.001,
+     "x": 21,
+     "y": 10.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#EEF1F8",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2241.001,
+     "worldY": 10142.001,
+     "x": 47.9990234375,
+     "y": 22.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#3A2C58",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2185,
+     "worldY": 10156.001,
+     "x": 104,
+     "y": 36.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#22485A",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2184,
+     "worldY": 10158,
+     "x": 105,
+     "y": 38
+    },
+    {
+     "id": "a2OSA.b.f@#4B3F72",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2180,
+     "worldY": 10159.001,
+     "x": 109,
+     "y": 39.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#5E6672",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2282,
+     "worldY": 10177.001,
+     "x": 7,
+     "y": 57.0009765625
+    }
+   ],
+   "count": 23
+  },
+  {
+   "nodeId": "a2OSA.b.c",
+   "children": [
+    {
+     "id": "a2OSA.b.f@#6A594C",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2247,
+     "worldY": 10121.999,
+     "x": 42,
+     "y": 1.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#A67C5E",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2246,
+     "worldY": 10121.999,
+     "x": 43,
+     "y": 1.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#C79F73",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2246,
+     "worldY": 10122.999,
+     "x": 43,
+     "y": 2.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#4E4B47",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2246,
+     "worldY": 10125.001,
+     "x": 43,
+     "y": 5.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#E7A974",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2245,
+     "worldY": 10125.001,
+     "x": 44,
+     "y": 5.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#F5BC87",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2245,
+     "worldY": 10126.001,
+     "x": 44,
+     "y": 6.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#FEDBA8",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2243.001,
+     "worldY": 10126.999,
+     "x": 45.9990234375,
+     "y": 6.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#181A18",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2257,
+     "worldY": 10134.001,
+     "x": 32,
+     "y": 14.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#2B2C29",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2258.001,
+     "worldY": 10134.001,
+     "x": 30.9990234375,
+     "y": 14.0009765625
+    },
+    {
+     "id": "a2OSA.b.f@#40403C",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2255,
+     "worldY": 10135.999,
+     "x": 34,
+     "y": 15.9990234375
+    },
+    {
+     "id": "a2OSA.b.f@#403530",
+     "name": "Path",
+     "component": "SVGVisualElement",
+     "childCount": 0,
+     "worldX": -2256.001,
+     "worldY": 10135.999,
+     "x": 32.9990234375,
+     "y": 15.9990234375
+    }
+   ],
+   "count": 11
+  }
+ ]
+}
