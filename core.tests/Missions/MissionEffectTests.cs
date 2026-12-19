@@ -69,6 +69,55 @@ public class MissionEffectTests
     [Fact]
     public void MI31_Clamp() => Assert.Equal(100, A(Diplomacy(Side.Collective, Side.Collective, 95, 9, 19)));
 
+    // m5-missions §6 Diplomacy (full support), Paul 2026-12-19: a Hand Outreach team from H on Hand-held T. Returns the world and the mission id
+    // after its first iteration (or its end). Hand support at T = 100 - collectiveSupport; the success roll draws 0, the gain draws gainDraw.
+    private static (MissionWorld W, int Id) Outreach(int collectiveSupport, int gainDraw, MissionParams? p = null)
+    {
+        var w = new MissionWorld(p);
+        w.Hold(H, Side.Hand, 0);
+        w.Hold(T, Side.Hand, collectiveSupport);
+        w.Agent(Varo, H, dip: 120);
+        w.Stub!.Expect(0, 99, 0).Expect(0, 19, gainDraw);
+        w.Start(Side.Hand, MissionKind.Diplomacy, new[] { Varo }, T);
+        w.Game.Step();
+        int id = w.LastMission;
+        w.RunUntilWorking(id);
+        w.RunIteration(id);
+        return (w, id);
+    }
+
+    // m5-missions MI86: Hand 90 at T, gain 10: Hand 100, so the mission ends Succeeded and Varo stays at T, free (not sent home to H)
+    [Fact]
+    public void MI86_OutreachEndsAtFullSupport_AndTheLeaderStaysThere()
+    {
+        var (w, id) = Outreach(10, 9);
+        Assert.Equal(0, A(w));
+        Assert.Equal(MissionOutcome.Succeeded, w.Events<MissionEnded>().Single(e => e.Mission == id).Outcome);
+        Assert.Null(w.M.Get(id));
+        Assert.Equal(T, w.Ch.Get(Varo)!.System);
+        Assert.Empty(w.Events<MissionIterationDone>().Where(e => e.Mission == id));
+    }
+
+    // m5-missions MI87: Hand already at 100 when the team lands: the iteration starts, finds nothing to win, and ends with no success roll
+    [Fact]
+    public void MI87_OutreachOnAFullySupportiveWorld_EndsWithoutARoll()
+    {
+        var (w, id) = Outreach(0, 0);
+        Assert.Empty(w.Events<MissionMemberRoll>().Where(e => e.Mission == id));
+        Assert.Equal(MissionOutcome.Succeeded, w.Events<MissionEnded>().Single(e => e.Mission == id).Outcome);
+        Assert.Equal(T, w.Ch.Get(Varo)!.System);
+    }
+
+    // m5-missions MI88: DiplomacyEndsAtFullSupport off (Classic): at 100 the mission repeats as before
+    [Fact]
+    public void MI88_SwitchOff_TheMissionRepeats()
+    {
+        var (w, id) = Outreach(10, 9, new MissionParams { DiplomacyEndsAtFullSupport = false });
+        Assert.Equal(0, A(w));
+        Assert.Equal(MissionPhase.Working, w.M.Get(id)!.Phase);
+        Assert.Empty(w.Events<MissionEnded>().Where(e => e.Mission == id));
+    }
+
     // Subdue at T, Hand holds with Hand support 20 (A = 80): Step 0 starts the uprising (no regiment), then five regiments land.
     private static MissionWorld Subdue(int gainDraw, MissionParams? p = null)
     {

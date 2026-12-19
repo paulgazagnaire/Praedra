@@ -41,7 +41,8 @@ public class MissionOrderTests
     [Fact]
     public void MI45_RepeatingTimer()
     {
-        var w = new MissionWorld();
+        // The world is at full support: DiplomacyEndsAtFullSupport off keeps the Classic repeat this test checks (2026-12-19).
+        var w = new MissionWorld(new MissionParams { DiplomacyEndsAtFullSupport = false });
         w.Hold(T, Side.Collective, 100);
         w.Agent(Ledger, T, dip: 120);
         w.Run(9);
