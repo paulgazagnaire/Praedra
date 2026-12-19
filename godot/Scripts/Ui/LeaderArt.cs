@@ -13,8 +13,8 @@ namespace PraedraViewer;
 public static class LeaderArt
 {
     /// <summary>Where the leader is, as the background behind them (Paul 2026-12-18: the ship window on board a ship or in a fleet, the city
-    /// on the ground at a system, the office on a post such as General; 2026-12-19: the hospital while injured). None = the portrait alone.</summary>
-    public enum Setting { None, ShipWindow, ShipWindowMoving, City, Office, Hospital }
+    /// on the ground at a system, the office on a post such as General; 2026-12-19: the hospital while injured; the Hand's interview cell while captured). None = the portrait alone.</summary>
+    public enum Setting { None, ShipWindow, ShipWindowMoving, City, Office, Hospital, Captured }
 
     public const int W = 120, H = 72;
     // Paul's shade: the bottom 32 of the 72 rows, black from 0 at its top to 60% at the bottom edge (CardLeader passes 60), between the

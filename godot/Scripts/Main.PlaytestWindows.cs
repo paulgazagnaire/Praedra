@@ -93,6 +93,15 @@ public partial class Main
             lead.Status = Praedra.Core.Characters.CharacterStatus.Free;
             gs.PlayRefresh();
             Expect(hurt is ["Hospital"], $"injured, {lname}'s card shows the hospital ({string.Join(", ", hurt)})");
+            // a captured leader is in the cell, which beats the hospital (Paul 2026-12-19, "a captured leader is a big moment")
+            // (held where they stand, so the card stays in this window)
+            var heldAt = lead.HeldAt;
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Captured; lead.HeldAt = sys;
+            gs.PlayRefresh();
+            var held = gs.LeaderArtOf(lname);
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Free; lead.HeldAt = heldAt;
+            gs.PlayRefresh();
+            Expect(held is ["Captured"], $"captured, {lname}'s card shows the cell ({string.Join(", ", held)})");
         }
         // Paul's hover card (Paper "Character-tooltip-info", 2026-12-18): the name, then Stats and Command with their numbers and posts
         var tip = gs.LeaderTipWords(lname);
