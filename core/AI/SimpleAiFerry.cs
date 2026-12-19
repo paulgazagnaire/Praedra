@@ -25,9 +25,14 @@ public sealed partial class SimpleAi
 
     /// <summary>A lone troop ship of the side (one transport, no squadrons): a pile's transports are merged with its warships, so never one.</summary>
     private bool IsFerryShape(Fleet f) =>
-        f.Side == _side && f.Ships.Count == 1 && f.Squadrons.Count == 0 && _h.Economy.Find(f.Ships[0]) is { } o && o.Class == _p.Transport(_side);
+        f.Side == _side && f.Ships.Count == 1 && f.Squadrons.Count == 0 && _h.Economy.Find(f.Ships[0]) is { } o && o.Class == _p.Transport(_side)
+        && !AtOrBoundFor(f, Rally()); // a lone transport at the rally or flying there is an invasion transport (Ponytail on #638): never a ferry
 
-    /// <summary>The ferries: lone troop ships, lowest fleet id first, up to FerryCount.</summary>
+    /// <summary>The fleet stands at the system or is flying to it.</summary>
+    private static bool AtOrBoundFor(Fleet f, string? system) =>
+        system != null && (f.At == system || (f.Transit != null && f.Transit.Path[^1] == system));
+
+    /// <summary>The ferries: lone troop ships away from the rally (a ferry is ordered at its own yard), lowest fleet id first, up to FerryCount.</summary>
     private List<Fleet> Ferries() => S.Fleets.Values.Where(IsFerryShape).OrderBy(f => f.Id).Take(FerryCount).ToList();
 
     /// <summary>
@@ -58,7 +63,9 @@ public sealed partial class SimpleAi
         }
         if (rally != null && (_side == Side.Collective || _p.HandFerryRally) && _p.InvasionReadyAtRally && !YardReaches(rally) && !Threats().ContainsKey(rally)) // HandFerryRally: the Hand's rally only when on
         {
-            int have = _h.Economy.Objects.Count(o => o.Category == ObjectCategory.Regiment && o.Side == _side && o.AboardShip != 0) + SpareRegimentsAt(rally);
+            // aboard ships at the rally or flying there, not aboard any ship anywhere (Ponytail on #638)
+            int have = S.Fleets.Values.Where(f => f.Side == _side && AtOrBoundFor(f, rally)).OrderBy(f => f.Id).Sum(f => _h.Troops.RegimentsAboard(f).Count)
+                + SpareRegimentsAt(rally);
             int need = _p.InvasionRegimentTarget - have - pending.GetValueOrDefault(rally).N;
             if (need > 0) list.Add((rally, need, true));
         }

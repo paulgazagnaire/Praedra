@@ -179,12 +179,14 @@ public sealed partial record SimpleAiParams
     /// by ship. 0 = off: those worlds get no new regiments, and the Hand's conquests far from its yards stay bare (TaskForces check: 10 garrison
     /// regiments ordered by day 1200 on seed 4 instead of 84 with the network off; on ends sooner on 5 of 12 seeds, floor 7). Hand only, never
     /// the advisor. DEFAULT 1: 2 ferries put the Medium mirror under Paul's DefaultStart Collective floor (MedE seeds 1-8: 2 of 8 won, floor 3).
+    /// With 1 (garrisons only, below; 2026-12-19 on m6/supply-network 3dad1b6): TaskForces seeds 1-12 on wins 10, sooner on 10; DefaultStart MedE
+    /// 4 of 8; unwalled Hand 14 of 24; Medium mirror MedA seeds 1-48 C/H/open 12/4/32 against 12/5/31 with none (paired: 5 games open only with
+    /// it, 4 only without). A ferry never takes a lone transport at the rally or flying there (SimpleAiFerry.cs, Ponytail on #638).
     /// </summary>
     public int HandFerryShips { get; init; } = 1;
     /// <summary>
     /// HandFerryRally (Maverick 2026-12-18, #636; rule: m6-supply-network §N-6): Hand ferries also carry the rally's invasion regiments when no yard
-    /// reaches the rally (as the Collective's do). DEFAULT false, garrisons only: the TaskForces check needs only the garrisons (on ends sooner on 9
-    /// of 12 either way), and invasion troops by ferry cost Paul's unwalled-Hand mark (Medium Collective wins of 24, seeds 1-24: no ferry 15,
+    /// reaches the rally (as the Collective's do). DEFAULT false, garrisons only: the TaskForces check needs only the garrisons, and invasion troops by ferry cost Paul's unwalled-Hand mark (Medium Collective wins of 24, seeds 1-24: no ferry 15,
     /// with them 10, garrisons only 15; mark 12).
     /// </summary>
     public bool HandFerryRally { get; init; }
