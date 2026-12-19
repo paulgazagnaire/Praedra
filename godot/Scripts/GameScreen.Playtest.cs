@@ -19,6 +19,18 @@ public static class UiTest
         return null;
     }
 
+    /// <summary>The button whose full words are exactly <paramref name="name"/>: "Build Decree" must not find "Build Decree II".</summary>
+    public static T FindExact<T>(Node root, string name) where T : BaseButton
+    {
+        foreach (var c in root.GetChildren())
+        {
+            if (c is T b && b.IsVisibleInTree() && TextOf(b) == name) return b;
+            var r = FindExact<T>(c, name);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
     /// <summary>Meta key for a short button's full words ("Move..." on a leader's card is "Move Nobody..."); the finder matches either.</summary>
     public const string FullName = "full_name";
 

@@ -60,6 +60,7 @@ internal sealed class DerivedWorld
     {
         IncidentsEnabled = false, DebugOrdersEnabled = true, ControlRule = rule, Economy = new EconomyParams { ScrapPeriod = 1_000_000 }, Harvester = ds,
         InfluenceZones = false, // the sector step by sectors (m6-influence-zones §Areas has its own tests)
+        SupplyNetwork = false, // deliveries between these worlds are a stage prop here; the network has its own tests (m6-supply-network)
     };
 
     /// <summary>Owner (null = neutral) and Collective support, set up between Steps.</summary>

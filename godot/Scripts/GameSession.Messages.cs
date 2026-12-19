@@ -63,7 +63,7 @@ public sealed partial class GameSession
             case FleetArrived or FleetJoined or FleetJoinFailed or ForcedStop or FleetRetreated or BlockadeStarted or BlockadeLifted or Contact or RegimentsLoaded or RegimentsUnloaded
                 or SquadronsLoaded or SquadronsUnloaded or HqArrived: return MsgCat.Fleets;
             case FleetSighted or SensorReport or OwnerChangeSeen or HearthTipGiven or HarvesterQueuedSeen or HqSectorClueGiven or LeaderInboundSeen or TeamInboundSpotted: return MsgCat.Intel;
-            case Praedra.Core.Research.ResearchLevelReached or AutoscrapWarning or ObjectScrapped or ProjectStarted or ProjectCancelled or UnitCompleted
+            case Praedra.Core.Research.ResearchLevelReached or AutoscrapWarning or ObjectScrapped or ProjectStarted or ProjectCancelled or UnitCompleted or UnitKeptAtYard
                 or DeliveryArrived or DeliveryRefused: return MsgCat.Build;
         }
         string ns = e.GetType().Namespace ?? "";
@@ -390,6 +390,9 @@ public sealed partial class GameSession
                 // where it goes when it was ordered for another world: Sibyl's garrison orders are built at the nearest training facility, so Tranches
                 // "completed at Charter" left for other worlds with no word of it (QA's UI game, 2026-11-27, item 4)
                 yield return new Message(d, u.Destination != null && u.Destination != u.Yard ? $"{u.Class} completed at {u.Yard}, on its way to {u.Destination}." : $"{u.Class} completed at {u.Yard}.", u.Yard, MsgKind.Good);
+                break;
+            case UnitKeptAtYard u when u.Side == Player: // rule: m6-supply-network §N-4
+                yield return new Message(d, $"{u.Class} stays at {u.Yard}: {u.Destination} is outside your supply network now. Load it on a fleet to take it there.", u.Yard, MsgKind.Warn);
                 break;
             case DeliveryArrived u when ObjectIsMine(u.Object):
                 yield return new Message(d, $"{u.Class} delivered to {u.System}.", u.System, MsgKind.Good);

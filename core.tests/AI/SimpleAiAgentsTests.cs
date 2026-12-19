@@ -30,6 +30,8 @@ public class SimpleAiAgentsTests
 
     // The switch: DEFAULT on; off gives the AI of before byte for byte. The hash is the one main (before this work package) prints for
     // `sim aivai --fog --seed 1 --days 1000`. The chase fix (m6/ai-chase, SimpleAiChaseTests) came later and is switched off here too, and so is the shelled-landing fix (m6/ai-stall, SimpleAiStallTests).
+    // The cut-off Hearth's training yards (SimpleAiParams.CutOffTrainingYards, #636, 2026-12-18) are switched off here and below too: with them off the pins are unchanged.
+    // The Hand ferries (SimpleAiParams.HandFerryShips, #636, 2026-12-18) are switched off here and below too: with them off the pins are unchanged.
     [Fact]
     public void Switch_DefaultsOn_AndOffIsTheOldAi()
     {
@@ -37,7 +39,7 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 });
         m.RunTo(1000);
         Assert.DoesNotContain(m.Sent.Keys, k => k.Contains("Mission", StringComparison.Ordinal) || k.Contains("Character", StringComparison.Ordinal) || k.Contains("General", StringComparison.Ordinal));
         // The pin moved when the harvester added saved state (m5-harvester: GameState.Harvester, SystemKnowledge.Destroyed). The game plays identically:
@@ -140,18 +142,31 @@ public class SimpleAiAgentsTests
         // Nine re-pin 2026-12-18 (Dev lead; Paul via the Lore Master: Nine combat 10 + 20, espionage 110 + 10, data/design/character-changes.csv): his
         // skills are saved state and roll differently, so the hash moves; with CharacterChanges off it is exactly the previous pin 7798cdf7...08b3
         // (main 357b2bf, checked when re-pinned). LaneTollsOff below runs with it off, so it keeps its pin from before the tolls.
-        Assert.Equal("7ebc30d5ff0ccd332003a447cf9d34ef7b22bbbe0466dc42171eb5a046539194", h.StateHash());
+        // Bond re-pin 2026-12-18 (Dev lead; Paul: Bond and Bond II carry twice the troops for half the cost and build time, m3-ships-and-fighters
+        // §Troop ship changes, TroopShipChanges DEFAULT on, a core rule this old AI cannot switch off): the troop ships it builds cost less and carry
+        // more, so the game changes. With TroopShipChanges off the hash is exactly the previous pin 7ebc30d5...9194 (main 63aaecb, checked when
+        // re-pinned; Bond alone gave b529cbb1...a8f1). LaneTollsOff and RaidCutRampOff below run with it off.
+        // Supply network re-pin 2026-12-18 (Dev lead; Paul: "YES! BUILD THIS", m6-supply-network, SupplyNetwork DEFAULT on, a core rule this old AI
+        // cannot switch off): regiments trained for a world outside the network are refused, so the game changes. With SupplyNetwork off the hash is
+        // exactly the previous pin 7ebc30d5...9194 (main 63aaecb, checked when re-pinned); the network alone gives 9223c5e8...2d63, the same with the
+        // ramp off (RaidCutRampOff below). LaneTollsOff below runs with it off.
+        // Both together (Bond and the network on, 2026-12-18) gave 8abc2c23...b429; with both off it is exactly 7ebc30d5...9194, checked when re-pinned.
+        // Mule and Barge re-pin 2026-12-18 (Dev lead; Paul: "Apply the same treatment for troop transport for the collective", m3-ships-and-fighters
+        // §Troop ship changes): the Collective's transports carry twice for half the price, so the game changes again; with TroopShipChanges off the
+        // network-only hash 9223c5e8...2d63 is unchanged (RaidCutRampOff below still passes).
+        Assert.Equal("aeaad57f96ed705ecd13db32537fdb8d74b5bd3e8936b997dd2cb6b3ba2c53f5", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
-    // (and with PriceChanges off, m3-ships-and-fighters §Price changes 2026-12-09: the Classic prices that pin was made with)
+    // (and with PriceChanges off, m3-ships-and-fighters §Price changes 2026-12-09: the Classic prices that pin was made with; likewise
+    // CharacterChanges and TroopShipChanges off, 2026-12-18)
     [Fact]
     public void LaneTollsOff_IsThePinBeforeTheTolls()
     {
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false });
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
         Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
@@ -167,10 +182,12 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false, TroopShipChanges = false });
         m.RunTo(1000);
         Assert.False(h.Tolls.RaidCutRamp);
-        Assert.Equal("7ebc30d5ff0ccd332003a447cf9d34ef7b22bbbe0466dc42171eb5a046539194", h.StateHash());
+        // with the Bond changes on (2026-12-18) ramp on and off no longer give the same game, so this keeps them off: with the network on that is
+        // the network's pin, the same with the ramp on and off
+        Assert.Equal("9223c5e8aa46b0365b98d20b8971026fac1eebec4d1145407bb5550bb4d72d63", h.StateHash());
     }
 
     [Fact]

@@ -169,6 +169,8 @@ public static class RejectReason
     public const string AlreadyThere = "AlreadyThere";
     public const string UnknownSystem = "UnknownSystem";
     public const string Unreachable = "Unreachable";
+    /// <summary>A regiment or squadron would travel alone outside its side's supply network: it needs a ship. rule: m6-supply-network §N-2.</summary>
+    public const string NeedsShip = "NeedsShip";
     // rule: m2-construction §Scrapping (ScrapObject rejections; the sheet names no codes: DEFAULT names)
     public const string UnknownObject = "UnknownObject";
     public const string NotCompleted = "NotCompleted";

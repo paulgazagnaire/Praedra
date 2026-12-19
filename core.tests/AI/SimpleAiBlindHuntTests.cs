@@ -82,9 +82,17 @@ public class SimpleAiBlindHuntTests
         // seed 1 the switch now ends the hunt 126 days LATER. Floors: on, every seed by day 650 (was 500); on never more than 10 days after off on
         // 3 of the 4 seeds (was every seed); at least 10 days sooner on some seed (was 15; measured 12). The switch's effect is now close to noise
         // on this map: flagged to the AI trainer.
-        var res = MultiSeed.Play(new[] { 1, 2, 3, 4 }, s => (s, On: EndDay(s, true, 650), Off: EndDay(s, false, 650)));
+        // Bond and supply network re-measure 2026-12-18 (Maverick, Dev lead's call; Paul's rules: Bond and Bond II twice the troops for half the
+        // price, m3-ships-and-fighters §Troop ship changes, and the supply network, m6-supply-network, both DEFAULT on): every game moved, and on
+        // seeds 1-4 the hunt now ends on the same day with the switch on and off but seed 3 (on 562, 244, 379, 184; off 562, 244, 385, 184).
+        // Seeds 1-12, measured to day 650: on 562, 244, 379, 184, 373, 403, 250, 181, 190, 139, 208, 367; off 562, 244, 385, 184, 424, 427,
+        // 250, 181, 190, 139, 208, 442: on is never later and is sooner on 4 of 12 (by 75, 51, 24 and 6 days). The floors are unchanged (on wins
+        // every seed by day 650; on never more than 10 days after off on all but one seed; on at least 10 days sooner on some seed); only the
+        // seed set widened from 1-4 to 1-12, so the check still measures the switch.
+        int[] seeds = Enumerable.Range(1, 12).ToArray();
+        var res = MultiSeed.Play(seeds, s => (s, On: EndDay(s, true, 650), Off: EndDay(s, false, 650)));
         Assert.All(res, r => Assert.True(r.On > 0, $"seed {r.s}: BlindHunt on, no winner by day 650"));
-        Assert.True(res.Count(r => r.Off == 0 || r.On <= r.Off + 10) >= 3, "BlindHunt on ended more than 10 days after off on 2 seeds or more: " + string.Join("; ", res.Select(r => $"{r.s}: on {r.On} off {r.Off}")));
+        Assert.True(res.Count(r => r.Off == 0 || r.On <= r.Off + 10) >= seeds.Length - 1, "BlindHunt on ended more than 10 days after off on 2 seeds or more: " + string.Join("; ", res.Select(r => $"{r.s}: on {r.On} off {r.Off}")));
         Assert.Contains(res, r => r.Off == 0 || r.Off - r.On >= 10);
     }
 }

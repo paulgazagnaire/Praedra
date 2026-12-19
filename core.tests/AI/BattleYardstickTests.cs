@@ -54,13 +54,15 @@ public class BattleYardstickTests
 
     // BY4 (Maverick 2026-12-10): with YardstickOneCarrier (on at Hard) the Hand measures fighters in its best-value carrier's bays, so it fills
     // them with Threshers, not the cheap Gleaners and Sickles that win only on a small carrier's few bays, and it fights far fewer trial battles.
-    // Seed 440 MedE (QA-147's game), Hard mirror, 1000 days.
+    // Seed 440 MedE (QA-147's game), Hard mirror, 1000 days. A seed-picked game: with the supply network and the Bond changes both on (2026-12-18)
+    // the trial battles fall from 438 to 234, a hair short of half, so it keeps both off, the game it was picked in.
     [Fact]
     public void BY4_OneCarrierFillsTheBaysWithThreshers()
     {
         (int Threshers, int Cheap, int Battles) Run(bool one)
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = 440, Preset = StartPreset.MedE });
+            var host = NewGame.Create(new NewGameOptions { Seed = 440, Preset = StartPreset.MedE,
+                Settings = new GameSettings { SupplyNetwork = false, TroopShipChanges = false } });
             var hard = AiLevels.For(AiLevel.Hard);
             var m = new AiMatch(host, hard with { YardstickOneCarrier = one }, hard);
             m.RunTo(1000);

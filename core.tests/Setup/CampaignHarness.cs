@@ -232,7 +232,8 @@ internal static class CampaignInvariants
         foreach (var f in state.Fleets.Values)
             foreach (var id in f.Ships)
             {
-                int cap = host.Data.Ships[eco.Find(id)!.Class].TroopCapacity;
+                // the game's own class table (Indenture room and m3-ships-and-fighters §Troop ship changes applied), not Classic's data copy
+                int cap = host.Fleets.ShipClasses[eco.Find(id)!.Class].TroopCapacity;
                 Assert.True(aboard.GetValueOrDefault(id) <= cap, $"{where}: ship {id} carries {aboard.GetValueOrDefault(id)} regiments, capacity {cap}");
             }
 
