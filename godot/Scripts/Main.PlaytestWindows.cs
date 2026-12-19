@@ -84,6 +84,16 @@ public partial class Main
         Expect(lead.AttachedFleet == 0 && cm.LocationOf(lead) == sys, $"next day {lname} stands on {sys} again");
         gs.PlayRefresh();
         if (art) Expect(gs.LeaderArtOf(lname) is ["City"], $"on the ground, {lname}'s card shows the city ({string.Join(", ", gs.LeaderArtOf(lname))})");
+        // an injured leader stands in the hospital (Paul 2026-12-19); the status is set for this look only and put back at once
+        if (art && lead.Status == Praedra.Core.Characters.CharacterStatus.Free)
+        {
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Injured;
+            gs.PlayRefresh();
+            var hurt = gs.LeaderArtOf(lname);
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Free;
+            gs.PlayRefresh();
+            Expect(hurt is ["Hospital"], $"injured, {lname}'s card shows the hospital ({string.Join(", ", hurt)})");
+        }
         // Paul's hover card (Paper "Character-tooltip-info", 2026-12-18): the name, then Stats and Command with their numbers and posts
         var tip = gs.LeaderTipWords(lname);
         int ldr = cm.EffectiveSkill(lead, Praedra.Core.Characters.Skill.Leadership);
