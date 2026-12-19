@@ -1,0 +1,42 @@
+card-leader-a2OSA: 0 px changed  ok
+card-leader-a2OWP: 0 px changed  ok
+card-leader-a2OSC: 0 px changed  ok
+card-leader-a2OSD: 0 px changed  ok
+card-leader-a2OSE: 0 px changed  ok
+card-leader-a2OT9: 0 px changed  ok
+card-leader-a2OT8: 0 px changed  ok
+card-leader-a2OT7: 0 px changed  ok
+card-leader-a2OT4: 0 px changed  ok
+roster: 0 px changed (Display P3 Gamut with sRGB Transfer -> sRGB)
+   a2ORW cassia-ravilla: 0  ok
+   a2ORX lucan-mordant: 0  ok
+   a2ORY decimus-varo: 0  ok
+   a2ORZ ilian-venia: 0  ok
+   a2OS0 quintus-ferro: 0  ok
+   a2OS1 junia-arca: 0  ok
+   a2OS2 spurius-cato: 0  ok
+   a2OS3 hostilia-saxa: 0  ok
+   a2OS4 fidelis-censor: 0  ok
+   a2OS5 aurelia-quell: 0  ok
+   outside the pictures: 0
+fleet-new-frame-1-new-colors: 0 px changed  ok
+component-test: 0 px changed (Display P3 Gamut with sRGB Transfer -> sRGB)
+   a2OQQ cassia-no-background: 0  ok
+   a2OQR cassia-ship-window: 0  ok
+   a2OQS cassia-ship-window-moving: 0  ok
+   a2ORA cassia-city: 0  ok
+   a2ORB cassia-office: 0  ok
+   a2OQT cassia-ship-window-2x: 0  ok
+   outside the pictures: 0
+loose-a2OWQ: 0 px changed  ok
+loose-a2OTH: 0 px changed  ok
+code search Ca3-LeaderIllustration.tsx data: 0
+code search Ca3-LeaderIllustration.tsx http 0
+code search Ca3-LeaderIllustration.tsx <img 0
+code search Ca3-LeaderIllustration.tsx url( 0
+code search Ca4-CardLeader.tsx data: 0
+code search Ca4-CardLeader.tsx http 0
+code search Ca4-CardLeader.tsx <img 0
+code search Ca4-CardLeader.tsx url( 0
+UNEXPECTED RESULTS: 0
+tmp CardLeader (CassiaRavilla, Captured): 1559 of 1560 background pixels beside the portrait, rows 1-39 (above the shade), match Captured.json within 2 per channel; all 4 red pixels present; darker below, so the shade applies; card deleted
