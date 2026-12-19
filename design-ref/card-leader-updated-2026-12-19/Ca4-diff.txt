@@ -1,0 +1,10 @@
+## vs before/ (pre-Captured backup)
+135,136c135,137
+<    * @option Hospital Hospital */
+<   setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office' | 'Hospital';
+---
+>    * @option Hospital Hospital
+>    * @option Captured Captured */
+>   setting?: 'None' | 'ShipWindow' | 'ShipWindowMoving' | 'City' | 'Office' | 'Hospital' | 'Captured';
+## vs after/ (newest backup, Captured added)
+identical

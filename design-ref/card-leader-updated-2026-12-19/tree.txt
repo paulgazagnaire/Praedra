@@ -1,0 +1,77 @@
+{"file":{"id":"01M4XB1NAX45Y7V9FT3DQMTQK1","name":"Praedra"},"contentHash":{"tokens":"811c9dc5"}}
+{"summaries":[{"summary":"Frame <div> "CardLeaderUpdated" (a2OWP) 128×133
+  Frame <div> "picture" (a2OWZ) 120×72 [instance of Ca3]
+    SVG <svg> "Background" (a2OWZ.b) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#6B6355) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#554D41) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#756E61) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#7D7364) 116×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#7F776A) 120×71
+      SVGVisualElement <path> "Path" (a2OWZ.f@#827C70) 115×68
+      SVGVisualElement <path> "Path" (a2OWZ.f@#AFA696) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#CAC5B9) 117×55
+      SVGVisualElement <path> "Path" (a2OWZ.f@#8D8779) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#8A8071) 116×71
+      SVGVisualElement <path> "Path" (a2OWZ.f@#A49A8A) 120×68
+      SVGVisualElement <path> "Path" (a2OWZ.f@#988E7F) 120×66
+    Rectangle <div> "Shade" (a2OWZ.d) 120×32
+    SVG <svg> "Portrait" (a2OWZ.c) 120×72
+      SVGVisualElement <path> "Path" (a2OWZ.f@#515058) 68×70
+      SVGVisualElement <path> "Path" (a2OWZ.f@#896352) 32×48
+      SVGVisualElement <path> "Path" (a2OWZ.f@#AE8571) 32×47
+      SVGVisualElement <path> "Path" (a2OWZ.f@#3B4256) 66×69
+      SVGVisualElement <path> "Path" (a2OWZ.f@#323A50) 68×68
+      SVGVisualElement <path> "Path" (a2OWZ.f@#1E2431) 73×68
+      SVGVisualElement <path> "Path" (a2OWZ.f@#252F40) 67×68
+      SVGVisualElement <path> "Path" (a2OWZ.f@#403540) 27×47
+      SVGVisualElement <path> "Path" (a2OWZ.f@#0D0F0F) 70×66
+      SVGVisualElement <path> "Path" (a2OWZ.f@#D3A584) 32×42
+      SVGVisualElement <path> "Path" (a2OWZ.f@#FDE0BB) 24×41
+      SVGVisualElement <path> "Path" (a2OWZ.f@#F7C6A0) 26×41
+      SVGVisualElement <path> "Path" (a2OWZ.f@#F6B38C) 31×40
+  Text <div> "name" (a2OX0) 118×40 "Cassia\
+Ravilla"
+  Frame "icon-leaders-injured-good" (a2PAB) 32×32
+    Rectangle "Rectangle" (a2PAC) 2×6
+    Rectangle "Rectangle" (a2PAD) 2×8
+    Rectangle "Rectangle" (a2PAE) 2×12
+    Rectangle "Rectangle" (a2PAF) 2×2
+    Rectangle "Rectangle" (a2PAG) 4×2
+    Rectangle "Rectangle" (a2PAH) 2×2
+    Rectangle "Rectangle" (a2PAI) 2×2
+    Rectangle "Rectangle" (a2PAJ) 6×2
+    Rectangle "Rectangle" (a2PAK) 4×2
+    Rectangle "Rectangle" (a2PAL) 6×2
+    Rectangle "Rectangle" (a2PAM) 2×4
+    Rectangle "Rectangle" (a2PAN) 2×2
+    Rectangle "Rectangle" (a2PAO) 4×2
+    Rectangle "Rectangle" (a2PAP) 2×6","nodeId":"a2OWP","depth":10},{"summary":"Frame "row-leader-status" (a2OX6) 1432×76
+  Frame "cell-Injured" (a2OX7) 88×76
+    Frame "tile" (a2OX8) 48×48
+      Frame "icon-leaders-injured-good" (a2OX9) 32×32
+        Rectangle "Rectangle" (a2OXA) 2×6
+        Rectangle "Rectangle" (a2OXB) 2×8
+        Rectangle "Rectangle" (a2OXC) 2×12
+        Rectangle "Rectangle" (a2OXD) 2×2
+        Rectangle "Rectangle" (a2OXE) 4×2
+        Rectangle "Rectangle" (a2OXF) 2×2
+        Rectangle "Rectangle" (a2OXG) 2×2
+        Rectangle "Rectangle" (a2OXH) 6×2
+        Rectangle "Rectangle" (a2OXI) 4×2
+        Rectangle "Rectangle" (a2OXJ) 6×2
+        Rectangle "Rectangle" (a2OXK) 2×4
+        Rectangle "Rectangle" (a2OXL) 2×2
+        Rectangle "Rectangle" (a2OXM) 4×2
+        Rectangle "Rectangle" (a2OXN) 2×6
+    Text "Injured" (a2OXO) 88×20 "Injured"
+  Frame "cell-Injured, 16 px" (a2OXP) 88×76
+    Frame "tile" (a2OXQ) 48×48
+      Frame "icon-leaders-injured8-good" (a2OXR) 16×16
+        Rectangle "Rectangle" (a2OXS) 2×4
+        Rectangle "Rectangle" (a2OXT) 2×2
+        Rectangle "Rectangle" (a2OXU) 2×6
+        Rectangle "Rectangle" (a2OXV) 4×2
+        Rectangle "Rectangle" (a2OXW) 2×2
+        Rectangle "Rectangle" (a2OXX) 2×2
+        Rectangle "Rectangle" (a2OXY) 2×2
+    Text "Injured, 16 px" (a2OXZ) 88×20 "Injured, 16 px"","nodeId":"a2OX6","depth":10}]}

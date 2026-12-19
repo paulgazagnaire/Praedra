@@ -1,0 +1,48 @@
+Frame <div> "CardShip" (a2P4W) 128×173
+  Frame <div> "picture" (a2P4X) 120×72
+    Frame <div> "game-icon-ship-edict" (a2P4Y) 64×32
+      Rectangle <div> "Rectangle" (a2P4Z) 2×2
+      Rectangle <div> "Rectangle" (a2P50) 4×2
+      Rectangle <div> "Rectangle" (a2P51) 2×2
+      Rectangle <div> "Rectangle" (a2P52) 4×2
+      Rectangle <div> "Rectangle" (a2P53) 6×2
+      Rectangle <div> "Rectangle" (a2P54) 6×2
+      Rectangle <div> "Rectangle" (a2P55) 48×2
+      Rectangle <div> "Rectangle" (a2P56) 2×2
+      Rectangle <div> "Rectangle" (a2P57) 54×2
+      Rectangle <div> "Rectangle" (a2P58) 4×2
+      Rectangle <div> "Rectangle" (a2P59) 2×2
+      Rectangle <div> "Rectangle" (a2P5A) 54×2
+      Rectangle <div> "Rectangle" (a2P5B) 2×2
+      Rectangle <div> "Rectangle" (a2P5C) 50×2
+      Rectangle <div> "Rectangle" (a2P5D) 4×2
+      Rectangle <div> "Rectangle" (a2P5E) 2×2
+      Rectangle <div> "Rectangle" (a2P5F) 46×2
+      Rectangle <div> "Rectangle" (a2P5G) 4×2
+      Rectangle <div> "Rectangle" (a2P5H) 2×2
+      Rectangle <div> "Rectangle" (a2P5I) 40×2
+      Rectangle <div> "Rectangle" (a2P5J) 10×2
+      Rectangle <div> "Rectangle" (a2P5K) 2×2
+      Rectangle <div> "Rectangle" (a2P5L) 36×2
+      Rectangle <div> "Rectangle" (a2P5M) 10×2
+      Rectangle <div> "Rectangle" (a2P5N) 42×2
+      Rectangle <div> "Rectangle" (a2P5O) 36×2
+  Frame "Frame" (a2P5P) 118×80
+    Frame "Frame" (a2P5Q) 46×20
+      Frame "icon-tile-arrow-right-words" (a2P5R) 6×10
+        Rectangle "Rectangle" (a2P5S) 2×2
+        Rectangle "Rectangle" (a2P5T) 4×2
+        Rectangle "Rectangle" (a2P5U) 6×2
+        Rectangle "Rectangle" (a2P5V) 4×2
+        Rectangle "Rectangle" (a2P5W) 2×2
+      Text "ADMIRAL" (a2P5X) 32×20 "Edict"
+    Frame "Frame" (a2P5Y) 102×60
+      Frame "Frame" (a2P5Z) 102×20
+        Text "ADMIRAL" (a2P60) 63×20 "Squadrons"
+        Text "ADMIRAL" (a2P6S) 33×20 "12/12"
+      Frame "Frame" (a2P6T) 102×20
+        Text "ADMIRAL" (a2P6U) 42×20 "Troops"
+        Text "ADMIRAL" (a2P6V) 19×20 "4/9"
+      Frame "Frame" (a2P6W) 102×20
+        Text "ADMIRAL" (a2P6X) 24×20 "Hull"
+        Text "ADMIRAL" (a2P6Y) 61×20 "5000/5000"
