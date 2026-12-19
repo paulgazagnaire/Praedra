@@ -169,6 +169,22 @@ public partial class GameScreen
     /// <summary>Let every picked unit card go, as Esc would.</summary>
     internal void ClearUnitPicks() => ClearPicks();
 
+    /// <summary>The height each leader card's name area asks for in the open windows (every tab, shown or not), in the window's own theme:
+    /// Paul's card-leader-reference (2026-12-19) wants every one 40 px, a one-line name as a two-line one.</summary>
+    internal List<(string Name, float H)> LeaderNameHeights()
+    {
+        var found = new List<(string, float)>();
+        var seen = new HashSet<ulong>();
+        void Walk(Node n)
+        {
+            if (n == null) return;
+            if (n is Label l && l.HasMeta("card_name") && seen.Add(l.GetInstanceId())) found.Add((l.Text.Replace('\n', ' '), l.GetCombinedMinimumSize().Y));
+            foreach (var k in n.GetChildren()) Walk(k);
+        }
+        foreach (var w in _mgWins.ToList()) { Walk(w.Head); foreach (var pg in w.Pages.Values) Walk(pg.Page); Walk(w.Body); }
+        return found;
+    }
+
     /// <summary>The background of every card of this leader in the open windows (every tab, shown or not), as LeaderArt names it
     /// ("ShipWindow", "City"...); "sprite" for a card with no portrait; empty with no card.</summary>
     internal List<string> LeaderArtOf(string name)

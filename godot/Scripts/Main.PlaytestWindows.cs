@@ -49,6 +49,10 @@ public partial class Main
         Expect(gs.Click($"Tab Ground {sys} Fleets") && gs.MgTab($"Ground {sys}") == "Fleets", "a click on the Fleets tab shows it");
         Expect(gs.Click($"Open {fleet.Name}"), $"the Fleets tab's Open button opens {fleet.Name}");
         gs.PlayRefresh();
+        // every leader card the same height (Paul 2026-12-19, "card-leader-reference"): each name area 40 px in the window, one line or two
+        var names = gs.LeaderNameHeights();
+        Expect(names.Count > 0 && names.All(n => n.H == 40), "every leader card's name is 40 px high, one line or two: "
+            + string.Join(", ", names.Select(n => $"{n.Name} {n.H}")));
         Expect(gs.MgmtCount == 2 && gs.MgHasZone($"Fleet {fid} Admiral") && gs.MgHasZone($"Fleet {fid} Passengers"), "the fleet window opens beside it, with its posts and passengers");
         // a hover card stays while you read it when a day passes (Paul 2026-11-19), and the window catches up once the mouse moves off
         var (tipHeld, tipCaught, tipText) = gs.PlayTipHold($"Ground {sys}");
@@ -69,11 +73,6 @@ public partial class Main
         Expect(lead.AttachedFleet == fid && lead.Post == post, $"next day {lname} is aboard {fleet.Name} as {GameSession.PostWords(post)}");
         // Paul's leader cards (Paper, 2026-12-18): the portrait over where the leader is; leaders with no portrait yet keep their sprite
         bool art = LeaderArt.Has(lname);
-        // every leader card the same height (Paul 2026-12-19, "card-leader-reference"): a one-line name takes the two lines' room
-        var oneLine = GameScreen.LeaderName("Nine"); var twoLines = GameScreen.LeaderName(GameSession.CardName("Cassia Ravilla"));
-        float h1 = oneLine.GetCombinedMinimumSize().Y, h2 = twoLines.GetCombinedMinimumSize().Y;
-        oneLine.Free(); twoLines.Free();
-        Expect(h1 == 40 && h2 == 40, $"a one-line leader name is as high as a two-line one, 40 px, so every leader card is the same height ({h1} vs {h2})");
         gs.PlayRefresh();
         // the hover card's last notes keep the old hover's how-to lines (Ponytail on #641): aboard a fleet, how to land them
         Expect(gs.LeaderTipWords(lname) is { } aboardTip && aboardTip.Any(w => w.StartsWith("To land them, drag them onto", StringComparison.Ordinal)),
