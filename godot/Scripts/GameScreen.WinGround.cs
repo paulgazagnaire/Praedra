@@ -260,7 +260,7 @@ public partial class GameScreen
             var way = FleetSection("On the way", 16, coming.Count.ToString(), $"Sent here from other systems. They take their place when they reach {n}.");
             var flow = CardFlow(new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore });
             foreach (var c in coming)
-                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(S.CharName(c.Id)),
+                flow.AddChild(FleetCard(LeaderFacePic(c.Id), GameSession.CardName(S.CharName(c.Id)),
                     Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             way.AddChild(flow);
         }

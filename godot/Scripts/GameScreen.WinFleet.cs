@@ -42,7 +42,9 @@ public partial class GameScreen
     const int CardW = 136, CardPicH = 80;
     const int CardGapX = (FleetBodyW - 3 * CardW) / 2, CardGapY = 16;
     const int LeaderNameH = 2 * 20;   // a leader's name area: two 20 px lines, whatever the name (Paul 2026-12-19, "card-leader-reference")
-    const int LeaderCardH = CardPicH + 4 + LeaderNameH + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
+    // a leader's card, Paul's CardLeader component (Paper "CardLeaderUpdated", 2026-12-19): 128 x 133, the card colour in a 1 px line,
+    // radius 2; the picture 120 x 72 4 px in, 8 px, the name's two 20 px lines, 9 px under them (8 and the line). An empty post is as big.
+    const int LeaderCardW = 128, LeaderCardH = 4 + LeaderArt.H + 8 + LeaderNameH + 9;
     const int WideEmptyH = 100;   // the design's full-width "Drop regiments here to load them" (the frames of 2026-11-28: 100 px)
 
     static readonly string[] HitNames = { "shield generator", "weapons", "hold beam", "sub-light engines", "jump drive", "damage control" };
@@ -631,7 +633,7 @@ public partial class GameScreen
             foreach (var c in ls)
             {
                 string name = S.CharName(c.Id);
-                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
+                flow.AddChild(FleetCard(LeaderFacePic(c.Id), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             }
             foreach (var x in fs) flow.AddChild(FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), S.NameOf(x), Arrives(x.Transit, $"{Ui.Count(x.Ships.Count, "ship", "ships")}, to merge"), ghost: true));
             way.AddChild(flow);
@@ -957,6 +959,7 @@ public partial class GameScreen
         p.MouseFilter = MouseFilterEnum.Pass; p.CustomMinimumSize = new Vector2(CardW, 0);
         p.SetMeta("card", "card");
         p.AddThemeStyleboxOverride("panel", CardBox(new Color(0, 0, 0, 0)));
+        if (leader) return LeaderFace(p, pic, name, sub, ghost, chip, hurt);
         var v = Boxed(new VBoxContainer(), 4);
         p.AddChild(v);
         // the dark tile behind the picture (Paul 2026-11-24, "I need the dark tile behind pictures everywhere for now"); the sprite itself
@@ -967,10 +970,11 @@ public partial class GameScreen
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.AddChild(pic);
         tile.AddChild(center);
-        if (chip != null) tile.AddChild(StatusChip(chip));
-        if (hurt) tile.AddChild(InjuredMark());
+        // the picture's corner, then 4 px in
+        if (chip != null) tile.AddChild(StatusChip(chip, (CardW - LeaderArt.W) / 2 + 4, (CardPicH - LeaderArt.H) / 2 + 4));
+        if (hurt) tile.AddChild(InjuredMark((CardW - LeaderArt.W) / 2 + 4, (CardPicH - LeaderArt.H) / 2 + 4));
         v.AddChild(tile);
-        v.AddChild(leader ? LeaderName(name) : CardLine(KeepNumeral(name), Look.Text, nameLines));
+        v.AddChild(CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
         foreach (var m in more) v.AddChild(m);
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
@@ -978,13 +982,55 @@ public partial class GameScreen
     }
 
     /// <summary>
+    /// A leader's card as Paul's CardLeader component (Paper "CardLeaderUpdated", 2026-12-19): one box of the card colour #0C0F17 in a
+    /// 1 px #182139 line, radius 2, holding the picture (120 x 72, 4 px in) and, 8 px under it, the name in two 20 px lines, centred, so
+    /// the name is IN the card (Paul 2026-12-20: "Make sure the leader's name is in the card"). The status chip and the injured icon sit
+    /// on the picture, 4 px in from its edges. The picked line stays 3 px outside, as every card.
+    /// </summary>
+    PanelContainer LeaderFace(PanelContainer p, Control pic, string name, string sub, bool ghost, string chip, bool hurt)
+    {
+        p.CustomMinimumSize = new Vector2(LeaderCardW, 0);
+        if (sub == null) p.SetMeta("leader_card", name);   // a leader on the way says when they arrive under the card, so it is taller
+        p.AddChild(LeaderFaceBox(pic, name, chip, hurt, sub, ghost));
+        if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
+        return p;
+    }
+
+    /// <summary>A leader's picture by id, as their card shows it now (portrait over where they are, or the role sprite): for the cards
+    /// that stand in for a leader, a drop shown before the day applies it and a leader on the way.</summary>
+    Control LeaderFacePic(int id) =>
+        Cm.Get(id) is { } c ? LeaderPicture(c, true, BackgroundOf(c)) : LeaderPic(id, Ui.You);
+
+    /// <summary>The face of a leader's card (also the drag preview's): the box, the picture with its marks, the name.</summary>
+    static PanelContainer LeaderFaceBox(Control pic, string name, string chip, bool hurt, string sub = null, bool ghost = false)
+    {
+        var face = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(LeaderCardW, LeaderCardH) };
+        var look = Look.Box(Look.PicTile, Look.Edge, 1, 1, 1, 1);
+        look.SetCornerRadiusAll(2);
+        look.ContentMarginLeft = look.ContentMarginRight = look.ContentMarginTop = 4; look.ContentMarginBottom = 9;
+        face.AddThemeStyleboxOverride("panel", look);
+        var v = Boxed(new VBoxContainer(), 8);
+        face.AddChild(v);
+        var tile = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(LeaderArt.W, LeaderArt.H) };
+        tile.AddThemeStyleboxOverride("panel", Look.Box(Look.PicTile));   // behind a role sprite while a leader has no portrait
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.AddChild(pic);
+        tile.AddChild(center);
+        if (chip != null) tile.AddChild(StatusChip(chip, 4, 4));
+        if (hurt) tile.AddChild(InjuredMark(4, 4));
+        v.AddChild(tile);
+        v.AddChild(LeaderName(name));
+        if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1, LeaderArt.W));
+        return face;
+    }
+
+    /// <summary>
     /// A leader's status on their picture (Paul 2026-12-19: "a placeholder" until his status chip, tomorrow): words in a rectangle at the
     /// picture's top right, 4 px in from its edges, so the card keeps one height. Dark fill a little see-through and a quiet 1 px line,
     /// the words in the cards' ink: it reads at a glance without being the brightest thing on the screen.
     /// </summary>
-    internal static Control StatusChip(string words)
+    internal static Control StatusChip(string words, int inX, int inY)
     {
-        int inX = (CardW - LeaderArt.W) / 2 + 4, inY = (CardPicH - LeaderArt.H) / 2 + 4;   // the picture's top right, then 4 px in
         var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_top", inY);
         place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_bottom", inY);
@@ -1012,9 +1058,8 @@ public partial class GameScreen
     /// The injured icon on a leader's picture, as Paul drew it on his CardLeaderUpdated frame (2026-12-19): the green heartbeat line at
     /// 2x in a 32 x 32 box of the card colour at 70%, radius 1, at the picture's bottom right, 4 px in from its edges.
     /// </summary>
-    internal static Control InjuredMark()
+    internal static Control InjuredMark(int inX, int inY)
     {
-        int inX = (CardW - LeaderArt.W) / 2 + 4, inY = (CardPicH - LeaderArt.H) / 2 + 4;   // the picture's bottom right, then 4 px in
         var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_bottom", inY);
         place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_top", inY);
@@ -1036,18 +1081,18 @@ public partial class GameScreen
     {
         var t = CardLine(KeepNumeral(name), Look.Text, 2);
         t.AddThemeConstantOverride("line_spacing", 0);   // the windows' 20 px line is in the face, wherever the label is measured
-        t.CustomMinimumSize = new Vector2(CardW, LeaderNameH);   // as the empty post's LeaderCardH
+        t.CustomMinimumSize = new Vector2(LeaderArt.W, LeaderNameH);   // the picture's width, inside the card's box
         t.VerticalAlignment = VerticalAlignment.Center;
         t.SetMeta("card_name", "leader");
         return t;
     }
 
     /// <summary>A line of a card: 16 px, centred on the card's width, cut with "…" past <paramref name="lines"/> lines.</summary>
-    static Label CardLine(string words, Color ink, int lines)
+    static Label CardLine(string words, Color ink, int lines, int width = CardW)
     {
         var t = Look.Words(words, 12, ink);
         t.HorizontalAlignment = HorizontalAlignment.Center;
-        t.CustomMinimumSize = new Vector2(CardW, 0);
+        t.CustomMinimumSize = new Vector2(width, 0);
         if (lines > 1) { t.AutowrapMode = TextServer.AutowrapMode.Word; t.MaxLinesVisible = lines; }
         else t.ClipText = true;
         t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
@@ -1057,7 +1102,7 @@ public partial class GameScreen
     /// <summary>An empty place: dashed #182139, its words centred. A card's size by default (the design's "Drop a leader here", 96 x 84);
     /// the Fighters and Troops tabs pass the page's width (the design's "Drop regiments here to load them", 80 px high). A label, so a drop
     /// shown before the day applies it takes its place.</summary>
-    static Label EmptyCard(string words, float width = CardW, float height = LeaderCardH)
+    static Label EmptyCard(string words, float width = LeaderCardW, float height = LeaderCardH)
     {
         var box = new DashedBox { Ink = Look.Outline };
         box.ContentMarginLeft = box.ContentMarginRight = 12; box.ContentMarginTop = box.ContentMarginBottom = 8;
@@ -1197,7 +1242,7 @@ public partial class GameScreen
         bool hand = Me == Side.Hand;
         switch (d.Kind)
         {
-            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderPic(d.Id, Ui.You), GameSession.CardName(name), sub, ghost: true, leader: true);
+            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderFacePic(d.Id), GameSession.CardName(name), sub, ghost: true, leader: true);
             case 'M': return FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), ThingName(d), sub, ghost: true);
             case 'S' when S.Host.Economy.Find(d.Id) is { } ship: { var r = ShipCard(ship); r.Modulate = new Color(1, 1, 1, 0.62f); return r; }
             default:

@@ -171,6 +171,21 @@ public partial class GameScreen
 
     /// <summary>The height each leader card's name area asks for in the open windows (every tab, shown or not), in the window's own theme:
     /// Paul's card-leader-reference (2026-12-19) wants every one 40 px, a one-line name as a two-line one.</summary>
+    /// <summary>The size each leader card asks for in the open windows: Paul's CardLeader is one 128 x 133 box with the name inside.</summary>
+    internal List<(string Name, Vector2 Size)> LeaderCardSizes()
+    {
+        var found = new List<(string, Vector2)>();
+        var seen = new HashSet<ulong>();
+        void Walk(Node n)
+        {
+            if (n == null) return;
+            if (n is Control c && c.HasMeta("leader_card") && seen.Add(c.GetInstanceId())) found.Add((c.GetMeta("leader_card").AsString().Replace('\n', ' '), c.GetCombinedMinimumSize()));
+            foreach (var k in n.GetChildren()) Walk(k);
+        }
+        foreach (var w in _mgWins.ToList()) { Walk(w.Head); foreach (var pg in w.Pages.Values) Walk(pg.Page); Walk(w.Body); }
+        return found;
+    }
+
     internal List<(string Name, float H)> LeaderNameHeights()
     {
         var found = new List<(string, float)>();
