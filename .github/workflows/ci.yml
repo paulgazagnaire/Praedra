@@ -94,7 +94,8 @@ jobs:
   # seeds, AI levels, start presets, a passive Hand run by Sibyl, switch variants and the old saves (core.tests/Setup/saves), with a save and
   # load on the way, and fails on any crash, hung day, stuck fleet, delivery or mission, or dangling id (sim hunt, sim/Hunt.cs). The report
   # is uploaded as the run's "hunt-report" artifact; the Dev lead copies findings to the shared crash log (praedra/qa/crash-log.md).
-  # Weekly, not nightly: about 70 games on the runner's 2 cores take about 45 minutes of Actions time. The seeds move on every week (week
+  # Weekly, not nightly: about 70 games on the runner's 2 cores took about 45 minutes of Actions time
+  # to day 3000; since the 5000-day cap with the stall stop (Paul 2026-12-19, sim/Hunt.cs) expect up to about 1.6 times that. The seeds move on every week (week
   # number x 12), so the weekly runs keep covering new games; a full sweep (hundreds of games) runs by hand in a cloud session.
   hunt:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 0') || github.event_name == 'workflow_dispatch'
