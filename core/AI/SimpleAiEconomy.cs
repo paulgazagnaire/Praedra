@@ -1070,7 +1070,7 @@ public sealed partial class SimpleAi
             string transport = _p.Transport(_side);
             // FerryShips (SimpleAiFerry.cs): a ferry missing while the network leaves worlds to serve counts as troop room short
             bool ferryShort = FerryOn && FerryNeeds().Count > 0
-                && Ferries().Count + eco.Objects.Count(o => !o.Completed && o.Class == transport && eco.OwnerOf(o) == _side) < _p.FerryShips;
+                && Ferries().Count + eco.Objects.Count(o => !o.Completed && o.Class == transport && eco.OwnerOf(o) == _side) < FerryCount;
             if ((troopCap < _p.TroopCapacityTarget || ferryShort) && Available(transport) && !transportOrdered
                 && !(OptionalBuildsPaidOn && OptionalRefinedLeft < eco.Costs.Get(transport).Cost)) // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
             {
