@@ -14,11 +14,12 @@ using Praedra.Core.Setup;
 internal static class Hunt
 {
     public const string Usage = """
-          dotnet run --project sim -c Release -- hunt [--seeds 1-24] [--days 3000] [--levels ee,mm,hh,mh,hm,eh] [--presets all] [--idle-seeds 1-8]
+          dotnet run --project sim -c Release -- hunt [--seeds 1-24] [--days 5000] [--stall-days 1000] [--levels ee,mm,hh,mh,hm,eh] [--presets all] [--idle-seeds 1-8]
                                                       [--variant-seeds 1-8] [--saves DIR[,DIR]] [--save-days 600] [--jobs N] [--hang-seconds 120]
                                                       [--report hunt.md]
         hunt plays seeds x level pairs (Hand level then Collective level: e easy, m medium, h hard; fog on), each seed from one start preset in turn
-        (--presets all: Easy, MedA, MedE, HardA, HardE; or a list such as med_a,med_e), to --days or a win. --idle-seeds adds, per seed, a game where
+        (--presets all: Easy, MedA, MedE, HardA, HardE; or a list such as med_a,med_e), to --days, a win or a stall (from day 3000, --stall-days days in which neither side's
+        held worlds moved by 2% of the galaxy; 0 = never; core/AI/StallWatch.cs, Paul 2026-12-19). --idle-seeds adds, per seed, a game where
         the Hand gives no orders but Sibyl runs both her jobs, against a Medium and a Hard Collective (a human who leaves the game to Sibyl).
         --variant-seeds adds Medium mirror games under other rules (Classic battles, New support, Classic control, no incidents). --saves plays on
         every save file in those folders (*.txt, *.json) with Medium AIs for --days more days. Every game saves and loads itself at each of
@@ -34,7 +35,7 @@ internal static class Hunt
     public static int Run(string[] a)
     {
         var seeds = Enumerable.Range(1, 24).ToList();
-        int days = 3000, jobs = Environment.ProcessorCount, hangSeconds = 120;
+        int days = StallWatch.DefaultMaxDays, stallDays = StallWatch.DefaultStallDays, jobs = Environment.ProcessorCount, hangSeconds = 120;
         string levels = "ee,mm,hh,mh,hm,eh", presets = "all";
         List<int> idleSeeds = Enumerable.Range(1, 8).ToList(), variantSeeds = Enumerable.Range(1, 8).ToList(), saveDays = new() { 600 };
         var saveDirs = new List<string>();
@@ -47,6 +48,7 @@ internal static class Hunt
             {
                 case "--seeds": seeds = Tourney.ParseSeeds(Next()); break;
                 case "--days": days = int.TryParse(Next(), out var d) && d > 0 ? d : throw new ArgumentException("--days must be a positive integer."); break;
+                case "--stall-days": stallDays = int.TryParse(Next(), out var sd) && sd >= 0 ? sd : throw new ArgumentException("--stall-days must be 0 or a positive integer."); break;
                 case "--levels": levels = Next(); break;
                 case "--presets": presets = Next(); break;
                 case "--idle-seeds": idleSeeds = SeedsOrNone(Next()); break;
@@ -86,7 +88,7 @@ internal static class Hunt
         });
         var runner = Task.Run(() => Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = jobs }, job =>
         {
-            var r = PlayOne(job, saveDays, problems, progress, clock);
+            var r = PlayOne(job, saveDays, stallDays, problems, progress, clock);
             progress.TryRemove(job.Label, out _);
             returned[job.Label] = true;
             if (r != null) finished.Add(r.Value);
@@ -155,7 +157,7 @@ internal static class Hunt
         _ => throw new ArgumentException($"--levels: '{c}' is not e, m or h."),
     };
 
-    private static (string Label, Side? Winner, int Day, long SlowestMs, double Seconds)? PlayOne(Job job, List<int> saveDays, ConcurrentBag<Problem> problems,
+    private static (string Label, Side? Winner, int Day, long SlowestMs, double Seconds)? PlayOne(Job job, List<int> saveDays, int stallDays, ConcurrentBag<Problem> problems,
                                                                 ConcurrentDictionary<string, (int, long)> progress, Stopwatch clock)
     {
         long started = clock.ElapsedTicks;
@@ -170,10 +172,12 @@ internal static class Hunt
         (match, sibyl) = Attach(host, job);
         long slowest = 0;
         int lastCheck = -1;
+        var watch = new StallWatch { MaxDays = endDay, StallDays = stallDays > 0 ? stallDays : int.MaxValue };
         try
         {
             progress[job.Label] = (host.Game.Day, clock.ElapsedTicks);
-            while (host.Game.Day < endDay && host.Victory.Winner == null)
+            watch.Observe(host);
+            while (!watch.Done)
             {
                 int before = host.Game.Day;
                 long t0 = clock.ElapsedTicks;
@@ -195,6 +199,7 @@ internal static class Hunt
                     host = loaded;
                     (match, sibyl) = Attach(host, job);
                 }
+                watch.Observe(host);
             }
         }
         catch (Exception e)

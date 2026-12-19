@@ -10,26 +10,33 @@ using Praedra.Core.Setup;
 internal static class Tourney
 {
     public const string Usage = """
-          dotnet run --project sim -- tourney [--a hard] [--b medium] [--seeds 1-16] [--days 3000] [--jobs 4] [--csv out.csv] [--verbose] [--a-params K=V,...] [--b-params K=V,...] [--hand-params K=V,...] [--collective-params K=V,...] [--settings K=V,...]
+          dotnet run --project sim -- tourney [--a hard] [--b medium] [--seeds 1-16] [--days 5000] [--stall-days 1000] [--stall-from 3000] [--jobs 4] [--csv out.csv] [--verbose] [--a-params K=V,...] [--b-params K=V,...] [--hand-params K=V,...] [--collective-params K=V,...] [--settings K=V,...]
         tourney plays the simple AI at level A against level B (easy, medium, hard; core/AI/AiLevel.cs), fog on for both, from the MedA start:
         every seed once with A as the Hand and once with A as the Collective. It prints, per level and side, the wins, the median win day, the day
         the Hand's own picture first showed the true Hearth, and each level's mean share of the systems the two sides hold at the end (a win
         counts 100%, a loss 0%). --a-params / --b-params set SimpleAiParams values on top of a level (e.g. "MilitaryEvery=1,ScoutCount=8"; ints and
         bools), to try a knob before it becomes part of a level. --hand-params / --collective-params do the same for whichever level plays that side,
         on top of --a-params / --b-params (e.g. only the Hand shields its capital, as a huma Hand player would). --seeds takes a range (1-16), a list (1,4,9) or a count (16 = 1-16). --jobs plays that many games at once.
+        A game stops on a win, on a stall or at --days (core/AI/StallWatch.cs; Paul 2026-12-19): a stall is --stall-days days (0 = never) in which
+        neither side's held worlds moved by 2% of the galaxy, counted only from day --stall-from on (0 = any day). Every game is also scored at
+        day 3000 (winner by then, worlds held that day), printed as the "by day 3000" lines and the *_3000 csv columns, to compare with older runs.
         """;
 
     private sealed record GameResult(int Seed, bool AIsHand, AiLevel HandLevel, AiLevel CollectiveLevel, Side? Winner, int Day, int HandSystems,
-                                     int CollectiveSystems, int? HqFoundDay, int HandCaptures, int CollectiveCaptures, EndgameWhatIf WhatIf)
+                                     int CollectiveSystems, int? HqFoundDay, int HandCaptures, int CollectiveCaptures, EndgameWhatIf WhatIf,
+                                     StallWatch.Score At3000, string End)
     {
         /// <summary>Share (percent) of the systems the two sides hold at the end for <paramref name="side"/>; a win is 100, a loss 0.</summary>
         public double Share(Side side) => Winner is Side w ? (w == side ? 100 : 0)
             : 100.0 * (side == Side.Hand ? HandSystems : CollectiveSystems) / Math.Max(1, HandSystems + CollectiveSystems);
+        /// <summary>The same share at day 3000 (the old runs' end), from the winner by then and the worlds held that day.</summary>
+        public double Share3000(Side side) => At3000.Winner is Side w ? (w == side ? 100 : 0)
+            : 100.0 * (side == Side.Hand ? At3000.HandSystems : At3000.CollectiveSystems) / Math.Max(1, At3000.HandSystems + At3000.CollectiveSystems);
     }
 
     public static int Run(string[] a)
     {
-        AiLevel la = AiLevel.Hard, lb = AiLevel.Medium; string? pa = null, pb = null, pe = null, pal = null, ps = null; int days = 3000, jobs = Environment.ProcessorCount; string? csv = null; bool verbose = false;
+        AiLevel la = AiLevel.Hard, lb = AiLevel.Medium; string? pa = null, pb = null, pe = null, pal = null, ps = null; int days = StallWatch.DefaultMaxDays, stallDays = StallWatch.DefaultStallDays, stallFrom = StallWatch.DefaultScoreDay, jobs = Environment.ProcessorCount; string? csv = null; bool verbose = false;
         var seeds = Enumerable.Range(1, 16).ToList();
         for (int i = 0; i < a.Length; i++)
         {
@@ -40,6 +47,8 @@ internal static class Tourney
                 case "--a": la = AiLevels.Parse(Next()) ?? throw new ArgumentException("--a must be easy, medium or hard."); break;
                 case "--b": lb = AiLevels.Parse(Next()) ?? throw new ArgumentException("--b must be easy, medium or hard."); break;
                 case "--days": days = int.TryParse(Next(), out var d) && d > 0 ? d : throw new ArgumentException("--days must be a positive integer."); break;
+                case "--stall-days": stallDays = int.TryParse(Next(), out var sd) && sd >= 0 ? sd : throw new ArgumentException("--stall-days must be 0 or a positive integer."); break;
+                case "--stall-from": stallFrom = int.TryParse(Next(), out var sf) && sf >= 0 ? sf : throw new ArgumentException("--stall-from must be 0 or a positive integer."); break;
                 case "--jobs": jobs = int.TryParse(Next(), out var j) && j > 0 ? j : throw new ArgumentException("--jobs must be a positive integer."); break;
                 case "--seeds": seeds = ParseSeeds(Next()); break;
                 case "--csv": csv = Next(); break;
@@ -56,14 +65,14 @@ internal static class Tourney
         var paramsA = WithOverrides(AiLevels.For(la), pa); var paramsB = WithOverrides(AiLevels.For(lb), pb);
         var sides = SideParams(paramsA, paramsB, pe, pal); // checks --hand-params / --collective-params here, before any game (QA-28)
         var settings = SettingsWith(ps);
-        Console.WriteLine($"Tournament: {la}{(pa != null ? " [" + pa + "]" : "")} (A) against {lb}{(pb != null ? " [" + pb + "]" : "")} (B){(pe != null ? ", Hand [" + pe + "]" : "")}{(pal != null ? ", Collective [" + pal + "]" : "")}, seeds {string.Join(",", seeds)}, up to {days} days, fog on, {jobs} at once{(ps != null ? ", settings " + ps : "")}.");
+        Console.WriteLine($"Tournament: {la}{(pa != null ? " [" + pa + "]" : "")} (A) against {lb}{(pb != null ? " [" + pb + "]" : "")} (B){(pe != null ? ", Hand [" + pe + "]" : "")}{(pal != null ? ", Collective [" + pal + "]" : "")}, seeds {string.Join(",", seeds)}, up to {days} days{(stallDays > 0 ? $" or a {stallDays}-day stall from day {stallFrom}" : "")}, fog on, {jobs} at once{(ps != null ? ", settings " + ps : "")}.");
         NewGame.Create(new NewGameOptions { Seed = seeds[0], Preset = StartPreset.MedA }); // loads the shared data once before the parallel games
         var games = seeds.SelectMany(s => new[] { (Seed: s, AEmp: true), (Seed: s, AEmp: false) }).ToList();
         var results = new ConcurrentBag<GameResult>();
         Parallel.ForEach(games, new ParallelOptions { MaxDegreeOfParallelism = jobs }, g =>
         {
             var (pEmp, pAll) = sides(g.AEmp);
-            var r = Play(g.Seed, g.AEmp, g.AEmp ? la : lb, g.AEmp ? lb : la, pEmp, pAll, days, settings);
+            var r = Play(g.Seed, g.AEmp, g.AEmp ? la : lb, g.AEmp ? lb : la, pEmp, pAll, new StallWatch { MaxDays = days, StallDays = stallDays > 0 ? stallDays : int.MaxValue, StallFrom = stallFrom }, settings);
             results.Add(r);
             if (verbose) lock (results) Console.WriteLine("  " + Line(r));
         });
@@ -81,36 +90,40 @@ internal static class Tourney
             Console.WriteLine($"  as the Collective: wins {asA.Count(r => r.Winner == Side.Collective)}/{asA.Count}, losses {asA.Count(r => r.Winner == Side.Hand)}, " +
                               $"median win day {Median(asA.Where(r => r.Winner == Side.Collective).Select(r => r.Day))}, mean share {Mean(asA.Select(r => r.Share(Side.Collective)))}%");
             Console.WriteLine($"  overall mean share {Mean(asE.Select(r => r.Share(Side.Hand)).Concat(asA.Select(r => r.Share(Side.Collective))))}%");
+            Console.WriteLine($"  by day 3000: as the Hand wins {asE.Count(r => r.At3000.Winner == Side.Hand)}/{asE.Count}, losses {asE.Count(r => r.At3000.Winner == Side.Collective)}; " +
+                              $"as the Collective wins {asA.Count(r => r.At3000.Winner == Side.Collective)}/{asA.Count}, losses {asA.Count(r => r.At3000.Winner == Side.Hand)}; " +
+                              $"overall mean share {Mean(asE.Select(r => r.Share3000(Side.Hand)).Concat(asA.Select(r => r.Share3000(Side.Collective))))}%");
         }
+        Console.WriteLine($"Ends: {all.Count(r => r.End == "win")} won, {all.Count(r => r.End == "stall")} stalled (median day {Median(all.Where(r => r.End == "stall").Select(r => r.Day))}), {all.Count(r => r.End == "cap")} at the day cap.");
         if (csv != null)
         {
             using var w = new StreamWriter(csv);
-            w.WriteLine("seed,a_is_hand,hand_level,collective_level,winner,day,hand_systems,collective_systems,hq_found_day,hand_captures,collective_captures," + EndgameWhatIf.CsvHeader);
+            w.WriteLine("seed,a_is_hand,hand_level,collective_level,winner,day,hand_systems,collective_systems,hq_found_day,hand_captures,collective_captures," + EndgameWhatIf.CsvHeader + ",end,winner_3000,hand_systems_3000,collective_systems_3000");
             foreach (var r in all)
                 w.WriteLine(string.Join(",", r.Seed, r.AIsHand, r.HandLevel, r.CollectiveLevel, r.Winner?.ToString() ?? "", r.Day, r.HandSystems, r.CollectiveSystems,
-                                        r.HqFoundDay?.ToString(CultureInfo.InvariantCulture) ?? "", r.HandCaptures, r.CollectiveCaptures, r.WhatIf.Csv()));
+                                        r.HqFoundDay?.ToString(CultureInfo.InvariantCulture) ?? "", r.HandCaptures, r.CollectiveCaptures, r.WhatIf.Csv(),
+                                        r.End, r.At3000.Winner?.ToString() ?? "", r.At3000.HandSystems, r.At3000.CollectiveSystems));
         }
         EndgameWhatIf.Print(all.Select(r => (r.Winner, r.Day, r.WhatIf)).ToList());
         Console.WriteLine($"Runtime: {games.Count} games in {clock.Elapsed.TotalSeconds:F0} s.");
         return 0;
     }
 
-    private static GameResult Play(int seed, bool aIsHand, AiLevel hand, AiLevel collective, SimpleAiParams pe, SimpleAiParams pa, int days, GameSettings? settings)
+    private static GameResult Play(int seed, bool aIsHand, AiLevel hand, AiLevel collective, SimpleAiParams pe, SimpleAiParams pa, StallWatch watch, GameSettings? settings)
     {
         var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = settings });
         var match = new AiMatch(host, pe, pa);
         int? found = null;
         var whatIf = new EndgameWhatIf();
-        while (host.Game.Day < days && host.Victory.Winner == null)
+        watch.Run(match, () =>
         {
-            match.Step();
             if (found == null && host.HqSystem != null && host.Fog.KnownHq(Side.Hand)?.System == host.HqSystem) found = host.Game.Day;
             whatIf.Observe(host);
-        }
+        });
         var caps = host.Game.Events.OfType<SystemCaptured>().ToList();
         int Held(Side s) => host.Game.State.SystemOwners.Count(kv => kv.Value == s);
         return new GameResult(seed, aIsHand, hand, collective, host.Victory.Winner, host.Game.Day, Held(Side.Hand), Held(Side.Collective), found,
-                              caps.Count(c => c.To == Side.Hand), caps.Count(c => c.To == Side.Collective), whatIf);
+                              caps.Count(c => c.To == Side.Hand), caps.Count(c => c.To == Side.Collective), whatIf, watch.ScoreOrLast(host), watch.EndReason!);
     }
 
     /// <summary>Game settings for every game (--settings K=V,...: int, bool or enum properties of GameSettings, nullable ones too, "null" for
@@ -182,7 +195,7 @@ internal static class Tourney
     }
 
     private static string Line(GameResult r) =>
-        $"seed {r.Seed,3}: Hand {r.HandLevel,-6} vs Collective {r.CollectiveLevel,-6} -> {(r.Winner is Side w ? $"{w} wins day {r.Day}" : $"no winner by day {r.Day}"),-26} " +
+        $"seed {r.Seed,3}: Hand {r.HandLevel,-6} vs Collective {r.CollectiveLevel,-6} -> {(r.Winner is Side w ? $"{w} wins day {r.Day}" : (r.End == "stall" ? "stalled, day " : "no winner by day ") + r.Day),-26} " +
         $"systems {r.HandSystems}/{r.CollectiveSystems}, HQ found {(r.HqFoundDay is int h ? "day " + h : "never")}, captures {r.HandCaptures}/{r.CollectiveCaptures}";
 
     internal static List<int> ParseSeeds(string s)
