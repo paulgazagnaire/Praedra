@@ -1,0 +1,202 @@
+{
+ "board_name": "All game icons - calm colours - 2026-11-28",
+ "section": "Leaders",
+ "row_html_open": "<div style=\"display:flex;gap:8px;align-items:flex-start\">",
+ "new_row": [
+  {
+   "label": "Injured",
+   "cell_name": "cell-Injured",
+   "icon_name": "icon-leaders-injured-good",
+   "w": 32,
+   "h": 32,
+   "runs": [
+    [
+     18,
+     4,
+     2,
+     6,
+     "#6DBA8D"
+    ],
+    [
+     16,
+     10,
+     2,
+     8,
+     "#6DBA8D"
+    ],
+    [
+     20,
+     10,
+     2,
+     12,
+     "#6DBA8D"
+    ],
+    [
+     10,
+     12,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     8,
+     14,
+     4,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     8,
+     16,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     12,
+     16,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     2,
+     18,
+     6,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     12,
+     18,
+     4,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     24,
+     18,
+     6,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     14,
+     20,
+     2,
+     4,
+     "#6DBA8D"
+    ],
+    [
+     24,
+     20,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     22,
+     22,
+     4,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     22,
+     24,
+     2,
+     6,
+     "#6DBA8D"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:32px;height:32px;flex-shrink:0;overflow:visible\"><div style=\"width:2px;height:6px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:8px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:12px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:6px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:6px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:4px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:6px;background:#6DBA8D;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Injured</div></div>",
+   "grid": [
+    "................",
+    "................",
+    ".........2......",
+    ".........2......",
+    ".........2......",
+    "........2.2.....",
+    ".....2..2.2.....",
+    "....22..2.2.....",
+    "....2.2.2.2.....",
+    ".222..22..2.222.",
+    ".......2..2.2...",
+    ".......2...22...",
+    "...........2....",
+    "...........2....",
+    "...........2....",
+    "................"
+   ]
+  },
+  {
+   "label": "Injured, 16 px",
+   "cell_name": "cell-Injured, 16 px",
+   "icon_name": "icon-leaders-injured8-good",
+   "w": 16,
+   "h": 16,
+   "runs": [
+    [
+     6,
+     2,
+     2,
+     4,
+     "#6DBA8D"
+    ],
+    [
+     4,
+     6,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     8,
+     6,
+     2,
+     6,
+     "#6DBA8D"
+    ],
+    [
+     0,
+     8,
+     4,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     14,
+     8,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     12,
+     10,
+     2,
+     2,
+     "#6DBA8D"
+    ],
+    [
+     10,
+     12,
+     2,
+     2,
+     "#6DBA8D"
+    ]
+   ],
+   "html": "<div style=\"display:flex;flex-direction:column;align-items:center;gap:8px;width:88px;flex-shrink:0\"><div style=\"width:48px;height:48px;background:#0C0F17;display:flex;align-items:center;justify-content:center;flex-shrink:0\"><div style=\"position:relative;width:16px;height:16px;flex-shrink:0;overflow:visible\"><div style=\"width:2px;height:4px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:6px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:4px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div><div style=\"width:2px;height:2px;background:#6DBA8D;flex-shrink:0\"></div></div></div><div style=\"font-family:'PixelOperator','Pixel Operator',system-ui,sans-serif;font-weight:400;font-size:16px;line-height:20px;color:#54638A;text-align:center;width:88px\">Injured, 16 px</div></div>",
+   "grid": [
+    "........",
+    "...2....",
+    "...2....",
+    "..2.2...",
+    "22..2..2",
+    "....2.2.",
+    ".....2..",
+    "........"
+   ]
+  }
+ ]
+}
