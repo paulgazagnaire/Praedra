@@ -73,7 +73,7 @@ public partial class Main
         var oneLine = GameScreen.LeaderName("Nine"); var twoLines = GameScreen.LeaderName(GameSession.CardName("Cassia Ravilla"));
         float h1 = oneLine.GetCombinedMinimumSize().Y, h2 = twoLines.GetCombinedMinimumSize().Y;
         oneLine.Free(); twoLines.Free();
-        Expect(h1 > 0 && h1 == h2, $"a one-line leader name is as high as a two-line one, so every leader card is the same height ({h1} vs {h2})");
+        Expect(h1 == 40 && h2 == 40, $"a one-line leader name is as high as a two-line one, 40 px, so every leader card is the same height ({h1} vs {h2})");
         gs.PlayRefresh();
         // the hover card's last notes keep the old hover's how-to lines (Ponytail on #641): aboard a fleet, how to land them
         Expect(gs.LeaderTipWords(lname) is { } aboardTip && aboardTip.Any(w => w.StartsWith("To land them, drag them onto", StringComparison.Ordinal)),

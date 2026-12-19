@@ -41,7 +41,8 @@ public partial class GameScreen
     // three a row, 16 px between rows. Across, the design's page is 425 px (8.5 px between cards); here the scroll grabber keeps 4 px of it
     const int CardW = 136, CardPicH = 80;
     const int CardGapX = (FleetBodyW - 3 * CardW) / 2, CardGapY = 16;
-    const int LeaderCardH = CardPicH + 4 + 2 * 20 + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
+    const int LeaderNameH = 2 * 20;   // a leader's name area: two 20 px lines, whatever the name (Paul 2026-12-19, "card-leader-reference")
+    const int LeaderCardH = CardPicH + 4 + LeaderNameH + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
     const int WideEmptyH = 100;   // the design's full-width "Drop regiments here to load them" (the frames of 2026-11-28: 100 px)
 
     static readonly string[] HitNames = { "shield generator", "weapons", "hold beam", "sub-light engines", "jump drive", "damage control" };
@@ -979,11 +980,8 @@ public partial class GameScreen
     internal static Label LeaderName(string name)
     {
         var t = CardLine(KeepNumeral(name), Look.Text, 2);
-        var probe = (Label)t.Duplicate();   // two lines of this font, whatever the words
-        probe.Text = "A\nA"; probe.MaxLinesVisible = -1;
-        float two = probe.GetMinimumSize().Y;
-        probe.Free();
-        t.CustomMinimumSize = new Vector2(CardW, two);
+        t.AddThemeConstantOverride("line_spacing", 0);   // the windows' 20 px line is in the face, wherever the label is measured
+        t.CustomMinimumSize = new Vector2(CardW, LeaderNameH);   // as the empty post's LeaderCardH
         t.VerticalAlignment = VerticalAlignment.Center;
         t.SetMeta("card_name", "leader");
         return t;
