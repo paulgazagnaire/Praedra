@@ -1082,11 +1082,21 @@ public partial class GameScreen
     /// window says Office for its General itself. Everyone aboard a moving fleet gets the moving window, not only its Admiral (our pick;
     /// Paul's frame shows only the Admiral's).
     /// </summary>
-    /// <summary>The background of a leader's card: the hospital while injured, wherever they are, aboard a moving fleet or on a post (Paul
-    /// 2026-12-19, "change the background when a leader is injured and unavailable for a mission"); else what the caller knows
-    /// (<paramref name="where"/>, the Ground window's General post: the office), else <see cref="WhereOf"/>. The one place this is decided.</summary>
+    /// <summary>The background of a leader's card: the cell while captured (Paul 2026-12-19: "a captured leader is a big moment"), the
+    /// hospital while injured, wherever they are, aboard a moving fleet or on a post (Paul 2026-12-19, "change the background when a leader
+    /// is injured and unavailable for a mission"); else what the caller knows (<paramref name="where"/>, the Ground window's General post:
+    /// the office), else <see cref="WhereOf"/>. The one place this is decided.</summary>
     LeaderArt.Setting BackgroundOf(CharacterRecord c, LeaderArt.Setting? where = null) =>
-        c.Status == CharacterStatus.Injured ? LeaderArt.Setting.Hospital : where ?? WhereOf(c);
+        ByStatus(c.Status) ?? where ?? WhereOf(c);
+
+    /// <summary>The background a status forces, whoever holds the leader: captured = the cell (the Hand's interview room, used for both
+    /// sides until a Collective cell is painted), injured = the hospital; else none.</summary>
+    static LeaderArt.Setting? ByStatus(CharacterStatus s) => s switch
+    {
+        CharacterStatus.Captured => LeaderArt.Setting.Captured,
+        CharacterStatus.Injured => LeaderArt.Setting.Hospital,
+        _ => null,
+    };
 
     LeaderArt.Setting WhereOf(CharacterRecord c)
     {
