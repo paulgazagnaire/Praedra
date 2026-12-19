@@ -71,7 +71,7 @@ public partial class BattleBench : Control
     PanelContainer _panel;
     // the last case (Admiral 2026-12-13): the real battle screen, 20 v 20, with a third of the ships drawn burning, so the numbers cover
     // the feel pass (hits, fires, smoke, wrecks, drives, backdrop). Settles at 4x so the fleets meet, then measures at 1x.
-    TacticalScreen _feel; int _feelPhase; bool _feelDone; int _feelPuffPeak;
+    TacticalScreen _feel; int _feelPhase; bool _feelDone; int _feelPuffPeak, _ringPeak, _wordPeak; string _feelBackdrop;
     const float FeelSettle = 12f;
     const string ResultFile = "user://battle-drawing-test.txt", FirstPassFile = "user://battle-drawing-test-opengl.txt";
 
@@ -266,30 +266,35 @@ public partial class BattleBench : Control
         _feel = new TacticalScreen { Setup = setup, BenchBurnThird = true };
         AddChild(_feel);
         MoveChild(_panel, -1);
-        _feelPhase = 0; _clock = 0; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _feelPuffPeak = 0;
+        _feelPhase = 0; _clock = 0; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _feelPuffPeak = 0; _ringPeak = 0; _wordPeak = 0;
+        _feelBackdrop = setup.Backdrop;
     }
 
     void FeelProcess(double delta)
     {
         _clock += (float)delta;
-        // phases: 0 settle at 4x (the fleets meet), 1 measure with stars and planet, 2 a short settle with the backdrop off, 3 measure again
-        bool measuring = _feelPhase is 1 or 3;
+        // phases: 0 settle at 4x (the fleets meet), 1 measure with stars and planet, 2 a short settle with the backdrop off, 3 measure again;
+        // then at play zoom (14 km over the fight, backdrop on): 4 settle, 5 measure with ship rings and ground words, 6 settle, 7 measure with
+        // them off (the screen before the rings), so the row pair shows what the rings cost (Admiral 2026-12-17)
+        bool measuring = _feelPhase is 1 or 3 or 5 or 7;
         if (measuring)
         {
-            _frames.Add(delta); _updateMs.Add(0);
+            _frames.Add(delta); _updateMs.Add(_feelPhase >= 5 ? _feel.RingsMs : 0);
             _info.Add((RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame),
                 RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame),
                 RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)));
             _boltPeak = Math.Max(_boltPeak, _feel.BoltsInFlight);
             _feelPuffPeak = Math.Max(_feelPuffPeak, _feel.PuffsShown);
+            if (_feelPhase == 5) { _ringPeak = Math.Max(_ringPeak, _feel.RingsDrawn); _wordPeak = Math.Max(_wordPeak, _feel.GroundLabelsCount); }
         }
         float limit = measuring ? Measure : _feelPhase == 0 ? FeelSettle : Settle;
-        _status.Text = $"Battle drawing test: the battle screen, 20 v 20, fog off, a third of the ships burning, backdrop {_feel.BackdropMode}, {(measuring ? "measuring" : "settling")} ({(int)(limit - _clock) + 1} s). Last step.";
+        _status.Text = $"Battle drawing test: the battle screen, 20 v 20, fog off, a third of the ships burning, backdrop {_feel.BackdropMode}{(_feelPhase >= 4 ? (_feel.BenchRingsOff ? ", play zoom, rings off" : ", play zoom, rings on") : "")}, {(measuring ? "measuring" : "settling")} ({(int)(limit - _clock) + 1} s). Last step.";
         if (_clock < limit) return;
         _clock = 0;
         if (!measuring)
         {
             if (_feelPhase == 0) _feel.BenchSpeed(1);
+            if (_feelPhase is 4 or 6) _feel.BenchPlayZoom();
             _feelPhase++; _frames.Clear(); _info.Clear(); _updateMs.Clear(); _boltPeak = 0; return;
         }
         if (_frames.Count > 0)
@@ -298,13 +303,16 @@ public partial class BattleBench : Control
             double p99 = sorted[Math.Min(sorted.Count - 1, (int)Math.Ceiling(sorted.Count * 0.99) - 1)];
             _results.Add(new Result
             {
-                Capitals = 40, Squads = _feel.SquadronsShown, CraftN = _feel.SquadronsShown * Craft, Detail = "feel", View = _feel.BackdropMode == "off" ? "no bg" : "bg",
-                Fps = _frames.Count / _frames.Sum(), Low1 = 1.0 / p99, Worst = sorted[^1] * 1000, Bolts = _boltPeak, Update = 0,
+                Capitals = 40, Squads = _feel.SquadronsShown, CraftN = _feel.SquadronsShown * Craft, Detail = _feelPhase >= 5 ? "play" : "feel", View = _feelPhase >= 5 ? (_feel.BenchRingsOff ? "no rg" : "rings") : _feel.BackdropMode == "off" ? "no bg" : "bg",
+                Fps = _frames.Count / _frames.Sum(), Low1 = 1.0 / p99, Worst = sorted[^1] * 1000, Bolts = _boltPeak, Update = _updateMs.Count > 0 ? _updateMs.Average() : 0,
                 Draws = (long)_info.Average(i => (double)i.d), Prims = (long)_info.Average(i => (double)i.p), Objects = (long)_info.Average(i => (double)i.o),
             });
         }
         if (_feelPhase == 1) { _feel.SetBackdrop("off"); _feelPhase = 2; _table.Text = Report(); return; }
-        _feelNote = $"feel = the real battle screen, 20 v 20 (computer admirals, fog off), a third of the ships drawn burning, {_feelPuffPeak} glow and smoke puffs at most; its camera, 1x; bg = stars and planet, no bg = backdrop off.";
+        if (_feelPhase == 3) { _feel.SetBackdrop(_feelBackdrop); _feel.BenchPlayZoom(); _feelPhase = 4; _table.Text = Report(); return; }
+        if (_feelPhase == 5) { _feel.BenchRingsOff = true; _feel.BenchPlayZoom(); _feelPhase = 6; _table.Text = Report(); return; }
+        _feelNote = $"feel = the real battle screen, 20 v 20 (computer admirals, fog off), a third of the ships drawn burning, {_feelPuffPeak} glow and smoke puffs at most; its camera, 1x; bg = stars and planet, no bg = backdrop off.\n"
+            + $"play = the same battle at play zoom (14 km over the fight, backdrop on): rings = ship rings and ground words on ({_ringPeak} rings, {_wordPeak} ground words at most), no rg = the screen without them (hex outlines and markers); test ms on these rows = building the rings and words each frame.";
         _feel.QueueFree(); _feel = null; _feelDone = true;
         _world.Visible = true; _cam.Current = true;
         Finish();

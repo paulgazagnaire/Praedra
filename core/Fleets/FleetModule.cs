@@ -22,6 +22,8 @@ public sealed partial class FleetModule
     private readonly Game _game;
     private readonly IReadOnlyDictionary<string, ShipClass> _ships;
     private readonly Pathfinder _pathfinder;
+    /// <summary>The supply network that gates squadrons flying alone (null or off: not gated). GameHost sets it. rule: m6-supply-network §N-2.</summary>
+    public Praedra.Core.Supply.SupplyNetwork? Network { get; set; }
 
     public Galaxy Galaxy { get; }
     /// <summary>How ships travel in this game (configuration, not saved). rule: m1-travel §Switch.</summary>

@@ -367,8 +367,8 @@ public partial class Main
             // the checks the old Build tab had, now on the Infrastructure window's cards (QA round 221: they left with #376)
             Expect(gs.MgText($"Infra {yardSys}").Contains("Research (ship design): level"), "the shipyard cell says where ship research stands and what comes next");
             var greyed = cards.Where(r => !r.Usable).Select(r => r.Name).ToList();
-            var silent = greyed.Where(n => gs.InfraWhy(yardSys, n) is not { } why || gs.Enabled($"Build {n}") || !gs.TipOf($"Build {n}").Contains(why, StringComparison.OrdinalIgnoreCase)).ToList();
-            Expect(silent.Count == 0, $"every shipyard card that cannot be ordered is greyed out and its hover says why ({greyed.Count} greyed){(silent.Count > 0 ? ": not " + string.Join(", ", silent) : "")}");
+            var silent = greyed.Where(n => gs.InfraWhy(yardSys, n) is not { } why || gs.EnabledExact($"Build {n}") || !gs.TipOfExact($"Build {n}").Contains(why, StringComparison.OrdinalIgnoreCase)).ToList();
+            Expect(silent.Count == 0, $"every shipyard card that cannot be ordered is greyed out and its hover says why ({greyed.Count} greyed){(silent.Count > 0 ? ": not " + string.Join(", ", silent.Select(n => $"{n} (why '{gs.InfraWhy(yardSys, n)}', enabled {gs.EnabledExact($"Build {n}")}, hover '{gs.TipOfExact($"Build {n}")}')")) : "")}");
             var ship = cards.FirstOrDefault(r => r.Usable && r.Name != "harvester");
             // By day 192 the playtest's Hand can have no upkeep room left (seen: capacity 1400 for 1481 of upkeep). The Collective's campaigns add only a
             // little sabotage (16 AI-trainer games to day 200: 44 Hand mines and refineries lost with campaigns on, 37 off); the full cause is not traced yet
@@ -401,17 +401,20 @@ public partial class Main
         // facility: a system I own with a construction yard and a free energy slot. The Collective's drawn base (GameSettings.CollectiveBaseDraw)
         // can start with every energy slot of its yard systems in use (seed 1: Fallout, 0 free; the setup's refineries fill it): then the test
         // plants a construction yard on the held system with the most free energy (test only, like Charter's Training Facility, QA-98).
-        if (!eco.Objects.Any(o => o.Category == ObjectCategory.Facility && o.Completed && o.System != null && o.Class.Contains("Construction Yard") && s.OwnerOf(o.System) == me && eco.FreeEnergy(o.System) > 0)
-            && s.Game.State.SystemOwners.Where(kv => kv.Value == me && eco.FreeEnergy(kv.Key) > 1).Select(kv => kv.Key)
+        // A yard in uprising or blockade builds nothing (it has no days left to show), so it does not count (cheaper Bonds, 2026-12-18: seed 1's
+        // Thornveld).
+        if (!eco.Objects.Any(o => o.Category == ObjectCategory.Facility && o.Completed && o.System != null && o.Class.Contains("Construction Yard") && s.OwnerOf(o.System) == me && eco.FreeEnergy(o.System) > 0 && !s.Host.Construction.IsSuspendedAt(o.System))
+            && s.Game.State.SystemOwners.Where(kv => kv.Value == me && eco.FreeEnergy(kv.Key) > 1 && !s.Host.Construction.IsSuspendedAt(kv.Key)).Select(kv => kv.Key)
                    .OrderByDescending(x => eco.FreeEnergy(x)).ThenBy(x => x, StringComparer.Ordinal).FirstOrDefault() is string roomy)
         {
             eco.AddFacility(roomy, FacilityKind.ConstructionYard);
-            GD.Print($"  no yard system of mine has a free energy slot: planted a Construction Yard at {roomy} (test only)");
+            GD.Print($"  no working yard system of mine has a free energy slot: planted a Construction Yard at {roomy} (test only)");
             gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close");   // the screens read yards once a day
         }
         string facSys = eco.Objects.Where(o => o.Category == ObjectCategory.Facility && o.Completed && o.System != null && o.Class.Contains("Construction Yard") && s.OwnerOf(o.System) == me)
-            .Select(o => o.System).Distinct().OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault(x => eco.FreeEnergy(x) > 0);
-        Expect(facSys != null, "I own a system with a construction yard and a free energy slot");
+            .Select(o => o.System).Distinct().OrderBy(x => x, StringComparer.Ordinal)
+            .FirstOrDefault(x => eco.FreeEnergy(x) > 0 && !s.Host.Construction.IsSuspendedAt(x)); // a yard in uprising or blockade builds nothing, so it has no time left to show
+        Expect(facSys != null, "I own a system with a working construction yard and a free energy slot");
         if (facSys != null)
         {
             gs.SelectSystem(facSys); gs.PlayRefresh();

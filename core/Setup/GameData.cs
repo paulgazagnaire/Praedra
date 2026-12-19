@@ -11,7 +11,7 @@ namespace Praedra.Core.Setup;
 
 /// <summary>
 /// Every data file the game loads, read once and immutable: galaxy, ship classes, costs, blockade numbers, garrison weights, slot
-/// values, the starting-facilities list, the troop and special-force classes, the repair rules, the New battle tables, the research ladders and rules, the characters and the mission records and tables, the old-to-new name table for older saves, and the people per system (the harvest yield, m5-harvester §2 effect 8), the lane toll numbers (m6-lane-tolls), and the price changes (m3-ships-and-fighters §Price changes). One place that knows the file names and folders, so a new game, a loaded game, the
+/// values, the starting-facilities list, the troop and special-force classes, the repair rules, the New battle tables, the research ladders and rules, the characters and the mission records and tables, the old-to-new name table for older saves, and the people per system (the harvest yield, m5-harvester §2 effect 8), the lane toll numbers (m6-lane-tolls), the price changes (m3-ships-and-fighters §Price changes) and the troop ship changes (§Troop ship changes). One place that knows the file names and folders, so a new game, a loaded game, the
 /// runner and the tests all read the same things. Data values come from files, never from code. rule: CLAUDE.md "Every number comes
 /// from data or a named constant with its source tag".
 /// </summary>
@@ -33,7 +33,8 @@ public sealed record GameData(
     NameMigrations Names,
     SystemPopulation Population,
     TollParams Tolls,
-    PriceChanges Prices)
+    PriceChanges Prices,
+    TroopShipChanges TroopShips)
 {
     private static readonly Lazy<GameData> _default = new(() => Load(FindRepoRoot()));
 
@@ -47,9 +48,10 @@ public sealed record GameData(
         string design = Path.Combine(repoRoot, "data", "design"), original = Path.Combine(repoRoot, "data", "classic");
         var galaxy = GalaxyLoader.LoadFolder(design);
         var costs = CostData.Load(original, design);
+        var ships = ShipData.LoadAll(original);
         return new GameData(
             galaxy,
-            ShipData.LoadAll(original),
+            ships,
             BlockadeData.Load(Path.Combine(design, BlockadeData.FileName)),
             SlotValues.Load(Path.Combine(design, SlotValues.File), galaxy),
             costs,
@@ -65,7 +67,8 @@ public sealed record GameData(
             NameMigrations.Load(Path.Combine(design, NameMigrations.FileName)),
             SystemPopulation.Load(Path.Combine(design, SystemPopulation.FileName)),
             TollParams.Load(Path.Combine(design, TollParams.FileName)),
-            PriceChanges.Load(Path.Combine(design, PriceChanges.FileName), costs));
+            PriceChanges.Load(Path.Combine(design, PriceChanges.FileName), costs),
+            TroopShipChanges.Load(Path.Combine(design, TroopShipChanges.FileName), ships, costs));
     }
 
     /// <summary>The folder that holds Praedra.sln, searching upwards from the program's folder and then the working folder.</summary>

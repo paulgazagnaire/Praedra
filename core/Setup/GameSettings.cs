@@ -138,6 +138,27 @@ public sealed record GameSettings
     /// from before the change (no PriceChanges key) loads off, the prices it was played with. rule: m3-ships-and-fighters §Price changes.
     /// </summary>
     public bool PriceChanges { get; init; } = true;
+    /// <summary>
+    /// Regiments and squadrons travel alone only through their side's supply network (lanes held at both ends and not cut, and the inside of the
+    /// side's influence zone); elsewhere they need a ship. New, Decided (Paul 2026-12-18, "YES! BUILD THIS"). Off = they travel alone to any held
+    /// system as before; Classic value off. DEFAULT on; a save from before the rule (no SupplyNetwork key) loads off. rule: m6-supply-network §Switch.
+    /// </summary>
+    public bool SupplyNetwork { get; init; } = true;
+    /// <summary>The supply network joins each zone patch (the zone one cluster reaches) on its own; off = the whole zone of a side is one network.
+    /// Decided off (Paul 2026-12-18 card: "Whole zone"). rule: m6-supply-network §N-1 Zone.</summary>
+    public bool SupplyZonePatches { get; init; }
+    /// <summary>
+    /// The rows of data/design/troop-ship-changes.csv replace the Classic price and troop room of their classes (Bond 5 refined and 4 regiments,
+    /// Bond II 8 and 6; Mule 5 and 4, Barge 12 and 12). New, Decided (Paul 2026-12-18: twice the troops, half the cost and build time). Off = the Classic numbers. DEFAULT on; a
+    /// save from before the change (no TroopShipChanges key) loads off, the ships it was played with. rule: m3-ships-and-fighters §Troop ship changes.
+    /// </summary>
+    public bool TroopShipChanges { get; init; } = true;
+    /// <summary>
+    /// The skills of data/design/character-changes.csv replace the Classic base and variance of their leaders (Nine combat 10 + 20, espionage
+    /// 110 + 10). New, Decided (Paul 2026-12-18, via the Lore Master: "yes, and BOOST espionage"). Off = the Classic records. DEFAULT on; a save
+    /// from before the change (no CharacterChanges key) loads off, the leaders it rolled. rule: m5-characters-and-talent §Rolling the stats.
+    /// </summary>
+    public bool CharacterChanges { get; init; } = true;
     /// <summary>Yards stop under the Classic blockade flag instead of the economic blockade. rule: m2-construction §Suspension.</summary>
     public bool UseClassicBlockadeFlag { get; init; }
     /// <summary>A suspended yard's running cycle: Pause (DEFAULT, Paul economy/02 "shipyards are paused") or Abandon (Classic, B5b §3). rule: m2-construction §Suspension (Blockade pause, 2026-10-18).</summary>

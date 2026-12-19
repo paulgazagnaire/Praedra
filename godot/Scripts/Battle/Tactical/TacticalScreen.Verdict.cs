@@ -61,7 +61,7 @@ public partial class TacticalScreen
         if (mine == BattleOutcome.Annihilated)
         {
             head = "Defeat: your fleet is destroyed"; mood = -1;
-            line1 = r.EndedHulks ? "Your last ships were hulks, without guns or engines: they count as destroyed." : "Your fleet was destroyed.";
+            line1 = r.EndedHulks ? "Your last ships could neither fight nor leave: they count as destroyed." : "Your fleet was destroyed.";
         }
         else if (losing && myPushed > 0 && !iOrderedRetreat)
         {
@@ -89,7 +89,7 @@ public partial class TacticalScreen
             line1 = o switch
             {
                 TacticalOutcome.Victory or TacticalOutcome.CostlyVictory when theirs == BattleOutcome.Annihilated =>
-                    r.EndedHulks ? $"{ThemCap}'s last ships were left as hulks: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.",
+                    r.EndedHulks ? $"{ThemCap}'s last ships could neither fight nor leave: they count as destroyed." : $"{ThemCap}'s fleet was destroyed.",
                 TacticalOutcome.Victory or TacticalOutcome.CostlyVictory or TacticalOutcome.EnemyDrivenOff or TacticalOutcome.EnemyWithdrew
                     or TacticalOutcome.EnemyWithdrewWinningExchange or TacticalOutcome.EnemyRefused => TheyLeft(),
                 TacticalOutcome.Indecisive => r.EndedByCap ? "Nobody won before the 20-minute limit." : r.EndedNoFight ? "Nobody could hurt anybody any more: the battle ended." : "Neither side won the field.",
@@ -138,7 +138,7 @@ public partial class TacticalScreen
     IEnumerable<(string Name, Side Side, string End, long Hull, long Dealt, long Taken, int Hit, int Shots, int Kills)> ReportRows(TacticalResult r, Side me)
     {
         foreach (var u in r.Units.Where(x => !SquadronClass(x.ClassName)).OrderBy(x => x.Side != me).ThenBy(x => x.Id))
-            yield return (NameOfRecord(u, r), u.Side, u.End == UnitEnd.Destroyed && u.Hull > 0 ? "Dead in space" : EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
+            yield return (NameOfRecord(u, r), u.Side, u.End == UnitEnd.Destroyed && u.Hull > 0 ? HulkWords(u) : EndWords(u.End), u.Hull, u.DealtHull + u.DealtShield, u.TakenHull + u.TakenShield, u.ShotsHit, u.Shots, u.Kills);
         foreach (var g in r.Units.Where(x => SquadronClass(x.ClassName)).GroupBy(x => (x.Side, x.ClassName)).OrderBy(g => g.Key.Side != me).ThenBy(g => g.Min(x => x.Id)))
         {
             int n = g.Count(), lost = g.Count(x => Lost(x.End));

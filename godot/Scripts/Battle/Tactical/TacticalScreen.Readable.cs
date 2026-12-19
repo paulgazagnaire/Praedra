@@ -156,7 +156,8 @@ public partial class TacticalScreen
     // ---------------------------------------------------------------- 2. fire from the dark, 6. the latest exchange of fire
 
     /// <summary>Ships of yours under fire from a shooter you cannot see: when (wall seconds), and when the feed last said so.</summary>
-    readonly Dictionary<int, double> _darkAt = new(), _darkSaid = new();
+    readonly Dictionary<int, double> _darkAt = new();
+    readonly Dictionary<int, int> _darkSaid = new();
     Vector3? _lastFire;
     double _lastFireAt = -1;
 
@@ -169,10 +170,11 @@ public partial class TacticalScreen
         _lastFireAt = now;
         if (shooterSeen || _fogOff || !IsYours(s.Target)) return;
         _darkAt[s.Target] = now;
-        if (now - _darkSaid.GetValueOrDefault(s.Target, -999) > 20)
+        // one line per ship per 20 s of battle (a cooldown counts battle time: Admiral on #630)
+        if (s.Tick - _darkSaid.GetValueOrDefault(s.Target, -9999) > 200)
         {
-            _darkSaid[s.Target] = now;
-            Feed($"{NameOf(s.Target)} is under fire from an unseen ship.", TacticalLook.Warn);
+            _darkSaid[s.Target] = s.Tick;
+            Feed($"{NameOf(s.Target)} is under fire from an unseen ship.", TacticalLook.Warn, FeedRank.Warning, focus: s.Target);
         }
     }
 

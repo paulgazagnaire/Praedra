@@ -67,10 +67,25 @@ public partial class Main
         Expect(gs.MgDrop($"L:{lead.Id}", $"Fleet {fid} Passengers") != null, "a chip already moved today can't be dropped again");
         gs.PlayDay();
         Expect(lead.AttachedFleet == fid && lead.Post == post, $"next day {lname} is aboard {fleet.Name} as {GameSession.PostWords(post)}");
+        // Paul's leader cards (Paper, 2026-12-18): the portrait over where the leader is; leaders with no portrait yet keep their sprite
+        bool art = LeaderArt.Has(lname);
+        gs.PlayRefresh();
+        // the hover card's last notes keep the old hover's how-to lines (Ponytail on #641): aboard a fleet, how to land them
+        Expect(gs.LeaderTipWords(lname) is { } aboardTip && aboardTip.Any(w => w.StartsWith("To land them, drag them onto", StringComparison.Ordinal)),
+            $"aboard a fleet, {lname}'s hover card says how to land them ({string.Join(" | ", gs.LeaderTipWords(lname) ?? new())})");
+        if (art) Expect(gs.LeaderArtOf(lname) is ["ShipWindow"], $"aboard a fleet in orbit, {lname}'s card shows the ship window ({string.Join(", ", gs.LeaderArtOf(lname))})");
         why = gs.MgDrop($"L:{lead.Id}", $"Ground {sys} Leaders");
         Expect(why == null, $"drop {lname} back on the planet: {why ?? "sent"}");
         gs.PlayDay();
         Expect(lead.AttachedFleet == 0 && cm.LocationOf(lead) == sys, $"next day {lname} stands on {sys} again");
+        gs.PlayRefresh();
+        if (art) Expect(gs.LeaderArtOf(lname) is ["City"], $"on the ground, {lname}'s card shows the city ({string.Join(", ", gs.LeaderArtOf(lname))})");
+        // Paul's hover card (Paper "Character-tooltip-info", 2026-12-18): the name, then Stats and Command with their numbers and posts
+        var tip = gs.LeaderTipWords(lname);
+        int ldr = cm.EffectiveSkill(lead, Praedra.Core.Characters.Skill.Leadership);
+        Expect(tip is { Count: > 0 } && tip[0] == lname && tip.IndexOf("Stats") > 0 && tip.IndexOf("Leadership") is int li && li > 0 && tip[li + 1] == ldr.ToString()
+            && tip.IndexOf("Command") > tip.IndexOf("Stats") && tip.Contains("Available ranks") && tip.Any(w => w.StartsWith("Right-click:", StringComparison.Ordinal)),
+            $"{lname}'s hover card: name, Stats with leadership {ldr}, Command, the right-click note ({string.Join(" | ", tip ?? new())})");
 
         // ---------------------------------------------------------------- through the system General's post: two orders from one drop
         if (s.OwnerOf(sys) == me && cm.ClassOf(lead).CanGeneral && cm.SystemGeneralOf(sys) == null)
@@ -78,6 +93,8 @@ public partial class Main
             Expect(gs.MgDrop($"L:{lead.Id}", $"Ground {sys} General") == null, $"drop {lname} on the General's post of {sys}");
             gs.PlayDay();
             Expect(cm.SystemGeneralOf(sys)?.Id == lead.Id, $"{lname} is the General of {sys}");
+            gs.PlayRefresh();
+            if (art) Expect(gs.LeaderArtOf(lname) is ["Office"], $"as the General of {sys}, {lname}'s card shows the office ({string.Join(", ", gs.LeaderArtOf(lname))})");
             Expect(gs.MgDrop($"L:{lead.Id}", zone) == null, $"drop the General straight onto {fleet.Name}");
             gs.PlayDay();
             Expect(cm.SystemGeneralOf(sys) == null && lead.AttachedFleet == fid, "one drop: the General steps down and joins the fleet the same day");
@@ -432,6 +449,10 @@ public partial class Main
             var noFace = s.Host.Characters.Data.All.Where(k => PixelIcons.Leader(k.Side == Praedra.Core.Clock.Side.Hand, PixelIcons.RoleOf(k.Rank, k.CanAdmiral, k.CanGeneral)) == null)
                 .Select(k => k.Name).ToList();
             Expect(noFace.Count == 0, "every leader has a picture for their side and role: missing " + string.Join(", ", noFace));
+            // Paul's portraits (Paper, 2026-12-18) are found by the leader's name: a renamed leader would silently lose theirs (Ponytail on #637)
+            var leaderKeys = s.Host.Characters.Data.All.Select(k => LeaderArt.KeyOf(k.ShownName)).ToHashSet();
+            var orphans = LeaderArt.Keys.Where(k => !leaderKeys.Contains(k)).ToList();
+            Expect(LeaderArt.Keys.Count > 0 && orphans.Count == 0, $"every leader portrait belongs to a leader ({LeaderArt.Keys.Count}): no one for " + string.Join(", ", orphans));
             var roles = s.Host.Characters.Data.All.GroupBy(k => (k.Side, PixelIcons.RoleOf(k.Rank, k.CanAdmiral, k.CanGeneral))).Select(g => $"{g.Key.Side} {g.Key.Item2} {g.Count()}");
             GD.Print("  leader pictures by side and role: " + string.Join(", ", roles.OrderBy(x => x, StringComparer.Ordinal)));
         }

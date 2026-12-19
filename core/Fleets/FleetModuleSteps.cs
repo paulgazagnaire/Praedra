@@ -230,7 +230,10 @@ public sealed partial class FleetModule
 
         // speed = largest rating among the squadrons (same formula, path and forced stop as MoveFleet); any 0 makes it Immobile
         int speed = TravelFormula.FleetSpeed(Array.Empty<int>(), squads.Select(SpeedOfShip));
-        var path = _pathfinder.Find(from, o.Destination, speed);
+        // rule: m6-supply-network §N-2 (2), §N-3: squadrons fly alone only inside their side's network
+        if (Network is { On: true } net && Galaxy.TryFindSystem(o.Destination, out _) && from != o.Destination && speed > 0 && !net.Connected(o.Side, from, o.Destination))
+            return OrderResult.Reject(RejectReason.NeedsShip);
+        var path = Network is { On: true } n2 && speed > 0 ? n2.FindPath(o.Side, from, o.Destination, speed) : _pathfinder.Find(from, o.Destination, speed);
         if (!path.Ok) return OrderResult.Reject(RejectStatus(path.Status));
 
         int day = ctx.Day;

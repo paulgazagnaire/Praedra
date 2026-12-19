@@ -10,4 +10,6 @@ float a_lin(float a) { return a; }
 vec3 to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 float a_lin(float a) { return pow(a, 2.2); }
 #endif
-void fragment() { ALBEDO = to_lin(COLOR.rgb); ALPHA = a_lin(COLOR.a); }
+// fade: the grid steps back from 5% to 2% while the battle runs (Admiral, 2026-12-17); 1 everywhere else
+uniform float fade = 1.0;
+void fragment() { ALBEDO = to_lin(COLOR.rgb); ALPHA = a_lin(COLOR.a * fade); }

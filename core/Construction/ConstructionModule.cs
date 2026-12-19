@@ -40,6 +40,18 @@ public sealed partial class ConstructionModule
     public LostDestinationRule LostDestination { get; set; } = LostDestinationRule.Pause;
     /// <summary>Ships, squadrons, regiments and special forces may only be ordered to a system the side controls (same rule as facilities). DEFAULT on (m3-troops-and-special-forces; the lead note says a delivery never lands on a foreign system). Off: any reachable system.</summary>
     public bool UnitDestinationMustBeControlled { get; set; } = true;
+    /// <summary>The supply network that gates regiments and squadrons travelling alone (null or off: not gated). GameHost sets it. rule: m6-supply-network §N-2.</summary>
+    public Praedra.Core.Supply.SupplyNetwork? Network { get; set; }
+
+    /// <summary>Regiments and squadrons are the units the supply network gates. rule: m6-supply-network §N-2.</summary>
+    public static bool Shipless(ObjectCategory c) => c is ObjectCategory.Regiment or ObjectCategory.Fighter;
+
+    /// <summary>Is the move from <paramref name="from"/> to <paramref name="to"/> open to a unit of this category travelling alone? rule: m6-supply-network §N-2.</summary>
+    public bool NetworkAllows(Side side, ObjectCategory c, string from, string to) => !Shipless(c) || Network is not { On: true } n || n.Connected(side, from, to);
+
+    /// <summary>The way a unit of this category travels alone: inside the network for regiments and squadrons. rule: m6-supply-network §N-3.</summary>
+    private PathResult WayFor(Side side, ObjectCategory c, string from, string to, int speed) =>
+        Shipless(c) && Network is { On: true } n ? n.FindPath(side, from, to, speed) : _fleets.FindPath(from, to, speed);
     /// <summary>
     /// The research gate. Off = AllAvailable, every item of the side counts as researched, NotResearched never fires (the M3 stub); on = an item
     /// needs its research order at most the side's level in its track (<see cref="ResearchOrderReached"/>), or a setup grant. DEFAULT on once
@@ -330,7 +342,8 @@ public sealed partial class ConstructionModule
         {
             int speed = DeliverySpeed(row);
             if (speed <= 0) return OrderResult.Reject(RejectReason.Immobile);
-            if (!_fleets.FindPath(o.System, dest, speed).Ok) return OrderResult.Reject(RejectReason.Unreachable);
+            if (!NetworkAllows(o.Side, row.Category, o.System, dest)) return OrderResult.Reject(RejectReason.NeedsShip); // rule: m6-supply-network §N-2 (3)
+            if (!WayFor(o.Side, row.Category, o.System, dest, speed).Ok) return OrderResult.Reject(RejectReason.Unreachable);
         }
 
         // rule: m2-maintenance §Overdraft (B5b §7, 0x52e970): maintenance x count above capacity - dealt load (at most the capacity) is refused, whole
@@ -398,7 +411,7 @@ public sealed partial class ConstructionModule
     public IReadOnlyList<string> SendRegimentRoute(SendRegimentOrder o) => SendRegimentPath(o) is { Ok: true } p ? p.Names(_galaxy) : Array.Empty<string>();
 
     private PathResult SendRegimentPath(SendRegimentOrder o) =>
-        CheckSend(o, out var obj, out var from) == null ? _fleets.FindPath(from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class))) : PathResult.Rejected(PathStatus.Unreachable);
+        CheckSend(o, out var obj, out var from) == null ? WayFor(o.Side, obj.Category, from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class))) : PathResult.Rejected(PathStatus.Unreachable);
 
     private string? CheckSend(SendRegimentOrder o, out EconObject obj, out string from)
     {
@@ -418,14 +431,15 @@ public sealed partial class ConstructionModule
         if (!_galaxy.TryFindSystem(o.Destination, out _)) return RejectReason.UnknownSystem;
         if (o.Destination == from) return RejectReason.AlreadyThere;
         if (!Controls(o.Destination, o.Side)) return RejectReason.NotYourSystem;
-        if (!_fleets.FindPath(from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class))).Ok) return RejectReason.Unreachable;
+        if (!NetworkAllows(o.Side, obj.Category, from, o.Destination)) return RejectReason.NeedsShip; // rule: m6-supply-network §N-2 (1)
+        if (!WayFor(o.Side, obj.Category, from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class))).Ok) return RejectReason.Unreachable;
         return null;
     }
 
     private OrderResult HandleSendRegiment(StepContext ctx, SendRegimentOrder o)
     {
         if (CheckSend(o, out var obj, out var from) is { } bad) return OrderResult.Reject(bad);
-        var path = _fleets.FindPath(from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class)));
+        var path = WayFor(o.Side, obj.Category, from, o.Destination, DeliverySpeed(_eco.Costs.Get(obj.Class)));
         obj.AboardShip = 0; obj.System = null;
         var d = new Delivery
         {
@@ -452,7 +466,8 @@ public sealed partial class ConstructionModule
         if (o.Count < 1) return OrderResult.Reject(RejectReason.BadCount);
         if (o.Destination == p.Destination) return OrderResult.Reject(RejectReason.NoChange);
         if (!Controls(o.Destination, o.Side)) return OrderResult.Reject(RejectReason.BadDestination);
-        if (o.Destination != o.System && !_fleets.FindPath(o.System, o.Destination, Params.UnratedDeliverySpeed).Ok) return OrderResult.Reject(RejectReason.Unreachable);
+        if (!NetworkAllows(o.Side, ObjectCategory.Regiment, o.System, o.Destination)) return OrderResult.Reject(RejectReason.NeedsShip); // rule: m6-supply-network §N-2 (3): advisor units are regiments
+        if (o.Destination != o.System && !WayFor(o.Side, ObjectCategory.Regiment, o.System, o.Destination, Params.UnratedDeliverySpeed).Ok) return OrderResult.Reject(RejectReason.Unreachable);
 
         // ---- accepted: the leading advisor units keep their place and progress; the rest of the order queues right behind on its old destination
         int k = Math.Min(run, o.Count);
@@ -723,11 +738,18 @@ public sealed partial class ConstructionModule
             else C.Remove(p);
         }
         var obj = E.Objects[id];
+        // rule: m6-supply-network §N-4: a regiment or squadron whose yard is no longer connected to its destination stays at the yard, and says so;
+        // so does one the network still joins but no path inside it reaches (Ponytail on #636: a map whose lanes miss the zone's inside)
+        string? keptFrom = null;
+        if (dest != p.System && Shipless(obj.Category) && Network is { On: true }
+            && (!NetworkAllows(p.Side, obj.Category, p.System, dest) || !WayFor(p.Side, obj.Category, p.System, dest, DeliverySpeed(_eco.Costs.Get(obj.Class))).Ok))
+        { keptFrom = dest; dest = p.System; }
         int deliveryId = 0;
         if (dest != p.System) deliveryId = Depart(t, p, obj, dest); // the finished unit's own destination (the next queued order may have another)
         else Appear(obj, p.System);
         string cls = obj.Class, yard = p.System; var side = p.Side;
         ctx.Emit((i, _) => new UnitCompleted(i, t, id, cls, side, yard, dest, deliveryId));
+        if (keptFrom != null) ctx.Emit((i, _) => new UnitKeptAtYard(i, t, id, cls, side, yard, keptFrom));
         // The delivery events follow the completion event.
         if (deliveryId != 0) AnnounceDeparture(ctx, t, C.Deliveries[deliveryId]);
         if (dest == p.System) UnitAppeared?.Invoke(ctx, obj, UnitAppearance.Completed);
@@ -746,7 +768,7 @@ public sealed partial class ConstructionModule
     private int Depart(int t, Project p, EconObject obj, string dest)
     {
         var row = _eco.Costs.Get(obj.Class);
-        var path = _fleets.FindPath(p.System, dest, DeliverySpeed(row));
+        var path = WayFor(p.Side, obj.Category, p.System, dest, DeliverySpeed(row));
         if (!path.Ok) throw new InvalidOperationException($"No path {p.System} to {dest} for a delivery that was accepted."); // the lane graph does not change
         var d = new Delivery
         {

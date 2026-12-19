@@ -1,0 +1,40 @@
+Frame <div> "card-leader-reference" (a2OSA) 128×133 [instance of Ca4] [override]
+  Frame <div> "picture" (a2OSA.b) 120×72 [instance of Ca3]
+    SVG <svg> "Background" (a2OSA.b.b) 120×72
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#3D434D) 120×72
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#14171C) 120×72
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#4C535E) 120×72
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#747C88) 110×68
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#30353E) 120×70
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#1A1D23) 110×68
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#101318) 110×54
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#3A4150) 108×53
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#8A93A3) 105×51
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#05060A) 104×50
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#0A0C16) 60×50
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#121528) 55×50
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#1C1B36) 52×50
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#2A2248) 48×50
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#173040) 40×46
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#B8C2E0) 65×43
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#54638A) 101×38
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#8E9BC0) 81×43
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#EEF1F8) 29×18
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#3A2C58) 8×20
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#22485A) 7×14
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#4B3F72) 3×14
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#5E6672) 106×2
+    Rectangle <div> "Shade" (a2OSA.b.d) 120×32
+    SVG <svg> "Portrait" (a2OSA.b.c) 120×72
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#6A594C) 50×70
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#A67C5E) 45×56
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#C79F73) 29×39
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#4E4B47) 51×67
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#E7A974) 29×37
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#F5BC87) 29×34
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#FEDBA8) 26×33
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#181A18) 66×58
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#2B2C29) 67×58
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#40403C) 63×56
+      SVGVisualElement <path> "Path" (a2OSA.b.f@#403530) 65×56
+  Text <div> "name" (a2OSA.c) 118×40 "Mora" [override]

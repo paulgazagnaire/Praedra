@@ -57,6 +57,8 @@ public sealed class GameHost
     public EconomyModule Economy { get; }
     public SupportModule Support { get; }
     public ConstructionModule Construction { get; }
+    /// <summary>The supply network (regiments and squadrons alone). rule: m6-supply-network.</summary>
+    public Praedra.Core.Supply.SupplyNetwork Network { get; }
     public TroopModule Troops { get; }
     public ControlModule Control { get; }
     /// <summary>The defense queries the assault and bombardment call. rule: m3-planetary-defenses §Queries.</summary>
@@ -156,12 +158,15 @@ public sealed class GameHost
     private GameHost(Game game, GameData data, GameSettings settings)
     {
         Game = game; Data = data; Settings = settings;
-        Fleets = FleetModule.Attach(game, data.Galaxy, WithIndentureRoom(data.Ships, settings.IndentureTroopRoom), data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
+        var ships = WithIndentureRoom(data.Ships, settings.IndentureTroopRoom);
+        if (settings.TroopShipChanges) ships = data.TroopShips.ApplyRoom(ships); // rule: m3-ships-and-fighters §Troop ship changes
+        Fleets = FleetModule.Attach(game, data.Galaxy, ships, data.Blockade, settings.ForcedStopTrigger, data.NewBattle, settings.Travel);
 
         // rule: m5-harvester §1 Upkeep (Paul 2026-10-27): the harvester's upkeep is a setting over the Classic data value
         var costs = (settings.Harvester ?? new Praedra.Core.Harvester.HarvesterParams()).Upkeep is int up && data.Costs.TryGet(EconomyModule.HarvesterClass, out _)
             ? data.Costs.WithMaintenance(EconomyModule.HarvesterClass, up) : data.Costs;
         if (settings.PriceChanges) costs = data.Prices.Apply(costs); // rule: m3-ships-and-fighters §Price changes
+        if (settings.TroopShipChanges) costs = data.TroopShips.ApplyPrice(costs); // rule: m3-ships-and-fighters §Troop ship changes
         Economy = EconomyModule.Attach(game, data.Galaxy, data.Slots, costs, Fleets, settings.Economy);
         Economy.IncidentsEnabled = settings.IncidentsEnabled;
         Economy.BlockadeStopsMining = settings.BlockadeStopsMining;
@@ -219,6 +224,9 @@ public sealed class GameHost
         Tolls.DefendedStopsImmune = settings.DefendedStopsImmune;
         Tolls.EnemyTollsHidden = settings.EnemyTollsHidden;
         Influence = Praedra.Core.Influence.InfluenceModule.Attach(game, data.Galaxy, Fleets, Economy, Support, settings.Influence, settings.InfluenceZones);
+        // rule: m6-supply-network: regiments and squadrons travel alone only through the network (after the tolls and the zones it reads)
+        Network = new Praedra.Core.Supply.SupplyNetwork(data.Galaxy, Fleets, Economy, Tolls, Influence, settings.SupplyNetwork) { ZonePatches = settings.SupplyZonePatches };
+        Fleets.Network = Network; Construction.Network = Network;
         // rule: m6-influence-zones §Areas (Paul 2026-12-04, 8B): with zones on, every rule that walked a sector walks the area around the world
         int area = settings.InfluenceZones ? Influence.Params.AreaRadius : 0;
         Control.AreaRadius = area;
@@ -239,7 +247,8 @@ public sealed class GameHost
         Construction.ResearchOrderReached = Research.OrderReached; // the research gate reads the side's levels. rule: m5-research §Availability test
         // Characters: slots 2 and 3 after the fleets, 6.10 after research. The three M3 leadership hooks, the Navigator speed, the system General
         // cleared on a holder change and the uprising incident codes 3 to 5. rule: m5-characters-and-talent §Where it runs in the day Step.
-        Characters = Praedra.Core.Characters.CharacterModule.Attach(game, Fleets, data.Characters, settings.Characters);
+        Characters = Praedra.Core.Characters.CharacterModule.Attach(game, Fleets,
+            settings.CharacterChanges ? data.Characters.WithChanges() : data.Characters, settings.Characters); // rule: m5-characters-and-talent §Rolling the stats
         Bombardment.AdmiralLeadership = Characters.AdmiralLeadership;
         Battles.AdmiralLeadership = Characters.AdmiralLeadership; // rule: m4-battle-new §8 step 4 (Admiral boosts fighters)
         // rule: B7-bombardment §4.3: the holder's General standing on the system multiplies the batteries' return fire (the system General post is
@@ -599,6 +608,39 @@ public sealed class GameHost
     }
 
     /// <summary>
+    /// The supply network came on 2026-12-18. A save from before that has no SupplyNetwork key, so it loads off (troops travelled alone to any
+    /// held system), as with the price changes. rule: m6-supply-network §Switch.
+    /// </summary>
+    private static string UpgradeSupplyNetwork(string json)
+    {
+        if (!json.Contains("\"SupplyNetwork\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"SupplyNetwork\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
+    /// The Bond and Bond II changes came on 2026-12-18. A save from before that has no TroopShipChanges key, so it loads off (the ships it was
+    /// played with), as with the price changes. rule: m3-ships-and-fighters §Troop ship changes.
+    /// </summary>
+    private static string UpgradeTroopShipChanges(string json)
+    {
+        if (!json.Contains("\"TroopShipChanges\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"TroopShipChanges\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
+    /// Nine's new skills came on 2026-12-18. A save from before that has no CharacterChanges key, so it loads off (the Classic records its leaders
+    /// were rolled from), as with the price changes. rule: m5-characters-and-talent §Rolling the stats.
+    /// </summary>
+    private static string UpgradeCharacterChanges(string json)
+    {
+        if (!json.Contains("\"CharacterChanges\":", StringComparison.Ordinal) && json.StartsWith('{'))
+            json = "{\"CharacterChanges\":false" + (json.Length > 2 ? "," : "") + json[1..];
+        return json;
+    }
+
+    /// <summary>
     /// The lying-in-wait limit a save pinned before 2026-12-04 (30 days, the old DEFAULT; no screen sets it). Paul raised it to 90 ("90") and wants
     /// running games to follow, as the 240-day win did for old saves (QA-121, #377), so a pinned 30 loads as 90. rule: m5-missions §Targets (Lying in wait).
     /// </summary>
@@ -622,6 +664,9 @@ public sealed class GameHost
         json = UpgradeInfluence(json);
         json = UpgradeIndentureRoom(json);
         json = UpgradePriceChanges(json);
+        json = UpgradeCharacterChanges(json);
+        json = UpgradeSupplyNetwork(json);
+        json = UpgradeTroopShipChanges(json);
         return json;
     }
 

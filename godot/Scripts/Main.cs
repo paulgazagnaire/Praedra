@@ -201,6 +201,7 @@ public partial class Main : Control
                 case "--click" when i + 1 < _args.Length: gs.ShotClick(_args[i + 1]); break;
                 case "--popmenu" when i + 1 < _args.Length: gs.ShotMenu(_args[i + 1]); break;
                 case "--infocard" when i + 1 < _args.Length: gs.ShotInfoCard(_args[i + 1]); break;
+                case "--leadertip" when i + 1 < _args.Length: gs.ShotLeaderTip(_args[i + 1]); break;   // a leader's hover card (spaces as _)
                 case "--ecocard" when i + 1 < _args.Length: gs.ShotEcoCard(_args[i + 1]); break;
                 case "--sibyl": gs.ShotSibylOn(); break;   // both her switches on, before --days
                 case "--lanecard" when i + 2 < _args.Length: gs.ShotLaneCard(_args[i + 1], _args[i + 2]); break;   // the toll card of the link between two systems

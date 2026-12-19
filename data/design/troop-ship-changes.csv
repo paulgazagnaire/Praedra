@@ -1,0 +1,5 @@
+name,cost,maint,troop_capacity,source
+Bond,5,10,4,"Decided (Paul 2026-12-18): twice the troops, half the cost and build time (Classic 10 refined, 2 regiments); upkeep unchanged (Dev lead default, Paul's ask named cost and build time only). m3-ships-and-fighters §Troop ship changes"
+Bond II,8,20,6,"Decided (Paul 2026-12-18): twice the troops, half the cost and build time (Classic 15 refined, 3 regiments; 7.5 rounded up to 8); upkeep unchanged. m3-ships-and-fighters §Troop ship changes"
+Mule,5,12,4,"Decided (Paul 2026-12-18: 'Apply the same treatment for troop transport for the collective'): twice the troops, half the cost and build time (Classic 10 refined, 2 regiments); upkeep unchanged, as Bond. m3-ships-and-fighters §Troop ship changes"
+Barge,12,22,12,"Decided (Paul 2026-12-18: same treatment for the Collective's troop transports): twice the troops, half the cost and build time (Classic 24 refined, 6 regiments); upkeep unchanged, as Bond. m3-ships-and-fighters §Troop ship changes"

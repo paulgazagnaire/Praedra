@@ -25,6 +25,11 @@ public sealed record YardWaiting(int Index, int Day, int Yard, string System, Si
 public sealed record UnitCompleted(int Index, int Day, int Object, string Class, Side Side, string Yard, string Destination, int DeliveryId)
     : GameEvent(Index, Day, nameof(UnitCompleted));
 
+/// <summary>A finished regiment or squadron stays at its yard: its destination is outside the side's supply network now. It follows the unit's
+/// <see cref="UnitCompleted"/>. rule: m6-supply-network §N-4.</summary>
+public sealed record UnitKeptAtYard(int Index, int Day, int Object, string Class, Side Side, string Yard, string Destination)
+    : GameEvent(Index, Day, nameof(UnitKeptAtYard));
+
 /// <summary>Slot 6.6.a. A delivery left the yard. DueDay is the day its first hop ends.</summary>
 public sealed record DeliveryDeparted(int Index, int Day, int Delivery, int Object, string Class, string From, string To, ValueList<string> Path, int FirstHopTicks, int DueDay)
     : GameEvent(Index, Day, nameof(DeliveryDeparted));

@@ -266,4 +266,26 @@ public sealed partial record SimpleAiParams
     /// DEFAULT 60 (the rules' area).
     /// </summary>
     public int FrontAreaRadius { get; init; } = 60;
+
+    /// <summary>
+    /// FerryShips (Rooster 2026-12-18, #636; rule: m6-supply-network §N-6, "AI transport work: AI trainers"): with the supply network on, regiments
+    /// reach alone only the worlds the network joins to a training yard. The Collective keeps up to this many lone troop ships (Transport) as
+    /// ferries: regiments for the worlds no yard reaches (their garrison, and the rally's invasion regiments) train at the nearest yard, a ferry
+    /// loads them there and lands them on the world (SimpleAiFerry.cs). A missing ferry is ordered like any troop ship. Collective only, never
+    /// the advisor. 0 = off: those worlds get no new regiments (DEFAULT).
+    /// </summary>
+    public int FerryShips { get; init; }
+
+    /// <summary>
+    /// CutOffTrainingYards (Rooster 2026-12-18, #636; rule: m6-supply-network §N-6): with the supply network on, the side's critical world (the
+    /// Collective's Hearth, the Hand's capital) that no training yard reaches through the network, while its garrison is short, gets up to this
+    /// many training facilities of its own, so its garrison trains on the spot instead of never arriving. Seen on MedA without influence zones (SimpleAiOpponentTests, seeds
+    /// 1-8): the Hearth sat ten lanes inside Hand space, its garrison orders could not reach it, lone ferries died on the way, and the Hand took
+    /// it with one regiment on day 208 in 7 of 8 games. One facility trained too slowly (the Hearth fell by day 232-283 to shelling and 4
+    /// regiments); two held 4 of 8 games to day 700. Read for both sides, but never for a fogged Collective: its Hearth is safe by hiding, and yards
+    /// on its world showed the Hand where it was (Hard MedE mirror 5001-5128: Hearths lost 58 -> 67). Every shipped level plays fogged, so
+    /// there the rule is Hand-only, at Charter; the Collective half runs only in fog-off games (tests). 0 = off. DEFAULT 2: the network is on by
+    /// default and the AI must cope.
+    /// </summary>
+    public int CutOffTrainingYards { get; init; } = 2;
 }

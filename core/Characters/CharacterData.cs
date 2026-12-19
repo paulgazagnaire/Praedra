@@ -47,6 +47,9 @@ public sealed record VictoryKey(bool Standard, Side Side, int Character);
 /// <summary>One added hero breaking a stat-ceiling rule (the AddedHeroLimits import check). rule: m5-characters-and-talent CH32; heroes/stat-ceiling.</summary>
 public sealed record HeroLimitViolation(int Character, string Name, int Rule, string Detail);
 
+/// <summary>One row of character-changes.csv: Praedra's own base and variance for one skill of one record. rule: m5-characters-and-talent §Rolling the stats.</summary>
+public readonly record struct SkillChange(int Character, Skill Skill, int Base, int Variance);
+
 /// <summary>One fixed Talent trainer: the character and the Talent he starts with (null = his own). rule: m5-characters-and-talent §Rule (New) 4b.</summary>
 public readonly record struct TrainerRow(int Character, int? StartTalent);
 
@@ -58,7 +61,7 @@ public sealed class CharacterData
 {
     public const string OriginalFile = "characters.csv", AddedFile = "added-heroes.csv", RosterFile = "roster.csv",
         NavigatorFile = "navigator_speed.csv", StartCastFile = "start-cast.csv", VictoryFile = "victory-rules.csv",
-        RanksFile = "character-ranks.csv", TrainersFile = "talent-trainers.csv";
+        RanksFile = "character-ranks.csv", TrainersFile = "talent-trainers.csv", ChangesFile = "character-changes.csv";
 
     /// <summary>Every record (in the game or not), by id ascending.</summary>
     public IReadOnlyList<CharacterClass> All { get; }
@@ -71,10 +74,15 @@ public sealed class CharacterData
     /// and the Talent each starts with (null = his own). rule: m5-characters-and-talent §Rule (New) 4b (Paul 2026-11-25).
     /// </summary>
     public IReadOnlyList<TrainerRow> Trainers { get; }
+    /// <summary>
+    /// Praedra's own skill numbers over records (data/design/character-changes.csv), in file order. Not applied to <see cref="All"/>, which keeps
+    /// the Classic values: a game applies them through <see cref="WithChanges"/> when GameSettings.CharacterChanges is on (DEFAULT).
+    /// </summary>
+    public IReadOnlyList<SkillChange> Changes { get; }
     private readonly Dictionary<int, CharacterClass> _byId; // lookup only
 
     public CharacterData(IEnumerable<CharacterClass> all, IEnumerable<StartCastRow>? startCast = null, IEnumerable<VictoryKey>? victoryKeys = null,
-        IEnumerable<TrainerRow>? trainers = null)
+        IEnumerable<TrainerRow>? trainers = null, IEnumerable<SkillChange>? changes = null)
     {
         All = all.OrderBy(c => c.Id).ToList();
         _byId = All.ToDictionary(c => c.Id);
@@ -82,6 +90,23 @@ public sealed class CharacterData
         StartCast = (startCast ?? Array.Empty<StartCastRow>()).ToList();
         VictoryKeys = (victoryKeys ?? Array.Empty<VictoryKey>()).ToList();
         Trainers = (trainers ?? Array.Empty<TrainerRow>()).OrderBy(t => t.Character).ToList();
+        Changes = (changes ?? Array.Empty<SkillChange>()).ToList();
+    }
+
+    /// <summary>A copy with <see cref="Changes"/> written into the records (and no changes left to apply). rule: m5-characters-and-talent §Rolling the stats.</summary>
+    public CharacterData WithChanges()
+    {
+        if (Changes.Count == 0) return this;
+        var all = All.ToList();
+        foreach (var ch in Changes)
+        {
+            int i = all.FindIndex(c => c.Id == ch.Character);
+            if (i < 0) throw new KeyNotFoundException($"No character record {ch.Character} for a skill change.");
+            var sb = all[i].SkillBase.ToList(); var sv = all[i].SkillVariance.ToList();
+            sb[(int)ch.Skill] = ch.Base; sv[(int)ch.Skill] = ch.Variance;
+            all[i] = all[i] with { SkillBase = sb, SkillVariance = sv };
+        }
+        return new CharacterData(all, StartCast, VictoryKeys, Trainers);
     }
 
     /// <summary>Is this character one of the fixed trainers of <see cref="Trainers"/>? rule: m5-characters-and-talent §Rule (New) 4b.</summary>
@@ -114,6 +139,7 @@ public sealed class CharacterData
         if (all.Select(c => c.Id).Distinct().Count() != all.Count) throw new DataLoadException("characters: a character id appears twice.");
         foreach (var id in nav.Keys.Concat(inGame.Keys))
             if (!all.Any(c => c.Id == id)) throw new DataLoadException($"characters: id {id} in {RosterFile} or {NavigatorFile} has no record.");
+        var changes = ReadChanges(all, Path.Combine(design, ChangesFile));
         ApplyRanks(all, Path.Combine(design, RanksFile));
 
         var cast = new List<StartCastRow>();
@@ -153,7 +179,33 @@ public sealed class CharacterData
             }
             if (trainers.Select(t => t.Character).Distinct().Count() != trainers.Count) throw new DataLoadException($"{TrainersFile}: a trainer appears twice.");
         }
-        return new CharacterData(all, cast, keys, trainers);
+        return new CharacterData(all, cast, keys, trainers, changes);
+    }
+
+    /// <summary>Reads Praedra's own skill numbers over records: each row sets one skill's base and variance, by the column names of characters.csv
+    /// (dip, esp, ship, troop, fac, com, lead). The name must be the record's name exactly, so a wrong id fails the load, and one skill of a record
+    /// is set once. A missing file changes nothing. The records are not changed here (see <see cref="WithChanges"/>). rule: m5-characters-and-talent
+    /// §Rolling the stats (no clamp: a value may exceed 100).</summary>
+    private static List<SkillChange> ReadChanges(List<CharacterClass> all, string path)
+    {
+        var list = new List<SkillChange>();
+        if (!File.Exists(path)) return list;
+        var t = CsvTable.Load(path);
+        t.Require("id", "name", "skill", "base", "variance");
+        var seen = new HashSet<(int, string)>(); // membership test only
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            int id = t.GetInt(r, "id"), b = t.GetInt(r, "base"), v = t.GetInt(r, "variance");
+            string name = t.Get(r, "name").Trim(), col = t.Get(r, "skill").Trim();
+            var rec = all.FirstOrDefault(c => c.Id == id) ?? throw new DataLoadException($"{t.Where(r)}: character {id} has no record.");
+            if (rec.Name != name) throw new DataLoadException($"{t.Where(r)}: '{name}' is not the name of character {id} ('{rec.Name}').");
+            int k = Array.IndexOf(SkillColumns, col);
+            if (k < 0) throw new DataLoadException($"{t.Where(r)}: unknown skill '{col}'.");
+            if (!seen.Add((id, col))) throw new DataLoadException($"{t.Where(r)}: character {id} '{col}' is set twice.");
+            if (b < 0 || v < 0) throw new DataLoadException($"{t.Where(r)}: base and variance are 0 or more.");
+            list.Add(new SkillChange(id, (Skill)k, b, v));
+        }
+        return list;
     }
 
     /// <summary>Splits the rank off the shown name: each row of character-ranks.csv must be "rank name" = the record's name exactly, so a renamed

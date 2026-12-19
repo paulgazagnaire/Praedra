@@ -104,7 +104,7 @@ public partial class TacticalScreen
         var reason = r.BreakOff[(int)them];
 
         if (mine == BattleOutcome.Annihilated)
-            return ("Your fleet is destroyed.", r.EndedHulks ? "Your last ships are dead in space: hulks without guns or engines." : "", TacticalLook.Danger);
+            return ("Your fleet is destroyed.", r.EndedHulks ? "Your last ships could neither fight nor leave." : "", TacticalLook.Danger);
         if (mine == BattleOutcome.Retreated && iOrderedRetreat) return ("Your fleet has left the field.", "It jumped out on your order.", Ui.Warn);
         if (mine == BattleOutcome.Retreated && pushed) return ("Your fleet is pushed off the field.", "Your edge of the field closed on it.", TacticalLook.Danger);
         // your own side's computer admiral broke off (watching two admirals, or a side handed to the computer)
@@ -121,7 +121,7 @@ public partial class TacticalScreen
             }, Ui.Warn);
         // their last ship went down while it was leaving: destroyed, not "left the field" (found by the outmatched script, a Shiv caught on its way out)
         if (theirs == BattleOutcome.Annihilated)
-            return ("The enemy fleet is destroyed.", r.EndedHulks ? "Their last ships are dead in space: hulks without guns or engines."
+            return ("The enemy fleet is destroyed.", r.EndedHulks ? "Their last ships could neither fight nor leave."
                 : reason != BreakOffReason.None ? "It was breaking off when its last ship went down." : "", Ui.Good);
         if (reason != BreakOffReason.None || theirs == BattleOutcome.Retreated)
         {

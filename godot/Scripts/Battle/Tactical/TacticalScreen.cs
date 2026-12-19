@@ -165,6 +165,7 @@ public partial class TacticalScreen : Control
         BackdropProcess(dt);
         AudioProcess(dt, _paused || _ended ? 0 : dt * _speed);
         DrawDynamic();
+        long ringsAt = System.Diagnostics.Stopwatch.GetTimestamp(); DrawRings(); RingsMs = System.Diagnostics.Stopwatch.GetElapsedTime(ringsAt).TotalMilliseconds;
         DrawSpecials();
         _overlay.QueueRedraw();
         HudProcess(dt);
@@ -177,10 +178,24 @@ public partial class TacticalScreen : Control
     {
         if (_b.Phase != Phase.Deployment) _ordered.Clear(); // the engine has taken the orders given while paused: its view shows them now
         RefreshView();
-        foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) OnEvent(e);
+        foreach (var e in _b.DrainEvents(_fogOff ? null : _eyes)) { if (e.Tick < _view.Tick - 1) StaleEvents++; OnEvent(e); } // a tick's events carry the tick before the view's (Tick++ ends Step)
         UnderFireTick();
         FlushSquadronLines();
         if (_b.Phase == Phase.Ended && !_ended) BeginEnding(); // the ending banner, then the report (Admiral on #610)
+    }
+
+    /// <summary>For the scripts: events read after their own tick (an old backlog told again). Must stay 0.</summary>
+    internal int StaleEvents;
+
+    /// <summary>Fog on or off (test mode): the screen reads the other reader from now on. Its backlog is everything up to now, which the
+    /// screen has already told (or kept hidden) through the old reader: dropped, so turning the fog off never tells the whole battle again
+    /// (found on the squadron fold, Ponytail on #631). rule: m7-battle-tactical §18.4</summary>
+    void ToggleFog()
+    {
+        _fogOff = !_fogOff;
+        _b.DrainEvents(_fogOff ? null : _eyes);
+        RefreshView();
+        UpdateHud();
     }
 
     void RefreshView()
@@ -254,8 +269,9 @@ public partial class TacticalScreen : Control
                 _killLog.Add((d.Tick, d.Unit, d.By));
                 SoundDestroyed(d.Unit);
                 OnDestroyed(d.Unit);
-                // a hulk removed by the hulk rule is "dead in space", as the report calls it (Admiral on #610)
-                Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is dead in space." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                // a hulk removed by the hulk rule: "dead in space" with no engines, else "out of the fight", as the report calls it (Admiral on #610, #630)
+                if (IsSquadronUnit(d.Unit)) FeedSquadronLost(d.Unit); // a squadron never drawn folds too, by its class (Ponytail on #631)
+                else Feed(d.By < 0 && d.Tick == _hulkTick ? $"{NameOf(d.Unit)} is {HulkFeedWords(d.Unit)}." : $"{NameOf(d.Unit)} destroyed.", IsYours(d.Unit) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
                 OnLossCounted(d.Unit);
                 break;
             // the computer admirals' refused orders are theirs, not yours: not shown when you watch (Admiral, after the film strips)
@@ -291,8 +307,7 @@ public partial class TacticalScreen : Control
                 break;
             case SquadronLost q:
                 OnLeft(q.Squadron, quiet: true);
-                Feed(q.Reason == UnitEnd.LostWithCarrier ? $"{NameOf(q.Squadron)} was lost with its carrier."
-                    : $"{NameOf(q.Squadron)} had no carrier with room to land on: lost.", IsYours(q.Squadron) ? TacticalLook.Danger : Ui.Good, FeedRank.Loss);
+                FeedSquadronLost(q.Squadron); // folded with the side's other squadron losses (Admiral on #630); the report lists each
                 OnLossCounted(q.Squadron);
                 break;
             case DebrisFound f:
@@ -307,7 +322,7 @@ public partial class TacticalScreen : Control
             case BackingOut bo: if (IsYours(bo.Unit)) { _backingOut[bo.Unit] = bo.Tick; Feed($"{NameOf(bo.Unit)} is backing out: no way forward, it backs one hex astern.", Ui.Text3, FeedRank.Notice); } break;
             // 30 s with nobody able to hurt anybody: the battle ends indecisive. rule: m7-battle-tactical §17.3 (#596)
             case NoFightLeft: Feed("Nobody can hurt anybody: the battle ends.", TacticalLook.Warn); break;
-            case HulksLost h: _hulkTick = h.Tick; Feed(Blue(h.Side) ? "Your last ships are hulks, without guns or engines: they count as destroyed." : $"{Cap(TacticalLook.SideName(h.Side))}'s last ships are hulks, without guns or engines: they count as destroyed.", Blue(h.Side) ? TacticalLook.Danger : Ui.Good); break;
+            case HulksLost h: _hulkTick = h.Tick; Feed(Blue(h.Side) ? "Your last ships can neither fight nor leave: they count as destroyed." : $"{Cap(TacticalLook.SideName(h.Side))}'s last ships can neither fight nor leave: they count as destroyed.", Blue(h.Side) ? TacticalLook.Danger : Ui.Good); break;
             case BattleEnded: break;
             default: OnSpecialEvent(e); break;
         }
@@ -331,7 +346,13 @@ public partial class TacticalScreen : Control
 
     bool IsYours(int id) => Unit(id) is UnitView u ? Blue(u.Side) : _lastSide.TryGetValue(id, out var s) && Blue(s);
     readonly Dictionary<int, Side> _lastSide = new();
-    /// <summary>The tick the hulk rule ended the battle (its removals are "dead in space"), or -1.</summary>
+    /// <summary>A ship the hulk rule removed: "dead in space" when its engines were out too, else "out of the fight" (it could still move;
+    /// Admiral on #630). From the engine's end record of that ship.</summary>
+    string HulkFeedWords(int id) => _b.Result?.Units.FirstOrDefault(x => x.Id == id) is UnitRecord r ? (HulkWords(r) == "Dead in space" ? "dead in space" : "out of the fight") : "out of the fight";
+
+    static string HulkWords(UnitRecord r) => r.Hits.Count > 3 && r.Hits[3] >= 4 ? "Dead in space" : "Out of the fight";
+
+    /// <summary>The tick the hulk rule ended the battle (its removals are "dead in space" or "out of the fight"), or -1.</summary>
     int _hulkTick = -1;
 
     // ---------------------------------------------------------------- orders in (the only way the screen changes the battle)
