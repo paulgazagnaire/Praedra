@@ -630,7 +630,7 @@ public partial class GameScreen
             foreach (var c in ls)
             {
                 string name = S.CharName(c.Id);
-                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true));
+                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             }
             foreach (var x in fs) flow.AddChild(FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), S.NameOf(x), Arrives(x.Transit, $"{Ui.Count(x.Ships.Count, "ship", "ships")}, to merge"), ghost: true));
             way.AddChild(flow);
@@ -949,7 +949,7 @@ public partial class GameScreen
     /// A card from the design (a ship, a post, a passenger, a squadron, a regiment): its picture centred on the darker surface, 96 x 48,
     /// then its name, centred, two lines at most; a short dim line under that when it has something to say.
     /// </summary>
-    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, params Control[] more)
+    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, params Control[] more)
     {
         // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
         PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
@@ -967,11 +967,26 @@ public partial class GameScreen
         center.AddChild(pic);
         tile.AddChild(center);
         v.AddChild(tile);
-        v.AddChild(CardLine(KeepNumeral(name), Look.Text, nameLines));
+        v.AddChild(leader ? LeaderName(name) : CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
         foreach (var m in more) v.AddChild(m);
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
         return p;
+    }
+
+    /// <summary>A leader's name on their card: always two lines high, a one-line name centred in it, so every leader card is the same height
+    /// (Paul 2026-12-19, his "card-leader-reference" in Paper: the name area a fixed 40 px, two 20 px lines, centred both ways).</summary>
+    internal static Label LeaderName(string name)
+    {
+        var t = CardLine(KeepNumeral(name), Look.Text, 2);
+        var probe = (Label)t.Duplicate();   // two lines of this font, whatever the words
+        probe.Text = "A\nA"; probe.MaxLinesVisible = -1;
+        float two = probe.GetMinimumSize().Y;
+        probe.Free();
+        t.CustomMinimumSize = new Vector2(CardW, two);
+        t.VerticalAlignment = VerticalAlignment.Center;
+        t.SetMeta("card_name", "leader");
+        return t;
     }
 
     /// <summary>A line of a card: 16 px, centred on the card's width, cut with "…" past <paramref name="lines"/> lines.</summary>
@@ -1069,7 +1084,7 @@ public partial class GameScreen
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
         string sub = c.Status != CharacterStatus.Free ? GameSession.StatusWords(c) : Cm.IsOnMission(c.Id) ? "on a mission" : null;
-        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub);
+        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub, leader: true);
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");
@@ -1112,7 +1127,7 @@ public partial class GameScreen
         bool hand = Me == Side.Hand;
         switch (d.Kind)
         {
-            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderPic(d.Id, Ui.You), GameSession.CardName(name), sub, ghost: true);
+            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderPic(d.Id, Ui.You), GameSession.CardName(name), sub, ghost: true, leader: true);
             case 'M': return FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), ThingName(d), sub, ghost: true);
             case 'S' when S.Host.Economy.Find(d.Id) is { } ship: { var r = ShipCard(ship); r.Modulate = new Color(1, 1, 1, 0.62f); return r; }
             default:

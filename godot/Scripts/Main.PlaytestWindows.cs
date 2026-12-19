@@ -69,6 +69,11 @@ public partial class Main
         Expect(lead.AttachedFleet == fid && lead.Post == post, $"next day {lname} is aboard {fleet.Name} as {GameSession.PostWords(post)}");
         // Paul's leader cards (Paper, 2026-12-18): the portrait over where the leader is; leaders with no portrait yet keep their sprite
         bool art = LeaderArt.Has(lname);
+        // every leader card the same height (Paul 2026-12-19, "card-leader-reference"): a one-line name takes the two lines' room
+        var oneLine = GameScreen.LeaderName("Nine"); var twoLines = GameScreen.LeaderName(GameSession.CardName("Cassia Ravilla"));
+        float h1 = oneLine.GetCombinedMinimumSize().Y, h2 = twoLines.GetCombinedMinimumSize().Y;
+        oneLine.Free(); twoLines.Free();
+        Expect(h1 > 0 && h1 == h2, $"a one-line leader name is as high as a two-line one, so every leader card is the same height ({h1} vs {h2})");
         gs.PlayRefresh();
         // the hover card's last notes keep the old hover's how-to lines (Ponytail on #641): aboard a fleet, how to land them
         Expect(gs.LeaderTipWords(lname) is { } aboardTip && aboardTip.Any(w => w.StartsWith("To land them, drag them onto", StringComparison.Ordinal)),
