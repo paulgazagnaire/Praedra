@@ -227,8 +227,7 @@ public partial class GameScreen
             foreach (var c in foes)
             {
                 string name = S.CharName(c.Id);
-                string sub = c.Status == CharacterStatus.Free ? null : c.Status.ToString().ToLowerInvariant();
-                var card = FleetCard(LeaderPic(c.Id, Ui.Enemy), GameSession.CardName(name), sub);
+                var card = FleetCard(LeaderPic(c.Id, Ui.Enemy), GameSession.CardName(name), leader: true, chip: c.Status == CharacterStatus.Free ? null : c.Status.ToString().ToLowerInvariant());   // status as a chip (Paul 2026-12-19)
                 card.TooltipText = Ui.Wrap($"{name}, a leader of the {S.NameOf(c.Side)}: seen here on day {seen.Stamp}. They may have left since.");
                 card.SetMeta(UiTest.FullName, "Enemy leader " + name);
                 flow.AddChild(card);
@@ -253,7 +252,7 @@ public partial class GameScreen
             var flow = CardFlow(new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore });
             foreach (var c in coming)
                 flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(S.CharName(c.Id)),
-                    Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true));
+                    Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             way.AddChild(flow);
         }
 

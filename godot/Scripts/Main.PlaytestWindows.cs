@@ -49,6 +49,10 @@ public partial class Main
         Expect(gs.Click($"Tab Ground {sys} Fleets") && gs.MgTab($"Ground {sys}") == "Fleets", "a click on the Fleets tab shows it");
         Expect(gs.Click($"Open {fleet.Name}"), $"the Fleets tab's Open button opens {fleet.Name}");
         gs.PlayRefresh();
+        // every leader card the same height (Paul 2026-12-19, "card-leader-reference"): each name area 40 px in the window, one line or two
+        var names = gs.LeaderNameHeights();
+        Expect(names.Count > 0 && names.All(n => n.H == 40), "every leader card's name is 40 px high, one line or two: "
+            + string.Join(", ", names.Select(n => $"{n.Name} {n.H}")));
         Expect(gs.MgmtCount == 2 && gs.MgHasZone($"Fleet {fid} Admiral") && gs.MgHasZone($"Fleet {fid} Passengers"), "the fleet window opens beside it, with its posts and passengers");
         // a hover card stays while you read it when a day passes (Paul 2026-11-19), and the window catches up once the mouse moves off
         var (tipHeld, tipCaught, tipText) = gs.PlayTipHold($"Ground {sys}");

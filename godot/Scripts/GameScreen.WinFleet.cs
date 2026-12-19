@@ -41,7 +41,8 @@ public partial class GameScreen
     // three a row, 16 px between rows. Across, the design's page is 425 px (8.5 px between cards); here the scroll grabber keeps 4 px of it
     const int CardW = 136, CardPicH = 80;
     const int CardGapX = (FleetBodyW - 3 * CardW) / 2, CardGapY = 16;
-    const int LeaderCardH = CardPicH + 4 + 2 * 20 + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
+    const int LeaderNameH = 2 * 20;   // a leader's name area: two 20 px lines, whatever the name (Paul 2026-12-19, "card-leader-reference")
+    const int LeaderCardH = CardPicH + 4 + LeaderNameH + 8;   // a leader's card: two 20 px lines of name (first name over last name) and 8 px under them, the empty post's size (the frames' 100 px)
     const int WideEmptyH = 100;   // the design's full-width "Drop regiments here to load them" (the frames of 2026-11-28: 100 px)
 
     static readonly string[] HitNames = { "shield generator", "weapons", "hold beam", "sub-light engines", "jump drive", "damage control" };
@@ -630,7 +631,7 @@ public partial class GameScreen
             foreach (var c in ls)
             {
                 string name = S.CharName(c.Id);
-                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true));
+                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(name), Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             }
             foreach (var x in fs) flow.AddChild(FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), S.NameOf(x), Arrives(x.Transit, $"{Ui.Count(x.Ships.Count, "ship", "ships")}, to merge"), ghost: true));
             way.AddChild(flow);
@@ -949,7 +950,7 @@ public partial class GameScreen
     /// A card from the design (a ship, a post, a passenger, a squadron, a regiment): its picture centred on the darker surface, 96 x 48,
     /// then its name, centred, two lines at most; a short dim line under that when it has something to say.
     /// </summary>
-    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, params Control[] more)
+    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, params Control[] more)
     {
         // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
         PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
@@ -966,12 +967,55 @@ public partial class GameScreen
         var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
         center.AddChild(pic);
         tile.AddChild(center);
+        if (chip != null) tile.AddChild(StatusChip(chip));
         v.AddChild(tile);
-        v.AddChild(CardLine(KeepNumeral(name), Look.Text, nameLines));
+        v.AddChild(leader ? LeaderName(name) : CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
         foreach (var m in more) v.AddChild(m);
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
         return p;
+    }
+
+    /// <summary>
+    /// A leader's status on their picture (Paul 2026-12-19: "a placeholder" until his status chip, tomorrow): words in a rectangle at the
+    /// picture's top right, 4 px in from its edges, so the card keeps one height. Dark fill a little see-through and a quiet 1 px line,
+    /// the words in the cards' ink: it reads at a glance without being the brightest thing on the screen.
+    /// </summary>
+    internal static Control StatusChip(string words)
+    {
+        int inX = (CardW - LeaderArt.W) / 2 + 4, inY = (CardPicH - LeaderArt.H) / 2 + 4;   // the picture's top right, then 4 px in
+        var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_top", inY);
+        place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_bottom", inY);
+        var t = Look.Words(words, 12, Look.Text);
+        var box = Look.Box(new Color(Look.Band, 0.85f), Look.Soft, 1, 1, 1, 1);
+        box.ContentMarginLeft = box.ContentMarginRight = 4; box.ContentMarginTop = box.ContentMarginBottom = 0;
+        t.AddThemeStyleboxOverride("normal", box);
+        t.AddThemeConstantOverride("line_spacing", 0);
+        t.ClipText = true; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        t.SizeFlagsHorizontal = SizeFlags.ShrinkEnd; t.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        t.SetMeta("status_chip", words);
+        place.AddChild(t);
+        return place;
+    }
+
+    /// <summary>A leader's status in a word or two for the chip; null when they are free and not on a mission.</summary>
+    static string ChipWords(CharacterRecord c, bool onMission) => c.Status switch
+    {
+        CharacterStatus.Injured => "injured", CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
+        _ => onMission ? "on a mission" : null,
+    };
+
+    /// <summary>A leader's name on their card: always two lines high, a one-line name centred in it, so every leader card is the same height
+    /// (Paul 2026-12-19, his "card-leader-reference" in Paper: the name area a fixed 40 px, two 20 px lines, centred both ways).</summary>
+    internal static Label LeaderName(string name)
+    {
+        var t = CardLine(KeepNumeral(name), Look.Text, 2);
+        t.AddThemeConstantOverride("line_spacing", 0);   // the windows' 20 px line is in the face, wherever the label is measured
+        t.CustomMinimumSize = new Vector2(CardW, LeaderNameH);   // as the empty post's LeaderCardH
+        t.VerticalAlignment = VerticalAlignment.Center;
+        t.SetMeta("card_name", "leader");
+        return t;
     }
 
     /// <summary>A line of a card: 16 px, centred on the card's width, cut with "…" past <paramref name="lines"/> lines.</summary>
@@ -1068,8 +1112,8 @@ public partial class GameScreen
         var d = new Drag('L', c.Id);
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
-        string sub = c.Status != CharacterStatus.Free ? GameSession.StatusWords(c) : Cm.IsOnMission(c.Id) ? "on a mission" : null;
-        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), sub);
+        // the status sits on the picture as a chip, so a leader with one is as high as any other (Paul 2026-12-19)
+        var card = FleetCard(LeaderPicture(c, can, where ?? WhereOf(c)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)));
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");
@@ -1112,7 +1156,7 @@ public partial class GameScreen
         bool hand = Me == Side.Hand;
         switch (d.Kind)
         {
-            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderPic(d.Id, Ui.You), GameSession.CardName(name), sub, ghost: true);
+            case 'L': string name = S.CharName(d.Id); return FleetCard(LeaderPic(d.Id, Ui.You), GameSession.CardName(name), sub, ghost: true, leader: true);
             case 'M': return FleetCard(UnitPic(UnitIcon.Kind.Ship, hand, 2, Ui.You), ThingName(d), sub, ghost: true);
             case 'S' when S.Host.Economy.Find(d.Id) is { } ship: { var r = ShipCard(ship); r.Modulate = new Color(1, 1, 1, 0.62f); return r; }
             default:
