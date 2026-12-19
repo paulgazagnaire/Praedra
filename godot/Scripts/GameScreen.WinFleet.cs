@@ -950,7 +950,7 @@ public partial class GameScreen
     /// A card from the design (a ship, a post, a passenger, a squadron, a regiment): its picture centred on the darker surface, 96 x 48,
     /// then its name, centred, two lines at most; a short dim line under that when it has something to say.
     /// </summary>
-    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, params Control[] more)
+    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, bool hurt = false, params Control[] more)
     {
         // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
         PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
@@ -968,6 +968,7 @@ public partial class GameScreen
         center.AddChild(pic);
         tile.AddChild(center);
         if (chip != null) tile.AddChild(StatusChip(chip));
+        if (hurt) tile.AddChild(InjuredMark());
         v.AddChild(tile);
         v.AddChild(leader ? LeaderName(name) : CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
@@ -999,12 +1000,35 @@ public partial class GameScreen
         return place;
     }
 
-    /// <summary>A leader's status in a word or two for the chip; null when they are free and not on a mission.</summary>
+    /// <summary>A leader's status in a word or two for the chip; null when they are free and not on a mission, and when injured: the
+    /// injured icon says it (Paul's CardLeaderUpdated frame, 2026-12-19, shows the icon and no chip).</summary>
     static string ChipWords(CharacterRecord c, bool onMission) => c.Status switch
     {
-        CharacterStatus.Injured => "injured", CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
+        CharacterStatus.Injured => null, CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
         _ => onMission ? "on a mission" : null,
     };
+
+    /// <summary>
+    /// The injured icon on a leader's picture, as Paul drew it on his CardLeaderUpdated frame (2026-12-19): the green heartbeat line at
+    /// 2x in a 32 x 32 box of the card colour at 70%, radius 1, at the picture's bottom right, 4 px in from its edges.
+    /// </summary>
+    internal static Control InjuredMark()
+    {
+        int inX = (CardW - LeaderArt.W) / 2 + 4, inY = (CardPicH - LeaderArt.H) / 2 + 4;   // the picture's bottom right, then 4 px in
+        var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_bottom", inY);
+        place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_top", inY);
+        var box = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32),
+            SizeFlagsHorizontal = SizeFlags.ShrinkEnd, SizeFlagsVertical = SizeFlags.ShrinkEnd };
+        var fill = Look.Box(new Color(Look.PicTile, 0.7f));
+        fill.SetCornerRadiusAll(1);
+        fill.ContentMarginLeft = fill.ContentMarginRight = fill.ContentMarginTop = fill.ContentMarginBottom = 0;
+        box.AddThemeStyleboxOverride("panel", fill);
+        box.AddChild(IconPic.Of(PixelIconData.Status["injured"], 2, PixelIconData.InjuredInk, flat: true));
+        box.SetMeta("injured_mark", "injured");
+        place.AddChild(box);
+        return place;
+    }
 
     /// <summary>A leader's name on their card: always two lines high, a one-line name centred in it, so every leader card is the same height
     /// (Paul 2026-12-19, his "card-leader-reference" in Paper: the name area a fixed 40 px, two 20 px lines, centred both ways).</summary>
@@ -1061,11 +1085,12 @@ public partial class GameScreen
     /// (Paul 2026-11-23, one picture per class), else its kind's.
     /// A ship or fighter class with a model shows its illustration instead, filling the card's picture place (Paul 2026-12-15: "remove
     /// the pixel art icons and add the real ship 3D images"), drawn from the model, so still no picture file.</summary>
-    static Control UnitPic(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null)
+    static Control UnitPic(UnitIcon.Kind kind, bool hand, int size4, Color ink, string cls = null, Vector2I? box = null)
     {
-        if (ShipPortrait.For(cls, new Vector2I(CardW, CardPicH)) is { } drawn)
+        var size = box ?? new Vector2I(CardW, CardPicH);   // a ship card's picture is 120 x 72 (Paul's CardShip frame, 2026-12-19)
+        if (ShipPortrait.For(cls, size) is { } drawn)
         {
-            var pic = ShipPortrait.Rect(drawn, new Vector2(CardW, CardPicH));
+            var pic = ShipPortrait.Rect(drawn, size);
             pic.SetMeta("ship", cls);
             if (ink != Ui.You) pic.Modulate = new Color(1, 1, 1, 0.45f); // a unit that cannot act now: dimmed, as its icon was drawn in the soft grey
             return pic;
@@ -1129,7 +1154,7 @@ public partial class GameScreen
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
         // the status sits on the picture as a chip, so a leader with one is as high as any other (Paul 2026-12-19)
-        var card = FleetCard(LeaderPicture(c, can, BackgroundOf(c, where)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)));
+        var card = FleetCard(LeaderPicture(c, can, BackgroundOf(c, where)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)), hurt: c.Status == CharacterStatus.Injured);
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");
@@ -1194,6 +1219,7 @@ public partial class GameScreen
         var eco = S.Host.Economy;
         var sz = DropZone($"Fleet {f.Id} Ships", "join", d => RefuseShipsInto(d, f), d => DropShipsInto(d, f));
         CardFlow(sz.Flow);
+        sz.Flow.AddThemeConstantOverride("h_separation", ShipGapX);   // Paul's 128 px ship cards, still three to the page
         var ships = f.Ships.Select(eco.Find).Where(o => o != null && !_moved.ContainsKey(new Drag('S', o.Id).Key) && !_scrapped.Contains(o.Id)).ToList();
         foreach (var o in ships.GroupBy(o => o.Class).SelectMany(g => g))
         {
@@ -1226,35 +1252,82 @@ public partial class GameScreen
         ShipActions(f, picked, still);
     }
 
-    /// <summary>A ship as the design's card: its picture, its class, then what it carries out of its room (a fighter and a regiment, each
-    /// with "6/6") and its hull out of its class's ("2750/2750", amber under half, red under a quarter), all in the dim grey.</summary>
+    // Paul's "CardShip" frame (Paper, 2026-12-19): 128 x 173, the picture 120 x 72 on #242424, then four 20 px rows
+    const int ShipCardW = 128, ShipPicW = 120, ShipPicH = 72, ShipRowW = 102, ShipRowH = 20;
+    const int ShipGapX = (FleetBodyW - 3 * ShipCardW) / 2;
+    static readonly Color ShipPicFill = new("242424"), ShipArrowInk = new("a1adce");
+
+    /// <summary>
+    /// A ship as Paul's "CardShip" frame (2026-12-19): a card of the picture tile's colour in a 1 px line, radius 2; its illustration
+    /// at 120 x 72 (Paul: "keep your illustrations, just make them the same size"); then four rows: an arrow and its class, Squadrons,
+    /// Troops and Hull, the words in the quiet grey on the left, the numbers in the text colour on the right. A hull under half is amber,
+    /// under a quarter red. A ship with no room for fighters or regiments says "none", so every ship card has the same height.
+    /// </summary>
     PanelContainer ShipCard(EconObject o)
     {
         var sc = Fm.ClassOf(o);
-        var cap = Boxed(new HBoxContainer(), 4);
-        cap.Alignment = BoxContainer.AlignmentMode.Center;
-        cap.CustomMinimumSize = new Vector2(CardW, 16);
-        string side = Me == Side.Hand ? "hand" : "collective";
-        var ink = Look.Soft;   // the frame's colour (Paul 2026-11-25 chose "B", the frame's, over the lighter one he had picked on 2026-11-23, backlog R9): #54638A since 2026-11-28
-        void Cargo(string icon, int have, int room)
+        var pic = UnitPic(UnitIcon.Kind.Ship, Me == Side.Hand, SizeOfClass(o.Class), Ui.You, o.Class, new Vector2I(ShipPicW, ShipPicH));
+        PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
+        p.MouseFilter = MouseFilterEnum.Pass; p.CustomMinimumSize = new Vector2(ShipCardW, 0);
+        p.SetMeta("card", "card");
+        p.SetMeta("ship_card", o.Class);
+        p.AddThemeStyleboxOverride("panel", CardBox(new Color(0, 0, 0, 0)));   // picked: the blue line 3 px outside, as every card
+        var face = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+        var look = Look.Box(Look.PicTile, Look.Edge, 1, 1, 1, 1);
+        look.SetCornerRadiusAll(2);
+        look.ContentMarginLeft = look.ContentMarginRight = look.ContentMarginTop = 4; look.ContentMarginBottom = 9;   // the frame's padding inside its line
+        face.AddThemeStyleboxOverride("panel", look);
+        p.AddChild(face);
+        var v = Boxed(new VBoxContainer(), 8);
+        face.AddChild(v);
+        var tile = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(ShipPicW, ShipPicH) };
+        tile.AddThemeStyleboxOverride("panel", Look.Box(ShipPicFill));
+        var center = new CenterContainer { MouseFilter = MouseFilterEnum.Ignore };
+        center.AddChild(pic);
+        tile.AddChild(center);
+        v.AddChild(tile);
+        var rows = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        rows.AddThemeConstantOverride("margin_left", 9); rows.AddThemeConstantOverride("margin_right", 9);
+        var col = Boxed(new VBoxContainer(), 0);
+        rows.AddChild(col);
+        v.AddChild(rows);
+        Label Word(string words, Color ink)
         {
-            if (room <= 0) return;
-            if (cap.GetChildCount() > 0) cap.AddChild(new Control { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(6, 0) });
-            var i = IconPic.Of(PixelIconData.Units[$"{icon}-{side}"], 1, ink, flat: true);   // the design's flat silhouettes
-            i.SizeFlagsVertical = SizeFlags.ShrinkCenter;
-            cap.AddChild(i);
-            cap.AddChild(Look.Words($"{have}/{room}", 12, ink));
+            var t = Look.Words(words, 12, ink);
+            t.AddThemeConstantOverride("line_spacing", 0);
+            t.VerticalAlignment = VerticalAlignment.Center;
+            t.ClipText = true; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+            return t;
         }
-        if (sc != null)
+        // the class, after the frame's arrow (6 x 10, 8 px before the words)
+        var head = Boxed(new HBoxContainer(), 8);
+        head.CustomMinimumSize = new Vector2(ShipRowW, ShipRowH);
+        var arrow = IconPic.Of(PixelIconData.Tile["arrow-right"], 2, ShipArrowInk, flat: true);
+        arrow.SizeFlagsVertical = SizeFlags.ShrinkCenter;
+        head.AddChild(arrow);
+        var cls = Word(KeepNumeral(o.Class), Look.Text);
+        cls.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        cls.SetMeta("ship_name", o.Class);
+        head.AddChild(cls);
+        col.AddChild(head);
+        void Row(string label, string value, Color? ink = null)
         {
-            Cargo("fighter", Fm.UnitsAboard(o.Id, ObjectCategory.Fighter).Count(), sc.FighterCapacity);
-            Cargo("regiment", Fm.UnitsAboard(o.Id, ObjectCategory.Regiment).Count(), sc.TroopCapacity);
+            var h = Boxed(new HBoxContainer(), 4);
+            h.CustomMinimumSize = new Vector2(ShipRowW, ShipRowH);
+            var l = Word(label, Look.Soft);
+            l.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+            h.AddChild(l);
+            var n = Word(value, ink ?? Look.Text);
+            n.HorizontalAlignment = HorizontalAlignment.Right; n.ClipText = false; n.TextOverrunBehavior = TextServer.OverrunBehavior.NoTrimming;   // the number always whole
+            h.AddChild(n);
+            col.AddChild(h);
         }
-        if (cap.GetChildCount() == 0) cap.AddChild(Look.Words("no cargo", 12, ink));   // every card the same height, so the rows line up
+        string Room(ObjectCategory cat, int room) => room <= 0 ? "none" : $"{Fm.UnitsAboard(o.Id, cat).Count()}/{room}";
+        Row("Squadrons", Room(ObjectCategory.Fighter, sc?.FighterCapacity ?? 0));
+        Row("Troops", Room(ObjectCategory.Regiment, sc?.TroopCapacity ?? 0));
         int max = sc?.Hull ?? o.Hull;
-        var hull = CardLine($"{o.Hull}/{max}", HullInk(max <= 0 ? 1 : o.Hull / (float)max) ?? ink, 1);
-        // the class on one line (cut with "…"), so every ship card has the same height and the rows line up
-        return FleetCard(UnitPic(UnitIcon.Kind.Ship, Me == Side.Hand, SizeOfClass(o.Class), Ui.You, o.Class), o.Class, nameLines: 1, more: new Control[] { cap, hull });
+        Row("Hull", $"{o.Hull}/{max}", HullInk(max <= 0 ? 1 : o.Hull / (float)max));
+        return p;
     }
 
     /// <summary>A ship's hover: its class and number, its damage in words, whether it is being repaired, and what its class is for.

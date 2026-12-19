@@ -100,12 +100,12 @@ public partial class Main
         // ---- ships: one card each, three a row, with its cargo and hull; its damage in its hover; a click picks it
         Expect(gs.Click($"Tab {key} Ships") && gs.MgTab(key) == "Ships", "a click on the Ships tab shows it");
         Expect(gs.Has("Fleet Split") && !gs.Enabled("Fleet Split") && gs.Enabled("Fleet Scrap fleet"), "under the cards: Split off (greyed until a ship is picked) and Scrap fleet...");
-        // Paul's frame of 2026-12-14: every ship a 136 px card, three a row, the buttons under them
+        // Paul's frame of 2026-12-14: three ships a row, the buttons under them; his "CardShip" frame of 2026-12-19: every ship a 128 px card
         var shipShape = gs.MgPageShape(key, "Ships");
         int zoneAt = shipShape.Parts.FindIndex(p => p.Contains($"Zone {key} Ships")), splitAt = shipShape.Parts.FindIndex(p => p.Contains("Fleet Split"));
-        Expect(shipShape.CardWidths.Count >= a.Ships.Count && shipShape.CardWidths.All(x => x == 136)
-            && shipShape.CardGap >= 0 && 3 * 136 + 2 * shipShape.CardGap <= shipShape.PageWidth && 4 * 136 + 3 * shipShape.CardGap > shipShape.PageWidth,
-            $"each ship is a 136 px card, exactly three to a row ({string.Join(" ", shipShape.CardWidths)}; {shipShape.CardGap} px apart on a {shipShape.PageWidth} px page)");
+        Expect(shipShape.CardWidths.Count >= a.Ships.Count && shipShape.CardWidths.All(x => x == 128)
+            && shipShape.CardGap >= 0 && 3 * 128 + 2 * shipShape.CardGap <= shipShape.PageWidth && 4 * 128 + 3 * shipShape.CardGap > shipShape.PageWidth,
+            $"each ship is a 128 px card, exactly three to a row ({string.Join(" ", shipShape.CardWidths)}; {shipShape.CardGap} px apart on a {shipShape.PageWidth} px page)");
         Expect(zoneAt >= 0 && splitAt > zoneAt, $"Split and Scrap sit under the ship cards: {string.Join(" / ", shipShape.Parts)}");
         foreach (var tab in new[] { "Fighters", "Troops" })
         {
