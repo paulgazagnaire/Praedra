@@ -1,0 +1,37 @@
+card-leader-a2OSA: 0 px changed  ok
+card-leader-a2OWP: 0 px changed  ok
+card-leader-a2OSC: 0 px changed  ok
+card-leader-a2OSD: 0 px changed  ok
+card-leader-a2OSE: 0 px changed  ok
+card-leader-a2OT9: 0 px changed  ok
+card-leader-a2OT8: 0 px changed  ok
+card-leader-a2OT7: 0 px changed  ok
+card-leader-a2OT4: 0 px changed  ok
+roster: 17943 px changed (Display P3 Gamut with sRGB Transfer -> sRGB)
+   a2ORW cassia-ravilla: 0  ok
+   a2ORX lucan-mordant: 0  ok
+   a2ORY decimus-varo: 0  ok
+   a2ORZ ilian-venia: 5883 (Office) ok
+   a2OS0 quintus-ferro: 0  ok
+   a2OS1 junia-arca: 0  ok
+   a2OS2 spurius-cato: 5845 (Office) ok
+   a2OS3 hostilia-saxa: 0  ok
+   a2OS4 fidelis-censor: 0  ok
+   a2OS5 aurelia-quell: 6215 (Office) ok
+   outside the pictures: 0
+fleet-new-frame-1-new-colors: 0 px changed  ok
+component-test: 6018 px changed (Display P3 Gamut with sRGB Transfer -> sRGB)
+   a2OQQ cassia-no-background: 0  ok
+   a2OQR cassia-ship-window: 0  ok
+   a2OQS cassia-ship-window-moving: 0  ok
+   a2ORA cassia-city: 0  ok
+   a2ORB cassia-office: 6018 (Office) ok
+   a2OQT cassia-ship-window-2x: 0  ok
+   outside the pictures: 0
+loose-a2OWQ: 0 px changed  ok
+loose-a2OTH: 25092 px changed (Office) ok
+code search data: 0
+code search http 0
+code search <img 0
+code search url( 0
+UNEXPECTED RESULTS: 0
