@@ -1,0 +1,26 @@
+{
+ "board": "1HKL-1",
+ "section": "1J69-1",
+ "rows_before": 1,
+ "cells_per_row_before": [
+  6
+ ],
+ "backup_png": "ok",
+ "cell-Injured": {
+  "cell": "a2OX7",
+  "pixels": 14,
+  "absolute": 14,
+  "no_images": true
+ },
+ "cell-Injured, 16 px": {
+  "cell": "a2OXP",
+  "pixels": 7,
+  "absolute": 7,
+  "no_images": true
+ },
+ "rows_after": 2,
+ "old_rows_same": true,
+ "old_cells_same": true,
+ "after_png": "ok",
+ "row_png": "ok"
+}

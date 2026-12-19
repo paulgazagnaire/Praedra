@@ -29,7 +29,7 @@ def finish_cell(cell, cl):
         ups.append({'nodeIds': [pid], 'styles': {'position': 'absolute', 'left': f'{x}px', 'top': f'{y}px', 'width': f'{w}px', 'height': f'{h}px', 'backgroundColor': col}})
     call('update_styles', {'fileId': F, 'updates': ups})
     call('rename_nodes', {'fileId': F, 'updates': [{'nodeId': root, 'name': cl['icon_name']}, {'nodeId': cell, 'name': cl['cell_name']}, {'nodeId': tile, 'name': 'tile'}]})
-    jsx = '\n'.join(call('get_jsx', {'fileId': F, 'nodeId': cell, 'format': 'inline-styles', 'includeNodeIds': True}))
+    jsx = '\n'.join(call('get_jsx', {'fileId': F, 'nodeId': cell}))
     log[cl['cell_name']] = {'cell': cell, 'pixels': len(px), 'absolute': jsx.count("position: 'absolute'"),
                             'no_images': not re.search(r'data:|https?:|<img|url\(', jsx)}; save()
 def append(parent, html_):
@@ -54,7 +54,7 @@ log.update({'board': board, 'section': sec, 'rows_before': len(rows), 'cells_per
 
 # 2. backup of the section (PNG + JSX) before any change
 log['backup_png'] = export(sec, 'injured-before-section@2x.png')
-open(os.path.join(HERE, 'injured-before-section-jsx.txt'), 'w').write('\n'.join(call('get_jsx', {'fileId': F, 'nodeId': sec, 'format': 'inline-styles', 'includeNodeIds': True})))
+open(os.path.join(HERE, 'injured-before-section-jsx.txt'), 'w').write('\n'.join(call('get_jsx', {'fileId': F, 'nodeId': sec})))
 save()
 
 # 3. a new row with both icons, appended to the section body

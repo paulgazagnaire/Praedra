@@ -1,0 +1,298 @@
+{"file":{"id":"01M4XB1NAX45Y7V9FT3DQMTQK1","name":"Praedra"},"contentHash":{"tokens":"811c9dc5"}}
+<div id="1J69-1" layer-name="Leaders" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontSynthesis: 'none', gap: '16px', MozOsxFontSmoothing: 'grayscale', overflowWrap: 'anywhere', WebkitFontSmoothing: 'antialiased', width: '1432px' }}>
+  <div id="1J6A-1" layer-name="section-head" style={{ alignItems: 'baseline', boxSizing: 'border-box', display: 'flex', gap: '16px' }}>
+    <div id="1J6B-1" style={{ boxSizing: 'border-box', color: '#B8C2E0', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textTransform: 'uppercase' }}>
+      Leaders
+    </div>
+    <div id="1J6C-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px' }}>
+      one picture per side and role
+    </div>
+  </div>
+  <div id="1J6D-1" layer-name="icons" style={{ boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <div id="1J6E-1" style={{ alignItems: 'start', boxSizing: 'border-box', display: 'flex', gap: '8px' }}>
+      <div id="1J6F-1" layer-name="cell-Hand admiral" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1J6G-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1J6H-1" layer-name="icon-leaders-hand-admiral-you" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1J6I-1" style={{ backgroundColor: '#C5DDE7', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1J6J-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '2px', width: '10px' }} />
+            <div id="1J6K-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '4px', width: '6px' }} />
+            <div id="1J6L-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '4px', width: '12px' }} />
+            <div id="1J6M-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '4px', width: '4px' }} />
+            <div id="1J6N-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J6O-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '6px', width: '8px' }} />
+            <div id="1J6P-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J6Q-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '16px', position: 'absolute', top: '6px', width: '8px' }} />
+            <div id="1J6R-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J6S-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '8px', width: '18px' }} />
+            <div id="1J6T-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1J6U-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '10px', width: '12px' }} />
+            <div id="1J6V-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J6W-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '12px', width: '6px' }} />
+            <div id="1J6X-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J6Y-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J6Z-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1J70-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '14px', width: '10px' }} />
+            <div id="1J71-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1J72-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '16px', width: '4px' }} />
+            <div id="1J73-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '16px', width: '6px' }} />
+            <div id="1J74-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '16px', width: '4px' }} />
+            <div id="1J75-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '18px', width: '10px' }} />
+            <div id="1J76-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1J77-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '20px', width: '4px' }} />
+            <div id="1J78-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J79-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '22px', width: '6px' }} />
+            <div id="1J7A-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J7B-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1J7C-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '24px', width: '18px' }} />
+            <div id="1J7D-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1J7E-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '26px', width: '2px' }} />
+            <div id="1J7F-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '26px', width: '8px' }} />
+            <div id="1J7G-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1J7H-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '26px', width: '10px' }} />
+            <div id="1J7I-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '28px', width: '26px' }} />
+          </div>
+        </div>
+        <div id="1J7J-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Hand admiral
+        </div>
+      </div>
+      <div id="1J7K-1" layer-name="cell-Hand general" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1J7L-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1J7M-1" layer-name="icon-leaders-hand-general-you" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1J7N-1" style={{ backgroundColor: '#C5DDE7', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '0px', width: '2px' }} />
+            <div id="1J7O-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '16px', position: 'absolute', top: '0px', width: '2px' }} />
+            <div id="1J7P-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1J7Q-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '2px', width: '4px' }} />
+            <div id="1J7R-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '4px', width: '4px' }} />
+            <div id="1J7S-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '4px', width: '6px' }} />
+            <div id="1J7T-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '4px', width: '4px' }} />
+            <div id="1J7U-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '6px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J7V-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '6px', width: '14px' }} />
+            <div id="1J7W-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J7X-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '8px', width: '14px' }} />
+            <div id="1J7Y-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1J7Z-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1J80-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1J81-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '10px', width: '8px' }} />
+            <div id="1J82-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1J83-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J84-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J85-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '12px', width: '6px' }} />
+            <div id="1J86-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J87-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J88-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '14px', width: '12px' }} />
+            <div id="1J89-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '16px', width: '4px' }} />
+            <div id="1J8A-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '16px', width: '6px' }} />
+            <div id="1J8B-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '16px', width: '4px' }} />
+            <div id="1J8C-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '18px', width: '10px' }} />
+            <div id="1J8D-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1J8E-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '20px', width: '4px' }} />
+            <div id="1J8F-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J8G-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '22px', width: '6px' }} />
+            <div id="1J8H-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J8I-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '2px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J8J-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1J8K-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J8L-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '24px', width: '14px' }} />
+            <div id="1J8M-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J8N-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J8O-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '26px', width: '8px' }} />
+            <div id="1J8P-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1J8Q-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1J8R-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '26px', width: '2px' }} />
+            <div id="1J8S-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1J8T-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '28px', width: '26px' }} />
+          </div>
+        </div>
+        <div id="1J8U-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Hand general
+        </div>
+      </div>
+      <div id="1J8V-1" layer-name="cell-Hand official" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1J8W-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1J8X-1" layer-name="icon-leaders-hand-civil-you" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1J8Y-1" style={{ backgroundColor: '#C5DDE7', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1J8Z-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '2px', width: '10px' }} />
+            <div id="1J90-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '4px', width: '2px' }} />
+            <div id="1J91-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '4px', width: '12px' }} />
+            <div id="1J92-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J93-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '6px', width: '14px' }} />
+            <div id="1J94-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1J95-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1J96-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1J97-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '8px', width: '14px' }} />
+            <div id="1J98-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1J99-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1J9A-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '10px', width: '12px' }} />
+            <div id="1J9B-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J9C-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '12px', width: '6px' }} />
+            <div id="1J9D-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J9E-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1J9F-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1J9G-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '4px', left: '10px', position: 'absolute', top: '14px', width: '10px' }} />
+            <div id="1J9H-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '4px', left: '20px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1J9I-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '10px', position: 'absolute', top: '18px', width: '2px' }} />
+            <div id="1J9J-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '18px', width: '6px' }} />
+            <div id="1J9K-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '18px', width: '2px' }} />
+            <div id="1J9L-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '20px', width: '8px' }} />
+            <div id="1J9M-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J9N-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '22px', width: '6px' }} />
+            <div id="1J9O-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '22px', width: '8px' }} />
+            <div id="1J9P-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '4px', left: '2px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J9Q-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '24px', width: '8px' }} />
+            <div id="1J9R-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J9S-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J9T-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '16px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J9U-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '24px', width: '8px' }} />
+            <div id="1J9V-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1J9W-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1J9X-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1J9Y-1" style={{ backgroundColor: '#A9CFE5', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '26px', width: '2px' }} />
+            <div id="1J9Z-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '16px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1JA0-1" style={{ backgroundColor: '#70A8DA', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '26px', width: '8px' }} />
+            <div id="1JA1-1" style={{ backgroundColor: '#2D5188', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '28px', width: '26px' }} />
+          </div>
+        </div>
+        <div id="1JA2-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Hand official
+        </div>
+      </div>
+      <div id="1JA3-1" layer-name="cell-Collective admiral" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1JA4-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1JA5-1" layer-name="icon-leaders-collective-admiral-enemy" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1JA6-1" style={{ backgroundColor: '#E7D6C5', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1JA7-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '2px', width: '10px' }} />
+            <div id="1JA8-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '4px', width: '2px' }} />
+            <div id="1JA9-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '4px', width: '12px' }} />
+            <div id="1JAA-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1JAB-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '6px', width: '14px' }} />
+            <div id="1JAC-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1JAD-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '8px', width: '18px' }} />
+            <div id="1JAE-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JAF-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '10px', width: '4px' }} />
+            <div id="1JAG-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JAH-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JAI-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '16px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JAJ-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '10px', width: '4px' }} />
+            <div id="1JAK-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JAL-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '12px', width: '2px' }} />
+            <div id="1JAM-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '12px', width: '12px' }} />
+            <div id="1JAN-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JAO-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '14px', width: '6px' }} />
+            <div id="1JAP-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JAQ-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JAR-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JAS-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '16px', width: '10px' }} />
+            <div id="1JAT-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JAU-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '18px', width: '14px' }} />
+            <div id="1JAV-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1JAW-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '20px', width: '8px' }} />
+            <div id="1JAX-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '22px', width: '4px' }} />
+            <div id="1JAY-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JAZ-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JB0-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '4px', left: '10px', position: 'absolute', top: '22px', width: '10px' }} />
+            <div id="1JB1-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JB2-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JB3-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '22px', width: '4px' }} />
+            <div id="1JB4-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '4px', left: '2px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JB5-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1JB6-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JB7-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JB8-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '24px', width: '6px' }} />
+            <div id="1JB9-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1JBA-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '26px', width: '10px' }} />
+            <div id="1JBB-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '20px', position: 'absolute', top: '26px', width: '8px' }} />
+            <div id="1JBC-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '28px', width: '26px' }} />
+          </div>
+        </div>
+        <div id="1JBD-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Collective admiral
+        </div>
+      </div>
+      <div id="1JBE-1" layer-name="cell-Collective general" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1JBF-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1JBG-1" layer-name="icon-leaders-collective-general-enemy" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1JBH-1" style={{ backgroundColor: '#E7D6C5', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1JBI-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '2px', width: '18px' }} />
+            <div id="1JBJ-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '10px', left: '6px', position: 'absolute', top: '4px', width: '2px' }} />
+            <div id="1JBK-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '4px', width: '18px' }} />
+            <div id="1JBL-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '8px', width: '16px' }} />
+            <div id="1JBM-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '6px', left: '24px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1JBN-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JBO-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '4px', left: '10px', position: 'absolute', top: '10px', width: '12px' }} />
+            <div id="1JBP-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '22px', position: 'absolute', top: '10px', width: '2px' }} />
+            <div id="1JBQ-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '6px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JBR-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JBS-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '14px', width: '10px' }} />
+            <div id="1JBT-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '24px', position: 'absolute', top: '14px', width: '2px' }} />
+            <div id="1JBU-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '10px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JBV-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '4px', left: '12px', position: 'absolute', top: '16px', width: '6px' }} />
+            <div id="1JBW-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '16px', width: '4px' }} />
+            <div id="1JBX-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '18px', width: '2px' }} />
+            <div id="1JBY-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1JBZ-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '14px', position: 'absolute', top: '20px', width: '4px' }} />
+            <div id="1JC0-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '22px', width: '10px' }} />
+            <div id="1JC1-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '22px', width: '6px' }} />
+            <div id="1JC2-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '22px', width: '12px' }} />
+            <div id="1JC3-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '4px', left: '0px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JC4-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '4px', left: '2px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1JC5-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '6px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JC6-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '24px', width: '16px' }} />
+            <div id="1JC7-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '24px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JC8-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '24px', width: '4px' }} />
+            <div id="1JC9-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '30px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JCA-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1JCB-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1JCC-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '18px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1JCD-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '26px', width: '6px' }} />
+            <div id="1JCE-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '0px', position: 'absolute', top: '28px', width: '32px' }} />
+          </div>
+        </div>
+        <div id="1JCF-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Collective general
+        </div>
+      </div>
+      <div id="1JCG-1" layer-name="cell-Collective official" style={{ alignItems: 'center', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', flexShrink: '0', gap: '8px', width: '88px' }}>
+        <div id="1JCH-1" layer-name="tile" style={{ alignItems: 'center', backgroundColor: '#0C0F17', boxSizing: 'border-box', display: 'flex', flexShrink: '0', height: '48px', justifyContent: 'center', width: '48px' }}>
+          <div id="1JCI-1" layer-name="icon-leaders-collective-civil-enemy" style={{ boxSizing: 'border-box', flexShrink: '0', height: '32px', overflow: 'visible', position: 'relative', width: '32px' }}>
+            <div id="1JCJ-1" style={{ backgroundColor: '#E7D6C5', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '2px', width: '2px' }} />
+            <div id="1JCK-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '12px', position: 'absolute', top: '2px', width: '10px' }} />
+            <div id="1JCL-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '4px', width: '2px' }} />
+            <div id="1JCM-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '4px', width: '12px' }} />
+            <div id="1JCN-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '22px', position: 'absolute', top: '4px', width: '2px' }} />
+            <div id="1JCO-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '8px', left: '6px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1JCP-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '6px', width: '16px' }} />
+            <div id="1JCQ-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '6px', width: '2px' }} />
+            <div id="1JCR-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1JCS-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '8px', width: '14px' }} />
+            <div id="1JCT-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '6px', left: '24px', position: 'absolute', top: '8px', width: '2px' }} />
+            <div id="1JCU-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '4px', left: '8px', position: 'absolute', top: '10px', width: '16px' }} />
+            <div id="1JCV-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '14px', width: '20px' }} />
+            <div id="1JCW-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JCX-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JCY-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '16px', width: '14px' }} />
+            <div id="1JCZ-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '16px', width: '2px' }} />
+            <div id="1JD0-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '18px', width: '2px' }} />
+            <div id="1JD1-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '10px', position: 'absolute', top: '18px', width: '14px' }} />
+            <div id="1JD2-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1JD3-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '8px', position: 'absolute', top: '20px', width: '16px' }} />
+            <div id="1JD4-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '24px', position: 'absolute', top: '20px', width: '2px' }} />
+            <div id="1JD5-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JD6-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '22px', width: '20px' }} />
+            <div id="1JD7-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '22px', width: '2px' }} />
+            <div id="1JD8-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '4px', left: '2px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JD9-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '24px', width: '24px' }} />
+            <div id="1JDA-1" style={{ backgroundColor: '#E3BDA0', boxSizing: 'border-box', height: '2px', left: '28px', position: 'absolute', top: '24px', width: '2px' }} />
+            <div id="1JDB-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '4px', position: 'absolute', top: '26px', width: '2px' }} />
+            <div id="1JDC-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '6px', position: 'absolute', top: '26px', width: '20px' }} />
+            <div id="1JDD-1" style={{ backgroundColor: '#D78860', boxSizing: 'border-box', height: '2px', left: '26px', position: 'absolute', top: '26px', width: '4px' }} />
+            <div id="1JDE-1" style={{ backgroundColor: '#813C2A', boxSizing: 'border-box', height: '2px', left: '2px', position: 'absolute', top: '28px', width: '28px' }} />
+          </div>
+        </div>
+        <div id="1JDF-1" style={{ boxSizing: 'border-box', color: '#54638A', fontFamily: '"PixelOperator", "Pixel Operator", system-ui', fontSize: '16px', lineHeight: '20px', textAlign: 'center', width: '88px' }}>
+          Collective official
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
