@@ -1,0 +1,18 @@
+before/after CardLeaderUpdated-frame@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after CardShip-frame@1x.png: 0 px differ of 22144, max 0, bbox None
+before/after card-leader-a2OSA@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OSC@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OSD@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OSE@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OT4@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OT7@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OT8@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-leader-a2OT9@1x.png: 0 px differ of 17024, max 0, bbox None
+before/after card-ship-a2GL3@1x.png: SIZE (136, 144) -> (128, 173)
+before/after card-ship-a2GMD@1x.png: SIZE (136, 144) -> (128, 173)
+before/after fleet-new-frame-1-new-colors@1x.png: 0 px differ of 609093, max 0, bbox None
+before/after ui-update-dec-14-columns@1x.png: 22682 px differ of 1166400, max 208, bbox (508, 239, 789, 413)
+CardShip frame vs component (12/12): 0 px differ of 22144, max 0, bbox None
+CardLeaderUpdated frame vs component (Hospital, injured): 0 px differ of 17024, max 0, bbox None
+Ca4: data:/http/img/image/url( matches = 0
+Ca2: data:/http/img/image/url( matches = 0
