@@ -1080,11 +1080,16 @@ public partial class GameScreen
     /// Where a leader is, as the background of their picture (Paul 2026-12-18, his CardLeader component): the ship window on board a fleet
     /// (moving while the fleet travels or they fly alone), the office on a system's General post, the city on the ground. The Ground
     /// window says Office for its General itself. Everyone aboard a moving fleet gets the moving window, not only its Admiral (our pick;
-    /// Paul's frame shows only the Admiral's). An injured leader is in the hospital, wherever they are (Paul 2026-12-19).
+    /// Paul's frame shows only the Admiral's).
     /// </summary>
+    /// <summary>The background of a leader's card: the hospital while injured, wherever they are, aboard a moving fleet or on a post (Paul
+    /// 2026-12-19, "change the background when a leader is injured and unavailable for a mission"); else what the caller knows
+    /// (<paramref name="where"/>, the Ground window's General post: the office), else <see cref="WhereOf"/>. The one place this is decided.</summary>
+    LeaderArt.Setting BackgroundOf(CharacterRecord c, LeaderArt.Setting? where = null) =>
+        c.Status == CharacterStatus.Injured ? LeaderArt.Setting.Hospital : where ?? WhereOf(c);
+
     LeaderArt.Setting WhereOf(CharacterRecord c)
     {
-        if (c.Status == CharacterStatus.Injured) return LeaderArt.Setting.Hospital;   // injured, wherever they are (Paul 2026-12-19)
         if (c.AttachedFleet != 0 && S.Game.State.Fleets.TryGetValue(c.AttachedFleet, out var f))
             return Still(f) ? LeaderArt.Setting.ShipWindow : LeaderArt.Setting.ShipWindowMoving;
         if (c.Transit != null) return LeaderArt.Setting.ShipWindowMoving;
@@ -1114,8 +1119,7 @@ public partial class GameScreen
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
         // the status sits on the picture as a chip, so a leader with one is as high as any other (Paul 2026-12-19)
-        var bg = c.Status == CharacterStatus.Injured ? LeaderArt.Setting.Hospital : where ?? WhereOf(c);   // the hospital beats a post's office
-        var card = FleetCard(LeaderPicture(c, can, bg), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)));
+        var card = FleetCard(LeaderPicture(c, can, BackgroundOf(c, where)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)));
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");
