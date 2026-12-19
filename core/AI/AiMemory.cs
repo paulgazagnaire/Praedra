@@ -320,7 +320,7 @@ public sealed class AiMemory
     internal AiMemory ForSave(int today, Func<Side, string, int?> groundStamp) => new()
     {
         Side = Side, Fog = Fog, Keep = Keep, Plan = Plan, Campaign = Campaign?.Copy(), MoreCampaigns = MoreCampaigns?.Select(c => c.Copy()).ToList(),
-        Verdicts = Verdicts?.Select(v => v with { }).ToList(),
+        Verdicts = Verdicts?.Select(v => v with { }).ToList(), FerryRegiments = FerryRegiments?.ToList(),
         Notes = Notes.Where(n => (long)n.Floor >= (long)today - Keep.For(n.Kind)
             || (Fog && n.Kind == AiNoteKind.Bombardment && groundStamp(Side, n.System!) is int s && n.Floor >= s + 1)).ToList(),
     };
