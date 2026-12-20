@@ -445,7 +445,13 @@ public class SimpleAiCollectivePlansTests
     {
         var p = AiLevels.For(AiLevel.Hard) with { FoundYardSystems = 8, ExtraYardRefinedReserve = 0, GarrisonsFirst = false };
         // the seed was picked with leader loyalty on
-        AiMatch Start(out GameHost host) { host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty }); return new AiMatch(host, AiLevels.For(AiLevel.Hard), p); }
+        // and the 300 starting refined of before 2026-12-20 (Paul doubled it to 600): with 600 this seed shows no founding to guard by day 1500
+        AiMatch Start(out GameHost host)
+        {
+            host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
+            foreach (var side in new[] { Side.Hand, Side.Collective }) host.Economy.SetPools(side, host.Economy.Raw(side), 300);
+            return new AiMatch(host, AiLevels.For(AiLevel.Hard), p);
+        }
         int Foundings(GameHost h) => h.Data.Galaxy.Systems.Count(s => h.Fleets.OwnerOf(s.Name) == Side.Collective
             && h.Construction.ProjectAt(s.Name, Praedra.Core.Construction.YardFamily.Construction) is { Founding: true });
         int Yards(GameHost h) => h.Economy.Objects.Count(o => o.Category == Praedra.Core.Economy.ObjectCategory.Facility && o.Completed && o.Class == "Construction Yard"
