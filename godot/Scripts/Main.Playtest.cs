@@ -216,6 +216,40 @@ public partial class Main
         OpenFleetTab(gs, troopFleet, "Troops");
         if (!gs.Click("Load troops:")) gs.Click("Load every");
         gs.PlayDay();
+        // The opponent may strike in those two days (doubled starting refined, 2026-12-20: on seed 1 a Hand fleet reaches the Collective's
+        // regiment world on day 225, the fleet retreats and the unloaded regiment dies in the bombardment). That is the game, not a screen
+        // bug: the fleet then fetches regiments from the nearest world with some and no enemy fleet, through the same Move and Load buttons.
+        if (s.Host.Troops.RegimentsAboard(troopFleet).Count == 0 && (troopFleet.At != regSys || !eco.Objects.Any(o => o.Category == ObjectCategory.Regiment
+                && o.Completed && o.Side == me && o.AboardShip == 0 && o.System == regSys)))
+        {
+            // up to three tries: the opponent can catch the fleet on its way too (it then stops somewhere else and picks again)
+            for (int attempt = 0; attempt < 3 && s.Host.Troops.RegimentsAboard(troopFleet).Count == 0; attempt++)
+            {
+                gs.MgCloseAll();
+                if (troopFleet.At == null) RunUntil(gs, () => troopFleet.At != null, 60);
+                if (troopFleet.At == null) break;
+                string? again = eco.Objects.Where(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == me && o.AboardShip == 0 && o.System != null)
+                    .Select(o => o.System!).Distinct().OrderBy(n => n, StringComparer.Ordinal)
+                    .Where(n => !s.Game.State.Fleets.Values.Any(f => f.Side != me && f.At == n) && (n == troopFleet.At || fm.FindPath(troopFleet.At!, n, fm.SpeedOf(troopFleet)).Ok))
+                    .OrderBy(n => n == troopFleet.At ? 0 : fm.FindPath(troopFleet.At!, n, fm.SpeedOf(troopFleet)).TotalTicks).FirstOrDefault();
+                GD.Print($"  note: the reload was cut off by the enemy (fleet at {troopFleet.At}, day {s.Game.Day}); loading at {again ?? "nowhere"} instead");
+                if (again == null) break;
+                if (again != troopFleet.At)
+                {
+                    SelectFleetByList(gs, troopFleet);
+                    Expect(gs.Click("Move..."), "click Move... to fetch regiments");
+                    gs.PickSystem(again);
+                    gs.PlayDay();
+                    RunUntil(gs, () => troopFleet.At != null && troopFleet.Transit == null, 400);
+                    gs.MgCloseAll();
+                    if (troopFleet.At != again) continue; // stopped elsewhere (a battle on the way): pick again
+                }
+                regSys = again;
+                OpenFleetTab(gs, troopFleet, "Troops");
+                if (!gs.Click("Load troops:")) gs.Click("Load every");
+                gs.PlayDay();
+            }
+        }
         Expect(s.Host.Troops.RegimentsAboard(troopFleet).Count > 0, "loaded again");
         gs.MgCloseAll();
 
