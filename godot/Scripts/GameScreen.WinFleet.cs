@@ -990,7 +990,7 @@ public partial class GameScreen
     PanelContainer LeaderFace(PanelContainer p, Control pic, string name, string sub, bool ghost, string chip, bool hurt)
     {
         p.CustomMinimumSize = new Vector2(LeaderCardW, 0);
-        if (sub == null) p.SetMeta("leader_card", name);   // a leader on the way says when they arrive under the card, so it is taller
+        p.SetMeta("leader_card", name);
         p.AddChild(LeaderFaceBox(pic, name, chip, hurt, sub, ghost));
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
         return p;
@@ -1020,8 +1020,29 @@ public partial class GameScreen
         if (hurt) tile.AddChild(InjuredMark(4, 4));
         v.AddChild(tile);
         v.AddChild(LeaderName(name));
-        if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1, LeaderArt.W));
+        // a status line (arrives day N, a drop shown before the day applies it) goes on the picture's dark bottom, so every card keeps
+        // one height (Paul's card 2026-12-19, "On the picture's dark bottom")
+        if (sub != null) tile.AddChild(PictureFoot(sub, ghost ? Pending : Look.Text));
         return face;
+    }
+
+    /// <summary>Words on the picture's dark bottom (under the shade), 4 px in, on the chip's dark fill so they read over any background;
+    /// one line, cut with "…".</summary>
+    static Control PictureFoot(string words, Color ink)
+    {
+        var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
+        foreach (var side in new[] { "margin_left", "margin_right", "margin_top", "margin_bottom" }) place.AddThemeConstantOverride(side, 4);
+        var t = Look.Words(words, 12, ink);
+        var box = Look.Box(new Color(Look.Band, 0.85f));
+        box.ContentMarginLeft = box.ContentMarginRight = 4; box.ContentMarginTop = box.ContentMarginBottom = 0;
+        t.AddThemeStyleboxOverride("normal", box);
+        t.AddThemeConstantOverride("line_spacing", 0);
+        t.HorizontalAlignment = HorizontalAlignment.Center;
+        t.ClipText = true; t.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
+        t.SizeFlagsHorizontal = SizeFlags.Fill; t.SizeFlagsVertical = SizeFlags.ShrinkEnd;   // a band across the picture, the words centred
+        t.SetMeta("picture_foot", words);
+        place.AddChild(t);
+        return place;
     }
 
     /// <summary>
