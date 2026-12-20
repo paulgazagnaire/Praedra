@@ -27,7 +27,6 @@ public partial class GameScreen
     /// <summary>C: open the Leaders tab, or go back to Needs you when it is open.</summary>
     void ToggleCharacters()
     {
-        _plan = null; if (_pickMission) CancelMove();
         if (_drawer.Visible && _tab == DrawerTab.Leaders) CloseDrawer(); else ShowTab(DrawerTab.Leaders);
     }
 
@@ -142,7 +141,7 @@ public partial class GameScreen
             // two small buttons on one line; the card already names the leader (the full words stay on the button for the playtest)
             var acts = Ui.HBox(Ui.Block);
             if (CanMoveAlone(c)) acts.AddChild(Small(Named(Ui.Button("Move...", () => StartCharMove(id), $"Move {name} alone: then click a destination system. The route and the arrival day are shown before you confirm."), $"Move {name}...")));
-            if (CanJoin(c)) acts.AddChild(Small(Named(Ui.Button("Mission...", () => OpenPlanner(c.System, id), $"Send {name} on a mission: pick the kind, more team members at the same system, and the target."), $"Send {name} on a mission...")));
+            if (CanJoin(c)) acts.AddChild(Small(Named(Ui.Button("Mission...", () => OpenPlanner(c.System, id), $"Send {name} on a mission: the Mission window opens with them on the team."), $"Send {name} on a mission...")));
             else if (S.PendingMissionOf(id) is { } pm) OrderLine(pm.Sequence, $"Ordered: {GameSession.KindWords(pm.Kind, Me, MergedUprising)} on {pm.Target}", Ui.Small);
             if (acts.GetChildCount() > 0) { Add(Ui.Space(Ui.Gap)); Add(acts); }
             else acts.Free(); // never added to the tree: free it, or it leaks a node on every refresh (QA-70)

@@ -36,7 +36,7 @@ static class TrainWords
     public static string CanLearnFrom(IReadOnlyList<Who> trainers) => trainers.Count == 0 ? null : "Can learn from: " + string.Join(", ", trainers.Select(Placed)) + ".";
     public static string Posts(IReadOnlyList<string> posts) => posts.Count == 0 ? "Posts: none." : $"Posts: {string.Join(", ", posts)}.";
     public static string Drag(bool hasPost) => hasPost ? "Drag onto a post, or onto a fleet to ride it." : "Drag onto a fleet to ride it.";
-    public static string RightClick(bool train) => train ? "Right-click: Train Talent and other missions." : "Right-click: missions.";
+    public static string RightClick(bool train) => train ? "Right-click: Send on a mission (Train Talent too)." : "Right-click: Send on a mission.";
 
     // ---- the Leaders tab (design piece 4)
     public static string TabTrainer(IReadOnlyList<Who> students) => students.Count == 0 ? "Trains Talent: no student here." : $"Trains Talent: {Few(students)} here.";
@@ -56,7 +56,6 @@ static class TrainWords
     public static string NotBelow(string trainer, Who student) => $"the trainer ({trainer}) has no more Talent than {Short(student)}";
 
     // ---- the planner's step 3 (design piece 3)
-    public const string StepHeading = "3. Training";
     public static string TrainerStep(Who trainer, string home) => $"Trainer: {trainer.Name} (Talent {trainer.Talent}). Trains on {home}, where the team stands: no travel.";
     public static string StudentStep(Who student, int chance, int most, int trainerTalent) => chance <= 0 || most <= 0
         ? $"{student.Name} (Talent {student.Talent}): no gain possible (the gap is too small)."

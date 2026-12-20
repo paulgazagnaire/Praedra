@@ -365,9 +365,10 @@ public partial class Main
 
         // Espionage from orbit, by a right-click on the card in the Fleet window
         var menu = gs.MenuOf($"F:{a}");
-        Expect(menu.Contains("Espionage...") && gs.RunMenu($"F:{a}", "Espionage...") && gs.PlannerOpen, $"right-click {an} aboard: Espionage opens the planner ({string.Join(" | ", menu)})");
+        Expect(menu.Contains("Send on a mission...") && gs.RunMenu($"F:{a}", "Send on a mission...") && gs.PlannerOpen, $"right-click {an} aboard: Send on a mission... opens the Mission window ({string.Join(" | ", menu)})");
+        Expect(gs.ChooseMissionType("Espionage") && gs.Click("Mission pick target"), "pick Espionage, then Pick on the map");
         gs.PickSystem(spot); gs.PlayRefresh();
-        string plan = gs.PanelText();
+        string plan = gs.MissionText();
         Expect(plan.Contains("From orbit: the team works from Orbit Team and never lands") && plan.Contains("halved"), "the planner says each guard's chance to spot the team is halved: " + plan.Replace("\n", " / "));
         Expect(gs.Click($"Send: Espionage on {spot}"), "send it");
         gs.PlayDay();
@@ -401,7 +402,7 @@ public partial class Main
         var fl2 = s.Game.State.Fleets[fid2];
         Expect(mm.SpecialForcesAboard(fl2).Any(o => o.Id == b) && !mm.SpecialForcesAboard(fl).Any(o => o.Id == b),
             $"{bn} rides Orbit Two the next day, not Orbit Team ({string.Join(", ", mm.SpecialForcesAboard(fl2).Select(o => o.Id))})");
-        if (gs.PlannerOpen) gs.Click("Close without sending");
+        if (gs.PlannerOpen) gs.Click("Close Mission");
         while (gs.MgmtCount > 0) gs.PressKey(Key.Escape);
     }
 
