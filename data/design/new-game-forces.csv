@@ -12,7 +12,7 @@ param,Hand,base_regiments,6,DEFAULT (playable slice 2026-10-12)
 param,Hand,big_base_regiments,13,"Paul 2026-11-19: the Hand has existed for a long time, so it starts with at least one big fleet and a decent number of troops spread across its systems; numbers DEFAULT (Dev lead 2026-11-19; AI trainer 2026-11-20: 13 for the 3 Mandate and 2 Decree, one per troop berth); with GameSettings.BigHandStart (DEFAULT on since the Collective re-tune, AI trainer 2026-11-20)"
 param,Hand,fill_percent,90,DEFAULT (playable slice 2026-10-12)
 param,Hand,start_raw,0,DEFAULT (playable slice 2026-10-12)
-param,Hand,start_refined,300,DEFAULT (playable slice 2026-10-12)
+param,Hand,start_refined,600,"Paul 2026-12-20 (""Implement refined doubled at the start""): doubled from 300, both sides, every difficulty (was DEFAULT playable slice 2026-10-12)"
 param,Collective,economy_systems,14,DEFAULT (playable slice 2026-10-12)
 param,Collective,mines_per_system,2,DEFAULT (playable slice 2026-10-12)
 param,Collective,refineries_per_system,2,DEFAULT (playable slice 2026-10-12)
@@ -21,7 +21,7 @@ param,Collective,min_garrison,1,"Classic = 0 (B4 §6, [EXE-own] 0x51ab20); appli
 param,Collective,base_regiments,6,DEFAULT (playable slice 2026-10-12)
 param,Collective,fill_percent,90,DEFAULT (playable slice 2026-10-12)
 param,Collective,start_raw,0,DEFAULT (playable slice 2026-10-12)
-param,Collective,start_refined,300,DEFAULT (playable slice 2026-10-12)
+param,Collective,start_refined,600,"Paul 2026-12-20 (""Implement refined doubled at the start""): doubled from 300, both sides, every difficulty (was DEFAULT playable slice 2026-10-12)"
 param,Hand,garrison_class,Tranches,DEFAULT (playable slice 2026-10-12)
 param,Collective,garrison_class,Militia,DEFAULT (playable slice 2026-10-12)
 param,Hand,base_regiment_class,Pacifiers,DEFAULT (playable slice 2026-10-12)

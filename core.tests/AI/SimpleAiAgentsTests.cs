@@ -20,11 +20,16 @@ public class SimpleAiAgentsTests
 
     private static readonly SimpleAiParams Fog = new() { UseFog = true };
 
-    private static (AiMatch M, GameHost H) Match(int seed, SimpleAiParams p, Side? passive = null, GameSettings? settings = null)
+    private static (AiMatch M, GameHost H) Match(int seed, SimpleAiParams p, Side? passive = null, GameSettings? settings = null, int? startRefined = null)
     {
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = settings ?? Praedra.Core.Tests.Setup.DealSettings.FileOldVictory });
+        if (startRefined is int r) foreach (var side in new[] { Side.Hand, Side.Collective }) h.Economy.SetPools(side, h.Economy.Raw(side), r);
         return (new AiMatch(h, p, p, passive), h);
     }
+
+    /// <summary>The starting refined before Paul doubled it (2026-12-20, data/design/new-game-forces.csv start_refined 300 -> 600): the pins made
+    /// before that day keep the old start, as they keep the switches of their day.</summary>
+    private const int StartRefinedBefore20261220 = 300;
 
     private static int Sent(AiMatch m, string key) => m.Sent.GetValueOrDefault(key);
 
@@ -154,19 +159,22 @@ public class SimpleAiAgentsTests
         // Mule and Barge re-pin 2026-12-18 (Dev lead; Paul: "Apply the same treatment for troop transport for the collective", m3-ships-and-fighters
         // §Troop ship changes): the Collective's transports carry twice for half the price, so the game changes again; with TroopShipChanges off the
         // network-only hash 9223c5e8...2d63 is unchanged (RaidCutRampOff below still passes).
-        Assert.Equal("aeaad57f96ed705ecd13db32537fdb8d74b5bd3e8936b997dd2cb6b3ba2c53f5", h.StateHash());
+        // Starting refined re-pin 2026-12-20 (Dev lead; Paul: "Implement refined doubled at the start", data/design/new-game-forces.csv start_refined
+        // 300 -> 600 for both sides): this old AI has more refined to spend, so the game changes; the AI code does not. With 300 starting refined
+        // (Match's startRefined) the hash is exactly the previous pin aeaad57f...53f5 (main a8275dc, checked when re-pinned).
+        Assert.Equal("21ceabd89d6455c3a049324f34085ad6fa8aa15c2c4c75f84f3a5315c905c34d", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
     // (and with PriceChanges off, m3-ships-and-fighters §Price changes 2026-12-09: the Classic prices that pin was made with; likewise
-    // CharacterChanges and TroopShipChanges off, 2026-12-18)
+    // CharacterChanges and TroopShipChanges off, 2026-12-18, and the 300 starting refined, 2026-12-20)
     [Fact]
     public void LaneTollsOff_IsThePinBeforeTheTolls()
     {
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
         Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
@@ -176,13 +184,14 @@ public class SimpleAiAgentsTests
     // block of SimpleAi.cs, which reads the side's KnowledgeView with fog on). The behavioural FN tests in SimpleAiFogPlayTests are the real
     // proof; this catches a careless edit early.
     // m6-lane-tolls T29 (RaidCutRamp off is the 2026-12-03 rule): the same old-AI game with the ramp off gives exactly the pin from before the ramp
+    // (with the 300 starting refined of its day, 2026-12-20)
     [Fact]
     public void RaidCutRampOff_IsThePinBeforeTheRamp()
     {
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false, TroopShipChanges = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
         m.RunTo(1000);
         Assert.False(h.Tolls.RaidCutRamp);
         // with the Bond changes on (2026-12-18) ramp on and off no longer give the same game, so this keeps them off: with the network on that is
