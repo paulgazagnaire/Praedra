@@ -627,4 +627,37 @@ public class SibylTests
         Riot(h, world);
         Assert.DoesNotContain(s.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
     }
+    // S25 (Paul's Lignite, 2026-12-20): regiments trained for a world and walking to it from the yard count while they travel, with rule 7 off
+    // too; before #654 they did not, and a long lane trip got a new regiment ordered for the same world on every idle day
+    [Fact]
+    public void S25_RegimentsWalkingFromTheYard_AreNotOrderedTwice_WithMovesOff()
+    {
+        var h = NewHost();
+        var s = TrainOnly(h);
+        // the held, populated world farthest from every training facility, so the regiments walk long after their training ends
+        var yards = HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct().ToList();
+        string world = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+            .Where(w => w != Praedra.Core.Control.ControlModule.CapitalSystem && h.Economy.SlotsOf(w).Populated && !yards.Contains(w))
+            .OrderByDescending(w => yards.Min(y => Days(h, y, w))).First();
+        s.Submit(SibylJob.ManageGarrisons, true);
+        s.PlanDay();
+        Riot(h, world);
+        Assert.Contains(s.PlanDay(), x => x.Detail.EndsWith(" for " + world, StringComparison.Ordinal));
+        h.Game.Step();
+        int walked = 0;
+        for (int d = 0; d < 120; d++)
+        {
+            int onTheWay = h.Game.State.Construction.Deliveries.Values.Count(x => x.To == world && h.Economy.Find(x.Object)?.Category == ObjectCategory.Regiment);
+            int inTraining = h.Game.State.Construction.AllProjects().Where(p => p.Family == YardFamily.Training)
+                .Sum(p => (p.Destination == world ? p.Units.Count : 0) + (p.Next ?? new List<QueuedOrder>()).Where(q => q.Destination == world).Sum(q => q.Units.Count));
+            if (onTheWay > 0 && inTraining == 0) walked++;
+            var orders = s.PlanDay();
+            // in the uprising her target is the rule's need: an order only while those standing, walking and in training fall short of it
+            if (h.Support.IsUprising(world) && orders.Any(x => x.Detail.EndsWith(" for " + world, StringComparison.Ordinal)))
+                Assert.True(Regiments(h, world) + onTheWay + inTraining < h.Support.RequiredGarrison(world),
+                    $"day {h.Game.Day}: {Regiments(h, world)} standing, {onTheWay} walking, {inTraining} in training, need {h.Support.RequiredGarrison(world)}");
+            h.Game.Step();
+        }
+        Assert.True(walked > 0); // they walked from the yard with none left in training
+    }
 }
