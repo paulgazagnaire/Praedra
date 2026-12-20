@@ -155,6 +155,13 @@ public sealed record MissionParams
     public int OrbitWaitDays { get; init; } = 30;
     /// <summary>Diplomacy needs the uprising flag off. DEFAULT true ("calm" is Missing).</summary>
     public bool DiplomacyNeedsCalm { get; init; } = true;
+    /// <summary>
+    /// A Diplomacy (the Hand's Outreach) team stops once its side holds the target and has full support there (SupportMax): the mission ends
+    /// Succeeded and the team stays at the target, free, instead of going home. New, Decided (Paul 2026-12-19, bug report: "The mission must end
+    /// and the leader is stationed at the newly fully suportive system"). Off = Classic (the mission repeats). DEFAULT on; saves from before the
+    /// rule load on, as it is a fix. rule: m5-missions §6 Diplomacy (full support).
+    /// </summary>
+    public bool DiplomacyEndsAtFullSupport { get; init; } = true;
     /// <summary>The target-system term of the Recruitment success input, not read yet. rule: m5-missions §Defaults (RecruitSystemTerm), Missing rules 10.</summary>
     public const int RecruitSystemTermDefault = 0;
     /// <summary>Subtracted from leadership in the Recruitment input. DEFAULT <see cref="RecruitSystemTermDefault"/> (Missing).</summary>

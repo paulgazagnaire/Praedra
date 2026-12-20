@@ -26,6 +26,7 @@ public sealed partial class MissionModule
         if (!m.HasTeam) { End(ctx, m, MissionOutcome.Cancelled, t); return; }
         // 0. legality
         if (TargetReason(m) != null || KeyGate(m.Kind, m.TargetCharacter) != null) { End(ctx, m, MissionOutcome.TargetInvalid, t); return; } // rule: m5-missions §6a.1
+        if (FullSupport(m)) { Station(ctx, m, t); return; } // rule: m5-missions §6 Diplomacy (full support): nothing left to win, no draw
         var rec = Data.Get(m.Kind);
         bool key = IsKeyTarget(m.Kind, m.TargetCharacter, out int keyCap);
         bool books = m.Kind == MissionKind.BurnTheBooks; // rule: m5-missions §6b (one roll per iteration, as §6a step 3)
@@ -101,6 +102,7 @@ public sealed partial class MissionModule
         if (rec.Repeats)
         {
             if (!S.Missions.ContainsKey(m.Id) || m.Phase != MissionPhase.Working) return;
+            if (FullSupport(m)) { Station(ctx, m, t); return; } // rule: m5-missions §6 Diplomacy (full support), before the next timer draw
             m.Due += Timer(ctx, rec);
             int id = m.Id, due = m.Due; var side = m.Side; string target = m.Target;
             ctx.Emit((i, _) => new MissionIterationDone(i, t, id, side, target, success, due));
@@ -398,6 +400,22 @@ public sealed partial class MissionModule
         if (atOrigin) EndAtOrigin(ctx, m, t);
         else End(ctx, m, MissionOutcome.Foiled, t);
         return true;
+    }
+
+    // A Diplomacy team whose side holds the target with full support there has nothing left to win. rule: m5-missions §6 Diplomacy (full support).
+    private bool FullSupport(MissionGroup m) =>
+        Params.DiplomacyEndsAtFullSupport && m.Kind == MissionKind.Diplomacy && _fleets.OwnerOf(m.Target) == m.Side
+            && _eco.SupportOf(m.Target, m.Side) >= _support.Params.SupportMax;
+
+    // The team ends Succeeded and stays at the target, free (no trip home). rule: m5-missions §6 Diplomacy (full support) (Paul 2026-12-19).
+    private void Station(StepContext ctx, MissionGroup m, int t)
+    {
+        m.Outcome = MissionOutcome.Succeeded;
+        int id = m.Id; var side = m.Side; var kind = m.Kind; string target = m.Target;
+        ctx.Emit((i, _) => new MissionEnded(i, t, id, side, kind, target, MissionOutcome.Succeeded));
+        Prune(m);
+        if (Empty(m)) RemoveGroup(ctx, m, target);
+        else Release(ctx, m, target, t);
     }
 
     /// <summary>The end codes of a foiled mission: 3 + (furthest phase &gt; 4). rule: §4 (Traced B2d §6, 0x58a1c0).</summary>

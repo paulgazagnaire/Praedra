@@ -152,7 +152,8 @@ public class MissionRollTests
     [Fact]
     public void MI9_NoDefendersNoDetectionDraw()
     {
-        var w = new MissionWorld();
+        // The world is at full support: DiplomacyEndsAtFullSupport off keeps the Classic repeat this test checks (2026-12-19).
+        var w = new MissionWorld(new MissionParams { DiplomacyEndsAtFullSupport = false });
         w.Hold(T, Side.Collective, 100);
         w.Agent(Ledger, T, dip: 100);
         w.Start(Side.Collective, MissionKind.Diplomacy, new[] { Ledger }, T);
@@ -535,7 +536,8 @@ public class MissionRollTests
     [Fact]
     public void MI42_RepeatingFailureIsNotPenalised()
     {
-        var w = new MissionWorld();
+        // The world is at full support: DiplomacyEndsAtFullSupport off keeps the Classic repeat this test checks (2026-12-19).
+        var w = new MissionWorld(new MissionParams { DiplomacyEndsAtFullSupport = false });
         w.Hold(T, Side.Collective, 100);
         w.Agent(Ledger, T, dip: 100);
         int calls = 0;

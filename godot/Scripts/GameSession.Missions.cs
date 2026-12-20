@@ -29,6 +29,8 @@ public sealed partial class GameSession
     readonly Dictionary<long, PendingMission> _pendingMissions = new();
     // What each of the player's missions is (kind, target, team names), kept from the day before so the messages can name a team that is gone.
     readonly Dictionary<int, (MissionKind Kind, string Target, string Team)> _missionInfo = new();
+    // Missions whose end line already said the team stays at the target, so its MissionReturned line is not repeated (Ponytail on #652).
+    readonly HashSet<int> _endSaidStay = new();
     /// <summary>Outreach teams whose first success already said "sponsored by Alma" (the Lore Master 2026-11-26: only the first one says it).</summary>
     readonly HashSet<int> _sponsoredSaid = new();
     (int Mission, MissionKind Kind, string Target)? _lastSuccess;
@@ -331,13 +333,27 @@ public sealed partial class GameSession
             case MissionEnded x when Mine(x.Side) && x.Outcome == MissionOutcome.TargetDestroyed:
                 yield return new Message(d, $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} failed: the system was destroyed by the harvester.", x.Target, MsgKind.Bad);
                 break;
+            // rule: m5-missions §6 Diplomacy (full support, Paul 2026-12-19): the mission stops and the team stays at the target
+            case MissionEnded x when Mine(x.Side) && x.Outcome == MissionOutcome.Succeeded && x.MissionKind == MissionKind.Diplomacy:
+            {
+                string team = TeamOfId(x.Mission);
+                _endSaidStay.Add(x.Mission);
+                yield return new Message(d, $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} done: full support. {team} "
+                    + $"{(team.Contains(',') ? "stay" : "stays")} there, free for new orders.", x.Target, MsgKind.Good);
+                break;
+            }
             case MissionEnded x when Mine(x.Side) && x.Outcome == MissionOutcome.Succeeded:
                 break; // the success line already said it
             case MissionReturned r when Mine(r.Side):
             {
                 string team = TeamOfId(r.Mission);
+                bool atTarget = _missionInfo.TryGetValue(r.Mission, out var ri) && ri.Target == r.At;
                 _missionInfo.Remove(r.Mission);
-                yield return new Message(d, $"{team} {(team.Contains(',') ? "are" : "is")} back at {r.At} and free for new orders.", r.At, MsgKind.Info);
+                if (_endSaidStay.Remove(r.Mission)) break;
+                bool many = team.Contains(',');
+                yield return new Message(d, atTarget
+                    ? $"{team} {(many ? "stay" : "stays")} at {r.At}, free for new orders."
+                    : $"{team} {(many ? "are" : "is")} back at {r.At} and free for new orders.", r.At, MsgKind.Info);
                 break;
             }
             case SabotageNoTarget n when Mine(n.Side):
