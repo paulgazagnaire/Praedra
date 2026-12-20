@@ -14,6 +14,9 @@ public class SibylTests
     private static GameHost NewHost(bool network = false) =>
         NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA, Settings = new GameSettings { SupplyNetwork = network } });
 
+    /// <summary>Sibyl with §Manage Garrisons 7 (moving spare regiments) off: the tests written before it check her training orders alone.</summary>
+    private static Sibyl TrainOnly(GameHost h) => new(h, Side.Hand, new SimpleAiParams { AdvisorMoveRegiments = false });
+
     private static IEnumerable<EconObject> HandFacilities(GameHost h, FacilityKind k) =>
         h.Economy.Objects.Where(o => o.Completed && o.Class == FacilityKinds.ClassName(k) && o.System != null
             && h.Game.State.SystemOwners.TryGetValue(o.System, out var s) && s == Side.Hand).OrderBy(o => o.Id);
@@ -45,7 +48,7 @@ public class SibylTests
     public void S1_BothSwitchesStartOff_AndSibylOrdersNothing()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         Assert.False(s.IsOn(SibylJob.ManageGarrisons));
         Assert.False(s.IsOn(SibylJob.ManageProduction));
         for (int d = 0; d < 5; d++) { Assert.Empty(s.PlanDay()); h.Game.Step(); }
@@ -58,7 +61,7 @@ public class SibylTests
     public void S16_AWorldNoYardReaches_GetsNoRegimentOrder()
     {
         var h = NewHost(network: true);
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         var yards = HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct().ToList();
         bool Reached(string w) => yards.Any(y => h.Network.Connected(Side.Hand, y, w));
         var worlds = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
@@ -80,7 +83,7 @@ public class SibylTests
     public void S2_S8_GarrisonsOn_FromTheNextDay_OrdersTheRegimentsAWorldIsShort()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         Assert.Empty(s.PlanDay()); // S8: not on yet today
@@ -100,7 +103,7 @@ public class SibylTests
     public void S3_OneIdleFacility_GoesToTheUprisingWithFewestRegiments()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         var quiet = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
             .Where(w => h.Economy.SlotsOf(w).Populated && !h.Economy.Objects.Any(o => o.System == w && o.Category == ObjectCategory.Facility
                 && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k))).Take(2).ToList();
@@ -125,7 +128,7 @@ public class SibylTests
     public void S4_RegimentsOnOrderCount_NoSecondOrder()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         Riot(h, world);
@@ -139,7 +142,7 @@ public class SibylTests
     public void S5_S12_ProductionOn_BuildsConstructionYardsThenMinesAndRefineries()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         s.Submit(SibylJob.ManageProduction, true);
         h.Game.Step();
         var orders = s.PlanDay();
@@ -170,7 +173,7 @@ public class SibylTests
     public void S11_ShortAndEveryTrainingFacilityBusy_BuildsATrainingFacility()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
             h.Construction.SubmitBuild(Side.Hand, t, YardFamily.Training, "Tranches", 1, t);
@@ -191,7 +194,7 @@ public class SibylTests
     public void S16_ShortOfRoom_MinesAndRefineriesComeFirst()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
@@ -213,7 +216,7 @@ public class SibylTests
     public void S17_YardsBeforeMoreTrainingFacilities()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         Assert.NotEmpty(HandFacilities(h, FacilityKind.TrainingFacility));
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
@@ -232,7 +235,7 @@ public class SibylTests
     public void S18_LittleRoom_TrainingFacilityBeforeYards()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
         foreach (var t in HandFacilities(h, FacilityKind.TrainingFacility).Select(o => o.System!).Distinct())
@@ -254,7 +257,7 @@ public class SibylTests
     public void S13_CalmWorldNearAStep_GetsOneRegiment()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         h.Control.DebugOrdersEnabled = true;
@@ -272,7 +275,7 @@ public class SibylTests
     public void S14_HerOrdersLeaveTheUpkeepMargin()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         s.Submit(SibylJob.ManageProduction, true);
         h.Game.Step();
@@ -297,7 +300,7 @@ public class SibylTests
     public void S15_NoRoomForAnUprising_IsSaid()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string world = QuietWorld(h);
         string other = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand && kv.Key != world).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).First();
         int free = FreeAfterTolls(h), standing = h.Support.RegimentCount(other);
@@ -317,7 +320,7 @@ public class SibylTests
     public void S6_AYardWithThePlayersProjectIsNotUsed()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         var yard = HandFacilities(h, FacilityKind.ConstructionYard).First().System!;
         h.Construction.SubmitBuild(Side.Hand, yard, YardFamily.Construction, "Sensor Station", 1, yard);
         s.Submit(SibylJob.ManageProduction, true);
@@ -331,12 +334,12 @@ public class SibylTests
     public void S7_SwitchesSurviveSaveAndLoad_AndPlanTheSameOrders()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         s.Submit(SibylJob.ManageProduction, true);
         h.Game.Step();
         var loaded = GameHost.Load(h.SaveWithSettings());
-        var s2 = new Sibyl(loaded, Side.Hand);
+        var s2 = TrainOnly(loaded);
         Assert.True(s2.IsOn(SibylJob.ManageGarrisons) && s2.IsOn(SibylJob.ManageProduction));
         Assert.Equal(s.PlanDay().Select(x => x.Detail), s2.PlanDay().Select(x => x.Detail));
     }
@@ -346,7 +349,7 @@ public class SibylTests
     public void SwitchingOff_StopsTheOrders()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         s.Submit(SibylJob.ManageProduction, true);
         h.Game.Step();
         Assert.NotEmpty(s.PlanDay());
@@ -363,7 +366,7 @@ public class SibylTests
         static bool Founds(GameHost h, bool on)
         {
             foreach (var id in HandFacilities(h, FacilityKind.ConstructionYard).Select(o => o.Id).ToList()) h.Economy.RemoveObject(id);
-            var s = new Sibyl(h, Side.Hand);
+            var s = TrainOnly(h);
             s.Submit(SibylJob.ManageProduction, on);
             h.Game.Step();
             return s.PlanDay().Any(x => x.Detail.StartsWith(FacilityKinds.ClassName(FacilityKind.ConstructionYard) + " founded at ", StringComparison.Ordinal));
@@ -371,7 +374,7 @@ public class SibylTests
         Assert.True(Founds(NewHost(), true));
         Assert.False(Founds(NewHost(), false));
         var kept = NewHost();
-        var s = new Sibyl(kept, Side.Hand);
+        var s = TrainOnly(kept);
         s.Submit(SibylJob.ManageProduction, true);
         kept.Game.Step();
         Assert.DoesNotContain(s.PlanDay(), x => x.Detail.Contains(" founded at ", StringComparison.Ordinal));
@@ -388,7 +391,7 @@ public class SibylTests
     public void S9_HerRegimentsInTraining_AreRedirectedToTheUprising()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string t = TrainingWorld(h), world = QuietWorld(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         h.Construction.SubmitBuild(Side.Hand, t, YardFamily.Training, "Tranches", 2, t, byAdvisor: true);
@@ -407,7 +410,7 @@ public class SibylTests
     public void S10_ThePlayersRegimentsInTraining_AreNotRedirected()
     {
         var h = NewHost();
-        var s = new Sibyl(h, Side.Hand);
+        var s = TrainOnly(h);
         string t = TrainingWorld(h), world = QuietWorld(h);
         s.Submit(SibylJob.ManageGarrisons, true);
         h.Construction.SubmitBuild(Side.Hand, t, YardFamily.Training, "Tranches", 2, t);
@@ -493,5 +496,100 @@ public class SibylTests
         var q = Assert.Single(p.Next!);
         Assert.Equal(t, q.Destination);
         Assert.Equal(new[] { players }, q.Units);
+    }
+
+    // ---- m6-advisor-sibyl §Manage Garrisons 7: she moves spare regiments standing on other worlds (Paul 2026-12-20)
+
+    private static int Days(GameHost h, string a, string b) => h.Fleets.FindPath(a, b, h.Construction.Params.UnratedDeliverySpeed).TotalTicks;
+
+    private static int Regiments(GameHost h, string w) =>
+        h.Economy.ObjectsAt(w).Count(o => o.Category == ObjectCategory.Regiment && o.Completed && o.Side == Side.Hand && o.AboardShip == 0);
+
+    /// <summary>The Hand world nearest <paramref name="world"/> (not it, not Charter, populated), with 3 Tranches standing and full Hand support, so all 3 are spare.</summary>
+    private static string SpareWorldNear(GameHost h, string world)
+    {
+        string b = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+            .Where(w => w != world && w != Praedra.Core.Control.ControlModule.CapitalSystem && h.Economy.SlotsOf(w).Populated)
+            .OrderBy(w => Days(h, w, world)).First();
+        h.Control.DebugOrdersEnabled = true;
+        h.Control.SubmitDebugSetTroops(Side.Hand, b, Side.Hand, "Tranches", 3);
+        h.Control.SubmitDebugSetSupport(Side.Hand, b, 0); // Collective support 0: the world needs no garrison
+        return b;
+    }
+
+    // S19: a world in uprising gets spare regiments standing near before any new ones are trained; they arrive and it calms down
+    [Fact]
+    public void S19_SpareRegimentsNear_AreSentBeforeTraining()
+    {
+        var h = NewHost();
+        var s = new Sibyl(h, Side.Hand);
+        string world = QuietWorld(h), b = SpareWorldNear(h, world);
+        Assert.InRange(Days(h, b, world), 1, 30);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        s.PlanDay();
+        Riot(h, world);
+        var orders = s.PlanDay();
+        var moves = orders.Where(x => x.Kind == "Send" && x.Detail.EndsWith(" to " + world, StringComparison.Ordinal)).ToList();
+        Assert.Equal(3, moves.Count); // need 4 in the uprising, 1 standing
+        Assert.Contains(moves, x => x.Detail == $"1 x Tranches moved from {b} to {world}");
+        Assert.DoesNotContain(orders, x => x.Detail.EndsWith(" for " + world, StringComparison.Ordinal)); // no training for it
+        Assert.DoesNotContain(orders, x => x.Detail.Contains(" moved from " + Praedra.Core.Control.ControlModule.CapitalSystem + " ", StringComparison.Ordinal));
+        h.Game.Step();
+        Assert.All(moves, m => Assert.Contains(h.Game.Events.OfType<OrderAccepted>(), e => e.Sequence == m.Sequence));
+        // S20: the regiments on their way count, so she neither sends more nor trains for it while they travel
+        for (int d = 0; d < 31 && Regiments(h, world) < 4; d++)
+        {
+            Assert.DoesNotContain(s.PlanDay(), x => x.Detail.EndsWith(" to " + world, StringComparison.Ordinal) || x.Detail.EndsWith(" for " + world, StringComparison.Ordinal));
+            h.Game.Step();
+        }
+        Assert.True(Regiments(h, world) >= 4);
+    }
+
+    // S21: nothing is ever taken from the capital, and a trip longer than AdvisorMoveMaxDays is not made (she trains instead)
+    [Fact]
+    public void S21_TooFar_SheTrainsInstead()
+    {
+        var h = NewHost();
+        var s = new Sibyl(h, Side.Hand, new SimpleAiParams { AdvisorMoveMaxDays = 1 });
+        string world = QuietWorld(h);
+        SpareWorldNear(h, world);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        s.PlanDay();
+        Riot(h, world);
+        var orders = s.PlanDay();
+        Assert.DoesNotContain(orders, x => x.Kind == "Send");
+        Assert.Contains(orders, x => x.Detail.EndsWith(" for " + world, StringComparison.Ordinal));
+    }
+
+    // S22: spare regiments where one of the side's fleets with free troop room stands or is bound (the player's loading point) stay
+    [Fact]
+    public void S22_RegimentsAtALoadingPoint_StayThere()
+    {
+        var h = NewHost();
+        var f = h.Game.State.Fleets.Values.Where(x => x.Side == Side.Hand && x.At != null && x.Transit == null
+            && h.Fleets.FreeTroopSlotsByShip(x).Values.Any(v => v > 0)).OrderBy(x => x.Id).First();
+        string world = QuietWorld(h);
+        string load = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
+            .Where(w => w != world && w != f.At && w != Praedra.Core.Control.ControlModule.CapitalSystem && h.Economy.SlotsOf(w).Populated)
+            .OrderBy(w => Days(h, w, world)).First();
+        h.Fleets.SubmitMove(Side.Hand, f.Id, load); // the troop ships are on their way to pick the regiments up
+        h.Control.DebugOrdersEnabled = true;
+        h.Control.SubmitDebugSetTroops(Side.Hand, load, Side.Hand, "Tranches", 3);
+        h.Control.SubmitDebugSetSupport(Side.Hand, load, 0);
+        var s = new Sibyl(h, Side.Hand);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        h.Game.Step();
+        Assert.NotNull(h.Game.State.Fleets[f.Id].Transit);
+        Riot(h, world);
+        Assert.DoesNotContain(s.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
+        // without the fleet they would go (the control: the same world is a source once no troop ship comes)
+        var h2 = NewHost(); var s2 = new Sibyl(h2, Side.Hand);
+        h2.Control.DebugOrdersEnabled = true;
+        h2.Control.SubmitDebugSetTroops(Side.Hand, load, Side.Hand, "Tranches", 3);
+        h2.Control.SubmitDebugSetSupport(Side.Hand, load, 0);
+        s2.Submit(SibylJob.ManageGarrisons, true);
+        h2.Game.Step();
+        Riot(h2, world);
+        Assert.Contains(s2.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
     }
 }

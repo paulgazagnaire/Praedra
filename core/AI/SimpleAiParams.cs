@@ -167,6 +167,13 @@ public sealed partial record SimpleAiParams
     public int AdvisorMaxConstructionYards { get; init; } = 12;
     /// <summary>One construction yard wanted per this many populated held worlds (plus one). rule: m6-advisor-sibyl §Manage Production 1a.</summary>
     public int AdvisorWorldsPerConstructionYard { get; init; } = 4;
+    /// <summary>
+    /// Sibyl sends spare regiments standing on one held world to another short of its garrison, before she trains new ones (Paul 2026-12-20: "she
+    /// must be able to move existing regiments from systems to systems"). rule: m6-advisor-sibyl §Manage Garrisons 7. Decided: on.
+    /// </summary>
+    public bool AdvisorMoveRegiments { get; init; } = true;
+    /// <summary>Longest trip, in days, she sends a spare regiment on (about one regiment's training time). rule: m6-advisor-sibyl §Manage Garrisons 7. DEFAULT.</summary>
+    public int AdvisorMoveMaxDays { get; init; } = 30;
 
     /// <summary>Regiments (aboard or waiting at the rally system, or queued for it) the AI keeps ready to invade. DEFAULT.</summary>
     public int InvasionRegimentTarget { get; init; } = 10;
