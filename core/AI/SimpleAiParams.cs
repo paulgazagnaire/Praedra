@@ -174,6 +174,12 @@ public sealed partial record SimpleAiParams
     public bool AdvisorMoveRegiments { get; init; } = true;
     /// <summary>Longest trip, in days, she sends a spare regiment on (about one regiment's training time). rule: m6-advisor-sibyl §Manage Garrisons 7. DEFAULT.</summary>
     public int AdvisorMoveMaxDays { get; init; } = 30;
+    /// <summary>
+    /// The troop ship classes whose presence (with free room), queue or delivery marks a world as the player's loading point; warships that carry a
+    /// few regiments do not. rule: m6-advisor-sibyl §Manage Garrisons 7a; m3-ships-and-fighters §Troop ship changes (Bond, Bond II, Mule, Barge),
+    /// Indenture (the Hand's fast troop ship, Paul 2026-12-08). DEFAULT.
+    /// </summary>
+    public IReadOnlyList<string> AdvisorTroopShips { get; init; } = new[] { "Barge", "Bond", "Bond II", "Indenture", "Mule" };
 
     /// <summary>Regiments (aboard or waiting at the rally system, or queued for it) the AI keeps ready to invade. DEFAULT.</summary>
     public int InvasionRegimentTarget { get; init; } = 10;

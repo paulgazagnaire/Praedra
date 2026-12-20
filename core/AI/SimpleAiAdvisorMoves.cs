@@ -1,3 +1,4 @@
+using Praedra.Core.Construction;
 using Praedra.Core.Clock;
 using Praedra.Core.Economy;
 using Praedra.Core.Fleets;
@@ -22,7 +23,8 @@ public sealed partial class SimpleAi
     /// <summary>
     /// The spare regiments of the side, ascending source name then id: on every held world, the regiments standing above its own garrison
     /// (SpareRegimentIds with the advisor's target and buffer), never on the side's critical world (the Hand's capital, the Collective's HQ), and
-    /// never on a world where a fleet of the side with free troop room stands or is bound (the player's loading point). rule: m6-advisor-sibyl
+    /// never on a world where a fleet of the side with a troop ship with free room stands or is bound, nor one a troop ship is queued or on its way for (the
+    /// player's loading point). rule: m6-advisor-sibyl
     /// §Manage Garrisons 7a.
     /// </summary>
     private List<SpareRegiment> AdvisorSpares()
@@ -32,8 +34,16 @@ public sealed partial class SimpleAi
         foreach (var f in S.Fleets.Values.Where(f => f.Side == _side && f.Ships.Count > 0).OrderBy(f => f.Id))
         {
             string? at = f.Transit != null && f.Transit.Path.Count > 0 ? f.Transit.Path[^1] : f.At;
-            if (at != null && _h.Fleets.FreeTroopSlotsByShip(f).Values.Any(v => v > 0)) loading.Add(at);
+            if (at != null && _h.Fleets.FreeTroopSlotsByShip(f).Any(kv => kv.Value > 0 && IsTroopShip(kv.Key))) loading.Add(at);
         }
+        // a troop ship still in a shipyard's queue for the world, or on its way there from the yard, marks it too (Ponytail on #654: a stack
+        // massed while its Bonds are being built is not scattered)
+        foreach (var pr in S.Construction.AllProjects().Where(pr => pr.Side == _side && pr.Family == YardFamily.Shipyard))
+        {
+            if (pr.Units.Any(IsTroopShip)) loading.Add(pr.Destination);
+            foreach (var q in pr.Next ?? new List<QueuedOrder>()) if (q.Units.Any(IsTroopShip)) loading.Add(q.Destination);
+        }
+        foreach (var d in S.Construction.Deliveries.Values.Where(d => d.Side == _side && IsTroopShip(d.Object))) loading.Add(d.To);
         string? critical = CriticalSystem();
         var list = new List<SpareRegiment>();
         foreach (var s in HeldSystems())
@@ -44,6 +54,13 @@ public sealed partial class SimpleAi
         }
         return _advisorSpares = list;
     }
+
+    /// <summary>
+    /// The object is a capital ship of a troop ship class (<see cref="SimpleAiParams.AdvisorTroopShips"/>): warships that carry a few regiments
+    /// (Decree, Mandate, Edict...) do not mark a loading point (Ponytail on #655). rule: m6-advisor-sibyl §Manage Garrisons 7a.
+    /// </summary>
+    private bool IsTroopShip(int id) =>
+        _h.Economy.Find(id) is { Category: ObjectCategory.CapitalShip } o && _p.AdvisorTroopShips.Contains(o.Class, StringComparer.Ordinal);
 
     /// <summary>Systems where the side sees an enemy fleet today (its own picture). rule: m6-advisor-sibyl §Manage Garrisons 7b.</summary>
     private HashSet<string> AdvisorDanger() =>

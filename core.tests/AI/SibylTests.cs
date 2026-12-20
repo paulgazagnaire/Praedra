@@ -566,8 +566,7 @@ public class SibylTests
     public void S22_RegimentsAtALoadingPoint_StayThere()
     {
         var h = NewHost();
-        var f = h.Game.State.Fleets.Values.Where(x => x.Side == Side.Hand && x.At != null && x.Transit == null
-            && h.Fleets.FreeTroopSlotsByShip(x).Values.Any(v => v > 0)).OrderBy(x => x.Id).First();
+        var f = h.Game.State.Fleets[h.Fleets.AddFleet(Side.Hand, "Lift", new[] { "Bond" }, Praedra.Core.Control.ControlModule.CapitalSystem)];
         string world = QuietWorld(h);
         string load = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal)
             .Where(w => w != world && w != f.At && w != Praedra.Core.Control.ControlModule.CapitalSystem && h.Economy.SlotsOf(w).Populated)
@@ -591,5 +590,41 @@ public class SibylTests
         h2.Game.Step();
         Riot(h2, world);
         Assert.Contains(s2.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
+    }
+
+    private static bool TroopShip(GameHost h, int id) => new SimpleAiParams().AdvisorTroopShips.Contains(h.Economy.Find(id)!.Class);
+
+    // S24 (Ponytail on #655): a warship fleet that carries a few regiments is not a loading point; only troop ship classes are
+    [Fact]
+    public void S24_AWarshipFleetBound_IsNotALoadingPoint()
+    {
+        var h = NewHost();
+        var f = h.Game.State.Fleets.Values.Where(x => x.Side == Side.Hand && x.At != null && x.Transit == null
+            && h.Fleets.FreeTroopSlotsByShip(x).Any(kv => kv.Value > 0) && !x.Ships.Any(id => TroopShip(h, id))).OrderBy(x => x.Id).First();
+        string world = QuietWorld(h), load = SpareWorldNear(h, world);
+        Assert.NotEqual(load, f.At);
+        h.Fleets.SubmitMove(Side.Hand, f.Id, load);
+        var s = new Sibyl(h, Side.Hand);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        h.Game.Step();
+        Assert.NotNull(h.Game.State.Fleets[f.Id].Transit);
+        Riot(h, world);
+        Assert.Contains(s.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
+    }
+
+    // S23 (Ponytail on #654): a troop ship queued at a shipyard for the spares' world marks it as a loading point too
+    [Fact]
+    public void S23_ATroopShipQueuedForTheWorld_KeepsItsRegiments()
+    {
+        var h = NewHost();
+        string world = QuietWorld(h), load = SpareWorldNear(h, world);
+        string yard = HandFacilities(h, FacilityKind.OrbitalShipyard).First().System!;
+        h.Construction.SubmitBuild(Side.Hand, yard, YardFamily.Shipyard, "Bond", 1, load);
+        var s = new Sibyl(h, Side.Hand);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        h.Game.Step();
+        Assert.Contains(h.Game.State.Construction.AllProjects(), p => p.Family == YardFamily.Shipyard && p.Destination == load);
+        Riot(h, world);
+        Assert.DoesNotContain(s.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
     }
 }
