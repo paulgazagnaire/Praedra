@@ -104,7 +104,9 @@ public sealed partial class SimpleAi
 
     /// <summary>
     /// Regiments of the side travelling alone (a delivery: sent, or trained and on the way from the yard) to each world, added to those in
-    /// training, so a regiment on its way is not ordered twice. Advisor only (the AI's counts are unchanged). rule: m6-advisor-sibyl §Manage Garrisons 3.
+    /// training, so a regiment on its way is not ordered twice. Advisor only (the AI's counts are unchanged), whether or not she moves spares
+    /// (before #654 she never counted them, and a 65-day lane trip from the yard got a new regiment ordered every idle day: Paul's Lignite,
+    /// 2026-12-20). rule: m6-advisor-sibyl §Manage Garrisons 3.
     /// </summary>
     private void AddRegimentsOnTheWay(Dictionary<string, InTraining> pending)
     {

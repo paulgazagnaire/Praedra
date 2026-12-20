@@ -572,7 +572,7 @@ public sealed partial class SimpleAi
         _garrisonReserve = 0; _garrisonShort = 0;
         if (!RegimentRolesOn && !Available(_p.GarrisonRegiment(_side))) return;
         var pending = PendingRegiments();
-        if (AdvisorMovesOn) AddRegimentsOnTheWay(pending); // rule: m6-advisor-sibyl §Manage Garrisons 3
+        if (_advisor) AddRegimentsOnTheWay(pending); // rule: m6-advisor-sibyl §Manage Garrisons 3 (with or without rule 7: a regiment walking a long lane is not ordered twice)
         var held = HeldSystems();
         var redirected = new HashSet<string>(StringComparer.Ordinal);
         // far ahead, the side needs its garrisons more than new warships; the advisor always puts uprisings first (m6-advisor-sibyl §Manage Garrisons 4)
