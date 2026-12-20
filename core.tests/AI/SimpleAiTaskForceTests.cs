@@ -47,6 +47,7 @@ public class SimpleAiTaskForceTests
             Characters = new Praedra.Core.Characters.CharacterParams { FleetsCatchLoneLeaders = false } } });
         // GarrisonsFirst pinned off (Dev lead 2026-10-19): the passive Collective makes the Hand "far ahead" from the start, and this test
         // measures task forces; SimpleAiGarrisonsFirstTests measures that switch.
+        foreach (var sd in new[] { Side.Hand, Side.Collective }) h.Economy.SetPools(sd, h.Economy.Raw(sd), 300); // the 300 starting refined this floor was measured on (Paul doubled it to 600 on 2026-12-20 and chose to keep this test on 300)
         var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { TaskForces = taskForces, GarrisonsFirst = false },
             AiLevels.For(AiLevel.Medium) with { GarrisonsFirst = false }, passive: Side.Collective);
         int splits = 0;

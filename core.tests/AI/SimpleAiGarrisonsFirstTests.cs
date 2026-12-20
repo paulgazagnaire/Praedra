@@ -27,6 +27,7 @@ public class SimpleAiGarrisonsFirstTests
     {
         // the seeds were measured at the Classic build pace of mines, refineries and construction yards (m2-construction §Faster economy buildings, 2026-12-20)
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { FastEconomyBuildings = false } });
+        foreach (var sd in new[] { Side.Hand, Side.Collective }) h.Economy.SetPools(sd, h.Economy.Raw(sd), 300); // the 300 starting refined this floor was measured on (Paul doubled it to 600 on 2026-12-20 and chose to keep this test on 300)
         var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { GarrisonsFirst = on }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
         var collective = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective).Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal).ToList();
         bool taken = false;

@@ -219,7 +219,7 @@ public class SimpleAiAgentsTests
         Assert.False(new SimpleAiParams().LeaderMarks);
         var games = MultiSeed.Play(new[] { 1, 2, 3, 4 }, seed =>
         {
-            var (m, h) = Match(seed, Fog with { LeaderMarks = true });
+            var (m, h) = Match(seed, Fog with { LeaderMarks = true }, startRefined: StartRefinedBefore20261220); // measured on 300; Paul kept it there 2026-12-20
             int on = 0, days = 0;
             while (h.Game.Day < 700 && h.Victory.Winner == null) { m.Step(); days++; if (h.Characters.SeatOfPowerOn) on++; }
             // B6c-14 in play: the six story characters are never made commanders, The Chair is never a diplomat
