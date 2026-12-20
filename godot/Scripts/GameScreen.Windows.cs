@@ -32,7 +32,7 @@ namespace PraedraViewer;
 public partial class GameScreen
 {
     /// <summary>A system has a Ground window (tabs) and an Infrastructure window (Paul 2026-11-03: "Keep separate windows"); a fleet has its own.</summary>
-    public enum MgKind { Infra, Ground, Fleet }
+    public enum MgKind { Infra, Ground, Fleet, Mission }
 
     sealed class MgWin
     {
@@ -52,7 +52,7 @@ public partial class GameScreen
         public int Page;        // the yard strip's page: the yards, or the mines, refineries and defences
         public ScrollContainer Scroll;
         public readonly Dictionary<string, (Control Page, Button Tab)> Pages = new(StringComparer.Ordinal);
-        public string Key => Kind == MgKind.Fleet ? $"Fleet {Fleet}" : $"{Kind} {System}";
+        public string Key => Kind == MgKind.Fleet ? $"Fleet {Fleet}" : Kind == MgKind.Mission ? "Mission" : $"{Kind} {System}";
     }
 
     /// <summary>What is being dragged: a leader (L), a regiment (R), a fighter squadron (Q), a ship (S) or a whole fleet (M), by id.</summary>
@@ -106,7 +106,7 @@ public partial class GameScreen
     // Dialogs keep the sizes they had (one and two of the old 344 columns): the frames of 2026-12-14 resize the windows only
     const int DialogNarrow = 344, DialogWide = 698;
 
-    static float WidthOf(MgWin w) => w.Wide ? (w.Beside > 0 ? w.Beside : WideWidth) : MgWidth;
+    static float WidthOf(MgWin w) => w.Kind == MgKind.Mission ? DialogWide : w.Wide ? (w.Beside > 0 ? w.Beside : WideWidth) : MgWidth;
 
     /// <summary>Two columns (934) and Sibyl's open panel (512) don't fit side by side on a 1440 wide screen: beside the open panel a wide window
     /// takes what is left between the screen's edge and the panel, 904 there, rather than hiding the panel's tabs (Ponytail on #627). 0 when it
@@ -159,7 +159,8 @@ public partial class GameScreen
     {
         if (kind == MgKind.Fleet ? !S.Game.State.Fleets.TryGetValue(fleet, out var f0) || f0.Side != Me : system == null) return;
         if (kind == MgKind.Infra && S.IsDestroyed(system)) kind = MgKind.Ground; // a harvested world has one plain card, not two windows
-        var w = _mgWins.FirstOrDefault(x => x.Kind == kind && (kind == MgKind.Fleet ? x.Fleet == fleet : x.System == system));
+        // one Mission window: it follows the team's system (Paul 2026-12-20)
+        var w = _mgWins.FirstOrDefault(x => x.Kind == kind && (kind == MgKind.Fleet ? x.Fleet == fleet : kind == MgKind.Mission || x.System == system));
         if (w == null)
         {
             w = new MgWin { Kind = kind, System = system, Fleet = fleet, Tab = tab };
@@ -175,12 +176,14 @@ public partial class GameScreen
             Front(w);
             if (tab != null) w.Tab = tab;
             w.Min = false;
+            w.System = system;
         }
         RebuildMg(w);
     }
 
     void CloseMgmt(MgWin w)
     {
+        if (w.Kind == MgKind.Mission) { if (_pickMission) CancelMove(); _plan = null; }   // closing the Mission window drops the plan
         _mgWins.Remove(w);
         _zones.RemoveAll(z => w.Panel.IsAncestorOf(z.Box));
         w.Panel.Visible = false;   // gone at once: until the frame ends a freed window still stood in the tree, buttons and all
@@ -255,7 +258,7 @@ public partial class GameScreen
     /// lighter one with 16 px all round and 24 px between its parts, a 1 px #182139 edge (the frames of 2026-11-28).</summary>
     void ApplyLook(MgWin w)
     {
-        bool look = w.Kind is MgKind.Infra or MgKind.Fleet or MgKind.Ground;
+        bool look = w.Kind is MgKind.Infra or MgKind.Fleet or MgKind.Ground or MgKind.Mission;
         if (look == w.NewLook && w.Panel.HasThemeStyleboxOverride("panel")) return;
         w.NewLook = look;
         void Margins(MarginContainer m, int l, int r, int t, int b)
@@ -537,6 +540,7 @@ public partial class GameScreen
         try
         {
             if (w.Kind == MgKind.Fleet) FleetWin(w, S.Game.State.Fleets[w.Fleet]);
+            else if (w.Kind == MgKind.Mission) MissionWin(w);
             else if (w.Kind == MgKind.Infra) InfraWin(w);
             else SystemWin(w);
         }

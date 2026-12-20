@@ -662,7 +662,7 @@ public static class Ui
     /// #182139 line would be lost on the page). Drawn with hard edges at
     /// four texels a pixel and shown at 16 px, so its pixels stay square at any UI size.
     /// </summary>
-    static ImageTexture TickIcon(bool on, bool disabled, bool hover = false)
+    internal static ImageTexture TickIcon(bool on, bool disabled, bool hover = false)
     {
         const int n = 16, k = 4;
         var ink = on ? Look.Text : hover ? Look.Muted : Look.Soft;

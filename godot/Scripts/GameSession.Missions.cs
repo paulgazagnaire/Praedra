@@ -36,7 +36,8 @@ public sealed partial class GameSession
     (int Mission, MissionKind Kind, string Target)? _lastSuccess;
 
     /// <summary>A StartMission order given today and not yet judged.</summary>
-    public sealed record PendingMission(long Sequence, MissionKind Kind, IReadOnlyList<int> Characters, IReadOnlyList<int> SpecialForces, string Home, string Target, int ArrivalDay);
+    public sealed record PendingMission(long Sequence, MissionKind Kind, IReadOnlyList<int> Characters, IReadOnlyList<int> SpecialForces, string Home, string Target, int ArrivalDay,
+        IReadOnlyList<int> Decoys = null);
 
     public IEnumerable<PendingMission> PendingMissions => _pendingMissions.Values.OrderBy(p => p.Sequence);
 
@@ -52,14 +53,18 @@ public sealed partial class GameSession
 
     /// <summary>Is the character in a queued (not yet judged) StartMission order?</summary>
     public PendingMission PendingMissionOf(int character) => _pendingMissions.Values.FirstOrDefault(p => p.Characters.Contains(character));
-    public PendingMission PendingMissionOfSpecialForce(int unit) => _pendingMissions.Values.FirstOrDefault(p => p.SpecialForces.Contains(unit));
+    public PendingMission PendingMissionOfSpecialForce(int unit) => _pendingMissions.Values.FirstOrDefault(p => p.SpecialForces.Contains(unit) || (p.Decoys?.Contains(unit) ?? false));
 
-    /// <summary>Queue a StartMission order (the core judges it as soon as the clock moves; a refusal comes back in plain words).</summary>
-    public long SubmitMission(MissionKind kind, IReadOnlyList<int> chars, IReadOnlyList<int> sfs, string target, int? targetCharacter, string home, int arrivalDay)
+    /// <summary>Queue a StartMission order (the core judges it as soon as the clock moves; a refusal comes back in plain words).
+    /// <paramref name="decoys"/>: special forces sent ahead of the team to pull the guards away (rule: m5-missions §Teams, decoys, limits; Paul 2026-12-20, the
+    /// Mission window's Decoys tab). They never do the mission.</summary>
+    public long SubmitMission(MissionKind kind, IReadOnlyList<int> chars, IReadOnlyList<int> sfs, string target, int? targetCharacter, string home, int arrivalDay,
+        IReadOnlyList<int> decoys = null)
     {
-        long seq = Game.Submit(s => new StartMissionOrder(s, Player, kind, chars.ToList(), sfs.ToList(), new List<int>(), SystemFor(kind, target, targetCharacter), targetCharacter));
+        var d = decoys?.ToList() ?? new List<int>();
+        long seq = Game.Submit(s => new StartMissionOrder(s, Player, kind, chars.ToList(), sfs.ToList(), d.ToList(), SystemFor(kind, target, targetCharacter), targetCharacter));
         _missionOrders.Add(seq);
-        _pendingMissions[seq] = new PendingMission(seq, kind, chars.ToList(), sfs.ToList(), home, target, arrivalDay);
+        _pendingMissions[seq] = new PendingMission(seq, kind, chars.ToList(), sfs.ToList(), home, target, arrivalDay, d);
         return Track(seq, $"{KindWords(kind, Player, MergedUprising)} on {target} by {TeamWords(chars, sfs)}");
     }
 
@@ -159,6 +164,32 @@ public sealed partial class GameSession
         MissionKind.BurnTheBooks => "Charter only, while the Hand holds it: burn the debt books on the Tabularium. Once per game; every populated world leans to you. The hardest mission there is. Skill: combat and espionage.",
         MissionKind.TrainTalent => "Trains your talented leaders.",
         _ => "",
+    };
+
+    /// <summary>
+    /// A mission type in one short line, for the Mission window's type dropdown (Paul 2026-12-20: "a very simple and short explanation of what the
+    /// mission type is"). The full explanation stays in <see cref="KindHelp"/>, shown in the hover.
+    /// </summary>
+    public static string KindShort(MissionKind k, Side side, bool merged) => k switch
+    {
+        MissionKind.InciteUprising or MissionKind.SubdueUprising when merged => "Stir unrest on an enemy world, or calm one of yours in revolt.",
+        MissionKind.Diplomacy => "Win support at a neutral system or one of yours.",
+        MissionKind.Espionage => side == Side.Hand ? "See what an enemy system holds. May show where the Hearth is." : "See what an enemy system holds.",
+        MissionKind.Reconnaissance => "A quick look at any system.",
+        MissionKind.Sabotage => "Destroy one building. Very hard: the team is often caught.",
+        MissionKind.InciteUprising => "Stir unrest on an enemy world.",
+        MissionKind.SubdueUprising => "Calm one of your worlds in revolt.",
+        MissionKind.ShipResearch => "Speed up ship designs, at one of your shipyards.",
+        MissionKind.FacilityResearch => "Speed up building designs, at one of your construction yards.",
+        MissionKind.TroopResearch => "Speed up troop designs, at one of your training facilities.",
+        MissionKind.Rescue => "Free one of your captured leaders.",
+        MissionKind.Abduction => "Capture an enemy leader you have seen.",
+        MissionKind.Assassination => "Kill or injure an enemy leader you have seen.",
+        MissionKind.Recruitment => "Bring a new leader to your side.",
+        MissionKind.SpikeTheHarvester => "Destroy an enemy harvester.",
+        MissionKind.BurnTheBooks => "Burn the debt books on Charter. Once a game, and the hardest mission.",
+        MissionKind.TrainTalent => "A teacher trains talented leaders where they stand.",
+        _ => KindHelp(k, side, merged),
     };
 
     /// <summary>

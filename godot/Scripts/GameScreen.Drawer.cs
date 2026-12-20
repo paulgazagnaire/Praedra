@@ -327,7 +327,6 @@ public partial class GameScreen
 
     void CloseDrawer()
     {
-        if (_plan != null && !_pickMission) _plan = null;
         _drawer.Visible = false;
         BackFromDrawer();
         RefreshTop();
@@ -335,7 +334,6 @@ public partial class GameScreen
 
     void ShowTab(DrawerTab t)
     {
-        if (_plan != null && t != DrawerTab.Missions && !_pickMission) _plan = null; // leaving the planner closes it
         CloseSectorView(); // the window opens on the map, not under the sector window
         _tab = t;
         bool opening = !_drawer.Visible;
@@ -390,7 +388,7 @@ public partial class GameScreen
             case DrawerTab.Needs: NeedsPanel(); break;
             case DrawerTab.Fleets: FleetsPanel(); break;
             case DrawerTab.Leaders: CharactersPanel(); break;
-            case DrawerTab.Missions: if (_plan != null) MissionPlanner(); else MissionsPanel(); break;
+            case DrawerTab.Missions: MissionsPanel(); break;   // only the missions under way: the planner is the Mission window (Paul 2026-12-20)
             default:
                 // only own fleets can be selected: enemy fleets are known by what was seen, not by id (rule: m5-fog-and-hq §N8)
                 if (_view.SelectedFleet >= 0 && S.Game.State.Fleets.TryGetValue(_view.SelectedFleet, out var fleet) && fleet.Side == Me) FleetPanel(fleet);
@@ -412,7 +410,7 @@ public partial class GameScreen
     }
 
     string _lastPanelKey;
-    string PanelKey() => $"{_tab}|{_view.Selected}|{_view.SelectedFleet}|{_plan?.Home}";
+    string PanelKey() => $"{_tab}|{_view.Selected}|{_view.SelectedFleet}";
 
     void ClearPanel() { Ui.Clear(_pv); _into = null; }
 
