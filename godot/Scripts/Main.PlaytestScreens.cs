@@ -188,7 +188,7 @@ public partial class Main
         var held = mineHeld.Select(n => (n, regs: s.Host.Support.RegimentCount(n), need: s.Host.Support.RequiredGarrison(n), shortOf: s.Host.Support.GarrisonShort(n))).ToList();
         var marked = held.Where(x => x.shortOf || x.regs - x.need >= 2).ToList();
         Expect(held.Where(x => !marked.Contains(x)).All(x => gs.MarkOf(x.n) == null), "Troops layer: no mark where a system has just enough (or Sibyl's one spare)");
-        Expect(marked.All(x => gs.MarkOf(x.n) is { Text: { Length: > 0 } t } mk && t.EndsWith(x.need > 0 ? $"/{x.need}" : x.regs.ToString()) && mk.Color == (x.shortOf ? Ui.Warn : Ui.You)),
+        Expect(marked.All(x => gs.MarkOf(x.n) is { Text: { Length: > 0 } t } mk && t == (x.need > 0 ? $"{x.regs}/{x.need}" : x.regs.ToString()) && mk.Color == (x.shortOf ? Ui.Warn : Ui.You)),
             "Troops layer: piles (2+ spare) in blue and shortfalls in yellow, each with here / needed: " + string.Join(", ", marked.Take(6).Select(x => $"{x.n} {gs.MarkOf(x.n)?.Text}")));
         Expect(gs.MarkOf(unexplored) == null, "Troops layer: nothing on a system you don't hold");
         var piles = marked.Where(x => !x.shortOf).OrderBy(x => x.regs - x.need).ToList();

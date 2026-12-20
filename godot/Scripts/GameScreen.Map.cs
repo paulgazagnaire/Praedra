@@ -155,7 +155,8 @@ public partial class GameScreen
                 int regs = sup.RegimentCount(n), need = sup.RequiredGarrison(n), spare = regs - need;
                 bool shortHere = sup.GarrisonShort(n);
                 if (!shortHere && spare < TroopPile) return null;
-                string count = need > 0 ? $"{HoldWords(n)}/{need}" : regs.ToString();
+                // the count is regiments (what you can pull out), the same number the pile is measured on, not the Troops tab's fighters-backed hold (Ponytail on #667)
+                string count = need > 0 ? $"{regs}/{need}" : regs.ToString();
                 // the count in the words' light blue-grey (the calm "you" blue is too dark to read on the map), yellow when short
                 return shortHere ? new GalaxyView.MapMark(Ui.Warn, 2.2f, Text: count, TextColor: Ui.Warn)
                     : new GalaxyView.MapMark(Ui.You, 1.6f + Math.Min(spare, 24) / 6f, Text: count, TextColor: Look.Text);
