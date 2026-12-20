@@ -172,6 +172,8 @@ public partial class GameScreen
     internal string HqStatusText => _hqStatusLabel.GetParent<Control>().Visible ? _hqStatusLabel.Text : "";
     internal IReadOnlyList<string> AttentionTitles => _attention.Select(a => a.Title).ToList();
     internal string AttentionWhy(string key) => _attention.FirstOrDefault(a => a.Key == key)?.Why ?? "";
+    /// <summary>The order bar is drawn over the windows (a later sibling of their layer) and shows now.</summary>
+    internal bool OrderBarOverWindows => _orderBar.IsVisibleInTree() && _orderBar.GetParent() is Control p && p.GetParent() == _mgLayer.GetParent() && p.GetIndex() > _mgLayer.GetIndex();
     internal string OrderBarText => _orderBar.Visible ? _orderTitle.Text + "\n" + _orderBody.Text : "";
     /// <summary>The colour of the order bar's second line (amber when a leader heading alone may be caught on arrival).</summary>
     internal Color OrderBodyColor => _orderBody.GetThemeColor("font_color");

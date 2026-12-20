@@ -141,7 +141,7 @@ public static class GameBoot
 
     public static bool SaveExists(string path) => FileAccess.FileExists(path);
 
-    public static void WriteSave(string path, string json, Side player, AiLevel level = AiLevel.Medium, int day = -1)
+    public static void WriteSave(string path, string json, Side player, AiLevel level = AiLevel.Medium, int day = -1, string screen = "")
     {
         using (var f = FileAccess.Open(path, FileAccess.ModeFlags.Write))
         {
@@ -153,6 +153,17 @@ public static class GameBoot
         // A one-line note beside the save, so the save list can show the side, day and time without reading the whole game.
         using var meta = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Write);
         meta?.StoreLine($"{player}|{level}|{day}|{(long)Time.GetUnixTimeFromSystem()}");
+        // what the screen keeps of its own beside the save (the yards' destinations): not the game, so not in the core's save
+        using var scr = FileAccess.Open(path + ".screen", FileAccess.ModeFlags.Write);
+        scr?.StoreString(screen ?? "");
+    }
+
+    /// <summary>The screen's own part of a save (see <see cref="WriteSave"/>), or "" for a save without one.</summary>
+    public static string ReadScreen(string path)
+    {
+        if (!FileAccess.FileExists(path + ".screen")) return "";
+        using var f = FileAccess.Open(path + ".screen", FileAccess.ModeFlags.Read);
+        return f?.GetAsText() ?? "";
     }
 
     // ------------------------------------------------------------------ save slots (user story L2)

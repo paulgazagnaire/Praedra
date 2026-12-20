@@ -86,6 +86,24 @@ public partial class GameScreen
             if (b.GetThemeStylebox(state) is StyleBox box) { var c = (StyleBox)box.Duplicate(); c.ContentMarginLeft = 8; c.ContentMarginRight = 8; b.AddThemeStyleboxOverride(state, c); }
     }
 
+    /// <summary>The yards' destinations as the save keeps them beside the game: one "yard, family, destination" per line, by yard.</summary>
+    internal string ScreenSaveText() => string.Join("\n", _buildDest.OrderBy(kv => kv.Key.Yard, StringComparer.Ordinal).ThenBy(kv => kv.Key.Family)
+        .Select(kv => $"dest\t{kv.Key.Yard}\t{kv.Key.Family}\t{kv.Value}"));
+
+    /// <summary>The yards' destinations from a save (<see cref="ScreenSaveText"/>); a line it can't read, or a place no longer yours, is dropped.</summary>
+    internal void RestoreScreen(string text)
+    {
+        _buildDest.Clear();
+        foreach (var line in (text ?? "").Split('\n'))
+        {
+            var p = line.TrimEnd('\r').Split('\t');
+            if (p.Length != 4 || p[0] != "dest" || !Enum.TryParse(p[2], out YardFamily fam)) continue;
+            _buildDest[(p[1], fam)] = p[3];
+            BuildDestOf(p[1], fam);   // forgets it if the place is gone or no longer yours
+        }
+        MgRefreshSoon();
+    }
+
     void StartDestPick(string yard, YardFamily fam)
     {
         CancelMove();

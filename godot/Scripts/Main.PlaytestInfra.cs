@@ -131,12 +131,22 @@ public partial class Main
             gs.Click(yardCell);
             Expect(gs.MgText(key).Contains($"Built here, kept at {sys}."), $"the {CellOf(usableFam)} tab says its builds stay at {sys}");
             Expect(gs.Click($"Destination {sys} {fam}") && gs.PickingDestination, "Destination starts a pick on the map");
+            Expect(gs.OrderBarOverWindows && gs.OrderBarText.StartsWith("Destination for", StringComparison.Ordinal),
+                "the pick's order bar shows over the windows (Paul 2026-12-20: it hid under the Infrastructure window): " + gs.OrderBarText);
             if (to == null) { gs.Click($"Destination {sys} {fam}"); GD.Print($"  (no other system of yours takes {usable} from {sys}: a sent order is not checked)"); }
             else
             {
                 gs.PlayPickDestination(to);
                 gs.MgText(key);
                 Expect(!gs.PickingDestination && gs.MgText(key).Contains($"Sent to {to}"), $"a click on {to} sets it: " + gs.MgText(key).Replace("\n", " / "));
+                // a save keeps it (Paul 2026-12-20, "fix the weak spots"): beside the game, read back on load
+                string tmp = GameBoot.SaveSlot.Replace(".json", "-dest.json");
+                GameBoot.WriteSave(tmp, s.SaveText(), s.Player, s.Level, s.Game.Day, gs.ScreenSaveText());
+                gs.RestoreScreen(""); gs.PlayRefresh();
+                Expect(gs.MgText(key).Contains($"Built here, kept at {sys}."), "with nothing read back, the builds stay here");
+                gs.RestoreScreen(GameBoot.ReadScreen(tmp)); gs.PlayRefresh();
+                Expect(gs.MgText(key).Contains($"Sent to {to}"), $"a saved game keeps the destination {to}: " + GameBoot.ReadScreen(tmp));
+                Forget(tmp); Forget(tmp + ".meta"); Forget(tmp + ".screen");
                 int q = s.QueuedOrders;
                 Expect(gs.Click($"Build {usable}") && s.QueuedOrders == q + 1
                     && s.Game.Queue.OfType<Praedra.Core.Clock.BuildOrder>().Any(o => o.Side == s.Player && o.System == sys && o.Class == usable && o.Destination == to),

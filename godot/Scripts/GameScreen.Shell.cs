@@ -55,6 +55,12 @@ public partial class GameScreen
         _mapHolder.AddChild(BuildDrawer());
         AddChild(BuildSectorView()); // over the map and the window, under the dialogs
         AddChild(BuildMgmtLayer());  // the fleet, ground and infrastructure windows float over the sector window
+        // the order bar of a pick (a move, a mission's target, a yard's destination) over the windows, so a window never hides it
+        // (Paul 2026-12-20, "fix the weak spots": it sat under the Infrastructure window during a Destination pick)
+        var orders = new Control { MouseFilter = MouseFilterEnum.Ignore, Name = "OrderBarLayer" };
+        orders.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(orders);
+        _orderBar.Reparent(orders, false);
         AddChild(BuildTopBar());     // the top bar over the windows (they start under it), with what it opens: search results, the layers
         AddChild(_noteLayer);        // the short notes under the top bar, over the windows and under the dialogs (story W9)
         BuildModals();

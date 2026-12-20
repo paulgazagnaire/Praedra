@@ -152,11 +152,11 @@ public partial class Main : Control
     {
         var save = GameBoot.ReadSave(path);
         if (save == null) { GD.PrintErr("No usable save at " + path); return; }
-        try { StartGame(GameSession.Load(GameBoot.LoadData(), save.Value.player, save.Value.json, save.Value.level)); }
+        try { StartGame(GameSession.Load(GameBoot.LoadData(), save.Value.player, save.Value.json, save.Value.level)).RestoreScreen(GameBoot.ReadScreen(path)); }
         catch (Exception e) { GD.PrintErr("Load failed: " + e.Message); }
     }
 
-    void StartGame(GameSession session, string shot = null, int shotFrames = 30, bool applyArgs = false, bool newGame = false)
+    GameScreen StartGame(GameSession session, string shot = null, int shotFrames = 30, bool applyArgs = false, bool newGame = false)
     {
         var gs = new GameScreen();
         gs.Init(session, newGame);
@@ -165,6 +165,7 @@ public partial class Main : Control
         Swap(gs);
         if (applyArgs) ApplyArgs(gs);
         if (shot != null) { gs.ShotPath = shot; gs.ShotFrames = shotFrames; gs.DumpPath = Arg("--dump-ui"); }
+        return gs;
     }
 
     void ApplyArgs(GameScreen gs)
