@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Praedra.Core.Construction;
+using Praedra.Core.Missions;
 
 namespace PraedraViewer;
 
@@ -97,22 +98,56 @@ public partial class GameScreen
     {
         _panelDirty = false; _fleetListDirty = false; _attentionDirty = false;
         RefreshAttention(); RebuildPanel(); RefreshTop();
+        if (MissionWin() is { Stale: true } mw) RebuildMg(mw);   // the Mission window follows its plan at once, as the next frame would
     }
 
     internal bool PlayDay() { var r = RunDay(); PlayRefresh(); return r; }
     internal bool HowToVisible => _howPanel.Visible;
     internal bool CharactersOpen => _drawer.Visible && _tab == DrawerTab.Leaders;
     internal bool MissionsOpen => _drawer.Visible && _tab == DrawerTab.Missions && _plan == null;
-    internal bool PlannerOpen => _plan != null;
+    internal bool PlannerOpen => _plan != null && MissionWindowOpen;
     internal string TabName => _tab.ToString();
     internal void OpenTab(string name) { if (Enum.TryParse<DrawerTab>(name, out var t)) ShowTab(t); PlayRefresh(); }
     internal (System.Collections.Generic.List<int> Chars, System.Collections.Generic.List<int> Sfs) PlanTeam => (_plan?.Chars.ToList() ?? new(), _plan?.Sfs.ToList() ?? new());
     /// <summary>Tick or untick a team member in the mission planner (the CheckBox's toggle, as a click would).</summary>
-    internal bool SetTeam(string prefix, bool on)
+    /// <summary>Tick or untick a member in the Mission window's Team tab (its row, by name), as a click on the row does.</summary>
+    internal bool SetTeam(string prefix, bool on) => SetMissionRow("Team " + prefix, on);
+
+    /// <summary>Tick or untick a special force in the Mission window's Decoys tab.</summary>
+    internal bool SetDecoy(string prefix, bool on) => SetMissionRow("Decoy " + prefix, on);
+
+    bool SetMissionRow(string key, bool on)
     {
-        foreach (var c in AllNodes(_pv)) if (c is CheckBox cb && cb.Text.StartsWith(prefix, StringComparison.Ordinal)) { cb.ButtonPressed = on; return true; }
-        return false;
+        if (MissionWin() is not { } w) return false;
+        if (UiTest.Find<Button>(w.Panel, key) is not { } b || b.Disabled) return false;
+        if (b.GetMeta("ticked").AsBool() != on) b.EmitSignal(BaseButton.SignalName.Pressed);
+        RebuildMg(w);
+        return true;
     }
+
+    /// <summary>The Mission window's words (labels), or "" when it is shut.</summary>
+    internal string MissionText() => MissionWin() is { } w ? LabelsIn(w.Panel) : "";
+
+    /// <summary>Pick a type in the Mission window's dropdown, as a player does: open the list, click the type. False when it is not listed.</summary>
+    internal bool ChooseMissionType(string words)
+    {
+        if (MissionWin() is not { } w) return false;
+        if (_plan is { ListOpen: false }) { _plan.ListOpen = true; RebuildMg(w); }
+        bool ok = UiTest.Click(w.Panel, $"Mission type {words}");
+        if (!ok) { _plan.ListOpen = false; }
+        RebuildMg(w);
+        return ok;
+    }
+
+    /// <summary>The open list's lines: each type's name, whether it can go now, and its one-liner or the reason it can't.</summary>
+    internal List<(string Name, bool Can, string Said)> MissionTypes()
+    {
+        if (!MissionWindowOpen || _plan == null) return new();
+        // what the open list draws (TypeRow), read without building it: the headless playtest never drains Godot's message queue
+        return ListedKinds().Select(k => KindRefusal(k) is string why ? (KindName(k), false, why) : (KindName(k), true, GameSession.KindShort(k, Me, MergedUprising))).ToList();
+    }
+
+    internal System.Collections.Generic.List<int> PlanDecoys => _plan?.Decoys.ToList() ?? new();
     internal void PressKey(Key k, bool ctrl = false, bool shift = false) { var e = new InputEventKey { Keycode = k, Pressed = true, CtrlPressed = ctrl, ShiftPressed = shift }; _UnhandledKeyInput(e); }
     internal bool ConfirmVisible => _confirmPanel.Visible;
     internal string ConfirmTitle => _confirmTitle.Text;
@@ -525,6 +560,41 @@ public partial class GameScreen
             if (pair.f == null) { GD.PrintErr("no leader stands with a fleet"); return; }
             OpenMgmt(MgKind.Ground, pair.f.At); OpenMgmt(MgKind.Fleet, fleet: pair.f.Id);
             if (what != "-") MgShowDrag($"L:{pair.c.Id}");
+            return;
+        }
+        if (kind.Equals("mission", StringComparison.OrdinalIgnoreCase))
+        {
+            // the Mission window: "auto[:Kind[:Target|auto[:Team|Decoys|list]]]". auto = the system of yours with the most leaders and special
+            // forces free to go (special forces first, so the Decoys tab has some); the first leader who can do the kind is ticked, and one
+            // special force goes in as a decoy; target auto = the nearest enemy system the team can reach
+            var bits = what.Split(':');
+            string home = bits[0] == "auto" ? S.MyCharacters.Where(CanJoin).Select(c => c.System).Distinct()
+                .OrderByDescending(h => MySpecialForcesAt(h).Count(SfReady)).ThenByDescending(h => S.MyCharacters.Count(c => c.System == h && CanJoin(c))).ThenBy(h => h, StringComparer.Ordinal).FirstOrDefault()
+                : bits[0].Replace('_', ' ');
+            if (home == null) { GD.PrintErr("no leader of yours is free"); return; }
+            // a fifth part "sf": three special forces trained at home first, so the Decoys tab has some (screenshots only, never in a game)
+            if (bits.Length > 4 && bits[4] == "sf" && S.Player == Praedra.Core.Clock.Side.Hand)
+                foreach (var cls in new[] { "Auditors", "Closers", "Notaries" }) S.Host.Economy.AddObject(S.Player, cls, home);
+            OpenPlanner(home);
+            if (bits.Length > 1 && Enum.TryParse<MissionKind>(bits[1], out var mk))
+            {
+                if (S.MyCharacters.Where(c => c.System == home && CanJoin(c) && Mm.CanDo(c, mk)).OrderByDescending(c => Cm.EffectiveSkill(c, Praedra.Core.Characters.Skill.Espionage)).FirstOrDefault() is { } shotLead)
+                    _plan.Chars.Add(shotLead.Id);
+                ChooseKind(mk);
+                if (Mm.Data.Get(mk).Foilable && MySpecialForcesAt(home).Where(SfReady).OrderByDescending(o => S.Host.Troops.Data.SpecialForce(o.Class)?.Espionage ?? 0).FirstOrDefault() is { } dec)
+                    _plan.Decoys.Add(dec.Id);
+                if (bits.Length > 2)
+                    _plan.Target = bits[2] != "auto" ? bits[2].Replace('_', ' ') : S.Game.State.SystemOwners.Where(kv => kv.Value == S.Enemy).Select(kv => kv.Key)
+                        .Select(n => (n, c: Mm.CheckStart(PlanOrder(SendKind(mk, n), n, null)))).Where(x => x.c.Reason == null).OrderBy(x => x.c.Ticks).ThenBy(x => x.n, StringComparer.Ordinal)
+                        .Select(x => x.n).FirstOrDefault();
+                if (bits.Length > 3 && MissionWin() is { } mw) { if (bits[3] == "list") _plan.ListOpen = true; else mw.Tab = bits[3]; }
+            }
+            if (MissionWin() is { } w)
+            {
+                RebuildMg(w);
+                // a sixth part: scroll the page down by that many pixels, once it is laid out
+                if (bits.Length > 5 && int.TryParse(bits[5], out int down)) GetTree().CreateTimer(0.5).Timeout += () => { if (IsInstanceValid(w.Scroll)) w.Scroll.ScrollVertical = down; };
+            }
             return;
         }
         if (kind.Equals("fleet", StringComparison.OrdinalIgnoreCase)) 

@@ -102,7 +102,7 @@ public class DeepSiteTests
         Assert.False(new SimpleAiParams().DeepSiteShelledFront);
         var loyalty = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty;
         var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = loyalty with { LaneTolls = false, InfluenceZones = false, TroopShipChanges = false,
-            Missions = loyalty.Missions! with { AmbushWaitMaxDays = 30 } } }); // the seed was picked with leader loyalty on and before lane tolls, influence zones, the 90-day wait and the Bond changes (2026-12-18)
+            FastEconomyBuildings = false, Missions = loyalty.Missions! with { AmbushWaitMaxDays = 30 } } }); // the seed was picked with leader loyalty on and before lane tolls, influence zones, the 90-day wait, the Bond changes (2026-12-18) and the faster economy buildings (2026-12-20)
         new AiMatch(h, AiLevels.For(AiLevel.Hard), AiLevels.For(AiLevel.Hard)).RunTo(600);
         var eco = h.Economy;
         string from = eco.Objects.Where(o => o.Completed && o.Class == "Construction Yard" && eco.OwnerOf(o) == Side.Hand)

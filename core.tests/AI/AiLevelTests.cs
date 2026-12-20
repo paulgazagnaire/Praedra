@@ -116,12 +116,26 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.ReadTellsGarrison), // the Hard Hand reads the Collective's tells (2026-12-05, HandPlansScenarioTests R2)
                                             nameof(SimpleAiParams.GravityShipPercent), nameof(SimpleAiParams.RegimentRoles), // the Hard Collective uses its Snares and regiments (Rooster 2026-12-08, CollectiveTechUseTests)
                                             nameof(SimpleAiParams.HeavyGunsSense), // the Hard Collective keeps its ships out from under Covenant guns (Rooster 2026-12-09)
+                                            nameof(SimpleAiParams.FastPaceRaidValuePerFacility), // at the fast build pace Hard keeps its raids, Medium conquers (Rooster 2026-12-20, FastPaceRaids below)
                                             nameof(SimpleAiParams.FacilityResearchValue), nameof(SimpleAiParams.SpareDesigners), nameof(SimpleAiParams.HearthCovenants), // the Hard Collective researches and builds the Hearth's walls (Rooster 2026-12-10, HearthWallsTests)
                                             nameof(SimpleAiParams.FighterAnswer), // the Hard Collective answers the Hand's fighters (Paul 2026-12-11, FighterAnswerTests)
                                             nameof(SimpleAiParams.BattleYardstick), nameof(SimpleAiParams.YardstickOneCarrier), // the Hard Hand buys by battles against the line it has seen, fighters on its best-value carrier (Maverick 2026-12-09/10, BattleYardstickTests)
                                             nameof(SimpleAiParams.AdvancedYards), nameof(SimpleAiParams.CovenantBatteries) }; // both Hard AIs build their advanced yards and Covenant IIs (Maverick 2026-12-08, SimpleAiTechTests)
         foreach (var prop in typeof(SimpleAiParams).GetProperties().Where(p => !changed.Contains(p.Name) && (p.PropertyType.IsValueType || p.PropertyType == typeof(string))))
             Assert.True(Equals(prop.GetValue(m), prop.GetValue(h)), $"{prop.Name}: Medium {prop.GetValue(m)}, Hard {prop.GetValue(h)}");
+    }
+
+    // m2-construction §Faster economy buildings FE-AI (Rooster 2026-12-20, #657): while mines, refineries and construction yards build at the
+    // fast pace a raid is undone in half the time, so the Medium Collective values raids low there (5, not 0: raids stay, Ponytail on #657) and
+    // takes worlds instead; Hard keeps its Classic-pace raid value (with 0 its Hearth fell more often). The Classic pace reads RaidValuePerFacility as before.
+    [Fact]
+    public void FastPaceRaids()
+    {
+        var m = AiLevels.For(AiLevel.Medium); var h = AiLevels.For(AiLevel.Hard);
+        Assert.Equal(5, new SimpleAiParams().FastPaceRaidValuePerFacility);
+        Assert.Equal(5, m.FastPaceRaidValuePerFacility);
+        Assert.True(m.FastPaceRaidValuePerFacility > 0 && m.FastPaceRaidValuePerFacility < m.RaidValuePerFacility);
+        Assert.Equal(h.RaidValuePerFacility, h.FastPaceRaidValuePerFacility);
     }
 
     // QA-135 follow-up (AI trainer 2026-11-28): the Hard Collective aims Abductions at sightings up to 5 days old, the Hard Hand at 2 (the DEFAULT).

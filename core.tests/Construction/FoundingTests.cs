@@ -13,9 +13,9 @@ public class FoundingTests
 {
     private const string Cy = "Construction Yard";
 
-    private static (GameHost H, string World) Host(bool on = true)
+    private static (GameHost H, string World) Host(bool on = true, bool fast = true)
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 1, Settings = new GameSettings { FoundConstructionYards = on } });
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Settings = new GameSettings { FoundConstructionYards = on, FastEconomyBuildings = fast } });
         var eco = h.Economy;
         string world = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Hand).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal)
             .First(s => eco.FreeEnergy(s) >= 2 && !eco.Objects.Any(o => o.System == s && o.Class == Cy) && !h.Support.IsUprising(s)
@@ -26,10 +26,11 @@ public class FoundingTests
     private static string? Rejection(GameHost h, long seq) => h.Game.Events.OfType<OrderRejected>().FirstOrDefault(e => e.Sequence == seq)?.Reason;
 
     // m2-construction §Founding a construction yard F1: accepted with no construction yard on the system; done after 10 cycles of 4 days, 1 refined each
+    // (the Classic pace: FastEconomyBuildings off; FE4 has the DEFAULT)
     [Fact]
     public void F1_AConstructionYardFoundsItselfOnAWorldWithNone()
     {
-        var (h, world) = Host();
+        var (h, world) = Host(fast: false);
         Assert.Equal(40, h.Construction.FoundingDays(10));
         Assert.True(h.Construction.CanFoundYardAt(world));
         long seq = h.Construction.SubmitBuild(Side.Hand, world, YardFamily.Construction, Cy, 1);
@@ -97,5 +98,25 @@ public class FoundingTests
         Assert.True(h.Construction.ShortOfRefined(p));   // the hover's "short of refined" (QA-139) reads the same gate
         h.Economy.SetPools(Side.Hand, h.Economy.Raw(Side.Hand), 5);
         Assert.False(h.Construction.ShortOfRefined(p)); // the pool can pay and the line is empty: it starts next Step
+    }
+
+    // m2-construction §Faster economy buildings FE4: with the DEFAULT (on) a founding runs 2-day cycles: cost 10 installs after 20 days, 10 refined taken
+    [Fact]
+    public void FE4_AFoundingRunsTwoDayCycles()
+    {
+        var (h, world) = Host();
+        Assert.Equal(20, h.Construction.FoundingDays(10));
+        long seq = h.Construction.SubmitBuild(Side.Hand, world, YardFamily.Construction, Cy, 1);
+        h.Game.Step();
+        Assert.Contains(h.Game.Events.OfType<OrderAccepted>(), e => e.Sequence == seq);
+        int start = h.Game.Day;
+        var done = default(UnitCompleted);
+        for (int i = 0; i < 40 && done == null; i++)
+        {
+            h.Game.Step();
+            done = h.Game.Events.OfType<UnitCompleted>().FirstOrDefault(e => e.Class == Cy && e.Yard == world);
+        }
+        Assert.NotNull(done);
+        Assert.InRange(done!.Day - start, 19, 21);
     }
 }

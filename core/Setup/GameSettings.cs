@@ -165,6 +165,8 @@ public sealed record GameSettings
     public StopMode YardStopMode { get; init; } = StopMode.Pause;
     /// <summary>A Construction Yard can be ordered on any held system with no construction yard; it builds itself. DEFAULT on (Paul 2026-11-20); off = Classic. rule: m2-construction §Founding a construction yard.</summary>
     public bool FoundConstructionYards { get; init; } = true;
+    /// <summary>Mines, refineries and construction yards build in half the time, same price. DEFAULT on (Paul 2026-12-20); off = Classic. rule: m2-construction §Faster economy buildings.</summary>
+    public bool FastEconomyBuildings { get; init; } = true;
     public ConstructionParams? Construction { get; init; }
 
     // ---- troops. rule: m3-troops-and-special-forces §Defaults

@@ -353,9 +353,9 @@ public partial class GameScreen
                 var cur = eco.Find(p.Units[0]);
                 string curName = cur?.Class ?? "?";
                 int cost = CostOf(curName);
-                int daysLeft = BuildDaysAt(n, fam, cost - p.Progress);
+                int daysLeft = BuildDaysAt(n, fam, cost - p.Progress, curName);
                 var all = p.AllUnits().Select(u => eco.Find(u)?.Class ?? "?").ToList();
-                int totalLeft = BuildDaysAt(n, fam, all.Sum(CostOf) - p.Progress);
+                int totalLeft = daysLeft + all.Skip(1).Sum(c => BuildDaysAt(n, fam, CostOf(c), c)); // each class at its own pace (m2-construction §Faster economy buildings)
                 (left, right, hover, ink, track) = ("Building:", daysLeft <= 0 ? "done next cycle" : $"{daysLeft} {Plural(daysLeft, "day", "days")} left", curName, Look.Text, true);
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;
                 tip = $"The {fname} is building {Tally(all.Select(u => (u, 1)))}. {curName}: {p.Progress} of {cost} points." + (all.Count > 1 ? $" The whole queue: about {totalLeft} days." : "")

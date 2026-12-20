@@ -29,7 +29,7 @@ public partial class Main
         Expect(gs.Click("Missions") && gs.MissionsOpen, "click Missions in the top bar");
         gs.PlayRefresh();
         // the tab's name is in the strip now (Sibyl's window, Paul 2026-11-24); its first line says how to send a team
-        Expect(gs.TabName == "Missions" && gs.PanelText().Contains("Send a team from Leaders") && gs.PanelText().Contains("No mission under way") && gs.PanelText().Contains("Espionage"), "the Missions list opens, empty, with the advice line");
+        Expect(gs.TabName == "Missions" && gs.PanelText().Contains("right-click a leader") && gs.PanelText().Contains("No mission under way") && gs.PanelText().Contains("Espionage"), "the Missions list opens, empty, with the advice line");
         gs.PressKey(Key.M); gs.PlayRefresh();
         Expect(!gs.MissionsOpen, "key M closes it");
 
@@ -41,16 +41,20 @@ public partial class Main
         {
             string open = $"Send {s.CharName(hc.Id)} on a mission...";
             if (!gs.Has(open)) { gs.ClickViaMenu("Leaders"); gs.PlayRefresh(); }
-            Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'");
+            Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}': the Mission window opens");
             gs.PlayRefresh();
-            var kinds = gs.ButtonTexts().ToList();
+            Expect(!gs.PanelText().Contains("1. Team") && gs.MissionText().Contains("MISSION TYPE"), "the planner is the Mission window now, not Sibyl's panel (Paul 2026-12-20)");
+            var kinds = gs.MissionTypes().Select(t => t.Name).ToList();
             Expect(kinds.Any(x => x.StartsWith("Outreach", StringComparison.Ordinal)) && !kinds.Any(x => x.StartsWith("Diplomacy", StringComparison.Ordinal)),
                 "the Hand's planner offers Outreach, not Diplomacy: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Outreach") || x.StartsWith("Diplomacy"))));
             // one uprising mission, "Awareness campaign", in place of Incite and Subdue (Paul 2026-12-04; m5-missions §Merged uprising mission)
             Expect(s.MergedUprising && kinds.Count(x => x.StartsWith("Awareness campaign", StringComparison.Ordinal)) == 1
                     && !kinds.Any(x => x.StartsWith("Incite", StringComparison.OrdinalIgnoreCase) || x.StartsWith("Subdue", StringComparison.OrdinalIgnoreCase)),
                 "the Hand's planner offers one Awareness campaign, no Incite or Subdue: " + string.Join(" | ", kinds.Where(x => x.StartsWith("Awareness") || x.StartsWith("Incite") || x.StartsWith("Subdue"))));
-            gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
+            // every type in the list has a one-line explanation and the skill it needs (Paul 2026-12-20)
+            Expect(gs.MissionTypes().All(t => !string.IsNullOrEmpty(t.Said) && t.Said.Length <= 90), "every type has a short line or a reason: "
+                + string.Join(" | ", gs.MissionTypes().Where(t => string.IsNullOrEmpty(t.Said) || t.Said.Length > 90).Select(t => $"{t.Name}: {t.Said}")));
+            Expect(gs.Click("Close Mission") && !gs.PlannerOpen, "the window's × closes it without sending"); gs.View.Select(-1); gs.PlayRefresh();
         }
         // the merged mission's name by side, and at an enemy world it is Incite (rule: m5-missions §Merged uprising mission)
         Expect(GameSession.KindWords(MissionKind.InciteUprising, me, s.MergedUprising) == (me == Side.Hand ? "Awareness campaign" : "Word of mouth")
@@ -86,14 +90,14 @@ public partial class Main
             if (!gs.Has(open)) { gs.ClickViaMenu("Leaders"); gs.PlayRefresh(); }
             Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'");
             gs.PlayRefresh();
-            Expect(gs.Enabled("Assassination") && gs.Click("Assassination"), "choose Assassination");
+            Expect(gs.MissionTypes().Any(t => t.Name == "Assassination" && t.Can) && gs.ChooseMissionType("Assassination"), "choose Assassination");
             gs.PlayRefresh();
             var (tid, tsys, _) = seenLeaders[0];
             string pick = gs.ButtonTexts().FirstOrDefault(t => t.StartsWith($"Assassinate {s.CharName(tid)} (", StringComparison.Ordinal));
             Expect(pick != null && gs.Click(pick), $"the target list offers Assassinate {s.CharName(tid)}: " + string.Join(" | ", gs.ButtonTexts().Where(t => t.StartsWith("Assassinate"))));
             gs.PlayRefresh();
-            Expect(gs.Enabled($"Send: Assassination on {tsys}"), $"the planner offers Send: Assassination on {tsys}: " + gs.PanelText().Replace("\n", " / "));
-            gs.Click("Close without sending"); gs.View.Select(-1); gs.PlayRefresh();
+            Expect(gs.Enabled($"Send: Assassination on {tsys}"), $"the planner offers Send: Assassination on {tsys}: " + gs.MissionText().Replace("\n", " / "));
+            gs.Click("Close Mission"); gs.View.Select(-1); gs.PlayRefresh();
         }
 
         bool Free(CharacterRecord c) => cm.IsAvailable(c) && c.Transit == null && c.System != null;
@@ -171,7 +175,10 @@ public partial class Main
             // the leader's card in the system window: right-click lists the missions they can do (Paul 2026-11-19)
             gs.ShotWindow("ground", spy.System); gs.PlayRefresh();
             var lmenu = gs.MenuOf("Leader " + name);
-            Expect(lmenu.Contains("Espionage..."), $"right-click {name}'s card: the missions they can do: {string.Join(" | ", lmenu)}");
+            Expect(lmenu.Contains("Send on a mission..."), $"right-click {name}'s card: Send on a mission... ({string.Join(" | ", lmenu)})");
+            Expect(gs.RunMenu("Leader " + name, "Send on a mission...") && gs.PlannerOpen && gs.PlanTeam.Chars.SequenceEqual(new[] { spy.Id }),
+                $"it opens the Mission window with {name} ticked");
+            gs.Click("Close Mission");
             gs.MgCloseAll(); gs.PlayRefresh();
             gs.ClickViaMenu("Leaders"); gs.PlayRefresh();
             Expect(gs.Has($"Send {name} on a mission..."), $"the Characters list offers Send {name} on a mission...");
@@ -207,6 +214,9 @@ public partial class Main
         try
         {
             gs.ShotWindow("ground", at); gs.PlayRefresh();
+            // on a mission: the hourglass on the picture's bottom right, no chip (Paul 2026-12-20, "use the hourglass")
+            var marks = gs.LeaderArtOf(name);
+            Expect(marks.Contains("mission mark") && !marks.Any(x => x.StartsWith("chip", StringComparison.Ordinal)), $"{name}'s card shows the hourglass, no chip ({string.Join(", ", marks)})");
             var menu = gs.MenuOf("Leader " + name);
             Expect(menu.Contains("Recall..."), $"right-click {name} on a mission: Recall... ({string.Join(" | ", menu)})");
             Expect(gs.RunMenu("Leader " + name, "Recall...") && gs.ConfirmVisible && gs.ConfirmTitle.StartsWith("Recall", StringComparison.Ordinal)
@@ -244,14 +254,14 @@ public partial class Main
         {
             gs.ShotWindow("ground", home); gs.PlayRefresh();
             string ttip = gs.CardTip("Leader " + tn), stip = gs.CardTip("Leader " + sn);
-            Expect(ttip.Contains("Trains Talent.") && ttip.Contains($"Can train here: {sn} (") && ttip.Contains("Right-click: Train Talent"), $"{tn}'s hover says who they can train here: {ttip}");
+            Expect(ttip.Contains("Trains Talent.") && ttip.Contains($"Can train here: {sn} (") && ttip.Contains("Right-click: Send on a mission (Train Talent too)"), $"{tn}'s hover says who they can train here: {ttip}");
             Expect(stip.Contains($"Can learn from: {tn} (") && stip.Contains(") here"), $"{sn}'s hover names the trainer here: {stip}");
             var menu = gs.MenuOf("Leader " + tn);
-            Expect(menu.Contains("Train Talent..."), $"right-click {tn}: Train Talent is offered: {string.Join(" | ", menu)}");
-            Expect(gs.MenuOf("Leader " + sn).Contains("Train Talent..."), $"right-click {sn}: Train Talent is offered from the student too");
-            Expect(gs.RunMenu("Leader " + tn, "Train Talent...") && gs.PlannerOpen, "pick Train Talent: the planner opens");
-            gs.MgCloseAll(); gs.PlayRefresh();
-            string panel = gs.PanelText();
+            Expect(menu.Contains("Send on a mission..."), $"right-click {tn}: Send on a mission... ({string.Join(" | ", menu)})");
+            Expect(gs.RunMenu("Leader " + tn, "Send on a mission...") && gs.PlannerOpen, "the Mission window opens");
+            Expect(gs.ChooseMissionType("Train Talent"), "pick Train Talent in the type list");
+            gs.PlayRefresh();
+            string panel = gs.MissionText();
             var (team, _) = gs.PlanTeam;
             int gap = trainer.EffectiveTalent - student.EffectiveTalent;
             var (chance, most) = cm.TrainingOdds(gap);
@@ -260,15 +270,15 @@ public partial class Main
             Expect(panel.Contains($"Trainer: {tn} (Talent {trainer.EffectiveTalent}). Trains on {home}") && panel.Contains($"{sn} (Talent {student.EffectiveTalent}): {odds}")
                 && panel.Contains("Lasts 60 to 90 days") && panel.Contains($"Stops if you lose {home}."), "step 3 says the trainer, the odds from the switches and how long: " + panel.Replace("\n", " / "));
             Expect(gs.Enabled($"Send: Train Talent on {home}"), "Send is open");
-            Expect(gs.Click("Close without sending") && !gs.PlannerOpen, "close the planner without sending");
+            Expect(gs.Click("Close Mission") && !gs.PlannerOpen, "close the Mission window without sending");
             // the student alone: Train Talent greyed in the planner with the free trainer here named
             gs.ClickViaMenu("Leaders"); gs.PlayRefresh();
             Expect(gs.PanelText().Contains($"Trains Talent: {sn} (") && gs.PanelText().Contains($"Learns from: {tn} ("), "the Leaders tab has a training line for both: " + gs.PanelText().Replace("\n", " / "));
             Expect(gs.Click($"Send {sn} on a mission..."), $"open the planner for {sn} alone");
             gs.PlayRefresh();
-            string train = gs.ButtonTexts().FirstOrDefault(x => x.StartsWith("Train Talent", StringComparison.Ordinal));
-            Expect(train != null && train.Contains($"needs a trainer in the team ({tn}") && !gs.Enabled("Train Talent"), $"Train Talent is greyed with the trainer named: {train}");
-            gs.Click("Close without sending");
+            var train = gs.MissionTypes().FirstOrDefault(x => x.Name == "Train Talent");
+            Expect(train.Name != null && train.Said.Contains($"needs a trainer in the team ({tn}") && !train.Can, $"Train Talent is greyed with the trainer named: {train.Said}");
+            gs.Click("Close Mission");
         }
         finally { student.System = was; gs.MgCloseAll(); gs.View.Select(-1); gs.PlayRefresh(); }
     }
@@ -302,11 +312,12 @@ public partial class Main
         gs.PlayRefresh();
         Expect(gs.SetTeam(uname, true), $"tick {uname} in the team");
         gs.PlayRefresh();
-        var texts = gs.ButtonTexts().ToList();
+        var types = gs.MissionTypes();
         string dw = GameSession.KindWords(MissionKind.Diplomacy, me, s.MergedUprising);
-        Expect(gs.Enabled("Espionage") && texts.Any(t => t.StartsWith(dw + " - ", StringComparison.Ordinal) && t.Contains(uname) && t.Contains("cannot do")),
-            $"{uname} can spy, and {dw} is greyed with the unit named: " + string.Join(" | ", texts.Where(t => t.StartsWith("Espionage") || t.StartsWith(dw))));
-        Expect(gs.Click("Close without sending") && !gs.PlannerOpen, "close the planner");
+        Expect(types.Any(t => t.Name == "Espionage" && t.Can) && types.Any(t => t.Name == dw && !t.Can && t.Said.Contains(uname) && t.Said.Contains("cannot do")),
+            $"{uname} can spy, and {dw} is greyed with the unit named: " + string.Join(" | ", types.Where(t => t.Name is "Espionage" || t.Name == dw).Select(t => $"{t.Name}: {t.Said}")));
+        Expect(gs.Click("Close Mission") && !gs.PlannerOpen, "close the Mission window");
+        PlaytestDecoys(gs, unit.Id, uname, yard);
         gs.View.Select(-1); gs.PlayRefresh();
 
         // the unit's own card (Paul 2026-11-19: "a right click option to select the mission type and destination"): right-click it in the
@@ -316,19 +327,20 @@ public partial class Main
         gs.PlayRefresh();
         string card = $"F:{unit.Id}";
         var menu = gs.MenuOf(card);
-        Expect(menu.Contains("Espionage...") && !menu.Contains(dw + "..."), $"right-click {uname}: the missions it can do, and only those: {string.Join(" | ", menu)}");
-        Expect(gs.RunMenu(card, "Espionage...") && gs.PlannerOpen && gs.Banner.Contains("Espionage: click the target system"), "pick Espionage: the planner opens and the map waits for the target: " + gs.Banner);
+        Expect(menu.Contains("Send on a mission..."), $"right-click {uname}: Send on a mission... ({string.Join(" | ", menu)})");
+        Expect(gs.RunMenu(card, "Send on a mission...") && gs.PlannerOpen && gs.PlanTeam.Sfs.Contains(unit.Id), $"the Mission window opens with {uname} on the team");
+        Expect(gs.ChooseMissionType("Espionage") && gs.Click("Mission pick target") && gs.Banner.Contains("Espionage: click the target system"), "pick Espionage, then Pick on the map: the map waits for the target: " + gs.Banner);
         gs.PlayRefresh();
         var mm = s.Missions;
         string target = s.Game.State.SystemOwners.Where(kv => kv.Value == s.Enemy).Select(kv => kv.Key).Concat(gs.G.Systems.Select(x => x.Name).Where(n => s.OwnerOf(n) == null))
             .Where(n => n != yard && mm.CheckStart(new StartMissionOrder(0, me, MissionKind.Espionage, new(), new() { unit.Id }, new(), n)).Reason == null)
             .OrderBy(n => s.Host.Fleets.FindPath(yard, n, 100) is { Ok: true } p ? p.TotalTicks : int.MaxValue).ThenBy(n => n, StringComparer.Ordinal).FirstOrDefault();
         Expect(target != null, $"{uname} can spy somewhere");
-        if (target == null) { gs.Click("Close without sending"); return; }
+        if (target == null) { gs.Click("Close Mission"); return; }
         gs.HoverTextFor(target);
         Expect(gs.Banner.Contains($"Espionage on {target}") && (gs.Banner.Contains("arrives day") || gs.Banner.Contains("already there")), "the map shows the route and the arrival day: " + gs.Banner);
         gs.PickSystem(target); gs.PlayRefresh();
-        Expect(gs.PanelText().Contains($"Target: {target}") && gs.Click($"Send: Espionage on {target}"), $"click {target}, then Send");
+        Expect(gs.MissionText().Contains(target) && gs.MissionText().Contains("Odds:") && gs.Click($"Send: Espionage on {target}"), $"click {target}, then Send (the odds show): " + gs.MissionText().Replace("\n", " / "));
         gs.PlayRefresh();
         gs.PlayDay();
         Expect(s.MyMissions.Any(x => x.Kind == MissionKind.Espionage && x.Target == target && x.SpecialForces.Contains(unit.Id)), $"{uname} left on Espionage to {target}");
@@ -387,6 +399,47 @@ public partial class Main
     }
 
     /// <summary>
+    /// The Decoys tab (Paul 2026-12-20: Classic's decoys, "with a clear explanation"): a leader with espionage stands at the yard beside the new
+    /// special force (moved there for the test, put back after); the special force goes in as a decoy, not on the team; the tab explains what
+    /// decoys are; the order with the decoy passes the core's dry run, and Send opens once a target is picked. Nothing is sent.
+    /// rule: m5-missions §Teams, decoys, limits.
+    /// </summary>
+    void PlaytestDecoys(GameScreen gs, int unit, string uname, string yard)
+    {
+        var s = gs.S; var cm = s.Host.Characters; var mm = s.Missions; var me = s.Player;
+        var spy = s.MyCharacters.Where(c => cm.IsAvailable(c) && c.Transit == null && c.System != null && s.PendingMissionOf(c.Id) == null && s.SystemPostOf(c) == null
+                && mm.CanDo(c, MissionKind.Espionage)).OrderBy(c => c.Id).FirstOrDefault();
+        Expect(spy != null, "a free leader who can spy (for the decoy test)");
+        if (spy == null) return;
+        string was = spy.System, name = s.CharName(spy.Id);
+        spy.System = yard;
+        try
+        {
+            gs.SelectSystem(yard); gs.PlayRefresh();
+            Expect(gs.Click($"Send a mission from {yard}...") && gs.PlannerOpen, "open the Mission window from the system panel");
+            Expect(gs.SetTeam(name, true) && gs.ChooseMissionType("Espionage"), $"{name} on the team, Espionage picked");
+            Expect(gs.Click("Tab Mission Decoys"), "open the Decoys tab");
+            gs.PlayRefresh();
+            string text = gs.MissionText();
+            Expect(text.Contains("WHAT ARE DECOYS?") && text.Contains("pull the guards away") && text.Contains("never do the mission"), "the tab says what decoys are: " + text.Replace("\n", " / "));
+            Expect(gs.SetDecoy(uname, true) && gs.PlanDecoys.Contains(unit) && !gs.PlanTeam.Sfs.Contains(unit), $"{uname} goes in as a decoy, not on the team");
+            gs.Click("Tab Mission Team"); gs.PlayRefresh();
+            Expect(!gs.SetTeam(uname, true), $"{uname} can't be ticked on the team while it is a decoy");
+            string target = s.Game.State.SystemOwners.Where(kv => kv.Value == s.Enemy).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal)
+                .FirstOrDefault(n => mm.CheckStart(new StartMissionOrder(0, me, MissionKind.Espionage, new() { spy.Id }, new(), new() { unit }, n)).Reason == null);
+            Expect(target != null, "the core takes an Espionage order with the decoy");
+            if (target != null)
+            {
+                Expect(gs.Click("Mission pick target"), "Pick on the map");
+                gs.PickSystem(target); gs.PlayRefresh();
+                Expect(gs.Enabled($"Send: Espionage on {target}") && gs.MissionText().Contains("Odds:"), $"Send opens for {target}, with the odds: " + gs.MissionText().Replace("\n", " / "));
+            }
+            Expect(gs.Click("Close Mission") && !gs.PlannerOpen, "close without sending");
+        }
+        finally { spy.System = was; gs.MgCloseAll(); gs.View.Select(-1); gs.PlayRefresh(); }
+    }
+
+    /// <summary>
     /// Open the planner with a button, optionally tick one more member, check a refused kind's reason, pick the kind and the target (hover shows
     /// route and arrival day), send, and run one day. Returns the mission id, or -1.
     /// </summary>
@@ -398,13 +451,14 @@ public partial class Main
         Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'");
         gs.PlayRefresh();
         if (tick != null) { Expect(gs.SetTeam(tick, true), $"tick {tick} in the team"); gs.PlayRefresh(); }
-        var texts = gs.ButtonTexts().ToList();
+        var types = gs.MissionTypes();
         if (checkRefusedKind)
         {
             // Train Talent runs since 2026-11-25 (m5-characters-and-talent Rule New 4b): without a trainer and a weaker talented leader it is greyed
             // with a plain reason that names who is missing, never the old "rule book" refusal (Train Talent design piece 2)
-            string train = texts.FirstOrDefault(t => t.StartsWith("Train Talent", StringComparison.Ordinal));
-            Expect(train != null && !train.Contains("rule book") && (gs.Enabled("Train Talent") || train.Contains("trainer") || train.Contains("student") || train.Contains("Talent is here")
+            var tt = types.FirstOrDefault(t => t.Name == "Train Talent");
+            string train = tt.Said;
+            Expect(tt.Name != null && !train.Contains("rule book") && (tt.Can || train.Contains("trainer") || train.Contains("student") || train.Contains("Talent is here")
                 || train.Contains("only leaders train") || train.Contains("planet you hold")),
                 "Train Talent is offered, or greyed out with a plain reason: " + train);
             // review 28: no Train Talent line uses a trainer's bare name as subject or object ("needs Nobody" reads as "needs no one"), for each side
@@ -417,19 +471,20 @@ public partial class Main
                 foreach (var line in TrainWords.AllLines(names[0], names[1], "Lucrio Vance"))
                     Expect(TrainWords.BareTrainer(line, names) == null, $"no bare trainer name in: {line}");
             }
-            Expect(!texts.Any(t => t.StartsWith(s.Player == Side.Collective ? "Assassination" : "harvester", StringComparison.Ordinal)), "the other side's kind is not offered");
+            Expect(!types.Any(t => t.Name.StartsWith(s.Player == Side.Collective ? "Assassination" : "harvester", StringComparison.Ordinal)), "the other side's kind is not offered");
         }
-        Expect(gs.Enabled(kw), $"{kw} is allowed for this team");
-        Expect(gs.Click(kw), $"choose {kw}");
+        Expect(types.Any(t => t.Name == kw && t.Can), $"{kw} is allowed for this team");
+        Expect(gs.ChooseMissionType(kw), $"choose {kw}");
         gs.PlayRefresh();
-        Expect(gs.Click("Pick the target system..."), "click Pick the target system...");
+        Expect(gs.MissionText().Contains("Needs:"), "the window says the skill the type needs");
+        Expect(gs.Click("Mission pick target"), "click Pick on the map");
         var (team, units) = gs.PlanTeam;
         var chk = mm.CheckStart(new StartMissionOrder(0, s.Player, kind, team, units, new(), target));
         gs.HoverTextFor(target);
         Expect(gs.Banner.Contains($"{kw} on {target}") && (gs.Banner.Contains("arrives day") || gs.Banner.Contains("already there")), "the target preview shows the route and arrival day: " + gs.Banner);
         gs.PickSystem(target);
         gs.PlayRefresh();
-        Expect(gs.PanelText().Contains($"Target: {target}"), "the planner shows the chosen target: " + gs.PanelText().Replace("\n", " / "));
+        Expect(gs.MissionText().Contains($"on the way to {target}") || gs.MissionText().Contains($"already at {target}"), "the window shows the chosen target: " + gs.MissionText().Replace("\n", " / "));
         Expect(gs.Click($"Send: {kw} on {target}"), "click Send");
         gs.PlayRefresh();
         Expect(!gs.PlannerOpen && gs.MissionsOpen && gs.PanelText().Contains($"{kw} on {target}") && gs.PanelText().Contains("as soon as the clock moves, arrives day"), "the Missions list shows the mission as given");

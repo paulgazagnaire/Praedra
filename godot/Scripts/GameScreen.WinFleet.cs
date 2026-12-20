@@ -547,7 +547,7 @@ public partial class GameScreen
             // as the design: Command and Ships fit their words, the others share the rest (Fighters, Troops, Fleets); 8 px in from the
             // sides, 10 from the top (the frames of 2026-11-28)
             Fill(b, row, 8, 10);
-            b.SizeFlagsHorizontal = name is "Fighters" or "Troops" or "Fleets" ? SizeFlags.ExpandFill : SizeFlags.Fill;
+            b.SizeFlagsHorizontal = name is "Fighters" or "Troops" or "Fleets" or "Team" or "Decoys" ? SizeFlags.ExpandFill : SizeFlags.Fill;   // the Mission window's two share the strip
             b.Pressed += () => { w.Tab = tabName; Fit(w); };
             // spring-loaded: hovering a dragged unit over a cell opens it
             b.SetDragForwarding(new Callable(),
@@ -953,14 +953,14 @@ public partial class GameScreen
     /// A card from the design (a ship, a post, a passenger, a squadron, a regiment): its picture centred on the darker surface, 96 x 48,
     /// then its name, centred, two lines at most; a short dim line under that when it has something to say.
     /// </summary>
-    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, bool hurt = false, params Control[] more)
+    PanelContainer FleetCard(Control pic, string name, string sub = null, bool ghost = false, int nameLines = 2, bool leader = false, string chip = null, bool hurt = false, bool away = false, params Control[] more)
     {
         // a ship or squadron: its hover carries its illustration (Paul 2026-12-15); a leader's is built by LeaderTip
         PanelContainer p = pic.HasMeta("ship") ? new ShipHoverCard { Cls = pic.GetMeta("ship").AsString() } : new HoverCard();
         p.MouseFilter = MouseFilterEnum.Pass; p.CustomMinimumSize = new Vector2(CardW, 0);
         p.SetMeta("card", "card");
         p.AddThemeStyleboxOverride("panel", CardBox(new Color(0, 0, 0, 0)));
-        if (leader) return LeaderFace(p, pic, name, sub, ghost, chip, hurt);
+        if (leader) return LeaderFace(p, pic, name, sub, ghost, chip, hurt, away);
         var v = Boxed(new VBoxContainer(), 4);
         p.AddChild(v);
         // the dark tile behind the picture (Paul 2026-11-24, "I need the dark tile behind pictures everywhere for now"); the sprite itself
@@ -973,7 +973,7 @@ public partial class GameScreen
         tile.AddChild(center);
         // the picture's corner, then 4 px in
         if (chip != null) tile.AddChild(StatusChip(chip, (CardW - LeaderArt.W) / 2 + 4, (CardPicH - LeaderArt.H) / 2 + 4));
-        if (hurt) tile.AddChild(InjuredMark((CardW - LeaderArt.W) / 2 + 4, (CardPicH - LeaderArt.H) / 2 + 4));
+        if (hurt || away) tile.AddChild(CornerMarks(hurt, away, (CardW - LeaderArt.W) / 2 + 4, (CardPicH - LeaderArt.H) / 2 + 4));
         v.AddChild(tile);
         v.AddChild(CardLine(KeepNumeral(name), Look.Text, nameLines));
         if (sub != null) v.AddChild(CardLine(sub, ghost ? Pending : Look.Soft, 1));
@@ -988,11 +988,11 @@ public partial class GameScreen
     /// the name is IN the card (Paul 2026-12-20: "Make sure the leader's name is in the card"). The status chip and the injured icon sit
     /// on the picture, 4 px in from its edges. The picked line stays 3 px outside, as every card.
     /// </summary>
-    PanelContainer LeaderFace(PanelContainer p, Control pic, string name, string sub, bool ghost, string chip, bool hurt)
+    PanelContainer LeaderFace(PanelContainer p, Control pic, string name, string sub, bool ghost, string chip, bool hurt, bool away = false)
     {
         p.CustomMinimumSize = new Vector2(LeaderCardW, 0);
         p.SetMeta("leader_card", name);
-        p.AddChild(LeaderFaceBox(pic, name, chip, hurt, sub, ghost));
+        p.AddChild(LeaderFaceBox(pic, name, chip, hurt, sub, ghost, away));
         if (ghost) p.Modulate = new Color(1, 1, 1, 0.62f);
         return p;
     }
@@ -1003,7 +1003,7 @@ public partial class GameScreen
         Cm.Get(id) is { } c ? LeaderPicture(c, true, BackgroundOf(c)) : LeaderPic(id, Ui.You);
 
     /// <summary>The face of a leader's card (also the drag preview's): the box, the picture with its marks, the name.</summary>
-    static PanelContainer LeaderFaceBox(Control pic, string name, string chip, bool hurt, string sub = null, bool ghost = false)
+    static PanelContainer LeaderFaceBox(Control pic, string name, string chip, bool hurt, string sub = null, bool ghost = false, bool away = false)
     {
         var face = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(LeaderCardW, LeaderCardH) };
         var look = Look.Box(Look.PicTile, Look.Edge, 1, 1, 1, 1);
@@ -1018,7 +1018,7 @@ public partial class GameScreen
         center.AddChild(pic);
         tile.AddChild(center);
         if (chip != null) tile.AddChild(StatusChip(chip, 4, 4));
-        if (hurt) tile.AddChild(InjuredMark(4, 4));
+        if (hurt || away) tile.AddChild(CornerMarks(hurt, away, 4, 4));
         v.AddChild(tile);
         v.AddChild(LeaderName(name));
         // a status line (arrives day N, a drop shown before the day applies it) goes on the picture's dark bottom, so every card keeps
@@ -1070,31 +1070,44 @@ public partial class GameScreen
 
     /// <summary>A leader's status in a word or two for the chip; null when they are free and not on a mission, and when injured: the
     /// injured icon says it (Paul's CardLeaderUpdated frame, 2026-12-19, shows the icon and no chip).</summary>
-    static string ChipWords(CharacterRecord c, bool onMission) => c.Status switch
+    /// <summary>The status chip's words: captured or dead. Injured and on a mission are icons (<see cref="CornerMarks"/>), no chip.</summary>
+    static string ChipWords(CharacterRecord c) => c.Status switch
     {
-        CharacterStatus.Injured => null, CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
-        _ => onMission ? "on a mission" : null,
+        CharacterStatus.Captured => "captured", CharacterStatus.Dead => "dead",
+        _ => null,
     };
 
     /// <summary>
     /// The injured icon on a leader's picture, as Paul drew it on his CardLeaderUpdated frame (2026-12-19): the green heartbeat line at
     /// 2x in a 32 x 32 box of the card colour at 70%, radius 1, at the picture's bottom right, 4 px in from its edges.
+    /// <para>On a mission (Paul 2026-12-20, "use the hourglass"): the hourglass in the same 32 x 32 box, in the window's text colour, its sand
+    /// a shade darker. Both at once (a leader hurt while on a mission): the hourglass keeps the corner and the injured icon stands 4 px to its
+    /// left, so neither hides the other (our pick, told Paul).</para>
     /// </summary>
-    internal static Control InjuredMark(int inX, int inY)
+    internal static Control CornerMarks(bool hurt, bool away, int inX, int inY)
     {
         var place = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore };
         place.AddThemeConstantOverride("margin_right", inX); place.AddThemeConstantOverride("margin_bottom", inY);
         place.AddThemeConstantOverride("margin_left", inX); place.AddThemeConstantOverride("margin_top", inY);
-        var box = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32),
-            SizeFlagsHorizontal = SizeFlags.ShrinkEnd, SizeFlagsVertical = SizeFlags.ShrinkEnd };
+        var row = new HBoxContainer { MouseFilter = MouseFilterEnum.Ignore, SizeFlagsHorizontal = SizeFlags.ShrinkEnd, SizeFlagsVertical = SizeFlags.ShrinkEnd };
+        row.AddThemeConstantOverride("separation", 4);
+        if (hurt) row.AddChild(MarkBox(IconPic.Of(PixelIconData.Status["injured"], 2, PixelIconData.InjuredInk, flat: true), "injured_mark", "injured"));
+        if (away) row.AddChild(MarkBox(IconPic.Of(PixelIconData.Bar["days"], 2, Look.Text), "mission_mark", "on a mission"));
+        place.AddChild(row);
+        return place;
+    }
+
+    /// <summary>One mark's box: 32 x 32, the card colour at 70%, radius 1 (Paul's injured icon, 2026-12-19).</summary>
+    static PanelContainer MarkBox(Control icon, string meta, string what)
+    {
+        var box = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore, CustomMinimumSize = new Vector2(32, 32) };
         var fill = Look.Box(new Color(Look.PicTile, 0.7f));
         fill.SetCornerRadiusAll(1);
         fill.ContentMarginLeft = fill.ContentMarginRight = fill.ContentMarginTop = fill.ContentMarginBottom = 0;
         box.AddThemeStyleboxOverride("panel", fill);
-        box.AddChild(IconPic.Of(PixelIconData.Status["injured"], 2, PixelIconData.InjuredInk, flat: true));
-        box.SetMeta("injured_mark", "injured");
-        place.AddChild(box);
-        return place;
+        box.AddChild(icon);
+        box.SetMeta(meta, what);
+        return box;
     }
 
     /// <summary>A leader's name on their card: always two lines high, a one-line name centred in it, so every leader card is the same height
@@ -1221,7 +1234,8 @@ public partial class GameScreen
         if (_moved.ContainsKey(d.Key)) return new Control { Visible = false };   // it already stands where it was dropped
         bool can = c.Status == CharacterStatus.Free && c.Transit == null && !Cm.IsOnMission(c.Id);
         // the status sits on the picture as a chip, so a leader with one is as high as any other (Paul 2026-12-19)
-        var card = FleetCard(LeaderPicture(c, can, BackgroundOf(c, where)), GameSession.CardName(name), leader: true, chip: ChipWords(c, Cm.IsOnMission(c.Id)), hurt: c.Status == CharacterStatus.Injured);
+        var card = FleetCard(LeaderPicture(c, can, BackgroundOf(c, where)), GameSession.CardName(name), leader: true, chip: ChipWords(c), hurt: c.Status == CharacterStatus.Injured,
+            away: Cm.IsOnMission(c.Id) && c.Status is CharacterStatus.Free or CharacterStatus.Injured);   // the hourglass (Paul 2026-12-20)
         bool mission = CanJoin(c);
         // the hover is Paul's card (Paper "Character-tooltip-info", 2026-12-18); the words stay as the tooltip's text, which shows it
         card.TooltipText = LeaderHover(c, null, can, mission) + (landing != null ? "\n" + landing : "");

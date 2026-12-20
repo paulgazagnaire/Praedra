@@ -28,6 +28,9 @@ public sealed record ConstructionParams
     public int RefinedPerCycle { get; init; } = 1;
     /// <summary>Points a finished cycle adds to the current unit. Traced.</summary>
     public int PointsPerCycle { get; init; } = 1;
+    /// <summary>With <see cref="ConstructionModule.FastEconomyBuildings"/> on, a cycle for a Mine, Refinery or construction yard lasts the yard's rate
+    /// divided by this (at least 1 day). Decided (Paul 2026-12-20: "Half the build time"). rule: m2-construction §Faster economy buildings.</summary>
+    public int FastBuildDivisor { get; init; } = 2;
     /// <summary>Delivery speed rating of units with no hyperdrive rating of their own (facilities, regiments, special forces, squadrons): GNPRTB 1. DEFAULT (Traced for GNPRTB 1).</summary>
     public int UnratedDeliverySpeed { get; init; } = TravelFormula.DefaultSpeed;
 }

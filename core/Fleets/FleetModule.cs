@@ -253,6 +253,9 @@ public sealed partial class FleetModule
     /// <summary>The class row of a registry object, or null if the class is not a ship or fighter class.</summary>
     public ShipClass? ClassOf(EconObject o) => _ships.TryGetValue(o.Class, out var c) ? c : null;
 
+    /// <summary>A ship or squadron class by its name, or null.</summary>
+    public ShipClass? ClassNamed(string cls) => _ships.TryGetValue(cls, out var c) ? c : null;
+
     /// <summary>Speed rating of one ship now: its hyperdrive, or hyperdrive_if_damaged when its hyperdrive counter is above 0. rule: m3-ships-and-fighters §Hyperdrive and speed.</summary>
     public int SpeedOfShip(EconObject ship) =>
         (ClassOf(ship) ?? throw new InvalidOperationException($"No ship class '{ship.Class}'.")).Speed(ObjectRegistry.IsDamagedForTravel(ship));

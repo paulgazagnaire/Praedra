@@ -45,14 +45,16 @@ public partial class GameScreen
     }
 
     /// <summary>About how many days the yards of a family here need for <paramref name="points"/> cost points: each yard adds one point per
-    /// cycle (standard and advanced cycles differ), if the refined material is there. rule: m2-construction §Build time.</summary>
-    int BuildDaysAt(string system, YardFamily fam, int points)
+    /// cycle (standard and advanced cycles differ), if the refined material is there. <paramref name="cls"/>: the unit being built, whose class
+    /// can shorten the cycle (mines, refineries, construction yards). rule: m2-construction §Build time; §Faster economy buildings.</summary>
+    int BuildDaysAt(string system, YardFamily fam, int points, string cls = null)
     {
-        var p = S.Host.Construction.Params;
+        var cons = S.Host.Construction;
+        int sd = cons.CycleDays(false, cls), ad = cons.CycleDays(true, cls);
         var (std, adv) = YardsOf(system, fam);
-        long perDay = (long)std * p.AdvancedCycleDays + (long)adv * p.StandardCycleDays; // scaled by std*adv cycle days
+        long perDay = (long)std * ad + (long)adv * sd; // scaled by std*adv cycle days
         if (perDay <= 0) return 0;
-        return (int)(((long)Math.Max(0, points) * p.StandardCycleDays * p.AdvancedCycleDays + perDay - 1) / perDay);
+        return (int)(((long)Math.Max(0, points) * sd * ad + perDay - 1) / perDay);
     }
 
     int CostOf(string cls) => S.Host.Economy.Costs.TryGet(cls, out var r) ? r.Cost : 0;
@@ -63,7 +65,7 @@ public partial class GameScreen
         var p = S.Host.Construction.ProjectAt(system, fam);
         if (p == null || p.Units.Count == 0) return 0;
         var cur = S.Host.Economy.Find(p.Units[0]);
-        return BuildDaysAt(system, fam, CostOf(cur?.Class ?? "") - p.Progress);
+        return BuildDaysAt(system, fam, CostOf(cur?.Class ?? "") - p.Progress, cur?.Class);
     }
 
     /// <summary>
@@ -93,8 +95,9 @@ public partial class GameScreen
         int days = 0, k = 0;
         foreach (var id in p.AllUnits())
         {
-            int pts = Math.Max(0, CostOf(eco.Find(id)?.Class ?? "") - (k++ == 0 ? p.Progress : 0));
-            days += p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts);
+            string cls = eco.Find(id)?.Class;
+            int pts = Math.Max(0, CostOf(cls ?? "") - (k++ == 0 ? p.Progress : 0));
+            days += p.Founding ? cons.FoundingDays(pts) : BuildDaysAt(p.System, p.Family, pts, cls);
             if (id == o.Id) break;
         }
         bool trip = p.System != dest;
@@ -158,7 +161,7 @@ public partial class GameScreen
             else if ((long)r.Maintenance * _buildQty > cap - dealt) why = "no upkeep room";
             bool usable = why == null;
             if (usable && r.Cost > refined) why = "waits for refined";
-            list.Add(new BuildRow(r, fam, usable, why, BuildDaysAt(yardAt ?? system, fam, r.Cost) + onTheWay));
+            list.Add(new BuildRow(r, fam, usable, why, BuildDaysAt(yardAt ?? system, fam, r.Cost, r.Name) + onTheWay));
         }
         int Prio(CostRow r) { int i = Array.IndexOf(FacilityPriority, r.Name); return r.Category == ObjectCategory.Facility ? (i >= 0 ? i : 50) : 0; }
         return list.OrderBy(b => b.Usable ? 0 : 1).ThenBy(b => Prio(b.Row)).ThenBy(b => b.Row.Cost).ThenBy(b => b.Row.Name, StringComparer.Ordinal).ToList();
@@ -189,16 +192,14 @@ public partial class GameScreen
             if (!HasYard(sys, YardFamily.Construction) || S.OwnerOf(sys) != Me || eco.IsDestroyed(sys)) continue;
             var path = S.Host.Fleets.FindPath(sys, dest, speed);
             if (!path.Ok) continue;
-            // the points still to build: the project's units (less the current one's progress), its queue, then the orders not yet judged
-            long points = 0;
+            // the days still to build, unit by unit (each class sets its own pace): the project's units (the current one less its progress),
+            // its queue, then the orders not yet judged
+            long busy = 0; int k = 0;
             if (cons.ProjectAt(sys, YardFamily.Construction) is { } p)
-            {
                 foreach (var id in p.Units.Concat(p.Next?.SelectMany(q => q.Units) ?? Enumerable.Empty<int>()))
-                    if (eco.Find(id) is { } o) points += Cost(o.Class);
-                points = Math.Max(0, points - p.Progress);
-            }
-            foreach (var o in QueuedBuilds(sys, YardFamily.Construction)) points += (long)Cost(o.Class) * o.Count;
-            list.Add(new Supplier(sys, path.TotalTicks, BuildDaysAt(sys, YardFamily.Construction, (int)Math.Min(int.MaxValue, points))));
+                    if (eco.Find(id) is { } o) busy += BuildDaysAt(sys, YardFamily.Construction, Math.Max(0, Cost(o.Class) - (k++ == 0 ? p.Progress : 0)), o.Class);
+            foreach (var o in QueuedBuilds(sys, YardFamily.Construction)) busy += (long)BuildDaysAt(sys, YardFamily.Construction, Cost(o.Class), o.Class) * o.Count;
+            list.Add(new Supplier(sys, path.TotalTicks, (int)Math.Min(int.MaxValue, busy)));
         }
         list = list.OrderBy(x => x.Busy + x.Trip).ThenBy(x => x.Yard, StringComparer.Ordinal).ToList();
         _suppliers[dest] = (stamp, list);

@@ -93,6 +93,12 @@ public sealed partial class ConstructionModule
     /// </summary>
     public bool FoundConstructionYards { get; set; } = true;
     /// <summary>
+    /// Mines, refineries and construction yards build in half the time: a cycle for one runs the yard's rate / <see cref="ConstructionParams.FastBuildDivisor"/>
+    /// days, at the same price (1 refined and 1 point per cycle). DEFAULT on (Paul 2026-12-20: "Half the build time of: mines, refineries,
+    /// construction yards"); off = Classic (full rate). rule: m2-construction §Faster economy buildings.
+    /// </summary>
+    public bool FastEconomyBuildings { get; set; } = true;
+    /// <summary>
     /// Is the system in uprising (its yards start no new cycle)? The flag belongs to the uprising sheet (m2-uprisings-and-garrison); this package
     /// sets nothing, so the default answers no. rule: m2-construction §Suspension.
     /// </summary>
@@ -223,7 +229,9 @@ public sealed partial class ConstructionModule
                 std = here.Count(y => RateOf(y) == Params.StandardCycleDays);
                 adv = here.Count - std;
             }
-            int use = Days * std / Params.StandardCycleDays + Days * adv / Params.AdvancedCycleDays;
+            // the current unit sets the pace: a mine, refinery or construction yard cycles faster (rule: m2-construction §Faster economy buildings)
+            string? cls = p != null && E.Objects.TryGetValue(p.Units[0], out var cur) ? cur.Class : null;
+            int use = Days * std / CycleDays(false, cls) + Days * adv / CycleDays(true, cls);
             bool hers = p != null && E.Objects.TryGetValue(p.Units[0], out var u) && u.ByAdvisor;
             sets.Add(new YardSetUse(system, family, use, p != null, hers));
         }
@@ -264,6 +272,19 @@ public sealed partial class ConstructionModule
     private IEnumerable<EconObject> YardsOf(string system, YardFamily family) =>
         E.Index.At(system).Where(o => o.Category == ObjectCategory.Facility && o.Completed && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k)
             && Yards.FamilyOf(KindOf(o)) == family);
+
+    /// <summary>The classes <see cref="FastEconomyBuildings"/> speeds up: Mine, Refinery, Construction Yard, Advanced Construction Yard.
+    /// rule: m2-construction §Faster economy buildings.</summary>
+    public static bool IsEconomyBuilding(string className) =>
+        FacilityKinds.TryParse(className, out var k) && k is FacilityKind.Mine or FacilityKind.Refinery or FacilityKind.ConstructionYard or FacilityKind.AdvancedConstructionYard;
+
+    /// <summary>Days of one cycle for a unit of <paramref name="unitClass"/> on a yard of the given rate (null class: the yard's own rate).
+    /// rule: m2-construction §Build time; §Faster economy buildings.</summary>
+    public int CycleDays(bool advanced, string? unitClass)
+    {
+        int rate = advanced ? Params.AdvancedCycleDays : Params.StandardCycleDays;
+        return FastEconomyBuildings && unitClass != null && IsEconomyBuilding(unitClass) ? Math.Max(1, rate / Math.Max(1, Params.FastBuildDivisor)) : rate;
+    }
 
     private int RateOf(EconObject yard) => Yards.IsAdvanced(KindOf(yard)) ? Params.AdvancedCycleDays : Params.StandardCycleDays;
 
@@ -418,7 +439,7 @@ public sealed partial class ConstructionModule
     }
 
     /// <summary>Days a founded construction yard of cost <paramref name="cost"/> takes with refined on hand: one standard yard's pace. rule: m2-construction §Founding a construction yard.</summary>
-    public int FoundingDays(int cost) => BuildDays(cost, 1, Params.StandardCycleDays);
+    public int FoundingDays(int cost) => BuildDays(cost, 1, CycleDays(false, FacilityKinds.ClassName(FacilityKind.ConstructionYard)));
 
     // rule: m2-construction §Projects and queues (StopBuild = cancel without a new order)
     /// <summary>
@@ -695,7 +716,7 @@ public sealed partial class ConstructionModule
                 {
                     pool.Refined -= Params.RefinedPerCycle;
                     NoteTaken(t, p.Side, Params.RefinedPerCycle);
-                    p.FoundDue = t + Params.StandardCycleDays;
+                    p.FoundDue = t + CycleDays(false, E.Objects[p.Units[0]].Class); // rule: m2-construction §Faster economy buildings
                 }
                 continue;
             }
@@ -746,7 +767,7 @@ public sealed partial class ConstructionModule
             y.InLine = false;
             pool.Refined -= Params.RefinedPerCycle;
             NoteTaken(t, side, Params.RefinedPerCycle);
-            y.Due = t + RateOf(y);
+            y.Due = t + CycleDays(Yards.IsAdvanced(KindOf(y)), E.Objects[proj.Units[0]].Class); // rule: m2-construction §Faster economy buildings
         }
     }
 

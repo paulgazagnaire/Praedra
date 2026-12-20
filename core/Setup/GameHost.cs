@@ -198,6 +198,7 @@ public sealed class GameHost
         Construction.RefuseOverdrawOrders = settings.RefuseOverdrawOrders;
         Construction.NewOrderReplacesProject = settings.NewOrderReplacesProject;
         Construction.FoundConstructionYards = settings.FoundConstructionYards;
+        Construction.FastEconomyBuildings = settings.FastEconomyBuildings;
 
         Troops = TroopModule.Attach(game, Fleets, data.Troops);
         Troops.UnloadOnlyAtHeldSystem = settings.UnloadOnlyAtHeldSystem;
@@ -692,6 +693,9 @@ public sealed class GameHost
         json = UpgradeCharacterChanges(json);
         json = UpgradeSupplyNetwork(json);
         json = UpgradeTroopShipChanges(json);
+        // FastEconomyBuildings (Paul 2026-12-20, #657) has NO upgrade on purpose: a save from before it has no key, so it loads with the DEFAULT
+        // (on) and running games get the faster mines, refineries and construction yards too (QA-161, logged by design). Do not add a loader
+        // that pins old saves to false. rule: m2-construction §Faster economy buildings
         return json;
     }
 

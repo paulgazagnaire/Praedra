@@ -214,7 +214,7 @@ public partial class GameScreen
             {
                 if (!cards.Add(c.GetInstanceId())) return;
                 int before = found.Count;
-                void Pic(Node m) { if (m.HasMeta("leader_art")) found.Add(m.GetMeta("leader_art").AsString()); if (m.HasMeta("injured_mark")) found.Add("injured mark"); if (m.HasMeta("status_chip")) found.Add("chip " + m.GetMeta("status_chip").AsString()); foreach (var k in m.GetChildren()) Pic(k); }
+                void Pic(Node m) { if (m.HasMeta("leader_art")) found.Add(m.GetMeta("leader_art").AsString()); if (m.HasMeta("injured_mark")) found.Add("injured mark"); if (m.HasMeta("mission_mark")) found.Add("mission mark"); if (m.HasMeta("status_chip")) found.Add("chip " + m.GetMeta("status_chip").AsString()); foreach (var k in m.GetChildren()) Pic(k); }
                 Pic(c);
                 if (found.Count == before) found.Add("sprite");
                 return;

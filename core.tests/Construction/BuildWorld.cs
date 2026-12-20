@@ -66,6 +66,9 @@ internal sealed class BuildWorld
         // B5b 2026-10-18: the Classic upkeep refusal (NoUpkeep) is off here for the same reason the autoscrap is out of reach: these worlds have no
         // mines or refineries, and the construction sheet's tests are not about upkeep. B5b-1 tests the refusal with it on.
         Build.RefuseOverdrawOrders = false;
+        // 2026-12-20: the sheet's C tests count the Classic pace (a Mine in 80 days at one standard yard); the faster mines, refineries and
+        // construction yards (DEFAULT on) have their own FE tests, which switch it back on. rule: m2-construction §Faster economy buildings
+        Build.FastEconomyBuildings = false;
         Troops = TroopModule.Attach(Game, Fleets, RealTroops.Value);
         Build.UnitAppeared += (ctx, o, how) =>
         {

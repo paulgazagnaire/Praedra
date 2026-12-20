@@ -135,10 +135,9 @@ public partial class GameScreen
         return TrainWords.NoStudentHere;
     }
 
-    /// <summary>The planner's step 3 for Train Talent (design piece 3): no map pick, the team trains where it stands.</summary>
+    /// <summary>The Mission window's "Where" for Train Talent (design piece 3): no map pick, the team trains where it stands. Send is in the window's foot.</summary>
     void TrainingStep(MissionPlan p)
     {
-        Heading(TrainWords.StepHeading);
         p.Target = p.Home; p.TargetChar = null;
         var team = p.Chars.ToList();
         if (Mm.TrainerOf(team) is { } t)
@@ -156,7 +155,5 @@ public partial class GameScreen
         Line(TrainWords.StopsIf(p.Home), Dim, 13);
         var chk = Mm.CheckStart(PlanOrder(MissionKind.TrainTalent, p.Home, null));
         if (chk.Reason != null) Line($"{p.Home}: {GameSession.WhyMission(chk.Reason)}.", Bad);
-        Add(new Control { CustomMinimumSize = new Vector2(0, 4) });
-        Act($"Send: {GameSession.KindWords(MissionKind.TrainTalent, Me, MergedUprising)} on {p.Home}", ConfirmMission, "Starts as soon as the clock moves. The core judges the order then; a refusal comes back in Logs (E).", chk.Reason != null);
     }
 }

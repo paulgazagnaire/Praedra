@@ -237,7 +237,8 @@ public partial class Main
             var before2 = s.Game.State.Fleets.Keys.ToHashSet();
             Expect(gs.MgDrop($"S:{a1}", $"Fleet {big.Id} NewFleet") == null && gs.MgDrop($"S:{a2}", $"Fleet {big.Id} NewFleet") == null, $"drop two ships of {big.Name} on New fleet the same day");
             gs.PlayDay();
-            var two = s.Game.State.Fleets.Values.Where(f => !before2.Contains(f.Id)).ToList();
+            // only the new fleets that hold the two ships: a fleet another unit made that day (a ship or squadron finished elsewhere) is not theirs
+            var two = s.Game.State.Fleets.Values.Where(f => !before2.Contains(f.Id) && (f.Ships.Contains(a1) || f.Ships.Contains(a2))).ToList();
             Expect(two.Count == 1 && two[0].Ships.Contains(a1) && two[0].Ships.Contains(a2), $"next day they make one new fleet ({two.Count} made)");
             if (two.Count == 1)
             {

@@ -96,6 +96,7 @@ public static class AiLevels
             {
                 MilitaryEvery = 1, HuntSpeculators = 8, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true,
                 CellsForcesWanted = 20, CellsSubversion = 10, WatchLooks = 4, RaidStrikes = 3, HarvesterYardValue = HarvesterYardHunt,
+                FastPaceRaidValuePerFacility = HardFastPaceRaidValue, // at the fast build pace Hard keeps its raids (Rooster 2026-12-20)
                 InvasionReadyAtRally = true, BooksTalentWindow = true, CellsHops = HardReach, GuerrillaHops = HardReach,
                 FoundYardsBelow = FoundBelow, CampaignsAtOnce = 2, FoundYardSystems = FoundYards,
                 FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, // the adaptive commander, as Medium (2026-11-27)
@@ -448,6 +449,14 @@ public static class AiLevels
     /// (noise-sized). A 240-day bar did less (Collective -8 over the two 3000-day rows).
     /// </summary>
     private const int HardCampaignIdle = 150;
+
+    /// <summary>
+    /// FastPaceRaidValuePerFacility at Hard (Rooster 2026-12-20, #657): Hard keeps raiding at the fast pace as at the Classic one (the DEFAULT
+    /// 5 is for Medium). Hard mirror, MedE 5001-5128, day 3000, fast pace, Hand / Collective / open and Hearths lost: 40 gives 17 / 28 / 83 and 58;
+    /// 0 gives 15 / 38 / 75 and 74 (paired 34 Hearths lost, 18 saved). The Hearth comes first. Medium mirror on the same seeds: 40 gives
+    /// 7 / 49 / 72 and 24; 0 gives 1 / 60 / 67 and 20.
+    /// </summary>
+    private const int HardFastPaceRaidValue = 40;
 
     /// <summary>ShieldsFeltDays at Medium and Hard: a shelling's lesson about the shields holds four months unless a look is newer.</summary>
     private const int ShieldsFeltWindow = 120;

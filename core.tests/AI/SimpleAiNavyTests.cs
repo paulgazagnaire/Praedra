@@ -127,7 +127,8 @@ public class SimpleAiNavyTests
     {
         int Refits(int below)
         {
-            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE });
+            // the Classic build pace this seed's setup was picked under (FastEconomyBuildings, #657: the fast pace moves the warships out of idle)
+            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { FastEconomyBuildings = false } });
             host.Research.SetLevel(Side.Collective, ResearchKind.Ship, 11);
             var eco = host.Economy;
             eco.SetPools(Side.Collective, eco.Raw(Side.Collective), 5000);
