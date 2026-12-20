@@ -40,6 +40,7 @@ public partial class GameScreen
         if (_moveFighters != null) UpdateFighterPreview();
         if (_moveChar >= 0) UpdateCharPreview();
         if (_pickMission) UpdateMissionPreview();
+        if (_pickDest != null) UpdateDestPreview();
         // the card only over a dot (pick 8): over a sector's open space its outline, name and system names already say it all
         int h = _view.Hovered;
         if (h >= 0 && !InMoveMode) { HideLaneHover(); ShowHover(HoverText(h), h); }
@@ -153,7 +154,7 @@ public partial class GameScreen
     void CancelMove()
     {
         if (_mgLayer != null) _mgLayer.Visible = true;
-        _moveFleet = -1; _moveAlso.Clear(); _moveHq = false; _moveChar = -1; _pickMission = false; _moveFighters = null; _view.PickMode = false; _view.PathPreview = null;
+        _moveFleet = -1; _moveAlso.Clear(); _moveHq = false; _moveChar = -1; _pickMission = false; _pickDest = null; _moveFighters = null; _view.PickMode = false; _view.PathPreview = null;
         _waypoints.Clear(); _view.Waypoints = null; _view.PathTraps = null; _view.PathRouteHop = null; _moveWarn = false;
         _lockedTo = null; _around = null;
         _panelDirty = true; _panelTimer = 0;
@@ -319,6 +320,7 @@ public partial class GameScreen
         if (_moveFighters != null) { OnFightersPicked(idx); return; }
         if (_moveChar >= 0) { OnCharPicked(idx); return; }
         if (_pickMission) { OnMissionPicked(idx); return; }
+        if (_pickDest != null) { OnDestPicked(idx); return; }
         if (_moveFleet < 0) return;
         if (!S.Game.State.Fleets.TryGetValue(_moveFleet, out var f) || f.At == null) { CancelMove(); return; }
         if (shift && !(_waypoints.Count > 0 && _waypoints[^1] == G.Systems[idx].Name)) { AddWaypoint(idx); return; }

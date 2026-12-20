@@ -633,9 +633,21 @@ public partial class GameScreen
             // with no yard of yours able to reach it, only the yard itself can be ordered here
             rows = own.Concat(yardAt == null ? Enumerable.Empty<BuildRow>() : rows.Where(b => b.Row.Name != yardClass)).ToList();
         }
+        // the yards' destination (Paul 2026-12-20): their builds go to another of your systems. A construction yard builds for that
+        // planet's slots, as a supplier does; a shipyard or training facility builds its usual list, each card judged for the trip
+        string sendTo = HasYard(n, fam) && tab is InfraTab.Construction or InfraTab.Shipyard or InfraTab.Training ? BuildDestOf(n, fam) : null;
+        if (sendTo != null)
+        {
+            if (tab == InfraTab.Construction)
+                rows = BuildRowsFor(sendTo, "Facilities", n, S.Host.Construction.CheckBuildDestination(Me, n, "Mine", sendTo, out int trip) == null ? trip : 0);
+            else
+                rows = rows.Select(b => !b.Usable ? b : S.Host.Construction.CheckBuildDestination(Me, n, b.Row.Name, sendTo, out int d) is string no
+                    ? b with { Usable = false, Why = GameSession.Why(no) } : b with { Days = b.Days + d }).ToList();
+        }
         bool canBuild = HasYard(n, fam) || yardAt != null || found;
         _shownBuildRows = canBuild ? rows : new();   // the cards shown (read by the playtest)
         if (yardAt != null) sec.AddChild(SupplierRow(n, supply));
+        if (HasYard(n, fam) && tab is InfraTab.Construction or InfraTab.Shipyard or InfraTab.Training && S.OwnerOf(n) == Me) sec.AddChild(DestinationRow(n, fam));
         if (found && yardAt == null)
         {
             var only = Look.Words("No construction yard here, and none of yours can reach it. A construction yard can still build itself here.", 12, Look.Soft);
@@ -655,7 +667,8 @@ public partial class GameScreen
             grid.AddThemeConstantOverride("h_separation", 1); grid.AddThemeConstantOverride("v_separation", 1);
             float cardW = MathF.Floor((BodyWidth(w) - 3) / 4f);
             bool hand = Me == Side.Hand;
-            foreach (var b in rows) grid.AddChild(found && b.Row.Name == yardClass ? BuildCard(n, b, hand, cardW, founds: true) : BuildCard(n, b, hand, cardW, yardAt));
+            foreach (var b in rows) grid.AddChild(found && b.Row.Name == yardClass ? BuildCard(n, b, hand, cardW, founds: true)
+                : sendTo != null ? BuildCard(sendTo, b, hand, cardW, n) : BuildCard(n, b, hand, cardW, yardAt));
             sec.AddChild(grid);
         }
         var prev = _into;
@@ -734,7 +747,7 @@ public partial class GameScreen
         var r = b.Row;
         int qty = founds ? 1 : _buildQty; // a yard that builds itself is ordered one at a time (m2-construction §Founding a construction yard)
         string where = founds ? "here: it builds itself, with no construction yard needed, one at a time"
-            : yardAt != null ? $"for the first one (built at {yardAt}, then sent here; each one travels as soon as it is done)" : "per unit here";
+            : yardAt != null ? $"for the first one (built at {yardAt}, then sent to {n}; each one travels as soon as it is done)" : "per unit here";
         string tip =
             $"{r.Name}: costs {r.Cost} refined each and {r.Maintenance} upkeep each, about {b.Days} days {where} once the refined is there." +
             (b.Why != null ? $"\n{char.ToUpperInvariant(b.Why[0])}{b.Why[1..]}." : "") + (ClassTip(r.Name) is string ct ? "\n" + ct : "") + (b.Usable ? $"\nClick to order {qty}." : "");
