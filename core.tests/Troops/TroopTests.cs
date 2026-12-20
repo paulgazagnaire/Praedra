@@ -690,4 +690,18 @@ public class TroopTests
         Assert.Equal(RejectReason.AlreadyThere, w.Build.CheckSendRegiment(new SendRegimentOrder(0, Emp, 401, Home)));
         Assert.Equal(before, Snap(w));
     }
+
+    // m3-troops-and-special-forces §Orders (SendRegiment) S4 (QA-160): a regiment scrapped while it travels alone takes its delivery with it at
+    // once, not at the delivery's due day
+    [Fact]
+    public void S4_ARegimentLostOnTheWayTakesItsDeliveryWithIt()
+    {
+        var w = T();
+        Assert.Null(Step(w, w.Game.Submit(q => new SendRegimentOrder(q, Emp, 401, Far))));
+        var d = w.Game.State.Construction.Deliveries.Values.Single(x => x.Object == 401);
+        Assert.True(d.InFlight && d.DueDay > w.Game.Day + 1);
+        Assert.Null(Step(w, w.Game.Submit(q => new ScrapObjectOrder(q, Emp, 401))));
+        Assert.Null(w.Eco.Find(401));
+        Assert.DoesNotContain(w.Game.State.Construction.Deliveries.Values, x => x.Object == 401);
+    }
 }
