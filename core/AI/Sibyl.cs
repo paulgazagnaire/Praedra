@@ -18,11 +18,12 @@ public sealed class Sibyl
     private readonly GameHost _h;
     private readonly SimpleAi _ai;
 
-    public Sibyl(GameHost host, Side side)
+    /// <param name="p">The AI values she reads (the Advisor* ones); tests and probes only. Null: the DEFAULTs.</param>
+    public Sibyl(GameHost host, Side side, SimpleAiParams? p = null)
     {
         _h = host;
         Side = side;
-        _ai = new SimpleAi(host, side);
+        _ai = new SimpleAi(host, side, p);
     }
 
     public Side Side { get; }

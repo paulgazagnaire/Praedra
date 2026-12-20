@@ -572,6 +572,7 @@ public sealed partial class SimpleAi
         _garrisonReserve = 0; _garrisonShort = 0;
         if (!RegimentRolesOn && !Available(_p.GarrisonRegiment(_side))) return;
         var pending = PendingRegiments();
+        if (AdvisorMovesOn) AddRegimentsOnTheWay(pending); // rule: m6-advisor-sibyl §Manage Garrisons 3
         var held = HeldSystems();
         var redirected = new HashSet<string>(StringComparer.Ordinal);
         // far ahead, the side needs its garrisons more than new warships; the advisor always puts uprisings first (m6-advisor-sibyl §Manage Garrisons 4)
@@ -584,6 +585,8 @@ public sealed partial class SimpleAi
             if (!Available(cls)) continue;
             int deficit = RegimentsToOrder(s, pending.GetValueOrDefault(s));
             if (deficit <= 0) continue;
+            // rule: m6-advisor-sibyl §Manage Garrisons 7: spare regiments standing near come first; they cost no upkeep and no refined
+            if (AdvisorMovesOn && MoveSparesTo(s, pending) > 0) { deficit = RegimentsToOrder(s, pending.GetValueOrDefault(s)); if (deficit <= 0) continue; }
             if (_advisor && _h.Support.IsUprising(s)) deficit -= RedirectForUprising(s, cls, deficit, pending, redirected);
             if (deficit <= 0) continue;
             // rule: m6-supply-network §N-6: no training yard reaches this world through the network, so its regiments must come by ship

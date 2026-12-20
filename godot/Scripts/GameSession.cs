@@ -354,6 +354,10 @@ public sealed partial class GameSession
         var moved = System.Text.RegularExpressions.Regex.Match(detail, @"^(\d+) x (.+) in training at (.+) redirected from (.+) to (.+)$");
         if (moved.Success)
             return ($"{moved.Groups[1].Value} {moved.Groups[2].Value} in training at {moved.Groups[3].Value} now go to {moved.Groups[5].Value} (uprising) instead of {moved.Groups[4].Value}", moved.Groups[5].Value);
+        // m6-advisor-sibyl §Manage Garrisons 7: a spare regiment standing elsewhere sent alone to a world short of its garrison
+        var sent = System.Text.RegularExpressions.Regex.Match(detail, @"^(\d+) x (.+) moved from (.+) to (.+)$");
+        if (sent.Success)
+            return ($"{sent.Groups[1].Value} {sent.Groups[2].Value} sent from {sent.Groups[3].Value} to {sent.Groups[4].Value} (short of its garrison)", sent.Groups[4].Value);
         var troops = System.Text.RegularExpressions.Regex.Match(detail, @"^(\d+) x (.+) at (.+) for (.+)$");
         if (troops.Success)
             return ($"{troops.Groups[1].Value} {troops.Groups[2].Value} ordered at {troops.Groups[3].Value} for {troops.Groups[4].Value}", troops.Groups[4].Value);
