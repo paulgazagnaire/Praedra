@@ -26,7 +26,8 @@ public class SimpleAiHandFerryTests
     private static int FerryLandings(int seed, int ferries, int days)
     {
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings {
-            Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false } });
+            Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false,
+            FastEconomyBuildings = false } }); // seed 4 was picked at the Classic build pace (m2-construction §Faster economy buildings, 2026-12-20)
         var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { HandFerryShips = ferries }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
         int landed = 0;
         while (h.Game.Day < days && h.Victory.Winner == null)
@@ -53,7 +54,8 @@ public class SimpleAiHandFerryTests
     public void FerryLoads_AreSavedWithTheGame()
     {
         var h = NewGame.Create(new NewGameOptions { Seed = 4, Preset = StartPreset.MedA, Settings = new GameSettings {
-            Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false } });
+            Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false,
+            FastEconomyBuildings = false } }); // seed 4 was picked at the Classic build pace (m2-construction §Faster economy buildings, 2026-12-20)
         var p = AiLevels.For(AiLevel.Medium);
         var m = new AiMatch(h, p, p, passive: Side.Collective);
         while (h.Game.Day < 1200 && h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments is not { Count: > 0 }) m.Step();
