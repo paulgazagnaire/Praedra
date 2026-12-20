@@ -597,6 +597,9 @@ public sealed partial class ConstructionModule
     /// <summary>A yard that was scrapped or destroyed leaves the line; if it was the last of its family on the system the project is cancelled. rule: m2-construction §Scrapping.</summary>
     private void OnObjectRemoved(StepContext ctx, EconObject o, int day)
     {
+        // rule: m2-construction §Completion and delivery: a unit lost while it travels as a delivery (scrapped over upkeep, destroyed) takes its
+        // delivery with it at once, flying or sitting; before, a flying one stayed until its due day with no object (QA-160)
+        foreach (int did in C.Deliveries.Where(kv => kv.Value.Object == o.Id).Select(kv => kv.Key).ToList()) C.Deliveries.Remove(did);
         if (o.Category != ObjectCategory.Facility || !FacilityKinds.TryParse(o.Class, out var k) || !FacilityKinds.IsYard(k)) return;
         C.Hand.RefinedLine.Remove(o.Id); C.Collective.RefinedLine.Remove(o.Id);
         var fam = Yards.FamilyOf(k);
