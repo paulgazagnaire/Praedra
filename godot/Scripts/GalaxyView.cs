@@ -58,7 +58,9 @@ public partial class GalaxyView : Control
     public Color SideColor(Side s) => Ui.OwnerColor(s, Player ?? Side.Hand);
 
     /// <summary>A soft halo behind a system for the map layer being shown (support, trouble, idle yards, intel age, slots). Size is in dot radii.</summary>
-    public readonly record struct MapMark(Color Color, float Size, bool Ring = false);
+    /// <summary>A map layer's mark on a system: a halo of this colour and size (in dot radii), or a ring; Text, when set, is a short count
+    /// drawn by the dot in TextColor (the Troops layer's "24/3"), placed before the names so they keep clear of it.</summary>
+    public readonly record struct MapMark(Color Color, float Size, bool Ring = false, string Text = null, Color TextColor = default);
     /// <summary>The halo of a system under the current map layer, or null for none. Set by the owner.</summary>
     public Func<int, MapMark?> Mark;
     /// <summary>True for a great-route link that pays the player's side a toll today: drawn a bit brighter. Set by the owner. rule: m6-lane-tolls §T-7.</summary>
@@ -609,6 +611,7 @@ public partial class GalaxyView : Control
         if (markedShape != null) SectorName(markedShape, MarkedSector, taken, markers);
         if (sectorShape != null && lit) SectorName(sectorShape, hoverSector, taken, markers);
 
+        DrawMarkTexts(radius, screenRect, taken);
         DrawSystemNames(focus, radius, screenRect, taken);
     }
 
@@ -711,6 +714,41 @@ public partial class GalaxyView : Control
         int ps = PointedSector;
         if (ps >= 0 && _sectorOf[i] == ps) return true;
         return _zoom >= NameZoom && IsUnknown?.Invoke(i) != true && Player != null && OwnerOf?.Invoke(i) == Player;
+    }
+
+    /// <summary>The layer's counts (MapMark.Text): just under the dot, outside its rings, in the pixel face with a black outline, so a pile of
+    /// troops reads as a number at a glance (Paul 2026-12-20, the Troops layer). The names then find room around them.</summary>
+    void DrawMarkTexts(float radius, Rect2 screenRect, LabelSpace taken)
+    {
+        if (Mark == null) return;
+        var font = NameFace;
+        const int fs = NameSize;
+        // the biggest marks first, so where counts crowd the biggest pile keeps its number; each tries under, over, right, then left of its
+        // dot and is left out where none is free (the halo still shows)
+        var list = new List<(int i, MapMark m)>();
+        for (int i = 0; i < _pos.Length; i++)
+            if (Mark(i) is { Text: { Length: > 0 } } m && screenRect.HasPoint(SystemScreen(i))) list.Add((i, m));
+        list.Sort((x, y) => x.m.Size != y.m.Size ? y.m.Size.CompareTo(x.m.Size) : x.i.CompareTo(y.i));
+        var view = new Rect2(Vector2.Zero, Size);
+        foreach (var (i, m) in list)
+        {
+            var p = SystemScreen(i);
+            var size = font.GetStringSize(m.Text, HorizontalAlignment.Left, -1, fs);
+            float gap = radius + RingOut(i) + 2f;
+            Rect2? spot = null;
+            foreach (var at in new[]
+            {
+                new Rect2(p + new Vector2(-size.X / 2f, gap), size), new Rect2(p + new Vector2(-size.X / 2f, -gap - size.Y), size),
+                new Rect2(p + new Vector2(gap + 1f, -size.Y / 2f), size), new Rect2(p + new Vector2(-gap - 1f - size.X, -size.Y / 2f), size),
+            })
+                if (view.Encloses(at) && !taken.Hits(at)) { spot = at; break; }
+            if (spot is not { } box) continue;
+            taken.Add(box.GrowIndividual(NamePad.X, NamePad.Y, NamePad.X, NamePad.Y));
+            CutRect(box.Grow(2f));
+            var baseLine = (box.Position + new Vector2(0, font.GetAscent(fs))).Round();
+            DrawStringOutline(font, baseLine, m.Text, HorizontalAlignment.Left, -1, fs, 4, new Color(0, 0, 0, 0.85f));
+            DrawString(font, baseLine, m.Text, HorizontalAlignment.Left, -1, fs, m.TextColor.A > 0 ? m.TextColor : new Color(m.Color, 1f));
+        }
     }
 
     void DrawSystemNames(int focus, float radius, Rect2 screenRect, LabelSpace taken)

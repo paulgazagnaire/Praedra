@@ -182,6 +182,18 @@ public partial class Main
             .FirstOrDefault(n => new[] { Praedra.Core.Construction.YardFamily.Shipyard, Praedra.Core.Construction.YardFamily.Construction, Praedra.Core.Construction.YardFamily.Training }
                 .Any(f => s.Host.Economy.Objects.Any(o => o.System == n && o.Completed && o.Category == ObjectCategory.Facility && FacilityKinds.TryParse(o.Class, out var k) && FacilityKinds.IsYard(k)
                     && Praedra.Core.Construction.Yards.FamilyOf(k) == f) && s.Host.Construction.ProjectAt(n, f) is not { Units.Count: > 0 }));
+        // the Troops layer (Paul 2026-12-20): your regiments here / needed by each of your systems, the halo growing with the pile
+        gs.ShotLayer("Troops");
+        var mineHeld = s.Game.State.SystemOwners.Where(kv => kv.Value == me).Select(kv => kv.Key).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var held = mineHeld.Select(n => (n, regs: s.Host.Support.RegimentCount(n), need: s.Host.Support.RequiredGarrison(n), shortOf: s.Host.Support.GarrisonShort(n))).ToList();
+        var marked = held.Where(x => x.shortOf || x.regs - x.need >= 2).ToList();
+        Expect(held.Where(x => !marked.Contains(x)).All(x => gs.MarkOf(x.n) == null), "Troops layer: no mark where a system has just enough (or Sibyl's one spare)");
+        Expect(marked.All(x => gs.MarkOf(x.n) is { Text: { Length: > 0 } t } mk && t == (x.need > 0 ? $"{x.regs}/{x.need}" : x.regs.ToString()) && mk.Color == (x.shortOf ? Ui.Warn : Ui.You)),
+            "Troops layer: piles (2+ spare) in blue and shortfalls in yellow, each with here / needed: " + string.Join(", ", marked.Take(6).Select(x => $"{x.n} {gs.MarkOf(x.n)?.Text}")));
+        Expect(gs.MarkOf(unexplored) == null, "Troops layer: nothing on a system you don't hold");
+        var piles = marked.Where(x => !x.shortOf).OrderBy(x => x.regs - x.need).ToList();
+        if (piles.Count >= 2 && piles[^1].regs - piles[^1].need > piles[0].regs - piles[0].need)
+            Expect(gs.MarkOf(piles[^1].n)?.Size > gs.MarkOf(piles[0].n)?.Size, $"Troops layer: the bigger pile has the bigger halo ({piles[^1].n} {piles[^1].regs}/{piles[^1].need}, {piles[0].n} {piles[0].regs}/{piles[0].need})");
         gs.ShotLayer("Yards");
         if (idleYard != null) Expect(gs.MarkOf(idleYard) is { } m && m.Color == Ui.Warn, $"Yards layer: the idle yard at {idleYard} is marked yellow");
         gs.ShotLayer("Intel");
