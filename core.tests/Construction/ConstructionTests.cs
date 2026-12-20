@@ -47,6 +47,73 @@ public class ConstructionTests
         Assert.Equal(0, w.Game.Rng.Draws); // construction draws nothing (the new mine's first cycle is the economy's draw, at hook 82)
     }
 
+    // m2-construction §Faster economy buildings FE1: on, a Mine at one standard construction yard runs 2-day cycles: done in 40 days, same 20 refined
+    [Fact]
+    public void FE1_FastMineAtOneStandardYardIn40Days()
+    {
+        var w = Hand(100, FacilityKind.ConstructionYard);
+        w.Build.FastEconomyBuildings = true;
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Home));
+        w.RunTo(40);
+        Assert.Empty(w.Events<UnitCompleted>());
+        w.RunTo(41);
+        Assert.Equal(41, CompletedDay(w));
+        Assert.Equal(80, w.Eco.Refined(Emp)); // the price is unchanged
+        Assert.Equal(0, w.Game.Rng.Draws);
+    }
+
+    // FE2: off (Classic), the same Mine takes 80 days (C1's pace)
+    [Fact]
+    public void FE2_OffTheMineTakes80Days()
+    {
+        var w = Hand(100, FacilityKind.ConstructionYard);
+        Assert.False(w.Build.FastEconomyBuildings);
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Home));
+        w.RunTo(81);
+        Assert.Equal(81, CompletedDay(w));
+        Assert.Equal(80, w.Eco.Refined(Emp));
+    }
+
+    // FE3: on, only mines, refineries and construction yards go faster: a Training Facility (cost 10) keeps 4-day cycles, the Mine queued behind it 2-day ones
+    [Fact]
+    public void FE3_OtherFacilitiesKeepTheFullPace()
+    {
+        var w = Hand(100, FacilityKind.ConstructionYard);
+        w.Build.FastEconomyBuildings = true;
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Training Facility", 1, Home));
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Home));
+        w.RunTo(81);
+        Assert.Equal(41, CompletedDay(w, 0));
+        Assert.Equal(81, CompletedDay(w, 1));
+        Assert.Equal(70, w.Eco.Refined(Emp));
+    }
+
+    // FE5: on, a Refinery at one advanced construction yard runs 1-day cycles: done in 20 days
+    [Fact]
+    public void FE5_FastRefineryAtOneAdvancedYardIn20Days()
+    {
+        var w = Hand(100, FacilityKind.AdvancedConstructionYard);
+        w.Build.FastEconomyBuildings = true;
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Refinery", 1, Home));
+        w.RunTo(21);
+        Assert.Equal(21, CompletedDay(w));
+        Assert.Equal(80, w.Eco.Refined(Emp));
+    }
+
+    // FE1 on the screen's read: a yard building a Mine at the faster pace uses 15 refined per 30 days (one per 2-day cycle), 7 at the
+    // Classic pace. rule: m2-construction §Faster economy buildings
+    [Fact]
+    public void FE1_TheScreensReadTheFasterPace()
+    {
+        var w = Hand(100, FacilityKind.ConstructionYard);
+        w.Build.FastEconomyBuildings = true;
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Home));
+        w.RunTo(1);
+        Assert.Equal(15, Assert.Single(w.Build.RefinedUseBySet(Emp)).Use);
+        w.Build.FastEconomyBuildings = false;
+        Assert.Equal(7, Assert.Single(w.Build.RefinedUseBySet(Emp)).Use);
+    }
+
     // m2-construction C2
     [Fact]
     public void C2_TwoStandardYardsMineIn40Days()

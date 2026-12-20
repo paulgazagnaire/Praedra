@@ -49,7 +49,7 @@ public static class EconomyForecast
     private sealed class SimSet
     {
         public required YardSetOutlook Set;
-        public long Demand;          // units per day while busy
+        public long Demand;          // units per day while busy, at the current unit's pace (see Pace)
         public long Paid;            // build points paid toward the current unit, in Scale units (a point = Scale)
         public int Next;             // index of the current unit in Set.Units
         public bool KeptBusy;
@@ -107,7 +107,7 @@ public static class EconomyForecast
         var sims = outlook.Select(s => new SimSet
         {
             Set = s,
-            Demand = Scale * p.RefinedPerCycle * s.Standard / p.StandardCycleDays + Scale * p.RefinedPerCycle * s.Advanced / p.AdvancedCycleDays,
+            Demand = Pace(cons, s, s.Units.Count > 0 ? s.Units[0].Class : null),
             Paid = Scale * s.Paid,
             Units = s.Units.ToList(),
             // she fills only construction yard sets (her production builds no ships, and trains only for garrisons): m6-advisor-sibyl
@@ -150,6 +150,8 @@ public static class EconomyForecast
             refined += made;
 
             // yards: each busy set asks one refined per cycle per yard (rule: m2-construction §Build time)
+            // a mine, refinery or construction yard cycles faster than the rest (rule: m2-construction §Faster economy buildings)
+            foreach (var s in sims) s.Demand = Pace(cons, s.Set, s.Next < s.Units.Count ? s.Units[s.Next].Class : null);
             var busy = sims.Where(s => !s.Set.Suspended && (s.Next < s.Units.Count || s.KeptBusy) && s.Demand > 0).ToList();
             long want = busy.Sum(s => s.Demand);
             long give = plenty ? want : Math.Min(want, refined);
@@ -184,9 +186,16 @@ public static class EconomyForecast
 
         var sets = sims.Where(s => s.Units.Count > 0 || s.KeptBusy)
             .Select(s => new ForecastSet(s.Set.System, s.Set.Family,
-                (int)(30 * s.Set.Standard / p.StandardCycleDays + 30 * s.Set.Advanced / p.AdvancedCycleDays), s.DoneDay, s.DoneDay, s.KeptBusy))
+                (int)(30 * s.Set.Standard / cons.CycleDays(false, First(s)) + 30 * s.Set.Advanced / cons.CycleDays(true, First(s))), s.DoneDay, s.DoneDay, s.KeptBusy))
             .ToList();
         return new EconomyOutlook(today, dayList, waitFrom, finished, sets, arrivals.OrderBy(a => a.Day).ThenBy(a => a.System, StringComparer.Ordinal).ToList(),
             capNow, capLater, (int)(laterKept / 100));
     }
+
+    /// <summary>Refined a yard set asks per day (Scale units) while it builds a unit of <paramref name="unitClass"/> (null: the yards' own rate).
+    /// rule: m2-construction §Build time; §Faster economy buildings.</summary>
+    private static long Pace(Construction.ConstructionModule cons, YardSetOutlook s, string? unitClass) =>
+        Scale * cons.Params.RefinedPerCycle * s.Standard / cons.CycleDays(false, unitClass) + Scale * cons.Params.RefinedPerCycle * s.Advanced / cons.CycleDays(true, unitClass);
+
+    private static string? First(SimSet s) => s.Set.Units.Count > 0 ? s.Set.Units[0].Class : null;
 }
