@@ -51,33 +51,32 @@ public sealed partial class MissionModule
 
         // one try's success, at the two ends of what the side can't see
         int? support = SupportSeen(o.Side, p.Target, picture);
+        int? defences = m.Kind == MissionKind.BurnTheBooks ? BooksDefencesSeen(o.Side, p.Target, picture) : 0;
         int Try(int targetCombat)
         {
             if (m.Kind == MissionKind.Reconnaissance) return 100;
             var research = ResearchSkill(m.Kind);
             bool key = IsKeyTarget(m.Kind, m.TargetCharacter, out int cap), books = m.Kind == MissionKind.BurnTheBooks;
             var table = rec.Table != null ? Data.Table(rec.Table) : null;
-            int InputOf(Agent a) => research is Skill rs ? (a.C is { } c ? _ch.EffectiveSkill(c, rs) : 0) : SeenInput(m, a, support, targetCombat);
+            int InputOf(Agent a) => research is Skill rs ? (a.C is { } c ? _ch.EffectiveSkill(c, rs) : 0) : SeenInput(m, a, support, targetCombat, defences ?? 0);
             if (key || books)
             {
                 if (books && !BooksTalentMet(team)) return 0;
                 int best = team.Max(InputOf);
                 return Math.Min(Lookup(table!, best), books ? Params.BooksCapPercent : cap);
             }
-            // any member's success counts: 1 - the product of the misses, in hundredths
-            long miss = 1;
-            int den = 0;
+            // any member's success counts: 1 - the product of the misses, kept in millionths so a team of any size cannot overflow
+            long miss = 1_000_000;
             foreach (var a in team)
             {
                 int x = InputOf(a);
                 int chance = Math.Clamp(research != null ? x : Lookup(table!, x), 0, 100);
-                miss *= 100 - chance; den++;
+                miss = miss * (100 - chance) / 100;
             }
-            long all = 1; for (int i = 0; i < den; i++) all *= 100;
-            return (int)(100 - miss * 100 / all);
+            return (int)(100 - miss / 10_000);
         }
         bool leader = m.Kind is MissionKind.Abduction or MissionKind.Assassination;
-        int tryHigh = Try(0), tryLow = leader ? Try(OddsUnknownSkillHigh) : tryHigh;
+        int tryHigh = Try(0), tryLow = leader ? Try(OddsUnknownSkillHigh) : defences == null ? 0 : tryHigh;   // unseen defences: the low end is 0
 
         // not caught: the guards as last seen
         if (!rec.GuardChecks || !rec.Foilable || _fleets.OwnerOf(p.Target) == o.Side && !EnemyFleetsSeen(o.Side, p.Target, picture))
@@ -112,7 +111,7 @@ public sealed partial class MissionModule
     }
 
     /// <summary>A member's table input as <see cref="Input"/>, with the support and the target's combat as the side sees them.</summary>
-    private int SeenInput(MissionGroup m, Agent a, int? support, int targetCombat)
+    private int SeenInput(MissionGroup m, Agent a, int? support, int targetCombat, int booksDefences)
     {
         int s = support ?? 50;
         switch (m.Kind)
@@ -123,8 +122,19 @@ public sealed partial class MissionModule
                 if (Params.InciteInputMode == InciteInputMode.Documented) return (a.Leadership - (100 - s)) - s;
                 return a.Leadership - (100 - s);
             case MissionKind.SubdueUprising: return ((100 - s) - s) + a.Leadership;
+            case MissionKind.BurnTheBooks: return BooksInput(a.Combat, a.Espionage, booksDefences);   // the defences as seen, never BooksDefences (the truth)
             default: return Input(m, a);
         }
+    }
+
+    /// <summary>The Hand's defence facilities and shields at the target as the side's picture shows them (group C), the truth for its own world,
+    /// or null when the side has never seen the target's facilities. rule: m5-missions §6b Success roll, m5-fog-and-hq §N8.</summary>
+    private int? BooksDefencesSeen(Side side, string target, SystemPicture? pic)
+    {
+        if (_fleets.OwnerOf(target) == side) return BooksDefences(target);
+        if (pic?.Facilities?.Value is not { } fac) return null;
+        if (FacilityFamily == null || pic.Owner?.Value.Owner != Side.Hand) return 0;
+        return fac.Where(kv => FacilityFamily(kv.Key) != 0).Sum(kv => kv.Value);
     }
 
     private bool EnemyFleetsSeen(Side side, string target, SystemPicture? pic) =>

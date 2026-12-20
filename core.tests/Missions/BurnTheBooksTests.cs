@@ -218,4 +218,21 @@ public class BurnTheBooksTests
         Assert.Null(Order(w, Side.Collective, MaeAbara, Charter));
         Assert.Equal(second, Order(w, Side.Collective, Midwife, Charter));
     }
+    // Mission window odds (m5-fog-and-hq §N8, Ponytail on #659): Burn the Books reads Charter's defences from the side's picture, never the
+    // truth. 20 Hand defences the Collective has not seen would take the input to 70 - 100 (the table's 0); the odds must not show that: with no
+    // picture the defences are unknown, so the high end is the undefended chance (the 1% cap) and the low end 0
+    [Fact]
+    public void OddsDoNotReadUnseenDefences()
+    {
+        var w = World();
+        var order = new StartMissionOrder(0, Side.Collective, MissionKind.BurnTheBooks, new List<int> { MaeAbara }, new List<int>(), new List<int>(), Charter);
+        var bare = w.M.Odds(order, null);
+        for (int k = 0; k < 20; k++) w.Host.Economy.AddFacility(Charter, FacilityKind.Lien150);
+        Assert.Equal(20, w.M.BooksDefences(Charter));
+        var walled = w.M.Odds(order, null);
+        Assert.NotNull(bare); Assert.NotNull(walled);
+        Assert.Equal(bare!.High, walled!.High);
+        Assert.Equal(1, walled.High);
+        Assert.Equal(0, walled.Low);
+    }
 }

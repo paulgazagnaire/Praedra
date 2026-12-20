@@ -50,4 +50,18 @@ public class MissionOddsTests
         Assert.Null(w.M.Odds(Order(MissionKind.Espionage, new() { Ledger }, null), null));
         Assert.Null(w.M.Odds(Order(MissionKind.TrainTalent, new() { Ledger }, H), null));
     }
+    // a big team (no MaxTeamMembers cap by DEFAULT): the misses' product must not overflow (it wrapped at 9+ members, Ponytail on #659),
+    // so the odds stay a chance and a bigger team never does worse than one member
+    [Fact]
+    public void ABigTeamStaysAChance()
+    {
+        var w = new MissionWorld();
+        w.Hold(H, Side.Collective, 60);
+        var team = Enumerable.Range(0, 12).Select(_ => w.Unit(Side.Collective, Listeners, H)).ToList();
+        var one = w.M.Odds(new StartMissionOrder(0, Side.Collective, MissionKind.Espionage, new(), team.Take(1).ToList(), new(), H), null);
+        var all = w.M.Odds(new StartMissionOrder(0, Side.Collective, MissionKind.Espionage, new(), team, new(), H), null);
+        Assert.NotNull(one); Assert.NotNull(all);
+        Assert.InRange(all!.High, one!.High, 100);
+        Assert.InRange(all.Low, 0, all.High);
+    }
 }
