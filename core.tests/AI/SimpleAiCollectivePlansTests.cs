@@ -139,13 +139,16 @@ public class SimpleAiCollectivePlansTests
     // m5-missions §Spying from orbit with influence zones on (the default game since #515; Dev lead 2026-12-05): the fixture above keeps the sector
     // map it was tuned on, so this one checks the default game (zones, RippleWorlds 12, AmbushWaitMaxDays 90) still launches Wreckers from orbit.
     // Measured 2026-12-06 (main 3c18df0): boarding in 8 of 8, launches in 6 (seeds 1, 4-8, 35 orders). Floor: boarding in at least 4, at least 1 launch.
+    // The fast build pace (#657, FastEconomyBuildings) and the Medium FastPaceRaidValuePerFacility 5 (#663) play other games (Rooster 2026-12-20,
+    // fast pace, 64 seeds: raid value 0 boards in 50 and launches in 22, 5 boards in 42 and launches in 16; seeds 1-8 alone gave 5 and 3 boardings),
+    // so 24 seeds (Dev lead, the fixture's owner): at 5, boarding in 14 of 24 and launches in 5 (seeds 1-24). Floor: boarding in 11, launches in 3.
     [Fact]
     public void WreckersRideFleetsAndSabotageShieldsFromOrbitWithZones()
     {
-        var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
+        var r = MultiSeed.Play(Enumerable.Range(1, 24).ToArray(), seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
-                Settings = new GameSettings { InfluenceZones = true, FastEconomyBuildings = false } }); // the Classic build pace the floor was measured under (#657)
+                Settings = new GameSettings { InfluenceZones = true } });
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
             int loads = 0, launches = 0;
             while (host.Game.Day < 1200 && host.Victory.Winner == null)
@@ -159,8 +162,8 @@ public class SimpleAiCollectivePlansTests
             return (seed, loads, launches, orbit);
         });
         foreach (var g in r) _out.WriteLine($"seed {g.seed}: Wrecker loads {g.loads}, orbit sabotage orders {g.launches}, started {g.orbit}");
-        Assert.True(r.Count(g => g.loads > 0) >= 4, "Wreckers boarded a fleet in fewer than 4 of 8 games with zones");
-        Assert.True(r.Count(g => g.launches > 0 && g.orbit > 0) >= 1, "Sabotage was never launched from orbit in 8 games with zones");
+        Assert.True(r.Count(g => g.loads > 0) >= 11, "Wreckers boarded a fleet in fewer than 11 of 24 games with zones");
+        Assert.True(r.Count(g => g.launches > 0 && g.orbit > 0) >= 3, "Sabotage was launched from orbit in fewer than 3 of 24 games with zones");
     }
 
     // m1-clock-and-orders K12 with the shields felt: the notes ride in the AI memory of the save, so a loaded game decides as the uninterrupted one.
