@@ -666,6 +666,7 @@ public partial class GameScreen
             card.TooltipText = Ui.Wrap(name + (ClassTip(o.Class) is string ct ? "\n" + ct : "")
                 + (d != null ? $"\nRight-click to send it on a mission from orbit. Drag it onto the Command tab of {f.At} to land it." : ""));
             if (d is { } drag) { card.SetMeta(UiTest.FullName, drag.Key); MakeDraggable(card, new List<Drag> { drag }, name); MissionMenu(card, f.At, null, o.Id); }
+            else if (S.MissionOfSpecialForce(o.Id) != null) RecallMenu(card, null, o.Id);
             sz.Flow.AddChild(card);
             shown++;
         }
@@ -1127,6 +1128,7 @@ public partial class GameScreen
         card.SetMeta(UiTest.FullName, "Leader " + name);
         if (can) MakeDraggable(card, new List<Drag> { d }, name);
         if (mission) MissionMenu(card, c.System, c.Id, null);
+        else if (S.MissionOf(c.Id) != null) RecallMenu(card, c.Id, null);
         return card;
     }
 

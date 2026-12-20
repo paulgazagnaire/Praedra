@@ -178,7 +178,47 @@ public partial class Main
             // the result is checked later (FinishMissions), so the rest of the playtest keeps its usual days
             SpyAndCheck(gs, $"Send {name} on a mission...", null, target, checkRefusedKind: true, defer: true);
         }
+        PlaytestRecall(gs);
         gs.View.Select(-1); gs.PlayRefresh();
+    }
+
+    /// <summary>
+    /// Recall (Paul 2026-12-19, "Currently there is no way to interrupt a mission"; his A: by right-click): a leader on Outreach/Diplomacy at a
+    /// world you hold with support above the stay line; right-click their card: Recall..., a confirm that says the team stays, then the
+    /// mission ends and the leader is free there, with a "stays at" line. rule: m5-missions §Orders (RecallMission).
+    /// </summary>
+    void PlaytestRecall(GameScreen gs)
+    {
+        var s = gs.S; var cm = s.Host.Characters; var mm = s.Missions; var me = s.Player; int line = mm.Params.RecallStaySupport;
+        var c = s.MyCharacters.Where(x => cm.IsAvailable(x) && x.Transit == null && x.System != null && s.PendingMissionOf(x.Id) == null && s.SystemPostOf(x) == null
+                && s.OwnerOf(x.System) == me && s.Host.Economy.SupportOf(x.System, me) > line && mm.CanDo(x, MissionKind.Diplomacy)
+                && mm.CheckStart(new StartMissionOrder(0, me, MissionKind.Diplomacy, new() { x.Id }, new(), new(), x.System)).Reason == null)
+            .OrderBy(x => x.Id).FirstOrDefault();
+        Expect(c != null, $"a free leader who can do {GameSession.KindWords(MissionKind.Diplomacy, me, s.MergedUprising)} stands on a world you hold above {line}% support");
+        if (c == null) return;
+        string name = s.CharName(c.Id), at = c.System;
+        int from = s.Messages.Count;
+        s.SubmitMission(MissionKind.Diplomacy, new[] { c.Id }, Array.Empty<int>(), at, null, at, s.Game.Day + 1);
+        RunUntil(gs, () => s.MissionOf(c.Id) is { Phase: MissionPhase.Working }, 5);
+        var m = s.MissionOf(c.Id);
+        Expect(m is { Phase: MissionPhase.Working }, $"{name} works at {at}");
+        if (m == null) return;
+        int id = m.Id;
+        try
+        {
+            gs.ShotWindow("ground", at); gs.PlayRefresh();
+            var menu = gs.MenuOf("Leader " + name);
+            Expect(menu.Contains("Recall..."), $"right-click {name} on a mission: Recall... ({string.Join(" | ", menu)})");
+            Expect(gs.RunMenu("Leader " + name, "Recall...") && gs.ConfirmVisible && gs.ConfirmTitle.StartsWith("Recall", StringComparison.Ordinal)
+                && gs.ConfirmBody.Contains("Progress so far is kept") && gs.ConfirmBody.Contains("stays there"), $"Recall asks first and says the team stays: {gs.ConfirmTitle} / {gs.ConfirmBody}");
+            Expect(gs.Click("Recall") && !gs.ConfirmVisible && s.RecallPending(m), "confirm: the recall order is queued");
+            Expect(!gs.MenuOf("Leader " + name).Contains("Recall..."), "no second Recall line while one is queued");
+            RunUntil(gs, () => mm.Get(id) == null, 3);
+            Expect(mm.Get(id) == null && c.System == at && cm.IsAvailable(c), $"the mission is over and {name} is free at {at}");
+            Expect(s.Messages.Skip(from).Any(x => x.Text.Contains("recalled") && x.Text.Contains("Progress so far is kept"))
+                && s.Messages.Skip(from).Any(x => x.Text.Contains($"stays at {at}")), "the news says it was recalled and the leader stays");
+        }
+        finally { gs.MgCloseAll(); gs.PlayRefresh(); }
     }
 
     /// <summary>

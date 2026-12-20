@@ -79,6 +79,25 @@ public sealed partial class GameSession
         return Track(seq, $"Cancel the {KindWords(m.Kind, Player, MergedUprising)} mission on {m.Target}");
     }
 
+    /// <summary>
+    /// Queue a RecallMission order (Paul 2026-12-19): the team comes back at once (not yet left), turns back (flying out) or, working, faces one
+    /// last guard check, then stays at the target if you hold it with support above the stay line, else comes home. rule: m5-missions §Orders (RecallMission).
+    /// </summary>
+    public long SubmitRecallMission(MissionGroup m)
+    {
+        int id = m.Id;
+        long seq = Game.Submit(s => new RecallMissionOrder(s, Player, id));
+        _missionOrders.Add(seq);
+        _recallSeq[id] = seq;
+        return Track(seq, $"Recall the {KindWords(m.Kind, Player, MergedUprising)} mission on {m.Target}");
+    }
+
+    // the queued recall order of each mission, by mission id (two teams on the same kind and target have the same words; Ponytail on #653)
+    readonly Dictionary<int, long> _recallSeq = new();
+
+    /// <summary>A recall order is waiting for this mission.</summary>
+    public bool RecallPending(MissionGroup m) => _recallSeq.TryGetValue(m.Id, out long seq) && _pending.ContainsKey(seq);
+
     /// <summary>A cancel order is waiting for this mission.</summary>
     public bool CancelPending(MissionGroup m) => CancelSeqOf(m) >= 0;
 
@@ -219,6 +238,7 @@ public sealed partial class GameSession
         MissionReject.BadTarget => "that target is not allowed for this mission",
         MissionReject.NoHarvester => "there is no enemy harvester there",
         MissionReject.UnknownMission => "that mission is already over",
+        MissionReject.AlreadyReturning => "the team is already on its way home",
         MissionReject.RuleMissing => "the rule book does not cover this mission yet",
         MissionReject.TargetProtected => "that leader is out of reach: aboard a fleet, or at a capital whose garrison is full",
         MissionReject.BooksGone => "the books are already burned",
@@ -273,6 +293,7 @@ public sealed partial class GameSession
         MissionOutcome.Cancelled => "cancelled",
         MissionOutcome.TargetInvalid => "called off: the target is no longer valid",
         MissionOutcome.TargetDestroyed => "the target system was destroyed",
+        MissionOutcome.Recalled => "recalled",
         _ => "",
     };
 
@@ -329,6 +350,10 @@ public sealed partial class GameSession
                 yield return new Message(d, x.Outcome == MissionOutcome.Cancelled
                     ? $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} cancelled: {TeamOfId(x.Mission)} comes home."
                     : $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} called off: the target is no longer valid. The team comes home.", x.Target, MsgKind.Warn);
+                break;
+            case MissionEnded x when Mine(x.Side) && x.Outcome == MissionOutcome.Recalled:
+                yield return new Message(d, $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} recalled: {TeamOfId(x.Mission)} "
+                    + "pulls out. Progress so far is kept.", x.Target, MsgKind.Info);
                 break;
             case MissionEnded x when Mine(x.Side) && x.Outcome == MissionOutcome.TargetDestroyed:
                 yield return new Message(d, $"{KindWords(x.MissionKind, Player, MergedUprising)} on {x.Target} failed: the system was destroyed by the harvester.", x.Target, MsgKind.Bad);

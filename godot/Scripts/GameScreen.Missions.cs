@@ -181,6 +181,39 @@ public partial class GameScreen
             .Select(k => ($"{GameSession.KindWords(k, Me, MergedUprising)}...", (Action)(() => QuickMission(home, character, unit, k)))).ToArray());
     }
 
+    /// <summary>
+    /// The right-click menu of a leader or special forces unit on a mission: one line, Recall, then a confirm that says what will happen
+    /// (Paul 2026-12-19: "Currently there is no way to interrupt a mission", his A: recall by right-click). No line once the team is on its way
+    /// home or a recall is already queued. rule: m5-missions §Orders (RecallMission).
+    /// </summary>
+    void RecallMenu(Control card, int? character, int? unit)
+    {
+        RightClickMenu(card, () =>
+        {
+            var m = character is int c ? S.MissionOf(c) : unit is int u ? S.MissionOfSpecialForce(u) : null;
+            if (m == null || m.Kind == MissionKind.Move || m.Phase is MissionPhase.ReturnPending or MissionPhase.Returning || S.RecallPending(m))
+                return Array.Empty<(string, Action)>();
+            return new[] { ("Recall...", (Action)(() => AskRecall(m))) };
+        });
+    }
+
+    void AskRecall(MissionGroup m)
+    {
+        string kind = GameSession.KindWords(m.Kind, Me, MergedUprising), team = S.TeamOf(m);
+        string what = m.Phase switch
+        {
+            MissionPhase.Outbound when !m.Departed => $"The team has not left yet: it stays at {m.Home}.",
+            MissionPhase.Outbound => $"The team turns back to {m.Path[0]} (if you lose it meanwhile, it goes on to your nearest world).",
+            _ when S.OwnerOf(m.Target) == Me && S.Host.Economy.SupportOf(m.Target, Me) > Mm.Params.RecallStaySupport
+                => $"You hold {m.Target} with {S.Host.Economy.SupportOf(m.Target, Me)}% support, so the team stays there.",
+            _ => (m.FromFleet != 0 ? "The team goes back to its fleet" : $"The team heads home to {m.Home}, or your nearest world if that has fallen")
+                + $" (it stays only at a world you hold with more than {Mm.Params.RecallStaySupport}% support).",
+        };
+        if (m.Phase == MissionPhase.Working && S.OwnerOf(m.Target) != Me) what += " Pulling out is risky: enemy guards get one last chance to catch it.";
+        Confirm($"Recall {team}?", $"{kind} on {m.Target} ends. Progress so far is kept; nothing is refunded. {what}", "Recall",
+            () => { S.SubmitRecallMission(m); MgRefreshSoon(); });
+    }
+
     /// <summary>The kinds the planner would open for a team of just this one at <paramref name="home"/> (same filter and checks as the planner).</summary>
     List<MissionKind> MissionKindsFor(string home, int? character, int? unit)
     {

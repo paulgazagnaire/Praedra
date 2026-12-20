@@ -115,6 +115,7 @@ public partial class GameScreen
     internal void PressKey(Key k, bool ctrl = false, bool shift = false) { var e = new InputEventKey { Keycode = k, Pressed = true, CtrlPressed = ctrl, ShiftPressed = shift }; _UnhandledKeyInput(e); }
     internal bool ConfirmVisible => _confirmPanel.Visible;
     internal string ConfirmTitle => _confirmTitle.Text;
+    internal string ConfirmBody => _confirmBody.Text;
     internal string ConfirmText => _confirmBody.Text;
     internal bool ReportVisible => _reportPanel.Visible;
     internal string ReportText => _reportTitle.Text + "\n" + _reportBody.Text;
