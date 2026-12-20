@@ -58,7 +58,11 @@ public partial class GameScreen : Control
     int _frame;
 
     /// <param name="newGame">true for a fresh game from the start screen (the very first one shows the How to play overlay).</param>
-    public void Init(GameSession session, bool newGame = false) { S = session; _showHowToOnStart = newGame; _suppliers.Clear(); _supplierPick.Clear(); }
+    public void Init(GameSession session, bool newGame = false)
+    {
+        S = session; _showHowToOnStart = newGame; _suppliers.Clear(); _supplierPick.Clear();
+        RestoreScreen(S.Host.ScreenNotes);   // what a loaded save kept of the screen's own (the yards' Destination)
+    }
 
     public override void _Ready()
     {
@@ -195,7 +199,7 @@ public partial class GameScreen : Control
 
     void Autosave()
     {
-        try { GameBoot.WriteSave(GameBoot.AutoSaveSlot, S.SaveText(), S.Player, S.Level, S.Game.Day); }
+        try { GameBoot.WriteSave(GameBoot.AutoSaveSlot, SaveText(), S.Player, S.Level, S.Game.Day); }
         catch (Exception e) { GD.PrintErr("Autosave failed: " + e.Message); }
     }
 

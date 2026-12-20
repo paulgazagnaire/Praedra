@@ -55,6 +55,12 @@ public partial class GameScreen
         _mapHolder.AddChild(BuildDrawer());
         AddChild(BuildSectorView()); // over the map and the window, under the dialogs
         AddChild(BuildMgmtLayer());  // the fleet, ground and infrastructure windows float over the sector window
+        // the order bar of a pick (a move, a mission's target, a yard's destination) over the windows, so a window never hides it
+        // (Paul 2026-12-20, "fix the weak spots": it sat under the Infrastructure window during a Destination pick)
+        var orders = new Control { MouseFilter = MouseFilterEnum.Ignore, Name = "OrderBarLayer" };
+        orders.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(orders);
+        _orderBar.Reparent(orders, false);
         AddChild(BuildTopBar());     // the top bar over the windows (they start under it), with what it opens: search results, the layers
         AddChild(_noteLayer);        // the short notes under the top bar, over the windows and under the dialogs (story W9)
         BuildModals();
@@ -143,7 +149,7 @@ public partial class GameScreen
 
         // ---- bottom centre: what you clicked, or the order bar of a move
         BuildSelectionCard();
-        _orderBar = Ui.Hud(14, 10);
+        _orderBar = Ui.Hud(16, 16);   // restyled in RefreshOrderBar: the windows' face (Paul 2026-12-20)
         _orderBar.SetAnchorsPreset(LayoutPreset.CenterBottom);
         _orderBar.GrowHorizontal = GrowDirection.Both; _orderBar.GrowVertical = GrowDirection.Begin;
         _orderBar.OffsetBottom = -Edge; _orderBar.OffsetTop = -Edge;
@@ -151,15 +157,19 @@ public partial class GameScreen
         _orderBar.SizeFlagsHorizontal = SizeFlags.ShrinkCenter;
         _orderBar.Visible = false;
         _mapHolder.AddChild(_orderBar);
-        var ov = Ui.VBox(6);
+        // the windows' face (Paul 2026-12-20: Pixel Operator and today's window look): the title in 20, the second line 16 in the status blue,
+        // square outlined buttons; the box is the windows' #10141E with its 1 px #182139 line
+        var ov = Ui.VBox(8);
         _orderBar.AddChild(ov);
-        _orderTitle = Ui.Label("", "Subtitle");
-        _orderTitle.CustomMinimumSize = new Vector2(530, 0);
+        _orderTitle = Look.Words("", 20, Look.Text);
+        _orderTitle.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _orderTitle.CustomMinimumSize = new Vector2(528, 0);
         ov.AddChild(_orderTitle);
-        _orderBody = Ui.Label("", "Dim");
-        _orderBody.CustomMinimumSize = new Vector2(530, 0);
+        _orderBody = Look.Words("", 16, Look.Muted);
+        _orderBody.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _orderBody.CustomMinimumSize = new Vector2(528, 0);
         ov.AddChild(_orderBody);
-        _orderActions = Ui.HBox(6);
+        _orderActions = Ui.HBox(8);
         ov.AddChild(_orderActions);
 
         // ---- the hover card: over a dot, after a short rest, one line above the pointer (pick 8)
@@ -407,7 +417,7 @@ public partial class GameScreen
     internal static string NeedsCount(int urgent, int watch) =>
         urgent == 0 ? $"{Ui.Count(watch, "thing", "things")} to watch" : watch == 0 ? $"{urgent} urgent" : $"{urgent} urgent, {watch} to watch";
 
-    internal bool InMoveMode => _moveFleet >= 0 || _moveHq || _moveChar >= 0 || _pickMission || _moveFighters != null;
+    internal bool InMoveMode => _moveFleet >= 0 || _moveHq || _moveChar >= 0 || _pickMission || _pickDest != null || _moveFighters != null;
 
     void ToggleLayers()
     {

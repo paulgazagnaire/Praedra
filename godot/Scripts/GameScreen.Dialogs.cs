@@ -438,7 +438,7 @@ public partial class GameScreen
     {
         try
         {
-            GameBoot.WriteSave(path, S.SaveText(), S.Player, S.Level, S.Game.Day);
+            GameBoot.WriteSave(path, SaveText(), S.Player, S.Level, S.Game.Day);
             _lastSlot = slot;
             HideModal(_savePanel);
             Toast($"Game saved in slot {slot} (day {S.Game.Day}).", MsgKind.Info);

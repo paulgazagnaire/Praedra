@@ -458,6 +458,24 @@ public class ConstructionTests
         Assert.Equal("BadDestination", w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Far));
     }
 
+    // m2-construction §Build order (destination): the screen's check (Paul 2026-12-20, the Destination button) says what the order would
+    [Fact]
+    public void CheckBuildDestinationAgreesWithTheOrder()
+    {
+        var w = Hand(500, FacilityKind.ConstructionYard, FacilityKind.OrbitalShipyard);
+        w.Hold(Far, Side.Collective);
+        w.Hold("Glasswood", Emp);
+        Assert.Equal("BadDestination", w.Build.CheckBuildDestination(Emp, Home, "Mine", Far, out _));
+        Assert.Equal("BadDestination", w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, Far));
+        Assert.Equal("BadDestination", w.Build.CheckBuildDestination(Emp, Home, "Gleaner", Far, out _));
+        Assert.Null(w.Build.CheckBuildDestination(Emp, Home, "Mine", Home, out int stay));
+        Assert.Equal(0, stay);
+        Assert.Null(w.Build.CheckBuildDestination(Emp, Home, "Mine", "Glasswood", out int trip));
+        Assert.True(trip > 0);
+        Assert.Null(w.TryOrder(Emp, Home, YardFamily.Construction, "Mine", 1, "Glasswood"));
+        Assert.Equal("UnknownSystem", w.Build.CheckBuildDestination(Emp, Home, "Mine", "No Such Place", out _));
+    }
+
     // m2-construction C17
     [Fact]
     public void C17_CollectiveCannotBuildMandate()

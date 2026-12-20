@@ -345,7 +345,8 @@ public sealed class GameHost
         if (ruleset != null && settings.Battle == null)
             settings = settings with { Battle = new Praedra.Core.Battle.BattleParams { Ruleset = ruleset.Value } };
         var (memories, afterMemory) = ReadAiMemory(body, data.Names);
-        var (history, core) = ReadHistory(afterMemory);
+        var (history, afterHistory) = ReadHistory(afterMemory);
+        var (screenNotes, core) = ReadScreenNotes(afterHistory);
         var host = new GameHost(GameSave.Load(data.Names.Apply(core)), data, settings); // a save from before the Praedra names loads renamed
         // a save from before a cut (data/design/cut-classes.csv: Classic's planet-killer shield) loses those objects, silently
         var cut = host.Economy.Objects.Where(o => data.Names.Cut.Contains(o.Class)).Select(o => o.Id).OrderBy(i => i).ToList();
@@ -353,6 +354,7 @@ public sealed class GameHost
         foreach (int id in cut) host.Economy.RemoveObject(id);
         host._aiMemory.AddRange(memories);
         if (history != null) { host.History.Hand = history.Hand; host.History.Collective = history.Collective; }
+        host.ScreenNotes = screenNotes;
         // rule: m5-characters-and-talent §Rule (New) 4b: a save pinned to Random was upgraded to Pair (UpgradeSettingsJson): set up its trainer pairs
         if (upgradedTrainers && host.Characters.Params.TrainerPick == Praedra.Core.Characters.TrainerPick.Pair) host.Characters.SetUpTrainers();
         // rule: m5-characters-and-talent §Posts (Commander merged into Admiral, Paul 2026-11-27): an older save's Commanders become passengers
@@ -404,6 +406,29 @@ public sealed class GameHost
 
     public string Save() => GameSave.Save(Game);
 
+    // ------------------------------------------------------------------ the screen's notes (2026-12-20)
+
+    /// <summary>
+    /// What the screen keeps of its own in the save, as plain text (the yards' Destination, Paul 2026-12-20: "inside the save"). Not game
+    /// state: outside the state and its hash, never read by the rules; the core only carries it.
+    /// </summary>
+    public string ScreenNotes { get; set; } = "";
+
+    private const string ScreenNotesTag = "SCREEN-NOTES ";
+
+    // The line: "SCREEN-NOTES {json string}" after the economy history and before the core save, only when there are notes. A save without it
+    // (older saves) loads with none.
+    private string ScreenNotesLine() =>
+        string.IsNullOrEmpty(ScreenNotes) ? "" : ScreenNotesTag + System.Text.Json.JsonSerializer.Serialize(ScreenNotes) + "\n";
+
+    private static (string Notes, string Core) ReadScreenNotes(string body)
+    {
+        if (!body.StartsWith(ScreenNotesTag, StringComparison.Ordinal)) return ("", body);
+        int nl = body.IndexOf('\n');
+        if (nl < 0) throw new InvalidDataException("screen notes line without a game");
+        return (System.Text.Json.JsonSerializer.Deserialize<string>(body[ScreenNotesTag.Length..nl]) ?? "", body[(nl + 1)..]);
+    }
+
     // ------------------------------------------------------------------ the economy history (Refined and Upkeep cards, 2026-11-30)
 
     /// <summary>Each side's last days, for the economy cards' charts (<see cref="EconomyHistory"/>). Display only: outside the state and its hash.</summary>
@@ -435,7 +460,7 @@ public sealed class GameHost
     /// </summary>
     public string SaveWithSettings() =>
         HeaderTag + (Settings.Battle ?? new Praedra.Core.Battle.BattleParams()).Ruleset + "\n"
-        + SettingsTag + System.Text.Json.JsonSerializer.Serialize(Pinned(Settings), SettingsJson) + "\n" + AiMemoryLine() + HistoryLine() + Save();
+        + SettingsTag + System.Text.Json.JsonSerializer.Serialize(Pinned(Settings), SettingsJson) + "\n" + AiMemoryLine() + HistoryLine() + ScreenNotesLine() + Save();
 
     // ------------------------------------------------------------------ the settings line (QA-17)
 

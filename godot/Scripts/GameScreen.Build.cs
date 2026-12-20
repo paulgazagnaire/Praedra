@@ -251,7 +251,8 @@ public partial class GameScreen
     void SubmitBuild(string system, YardFamily fam, CostRow row, int count, string deliverTo = null)
     {
         int n = Math.Max(1, count);
-        string dest = row.Category == ObjectCategory.Facility ? deliverTo ?? system : null;
+        // a facility always names where it goes; a unit only when sent elsewhere (the Destination button, Paul 2026-12-20)
+        string dest = row.Category == ObjectCategory.Facility ? deliverTo ?? system : deliverTo;
         long seq = S.Host.Construction.SubmitBuild(Me, system, fam, row.Name, n, dest);
         string what = dest != null && dest != system ? $"build {Tally(new[] { (row.Name, n) })} for {dest}, built at {system}" : $"build {Tally(new[] { (row.Name, n) })} at {system}";
         S.Track(seq, char.ToUpper(what[0]) + what[1..]);

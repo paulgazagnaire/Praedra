@@ -123,6 +123,47 @@ public partial class Main
         }
         else GD.Print($"  (no card can be ordered at {sys} now: the order from a card is not checked)");
 
+        // Destination (Paul 2026-12-20): as a mission's target, pick on the map the system of yours a yard builds for; a card then orders
+        // with that destination, and "Here" keeps the builds at home again
+        if (usable != null)
+        {
+            string fam = usableFam.ToString();
+            string to = s.Data.Galaxy.Systems.Select(x => x.Name).Where(n => n != sys && s.OwnerOf(n) == s.Player && !s.IsDestroyed(n))
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .FirstOrDefault(n => s.Host.Construction.CheckBuildDestination(s.Player, sys, usable, n, out _) == null);
+            gs.Click(yardCell);
+            Expect(gs.MgText(key).Contains($"Built here, kept at {sys}."), $"the {CellOf(usableFam)} tab says its builds stay at {sys}");
+            Expect(gs.Click($"Destination {sys} {fam}") && gs.PickingDestination, "Destination starts a pick on the map");
+            Expect(gs.OrderBarOverWindows && gs.OrderBarText.StartsWith("Destination for", StringComparison.Ordinal),
+                "the pick's order bar shows over the windows (Paul 2026-12-20: it hid under the Infrastructure window): " + gs.OrderBarText);
+            if (to == null) { gs.Click($"Destination {sys} {fam}"); GD.Print($"  (no other system of yours takes {usable} from {sys}: a sent order is not checked)"); }
+            else
+            {
+                gs.PlayPickDestination(to);
+                gs.MgText(key);
+                Expect(!gs.PickingDestination && gs.MgText(key).Contains($"Sent to {to}"), $"a click on {to} sets it: " + gs.MgText(key).Replace("\n", " / "));
+                // a save keeps it, inside the save file (Paul 2026-12-20): written, read back and loaded as a game
+                string tmp = GameBoot.SaveSlot.Replace(".json", "-dest.json");
+                GameBoot.WriteSave(tmp, gs.SaveText(), s.Player, s.Level, s.Game.Day);
+                var read = GameBoot.ReadSave(tmp);
+                string notes = read == null ? "" : Praedra.Core.Setup.GameHost.Load(read.Value.json, null, s.Data).ScreenNotes;
+                gs.RestoreScreen(""); gs.PlayRefresh();
+                Expect(gs.MgText(key).Contains($"Built here, kept at {sys}."), "with nothing read back, the builds stay here");
+                gs.RestoreScreen(notes); gs.PlayRefresh();
+                Expect(gs.MgText(key).Contains($"Sent to {to}"), $"a game loaded from the save keeps the destination {to}: " + notes.Replace("\t", " "));
+                Forget(tmp); Forget(tmp + ".meta");
+                int q = s.QueuedOrders;
+                Expect(gs.Click($"Build {usable}") && s.QueuedOrders == q + 1
+                    && s.Game.Queue.OfType<Praedra.Core.Clock.BuildOrder>().Any(o => o.Side == s.Player && o.System == sys && o.Class == usable && o.Destination == to),
+                    $"a click on {usable}'s card orders it for {to}");
+                gs.MgText(key);
+                Expect(gs.RunMenu(yardCell, "Cancel: ") && s.QueuedOrders == q, "Cancel takes it back");
+                gs.MgText(key);
+                Expect(gs.Click($"Destination here {sys} {fam}") && gs.MgText(key).Contains($"Built here, kept at {sys}."), "Here keeps the builds at home again");
+            }
+            Expect(!gs.PickingDestination, "no pick is left running");
+        }
+
         // a yard at work says "Building:" and, on hover, what (Paul 2026-11-19); right-click offers to stop it
         gs.MgText(key);
         if (!AtWork(sys)) GD.Print($"  (no yard at work at {sys} now: \"Building:\" is not checked)");

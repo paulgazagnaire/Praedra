@@ -414,6 +414,30 @@ public sealed partial class ConstructionModule
     public bool CanFoundYardAt(string system) =>
         FoundConstructionYards && !YardsOf(system, YardFamily.Construction).Any() && C.Find(system, YardFamily.Construction) == null;
 
+    /// <summary>
+    /// Why a build at <paramref name="system"/>'s yards could not be sent to <paramref name="destination"/> (null: it could), and the days
+    /// the trip takes (0 when it stays). The destination checks of a BuildOrder, in its order, for the screen's Destination button (Paul
+    /// 2026-12-20: the player picks where a yard's builds go, as Sibyl does). Slots, cost and research are judged by the order itself.
+    /// rule: m2-construction §Build order (destination), §Completion and delivery; m6-supply-network §N-2 (3).
+    /// </summary>
+    public string? CheckBuildDestination(Side side, string system, string className, string destination, out int days)
+    {
+        days = 0;
+        if (!_galaxy.TryFindSystem(destination, out _) || !_galaxy.TryFindSystem(system, out _)) return RejectReason.UnknownSystem;
+        if (!_eco.Costs.TryGet(className, out var row)) return RejectReason.UnknownItem;
+        if (_eco.IsDestroyed(destination)) return RejectReason.SystemDestroyed;
+        bool facility = row.Category == ObjectCategory.Facility;
+        if ((facility || UnitDestinationMustBeControlled) && !Controls(destination, side)) return RejectReason.BadDestination;
+        if (destination == system) return null;
+        int speed = DeliverySpeed(row);
+        if (speed <= 0) return RejectReason.Immobile;
+        if (!NetworkAllows(side, row.Category, system, destination)) return RejectReason.NeedsShip;
+        var way = WayFor(side, row.Category, system, destination, speed);
+        if (!way.Ok) return RejectReason.Unreachable;
+        days = way.TotalTicks;
+        return null;
+    }
+
     /// <summary>Days a founded construction yard of cost <paramref name="cost"/> takes with refined on hand: one standard yard's pace. rule: m2-construction §Founding a construction yard.</summary>
     public int FoundingDays(int cost) => BuildDays(cost, 1, CycleDays(false, FacilityKinds.ClassName(FacilityKind.ConstructionYard)));
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using Praedra.Core.Construction;
 using Praedra.Core.Missions;
 
 namespace PraedraViewer;
@@ -206,6 +207,8 @@ public partial class GameScreen
     internal string HqStatusText => _hqStatusLabel.GetParent<Control>().Visible ? _hqStatusLabel.Text : "";
     internal IReadOnlyList<string> AttentionTitles => _attention.Select(a => a.Title).ToList();
     internal string AttentionWhy(string key) => _attention.FirstOrDefault(a => a.Key == key)?.Why ?? "";
+    /// <summary>The order bar is drawn over the windows (a later sibling of their layer) and shows now.</summary>
+    internal bool OrderBarOverWindows => _orderBar.IsVisibleInTree() && _orderBar.GetParent() is Control p && p.GetParent() == _mgLayer.GetParent() && p.GetIndex() > _mgLayer.GetIndex();
     internal string OrderBarText => _orderBar.Visible ? _orderTitle.Text + "\n" + _orderBody.Text : "";
     /// <summary>The colour of the order bar's second line (amber when a leader heading alone may be caught on arrival).</summary>
     internal Color OrderBodyColor => _orderBody.GetThemeColor("font_color");
@@ -623,6 +626,9 @@ public partial class GameScreen
             // "Charter" or "Charter:Troops": the build tab to show (Facilities, Ships, Fighters, Troops)
             // or a cell of your own planet's window: "Charter:Mines" (Construction, Shipyard, Training, Mines, Refineries, Defences)
             InfraTab? cell = null;
+            // "Charter:Shipyard>Akousma": that yard's builds sent to Akousma; ">pick": the Destination pick running (screenshots only)
+            string sendTo = null;
+            if (what.Contains('>')) { sendTo = what[(what.IndexOf('>') + 1)..].Replace('_', ' '); what = what[..what.IndexOf('>')]; }
             if (what.Contains(':'))
             {
                 string sec = what[(what.IndexOf(':') + 1)..];
@@ -634,6 +640,12 @@ public partial class GameScreen
             if (cell is InfraTab c && _mgWins.FirstOrDefault(x => x.Kind == MgKind.Infra && x.System == what.Replace('_', ' ')) is { } iw)
             {
                 iw.Shows = c; iw.Page = (int)c / CellsPerPage;
+                if (sendTo != null && c is InfraTab.Construction or InfraTab.Shipyard or InfraTab.Training)
+                {
+                    var fam = c == InfraTab.Construction ? YardFamily.Construction : c == InfraTab.Shipyard ? YardFamily.Shipyard : YardFamily.Training;
+                    string yard = what.Replace('_', ' ');
+                    if (sendTo == "pick") StartDestPick(yard, fam); else _buildDest[(yard, fam)] = sendTo == "HQ" ? S.MyHqSystem : sendTo;
+                }
                 RebuildMg(iw);
             }
             return;

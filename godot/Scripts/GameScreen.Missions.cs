@@ -369,6 +369,7 @@ public partial class GameScreen
     {
         if (_plan?.Kind == null) return;
         _pickMission = true; _moveFleet = -1; _moveHq = false; _moveChar = -1;
+        _pickDest = null; _moveFighters = null;   // a yard's Destination pick or a squadron move left open must not steer this pick (Ponytail on #658)
         _view.PickMode = true;
         _mgLayer.Visible = true;   // only a fleet's move sets the windows aside (Ponytail on #348)
         _moveBanner = $"{GameSession.KindWords(_plan.Kind.Value, Me, MergedUprising)}: click the target system (Esc cancels)";
