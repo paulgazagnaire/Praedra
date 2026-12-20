@@ -4,7 +4,7 @@ using static Praedra.Core.Tests.Missions.MissionWorld;
 
 namespace Praedra.Core.Tests.Missions;
 
-// m5-missions §Tests MI89 to MI95: RecallMission (Paul 2026-12-19: gains kept, no refund; a team in flight turns around; a working team makes
+// m5-missions §Tests MI89 to MI96: RecallMission (Paul 2026-12-19: gains kept, no refund; a team in flight turns around; a working team makes
 // one last guard check, then stays at a held target with support above 60, else goes home).
 public class MissionRecallTests
 {
@@ -53,6 +53,32 @@ public class MissionRecallTests
         Assert.Empty(w.Events<MissionLanded>());
         Assert.Equal(T, w.Ch.Get(Ledger)!.System);
         Assert.Null(w.M.Get(id));
+    }
+
+    // m5-missions MI96: MI90, but the Collective loses T while the team flies back: it lands at T in Step 7, does not stop on enemy ground,
+    // and goes on to H (held, 3 ticks) in Step 8: free at H in Step 10
+    [Fact]
+    public void MI96_RecallInFlight_HomeLost_GoesOnToAHeldWorld()
+    {
+        var w = new MissionWorld();
+        w.Hold(H, Side.Collective, 100);
+        w.Hold(T, Side.Collective, 100);
+        w.Agent(Ledger, T, esp: 100);
+        w.Start(Side.Collective, MissionKind.Espionage, new[] { Ledger }, X);
+        w.Game.Step(); // Step 0
+        int id = w.LastMission;
+        w.Run(3);
+        Assert.Null(w.Try(s => new RecallMissionOrder(s, Side.Collective, id))); // Step 4
+        w.Hold(T, Side.Hand, 0);
+        w.Run(3); // Steps 5 to 7: lands at T
+        Assert.Empty(w.Events<MissionReturned>());
+        Assert.Equal(MissionPhase.ReturnPending, w.M.Get(id)!.Phase);
+        w.Game.Step(); // Step 8
+        var on = w.Events<MissionDeparted>().Last();
+        Assert.Equal((true, 8, T, H, 11), (on.Returning, on.Day, on.From, on.Destination, on.ArrivalDay));
+        w.Run(2); // Steps 9, 10
+        Assert.Equal((11, H), (w.Events<MissionReturned>().Single().Day, w.Events<MissionReturned>().Single().At));
+        Assert.Equal(H, w.Ch.Get(Ledger)!.System);
     }
 
     // Outreach from H to T: the Hand holds both, the Collective's support at T is given; Varo lands and works.

@@ -1135,6 +1135,13 @@ public sealed partial class MissionModule
             {
                 if (Empty(m)) { RemoveGroup(ctx, m, m.Path[^1]); continue; }
                 if (Reroute(m, m.Path[^1])) continue;
+                // rule: §Orders (RecallMission): a team that turned back flew to where it started without ReturnTrip; if its side lost that world
+                // meanwhile it goes on from there next Step (home or the nearest held system, §5), as a normal return would have (Ponytail on #653)
+                if (m.Outcome == MissionOutcome.Recalled && m.FromFleet == 0 && _fleets.OwnerOf(m.Path[^1]) != m.Side)
+                {
+                    m.Target = m.Path[^1]; m.Phase = MissionPhase.ReturnPending; m.Departed = false;
+                    continue;
+                }
                 Release(ctx, m, m.Path[^1], t);
             }
             else if (m.Phase == MissionPhase.Outbound) Land(ctx, m, t);

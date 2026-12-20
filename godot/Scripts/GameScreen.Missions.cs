@@ -203,10 +203,11 @@ public partial class GameScreen
         string what = m.Phase switch
         {
             MissionPhase.Outbound when !m.Departed => $"The team has not left yet: it stays at {m.Home}.",
-            MissionPhase.Outbound => $"The team turns back and flies home to {m.Path[0]}.",
+            MissionPhase.Outbound => $"The team turns back to {m.Path[0]} (if you lose it meanwhile, it goes on to your nearest world).",
             _ when S.OwnerOf(m.Target) == Me && S.Host.Economy.SupportOf(m.Target, Me) > Mm.Params.RecallStaySupport
                 => $"You hold {m.Target} with {S.Host.Economy.SupportOf(m.Target, Me)}% support, so the team stays there.",
-            _ => $"The team comes home (it stays only at a world you hold with more than {Mm.Params.RecallStaySupport}% support).",
+            _ => (m.FromFleet != 0 ? "The team goes back to its fleet" : $"The team heads home to {m.Home}, or your nearest world if that has fallen")
+                + $" (it stays only at a world you hold with more than {Mm.Params.RecallStaySupport}% support).",
         };
         if (m.Phase == MissionPhase.Working && S.OwnerOf(m.Target) != Me) what += " Pulling out is risky: enemy guards get one last chance to catch it.";
         Confirm($"Recall {team}?", $"{kind} on {m.Target} ends. Progress so far is kept; nothing is refunded. {what}", "Recall",

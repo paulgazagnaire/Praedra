@@ -88,13 +88,15 @@ public sealed partial class GameSession
         int id = m.Id;
         long seq = Game.Submit(s => new RecallMissionOrder(s, Player, id));
         _missionOrders.Add(seq);
-        return Track(seq, RecallLabel(m));
+        _recallSeq[id] = seq;
+        return Track(seq, $"Recall the {KindWords(m.Kind, Player, MergedUprising)} mission on {m.Target}");
     }
 
-    string RecallLabel(MissionGroup m) => $"Recall the {KindWords(m.Kind, Player, MergedUprising)} mission on {m.Target}";
+    // the queued recall order of each mission, by mission id (two teams on the same kind and target have the same words; Ponytail on #653)
+    readonly Dictionary<int, long> _recallSeq = new();
 
     /// <summary>A recall order is waiting for this mission.</summary>
-    public bool RecallPending(MissionGroup m) => _pending.ContainsValue(RecallLabel(m));
+    public bool RecallPending(MissionGroup m) => _recallSeq.TryGetValue(m.Id, out long seq) && _pending.ContainsKey(seq);
 
     /// <summary>A cancel order is waiting for this mission.</summary>
     public bool CancelPending(MissionGroup m) => CancelSeqOf(m) >= 0;
