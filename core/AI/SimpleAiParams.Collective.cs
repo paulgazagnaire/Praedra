@@ -288,4 +288,16 @@ public sealed partial record SimpleAiParams
     /// default and the AI must cope.
     /// </summary>
     public int CutOffTrainingYards { get; init; } = 2;
+
+    /// <summary>
+    /// FastPaceRaidValuePerFacility (Rooster 2026-12-20, #657; rule: m2-construction §Faster economy buildings): while mines, refineries and
+    /// construction yards build at the fast pace (FastEconomyBuildings on), a raid's worth per facility seen, in place of RaidValuePerFacility.
+    /// A shelled mine or refinery then comes back in half the time, so a pile sent to raid buys little the Hand does not rebuild, while a world
+    /// taken stays taken. Unwalled-Hand floor (Medium vs Medium, Hand FortifyWorlds 0, MedE, seeds 1-24, day 3000, Hand / Collective / open):
+    /// 40 (the Classic-pace value) 1 / 6 / 17, 20 1 / 10 / 13, 10 2 / 10 / 12, 0 0 / 16 / 8; at the Classic pace 0 is no gain (12 wins vs 15),
+    /// so only the fast pace reads it. Medium mirror, MedE 5001-5128: 40 gives 7 / 49 / 72 with 24 Hearths lost, 0 gives 1 / 60 / 67 with 20. Hard keeps 40
+    /// (AiLevels.HardFastPaceRaidValue: there 0 cost Hearths). A pile at a world it cannot take still raids there (RaidTarget; leaving instead
+    /// was worse: unwalled 12 of 24). DEFAULT 0.
+    /// </summary>
+    public int FastPaceRaidValuePerFacility { get; init; }
 }
