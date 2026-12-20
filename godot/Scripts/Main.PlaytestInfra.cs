@@ -53,16 +53,19 @@ public partial class Main
         var st0 = gs.InfraState(sys);
         Expect(st0 is { Width: 934 } && st0.Value.Want <= st0.Value.Width + 0.5f,
             $"your planet's Infrastructure window ({sys}) is 934 wide (two columns) and nothing in it asks for more ({st0?.Want:0} wanted in {st0?.Width:0})");
-        // beside Sibyl's open panel two columns don't fit: it narrows to what is left, clear of the panel, on both pages of the strip, and
-        // takes its two columns and its place again when the panel shuts (Ponytail on #627 and #628)
+        // beside Sibyl's open panel: since the panel is one column wide (Paul 2026-12-20) two columns fit left of it, so a window there keeps its
+        // width and its place; one that stood over the panel's column narrows to what is left, clear of the panel, on both pages of the strip,
+        // and takes its two columns and its place again when the panel shuts (Ponytail on #627 and #628)
         var home = gs.MgRect(key).Value.Position;
+        bool fitsBeside = home.X + 934 <= gs.DrawerLeft + 4;
         gs.ShotOpenSection("Needs"); gs.PlayRefresh();
         for (int page = 0; page < 2; page++)
         {
             if (page == 1) { gs.Click($"Strip next {sys}"); gs.PlayRefresh(); }
             var r = gs.MgRect(key).Value;
             var sb = gs.InfraState(sys);
-            Expect(gs.DrawerShown && r.Position.X >= 16 && r.End.X <= gs.DrawerLeft + 4 && sb is { } sw && sw.Page == page && sw.Width < 934 && sw.Want <= sw.Width + 0.5f,
+            Expect(gs.DrawerShown && r.Position.X >= 16 && r.End.X <= gs.DrawerLeft + 4 && sb is { } sw && sw.Page == page && sw.Want <= sw.Width + 0.5f
+                    && (fitsBeside ? sw.Width == 934 && r.Position == home : sw.Width < 934),
                 $"beside Sibyl's open panel, page {page}: the Infrastructure window stands {r.Position.X:0} to {r.End.X:0} (the panel from {gs.DrawerLeft:0}), {sb?.Want:0} wanted in {sb?.Width:0}");
         }
         gs.Click($"Strip back {sys}");
