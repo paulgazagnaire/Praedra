@@ -34,12 +34,29 @@ public partial class GameScreen
         MissionHead(w, p);
         if (w.Min) return;
         KeepTeam(p);
+        w.Body.AddThemeConstantOverride("separation", WinPad);   // compact: 16 between the parts, so the Team list starts high (1440 x 810)
 
-        TypeSection(w, p);
-        if (p.ListOpen) return;   // the open list stands alone: a click on a type closes it
-
-        if (p.Kind is MissionKind k && k != MissionKind.TrainTalent) TargetSection(p, k);
-        else if (p.Kind == MissionKind.TrainTalent) { var sec = MissionSection("Where"); using (Into(sec)) TrainingStep(p); }
+        if (p.ListOpen || p.Kind is not MissionKind k) { TypeSection(w, p); if (p.ListOpen) return; }   // the open list stands alone
+        else if (k is MissionKind.Rescue or MissionKind.Abduction or MissionKind.Assassination)
+        {
+            TypeSection(w, p);   // a list of leaders to pick from needs the full width
+            TargetSection(p, k);
+        }
+        else
+        {
+            // the type and the target side by side: half the height of one under the other
+            var cols = Boxed(new HBoxContainer(), WinPad);
+            Add(cols);
+            var left = Boxed(new VBoxContainer(), 0); left.SizeFlagsHorizontal = SizeFlags.ExpandFill; left.SizeFlagsStretchRatio = 1;
+            var right = Boxed(new VBoxContainer(), 0); right.SizeFlagsHorizontal = SizeFlags.ExpandFill; right.SizeFlagsStretchRatio = 1;
+            cols.AddChild(left); cols.AddChild(right);
+            using (Into(left)) TypeSection(w, p);
+            using (Into(right))
+            {
+                if (k == MissionKind.TrainTalent) { var sec = MissionSection("Where"); using (Into(sec)) TrainingStep(p); }
+                else TargetSection(p, k);
+            }
+        }
 
         // the two tabs, Team and Decoys, between the target and the foot: built in a box of their own so the strip sits on its page
         bool foilable = p.Kind is not MissionKind fk || Mm.Data.Get(SendKind(fk, p.Target)).Foilable;
@@ -92,21 +109,17 @@ public partial class GameScreen
         var parts = Boxed(new VBoxContainer(), 8);
         pad.AddChild(parts);
         var row = Boxed(new HBoxContainer(), NameGap);
-        const string upper = "MISSION";
+        string upper = $"MISSION FROM {p.Home}".ToUpperInvariant();
         float room = WidthOf(w) - 2 * EdgeW - 2 * FleetHeadPad - NameGap - 3 * WinButton - 2 * 4;
         var name = Look.Words(upper, Ui.TitleSize(upper, room), Look.Text);
         name.AddThemeFontOverride("font", Ui.TitleFont);
         name.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         name.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         row.AddChild(name);
+        name.ClipText = true;
+        name.TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis;
         row.AddChild(WinButtons(w));
         parts.AddChild(row);
-        if (!w.Min)
-        {
-            var sub = Look.Words($"Team at {p.Home}", 12, Look.Muted);
-            sub.SetMeta(UiTest.FullName, "Mission home");
-            parts.AddChild(sub);
-        }
         w.Head.AddChild(head);
     }
 
@@ -123,8 +136,11 @@ public partial class GameScreen
         var dd = FleetAction(words, "Mission type", () => { p.ListOpen = !p.ListOpen; PlanChanged(); },
             "Every mission type, with what it does and the skill it needs. Grey ones can't go now: the reason is beside them.", menu: true);
         dd.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        dd.CustomMinimumSize = new Vector2(280, 0);
-        sec.AddChild(dd);
+        dd.CustomMinimumSize = new Vector2(p.ListOpen ? 280 : 200, 0);
+        var top = new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore };   // the skill beside the dropdown, under it in a narrow column
+        top.AddThemeConstantOverride("h_separation", 12); top.AddThemeConstantOverride("v_separation", 8);
+        top.AddChild(dd);
+        sec.AddChild(top);
         if (p.ListOpen)
         {
             var list = Boxed(new VBoxContainer(), 0);
@@ -136,17 +152,18 @@ public partial class GameScreen
             return;
         }
         if (p.Kind is not MissionKind sel) return;
-        var line = Look.Words(GameSession.KindShort(sel, Me, MergedUprising), 16, Look.Text);
+        var line = Look.Words(GameSession.KindShort(sel, Me, MergedUprising), 12, Look.Text);
         line.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         line.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         line.MouseFilter = MouseFilterEnum.Pass;
         line.TooltipText = Ui.Wrap(GameSession.KindHelp(sel, Me, MergedUprising, S.Fog.Params));   // the long explanation stays in the hover
         line.SetMeta(UiTest.FullName, "Mission type help");
         sec.AddChild(line);
-        var needs = Boxed(new HBoxContainer(), 8);
+        var needs = Boxed(new HBoxContainer(), 8);   // beside the dropdown: the skill it needs
+        needs.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         needs.AddChild(Look.Words("Needs:", 12, Look.Muted));
         needs.AddChild(SkillChip(sel, true));
-        sec.AddChild(needs);
+        top.AddChild(needs);
         if (KindRefusal(sel) is string why)
         {
             var no = Look.Words($"Can't go now: {why}.", 12, Bad);
