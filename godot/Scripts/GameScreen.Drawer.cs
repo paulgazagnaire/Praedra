@@ -13,7 +13,7 @@ namespace PraedraViewer;
 /// the floating pieces show (a system's details, Fleets, Leaders, Missions, the log, Needs you), with tabs to step between those, and
 /// closed again with the bar's Sibyl cell (× while it is open) or Esc. A click on the map only fills the selection card; the panel follows
 /// the selection while it is open. The helpers here (Line, Heading, Act, Card) are what every tab builds with, so the tabs look alike.
-/// Its look is Paul's frame "ui-update-nov-26" (2026-11-26): docked to the right edge under the bar, 512 px wide, the head in the colour
+/// Its look is Paul's frame "ui-update-nov-26" (2026-11-26): docked to the right edge under the bar, one column wide (474 since 2026-12-20; the frame had 512), the head in the colour
 /// of the bar's Sibyl cell, Pixel Operator and blue-greys (<see cref="SibylLook"/>).
 /// </summary>
 public partial class GameScreen
@@ -27,7 +27,10 @@ public partial class GameScreen
     VBoxContainer _pv;          // the content of the current tab (the Log tab has its own)
     VBoxContainer _into;        // where Line/Act/Heading add: _pv, or the card being filled
     Control _logHost;
-    const int DrawerWidth = 512;   // the frame's panel
+    /// <summary>Sibyl's panel is the third column of a 1440 wide screen, from its left edge to the screen's: 1440 - 966 = 474 (Paul 2026-12-20,
+    /// "Sibyl should match the column width, so the middle column doesn't jump when Sibyl opens"; it was the frame's 512, which reached over
+    /// the middle column, so a window there stepped aside).</summary>
+    const int DrawerWidth = 1440 - 16 - 2 * (MgWidth + SlotGap);
 
     Side Me => S.Player;
     FleetModule Fm => S.Host.Fleets;
@@ -68,7 +71,7 @@ public partial class GameScreen
         return drawer;
     }
 
-    /// <summary>The page's width: the panel less the 16 px margins, and 4 px spare for the scroll grabber (480, the frame's cards, without it).</summary>
+    /// <summary>The page's width: the panel less the 16 px margins, and 4 px spare for the scroll grabber (438; the frame's cards were 480 on its 512 panel).</summary>
     const int PageWidth = DrawerWidth - 2 * WinPad - 4;
 
     // ================================================================== the head and the strip (the Fleet window's design)
@@ -195,7 +198,7 @@ public partial class GameScreen
             count.Visible = false;
             row.AddChild(count);
             _tabCounts[tab] = count;
-            // each cell takes the strip's width in proportion to its words and 16 px each side, so the frame's six fill 512 px exactly;
+            // each cell takes the strip's width in proportion to its words and 16 px each side (the frame's six filled its 512 px exactly);
             // when counts make them wider than the strip they share the loss, down to 8 px each side (the words stay centred)
             Fill(b, row, TabPadMin, 11, new Vector2(0, 43));
             void Share() => b.SizeFlagsStretchRatio = row.GetCombinedMinimumSize().X + 2 * TabPadX;

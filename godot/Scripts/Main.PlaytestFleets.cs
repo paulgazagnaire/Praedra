@@ -581,8 +581,22 @@ public partial class Main
             {
                 foreach (var m in mine) gs.OpenMgmt(GameScreen.MgKind.Fleet, fleet: m.Id);
                 gs.PlayRefresh();
+                var shut = mine.Select(m => (key: $"Fleet {m.Id}", r: gs.MgRect($"Fleet {m.Id}").Value)).ToList();
                 gs.ShotOpenSection("Needs"); gs.PlayRefresh();
                 var rects = mine.Select(m => (key: $"Fleet {m.Id}", r: gs.MgRect($"Fleet {m.Id}").Value)).ToList();
+                // Paul 2026-12-20: Sibyl's panel is the third column, so the windows in the first two don't jump when it opens
+                Expect(Mathf.IsEqualApprox(gs.DrawerLeft, gs.ThirdColumnX), $"Sibyl's panel starts at the third column ({gs.DrawerLeft:0}, the column at {gs.ThirdColumnX:0})");
+                var keep = shut.Where(x => x.r.End.X <= gs.DrawerLeft + 4).ToList();
+                Expect(keep.Count >= 2 && keep.All(x => rects.First(y => y.key == x.key).r.Position == x.r.Position),
+                    "the windows left of the panel stay where they were when it opens: " + string.Join(", ", keep.Select(x => $"{x.key} {x.r.Position.X:0} -> {rects.First(y => y.key == x.key).r.Position.X:0}")));
+                var strip = gs.SibylStripNeed("99+");
+                Expect(strip.Need <= strip.Width, $"the tab strip fits the panel with 99+ on every tab ({strip.Need:0} wanted in {strip.Width:0})");
+                foreach (var tab in new[] { "Needs", "Selected", "Fleets", "Leaders", "Missions", "Log" })
+                {
+                    gs.ShotOpenSection(tab); gs.PlayRefresh();
+                    Expect(Mathf.IsEqualApprox(gs.DrawerShownWidth, strip.Width), $"Sibyl's {tab} tab keeps the panel one column wide ({gs.DrawerShownWidth:0}, the column {strip.Width:0})");
+                }
+                gs.ShotOpenSection("Needs"); gs.PlayRefresh();
                 Expect(rects.All(x => x.r.End.X <= gs.DrawerLeft + 4), "no window stays over Sibyl's open panel: " + string.Join(", ", rects.Select(x => $"{x.key} {x.r.Position.X:0}-{x.r.End.X:0}")));
                 for (int a = 0; a < rects.Count; a++)
                     for (int b = a + 1; b < rects.Count; b++)

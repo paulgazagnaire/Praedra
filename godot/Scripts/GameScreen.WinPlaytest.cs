@@ -111,6 +111,20 @@ public partial class GameScreen
     /// <summary>The left edge of Sibyl's panel, on the screen.</summary>
     internal float DrawerLeft => _mgLayer.Size.X - DrawerWidth;
     internal void PlayCloseDrawer() => CloseDrawer();
+    /// <summary>The third column's left edge (966 on a 1440 wide screen): Sibyl's panel starts there (Paul 2026-12-20).</summary>
+    /// <summary>How wide Sibyl's panel stands on the screen now (wider than DrawerWidth when a tab's page asks for more).</summary>
+    internal float DrawerShownWidth => _drawer.Size.X;
+    internal float ThirdColumnX => 16 + 2 * (MgWidth + SlotGap);
+    /// <summary>How wide the tab strip asks to be with this count on every tab (the worst case is "99+" everywhere), and the panel's width;
+    /// the counts are put back as they were.</summary>
+    internal (float Need, float Width) SibylStripNeed(string count)
+    {
+        var was = _tabCounts.ToDictionary(p => p.Key, p => (p.Value.Text, p.Value.Visible));
+        foreach (var t in _tabCounts.Keys.ToList()) { _tabCounts[t].Text = count; _tabCounts[t].Visible = true; }
+        float need = _tabRow.GetCombinedMinimumSize().X;
+        foreach (var (t, (text, vis)) in was) { _tabCounts[t].Text = text; _tabCounts[t].Visible = vis; }
+        return (need, DrawerWidth);
+    }
     /// <summary>Each open window whose content wants more than its column width (W4: 459, or 934 (two columns) for the wide Infrastructure window), with that width.</summary>
     internal List<string> MgTooWide()
     {
