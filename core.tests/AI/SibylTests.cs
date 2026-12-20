@@ -592,4 +592,20 @@ public class SibylTests
         Riot(h2, world);
         Assert.Contains(s2.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
     }
+
+    // S23 (Ponytail on #654): a troop ship queued at a shipyard for the spares' world marks it as a loading point too
+    [Fact]
+    public void S23_ATroopShipQueuedForTheWorld_KeepsItsRegiments()
+    {
+        var h = NewHost();
+        string world = QuietWorld(h), load = SpareWorldNear(h, world);
+        string yard = HandFacilities(h, FacilityKind.OrbitalShipyard).First().System!;
+        h.Construction.SubmitBuild(Side.Hand, yard, YardFamily.Shipyard, "Bond", 1, load);
+        var s = new Sibyl(h, Side.Hand);
+        s.Submit(SibylJob.ManageGarrisons, true);
+        h.Game.Step();
+        Assert.Contains(h.Game.State.Construction.AllProjects(), p => p.Family == YardFamily.Shipyard && p.Destination == load);
+        Riot(h, world);
+        Assert.DoesNotContain(s.PlanDay(), x => x.Detail.Contains(" moved from " + load + " ", StringComparison.Ordinal));
+    }
 }
