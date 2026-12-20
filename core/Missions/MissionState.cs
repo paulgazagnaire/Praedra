@@ -12,6 +12,8 @@ public enum MissionOutcome
     None, Succeeded, Failed, Foiled, Cancelled, TargetInvalid,
     /// <summary>The target system was destroyed by the harvester. rule: m5-harvester §2 effect 3 (cause TargetDestroyed).</summary>
     TargetDestroyed,
+    /// <summary>The player recalled the mission (RecallMissionOrder). rule: m5-missions §Orders (RecallMission, Paul 2026-12-19).</summary>
+    Recalled,
 }
 
 /// <summary>

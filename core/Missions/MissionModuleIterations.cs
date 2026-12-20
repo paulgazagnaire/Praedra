@@ -168,7 +168,7 @@ public sealed partial class MissionModule
     private bool RunCheck(StepContext ctx, MissionGroup m, int t, CheckPoint point, MissionRecord rec)
     {
         if (!rec.GuardChecks) return false;
-        var kind = KindAt(KindWord(m.Kind), point);
+        var kind = KindAt(KindWord(m.Kind), point == CheckPoint.Recall ? CheckPoint.Job : point); // rule: m5-missions §Orders (RecallMission): the job check's kind
         if (kind == CheckKind.None) return false;
         bool atOrigin = point <= CheckPoint.LeaveOrbit;
         string place = atOrigin ? m.Home : m.Target;
@@ -408,14 +408,17 @@ public sealed partial class MissionModule
             && _eco.SupportOf(m.Target, m.Side) >= _support.Params.SupportMax;
 
     // The team ends Succeeded and stays at the target, free (no trip home). rule: m5-missions §6 Diplomacy (full support) (Paul 2026-12-19).
-    private void Station(StepContext ctx, MissionGroup m, int t)
+    private void Station(StepContext ctx, MissionGroup m, int t) => StayAt(ctx, m, m.Target, t, MissionOutcome.Succeeded);
+
+    // The mission ends (MissionEnded) and whoever is left of the group stands free at a system, with no trip.
+    private void StayAt(StepContext ctx, MissionGroup m, string at, int t, MissionOutcome outcome)
     {
-        m.Outcome = MissionOutcome.Succeeded;
+        m.Outcome = outcome;
         int id = m.Id; var side = m.Side; var kind = m.Kind; string target = m.Target;
-        ctx.Emit((i, _) => new MissionEnded(i, t, id, side, kind, target, MissionOutcome.Succeeded));
+        ctx.Emit((i, _) => new MissionEnded(i, t, id, side, kind, target, outcome));
         Prune(m);
-        if (Empty(m)) RemoveGroup(ctx, m, target);
-        else Release(ctx, m, target, t);
+        if (Empty(m)) RemoveGroup(ctx, m, at);
+        else Release(ctx, m, at, t);
     }
 
     /// <summary>The end codes of a foiled mission: 3 + (furthest phase &gt; 4). rule: §4 (Traced B2d §6, 0x58a1c0).</summary>

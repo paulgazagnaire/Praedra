@@ -27,6 +27,13 @@ public sealed record UnloadSpecialForcesOrder(long Sequence, Side Side, int Flee
 /// <summary>Cancel a working mission: the iteration is dropped and the team returns. rule: m5-missions §Orders (CancelMission).</summary>
 public sealed record CancelMissionOrder(long Sequence, Side Side, int Mission) : Order(Sequence, Side);
 
+/// <summary>
+/// Recall a mission at any time before its team is on the way home: gains so far are kept, nothing is refunded. Not yet left: free at home at
+/// once; flying out: turns back; working: one last guard check, then it stays at the target if its side holds it with support above
+/// RecallStaySupport, else it goes home. Decided (Paul 2026-12-19). rule: m5-missions §Orders (RecallMission).
+/// </summary>
+public sealed record RecallMissionOrder(long Sequence, Side Side, int Mission) : Order(Sequence, Side);
+
 /// <summary>The rejection reasons of the mission orders (the sheet's names; RuleMissing marks a mission the rule book cannot run yet). rule: m5-missions §Orders.</summary>
 public static class MissionReject
 {
@@ -37,7 +44,8 @@ public static class MissionReject
         BooksGone = "BooksGone", // rule: m5-missions §6b (Target: the books not yet burned)
         BooksTeamOut = "BooksTeamOut", // rule: m5-missions §6b (Target: one team at a time, BooksOneTeam)
         NoTrainer = "NoTrainer", NoStudent = "NoStudent", // rule: m5-characters-and-talent §Talent (Train Talent: the team, Paul 2026-11-25)
-        OrbitOff = "OrbitOff"; // rule: m5-missions §Spying from orbit (switch OrbitMissions off: special forces never board)
+        OrbitOff = "OrbitOff", // rule: m5-missions §Spying from orbit (switch OrbitMissions off: special forces never board)
+        AlreadyReturning = "AlreadyReturning"; // rule: m5-missions §Orders (RecallMission: the team is already on its way home)
 }
 
 /// <summary>Why the character sheet's exposure hook is called. rule: m5-missions §4.</summary>

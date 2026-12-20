@@ -162,6 +162,12 @@ public sealed record MissionParams
     /// rule load on, as it is a fix. rule: m5-missions §6 Diplomacy (full support).
     /// </summary>
     public bool DiplomacyEndsAtFullSupport { get; init; } = true;
+    /// <summary>
+    /// A recalled working team stays at its target when its side holds the target with support strictly above this (0..SupportMax); otherwise it
+    /// goes home. Decided (Paul 2026-12-19: "Stays at the conquered system if support >60%, otherwise go back to the previous station").
+    /// rule: m5-missions §Orders (RecallMission).
+    /// </summary>
+    public int RecallStaySupport { get; init; } = 60;
     /// <summary>The target-system term of the Recruitment success input, not read yet. rule: m5-missions §Defaults (RecruitSystemTerm), Missing rules 10.</summary>
     public const int RecruitSystemTermDefault = 0;
     /// <summary>Subtracted from leadership in the Recruitment input. DEFAULT <see cref="RecruitSystemTermDefault"/> (Missing).</summary>

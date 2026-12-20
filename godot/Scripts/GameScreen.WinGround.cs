@@ -426,6 +426,7 @@ public partial class GameScreen
             var card = FleetCard(UnitPic(UnitIcon.Kind.Agent, Me == Side.Hand, 1, d == null ? Look.Soft : Ui.You, o.Class), name, SpecialForceState(o));
             card.TooltipText = Ui.Wrap(name + (ClassTip(o.Class) is string ct ? "\n" + ct : "") + (d != null ? "\nRight-click to send it on a mission. Drag it onto another system to move it there." : ""));
             if (d is { } drag) { card.SetMeta(UiTest.FullName, drag.Key); MakeDraggable(card, new List<Drag> { drag }, name); MissionMenu(card, n, null, o.Id); }
+            else if (S.MissionOfSpecialForce(o.Id) != null) RecallMenu(card, null, o.Id);
             sz.Flow.AddChild(card);
             shown++;
         }

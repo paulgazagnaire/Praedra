@@ -89,6 +89,7 @@ public sealed partial class MissionModule
         game.RegisterOrderHandler<StartMissionOrder>(m.HandleStart);
         game.RegisterOrderHandler<MoveGroupOrder>(m.HandleMoveGroup);
         game.RegisterOrderHandler<CancelMissionOrder>(m.HandleCancel);
+        game.RegisterOrderHandler<RecallMissionOrder>(m.HandleRecall);
         game.RegisterOrderHandler<LoadSpecialForcesOrder>(m.HandleLoadSf);
         game.RegisterOrderHandler<UnloadSpecialForcesOrder>(m.HandleUnloadSf);
         game.RegisterHook("2", m.Departures);
@@ -223,8 +224,12 @@ public sealed partial class MissionModule
     /// </summary>
     public sealed record Defender(EconObject Unit, int Detection, int OfficerEspionage, int OfficerCombat = 0, int Fleet = 0, int Ship = 0);
 
-    /// <summary>The check points of a mission: phases 2 and 3 (leaving, at the origin), 7 (arriving) and 9 (each job). rule: §1 (Traced B2d §1).</summary>
-    public enum CheckPoint { LeavePlanet = 0, LeaveOrbit = 1, Arrive = 2, Job = 3 }
+    /// <summary>
+    /// The check points of a mission: phases 2 and 3 (leaving, at the origin), 7 (arriving) and 9 (each job). rule: §1 (Traced B2d §1).
+    /// <see cref="Recall"/> is ours: a recalled working team's last check, the job check's kind and guards with no betrayal draw.
+    /// rule: m5-missions §Orders (RecallMission, Paul 2026-12-19).
+    /// </summary>
+    public enum CheckPoint { LeavePlanet = 0, LeaveOrbit = 1, Arrive = 2, Job = 3, Recall = 4 }
 
     /// <summary>The kind of a check (one nibble of the kind word): 1 orbit, 2 planet, 3 orbit then planet in pass 2, 4 next to the target. rule: §1 (B2d §2).</summary>
     public enum CheckKind { None = 0, Orbit = 1, Planet = 2, OrbitThenPlanet = 3, NextToTarget = 4 }
@@ -867,6 +872,38 @@ public sealed partial class MissionModule
         if (m.Phase != MissionPhase.Working) return OrderResult.Reject(RejectReason.InTransit);
         End(ctx, m, MissionOutcome.Cancelled, ctx.Day);
         return OrderResult.Accept((i, d) => new OrderAccepted(i, d, o.Sequence));
+    }
+
+    // rule: §Orders (RecallMission, Paul 2026-12-19): the side calls its team back at any time before it is on its way home. Gains so far are
+    // kept, nothing is refunded. Not yet left: free at home at once. Flying out: it turns back along its path and is home after as many days as
+    // it has flown. Working: the iteration is dropped; one last guard check at the target (the job check's guards, no betrayal draw: a foil ends it
+    // Foiled as usual, even with MissionGuardChecks off, since the job check always runs); then the team stays at the target when its side holds it with support above RecallStaySupport, else it goes home in step 2.
+    private OrderResult HandleRecall(StepContext ctx, RecallMissionOrder o)
+    {
+        if (!S.Missions.TryGetValue(o.Mission, out var m) || m.Kind == MissionKind.Move) return OrderResult.Reject(MissionReject.UnknownMission);
+        if (m.Side != o.Side) return OrderResult.Reject(RejectReason.NotYours);
+        if (m.Phase is MissionPhase.ReturnPending or MissionPhase.Returning) return OrderResult.Reject(MissionReject.AlreadyReturning);
+        var accept = OrderResult.Accept((i, d) => new OrderAccepted(i, d, o.Sequence));
+        int k = ctx.Day, t = k + 1;
+        if (m.Phase == MissionPhase.Outbound && !m.Departed) { StayAt(ctx, m, m.Home, t, MissionOutcome.Recalled); return accept; }
+        if (m.Phase == MissionPhase.Outbound)
+        {
+            // it left in step 2 of Step K0 = A - ticks and has flown K - K0 days (at least 1: it left in an earlier Step). The path is reversed and
+            // TotalTicks kept, so the map reads its place on the path right; it lands home in step 3 of Step K + flown - 1.
+            int flown = Math.Max(1, k - (m.ArrivalDay - m.TotalTicks));
+            m.Outcome = MissionOutcome.Recalled;
+            int id = m.Id; var side = m.Side; var kind = m.Kind; string target = m.Target;
+            ctx.Emit((i, _) => new MissionEnded(i, t, id, side, kind, target, MissionOutcome.Recalled));
+            m.Path.Reverse();
+            m.ArrivalDay = k + flown;
+            m.Phase = MissionPhase.Returning;
+            Departed(ctx, m, true);
+            return accept;
+        }
+        if (RunCheck(ctx, m, t, CheckPoint.Recall, Data.Get(m.Kind))) return accept;
+        if (_fleets.OwnerOf(m.Target) == m.Side && _eco.SupportOf(m.Target, m.Side) > Params.RecallStaySupport) StayAt(ctx, m, m.Target, t, MissionOutcome.Recalled);
+        else End(ctx, m, MissionOutcome.Recalled, t);
+        return accept;
     }
 
     private void Started(StepContext ctx, MissionGroup m)

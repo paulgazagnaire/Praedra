@@ -40,6 +40,7 @@ public partial class GameScreen
         tile.SetMeta(UiTest.FullName, "Leader " + name);
         if (can) MakeDraggable(tile, new List<Drag> { d }, name);
         if (mission) MissionMenu(tile, c.System, c.Id, null);
+        else if (S.MissionOf(c.Id) != null) RecallMenu(tile, c.Id, null);
         return tile;
     }
 
