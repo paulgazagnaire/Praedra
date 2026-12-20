@@ -126,15 +126,15 @@ public class AiLevelTests
     }
 
     // m2-construction §Faster economy buildings FE-AI (Rooster 2026-12-20, #657): while mines, refineries and construction yards build at the
-    // fast pace a raid is undone in half the time, so the Medium Collective values raids at 0 there and takes worlds instead; Hard keeps its
-    // Classic-pace raid value (with 0 its Hearth fell more often). The Classic pace reads RaidValuePerFacility as before.
+    // fast pace a raid is undone in half the time, so the Medium Collective values raids low there (5, not 0: raids stay, Ponytail on #657) and
+    // takes worlds instead; Hard keeps its Classic-pace raid value (with 0 its Hearth fell more often). The Classic pace reads RaidValuePerFacility as before.
     [Fact]
     public void FastPaceRaids()
     {
         var m = AiLevels.For(AiLevel.Medium); var h = AiLevels.For(AiLevel.Hard);
-        Assert.Equal(0, new SimpleAiParams().FastPaceRaidValuePerFacility);
-        Assert.Equal(0, m.FastPaceRaidValuePerFacility);
-        Assert.True(m.RaidValuePerFacility > 0);
+        Assert.Equal(5, new SimpleAiParams().FastPaceRaidValuePerFacility);
+        Assert.Equal(5, m.FastPaceRaidValuePerFacility);
+        Assert.True(m.FastPaceRaidValuePerFacility > 0 && m.FastPaceRaidValuePerFacility < m.RaidValuePerFacility);
         Assert.Equal(h.RaidValuePerFacility, h.FastPaceRaidValuePerFacility);
     }
 

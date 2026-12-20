@@ -452,7 +452,7 @@ public static class AiLevels
 
     /// <summary>
     /// FastPaceRaidValuePerFacility at Hard (Rooster 2026-12-20, #657): Hard keeps raiding at the fast pace as at the Classic one (the DEFAULT
-    /// 0 is for Medium). Hard mirror, MedE 5001-5128, day 3000, fast pace, Hand / Collective / open and Hearths lost: 40 gives 17 / 28 / 83 and 58;
+    /// 5 is for Medium). Hard mirror, MedE 5001-5128, day 3000, fast pace, Hand / Collective / open and Hearths lost: 40 gives 17 / 28 / 83 and 58;
     /// 0 gives 15 / 38 / 75 and 74 (paired 34 Hearths lost, 18 saved). The Hearth comes first. Medium mirror on the same seeds: 40 gives
     /// 7 / 49 / 72 and 24; 0 gives 1 / 60 / 67 and 20.
     /// </summary>

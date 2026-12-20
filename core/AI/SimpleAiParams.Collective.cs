@@ -292,12 +292,14 @@ public sealed partial record SimpleAiParams
     /// <summary>
     /// FastPaceRaidValuePerFacility (Rooster 2026-12-20, #657; rule: m2-construction §Faster economy buildings): while mines, refineries and
     /// construction yards build at the fast pace (FastEconomyBuildings on), a raid's worth per facility seen, in place of RaidValuePerFacility.
-    /// A shelled mine or refinery then comes back in half the time, so a pile sent to raid buys little the Hand does not rebuild, while a world
-    /// taken stays taken. Unwalled-Hand floor (Medium vs Medium, Hand FortifyWorlds 0, MedE, seeds 1-24, day 3000, Hand / Collective / open):
-    /// 40 (the Classic-pace value) 1 / 6 / 17, 20 1 / 10 / 13, 10 2 / 10 / 12, 0 0 / 16 / 8; at the Classic pace 0 is no gain (12 wins vs 15),
-    /// so only the fast pace reads it. Medium mirror, MedE 5001-5128: 40 gives 7 / 49 / 72 with 24 Hearths lost, 0 gives 1 / 60 / 67 with 20. Hard keeps 40
-    /// (AiLevels.HardFastPaceRaidValue: there 0 cost Hearths). A pile at a world it cannot take still raids there (RaidTarget; leaving instead
-    /// was worse: unwalled 12 of 24). DEFAULT 0.
+    /// A shelled mine or refinery then comes back in half the time, so a pile sent to raid buys less than a world taken, which stays taken; a
+    /// low value keeps the raids for worlds worth them and sends the rest of the piles to conquer. Medium mirror, MedE 5001-5128, day 3000
+    /// (raids = civilian shellings per year after day 1000; Hand / Collective / open; Hearths lost): 40 (the Classic-pace value) 14.3,
+    /// 7 / 49 / 72, 24; 20 14.2, 4 / 50 / 74, 17; 10 13.9, 4 / 64 / 60, 21; 5 12.0, 4 / 67 / 57, 23; 0 4.7, 1 / 60 / 67, 20 (0 all but ends
+    /// the guerrilla's raids: Ponytail on #657). Unwalled-Hand floor (Medium vs Medium, Hand FortifyWorlds 0, MedE 1-24): 40 6 wins, 20 and 10
+    /// 10, 5 13, 0 16 (bar 12); Medium mirror 1-8: 40 1, 10 5, 5 5 (Hand 0), 0 3 (Hand 1). At the Classic pace 0 was no gain (12 wins vs 15),
+    /// so only the fast pace reads it. Hard keeps 40 (AiLevels.HardFastPaceRaidValue: there 0 cost Hearths). A pile at a world it cannot take
+    /// still raids there (RaidTarget; leaving instead was worse: unwalled 12 of 24). DEFAULT 5.
     /// </summary>
-    public int FastPaceRaidValuePerFacility { get; init; }
+    public int FastPaceRaidValuePerFacility { get; init; } = 5;
 }

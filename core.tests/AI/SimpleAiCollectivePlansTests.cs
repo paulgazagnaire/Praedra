@@ -145,7 +145,7 @@ public class SimpleAiCollectivePlansTests
         var r = MultiSeed.Play(new[] { 1, 2, 3, 4, 5, 6, 7, 8 }, seed =>
         {
             var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE,
-                Settings = new GameSettings { InfluenceZones = true } });
+                Settings = new GameSettings { InfluenceZones = true, FastEconomyBuildings = false } }); // the Classic build pace the floor was measured under (#657)
             var m = new AiMatch(host, WalledHand(), ShieldWise(true));
             int loads = 0, launches = 0;
             while (host.Game.Day < 1200 && host.Victory.Winner == null)
