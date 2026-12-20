@@ -18,10 +18,10 @@ public class SimpleAiFoundYardsTests
 
     // Seed 1 MedA, Medium mirror; on day 100 every Collective construction yard, finished or still being built, is taken away (test setup), then
     // 30 days pass; Built: by day 190 (a founding takes FoundingDays, 40 at the yard's cost) a finished Collective construction yard stands where it
-    // was founded.
+    // was founded. At the Classic build pace (FastEconomyBuildings off): at the faster DEFAULT pace the founding is already finished on day 130.
     private (int Yards, int Founding, string Where, bool Built) AfterLosingTheYards(int below, bool rule = true)
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { FoundConstructionYards = rule } });
+        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings { FoundConstructionYards = rule, FastEconomyBuildings = false } });
         var p = AiLevels.For(AiLevel.Medium) with { FoundYardSystems = 0 }; // the re-founding alone, not the parallel foundings (SimpleAiCollectivePlansTests)
         var m = new AiMatch(host, p, p with { FoundYardsBelow = below });
         while (host.Game.Day < 100) m.Step();

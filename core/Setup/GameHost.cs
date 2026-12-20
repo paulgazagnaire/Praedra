@@ -198,6 +198,7 @@ public sealed class GameHost
         Construction.RefuseOverdrawOrders = settings.RefuseOverdrawOrders;
         Construction.NewOrderReplacesProject = settings.NewOrderReplacesProject;
         Construction.FoundConstructionYards = settings.FoundConstructionYards;
+        Construction.FastEconomyBuildings = settings.FastEconomyBuildings;
 
         Troops = TroopModule.Attach(game, Fleets, data.Troops);
         Troops.UnloadOnlyAtHeldSystem = settings.UnloadOnlyAtHeldSystem;

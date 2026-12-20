@@ -326,6 +326,12 @@ public sealed partial class SimpleAi
         GuerrillaOn && canBombard && IsEnemyHeld(system) && FacilitiesAt(system) > 0 && TargetFleetsAt(system).Count == 0 && RecentBombardments(system) < _p.RaidStrikes
         && !GunsForbidShelling(system); // HeavyGunsSense (SimpleAiCollectivePlans.cs)
 
+    /// <summary>The economy buildings build at the fast pace (m2-construction §Faster economy buildings): a public rule of this game.</summary>
+    private bool FastEconomyPace => _h.Construction.FastEconomyBuildings && _h.Construction.Params.FastBuildDivisor > 1;
+
+    /// <summary>A raid's worth per facility seen: FastPaceRaidValuePerFacility at the fast pace, else RaidValuePerFacility (SimpleAiParams.Collective.cs).</summary>
+    private int RaidValuePerFacility => FastEconomyPace ? _p.FastPaceRaidValuePerFacility : _p.RaidValuePerFacility;
+
     private void PlanMilitary()
     {
         var idle = S.Fleets.Values.Where(f => f.Side == _side && f.Transit == null && f.At != null && f.Ships.Count > 0 && !Pending(f)).ToList();
@@ -820,7 +826,7 @@ public sealed partial class SimpleAi
             // guerrilla raid: a world it cannot take, shelled for its civilian targets (m3-bombardment §3 Civilian)
             // HarvesterYardValue: a harvester seen under construction is raided at any distance, its value on top
             if ((hops[sys.Index] <= reach || isYard) && RaidTarget(s, canBombard) && RaidShieldsOk(s, shellPower, wrecks))
-                score = Math.Max(score, (CampaignTargetValue(sys, (long)_p.RaidValuePerFacility * FacilitiesAt(s) * PlanLike(sys) / 100, raid: true) + (isYard ? _p.HarvesterYardValue : 0)) * 1000 / (ticks + 20));
+                score = Math.Max(score, (CampaignTargetValue(sys, (long)RaidValuePerFacility * FacilitiesAt(s) * PlanLike(sys) / 100, raid: true) + (isYard ? _p.HarvesterYardValue : 0)) * 1000 / (ticks + 20));
             if (NeutraliseOn && canBombard) score = Math.Max(score, NeutraliseScore(sys, shellPower, ticks, wrecks)); // SimpleAiCollectivePlans.cs
             if (score > 0) scored.Add((s, score));
         }

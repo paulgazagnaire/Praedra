@@ -135,7 +135,7 @@ public partial class GameScreen
             if (p is { Units.Count: > 0 })
             {
                 string cur = eco.Find(p.Units[0])?.Class ?? "?";
-                int cost = CostOf(cur), left = BuildDaysAt(name, fam, cost - p.Progress);
+                int cost = CostOf(cur), left = BuildDaysAt(name, fam, cost - p.Progress, cur);
                 state = $"Building: {cur}";
                 right = left <= 0 ? "done next cycle" : $"{left} {Plural(left, "day", "days")} left";
                 share = cost <= 0 ? 0 : (float)p.Progress / cost;

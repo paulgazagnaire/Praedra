@@ -32,7 +32,9 @@ internal static class CampaignHarness
     // The scripted campaign (TestCampaign) was written for planets that change hands only by invasion: under Derived control the day-201
     // bombardment empties Annavori, it goes neutral, the day-251 assault wins and the day-300 relief battle never happens as scripted (AI trainer,
     // 2026-10-18). So the script pins ControlRule AssaultOnly, whatever the game DEFAULT is (m2-control-and-capture; Paul chose Derived 2026-10-18).
-    public static GameSettings Settings(GarrisonRuleset ruleset) => new() { SupportRuleset = ruleset, ControlRule = Praedra.Core.Control.ControlRule.AssaultOnly };
+    // FastEconomyBuildings off: the scripted campaign's battles and bombardments were pinned on the Classic build pace of mines, refineries and
+    // construction yards (m2-construction §Faster economy buildings, Paul 2026-12-20)
+    public static GameSettings Settings(GarrisonRuleset ruleset) => new() { SupportRuleset = ruleset, ControlRule = Praedra.Core.Control.ControlRule.AssaultOnly, FastEconomyBuildings = false };
 
     /// <summary>The 1000-day run with every invariant checked after every Step (cached).</summary>
     public static CampaignRun Checked(ulong seed, GarrisonRuleset ruleset) =>
