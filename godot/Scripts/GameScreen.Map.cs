@@ -15,9 +15,11 @@ namespace PraedraViewer;
 /// </summary>
 public partial class GameScreen
 {
-    enum MapLayer { Owners, Support, Trouble, Yards, Intel, Slots }
+    enum MapLayer { Owners, Support, Trouble, Troops, Yards, Intel, Slots }
 
     MapLayer _layer = MapLayer.Owners;
+    /// <summary>The Troops layer marks a pile from this many regiments beyond the need (Sibyl keeps one spare: that is no pile).</summary>
+    const int TroopPile = 2;
     Button _routesChip, _deliveriesChip;
     Label _layerKey;
     PanelContainer _layerKeyCard;
@@ -27,6 +29,7 @@ public partial class GameScreen
         (MapLayer.Owners, "Owners", "Who holds each system: blue you, orange the enemy, grey neutral."),
         (MapLayer.Support, "Support", "How much the people of each system support you: blue high, grey even, orange low. Systems you don't see show the support you saw last."),
         (MapLayer.Trouble, "Trouble", "Your systems with a problem: red for an uprising or an enemy fleet there, yellow for too few troops or a blockade."),
+        (MapLayer.Troops, "Troops", "Where your regiments pile up: each of your systems with 2 or more regiments beyond what it needs to stay calm, as here / needed (blue, the bigger the halo the bigger the pile), and each with too few (yellow)."),
         (MapLayer.Yards, "Yards", "Your yards: yellow where a yard stands idle, blue where one is building."),
         (MapLayer.Intel, "Intel age", "How fresh your picture of each system is: bright where you see it now, fading the longer ago you looked. Your own systems are always live."),
         (MapLayer.Slots, "Slots", "Energy and raw material slots: the bigger the halo, the more a planet can hold (mines need raw slots)."),
@@ -89,6 +92,7 @@ public partial class GameScreen
         {
             MapLayer.Support => "Support for you:\norange low · grey half · blue high",
             MapLayer.Trouble => "Trouble:\nred uprising or enemy fleet\nyellow too few troops or blockade",
+            MapLayer.Troops => "Troops, here / needed:\nblue 2 or more spare · yellow too few\nbigger halo, bigger pile",
             MapLayer.Yards => "Yards:\nyellow idle · blue building",
             MapLayer.Intel => "Intel age:\nbright seen now · faded long ago",
             MapLayer.Slots => "Slots:\nbigger halo, more energy and raw slots",
@@ -139,6 +143,22 @@ public partial class GameScreen
                 if (S.Host.Support.IsUprising(n) || S.VisibleEnemyFleetsAt(n).Count > 0) return new GalaxyView.MapMark(Ui.Danger, 2.8f);
                 if (S.Host.Support.GarrisonShort(n) || S.Game.State.Blockades.ContainsKey(n)) return new GalaxyView.MapMark(Ui.Warn, 2.5f);
                 return null;
+            }
+            case MapLayer.Troops:
+            {
+                // Paul 2026-12-20: "Add a troop layer, so i can see where those piles of regiments are. I can always use them". Your regiments on
+                // the ground against the garrison the planet needs to stay calm, as the Troops tab counts them (here / needed, fighters back the
+                // regiments). Only what to act on: a pile (TroopPile or more beyond the need: one spare is Sibyl's usual buffer and would mark
+                // nearly every world) or too few. rule: m2-uprisings-and-garrison §Garrison G
+                if (!mine) return null;
+                var sup = S.Host.Support;
+                int regs = sup.RegimentCount(n), need = sup.RequiredGarrison(n), spare = regs - need;
+                bool shortHere = sup.GarrisonShort(n);
+                if (!shortHere && spare < TroopPile) return null;
+                string count = need > 0 ? $"{HoldWords(n)}/{need}" : regs.ToString();
+                // the count in the words' light blue-grey (the calm "you" blue is too dark to read on the map), yellow when short
+                return shortHere ? new GalaxyView.MapMark(Ui.Warn, 2.2f, Text: count, TextColor: Ui.Warn)
+                    : new GalaxyView.MapMark(Ui.You, 1.6f + Math.Min(spare, 24) / 6f, Text: count, TextColor: Look.Text);
             }
             case MapLayer.Yards:
             {
