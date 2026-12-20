@@ -227,7 +227,16 @@ public partial class GameScreen
             foreach (var c in foes)
             {
                 string name = S.CharName(c.Id);
-                var card = FleetCard(LeaderPic(c.Id, Ui.Enemy), GameSession.CardName(name), leader: true, chip: c.Status == CharacterStatus.Free ? null : c.Status.ToString().ToLowerInvariant());   // status as a chip (Paul 2026-12-19)
+                // their portrait when one is drawn (the Collective's since #640), in the cell when captured, the hospital when injured, else
+                // on the ground where they were seen; the role's sprite otherwise
+                var where = ByStatus(c.Status) ?? LeaderArt.Setting.City;
+                Control face = LeaderArt.For(name, where) is { } tex
+                    ? new TextureRect { Texture = tex, MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest,
+                        ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Keep, CustomMinimumSize = new Vector2(LeaderArt.W, LeaderArt.H) }
+                    : LeaderPic(c.Id, Ui.Enemy);
+                if (face is TextureRect) face.SetMeta("leader_art", where.ToString());
+                var card = FleetCard(face, GameSession.CardName(name), leader: true, chip: c.Status is CharacterStatus.Free or CharacterStatus.Injured ? null : c.Status.ToString().ToLowerInvariant(),
+                    hurt: c.Status == CharacterStatus.Injured);   // status as a chip, injured as Paul's icon (2026-12-19)
                 card.TooltipText = Ui.Wrap($"{name}, a leader of the {S.NameOf(c.Side)}: seen here on day {seen.Stamp}. They may have left since.");
                 card.SetMeta(UiTest.FullName, "Enemy leader " + name);
                 flow.AddChild(card);
@@ -251,7 +260,7 @@ public partial class GameScreen
             var way = FleetSection("On the way", 16, coming.Count.ToString(), $"Sent here from other systems. They take their place when they reach {n}.");
             var flow = CardFlow(new HFlowContainer { MouseFilter = MouseFilterEnum.Ignore });
             foreach (var c in coming)
-                flow.AddChild(FleetCard(LeaderPic(c.Id, Ui.You), GameSession.CardName(S.CharName(c.Id)),
+                flow.AddChild(FleetCard(LeaderFacePic(c.Id), GameSession.CardName(S.CharName(c.Id)),
                     Arrives(c.Transit, c.JoinPost != CharacterPost.None ? $"to be {GameSession.PostWords(c.JoinPost)}" : null), ghost: true, leader: true));
             way.AddChild(flow);
         }

@@ -176,9 +176,27 @@ public partial class GameScreen
         bool hand = Me == Side.Hand;
         switch (d.Kind)
         {
+            // a leader or a ship drags as its card (Paul 2026-12-20: "the drag state design must be updated with the new card design")
             case 'L':
-                string name = S.CharName(d.Id);
-                return Tile(null, hand, 0, GameSession.CardName(name), sub, count, Ui.You, ghost, LeaderSprite(d.Id));
+            {
+                var c = Cm.Get(d.Id);
+                var card = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore };
+                card.AddThemeStyleboxOverride("panel", new StyleBoxEmpty());
+                card.AddChild(LeaderFaceBox(LeaderFacePic(d.Id), GameSession.CardName(S.CharName(d.Id)), null,
+                    c?.Status == Praedra.Core.Characters.CharacterStatus.Injured, sub));
+                card.SetMeta("drag_card", "leader");
+                if (ghost) card.Modulate = new Color(1, 1, 1, 0.62f);
+                return card;
+            }
+            case 'S' when S.Host.Economy.Find(d.Id) is { Category: ObjectCategory.CapitalShip } ship:
+            {
+                var card = ShipCard(ship);
+                if (sub != null && card.GetChild(0) is PanelContainer face && face.GetChild(0) is VBoxContainer v)
+                    v.AddChild(CardLine(sub, Look.Soft, 1, ShipPicW));
+                card.SetMeta("drag_card", "ship");
+                if (ghost) card.Modulate = new Color(1, 1, 1, 0.62f);
+                return card;
+            }
             case 'M':
                 return Tile(UnitIcon.Kind.Ship, hand, 2, ThingName(d), sub ?? "whole fleet", 1, Ui.You, ghost);
             case 'F':

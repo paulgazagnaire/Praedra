@@ -53,6 +53,10 @@ public partial class Main
         var names = gs.LeaderNameHeights();
         Expect(names.Count > 0 && names.All(n => n.H == 40), "every leader card's name is 40 px high, one line or two: "
             + string.Join(", ", names.Select(n => $"{n.Name} {n.H}")));
+        // Paul 2026-12-20 ("CardLeaderUpdated"): the card is one 128 x 133 box, the name inside it
+        var boxes = gs.LeaderCardSizes();
+        Expect(boxes.Count > 0 && boxes.All(b => b.Size == new Vector2(128, 133)), "every leader card is Paul's 128 x 133 box with the name in it: "
+            + string.Join(", ", boxes.Select(b => $"{b.Name} {b.Size.X}x{b.Size.Y}")));
         Expect(gs.MgmtCount == 2 && gs.MgHasZone($"Fleet {fid} Admiral") && gs.MgHasZone($"Fleet {fid} Passengers"), "the fleet window opens beside it, with its posts and passengers");
         // a hover card stays while you read it when a day passes (Paul 2026-11-19), and the window catches up once the mouse moves off
         var (tipHeld, tipCaught, tipText) = gs.PlayTipHold($"Ground {sys}");
@@ -92,7 +96,16 @@ public partial class Main
             var hurt = gs.LeaderArtOf(lname);
             lead.Status = Praedra.Core.Characters.CharacterStatus.Free;
             gs.PlayRefresh();
-            Expect(hurt is ["Hospital"], $"injured, {lname}'s card shows the hospital ({string.Join(", ", hurt)})");
+            Expect(hurt is ["Hospital", "injured mark"], $"injured, {lname}'s card shows the hospital and Paul's injured icon, no chip ({string.Join(", ", hurt)})");
+            // a captured leader is in the cell, which beats the hospital (Paul 2026-12-19, "a captured leader is a big moment")
+            // (held where they stand, so the card stays in this window)
+            var heldAt = lead.HeldAt;
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Captured; lead.HeldAt = sys;
+            gs.PlayRefresh();
+            var held = gs.LeaderArtOf(lname);
+            lead.Status = Praedra.Core.Characters.CharacterStatus.Free; lead.HeldAt = heldAt;
+            gs.PlayRefresh();
+            Expect(held is ["Captured", "chip captured"], $"captured, {lname}'s card shows the cell and the captured chip ({string.Join(", ", held)})");
         }
         // Paul's hover card (Paper "Character-tooltip-info", 2026-12-18): the name, then Stats and Command with their numbers and posts
         var tip = gs.LeaderTipWords(lname);

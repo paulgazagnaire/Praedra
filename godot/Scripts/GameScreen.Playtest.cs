@@ -570,6 +570,16 @@ public partial class GameScreen
         }
         string tab = kind.ToLowerInvariant() switch { "troops" => "Troops", "fighters" => "Fighters", "fleets" => "Fleets", _ => "Command" };
         OpenMgmt(MgKind.Ground, what.Replace('_', ' '), tab: tab);
+        // "dragleader": also the drag preview of the first leader there, as the mouse would carry it (screenshots only)
+        if (kind.Equals("dragleader", StringComparison.OrdinalIgnoreCase)
+            && S.MyCharacters.Where(c => c.AttachedFleet == 0 && c.Transit == null && S.Host.Characters.LocationOf(c) == what.Replace('_', ' ')).OrderBy(c => c.Id).FirstOrDefault() is { } lead)
+        {
+            using var look = Ui.Window();
+            var prev = DragTile(new Drag('L', lead.Id), null, 1, ghost: false);
+            prev.Theme = Ui.WindowTheme; prev.Modulate = new Color(1, 1, 1, 0.9f); prev.Rotation = -0.03f;
+            prev.Position = new Vector2(620, 420);
+            _mgLayer.AddChild(prev);
+        }
     }
     public void ShotGoal() => ShowGoal();
     /// <summary>--dialog NAME (screenshots only): opens that dialog ("How you win", "Load a game", "Settings", "Victory", "Report"...).</summary>
