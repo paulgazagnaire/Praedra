@@ -252,16 +252,16 @@ public partial class GameScreen
         _orderBody.Visible = _orderBody.Text.Length > 0;
         bool red = _moveFleet >= 0 && _moveWarn;
         // the HUD's window surface like every floating box (Paul 2026-11-14); a path through a known trap keeps its red frame
-        _orderBar.AddThemeStyleboxOverride("panel", red ? Ui.Box(new Color(Ui.DangerDeep, 0.97f), 0, Ui.Danger, 2, 14, 10) : Ui.WindowBox(14, 10));
-        _orderTitle.AddThemeColorOverride("font_color", red ? new Color("ffb4b4") : Ui.Text);
+        _orderBar.AddThemeStyleboxOverride("panel", red ? Look.Box(new Color(Ui.DangerDeep, 0.97f), Ui.Danger, 2, 2, 2, 2, 16) : Look.Box(Look.Bg, Look.Frame, 1, 1, 1, 1, 16));
+        _orderTitle.AddThemeColorOverride("font_color", red ? new Color("ffb4b4") : Look.Text);
         // a leader heading alone for an armed enemy fleet: the second line in amber, as the drag hint says it (caught on arrival)
-        if (_moveChar >= 0 && _moveWarn) _orderBody.AddThemeColorOverride("font_color", Ui.Warn); else _orderBody.RemoveThemeColorOverride("font_color");
+        _orderBody.AddThemeColorOverride("font_color", _moveChar >= 0 && _moveWarn ? Ui.Warn : Look.Muted);
         Ui.Clear(_orderActions);
         if (_moveFleet >= 0 && _lockedTo != null && red)
         {
             bool many = _moveAlso.Count > 0;
-            var anyway = Ui.Button($"Go anyway", () => SendMove(_lockedTo, _waypoints.ToList()),
-                many ? "Send every fleet picked, the ones on a red path too: they may be pulled out of the deep at the trap." : "Send the fleet on the red path: it may be pulled out of the deep at the trap.", "DangerButton");
+            var anyway = OrderButton("Go anyway", many ? "Send every fleet picked, the ones on a red path too: they may be pulled out of the deep at the trap."
+                : "Send the fleet on the red path: it may be pulled out of the deep at the trap.", () => SendMove(_lockedTo, _waypoints.ToList()), Ui.Danger);
             _orderActions.AddChild(anyway);
             if (many && S.Game.State.Fleets.TryGetValue(_moveFleet, out var first))
             {
@@ -270,20 +270,36 @@ public partial class GameScreen
                     + _moveAlso.Count(id => S.Game.State.Fleets.TryGetValue(id, out var o) && Still(o) && o.At != _lockedTo
                         && S.Host.PlanMove(Me, o.Id, _lockedTo, new List<string>()) is { Ok: true, Red: false });
                 if (safe > 0)
-                    _orderActions.AddChild(Ui.Button($"Send only the {Ui.Count(safe, "fleet", "fleets")} with no trap", () => SendMove(_lockedTo, _waypoints.ToList(), safeOnly: true),
-                        "The fleets whose path crosses a known trap stay where they are.", "Primary"));
+                    _orderActions.AddChild(OrderButton($"Send only the {Ui.Count(safe, "fleet", "fleets")} with no trap",
+                        "The fleets whose path crosses a known trap stay where they are.", () => SendMove(_lockedTo, _waypoints.ToList(), safeOnly: true), Look.Text));
             }
             if (_around is { } a)
             {
                 string w = a.Via.Count == _waypoints.Count + 1 ? a.Via[^1] : string.Join(", ", a.Via.Skip(_waypoints.Count));
-                _orderActions.AddChild(Ui.Button($"Go around via {w}: {a.Plan.HopTicks.Sum()} days, no trap", () => SendMove(_lockedTo, a.Via),
-                    $"Arrives day {a.Plan.ArrivalDay}{LegWords(a.Plan.RouteHop)}. No known trap on the way.", "Primary"));
+                _orderActions.AddChild(OrderButton($"Go around via {w}: {a.Plan.HopTicks.Sum()} days, no trap",
+                    $"Arrives day {a.Plan.ArrivalDay}{LegWords(a.Plan.RouteHop)}. No known trap on the way.", () => SendMove(_lockedTo, a.Via), Look.Text));
             }
-            else _orderActions.AddChild(Ui.Label("No way around every known trap was found.", "Hint", wrap: false));
+            else _orderActions.AddChild(Look.Words("No way around every known trap was found.", 16, Look.Muted));
         }
         _orderActions.AddChild(Ui.Grow());
-        _orderActions.AddChild(Ui.Button("Cancel (Esc)", CancelMove));
+        _orderActions.AddChild(OrderButton("Cancel (Esc)", "Stop picking: nothing is ordered.", CancelMove));
         _orderActions.Visible = true;
+    }
+
+    /// <summary>A button of the order bar in the windows' face: square, outlined, Pixel Operator 16, 8 px either side of its words; a line in
+    /// <paramref name="line"/> (the danger red, or the words' colour for the way the bar recommends) when given.</summary>
+    static Button OrderButton(string text, string tip, Action act, Color? line = null)
+    {
+        var b = StepButton(text, tip, act);
+        b.CustomMinimumSize = new Vector2(0, 32);
+        if (line is Color c)
+        {
+            b.AddThemeStyleboxOverride("normal", ButtonBox(c));
+            foreach (var k in new[] { "font_color", "font_hover_color" }) b.AddThemeColorOverride(k, c == Look.Text ? Look.Text : new Color("ffb4b4"));
+        }
+        Padded(b);
+        b.CustomMinimumSize = new Vector2(0, 32);
+        return b;
     }
 
     /// <summary>Shift-click in move mode: the system becomes the next waypoint (not the fleet's own system). A shift-click on the last

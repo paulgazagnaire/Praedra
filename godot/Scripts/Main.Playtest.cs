@@ -66,8 +66,8 @@ public partial class Main
 
     static void ForgetSaves()
     {
-        for (int n = 1; n <= GameBoot.Slots; n++) { Forget(GameBoot.SlotPath(n)); Forget(GameBoot.SlotPath(n) + ".meta"); Forget(GameBoot.SlotPath(n) + ".screen"); }
-        Forget(GameBoot.AutoSaveSlot); Forget(GameBoot.AutoSaveSlot + ".meta"); Forget(GameBoot.AutoSaveSlot + ".screen"); Forget(GameBoot.HowToFlag);
+        for (int n = 1; n <= GameBoot.Slots; n++) { Forget(GameBoot.SlotPath(n)); Forget(GameBoot.SlotPath(n) + ".meta"); }
+        Forget(GameBoot.AutoSaveSlot); Forget(GameBoot.AutoSaveSlot + ".meta"); Forget(GameBoot.HowToFlag);
         Forget("user://playtest_settings.cfg");
     }
 

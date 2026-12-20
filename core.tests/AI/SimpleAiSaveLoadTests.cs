@@ -38,6 +38,24 @@ public class SimpleAiSaveLoadTests
         }
     }
 
+    // m1-clock-and-orders K12: the screen's notes (the yards' Destination, Paul 2026-12-20) ride in the save on a line of their own, outside the
+    // state and its hash; a save without them loads with none, and an empty note writes no line
+    [Fact]
+    public void ScreenNotesRideInTheSaveOutsideTheState()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedA });
+        string plain = host.SaveWithSettings();
+        Assert.DoesNotContain("SCREEN-NOTES ", plain);
+        host.ScreenNotes = "dest\tCharter\tShipyard\tAkousma\ndest\tCharter\tTraining\tAkousma";
+        string save = host.SaveWithSettings();
+        Assert.Contains(save.Split('\n'), l => l.StartsWith("SCREEN-NOTES ", StringComparison.Ordinal));
+        var back = GameHost.Load(save);
+        Assert.Equal(host.ScreenNotes, back.ScreenNotes);
+        Assert.Equal(host.StateHash(), back.StateHash());
+        Assert.Equal(save, back.SaveWithSettings());
+        Assert.Equal("", GameHost.Load(plain).ScreenNotes);
+    }
+
     // m1-clock-and-orders §DEFAULT events are not saved: the AI memory rides beside the core save, not in it. A save made before the AI memory
     // existed (no AI-MEMORY line) still loads, with an empty memory, and the core save text is unchanged by the AI line.
     [Fact]

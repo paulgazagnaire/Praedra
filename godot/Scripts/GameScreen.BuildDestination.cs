@@ -86,7 +86,14 @@ public partial class GameScreen
             if (b.GetThemeStylebox(state) is StyleBox box) { var c = (StyleBox)box.Duplicate(); c.ContentMarginLeft = 8; c.ContentMarginRight = 8; b.AddThemeStyleboxOverride(state, c); }
     }
 
-    /// <summary>The yards' destinations as the save keeps them beside the game: one "yard, family, destination" per line, by yard.</summary>
+    /// <summary>The game's save, with the screen's own notes in it (the yards' destinations; Paul 2026-12-20: inside the save, not beside it).</summary>
+    internal string SaveText()
+    {
+        S.Host.ScreenNotes = ScreenSaveText();
+        return S.SaveText();
+    }
+
+    /// <summary>The yards' destinations as the save keeps them (GameHost.ScreenNotes): one "yard, family, destination" per line, by yard.</summary>
     internal string ScreenSaveText() => string.Join("\n", _buildDest.OrderBy(kv => kv.Key.Yard, StringComparer.Ordinal).ThenBy(kv => kv.Key.Family)
         .Select(kv => $"dest\t{kv.Key.Yard}\t{kv.Key.Family}\t{kv.Value}"));
 
@@ -101,7 +108,7 @@ public partial class GameScreen
             _buildDest[(p[1], fam)] = p[3];
             BuildDestOf(p[1], fam);   // forgets it if the place is gone or no longer yours
         }
-        MgRefreshSoon();
+        if (IsInsideTree()) MgRefreshSoon();
     }
 
     void StartDestPick(string yard, YardFamily fam)

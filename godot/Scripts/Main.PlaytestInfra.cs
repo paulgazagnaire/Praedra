@@ -139,14 +139,16 @@ public partial class Main
                 gs.PlayPickDestination(to);
                 gs.MgText(key);
                 Expect(!gs.PickingDestination && gs.MgText(key).Contains($"Sent to {to}"), $"a click on {to} sets it: " + gs.MgText(key).Replace("\n", " / "));
-                // a save keeps it (Paul 2026-12-20, "fix the weak spots"): beside the game, read back on load
+                // a save keeps it, inside the save file (Paul 2026-12-20): written, read back and loaded as a game
                 string tmp = GameBoot.SaveSlot.Replace(".json", "-dest.json");
-                GameBoot.WriteSave(tmp, s.SaveText(), s.Player, s.Level, s.Game.Day, gs.ScreenSaveText());
+                GameBoot.WriteSave(tmp, gs.SaveText(), s.Player, s.Level, s.Game.Day);
+                var read = GameBoot.ReadSave(tmp);
+                string notes = read == null ? "" : Praedra.Core.Setup.GameHost.Load(read.Value.json, null, s.Data).ScreenNotes;
                 gs.RestoreScreen(""); gs.PlayRefresh();
                 Expect(gs.MgText(key).Contains($"Built here, kept at {sys}."), "with nothing read back, the builds stay here");
-                gs.RestoreScreen(GameBoot.ReadScreen(tmp)); gs.PlayRefresh();
-                Expect(gs.MgText(key).Contains($"Sent to {to}"), $"a saved game keeps the destination {to}: " + GameBoot.ReadScreen(tmp));
-                Forget(tmp); Forget(tmp + ".meta"); Forget(tmp + ".screen");
+                gs.RestoreScreen(notes); gs.PlayRefresh();
+                Expect(gs.MgText(key).Contains($"Sent to {to}"), $"a game loaded from the save keeps the destination {to}: " + notes.Replace("\t", " "));
+                Forget(tmp); Forget(tmp + ".meta");
                 int q = s.QueuedOrders;
                 Expect(gs.Click($"Build {usable}") && s.QueuedOrders == q + 1
                     && s.Game.Queue.OfType<Praedra.Core.Clock.BuildOrder>().Any(o => o.Side == s.Player && o.System == sys && o.Class == usable && o.Destination == to),
