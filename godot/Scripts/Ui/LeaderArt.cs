@@ -50,11 +50,8 @@ public static class LeaderArt
     }
 
     /// <summary>Leaders whose portrait Paul keyed by another name: Eighty-Eight is Colonel 8812, his Tranche number (Lore Master 2026-12-18,
-    /// 03-hand-roster.md: "Called 'Eighty-Eight'. No name.").
-    /// Tavi and Oti became Tavi Varsk and Oti Varsk (Paul 2026-12-21, Lore Master: the same refugee barge); their pictures carry the new
-    /// names, and the old names point at them until the character data is renamed (Dev lead), so neither order of merging loses them.</summary>
-    static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal)
-        { ["EightyEight"] = "Colonel8812", ["Tavi"] = "TaviVarsk", ["Oti"] = "OtiVarsk" };
+    /// 03-hand-roster.md: "Called 'Eighty-Eight'. No name.").</summary>
+    static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal) { ["EightyEight"] = "Colonel8812" };
 
     public static bool Has(string name) { Load(); return _leaders.ContainsKey(KeyOf(name)); }
 
