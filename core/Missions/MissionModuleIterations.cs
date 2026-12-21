@@ -667,16 +667,22 @@ public sealed partial class MissionModule
             case MissionKind.Rescue: if (tc != null) _ch.Free(ctx, tc, CauseRescue); break;
             case MissionKind.Abduction: if (tc != null) _ch.Capture(ctx, tc, side, null, CauseAbduction, unit: TeamCaptor(m)); break; // QA-7: the team's captive
             case MissionKind.Assassination:
+            {
                 if (tc == null) break;
-                if (!IsKeyTarget(m.Kind, m.TargetCharacter, out _)) { _ch.Kill(ctx, tc, CauseAssassination); break; }
+                bool harmed;
+                if (!IsKeyTarget(m.Kind, m.TargetCharacter, out _)) harmed = _ch.Kill(ctx, tc, CauseAssassination);
                 // rule: m5-missions §6a.4: a qualified team (one character with combat and espionage both at the minimum) draws k: kidnap or kill
                 // (death allowed for this target whatever MajorsCanDie says); an unqualified team injures the target, no k draw.
                 // (Key-target protections, 2026-10-18: KeyTargetBaseSkills reads the skills without Talent term)
-                if (!Team(m).Any(a => a.IsCharacter && KeyCom(m, a) >= Params.KeyTeamMinCombat && KeyEsp(m, a) >= Params.KeyTeamMinEspionage))
-                    _ch.Injure(ctx, tc, CauseAssassination);
-                else if (ctx.Rng.NextInt(0, Data.Numbers.RollDie - 1) < Params.KeyKidnapPercent) _ch.Capture(ctx, tc, side, null, CauseKidnap, unit: TeamCaptor(m));
-                else _ch.Kill(ctx, tc, CauseAssassination, allowDeath: true);
+                else if (!Team(m).Any(a => a.IsCharacter && KeyCom(m, a) >= Params.KeyTeamMinCombat && KeyEsp(m, a) >= Params.KeyTeamMinEspionage))
+                    harmed = _ch.Injure(ctx, tc, CauseAssassination);
+                else if (ctx.Rng.NextInt(0, Data.Numbers.RollDie - 1) < Params.KeyKidnapPercent) harmed = _ch.Capture(ctx, tc, side, null, CauseKidnap, unit: TeamCaptor(m));
+                else harmed = _ch.Kill(ctx, tc, CauseAssassination, allowDeath: true);
+                // rule: m5-missions §6 Assassination (QA-165): a kill turned into an injury whose Hurt roll missed changes nothing; the team's side is told
+                int who = tc.Id;
+                if (!harmed) ctx.Emit((i, _) => new AssassinationNoHarm(i, t, id, side, target, who));
                 break;
+            }
             case MissionKind.SpikeTheHarvester: DestroyHarvester?.Invoke(ctx, target, Other(side)); break;
             case MissionKind.BurnTheBooks: BurnTheBooks(ctx, target, t); break;
         }
