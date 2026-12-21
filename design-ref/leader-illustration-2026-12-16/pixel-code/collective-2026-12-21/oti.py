@@ -35,6 +35,8 @@ quant(blood,['#1C0706','#3A0E0B'],10)
 eb=np.zeros((72,120),bool); b=s2o(385,205,495,240); eb[b[1]:b[3],b[0]:b[2]]=True
 eye=eb&alpha&(S.sum(2)>float(sys.argv[6]))&(R-G<70)
 quant(eye,['#EECBA2','#E19F7D'],8); print('eye',eye.sum())
+# EYE2: his left eye (viewer's right) sits in shadow and is too dim for the mask; Paul 2026-12-21 'looks fucked'
+for (x,y,h) in [(67,24,'#EECBA2'),(68,24,'#E19F7D'),(66,24,'#4D120D'),(69,24,'#4D120D'),(67,25,'#80342D'),(68,25,'#80342D')]: v[y,x,:3]=hx(h)
 print('steel',steel.sum(),'blood',blood.sum(),'skin',skin.sum())
 Image.fromarray(v).save(D+'/v.png'); xs=np.nonzero(alpha.any(0))[0]
 F.fade(D+'/v.png',xs.min()==0,xs.max()==119)

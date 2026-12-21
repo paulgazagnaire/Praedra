@@ -15,3 +15,4 @@
 - Game: OtiVarsk replaced in leader-pictures.json on PR #674 (5c00a0a8), playtest PASSED 1609.
 - Paper: new component PortraitOtiVarsk (Cb8); CardLeader (Ca4) adds OtiVarsk to NEWER, overlay branch $id "D"; ILLUSTRATION_KEY now empty (Ca3's old Oti art unused).
   Check: temp artboard, rows 0-70 within 3 levels; row 71 cut by the half-pixel render, same on Brother Nail. Artboard deleted.
+- Fix (Paul 2026-12-21 23:24 Paris, 'check his left eye'): his left eye (viewer's right, output x 66-69 y 24-25) was too dim for the eye mask and dithered into a dark smear; now set by hand (EYE2 in oti.py). Game commit on #674, Cb8 updated, Paper check rows 0-70 max diff 1.
