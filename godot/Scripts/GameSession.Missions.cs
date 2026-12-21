@@ -237,8 +237,11 @@ public sealed partial class GameSession
     /// Would a successful Assassination only injure this leader? True for a major who is not a key target while MajorsCanDie is off: the
     /// mission's kill falls back to an injury (rule: m5-missions §6 Assassination effect; m5-characters-and-talent MajorsCanDie; Ponytail on #449).
     /// </summary>
-    public bool AssassinationOnlyInjures(int id) => Chars.Get(id) is { } c && !Missions.IsKeyTarget(MissionKind.Assassination, id, out _)
-        && Chars.ClassOf(c).Kind == Praedra.Core.Characters.CharacterKind.Major && !Chars.Params.MajorsCanDie;
+    public bool AssassinationOnlyInjures(int id) => Chars.Get(id) is { } c && (Chars.ClassOf(c).CannotDie
+        || (!Missions.IsKeyTarget(MissionKind.Assassination, id, out _) && Chars.ClassOf(c).Kind == Praedra.Core.Characters.CharacterKind.Major && !Chars.Params.MajorsCanDie));
+
+    /// <summary>The leader never dies (roster cannot_die; rule: m5-characters-and-talent §Capture, injury, death 3, Paul 2026-12-21).</summary>
+    public bool CannotDie(int id) => Chars.Get(id) is { } c && Chars.ClassOf(c).CannotDie;
 
     /// <summary>The per-try cap of a key leader of the Abduction and Assassination rules (one file, one cap), or null (rule: m5-missions §6a, KeyTargetRules).</summary>
     public int? AbductionCap(int id) => KeyCap(MissionKind.Abduction, id);
