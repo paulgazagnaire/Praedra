@@ -21,6 +21,11 @@ public sealed class StarSystem
     }
 
     public bool IsOutsideSectors => Sector == Galaxy.OutsideSectorsLabel;
+    /// <summary>The lore year this world was harvested, before the game opens (e.g. "R.145"), or null for a world that was alive on day one.
+    /// Set by the loader from data/design/harvested-before-game.csv. rule: m5-harvester §2b Worlds harvested before the game.</summary>
+    public string? HarvestedBeforeGame { get; internal set; }
+    /// <summary>The world is dealt, counted and played: it was not harvested before the game. rule: m5-harvester §2b.</summary>
+    public bool InPlay => HarvestedBeforeGame == null;
     public override string ToString() => Name;
 }
 

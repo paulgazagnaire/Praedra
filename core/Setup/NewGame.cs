@@ -77,6 +77,9 @@ public static class NewGame
         if (state.Scenario.HqSystem is { } hq) eco.SetCollectiveSupport(hq, 100);
         state.Scenario.Active = true;
 
+        // The worlds harvested before the game are dead on day one: no holder, no support, no slots; never dealt (AnchoredDealer). rule: m5-harvester §2b
+        host.Harvester.SetupHarvestedBeforeGame();
+
         foreach (var f in data.StartingFacilities)
         {
             var holder = fleets.OwnerOf(f.System);
@@ -117,6 +120,7 @@ public static class NewGame
         host.Fog.SetupNewGame(rows.Where(r => r.ExploredAll).Select(r => r.Name)
             .Where(n => state.Scenario.Explored.TryGetValue(n, out var m) && m == 3),
             settings.CollectiveBaseDraw && collectiveBase != null ? new[] { collectiveBase } : null);
+        host.Fog.LearnHarvestedBeforeGame(host.Game.Day); // both sides know those worlds are gone. rule: m5-harvester §2b
 
         // No research grant: every side starts at level 0 in every track and builds only order-0 classes (the Mender Frigates of the
         // starting fleet stay unbuildable until Ship level 1). rule: m5-research §State per side (no setup path preloads a level), RS1.
@@ -268,7 +272,7 @@ public static class NewGame
     /// </summary>
     private static int ScaledEconomySystems(GameHost host, int perBase)
     {
-        int inSectors = host.Data.Galaxy.Systems.Count(x => !x.IsOutsideSectors);
+        int inSectors = host.Data.Galaxy.Systems.Count(x => !x.IsOutsideSectors && x.InPlay); // rule: m5-harvester §2b (a world harvested before the game is not counted)
         return (int)(((long)perBase * inSectors * 2 + EconomyBaseSystems) / (2L * EconomyBaseSystems));
     }
 

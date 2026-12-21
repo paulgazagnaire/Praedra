@@ -85,6 +85,7 @@ public static class AnchoredDealer
             if (!g.TryFindSystem(a.System, out _)) throw new SetupException($"{AnchorRow.FileName}: anchor '{a.System}' is not a system of the galaxy.");
             if (!seen.Add(a.System)) throw new SetupException($"{AnchorRow.FileName}: anchor '{a.System}' appears twice.");
             if (a.System == Charter || a.System == Shoal) throw new SetupException($"{AnchorRow.FileName}: '{a.System}' is fixed by the sheet and may not be an anchor.");
+            if (g.TryFindSystem(a.System, out int ai) && !g.Systems[ai].InPlay) throw new SetupException($"{AnchorRow.FileName}: '{a.System}' was harvested before the game and may not be an anchor (m5-harvester §2b).");
         }
     }
 
@@ -97,7 +98,8 @@ public static class AnchoredDealer
         string GroupOf(int i) => g.Systems[i].Group;
         bool IsReach(int i) => GroupOf(i) is Midreach or Farreach;
         string Affiliation(int i) => g.Systems[i].Carried.TryGetValue("affiliation", out var a) ? a.Trim() : "";
-        bool InSectors(int i) => !g.Systems[i].IsOutsideSectors; // Glasswood and Frostholm are never dealt
+        // Glasswood and Frostholm are never dealt, nor a world harvested before the game (rule: m5-harvester §2b: never dealt, never counted)
+        bool InSectors(int i) => !g.Systems[i].IsOutsideSectors && g.Systems[i].InPlay;
 
         // ---- step 1: fixed
         g.TryFindSystem(Charter, out int charter);
@@ -120,7 +122,7 @@ public static class AnchoredDealer
         // ---- step 2: HQ (1 draw). Candidates: outer, not The Shoal, not an anchor of any kind, far enough from Charter (straight line).
         var candidates = new List<int>();
         for (int i = 0; i < n; i++)
-            if (IsReach(i) && i != shoal && !anchor[i] && MapDistance(g, i, charter) >= p.HqMinDistance) candidates.Add(i);
+            if (IsReach(i) && g.Systems[i].InPlay && i != shoal && !anchor[i] && MapDistance(g, i, charter) >= p.HqMinDistance) candidates.Add(i);
         if (candidates.Count == 0) throw new SetupException("No system satisfies the HQ candidate rule (outer, not an anchor, far enough from Charter).");
         candidates.Sort((a, b) => string.CompareOrdinal(Name(a), Name(b)));
         int hq = candidates[rng.NextInt(0, candidates.Count - 1)];
@@ -245,6 +247,7 @@ public static class AnchoredDealer
             else if (anchorSupport[i] is { } fixedSupport) support = fixedSupport; // no draw
             else if (owner[i] == Side.Collective) support = (weak[i] ? p.WeakBase : p.StrongBase) + rng.NextInt(0, p.BandSpread);
             else if (owner[i] == Side.Hand) support = 100 - ((weak[i] ? p.WeakBase : p.StrongBase) + rng.NextInt(0, p.BandSpread));
+            else if (!g.Systems[i].InPlay) support = p.NeutralReachSupport; // rule: m5-harvester §2b: no draw; setup drops the value (no support value)
             else if (GroupOf(i) == Heartland) support = rng.NextInt(0, p.NeutralHeartlandSpread) + p.NeutralReachSupport - p.NeutralHeartlandSpread / 2;
             else support = p.NeutralReachSupport;
             bool exploredAll = GroupOf(i) == Heartland || i == charter || i == shoal;

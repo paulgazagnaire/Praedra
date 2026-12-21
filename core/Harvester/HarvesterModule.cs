@@ -239,6 +239,30 @@ public sealed class HarvesterModule
         _eco.DestroyUnit(ctx, day, ship);
     }
 
+    // ================================================================== Worlds harvested before the game (§2b)
+
+    /// <summary>
+    /// Setup, after the deal and before the forces: each world harvested before the game (the galaxy's list, ordinal name order) is Destroyed as
+    /// in §2 effect 5: holder none, no support value, no slots, explored by both sides. No event, no draw, no strike counted in its sector, no
+    /// cooldown, no day (the screens show the lore year). A save from before these worlds were on the map gets the same (GameHost.Load), so it
+    /// returns the worlds it changed. The fog's part is <see cref="Fog.FogModule.LearnHarvestedBeforeGame"/>. rule: m5-harvester §2b.
+    /// </summary>
+    public IReadOnlyList<string> SetupHarvestedBeforeGame()
+    {
+        var done = new List<string>();
+        foreach (var sys in _galaxy.Systems)
+        {
+            if (sys.InPlay || S.IsDestroyed(sys.Name)) continue;
+            S.Destroyed.Add(sys.Name);
+            _fleets.SetOwner(sys.Name, null);
+            _eco.ClearSlotsForDestroyedSystem(sys.Name);
+            _support.DropHarvestedBeforeGame(sys.Name);
+            State.Scenario.Explored[sys.Name] = 3; // both sides (ScenarioState.Bit)
+            done.Add(sys.Name);
+        }
+        return done;
+    }
+
     // ================================================================== Destroy System (§2)
 
     /// <summary>Queue a Destroy System order (validated in the next Step). Returns its sequence number.</summary>

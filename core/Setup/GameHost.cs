@@ -359,6 +359,8 @@ public sealed class GameHost
         if (upgradedTrainers && host.Characters.Params.TrainerPick == Praedra.Core.Characters.TrainerPick.Pair) host.Characters.SetUpTrainers();
         // rule: m5-characters-and-talent §Posts (Commander merged into Admiral, Paul 2026-11-27): an older save's Commanders become passengers
         host.Characters.RetireCommanders();
+        // rule: m5-harvester §2b: a save from before the worlds harvested before the game were on the map gets them dead, as a new game does
+        if (host.Harvester.SetupHarvestedBeforeGame().Count > 0) host.Fog.LearnHarvestedBeforeGame(host.Game.Day);
         return host;
     }
 

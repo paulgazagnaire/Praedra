@@ -300,6 +300,17 @@ public sealed class SupportModule
     }
 
     /// <summary>
+    /// Setup: a world harvested before the game has no support value and no support state (as <see cref="OnSystemDestroyed"/>, with no uprising
+    /// to end and no event). rule: m5-harvester §2b; §2 effect 5 (no support value).
+    /// </summary>
+    public void DropHarvestedBeforeGame(string system)
+    {
+        S.Prune(system);
+        S.Harvester.Remove(system);
+        _game.State.Economy.CollectiveSupport.Remove(system);
+    }
+
+    /// <summary>
     /// For the capture package: a system changed hands, so clear the uprising state now (emits UprisingEnded "Captured" if it was on).
     /// Slot 6.1 then judges the new holder at the next refresh. rule: m2-control-and-capture §Capture steps (6), C8.
     /// </summary>
