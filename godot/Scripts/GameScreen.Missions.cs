@@ -321,10 +321,11 @@ public partial class GameScreen
                 S.KeyCap(k, id) is int c2
                     ? $"A key leader: each try succeeds at most {c2}% of the time, and never while they ride a fleet, or stand at their capital while its garrison is full enough to keep it calm (fighters based there count half a regiment each, adding at most half of what the regiments give, and nothing alone)."
                       // rule: m5-missions §6a.4: a success kills only with a member of combat and espionage both at least the minimum, else it injures
-                      + (kill ? $" A success kills them only if someone on your team has combat {mp.KeyTeamMinCombat} and espionage {mp.KeyTeamMinEspionage} or more ({mp.KeyKidnapPercent}% of those take them prisoner instead); otherwise it only injures them." : "")
+                      + (kill ? $" A success kills them only if someone on your team has combat {mp.KeyTeamMinCombat} and espionage {mp.KeyTeamMinEspionage} or more ({mp.KeyKidnapPercent}% of those take them prisoner instead); otherwise it can only injure them, and the better their combat, the more often it does nothing." : "")
+                    // QA-164: a Kill turned into Injure is the Hurt roll on their own combat, max(1, 100 - combat)% (m5-characters-and-talent §Capture 1)
                     : kill && S.AssassinationOnlyInjures(id)
-                        ? (S.CannotDie(id) ? "The team goes to where you last saw them. This leader never dies: a success only injures them."
-                            : "The team goes to where you last saw them. A great leader of the other side: a success only injures them, it does not kill.")
+                        ? (S.CannotDie(id) ? "The team goes to where you last saw them. This leader never dies: a success can only injure them, and the better their combat, the more often it does nothing."
+                            : "The team goes to where you last saw them. A great leader of the other side: a success never kills them; it can only injure them, and the better their combat, the more often it does nothing.")
                         : "The team goes to where you last saw them.");
             if (p.TargetChar == id) b.AddThemeColorOverride("font_color", Pending);
         }
