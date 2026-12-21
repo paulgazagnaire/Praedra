@@ -19,7 +19,7 @@ public class SimpleAiStallTests
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { Fog = new Praedra.Core.Fog.FogParams { HearthTipPermille = 0, HearthTipSectorPermille = 0 } } });
         // Hearth tip pinned off (Dev lead 2026-10-26, m5-fog-and-hq §N6a): its draws move the seeds this test's floors were measured on; it measures landings
         var p = new SimpleAiParams { UseFog = true, ShelledLandingNeed = fix, ExplorerScouts = 0, FogGroundForgetDays = 0 };
-        foreach (var sd in new[] { Side.Hand, Side.Collective }) h.Economy.SetPools(sd, h.Economy.Raw(sd), 300); // the 300 starting refined this floor was measured on (Paul doubled it to 600 on 2026-12-20 and chose to keep this test on 300)
+        // the default start (600 refined since 2026-12-20, data/design/new-game-forces.csv start_refined): see the 24-seed re-pin below
         var m = new AiMatch(h, p, p);
         var shelled = new Dictionary<string, string>(StringComparer.Ordinal); // fleet id -> the system it shelled; lookup only
         int leaves = 0;
@@ -48,7 +48,7 @@ public class SimpleAiStallTests
     [Fact]
     public void ShelledLandingNeedIsOnByDefault() => Assert.True(new SimpleAiParams().ShelledLandingNeed);
 
-    // The fix lands instead of shelling again and leaving, over seeds 1 to 8 (MultiSeed), by day 500 (later the games part: a war won or lost
+    // The fix lands instead of shelling again and leaving, over seeds 1 to 24 (1 to 8 until 2026-12-21, see the re-pin below), by day 500 (later the games part: a war won or lost
     // ends the count). Two measures, both with the fix on / off on both sides:
     //  (a) the landing share of the Hand's land-or-shell orders: landings / (landings + shellings);
     //  (b) the times a Hand fleet shelled a system and left it without landing (the stall itself: 77 in 700 days on seed 3 before the fix).
@@ -69,12 +69,19 @@ public class SimpleAiStallTests
     // Replaces (AI trainer, 2026-10-18, the Dev lead's ask) the one-seed "the fogged Hand wins with the fix and nobody wins without it",
     // re-pinned six times (seeds 3, 5, 8; limits 1100 to 1900) because every new draw in the game generator sends one game another way.
     // ExplorerScouts and FogGroundForgetDays are off above so the games measure this one switch.
+    // 600-start re-pin 2026-12-21 (Rooster; Dev lead OK as the fixture's owner): Paul doubled the starting refined to 600 (#661) and this test
+    // stayed on 300, where it failed at 600 on seeds 1-8 (stalls 8 with the fix against 12 without; share 42/186 against 36/190). On seeds
+    // 1-24 (main ad9ab07) the fix holds at 600 with the marks unchanged: share 130/584 = 22% against 107/580 = 18%, shelled and left 18
+    // against 45 (300: 177/719 = 25% against 130/760 = 17%, 14 against 77). Eight seeds were too few for the stall count, so the test now
+    // plays seeds 1 to 24 on the default start. The marks below are unchanged.
+    private static readonly int[] Seeds = Enumerable.Range(1, 24).ToArray();
+
     [Trait("Category", "Play")]
     [Fact]
     public void FoggedHandLandsAfterShelling_OnMostSeeds()
     {
-        var on = MultiSeed.Play(MultiSeed.OneToEight, s => Hand(true, s, 500));
-        var off = MultiSeed.Play(MultiSeed.OneToEight, s => Hand(false, s, 500));
+        var on = MultiSeed.Play(Seeds, s => Hand(true, s, 500));
+        var off = MultiSeed.Play(Seeds, s => Hand(false, s, 500));
         string seen = string.Join(", ", on.Zip(off, (a, b) => $"{a.Landings}/{a.Landings + a.Shellings} vs {b.Landings}/{b.Landings + b.Shellings}"));
         // a / (a + s) > b / (b + t), in integers
         // v6 re-pin 2026-10-25 (Dev lead; Paul chose "Ship now" on the spiral-map card, re-measure the AI checks on the new map; ai-notes/2026-10-24-spiral-map-v6.md): on v6 the share no longer separates the switch: 6/20, 2/9, 1/10, 6/22, 5/22, 1/8, 3/12, 6/23 against 5/19, 1/10,
