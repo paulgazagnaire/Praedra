@@ -65,10 +65,11 @@ public sealed partial class CharacterModule
     /// <summary>
     /// The death test after an injury (+0x2e0): majors none and no draw (0x6158b0) unless <see cref="CharacterParams.MajorsCanDie"/>; minors one
     /// draw, die if rand(0..99) &lt; GNPRTB 2577 (25) while <see cref="CharacterParams.MinorsCanDie"/> (DEFAULT on); never for a death refused by
-    /// <see cref="DeathRefused"/> (no draw). rule: §Capture, injury, death, freeing (Traced B2e §2, 0x56f160 -> 0x53eb30).
+    /// <see cref="DeathRefused"/> (no draw), never for a character who cannot die (roster cannot_die, Paul 2026-12-21; no draw).
+    /// rule: §Capture, injury, death, freeing (Traced B2e §2, 0x56f160 -> 0x53eb30).
     /// </summary>
     private bool TakesDeathTest(CharacterRecord c) =>
-        (ClassOf(c).Kind == CharacterKind.Major ? Params.MajorsCanDie : Params.MinorsCanDie) && DeathRefused?.Invoke(c) != true;
+        (ClassOf(c).Kind == CharacterKind.Major ? Params.MajorsCanDie : Params.MinorsCanDie) && !ClassOf(c).CannotDie && DeathRefused?.Invoke(c) != true;
 
     /// <summary>
     /// <c>AddInjury(c, n, reason)</c> (vtable +0x2f0 = 0x4ef6d0): only if n &gt; 0 and the character is placed and alive. Injury += n (kept in
@@ -185,15 +186,17 @@ public sealed partial class CharacterModule
 
     /// <summary>
     /// Not if already Dead. A major with <see cref="CharacterParams.MajorsCanDie"/> off (DEFAULT), a minor with <see cref="CharacterParams.MinorsCanDie"/>
-    /// off (unless <paramref name="allowDeath"/>), or a death refused by <see cref="DeathRefused"/>: the call becomes <see cref="Injure"/>. Else status Dead (never removed), posts end,
+    /// off (unless <paramref name="allowDeath"/>), a character who cannot die (roster cannot_die, whatever <paramref name="allowDeath"/> says) or a
+    /// death refused by <see cref="DeathRefused"/>: the call becomes <see cref="Injure"/>. Else status Dead (never removed), posts end,
     /// detached, a trip ends, mission membership ends, captor cleared. Event CharacterKilled. rule: §Capture, injury, death, freeing 3; CH20.
     /// </summary>
     public bool Kill(StepContext? ctx, CharacterRecord c, string cause, bool allowDeath = false)
     {
         if (!c.Placed || c.Status == CharacterStatus.Dead) return false;
-        // allowDeath: this call may kill whatever the class switches say (m5-missions §6a key targets); DeathRefused (Immortal) still applies.
+        // allowDeath: this call may kill whatever the class switches say (m5-missions §6a key targets); DeathRefused (Immortal) still applies,
+        // and so does Cannot die (rule: §Capture, injury, death, freeing 3, Paul 2026-12-21: Pip Okkel "without ever dying").
         bool canDie = allowDeath || (ClassOf(c).Kind == CharacterKind.Major ? Params.MajorsCanDie : Params.MinorsCanDie);
-        if (!canDie || DeathRefused?.Invoke(c) == true) return Injure(ctx, c, cause);
+        if (!canDie || ClassOf(c).CannotDie || DeathRefused?.Invoke(c) == true) return Injure(ctx, c, cause);
         int day = (ctx?.Day ?? _game.Day) + 1;
         string? at = StandingPlace(c);
         VacateAll(ctx, day, c, CharacterCause.Killed);

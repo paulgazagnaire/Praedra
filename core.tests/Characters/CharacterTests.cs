@@ -991,4 +991,39 @@ public class CharacterTests
         var l2 = knight.Add(Nobody, Shoal); var s2 = knight.Add(Ledger, Shoal); s2.TalentDiscovered = true;
         Assert.False(knight.Ch.CanTrain(l2, s2)); // Nobody 50 is not a Knight (80)
     }
+    // m5-characters-and-talent CH52: a character who cannot die (roster cannot_die; Pip Okkel, Paul 2026-12-21 "without ever dying") is injured
+    // instead, even by a Kill that may kill whatever the class switches say, and an injury never gives him the death test. A minor without the
+    // flag still dies both ways (the stub's 0 is under the 25 percent death draw).
+    [Fact]
+    public void CH52_ACharacterWhoCannotDieIsInjuredInstead()
+    {
+        const int Pip = 859;
+        var w = new CharWorld();
+        Assert.True(w.Ch.Data.Get(Pip).CannotDie);
+        Assert.Equal(new[] { Pip }, w.Ch.Data.All.Where(c => c.CannotDie).Select(c => c.Id));
+        Assert.Equal(CharacterKind.Minor, w.Ch.Data.Get(Pip).Kind);
+        Assert.True(w.Ch.Params.MinorsCanDie);
+        var pip = w.Add(Pip, Shoal);
+        w.StepWith("5.2", ctx => w.Ch.Kill(ctx, pip, CharacterCause.Mission, allowDeath: true));
+        Assert.Equal(CharacterStatus.Injured, pip.Status);
+        w.StepWith("5.2", ctx => w.Ch.AddInjury(ctx, pip, 50, CharacterCause.Battle));
+        Assert.Equal(CharacterStatus.Injured, pip.Status);
+        Assert.Empty(w.Events<CharacterKilled>());
+
+        var keth = w.Add(Keth, Shoal);
+        w.StepWith("5.2", ctx => w.Ch.AddInjury(ctx, keth, 50, CharacterCause.Battle));
+        Assert.Equal(CharacterStatus.Dead, keth.Status);
+        var old = w.Add(OldDebt, Shoal);
+        w.StepWith("5.2", ctx => w.Ch.Kill(ctx, old, CharacterCause.Mission, allowDeath: true));
+        Assert.Equal(CharacterStatus.Dead, old.Status);
+    }
+
+    // m5-characters-and-talent §Navigator (Paul 2026-12-21: Pip Okkel "as good a pilot as" the best): Pip's navigator speed is the lowest of all.
+    [Fact]
+    public void PipOkkelIsTheBestPilot()
+    {
+        var all = new CharWorld().Ch.Data.All;
+        var pip = all.Single(c => c.Id == 859);
+        Assert.All(all.Where(c => c.Id != 859), c => Assert.True(c.NavigatorSpeed > pip.NavigatorSpeed, $"{c.Name} {c.NavigatorSpeed}"));
+    }
 }

@@ -19,7 +19,7 @@ public sealed record CharacterClass(
     int LoyaltyBase, int LoyaltyVariance,
     int TalentProbability, bool KnownTalent, int TalentLevelBase, int TalentLevelVariance,
     bool CanAdmiral, bool CanCommander, bool CanGeneral, bool UnableToBetray, bool TalentTrainer,
-    int NavigatorSpeed, bool Added, bool InGame, bool NeverTalented = false)
+    int NavigatorSpeed, bool Added, bool InGame, bool NeverTalented = false, bool CannotDie = false)
 {
     public const int SkillCount = 7;
 
@@ -124,18 +124,22 @@ public sealed class CharacterData
 
         var inGame = new Dictionary<int, bool>();
         var neverTalented = new HashSet<int>(); // membership test only
+        var cannotDie = new HashSet<int>(); // membership test only
         var rt = CsvTable.Load(Path.Combine(design, RosterFile));
         rt.Require("id", "in_game");
+        // rule: m5-characters-and-talent §Capture, injury, death, freeing 3 (Cannot die, Paul 2026-12-21): 1 = every Kill becomes an Injure
+        bool hasDeathless = rt.HasColumn("cannot_die");
         bool hasNever = rt.HasColumn("never_talented"); // m5-characters-and-talent Q17 (Paul 2026-10-18): 1 = never in the talented draw (the Repossessors)
         for (int r = 0; r < rt.RowCount; r++)
         {
             inGame[rt.GetInt(r, "id")] = rt.GetInt(r, "in_game") == 1;
             if (hasNever && rt.Get(r, "never_talented").Trim() == "1") neverTalented.Add(rt.GetInt(r, "id"));
+            if (hasDeathless && rt.Get(r, "cannot_die").Trim() == "1") cannotDie.Add(rt.GetInt(r, "id"));
         }
 
         var all = new List<CharacterClass>();
-        all.AddRange(Rows(CsvTable.Load(Path.Combine(original, OriginalFile)), false, nav, inGame, neverTalented));
-        all.AddRange(Rows(CsvTable.Load(Path.Combine(design, AddedFile)), true, nav, inGame, neverTalented));
+        all.AddRange(Rows(CsvTable.Load(Path.Combine(original, OriginalFile)), false, nav, inGame, neverTalented, cannotDie));
+        all.AddRange(Rows(CsvTable.Load(Path.Combine(design, AddedFile)), true, nav, inGame, neverTalented, cannotDie));
         if (all.Select(c => c.Id).Distinct().Count() != all.Count) throw new DataLoadException("characters: a character id appears twice.");
         foreach (var id in nav.Keys.Concat(inGame.Keys))
             if (!all.Any(c => c.Id == id)) throw new DataLoadException($"characters: id {id} in {RosterFile} or {NavigatorFile} has no record.");
@@ -234,7 +238,7 @@ public sealed class CharacterData
 
     private static readonly string[] SkillColumns = { "dip", "esp", "ship", "troop", "fac", "com", "lead" };
 
-    private static IEnumerable<CharacterClass> Rows(CsvTable t, bool added, Dictionary<int, int> nav, Dictionary<int, bool> inGame, HashSet<int> neverTalented)
+    private static IEnumerable<CharacterClass> Rows(CsvTable t, bool added, Dictionary<int, int> nav, Dictionary<int, bool> inGame, HashSet<int> neverTalented, HashSet<int> cannotDie)
     {
         t.Require("kind", "name", "id", "collective", "hand", "loy", "loyv", "tprob", "knowntalent", "tlvl", "tlvlv", "admiral", "commander", "general", "nobetray", "trainer");
         for (int r = 0; r < t.RowCount; r++)
@@ -252,7 +256,7 @@ public sealed class CharacterData
                 t.GetInt(r, "tprob"), t.GetInt(r, "knowntalent") == 1, t.GetInt(r, "tlvl"), t.GetInt(r, "tlvlv"),
                 t.GetInt(r, "admiral") == 1, t.GetInt(r, "commander") == 1, t.GetInt(r, "general") == 1, t.GetInt(r, "nobetray") == 1, t.GetInt(r, "trainer") == 1,
                 nav.TryGetValue(id, out var s) ? s : Travel.TravelFormula.DefaultSpeed, // 100 unless listed (Proposal)
-                added, inGame.TryGetValue(id, out var g) && g, neverTalented.Contains(id));
+                added, inGame.TryGetValue(id, out var g) && g, neverTalented.Contains(id), cannotDie.Contains(id));
         }
     }
 
