@@ -6,3 +6,12 @@
 - 2026-12-21 later: Mat Thistle (Lore Master, Paul approved) as component PortraitMatThistle (Cb6), CardLeader option 61 'Mat\nThistle' (NEWER list). Game PR #674. Pixel check: fleet frame 0 px changed; his card within 1 level of the game data. (A temp artboard can render half a pixel low: compare at the offset where Brother Nail also matches.) Script: ../mat-thistle.py (fixed crop cx 425 top 82 W 742, forced red #8A2C24 + 3 salt greys).
 - Rule from here: each new leader = one small Portrait<Key> component + a CardLeader option; never rewrite LeaderIllustration remotely.
 - Sunday (Captain Sunday, rank dropped; key Sunday): component PortraitSunday (Cb7), CardLeader option 62, label 'Sunday'. Game: same PR #674. Fleet frame 0 px changed; her card exact (max 1 level). Scripts ../sun.py (render, crop cx 452 top 86 W 742, neutral tone, gamma 1.1, n 20) then ../sun2.py (re-quantise skin to 9 dark browns, saw to cool steel + 2 reds; red only in teeth/smear).
+
+## Oti Varsk repainted (2026-12-21)
+- Source: praedra/art/portraits/painted-2026-12-17/oti-portrait.jpg (new picture, same path). Lore Master's brief: same people as Tavi Varsk (scarlet, hairless, blank eyes).
+- Script oti.py: `oti.py 435 88 700 14 95 430` (face centre x 435, top 88, width 700, dither spread 14, blood R<95, eye brightness >430).
+  Skin re-quantised to Tavi's scarlet ramp (9 reds, lightest #FC8564); blood on mouth/chin/neck -> #1C0706/#3A0E0B (darker than any skin);
+  hook box (195,260)-(360,450) -> cool steel; eye box -> #EECBA2/#E19F7D.
+- Game: OtiVarsk replaced in leader-pictures.json on PR #674 (5c00a0a8), playtest PASSED 1609.
+- Paper: new component PortraitOtiVarsk (Cb8); CardLeader (Ca4) adds OtiVarsk to NEWER, overlay branch $id "D"; ILLUSTRATION_KEY now empty (Ca3's old Oti art unused).
+  Check: temp artboard, rows 0-70 within 3 levels; row 71 cut by the half-pixel render, same on Brother Nail. Artboard deleted.
