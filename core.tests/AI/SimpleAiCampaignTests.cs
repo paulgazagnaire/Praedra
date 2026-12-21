@@ -38,39 +38,51 @@ public class SimpleAiCampaignTests
         Assert.NotNull(m.Collective.CampaignNow);
     }
 
-    // Seed 1 MedE, Medium mirror, the Collective with campaigns: on its first day it picks an enemy sector, prepares it (its subversion goes
-    // there), and strikes by day CampaignPrepareDays + 1 at the latest. Measured 2026-11-26 (strike 800, agent 500, StrandedAgentsHome on): Ommata
-    // Sector, 2 of 5 Collective Sabotage, Incite and Espionage missions there by day 122. Without StrandedAgentsHome, 2 of 13: an agent who
-    // escaped at Charter started 11 Espionage missions from there, each sensed and foiled before it left.
+    // MedE, Medium mirror, the Collective with campaigns: on its first day it picks an enemy sector, prepares it (its subversion goes there),
+    // and strikes by day CampaignPrepareDays + 1 at the latest. Measured 2026-11-26 on seed 1 (strike 800, agent 500, StrandedAgentsHome on):
+    // Ommata Sector, 2 of 5 Collective Sabotage, Incite and Espionage missions there by day 122. Without StrandedAgentsHome, 2 of 13: an agent
+    // who escaped at Charter started 11 Espionage missions from there, each sensed and foiled before it left.
+    // Seeds 1-16 since 2026-12-21 (Rooster; the one-seed test sat exactly on its third, 2 of 6, and the daily Medium Collective review moved it
+    // to 3 of 11): pooled over the seeds with a campaign, at least a third of those missions go to the campaign's sector, and every campaign
+    // strikes in time. Main be2ee43b: 38 of 105 (36%), 14 seeds with a campaign, all strike; daily review: 47 of 113 (42%), the same 14.
     [Fact]
     public void ACampaignPicksAnEnemySectorPreparesThenStrikes()
     {
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
-        var p = Collective(true);
-        var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), p);
-        m.RunTo(2);
-        var c = m.Collective.CampaignNow;
-        Assert.NotNull(c);
-        Assert.False(c!.Value.Striking);
-        Assert.Equal(1, c.Value.Number);
-        var g = host.Data.Galaxy;
-        Assert.Contains(g.Systems, s => s.Sector == c.Value.Sector && host.Fleets.OwnerOf(s.Name) == Side.Hand);
-        int inSector = 0, all = 0;
-        while (host.Game.Day <= p.CampaignPrepareDays + 1)
+        var games = MultiSeed.Play(Enumerable.Range(1, 16).ToArray(), seed =>
         {
-            int seen = host.Game.Events.Count;
-            m.Step();
-            for (int i = seen; i < host.Game.Events.Count; i++)
-                if (host.Game.Events[i] is MissionStarted ms && ms.Side == Side.Collective && ms.MissionKind is MissionKind.Sabotage or MissionKind.InciteUprising or MissionKind.Espionage)
-                {
-                    all++;
-                    if (g.TryFindSystem(ms.Target, out int ti) && g.Systems[ti].Sector == c.Value.Sector) inSector++;
-                }
-        }
-        _out.WriteLine($"campaign {c.Value.Sector}: {inSector} of {all} Collective sabotage, incite and spy missions there by day {host.Game.Day}");
-        Assert.True(inSector * 3 >= all && inSector > 0, $"{inSector} of {all} missions in the campaign's sector");
-        var now = m.Collective.CampaignNow;
-        Assert.True(now is { Striking: true } || now?.Number > 1, "no strike by the end of the preparation");
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { InfluenceZones = false } });
+            var p = Collective(true);
+            var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), p);
+            m.RunTo(2);
+            var c = m.Collective.CampaignNow;
+            if (c == null) return (Seed: seed, Campaign: false, Fresh: true, Hand: true, InSector: 0, All: 0, Strike: false);
+            bool fresh = !c.Value.Striking && c.Value.Number == 1;
+            var g = host.Data.Galaxy;
+            bool hand = g.Systems.Any(s => s.Sector == c.Value.Sector && host.Fleets.OwnerOf(s.Name) == Side.Hand);
+            int inSector = 0, all = 0;
+            while (host.Game.Day <= p.CampaignPrepareDays + 1)
+            {
+                int seen = host.Game.Events.Count;
+                m.Step();
+                for (int i = seen; i < host.Game.Events.Count; i++)
+                    if (host.Game.Events[i] is MissionStarted ms && ms.Side == Side.Collective && ms.MissionKind is MissionKind.Sabotage or MissionKind.InciteUprising or MissionKind.Espionage)
+                    {
+                        all++;
+                        if (g.TryFindSystem(ms.Target, out int ti) && g.Systems[ti].Sector == c.Value.Sector) inSector++;
+                    }
+            }
+            var now = m.Collective.CampaignNow;
+            return (Seed: seed, Campaign: true, Fresh: fresh, Hand: hand, InSector: inSector, All: all, Strike: now is { Striking: true } || now?.Number > 1);
+        });
+        foreach (var r in games) _out.WriteLine(r.Campaign ? $"seed {r.Seed}: {r.InSector} of {r.All} Collective sabotage, incite and spy missions in the campaign's sector; strike {r.Strike}" : $"seed {r.Seed}: no campaign by day 2");
+        var with = games.Where(r => r.Campaign).ToList();
+        Assert.True(with.Count >= 12, $"a campaign by day 2 on only {with.Count} of 16 seeds");
+        Assert.All(with, r => Assert.True(r.Fresh && r.Hand, $"seed {r.Seed}: the first campaign is not a fresh one on a Hand sector"));
+        Assert.All(with, r => Assert.True(r.Strike, $"seed {r.Seed}: no strike by the end of the preparation"));
+        // Ponytail on #673: the pooled third must not hide a campaign that prepares nothing, so each one keeps the old one-seed check
+        Assert.All(with, r => Assert.True(r.InSector > 0, $"seed {r.Seed}: none of {r.All} missions in the campaign's sector"));
+        int inAll = with.Sum(r => r.InSector), all = with.Sum(r => r.All);
+        Assert.True(inAll * 3 >= all && inAll > 0, $"{inAll} of {all} missions in the campaigns' sectors (needs a third)");
     }
 
     // Paul 2026-11-19: not predictable. The first campaign's sector over seeds 1-8 (MedE, Medium mirror): at least three different sectors.
