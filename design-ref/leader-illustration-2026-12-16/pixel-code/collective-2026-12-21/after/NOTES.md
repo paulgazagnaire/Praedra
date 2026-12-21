@@ -38,3 +38,10 @@
 - Game key Ushe on #674 (65 portraits), playtest PASSED. Paper PortraitUshe CbB; CardLeader option (one-line label), overlay $id "G". Max diff 1.
 - Vessa v2 (Lore Master: no jaw): face box to src y372 (args ... 40 372), neck top band gets skin darks for the under-chin shadow.
 - Ushe v2 (coordinator: smooth the scalp): scalp above src y240 quantised from a blurred grey copy (sigma 0.8, spread 4); args `8 32 48 62 8 2 240 0.8 4`.
+
+## Ansel Batten (repainted, key AnselBatten, Paper CbC) 2026-12-21
+- painted.sh ansel-batten AnselBatten (auto crop 119,72,778,467), then `/tmp/rbg/bin/python ansel.py 10 90 0.22 3.4`.
+- Skin: own 10-tone brown palette #1E120C..#C89A74 inside the sk mask (head box 330,95-575,318 with G>=B, plus neck zone with G<R*0.8 to keep the collar out).
+- Scars: white top-hat (size 9) > 90 in src 140:465 x 452:575 minus the ear, R-G>15, B>G*0.68; pooled per cell, >0.22 #96625A, >0.44 #B27C72; only on skin.
+- Temple crater: src (482,168), r 3.4 px: hollow #3E2219, inner #5A3428, rim #A87268.
+- CardLeader: 'AnselBatten' added to NEWER, overlay branch $id H. Paper export vs game rows 0-70: max diff 1. Playtest PASSED (1609 checks). Game commit 589aaae8 on PR #674.
