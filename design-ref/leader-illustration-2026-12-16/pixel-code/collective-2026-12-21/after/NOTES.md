@@ -21,3 +21,4 @@
 - Source wick-portrait.jpg 864x1152. wick.py args `45 260 300 330`: crop cx 440 top 86 W 759; neutral tone, n 14.
   Burn box (430,165)-(520,330) R-G>45 -> pink-red ramp; hair (dark, top 40 rows) -> warm greys #1E1A18..#4D413A; patch box (420,212)-(500,278) L<300, holes filled, quantised from src*0.35 to #060607/#101013/#1C1C21; cord drawn 1 px #141416 both sides; eye hand-set (x47-50, y23-25) with catchlight #F2E8DC.
 - Game: key Wick on PR #674, playtest PASSED (63 portraits). Paper: PortraitWick Cb9; CardLeader option Wick (single-line label), NEWER, overlay $id "E". Check rows 0-70 max diff 1.
+- Wick v2 (my own fix): suit re-quantised to clean tans (rows from src y300, L>170, R-B<75) so only the shoulder reads scorched; hair box limited to the head. Args `45 260 300 330 170`. Paper Cb9 updated, max diff 1.

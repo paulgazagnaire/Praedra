@@ -19,11 +19,14 @@ k=120/W
 def o(x,y): return (x-left)*k,(y-top)*k
 def box(x0,y0,x1,y1):
     m=np.zeros((72,120),bool); a,b=o(x0,y0); cc,d=o(x1,y1); m[max(0,int(b)):int(d)+1,max(0,int(a)):int(cc)+1]=True; return m
+# suit: clean tan quilting, dark only where the painting is scorched
+suit=alpha&box(0,300,2000,2000)&(L>float(sys.argv[5]))&(R-B<75)
+quant(suit,['#C9B48E','#B09A74','#968060','#7A6650','#DCC9A2','#5E4E3E'],10)
 # burn: pinkish-red scar tissue around the patch, a touch redder than skin
 burn=box(430,165,520,330)&alpha&(R-G>float(sys.argv[1]))&(L>250)
 quant(burn,['#B5655A','#C87B6C','#9A4C43','#DE9A86','#7A3B34'],14)
 # hair: dark warm grey-brown, never as black as the patch
-hair=alpha&(L<170)&~box(418,208,505,282)&(np.arange(72)[:,None]<40)
+hair=alpha&(L<170)&~box(418,208,505,282)&box(300,90,600,330)
 quant(hair,['#2B2421','#3A302B','#4D413A','#1E1A18'],10)
 # patch: solid black, darkest shape on the face, one faint sheen
 patch=box(420,212,500,278)&alpha&(L<float(sys.argv[2]))
