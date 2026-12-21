@@ -669,6 +669,7 @@ public sealed partial class MissionModule
             case MissionKind.Assassination:
             {
                 if (tc == null) break;
+                bool couldHarm = tc.Status is CharacterStatus.Free or CharacterStatus.Injured; // already dead or captured (another team, same day): no news
                 bool harmed;
                 if (!IsKeyTarget(m.Kind, m.TargetCharacter, out _)) harmed = _ch.Kill(ctx, tc, CauseAssassination);
                 // rule: m5-missions §6a.4: a qualified team (one character with combat and espionage both at the minimum) draws k: kidnap or kill
@@ -680,7 +681,7 @@ public sealed partial class MissionModule
                 else harmed = _ch.Kill(ctx, tc, CauseAssassination, allowDeath: true);
                 // rule: m5-missions §6 Assassination (QA-165): a kill turned into an injury whose Hurt roll missed changes nothing; the team's side is told
                 int who = tc.Id;
-                if (!harmed) ctx.Emit((i, _) => new AssassinationNoHarm(i, t, id, side, target, who));
+                if (couldHarm && !harmed) ctx.Emit((i, _) => new AssassinationNoHarm(i, t, id, side, target, who));
                 break;
             }
             case MissionKind.SpikeTheHarvester: DestroyHarvester?.Invoke(ctx, target, Other(side)); break;
