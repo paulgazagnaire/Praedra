@@ -30,3 +30,9 @@
   Eyes hand-set on rows 26-27 (pale grey-green); closed smile hand-set at row 40.
 - Game key VessaLisk on #674 (64 portraits), playtest PASSED. Paper PortraitVessaLisk CbA; CardLeader option, overlay $id "F". Check max diff 1.
 - Wick: the Lore Master later swapped in a sharper source; not redone (eye hand-set, patch solid fill: no gain).
+
+## Ushe (2026-12-21, last Collective leader, first painting)
+- ushe.py `8 32 48 62 8 2` (skin spread, eye row, eye x left/right, rope R-B, rope R-G). Crop (113,98)-(761,487) = painted.sh auto fit.
+  Head+neck re-quantised from a GREY copy of the source to 10 slate tones (no beige); eyes 3 px #050506 each on row 32;
+  rope = rope zones (shoulder coils + behind the neck) & brown -> rope browns; red knots dark crimson; coat olive greys.
+- Game key Ushe on #674 (65 portraits), playtest PASSED. Paper PortraitUshe CbB; CardLeader option (one-line label), overlay $id "G". Max diff 1.
