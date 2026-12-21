@@ -79,6 +79,8 @@ public class SimpleAiCampaignTests
         Assert.True(with.Count >= 12, $"a campaign by day 2 on only {with.Count} of 16 seeds");
         Assert.All(with, r => Assert.True(r.Fresh && r.Hand, $"seed {r.Seed}: the first campaign is not a fresh one on a Hand sector"));
         Assert.All(with, r => Assert.True(r.Strike, $"seed {r.Seed}: no strike by the end of the preparation"));
+        // Ponytail on #673: the pooled third must not hide a campaign that prepares nothing, so each one keeps the old one-seed check
+        Assert.All(with, r => Assert.True(r.InSector > 0, $"seed {r.Seed}: none of {r.All} missions in the campaign's sector"));
         int inAll = with.Sum(r => r.InSector), all = with.Sum(r => r.All);
         Assert.True(inAll * 3 >= all && inAll > 0, $"{inAll} of {all} missions in the campaigns' sectors (needs a third)");
     }
