@@ -45,3 +45,4 @@
 - Scars: white top-hat (size 9) > 90 in src 140:465 x 452:575 minus the ear, R-G>15, B>G*0.68; pooled per cell, >0.22 #96625A, >0.44 #B27C72; only on skin.
 - Temple crater: src (482,168), r 3.4 px: hollow #3E2219, inner #5A3428, rim #A87268.
 - CardLeader: 'AnselBatten' added to NEWER, overlay branch $id H. Paper export vs game rows 0-70: max diff 1. Playtest PASSED (1609 checks). Game commit 589aaae8 on PR #674.
+- v2 (Lore Master): ear box src rows 185:256, cols 503:545 masked off the scars; scar tones #936F5D / #AF8875, crater rim #A57E6B (hue 20, saturation x0.9, same lightness). Paper max diff 1, playtest PASSED.

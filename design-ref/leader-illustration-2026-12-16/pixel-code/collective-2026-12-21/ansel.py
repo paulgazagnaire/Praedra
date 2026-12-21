@@ -27,10 +27,12 @@ fr,fg,fb=full[...,0],full[...,1],full[...,2]
 skinzone=box(330,95,600,470)
 sk=alpha&((box(330,95,575,318)&(G>=B))|(skinzone&(G<R*0.8)&(G>B*1.02)))
 quant(sk,skinpal,float(sys.argv[1]))
+# scar tones pulled towards brown, same lightness (Lore Master 2026-12-21: rosy read as paint)
 # scars: thin light pink lines found at full size (white top-hat), pooled to the card grid
 th=white_tophat(full.sum(2),size=9)
 reg=np.zeros(th.shape,bool); reg[140:465,452:575]=True
-reg[180:265,540:600]=False   # ear
+reg[180:265,540:600]=False
+reg[185:256,503:545]=False   # ear (Lore Master 2026-12-21: plain brown skin, no scar tones)
 sm=reg&(th>float(sys.argv[2]))&(fr-fg>15)&(fb>fg*0.68)
 cell=np.zeros((72,120))
 ys,xs=np.nonzero(sm)
@@ -39,16 +41,16 @@ for y,x in zip(ys,xs):
     if 0<=oy<72 and 0<=ox<120: cell[oy,ox]+=1
 area=(1/k)**2
 scar=(cell/area>float(sys.argv[3]))&sk
-v[scar,:3]=hx('#96625A')
+v[scar,:3]=hx('#936F5D')
 strong=(cell/area>float(sys.argv[3])*2.0)&sk
-v[strong,:3]=hx('#B27C72')
+v[strong,:3]=hx('#AF8875')
 # crater: sunken round scar on his left temple, pink rim and dark hollow
 cx,cy=(482-left)*k,(168-top)*k; rr=float(sys.argv[4])
 for y in range(72):
     for x in range(120):
         d=((x+0.5-cx)**2+(y+0.5-cy)**2)**0.5
         if d<rr-0.9: v[y,x,:3]=hx('#3E2219') if d<rr*0.55 else hx('#5A3428')
-        elif d<rr+0.4: v[y,x,:3]=hx('#A87268')
+        elif d<rr+0.4: v[y,x,:3]=hx('#A57E6B')
 print('skin',sk.sum(),'scar',scar.sum(),'strong',strong.sum(),'crater r',rr)
 Image.fromarray(v).save(D+'/v.png'); xs=np.nonzero((v[...,3]>0).any(0))[0]
 F.fade(D+'/v.png',xs.min()==0,xs.max()==119)
