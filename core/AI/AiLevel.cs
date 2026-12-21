@@ -241,8 +241,15 @@ public static class AiLevels
     /// plain research value is 250), a designer counts 20 leadership less for the Hearth's General and the fleet posts, 2 Covenant IIs on the Hearth.</summary>
     private const int HardFacilityResearchValue = 600, HardSpareDesigners = 20, HardHearthCovenants = 2;
 
-    /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).</summary>
-    private const int MediumCollectiveMilitaryEvery = 2;
+    /// <summary>The Medium Collective's military review interval in days (AI trainer 2026-11-20, against the big Hand start; the Hand keeps 3).
+    /// Rooster 2026-12-21: 2 -> 1, every day as at Hard. With the 600 start and the fast build pace the Medium Collective stood exactly on the
+    /// unwalled-Hand floor (12 of 24) and the walled mirror floor (3 of 8); its undecided games were slow grinds (2 to 3% of the worlds per
+    /// 250 days) and 74% of the Hand's retakes landed on Collective worlds with no regiment. Medium vs unwalled Medium, MedE, day 3000,
+    /// Collective wins: seeds 1-120 62 -> 76 (paired 31 gained, 17 lost); walled mirror seeds 1-48 24 -> 32 (15 gained, 7 lost); the Hand's wins
+    /// unchanged (0 -> 1 of 120, 1 -> 1 of 48). Measured on the Pip Okkel branch (m5/pip-okkel a82b9229). Cut on the way: valuing Hand worlds
+    /// more once Charter fell, finishing at twice the Hand's worlds, and a regiment on worlds next to Hand worlds (all noise). Hard is untouched
+    /// (its Collective already reviews every day).</summary>
+    private const int MediumCollectiveMilitaryEvery = 1;
 
     /// <summary>The Hard Collective's CellsHops and GuerrillaHops (AI trainer 2026-11-20; DEFAULT 5).</summary>
     private const int HardReach = 6;
