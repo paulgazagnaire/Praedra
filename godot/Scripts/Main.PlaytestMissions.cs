@@ -76,12 +76,14 @@ public partial class Main
             Expect(seenLeaders.Count == 0 ? asn != null && asn.Contains("Espionage") : asn == null,
                 $"Assassination is {(asn == null ? "open" : "shut: " + asn)} with {seenLeaders.Count} enemy leaders seen");
         // Ledger and Midwife are key targets of Assassination only, at most 4% a try, so a success can kill them (Paul 2026-11-28, card "Kill, but
-        // hard"); no other major of the other side is left that a success only injures; their Abduction stays uncapped (m5-missions §6a)
+        // hard"); no other major of the other side is left that a success only injures; their Abduction stays uncapped (m5-missions §6a). The
+        // only leaders a success merely injures are those who cannot die (Pip Okkel, Paul 2026-12-21; m5-characters-and-talent §Capture 3)
         if (asnSide)
         {
             var injureOnly = s.Host.Characters.Data.All.Where(c => c.Side != me && s.AssassinationOnlyInjures(c.Id)).Select(c => s.CharName(c.Id)).ToList();
+            var deathless = s.Host.Characters.Data.All.Where(c => c.Side != me && c.CannotDie).Select(c => s.CharName(c.Id)).ToList();
             Expect(s.KeyCap(MissionKind.Assassination, 577) == 4 && s.KeyCap(MissionKind.Assassination, 579) == 4 && s.KeyCap(MissionKind.Abduction, 577) == null
-                && injureOnly.Count == 0, $"Ledger and Midwife: Assassination capped at 4%, Abduction uncapped; leaders only injured: {(injureOnly.Count == 0 ? "none" : string.Join(", ", injureOnly))}");
+                && injureOnly.SequenceEqual(deathless), $"Ledger and Midwife: Assassination capped at 4%, Abduction uncapped; leaders only injured: {(injureOnly.Count == 0 ? "none" : string.Join(", ", injureOnly))} (cannot die: {string.Join(", ", deathless)})");
         }
         // the Hand's planner lists the leaders seen as Assassination targets and lets the order through (Paul 2026-11-28)
         if (asnSide && asn == null && s.MyCharacters.Where(Free).Where(c => cm.EffectiveSkill(c, Praedra.Core.Characters.Skill.Combat) > 0).OrderBy(c => c.Id).FirstOrDefault() is { } ac)

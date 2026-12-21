@@ -323,7 +323,8 @@ public partial class GameScreen
                       // rule: m5-missions §6a.4: a success kills only with a member of combat and espionage both at least the minimum, else it injures
                       + (kill ? $" A success kills them only if someone on your team has combat {mp.KeyTeamMinCombat} and espionage {mp.KeyTeamMinEspionage} or more ({mp.KeyKidnapPercent}% of those take them prisoner instead); otherwise it only injures them." : "")
                     : kill && S.AssassinationOnlyInjures(id)
-                        ? "The team goes to where you last saw them. A great leader of the other side: a success only injures them, it does not kill."
+                        ? (S.CannotDie(id) ? "The team goes to where you last saw them. This leader never dies: a success only injures them."
+                            : "The team goes to where you last saw them. A great leader of the other side: a success only injures them, it does not kill.")
                         : "The team goes to where you last saw them.");
             if (p.TargetChar == id) b.AddThemeColorOverride("font_color", Pending);
         }
