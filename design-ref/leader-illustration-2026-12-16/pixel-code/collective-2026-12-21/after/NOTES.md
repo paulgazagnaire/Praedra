@@ -22,3 +22,11 @@
   Burn box (430,165)-(520,330) R-G>45 -> pink-red ramp; hair (dark, top 40 rows) -> warm greys #1E1A18..#4D413A; patch box (420,212)-(500,278) L<300, holes filled, quantised from src*0.35 to #060607/#101013/#1C1C21; cord drawn 1 px #141416 both sides; eye hand-set (x47-50, y23-25) with catchlight #F2E8DC.
 - Game: key Wick on PR #674, playtest PASSED (63 portraits). Paper: PortraitWick Cb9; CardLeader option Wick (single-line label), NEWER, overlay $id "E". Check rows 0-70 max diff 1.
 - Wick v2 (my own fix): suit re-quantised to clean tans (rows from src y300, L>170, R-B<75) so only the shoulder reads scorched; hair box limited to the head. Args `45 260 300 330 170`. Paper Cb9 updated, max diff 1.
+
+## Vessa Lisk (2026-12-21, first painting for her)
+- vessa.py `82 711 340 48 61 12 40` (top, width, -, eye x left, eye x right, face spread, mouth row). Crop (88,82)-(799,509).
+  Blood = red & (glove boxes | cheek drops (470,262)-(510,320) | collar drops (470,400)-(545,470)) -> #8E1512/#6A0E0C/#A31B16/#4A0807.
+  Face box (330,90)-(540,330) fully re-quantised from source with porcelain skin + brown darks (no red); neck box skin + blush; jacket blush pinks.
+  Eyes hand-set on rows 26-27 (pale grey-green); closed smile hand-set at row 40.
+- Game key VessaLisk on #674 (64 portraits), playtest PASSED. Paper PortraitVessaLisk CbA; CardLeader option, overlay $id "F". Check max diff 1.
+- Wick: the Lore Master later swapped in a sharper source; not redone (eye hand-set, patch solid fill: no gain).
