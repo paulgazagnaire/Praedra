@@ -36,3 +36,5 @@
   Head+neck re-quantised from a GREY copy of the source to 10 slate tones (no beige); eyes 3 px #050506 each on row 32;
   rope = rope zones (shoulder coils + behind the neck) & brown -> rope browns; red knots dark crimson; coat olive greys.
 - Game key Ushe on #674 (65 portraits), playtest PASSED. Paper PortraitUshe CbB; CardLeader option (one-line label), overlay $id "G". Max diff 1.
+- Vessa v2 (Lore Master: no jaw): face box to src y372 (args ... 40 372), neck top band gets skin darks for the under-chin shadow.
+- Ushe v2 (coordinator: smooth the scalp): scalp above src y240 quantised from a blurred grey copy (sigma 0.8, spread 4); args `8 32 48 62 8 2 240 0.8 4`.

@@ -25,16 +25,18 @@ drops=box(470,262,510,320)|box(470,400,545,470)
 blood=alpha&red&(gloves|drops)
 area=box(320,90,550,520)
 body=alpha&~blood&(L>=230)
-face=box(330,90,540,330)
+face=box(330,90,540,int(sys.argv[8]))
 skin=body&area&(G-B>20)&(G>R*0.76)&~face
 fs=face&alpha&~blood
 quant(fs,['#FBEBDD','#F2DCCB','#E6C6B2','#D2AE98','#B9917C','#9C7766','#7E5F52','#5E4234','#3E2A20','#2A1C16','#C99A8C'],float(sys.argv[6]))
 quant(skin,['#F2DCCB','#E6C6B2','#D2AE98','#B9917C','#FBEBDD','#9C7766','#7E5F52'],14)
 pink=body&~skin&~face&(G<R*0.9)
 quant(pink,['#F0CFCB','#E2B8B4','#D3A29E','#C28C88','#FADCD8','#A97470','#8C5E5B'],14)
-neck=box(360,320,520,470)
-quant(neck&alpha&~blood,['#FBEBDD','#F2DCCB','#E6C6B2','#D2AE98','#B9917C','#E2B8B4','#D3A29E','#C28C88'],12)
-shade=alpha&~blood&(L<230)&~box(330,90,540,330)&~neck
+neck=box(360,int(sys.argv[8])+4,520,470)
+necktop=box(360,int(sys.argv[8])+4,520,int(sys.argv[8])+40)
+quant(neck&~necktop&alpha&~blood,['#FBEBDD','#F2DCCB','#E6C6B2','#D2AE98','#B9917C','#E2B8B4','#D3A29E','#C28C88'],12)
+quant(necktop&alpha&~blood,['#F2DCCB','#E6C6B2','#D2AE98','#B9917C','#9C7766','#7E5F52','#5E4234'],12)
+shade=alpha&~blood&(L<230)&~face&~neck
 quant(shade,['#8C5E5B','#A97470','#C28C88','#6E4846'],10)
 # no stray red outside the blood
 vv=v[...,:3].astype(int); stray=alpha&~blood&(vv[...,0]>vv[...,1]*1.6)&(vv[...,0]>110)

@@ -27,6 +27,11 @@ rope=alpha&~head&ropezone&(R-B>float(sys.argv[5]))&(R>G+float(sys.argv[6]))
 red=alpha&(R>G*1.45)&(R>90)&~head
 skin=alpha&head
 quant(skin,['#15161A','#25272C','#363940','#4A4E55','#60656C','#7A8086','#979CA1','#B8BCBF','#D6D9DA','#EBECEC'],float(sys.argv[1]),src=grey)
+# scalp: smoothed so the painting's highlights don't break into dots (coordinator 2026-12-21)
+from scipy.ndimage import gaussian_filter
+scalp=skin&box(300,95,560,int(sys.argv[7]))
+gb=np.stack([gaussian_filter(grey[...,0],float(sys.argv[8]))]*3,2)
+quant(scalp,['#15161A','#25272C','#363940','#4A4E55','#60656C','#7A8086','#979CA1','#B8BCBF'],float(sys.argv[9]),src=gb)
 quant(rope&~red,['#2E241B','#47382A','#62503C','#7E6A52','#9C8769'],12)
 quant(red,['#5E1A16','#7A2420','#3E1210'],8)
 coat=alpha&~head&~rope&~red
