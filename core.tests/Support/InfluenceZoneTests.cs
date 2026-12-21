@@ -164,6 +164,7 @@ public class InfluenceZoneTests
         var on = Host(true); var off = Host(false);
         Assert.Equal(on.Influence.Params.AreaRadius, on.Control.AreaRadius);
         Assert.Equal(on.Influence.Params.AreaRadius, on.Harvester.AreaRadius);
+        Assert.Equal(on.Influence.Params.RippleWorlds, on.Harvester.AreaWorlds); Assert.Equal(0, Host(false).Harvester.AreaWorlds); // S2, Paul 2026-12-21
         Assert.Equal(on.Influence.Params.AreaRadius, on.Fog.AreaRadius);
         Assert.Equal(0, off.Control.AreaRadius); Assert.Equal(0, off.Harvester.AreaRadius); Assert.Equal(0, off.Fog.AreaRadius);
     }

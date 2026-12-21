@@ -11,17 +11,17 @@ public class SlotTests
 
     // m2-slots-and-resources S1
     [Fact]
-    public void S1_SlotFileLoads555RowsWithPinnedTotals()
+    public void S1_SlotFileLoads560RowsWithPinnedTotals()
     {
         var slots = EcoWorld.Slots.Value;
-        Assert.Equal(555, slots.Count);
+        Assert.Equal(560, slots.Count); // 555 + the five worlds harvested before the game (0, 0, not populated)
         int energy = 0, raw = 0;
         for (int i = 0; i < slots.Count; i++)
         {
             var s = slots.Of(i);
             energy += s.Energy; raw += s.Raw;
             Assert.True(s.Raw <= s.Energy, s.Name);
-            Assert.True(s.Populated, s.Name);
+            Assert.True(s.Populated || !TestData.RealGalaxy.Systems[i].InPlay, s.Name);
         }
         Assert.Equal(4323, energy);
         Assert.Equal(2914, raw);
@@ -103,7 +103,7 @@ public class SlotTests
     private static EcoWorld IncidentWorld(string system, int band, int nextInterval, out int due)
     {
         var w = new EcoWorld(incidents: true);
-        w.Stub!.Expect(0, 554, EcoWorld.IndexOf(system)).Expect(0, 99, band).Expect(0, 499, nextInterval);
+        w.Stub!.Expect(0, 559, EcoWorld.IndexOf(system)).Expect(0, 99, band).Expect(0, 499, nextInterval);
         w.E.ResourceDue = 1; // due at hook time 1: fires in Step 0
         due = 1;
         return w;
@@ -119,7 +119,7 @@ public class SlotTests
         var e = Assert.Single(w.Events<ResourceIncident>());
         Assert.Equal((SlotChange.RawPlus, 4, 5), (e.Change, e.Before, e.After));
         Assert.Equal(1 + 100, w.E.ResourceDue); // T + 100
-        Assert.Equal(new[] { (0, 554), (0, 99), (0, 499) }, w.Stub!.Requests.ToArray());
+        Assert.Equal(new[] { (0, 559), (0, 99), (0, 499) }, w.Stub!.Requests.ToArray());
     }
 
     // m2-slots-and-resources S8
@@ -129,7 +129,7 @@ public class SlotTests
         var w = IncidentWorld("Charter", 80, 99, out _);
         w.Run(1);
         Assert.Equal(15, w.Eco.SlotsOf("Charter").Energy);
-        Assert.Empty(w.E.Slots);
+        Assert.Empty(w.E.Slots.Keys.Where(EcoWorld.InPlay)); // the worlds harvested before the game hold cleared slots (m5-harvester §2b)
         var e = Assert.Single(w.Events<ResourceIncident>());
         Assert.Equal(SlotChange.None, e.Change);
         Assert.Equal(101, w.E.ResourceDue);
@@ -178,7 +178,7 @@ public class SlotTests
     public void S11_DisasterDestroysFacilitiesBelowTenPercentAndKeepsSlots()
     {
         var w = new EcoWorld(incidents: true);
-        w.Stub!.Expect(0, 554, EcoWorld.IndexOf("The Lantern")).Queue();
+        w.Stub!.Expect(0, 559, EcoWorld.IndexOf("The Lantern")).Queue();
         w.Mine("The Lantern", id: 3); w.Refinery("The Lantern", id: 4); w.Eco.AddFacility("The Lantern", FacilityKind.Lien150, id: 9);
         // per-facility rolls are (0,99): 5, 50, 9
         w.Stub.Expect(0, 99, 5, 50, 9);
@@ -192,7 +192,7 @@ public class SlotTests
         Assert.NotNull(w.Eco.Find(4));
         var s = w.Eco.SlotsOf("The Lantern");
         Assert.Equal((6, 6), (s.Energy, s.Raw));
-        Assert.Empty(w.E.Slots);
+        Assert.Empty(w.E.Slots.Keys.Where(EcoWorld.InPlay)); // the worlds harvested before the game hold cleared slots (m5-harvester §2b)
         Assert.True(w.E.DisasterDue > 1);
     }
 
@@ -205,7 +205,7 @@ public class SlotTests
         w.Stub!.Queue(EcoWorld.IndexOf("Charter"), 62, 10, EcoWorld.IndexOf("The Thaw"), 50, 10);
         w.E.ResourceDue = 1; w.E.DisasterDue = 1;
         w.Run(1);
-        Assert.Equal(new[] { (0, 554), (0, 99), (0, 499), (0, 554), (0, 99), (0, 399) }, w.Stub.Requests.ToArray());
+        Assert.Equal(new[] { (0, 559), (0, 99), (0, 499), (0, 559), (0, 99), (0, 399) }, w.Stub.Requests.ToArray());
         var order = w.Game.Events.Where(e => e is ResourceIncident or Disaster).Select(e => e.Kind).ToArray();
         Assert.Equal(new[] { "ResourceIncident", "Disaster" }, order);
     }
@@ -220,7 +220,7 @@ public class SlotTests
         w.Run(5000);
         Assert.Equal(0, before);
         Assert.Equal(0, w.Game.Rng.Draws);
-        Assert.Empty(w.E.Slots);
+        Assert.Empty(w.E.Slots.Keys.Where(EcoWorld.InPlay)); // the worlds harvested before the game hold cleared slots (m5-harvester §2b)
         Assert.Equal(0, w.E.ResourceDue + w.E.DisasterDue);
     }
 
@@ -266,9 +266,10 @@ public class SlotTests
     {
         EcoWorld Make() { var w = new EcoWorld(seed: 3) { }; w.Eco.SlotSource = SlotSource.Rolled; w.Eco.SetupNewGame(); return w; }
         var a = Make(); var b = Make();
-        Assert.Equal(555, a.E.Slots.Count);
+        Assert.Equal(555, a.E.Slots.Count); // every system but the five worlds harvested before the game, which roll nothing (m5-harvester §2b)
+        Assert.All(a.E.Slots.Keys, n => Assert.True(EcoWorld.InPlay(n), n));
         Assert.Equal(GameSave.StateHash(a.Game), GameSave.StateHash(b.Game));
-        Assert.All(a.E.Slots.Values, s => Assert.True(s.Raw <= s.Energy && s.Energy is >= 1 and <= 15));
+        Assert.All(a.E.Slots.Where(kv => EcoWorld.InPlay(kv.Key)).Select(kv => kv.Value), s => Assert.True(s.Raw <= s.Energy && s.Energy is >= 1 and <= 15));
     }
 
     // m2-slots-and-resources §Where it runs (New game setup row): resource first, then disaster

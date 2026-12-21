@@ -84,6 +84,9 @@ public sealed class HarvesterModule
     /// <summary>0 = the strike reaction and the harvester flag use sectors (Classic); above 0 = the systems within this many map units of the
     /// struck world, or of a harvester's system (influence zones on). rule: m6-influence-zones §Areas S2, S3.</summary>
     public int AreaRadius { get; set; }
+    /// <summary>Above 0 (with AreaRadius): a strike's support reaction reaches only this many living worlds, the nearest within AreaRadius
+    /// (6, the capture ripple's RippleWorlds; Paul 2026-12-21 card "6 nearest worlds"). 0 = every world of the area. rule: m6-influence-zones §Areas S2.</summary>
+    public int AreaWorlds { get; set; }
 
     // rule: m6-influence-zones §Areas S3: every system within AreaRadius of a system where a Hand fleet carries a harvester carries the flag
     private void RefreshAreaFlag()
@@ -421,7 +424,17 @@ public sealed class HarvesterModule
             // rule: m6-influence-zones §Areas S2: the area around the struck world; its strike count is the destroyed worlds in it, this one
             // included (it is already destroyed), so no count is saved
             members = _galaxy.AreaOf(star.Index, AreaRadius);
-            strike = members.Count(m => S.IsDestroyed(_galaxy.Systems[m].Name));
+            // a world harvested before the game is no strike of this game (m5-harvester §2b: no strike counted)
+            strike = members.Count(m => _galaxy.Systems[m].InPlay && S.IsDestroyed(_galaxy.Systems[m].Name));
+            // Paul 2026-12-21 (card "6 nearest worlds"): only the AreaWorlds nearest living worlds within the area feel it, nearest first and
+            // ties by index, then back in index order; 0 = the whole area. rule: m6-influence-zones §Areas S2
+            if (AreaWorlds > 0)
+            {
+                var c = star;
+                long D(int i) { long dx = _galaxy.Systems[i].MapX - c.MapX, dy = _galaxy.Systems[i].MapY - c.MapY; return dx * dx + dy * dy; }
+                members = members.Where(m => m != star.Index && !S.IsDestroyed(_galaxy.Systems[m].Name))
+                    .OrderBy(D).ThenBy(m => m).Take(AreaWorlds).OrderBy(m => m).ToList();
+            }
             sec = "area around " + system;
         }
         else

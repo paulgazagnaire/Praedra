@@ -221,9 +221,9 @@ public class ResearchTests
         var w2 = new ResearchWorld(p); w2.Arm(362);
         w2.Add(A, Ship, 42);
         Assert.Equal(0, w2.Research.Level(A, Ship));
-        // without a count given, systems in play = every system of the loaded galaxy
+        // without a count given, systems in play = every system of the loaded galaxy but the worlds harvested before the game (m5-harvester §2b)
         var w3 = new ResearchWorld(p); w3.Arm();
-        Assert.Equal(TestData.RealGalaxy.Systems.Count, w3.Research.CostPercent);
+        Assert.Equal(TestData.RealGalaxy.Systems.Count(s => s.InPlay), w3.Research.CostPercent);
     }
 
     // m5-research RS18

@@ -51,7 +51,7 @@ public static class NewGame
         // ---- owners, support, explored, HQ (setup-victory/09 §1-5). Rows for systems off the graph (Glasswood, Frostholm) are skipped.
         foreach (var r in rows)
         {
-            if (!galaxy.TryFindSystem(r.Name, out _)) continue;
+            if (!galaxy.TryFindSystem(r.Name, out int ri) || !galaxy.Systems[ri].InPlay) continue; // a world harvested before the game is already dead (m5-harvester §2b)
             if (r.Owner is Side owner) fleets.SetOwner(r.Name, owner);
             eco.SetCollectiveSupport(r.Name, r.CollectiveSupport);
             int mask = r.ExploredAll ? 3 : r.ExploredOwner && r.Owner is Side s ? ScenarioState.Bit(s) : 0;
@@ -77,8 +77,8 @@ public static class NewGame
         if (state.Scenario.HqSystem is { } hq) eco.SetCollectiveSupport(hq, 100);
         state.Scenario.Active = true;
 
-        // The worlds harvested before the game are dead on day one: no holder, no support, no slots; never dealt (AnchoredDealer). rule: m5-harvester §2b
-        host.Harvester.SetupHarvestedBeforeGame();
+        // The worlds harvested before the game are dead on day one (GameHost.New made them so): no holder, no support, no slots; never dealt
+        // (AnchoredDealer, and the rows loop above skips them). rule: m5-harvester §2b
 
         foreach (var f in data.StartingFacilities)
         {

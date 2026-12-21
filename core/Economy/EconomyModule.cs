@@ -195,7 +195,7 @@ public sealed partial class EconomyModule
         SetPools(Side.Hand, Params.StartRaw, Params.StartRefined);
         SetPools(Side.Collective, Params.StartRaw, Params.StartRefined);
         if (SlotSource == SlotSource.Rolled)
-            foreach (var s in _galaxy.Systems) // ordinal name order
+            foreach (var s in _galaxy.Systems.Where(s => s.InPlay)) // ordinal name order; no roll for a world harvested before the game (m5-harvester §2b)
                 E.Slots[s.Name] = SlotRoller.Roll(_game.Rng, s.Group == "heartland", Params);
         if (IncidentsEnabled)
         {

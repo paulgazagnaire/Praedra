@@ -458,6 +458,24 @@ public class HarvesterTests
         if (collectiveWins) Assert.Equal("Charter is destroyed", w.Host.Victory.Reason);
     }
 
+
+    // m6-influence-zones §Areas S2 (Paul 2026-12-21, card "6 nearest worlds"): with an area, only the AreaWorlds nearest living worlds feel a
+    // strike (ties by index); 0 = the whole area. Area 100 around A1 holds A2, A3, B1, B2, B3; the 2 nearest are A2 and B1 (40 each).
+    [Theory]
+    [InlineData(2, new[] { A2, B1 })]
+    [InlineData(0, new[] { A2, A3, B1, B2, B3 })]
+    public void S2_StrikeShakesOnlyTheNearestWorlds(int worlds, string[] shaken)
+    {
+        var w = new HarvesterWorld();
+        foreach (var s in new[] { A1, A2, A3, A4, B1, B2, B3 }) w.Hold(s, null, 30);
+        w.Ds.AreaRadius = 100; w.Ds.AreaWorlds = worlds;
+        int attacker = w.Harvester(Side.Hand, A1);
+        w.Game.Step();
+        Assert.Null(w.Destroy(Side.Hand, attacker));
+        var changed = w.Events<SupportChanged>().Where(e => e.Cause == SupportCause.Harvester).Select(e => e.System).ToArray();
+        Assert.Equal(shaken, changed);
+        Assert.Equal(30, w.Collective(A4)); // outside the area
+    }
     // m5-harvester DS7. (B5a, 2026-10-18) Run under both control rules: AssaultOnly (the DEFAULT until the AI copes) and Derived (Classic).
     [Theory]
     [InlineData(ControlRule.AssaultOnly)]

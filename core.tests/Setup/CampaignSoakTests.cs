@@ -212,7 +212,9 @@ public class CampaignSoakTests
     // was 21), so the battle is on day 324, and on seed 1 the Classic row's battle goes the other way (the Hand retreats, its Decree lost
     // to NoHyperdrive; the Collective Victorious). Seed 3 is the lowest seed on which both rows show this test's battle again: the gravity well
     // refuses the Collective's retreat and it is Annihilated, the Hand Victorious (seeds 1-40 measured; also 6, 7, 20, 24, 29, 33).
-    private const ulong TierraLargaSeed = 3;
+    // Harvested worlds re-pin 2026-12-21 (m5-harvester §2b: five dead systems joined the galaxy, which is ordered by name): seed 3 no longer reaches
+    // this battle on the New row; seed 1 is the lowest seed on which both rows show it again (seeds 1-8 measured; also 2, 5, 6, 7, 8).
+    private const ulong TierraLargaSeed = 1;
 
     [Theory, MemberData(nameof(Rulesets))]
     public void TierraLargaContactIsARealClassicBattle(GarrisonRuleset r)

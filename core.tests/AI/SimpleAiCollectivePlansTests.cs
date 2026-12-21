@@ -441,7 +441,7 @@ public class SimpleAiCollectivePlansTests
     // Ponytail #466 (Rooster 2026-11-29): rule: m2-uprisings-and-garrison §Required garrison N. The parallel foundings take the upkeep margin,
     // so they wait while any held world is below the rule's required garrison (regiments in training counted), read from the worlds that day
     // (GarrisonsFirst off, so the garrison pass keeps no shortfall). The AI's own wishes and floors above N do not stop them.
-    // Seed 1 MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the first day a parallel
+    // Seed 3 (seed 1 until 2026-12-21: the five worlds harvested before the game, m5-harvester §2b, moved its draws and it no longer shows the guard) MedE, Hard Collective with FoundYardSystems 8 and no refined reserve: the first day a parallel
     // founding starts while some world needs a garrison (N > 0), the same game with one world's regiments taken away the day before (test setup) starts none.
     [Fact]
     public void FoundYardSystems_NoFoundingWhileAWorldIsShortOfItsGarrison()
@@ -451,7 +451,7 @@ public class SimpleAiCollectivePlansTests
         // and the 300 starting refined of before 2026-12-20 (Paul doubled it to 600): with 600 this seed shows no founding to guard by day 1500
         AiMatch Start(out GameHost host)
         {
-            host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
+            host = NewGame.Create(new NewGameOptions { Seed = 3, Preset = StartPreset.MedE, Settings = Praedra.Core.Tests.Setup.DealSettings.ClassicLoyalty });
             foreach (var side in new[] { Side.Hand, Side.Collective }) host.Economy.SetPools(side, host.Economy.Raw(side), 300);
             return new AiMatch(host, AiLevels.For(AiLevel.Hard), p);
         }

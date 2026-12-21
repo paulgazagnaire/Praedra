@@ -236,6 +236,7 @@ public sealed class GameHost
         // After the bombardment (its slot 5.1 hook runs first) and before the assault. rule: m5-harvester §2 ("resolved in slot 5.1 after the bombardment hook")
         Harvester = Praedra.Core.Harvester.HarvesterModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, Construction, settings.Harvester, data.Population);
         Harvester.AreaRadius = area;
+        Harvester.AreaWorlds = settings.InfluenceZones ? Influence.Params.RippleWorlds : 0; // rule: m6-influence-zones §Areas S2 (Paul 2026-12-21)
         Construction.UnitAppeared += Harvester.OnUnitAppeared; // after the fleet module's handler (the ship has joined its fleet): HarvesterDeployed
         Assault = AssaultModule.Attach(game, Economy, Fleets, Troops, Control, Defenses, Bombardment, settings.Assault);
         // Slot 5: registered after the fleet module's contact hook, so it runs after it, and (slot 5 precedes 5.1 and 5.2) before bombardment and assault.
@@ -289,11 +290,18 @@ public sealed class GameHost
 
     /// <summary>A new, empty game (day 0, no owners, no objects) with every module attached. <paramref name="data"/> null = the repository's data.</summary>
     public static GameHost New(ulong seed, GameSettings? settings = null, GameData? data = null) =>
-        new(new Game(seed), data ?? GameData.Default, settings ?? new GameSettings());
+        DeadWorlds(new(new Game(seed), data ?? GameData.Default, settings ?? new GameSettings()));
 
     /// <summary>A new, empty game on a given generator (tests pass a stub that returns queued draws).</summary>
     public static GameHost New(GameRng rng, GameSettings? settings = null, GameData? data = null) =>
-        new(new Game(rng), data ?? GameData.Default, settings ?? new GameSettings());
+        DeadWorlds(new(new Game(rng), data ?? GameData.Default, settings ?? new GameSettings()));
+
+    /// <summary>Even an empty game has the worlds harvested before the game dead (no draw), so a save of it loads unchanged. rule: m5-harvester §2b</summary>
+    private static GameHost DeadWorlds(GameHost h)
+    {
+        if (h.Harvester.SetupHarvestedBeforeGame().Count > 0) h.Fog.LearnHarvestedBeforeGame(h.Game.Day);
+        return h;
+    }
 
     /// <summary>
     /// Take cut objects (<paramref name="cut"/>) out of every build queue and delivery of an old save. A project whose current unit goes starts
