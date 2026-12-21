@@ -16,3 +16,8 @@
 - Paper: new component PortraitOtiVarsk (Cb8); CardLeader (Ca4) adds OtiVarsk to NEWER, overlay branch $id "D"; ILLUSTRATION_KEY now empty (Ca3's old Oti art unused).
   Check: temp artboard, rows 0-70 within 3 levels; row 71 cut by the half-pixel render, same on Brother Nail. Artboard deleted.
 - Fix (Paul 2026-12-21 23:24 Paris, 'check his left eye'): his left eye (viewer's right, output x 66-69 y 24-25) was too dim for the eye mask and dithered into a dark smear; now set by hand (EYE2 in oti.py). Game commit on #674, Cb8 updated, Paper check rows 0-70 max diff 1.
+
+## Wick (2026-12-21, first painting for her)
+- Source wick-portrait.jpg 864x1152. wick.py args `45 260 300 330`: crop cx 440 top 86 W 759; neutral tone, n 14.
+  Burn box (430,165)-(520,330) R-G>45 -> pink-red ramp; hair (dark, top 40 rows) -> warm greys #1E1A18..#4D413A; patch box (420,212)-(500,278) L<300, holes filled, quantised from src*0.35 to #060607/#101013/#1C1C21; cord drawn 1 px #141416 both sides; eye hand-set (x47-50, y23-25) with catchlight #F2E8DC.
+- Game: key Wick on PR #674, playtest PASSED (63 portraits). Paper: PortraitWick Cb9; CardLeader option Wick (single-line label), NEWER, overlay $id "E". Check rows 0-70 max diff 1.
