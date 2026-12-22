@@ -418,6 +418,10 @@ public sealed partial class GameSession
             case SabotageNoTarget n when Mine(n.Side):
                 yield return new Message(d, $"Sabotage on {n.Target}: there was no finished facility to destroy.", n.Target, MsgKind.Warn);
                 break;
+            // rule: m5-missions §6 Assassination (QA-165): the strike landed but the Hurt roll missed, so the target is untouched
+            case AssassinationNoHarm h when Mine(h.Side):
+                yield return new Message(d, $"{KindWords(MissionKind.Assassination, Player, MergedUprising)} on {h.Target}: {CharName(h.Character)} came through unhurt. The strike changed nothing.", h.Target, MsgKind.Warn);
+                break;
             case MissionSkillGained g when Mine(g.Side):
                 yield return new Message(d, $"{CharName(g.Character)} learned from the research: {SkillWords(g.Skill)} now {g.NewValue}.", null, MsgKind.Good);
                 break;

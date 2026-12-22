@@ -90,6 +90,8 @@ public sealed class FogModule
     private GameState State => _game.State;
     private FogState F => State.Fog;
     private HqState Hq => State.Scenario.Hq;
+    /// <summary>The HQ is destroyed. Both sides learn it from HqDestroyed, so every view may read it. rule: §F7.</summary>
+    internal bool HqDestroyedNews => Hq.Status == HqStatus.Destroyed;
     private static Side Other(Side s) => s == Side.Hand ? Side.Collective : Side.Hand;
 
     // ================================================================== setup

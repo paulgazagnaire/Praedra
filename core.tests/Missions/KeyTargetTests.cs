@@ -164,6 +164,32 @@ public class KeyTargetTests
         Assert.Empty(w.Events<CharacterKilled>());
     }
 
+    // m5-missions MI97: an Assassination success whose injury's Hurt roll misses (the target's own combat 100, p = the floor) harms no one:
+    // no CharacterInjured, no CharacterKilled, one AssassinationNoHarm naming the target for the team's side (QA-165); a hit raises none
+    [Fact]
+    public void MI97_AnAssassinationThatHarmsNoOneSaysSo()
+    {
+        var w = Assassin(Nobody, ravillaCombat: 59, ravillaEsp: 100);
+        w.Ch.Get(Ravilla)!.TalentExperience = 0;
+        w.Ch.Get(Nobody)!.Skills[(int)Skill.Combat] = 100; w.Ch.Get(Nobody)!.TalentExperience = 0;
+        w.Stub!.Expect(0, 99, Bt(1, 0, 99)); // betrayal (B2b), the success roll, then the Hurt roll: 99 misses
+        Assert.Null(StartReason(w, MissionKind.Assassination, Ravilla, Nobody));
+        w.RunIteration(w.LastMission);
+        Assert.Single(w.Events<MissionSucceeded>());
+        Assert.Empty(w.Events<CharacterInjured>());
+        Assert.Empty(w.Events<CharacterKilled>());
+        var h = Assert.Single(w.Events<AssassinationNoHarm>());
+        Assert.Equal((Side.Hand, T, Nobody), (h.Side, h.Target, h.Character));
+
+        var hit = Assassin(Nobody, ravillaCombat: 59, ravillaEsp: 100);
+        hit.Ch.Get(Ravilla)!.TalentExperience = 0;
+        hit.Stub!.Expect(0, 99, Bt(1, 0, 0)); // KT8: Nobody's combat 0, the Hurt roll hits
+        Assert.Null(StartReason(hit, MissionKind.Assassination, Ravilla, Nobody));
+        hit.RunIteration(hit.LastMission);
+        Assert.Single(hit.Events<CharacterInjured>());
+        Assert.Empty(hit.Events<AssassinationNoHarm>());
+    }
+
     // m5-missions KT9: two members, one holding combat and the other espionage, do not qualify (one character needs both)
     [Fact]
     public void KT9_QualificationIsOneCharacter()

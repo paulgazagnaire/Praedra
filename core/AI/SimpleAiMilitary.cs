@@ -176,7 +176,9 @@ public sealed partial class SimpleAi
     /// <summary>CapitalAlarm: own armed strength standing at the guard world.</summary>
     private double GuardStrengthNow(string cap) => _h.Fleets.FleetsAt(cap).Where(x => x.Side == _side).Sum(Str);
     // The Hand only strikes an HQ it has been told about (KnownEnemyHq); no peeking at the true HQ (economy-ai D4: the AI plays fair with fog of war).
-    private string? WinTarget() => _side == Side.Hand ? KnownEnemyHq : Praedra.Core.Control.ControlModule.CapitalSystem;
+    // HandKeyHunt: once the Hearth is destroyed, the world where the Hand's picture last saw a Collective key (SimpleAiFog.cs), whatever the
+    // Hand still believes about the Hearth (the picture drops it on HqDestroyed, §F7; this does not lean on that).
+    internal string? WinTarget() => _side == Side.Hand ? (HandHuntOn() ? KeyStrikeTarget() : KnownEnemyHq) : Praedra.Core.Control.ControlModule.CapitalSystem;
 
     private bool Pending(Fleet f) => _h.Bombardment.HasPending(f.Id) || _h.Assault.HasPending(f.Id);
 
@@ -416,6 +418,13 @@ public sealed partial class SimpleAi
             else piles.OrderBy(pl => pl.Sum(Str)).First().AddRange(cur);
         }
         if (piles.Count < 2) return one;
+        // rule: ai tuning, SimpleAiParams.HandKeyHunt: the world where a key was last seen is struck by one pile when no task force alone beats
+        // the fleets believed there and the whole group does
+        if (HandHuntOn() && WinTarget() is { } win && !Held(win) && TargetFleetsAt(win) is { Count: > 0 } there)
+        {
+            double odds = TargetOdds(win);
+            if (piles.All(pl => Duel(pl, there) < odds) && Duel(strike, there) >= odds) return one;
+        }
         foreach (var f in strike.Where(f => Str(f) <= 0).OrderBy(f => f.Id))
             piles.Select((pl, k) => (pl, k)).OrderBy(t => t.pl.Sum(x => _h.Troops.RegimentsAboard(x).Count)).ThenBy(t => t.k).First().pl.Add(f);
         return piles.Select(pl => pl.OrderBy(f => f.Id).ToList()).ToList();
@@ -586,6 +595,10 @@ public sealed partial class SimpleAi
             }
             // the system that wins the game, believed (nearly) undefended and within reach: load the regiments it needs first, then go for it
             if (aboard < WinTroopsWanted(p, at) && Fetch()) return;
+            // rule: ai tuning, SimpleAiParams.HandEndgameRegiments: after the Hearth fell, enough troops to hold what the pile takes, loaded at the
+            // rally only (the spares on other worlds are the ferries' sources, SimpleAiFerry.cs FerrySources)
+            if (HandHuntOn() && aboard < Math.Min(_p.HandEndgameRegiments, p.Aboard + p.FreeSlots) && rally != null && rally != at
+                && !Threats().ContainsKey(rally) && SpareRegimentsAt(rally) > 0 && Move(f, rally)) return;
             if (SiegeMusterStrikes(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterStrike (SimpleAiCollectivePlans.cs)
             bool limited = _p.MaxOffensives != int.MaxValue;
             var t = !limited || Offensives() < _p.MaxOffensives ? PickTarget(p, aboard, at) : null;

@@ -543,6 +543,48 @@ public class SimpleAiAgentsTests
         return (seed, looks, offTarget, keySeen, abductions);
     }
 
+    // rule: ai tuning, SimpleAiParams.HandKeyHunt (AI trainer 2026-12-22, Dev lead's #678 review); m5-fog-and-hq §F7 (both sides learn the
+    // HQ's destruction from HqDestroyed, and no picture keeps showing it), §F1 group D, §N8 (the AI reads only its side's knowledge).
+    // Fog, seed 1, the Collective passive. On day 1 a test hook hands the Hearth's world to the Hand (the HQ falls), puts the Collective's two
+    // standard keys on a Collective world A and gives the Hand an Espionage success at A (EspionageSuccess, the mission's own write). Then the keys
+    // move to another Collective world B, unseen. The Hand's win target is A, where its picture last saw them, never B where they are; it stays
+    // A even with a stale belief about the Hearth set by hand; and with the switch off there is no key target.
+    [Fact]
+    public void HandKeyHunt_TheStrikeGoesWhereThePictureLastSawTheKeys_NotWhereTheyAre()
+    {
+        Assert.True(new SimpleAiParams().HandKeyHunt);
+        var (m, h) = Match(1, Fog, passive: Side.Collective, settings: new GameSettings());
+        var keys = h.Victory.Keys.Where(k => k.Standard && k.Side == Side.Hand).Select(k => k.Character).Distinct().OrderBy(id => id).ToList();
+        string hq = h.HqSystem!;
+        var coll = h.Data.Galaxy.Systems.Select(s => s.Name).Where(n => h.Control.HolderOf(n) == Side.Collective && n != hq)
+            .OrderBy(n => n, StringComparer.Ordinal).ToList();
+        string a = coll[0], b = coll[1];
+        bool done = false;
+        h.Game.RegisterHook("5.2", ctx =>
+        {
+            if (done) return;
+            done = true;
+            foreach (var k in keys) h.Characters.Place(k, a);
+            h.Fog.EspionageSuccess(ctx, Side.Hand, a);
+            h.Control.DebugApplyTroops(ctx, hq, Side.Hand, "Tranches", 10);
+        });
+        m.Step();
+        var view = h.Fog.ViewFor(Side.Hand);
+        Assert.True(view.HqDestroyed);
+        Assert.Null(view.KnownHq);
+        Assert.Equal(Side.Collective, view.Picture(a)?.Owner?.Value.Owner);
+        Assert.All(keys, k => Assert.Contains(view.CharactersSeen(), x => x.System == a && x.Character.Id == k));
+        foreach (var k in keys) h.Characters.Place(k, b); // the keys move on; the Hand does not see it
+        var hand = new SimpleAi(h, Side.Hand, Fog);
+        hand.PlanDay(); // a whole day of the Hand's planning on its picture (its orders are never stepped)
+        Assert.Equal(a, hand.WinTarget());
+        hand.KnownEnemyHq = hq; // a stale belief about the dead Hearth does not hide the hunt
+        Assert.Equal(a, hand.WinTarget());
+        var off = new SimpleAi(h, Side.Hand, Fog with { HandKeyHunt = false });
+        off.PlanDay();
+        Assert.Null(off.WinTarget());
+    }
+
     // rule: m5-missions §6a.3 (a key target's chance is min(table, cap_percent)): with AbductionKeyCap (DEFAULT on) the planner reads the
     // The Chair's and Ravilla's Abduction chance as the core rolls it, so the odds floor (MissionMinOddsPercent) applies; off, the table alone.
     // Seed 1, the Collective's best fighter at day 0 against The Chair: 95 off, 2 on (the key-target file: The Chair 2, Ravilla 4).

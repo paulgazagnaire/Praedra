@@ -52,7 +52,7 @@ public static class MissionReject
 public enum ExposureCause { Foiled, Failed }
 
 // ---- events. rule: m5-missions §1 to §6 (MissionLanded, MissionFoiled, MissionFailed, MissionIterationDone, MissionEnded, MissionReturned,
-// SystemRevealed, SabotageNoTarget). Audience (m5-fog-and-hq §N8): the fog shows an event to its Side and to a side with live access to its
+// SystemRevealed, SabotageNoTarget, AssassinationNoHarm). Audience (m5-fog-and-hq §N8): the fog shows an event to its Side and to a side with live access to its
 // System. The mission side's own events name the target as Target (not System) so only that side sees them: the defender learns of an agent only
 // through a detection (fog §N7 3, AgentDetected) or the visible effects (support, facilities, characters). MissionFoiled carries System: the
 // defender caught the team and sees it if it has live access there. Day is the hook time K + 1, except MissionStarted and MissionDeparted (Day K).
@@ -160,6 +160,10 @@ public sealed record SystemRevealed(int Index, int Day, int Mission, Side Side, 
 
 /// <summary>A Sabotage success found no completed facility to destroy (no draw). rule: §6 Sabotage.</summary>
 public sealed record SabotageNoTarget(int Index, int Day, int Mission, Side Side, string Target) : GameEvent(Index, Day, nameof(SabotageNoTarget));
+
+/// <summary>An Assassination success left its target unharmed: the kill became an injury (a protected major, a leader who cannot die) and the
+/// Hurt roll on the target's own combat missed. Named Target, so only the team's side sees it. rule: m5-missions §6 Assassination (QA-165).</summary>
+public sealed record AssassinationNoHarm(int Index, int Day, int Mission, Side Side, string Target, int Character) : GameEvent(Index, Day, nameof(AssassinationNoHarm));
 
 /// <summary>A Recruitment success brought a pool character into play (the character module also raises CharacterCreated). rule: §6 Recruitment.</summary>
 public sealed record CharacterRecruited(int Index, int Day, int Mission, Side Side, int Character, string Target) : GameEvent(Index, Day, nameof(CharacterRecruited));

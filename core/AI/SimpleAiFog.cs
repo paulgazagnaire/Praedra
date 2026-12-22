@@ -646,16 +646,42 @@ public sealed partial class SimpleAi
     /// </summary>
     private bool KeyHuntOn()
     {
-        if (!_p.KeyHunt || _view == null || _side != Side.Collective || HuntedKeys().Count == 0) return false;
+        if (!_p.KeyHunt || _view == null || !(_side == Side.Collective || HandHuntOn()) || HuntedKeys().Count == 0) return false;
         return KeyAhead();
     }
 
-    /// <summary>The side is ahead for its victory keys: Finishing, or for the Collective its place term (Charter held or destroyed).</summary>
+    /// <summary>The side is ahead for its victory keys: Finishing, or for the Collective its place term (Charter held or destroyed), or for the
+    /// Hand with HandKeyHunt the Hearth destroyed.</summary>
     private bool KeyAhead()
     {
         string cor = Praedra.Core.Control.ControlModule.CapitalSystem;
-        return Finishing() || (_side == Side.Collective && (Held(cor) || Destroyed(cor)));
+        return Finishing() || (_side == Side.Collective && (Held(cor) || Destroyed(cor))) || HandHuntOn();
     }
+
+    /// <summary>
+    /// HandKeyHunt: fog on, the Hand, and the Hearth destroyed. Public news: both sides learn it from HqDestroyed (m5-fog-and-hq §F7).
+    /// rule: ai tuning, SimpleAiParams.HandKeyHunt.
+    /// </summary>
+    private bool HandHuntOn() => _p.HandKeyHunt && _view != null && _side == Side.Hand && _view.HqDestroyed;
+
+    /// <summary>
+    /// HandKeyHunt: the Collective-held system (as the picture shows it) where the Hand's picture last saw a hunted key free, within
+    /// KeyInfoDays; the newest sighting, ties by key id. Null when none. Cached per day. rule: ai tuning, SimpleAiParams.HandKeyHunt.
+    /// </summary>
+    private string? KeyStrikeTarget()
+    {
+        if (_keyStrikeDay == Today) return _keyStrike;
+        _keyStrikeDay = Today; _keyStrike = null;
+        if (!HandHuntOn()) return null;
+        var keys = HuntedKeys(); int bestStamp = int.MinValue;
+        foreach (var (sys, c, stamp) in _view!.CharactersSeen()) // systems in ordinal order: the first of equal stamps stays
+            if (keys.Contains(c.Id) && c.Status == CharacterStatus.Free && stamp >= Today - _p.KeyInfoDays && stamp > bestStamp
+                && IsEnemyHeld(sys) && !Destroyed(sys))
+            { bestStamp = stamp; _keyStrike = sys; }
+        return _keyStrike;
+    }
+    private string? _keyStrike;
+    private int _keyStrikeDay = -1;
 
     /// <summary>Is the character one of the side's standard victory keys (the characters it must capture to win)?</summary>
     private bool IsVictoryKey(int id) => _h.Victory.Keys.Any(k => k.Standard && k.Side == _side && k.Character == id);
