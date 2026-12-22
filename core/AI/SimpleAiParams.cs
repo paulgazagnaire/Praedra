@@ -1102,6 +1102,24 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public int HandEndgameRegiments { get; init; } = 4;
     /// <summary>
+    /// Hand key hunt: once the Hearth is destroyed, the Hand keeps two endgame loads of spare regiments (twice HandEndgameRegiments, or twice
+    /// HandHoldMax with HandHoldLanding) standing or in training at its rally (invasion regiments, trained at the yard nearest it, within its
+    /// upkeep budget), so its strike piles load their endgame regiments there instead of taking the spares the ferries need. Without it,
+    /// HandHoldLanding alone won the task-force test below on 9 of 12 seeds on the five-harvested-worlds map (11 with it). false = the AI
+    /// before. DEFAULT true.
+    /// </summary>
+    public bool HandEndgameTraining { get; init; } = true;
+    /// <summary>
+    /// Hand key hunt: once the Hearth is destroyed, a Hand pile strikes a Collective-held world only with the regiments that end the uprising its
+    /// capture starts: the required garrison N of the Hand at the support its picture last saw there, doubled for the uprising
+    /// (m2-uprisings-and-garrison §Required garrison N), at most HandHoldMax; and its endgame load (HandEndgameRegiments) grows to HandHoldMax.
+    /// Without it 1-3 regiments landed on a world of 70-90% Collective support died to the uprising's incidents and the world went back to the
+    /// Collective (#677 map, TaskForces seeds 6-8). false = the AI before. DEFAULT true.
+    /// </summary>
+    public bool HandHoldLanding { get; init; } = true;
+    /// <summary>Hand key hunt: most regiments HandHoldLanding asks for one landing (and the endgame load it sets). DEFAULT.</summary>
+    public int HandHoldMax { get; init; } = 8;
+    /// <summary>
     /// Blind hunt (QA-19, 2026-10-19), both sides: with fog, when the side's picture shows no system held by the other side while the game goes
     /// on, the side hunts for what it has lost sight of. Its scouts rank the systems by how long ago it last looked (no StaleDays ceiling: a look
     /// 1200 days old outranks one 200 days old), nearest first among equals; its piles take any system it has not looked at for BlindStaleDays

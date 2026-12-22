@@ -683,9 +683,14 @@ public sealed partial class SimpleAi
         int spares = _p.InvasionReadyAtRally && _side == Side.Collective ? SpareRegimentsAt(rally)
                      : HeldSystems().Select(SpareRegimentsAt).Where(n => !_p.InvasionBatchesOnly || n >= _p.MinLaunchRegiments).Sum();
         int have = _h.Economy.Objects.Count(o => o.Category == ObjectCategory.Regiment && o.Side == _side && o.AboardShip != 0) + spares;
-        have += PendingRegiments().GetValueOrDefault(rally).N;
-        if (have >= _p.InvasionRegimentTarget) return;
-        int count = Math.Min(_p.InvasionRegimentTarget - have, _p.GarrisonBatch);
+        int atRally = PendingRegiments().GetValueOrDefault(rally).N;
+        have += atRally;
+        // rule: ai tuning, SimpleAiParams.HandEndgameTraining: after the Hearth fell the Hand keeps two piles' worth of endgame regiments
+        // (EndgameLoad: HandEndgameRegiments, or HandHoldMax with HandHoldLanding) standing or in training at its rally, whatever stands
+        // elsewhere, so its strike piles load them there
+        int endgame = _p.HandEndgameTraining && HandHuntOn() ? 2 * EndgameLoad - SpareRegimentsAt(rally) - atRally : 0;
+        if (have >= _p.InvasionRegimentTarget && endgame <= 0) return;
+        int count = Math.Min(Math.Max(_p.InvasionRegimentTarget - have, endgame), _p.GarrisonBatch);
         if (Budget < count * Maint(cls)) return;
         int paid = count * _h.Economy.Costs.Get(cls).Cost;
         if (OptionalBuildsPaidOn && OptionalRefinedLeft < paid) return; // rule: ai tuning, SimpleAiParams.OptionalBuildsPaid
