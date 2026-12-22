@@ -28,7 +28,9 @@ public class SimpleAiHandFerryTests
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings {
             Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false,
             FastEconomyBuildings = false } }); // seed 4 was picked at the Classic build pace (m2-construction §Faster economy buildings, 2026-12-20)
-        var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { HandFerryShips = ferries }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
+        // HandKeyHunt pinned off (2026-12-22, #678): these tests measure ferries; the key hunt ends the war before the first load (seed 1: won on
+        // day 494, first load day 517). On main seed 4 passes either way.
+        var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { HandFerryShips = ferries, HandKeyHunt = false }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
         int landed = 0;
         while (h.Game.Day < days && h.Victory.Winner == null)
         {
@@ -59,9 +61,11 @@ public class SimpleAiHandFerryTests
             Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false,
             FastEconomyBuildings = false } }); // seed 4 was picked at the Classic build pace (m2-construction §Faster economy buildings, 2026-12-20)
         // seed 4 -> 1 (2026-12-22, #677, the 560-world map): see HandFerries_LandGarrisonsTheNetworkDoesNotReach
-        var p = AiLevels.For(AiLevel.Medium);
+        // HandKeyHunt pinned off (2026-12-22, #678): these tests measure ferries; the key hunt ends the war before the first load (seed 1: won on
+        // day 494, first load day 517). On main seed 4 passes either way.
+        var p = AiLevels.For(AiLevel.Medium) with { HandKeyHunt = false };
         var m = new AiMatch(h, p, p, passive: Side.Collective);
-        while (h.Game.Day < 1200 && h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments is not { Count: > 0 }) m.Step();
+        while (h.Game.Day < 1200 && h.Victory.Winner == null && h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments is not { Count: > 0 }) m.Step();
         var carried = h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments?.ToList();
         Assert.True(carried is { Count: > 0 }, "no ferry loaded by day 1200 on seed 1");
         var loaded = GameHost.Load(h.SaveWithSettings());
