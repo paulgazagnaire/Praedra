@@ -43,8 +43,10 @@ public class SimpleAiHandFerryTests
     [Fact]
     public void HandFerries_LandGarrisonsTheNetworkDoesNotReach()
     {
-        Assert.True(FerryLandings(4, 1, 1200) > 0, "HandFerryShips 1: no ferry landing by day 1200 on seed 4");
-        Assert.Equal(0, FerryLandings(4, 0, 1200));
+        // seed 4 -> 1 (2026-12-22, #677): the five worlds harvested before the game shift every system index and so the AI draws; on the 560-world map
+        // seed 4 lands no ferry by day 1200, while seeds 1, 2, 7, 8 and 9 of 1-9 do (seed 1: 10 landings, first load day 517)
+        Assert.True(FerryLandings(1, 1, 1200) > 0, "HandFerryShips 1: no ferry landing by day 1200 on seed 1");
+        Assert.Equal(0, FerryLandings(1, 0, 1200));
     }
 
     // m1-clock-and-orders K12 (with AI; Ponytail on #644): the regiments a ferry loaded ride in the AI memory of the save (AiMemory.ForSave), so a
@@ -53,14 +55,15 @@ public class SimpleAiHandFerryTests
     [Fact]
     public void FerryLoads_AreSavedWithTheGame()
     {
-        var h = NewGame.Create(new NewGameOptions { Seed = 4, Preset = StartPreset.MedA, Settings = new GameSettings {
+        var h = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedA, Settings = new GameSettings {
             Victory = new Praedra.Core.Victory.VictoryRules { DominanceSharePercent = 0 }, BigHandStart = false, CollectiveBaseDraw = false,
             FastEconomyBuildings = false } }); // seed 4 was picked at the Classic build pace (m2-construction §Faster economy buildings, 2026-12-20)
+        // seed 4 -> 1 (2026-12-22, #677, the 560-world map): see HandFerries_LandGarrisonsTheNetworkDoesNotReach
         var p = AiLevels.For(AiLevel.Medium);
         var m = new AiMatch(h, p, p, passive: Side.Collective);
         while (h.Game.Day < 1200 && h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments is not { Count: > 0 }) m.Step();
         var carried = h.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments?.ToList();
-        Assert.True(carried is { Count: > 0 }, "no ferry loaded by day 1200 on seed 4");
+        Assert.True(carried is { Count: > 0 }, "no ferry loaded by day 1200 on seed 1");
         var loaded = GameHost.Load(h.SaveWithSettings());
         Assert.Equal(carried, loaded.AiMemoryFor(Side.Hand, p.UseFog).FerryRegiments);
         var a = new AiMatch(h, p, p, passive: Side.Collective);
