@@ -1082,6 +1082,24 @@ public sealed partial record SimpleAiParams
     /// <summary>Key hunt: value of one look (doubled where a key was last seen). DEFAULT.</summary>
     public int KeyHuntValue { get; init; } = 900;
     /// <summary>
+    /// Hand key hunt (AI trainer 2026-12-22, for the Dev lead: on the five-harvested-worlds map the Hand destroyed the Hearth and then never
+    /// ended the war, SimpleAiTaskForceTests seeds 8, 9, 11, 12). With fog, once the Hearth is destroyed (both sides learn it from HqDestroyed,
+    /// m5-fog-and-hq §F7), the Hand hunts the Collective's standard victory keys as the Collective hunts its own (KeyHunt): spies look for them,
+    /// a key it has seen is an Abduction target worth VictoryKeyValue, and its piles strike the Collective-held world where its picture last saw
+    /// a key free (within KeyInfoDays) as the game-winning system (WinTarget: any distance, troops fetched first, WinTargetValue), the strike
+    /// group staying one pile when no task force alone beats the fleets believed there. It also carries HandEndgameRegiments to every landing,
+    /// so a pro-Collective world it takes is not lost again to the next uprising. Reads the side's picture only. Hand only. New AI rule (no
+    /// sheet). false = the AI before. DEFAULT true.
+    /// </summary>
+    public bool HandKeyHunt { get; init; } = true;
+    /// <summary>
+    /// Hand key hunt: once the Hearth is destroyed, a Hand strike pile fetches spare regiments until it carries this many (as far as its troop
+    /// room goes) before it picks a target, and lands them all: one or two regiments on a world of high Collective support fell to its first
+    /// uprising incidents and the world went back to the Collective, again and again (seed 8: Holdfast changed hands ten times in 550 days).
+    /// 0 = off. DEFAULT.
+    /// </summary>
+    public int HandEndgameRegiments { get; init; } = 4;
+    /// <summary>
     /// Blind hunt (QA-19, 2026-10-19), both sides: with fog, when the side's picture shows no system held by the other side while the game goes
     /// on, the side hunts for what it has lost sight of. Its scouts rank the systems by how long ago it last looked (no StaleDays ceiling: a look
     /// 1200 days old outranks one 200 days old), nearest first among equals; its piles take any system it has not looked at for BlindStaleDays

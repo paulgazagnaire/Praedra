@@ -64,6 +64,8 @@ public sealed class KnowledgeView
     public bool HarvesterQueued(string system) => Picture(system)?.HarvesterQueued?.Value == true;
     public IReadOnlyList<(string System, FleetPicture Fleet)> VisibleFleets() => _fog.VisibleFleets(Side);
     public KnownHqInfo? KnownHq => _fog.KnownHq(Side);
+    /// <summary>The HQ is destroyed: public news, both sides learn it from HqDestroyed. rule: §F7.</summary>
+    public bool HqDestroyed => _fog.HqDestroyedNews;
     /// <summary>Every character the side's pictures show in group D (system ordinal, then id), with the stamp; stale entries included. rule: §F1 group D, §N8.</summary>
     public IReadOnlyList<(string System, CharacterPicture Character, int Stamp)> CharactersSeen() => _fog.CharactersSeen(Side);
     public IReadOnlyList<HqSectorClue> HqSectorClues => _fog.Clues(Side);
