@@ -28,7 +28,11 @@ public class SimpleAiGarrisonsFirstTests
         // the seeds were measured at the Classic build pace of mines, refineries and construction yards (m2-construction §Faster economy buildings, 2026-12-20)
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { FastEconomyBuildings = false } });
         foreach (var sd in new[] { Side.Hand, Side.Collective }) h.Economy.SetPools(sd, h.Economy.Raw(sd), 300); // the 300 starting refined this floor was measured on (Paul doubled it to 600 on 2026-12-20 and chose to keep this test on 300)
-        var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { GarrisonsFirst = on }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
+        // HandEndgameTraining pinned off (Dev lead 2026-12-22): the day-1 landings make the Hearth fall on days 240-480 on all 12 seeds, so the
+        // Hand's rally regiments for the endgame (Pacifiers) did part of the garrison work and both arms ordered fewer Tranches (on more than off
+        // on 7 of 12). Not weaker: with the training on, day 500 had 3738 Hand regiments against 3632, 18 worlds in uprising against 39, 1857
+        // worlds held against 1884 (GarrisonsFirst on, seeds 1-12). This test measures garrison ordering.
+        var m = new AiMatch(h, AiLevels.For(AiLevel.Medium) with { GarrisonsFirst = on, HandEndgameTraining = false }, AiLevels.For(AiLevel.Medium), passive: Side.Collective);
         var collective = h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective).Select(kv => kv.Key).OrderBy(s => s, StringComparer.Ordinal).ToList();
         bool taken = false;
         h.Game.RegisterHook("5.2", ctx =>

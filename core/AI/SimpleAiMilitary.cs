@@ -180,6 +180,36 @@ public sealed partial class SimpleAi
     // Hand still believes about the Hearth (the picture drops it on HqDestroyed, §F7; this does not lean on that).
     internal string? WinTarget() => _side == Side.Hand ? (HandHuntOn() ? KeyStrikeTarget() : KnownEnemyHq) : Praedra.Core.Control.ControlModule.CapitalSystem;
 
+    /// <summary>
+    /// HandHoldLanding: the regiments a landing on this Collective-held world needs to end the uprising its capture starts, the Hand's required
+    /// garrison at the support its picture last saw, doubled for the uprising, at most HandHoldMax; 0 when off, before the Hearth fell, or not
+    /// seen enemy-held; never more than holdCap (HoldCap). rule: ai tuning, SimpleAiParams.HandHoldLanding; m2-uprisings-and-garrison §Required garrison N.
+    /// </summary>
+    internal int HoldNeed(string system, int holdCap) =>
+        holdCap > 0 && IsEnemyHeld(system) && SupportSeen(system) is int hs
+            ? Math.Min(holdCap, Praedra.Core.Support.SupportModule.RequiredGarrison(_h.Support.Params, hs, uprising: true, handInHarvesterSector: false))
+            : 0;
+
+    /// <summary>
+    /// HandHoldLanding: the most regiments a landing of a pile that carries this many may wait for: HandHoldMax, at most what the pile
+    /// carries, and 0 (strike with what is aboard) when the switch is off, before the Hearth fell, or the rally has no spare regiment left to
+    /// load (so the hold landing leans on HandEndgameTraining keeping spares there). rule: ai tuning, SimpleAiParams.HandHoldLanding.
+    /// </summary>
+    internal int HoldCap(int carries)
+    {
+        if (!_p.HandHoldLanding || !HandHuntOn()) return 0;
+        var rally = Rally() ?? Capital();
+        if (rally == null || SpareRegimentsAt(rally) <= 0) return 0;
+        return Math.Min(_p.HandHoldMax, carries);
+    }
+
+    /// <summary>HandHoldLanding: a pile with this many regiments aboard may land on the system (PickTarget's hold test).
+    /// rule: ai tuning, SimpleAiParams.HandHoldLanding.</summary>
+    internal bool HoldAllows(string system, int aboard, int holdCap) => aboard >= HoldNeed(system, holdCap);
+
+    /// <summary>The endgame load: HandEndgameRegiments, or HandHoldMax with HandHoldLanding. rule: ai tuning, SimpleAiParams.HandHoldLanding.</summary>
+    private int EndgameLoad => _p.HandHoldLanding ? Math.Max(_p.HandEndgameRegiments, _p.HandHoldMax) : _p.HandEndgameRegiments;
+
     private bool Pending(Fleet f) => _h.Bombardment.HasPending(f.Id) || _h.Assault.HasPending(f.Id);
 
     private int _offensives = -1;
@@ -597,7 +627,7 @@ public sealed partial class SimpleAi
             if (aboard < WinTroopsWanted(p, at) && Fetch()) return;
             // rule: ai tuning, SimpleAiParams.HandEndgameRegiments: after the Hearth fell, enough troops to hold what the pile takes, loaded at the
             // rally only (the spares on other worlds are the ferries' sources, SimpleAiFerry.cs FerrySources)
-            if (HandHuntOn() && aboard < Math.Min(_p.HandEndgameRegiments, p.Aboard + p.FreeSlots) && rally != null && rally != at
+            if (HandHuntOn() && aboard < Math.Min(EndgameLoad, p.Aboard + p.FreeSlots) && rally != null && rally != at
                 && !Threats().ContainsKey(rally) && SpareRegimentsAt(rally) > 0 && Move(f, rally)) return;
             if (SiegeMusterStrikes(p, aboard, at)) return; // rule: ai tuning, SimpleAiParams.SiegeMusterStrike (SimpleAiCollectivePlans.cs)
             bool limited = _p.MaxOffensives != int.MaxValue;
@@ -779,6 +809,7 @@ public sealed partial class SimpleAi
         bool finishing = Finishing();
         bool blind = BlindOn();
         int shellPower = ShellPower(pile.Members); bool wrecks = PileWrecks(pile.Members); // Neutralise, RaidShieldsSeen, WreckShields (SimpleAiCollectivePlans.cs)
+        int holdCap = HoldCap(pile.Aboard + pile.FreeSlots); // HandHoldLanding
         var harvesterYards = HarvesterYardHuntOn ? HarvesterBuildSeenAt().ToHashSet(StringComparer.Ordinal) : null; // lookups only
         foreach (var sys in g.Systems)
         {
@@ -818,7 +849,7 @@ public sealed partial class SimpleAi
                 if (ok)
                 {
                     int d = DefendersAt(s);
-                    ok = aboard >= Need(canBombard && !GunsForbidShelling(s) ? d / 2 : d); // HeavyGunsSense: no shelling there, so the whole garrison
+                    ok = aboard >= Need(canBombard && !GunsForbidShelling(s) ? d / 2 : d) && HoldAllows(s, aboard, holdCap); // HeavyGunsSense: no shelling there, so the whole garrison; HandHoldLanding
                     if (ok)
                     {
                         long value = 10 + slots.Energy + 2 * slots.Raw;

@@ -23,6 +23,18 @@ public class SimpleAiTaskForceTests
         Assert.Equal(4, p.HandEndgameRegiments);
     }
 
+    // rule: ai tuning, SimpleAiParams.HandHoldLanding, HandEndgameTraining (AI trainer 2026-12-22): after the Hearth falls the Hand lands the
+    // garrison that ends the uprising (at most 8 regiments) and trains two such loads at its rally; without them the worlds it took on the
+    // five-harvested-worlds map (#677) went back to the Collective through uprisings and the Hand won only 10 of 12 below
+    [Fact]
+    public void HandHoldLandingIsOnByDefault()
+    {
+        var p = new SimpleAiParams();
+        Assert.True(p.HandHoldLanding);
+        Assert.True(p.HandEndgameTraining);
+        Assert.Equal(8, p.HandHoldMax);
+    }
+
     // A Medium Hand against a Collective that gives no orders (its fleets stay home, so a task force must outweigh them before the Hand
     // splits): the day it wins, or 0 by the day limit, and the task-force splits it ordered.
     private static (int End, int Splits) Play(int seed, bool taskForces, int days)

@@ -585,6 +585,69 @@ public class SimpleAiAgentsTests
         Assert.Null(off.WinTarget());
     }
 
+    // rule: ai tuning, SimpleAiParams.HandHoldLanding (AI trainer 2026-12-22, Dev lead's #679 review); m2-uprisings-and-garrison §Required
+    // garrison N (doubled in an uprising); m5-fog-and-hq §F1 group B, §N8 (the AI reads the support its picture last saw, not the truth).
+    // Fog, seed 1, the Collective passive. On day 1 a test hook hands the Hearth's world to the Hand (the HQ falls), sets a Collective world W to
+    // 80% Collective support and gives the Hand an Espionage success at W; afterwards W's true support drops to 30%. On day 2 a hook puts 20
+    // spare regiments on the Hand's rally, so a landing may wait for its hold garrison (HoldCap). The Hand's hold need at W is the required
+    // garrison at 20% Hand support (seen), doubled: 8; at the true 70% it would be 0. A pile with 2 aboard may not land; one with 8 may; a pile
+    // that carries only 5 waits for 5; with the switch off nothing waits.
+    [Fact]
+    public void HandHoldLanding_APileWaitsForTheGarrisonThatEndsTheUprising_AtTheSupportItLastSaw()
+    {
+        Assert.True(new SimpleAiParams().HandHoldLanding);
+        var (m, h) = Match(1, Fog, passive: Side.Collective, settings: new GameSettings());
+        string hq = h.HqSystem!;
+        string w = h.Data.Galaxy.Systems.Select(s => s.Name).Where(n => h.Control.HolderOf(n) == Side.Collective && n != hq)
+            .OrderBy(n => n, StringComparer.Ordinal).First();
+        bool done = false;
+        h.Game.RegisterHook("5.2", ctx =>
+        {
+            if (done) return;
+            done = true;
+            h.Economy.SetCollectiveSupport(w, 80);
+            h.Fog.EspionageSuccess(ctx, Side.Hand, w);
+            h.Control.DebugApplyTroops(ctx, hq, Side.Hand, "Tranches", 10);
+        });
+        m.Step();
+        var view = h.Fog.ViewFor(Side.Hand);
+        Assert.True(view.HqDestroyed);
+        Assert.Equal(80, view.Picture(w)?.Owner?.Value.CollectiveSupport);
+        var first = new SimpleAi(h, Side.Hand, Fog);
+        first.PlanDay();
+        string rally = first.Rally()!;
+        Assert.NotNull(rally);
+        bool spares = false;
+        h.Game.RegisterHook("5.2", ctx =>
+        {
+            if (spares) return;
+            spares = true;
+            h.Control.DebugApplyTroops(ctx, rally, Side.Hand, "Tranches", 20);
+        });
+        m.Step();
+        h.Economy.SetCollectiveSupport(w, 30); // the truth moves on; the Hand's picture still says 80
+        Assert.Equal(Side.Collective, h.Control.HolderOf(w));
+        Assert.Equal(80, h.Fog.ViewFor(Side.Hand).Picture(w)?.Owner?.Value.CollectiveSupport);
+        var sp = h.Support.Params;
+        int seen = Praedra.Core.Support.SupportModule.RequiredGarrison(sp, 100 - 80, uprising: true, handInHarvesterSector: false);
+        int truth = Praedra.Core.Support.SupportModule.RequiredGarrison(sp, 100 - 30, uprising: true, handInHarvesterSector: false);
+        Assert.Equal(8, seen);
+        Assert.Equal(0, truth);
+        var hand = new SimpleAi(h, Side.Hand, Fog);
+        hand.PlanDay();
+        int cap = hand.HoldCap(12);
+        Assert.Equal(8, cap); // HandHoldMax
+        Assert.Equal(seen, hand.HoldNeed(w, cap));
+        Assert.False(hand.HoldAllows(w, 2, cap));
+        Assert.False(hand.HoldAllows(w, 7, cap));
+        Assert.True(hand.HoldAllows(w, 8, cap));
+        Assert.Equal(5, hand.HoldNeed(w, hand.HoldCap(5))); // a pile that carries 5 lands its 5
+        var off = new SimpleAi(h, Side.Hand, Fog with { HandHoldLanding = false });
+        off.PlanDay();
+        Assert.Equal(0, off.HoldCap(12));
+        Assert.True(off.HoldAllows(w, 2, off.HoldCap(12)));
+    }
+
     // rule: m5-missions §6a.3 (a key target's chance is min(table, cap_percent)): with AbductionKeyCap (DEFAULT on) the planner reads the
     // The Chair's and Ravilla's Abduction chance as the core rolls it, so the odds floor (MissionMinOddsPercent) applies; off, the table alone.
     // Seed 1, the Collective's best fighter at day 0 against The Chair: 95 off, 2 on (the key-target file: The Chair 2, Ravilla 4).
