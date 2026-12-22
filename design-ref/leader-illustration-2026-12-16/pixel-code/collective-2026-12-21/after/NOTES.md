@@ -46,3 +46,8 @@
 - Temple crater: src (482,168), r 3.4 px: hollow #3E2219, inner #5A3428, rim #A87268.
 - CardLeader: 'AnselBatten' added to NEWER, overlay branch $id H. Paper export vs game rows 0-70: max diff 1. Playtest PASSED (1609 checks). Game commit 589aaae8 on PR #674.
 - v2 (Lore Master): ear box src rows 185:256, cols 503:545 masked off the scars; scar tones #936F5D / #AF8875, crater rim #A57E6B (hue 20, saturation x0.9, same lightness). Paper max diff 1, playtest PASSED.
+
+## Vessa Lisk v3 2026-12-22 (Paul: "wtf is wrong with her eyes")
+- vessa2.py (reads v2 from the game JSON through dec.py) then ship.py. Head/neck 19 tones from the painting, 3-level dither; jacket 9; gloves 10. No forced porcelain palette.
+- v2's faults: eyes were 5 px bars of near-white, 1 row tall, 1-1.5 px off the painting; skin forced to ashen tones; lips lost.
+- LESSON: always put a plain downscale of the painting beside the card; if the plain downscale looks better, the card is wrong. Measure eye centres in the painting before hand-setting pixels.
