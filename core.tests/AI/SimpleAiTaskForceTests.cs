@@ -13,6 +13,16 @@ public class SimpleAiTaskForceTests
     [Fact]
     public void TaskForcesAreOnByDefault() => Assert.True(new SimpleAiParams().TaskForces);
 
+    // rule: ai tuning, SimpleAiParams.HandKeyHunt (AI trainer 2026-12-22): once the Hearth is destroyed the Hand hunts the Collective's keys and
+    // carries 4 regiments to each landing; without it the Hand won only 8 of 12 below on the five-harvested-worlds map (#677)
+    [Fact]
+    public void HandKeyHuntIsOnByDefault()
+    {
+        var p = new SimpleAiParams();
+        Assert.True(p.HandKeyHunt);
+        Assert.Equal(4, p.HandEndgameRegiments);
+    }
+
     // A Medium Hand against a Collective that gives no orders (its fleets stay home, so a task force must outweigh them before the Hand
     // splits): the day it wins, or 0 by the day limit, and the task-force splits it ordered.
     private static (int End, int Splits) Play(int seed, bool taskForces, int days)
