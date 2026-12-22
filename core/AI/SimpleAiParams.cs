@@ -1093,8 +1093,10 @@ public sealed partial record SimpleAiParams
     /// </summary>
     public bool HandKeyHunt { get; init; } = true;
     /// <summary>
-    /// Hand key hunt: once the Hearth is destroyed, a Hand strike pile fetches spare regiments until it carries this many (as far as its troop
-    /// room goes) before it picks a target, and lands them all: one or two regiments on a world of high Collective support fell to its first
+    /// Hand key hunt: once the Hearth is destroyed, a Hand strike pile short of this many regiments (as far as its troop room goes) goes back to
+    /// the rally to load the spare regiments there before it picks a target, and lands them all. Only at the rally: the spares on other worlds
+    /// are the ferries' sources, and fetching them anywhere left the Hand's ferries empty (SimpleAiHandFerryTests seed 4, no load by day 1200).
+    /// Without the extra regiments: one or two regiments on a world of high Collective support fell to its first
     /// uprising incidents and the world went back to the Collective, again and again (seed 8: Holdfast changed hands ten times in 550 days).
     /// 0 = off. DEFAULT.
     /// </summary>
