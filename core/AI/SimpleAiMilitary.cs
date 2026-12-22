@@ -176,8 +176,9 @@ public sealed partial class SimpleAi
     /// <summary>CapitalAlarm: own armed strength standing at the guard world.</summary>
     private double GuardStrengthNow(string cap) => _h.Fleets.FleetsAt(cap).Where(x => x.Side == _side).Sum(Str);
     // The Hand only strikes an HQ it has been told about (KnownEnemyHq); no peeking at the true HQ (economy-ai D4: the AI plays fair with fog of war).
-    // HandKeyHunt: once the Hearth is destroyed, the world where the Hand's picture last saw a Collective key (SimpleAiFog.cs).
-    private string? WinTarget() => _side == Side.Hand ? KnownEnemyHq ?? KeyStrikeTarget() : Praedra.Core.Control.ControlModule.CapitalSystem;
+    // HandKeyHunt: once the Hearth is destroyed, the world where the Hand's picture last saw a Collective key (SimpleAiFog.cs), whatever the
+    // Hand still believes about the Hearth (the picture drops it on HqDestroyed, §F7; this does not lean on that).
+    internal string? WinTarget() => _side == Side.Hand ? (HandHuntOn() ? KeyStrikeTarget() : KnownEnemyHq) : Praedra.Core.Control.ControlModule.CapitalSystem;
 
     private bool Pending(Fleet f) => _h.Bombardment.HasPending(f.Id) || _h.Assault.HasPending(f.Id);
 
