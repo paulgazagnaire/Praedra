@@ -109,5 +109,8 @@ internal sealed class EcoWorld
         Game.RegisterHook("6.8", ctx => { if (!done) { done = true; a(ctx); } });
     }
 
+    /// <summary>The system was not harvested before the game (m5-harvester §2b).</summary>
+    public static bool InPlay(string system) => TestData.RealGalaxy.Get(system).InPlay;
+
     public static int IndexOf(string system) => TestData.RealGalaxy.TryFindSystem(system, out var i) ? i : throw new ArgumentException(system);
 }

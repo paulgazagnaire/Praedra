@@ -17,7 +17,7 @@ public class GalaxyDataTests
         // Route thinning 2026-11-11 (Paul: "clean this mess of a route layout, reduce the number"): 280 links, 103 great-route links (Lantern Run and Long Odds dropped), 15 bridges (tools/routes/thin_routes.py).
         // Route stops 2026-11-12 (Paul, decision card "Add the stops"): 8 great-route links drawn within 5 units of a system now stop there
         // (tools/routes/add_stops.py): 284 links, 111 great-route links, 173 minor; 4 minor links gave way to the great route, 3 of them bridges.
-        Assert.Equal(555, G.Systems.Count);
+        Assert.Equal(560, G.Systems.Count);
         Assert.Equal(284, G.Lanes.Count);
         Assert.Equal(64, G.Sectors.Count);
         Assert.Equal(111, G.Lanes.Count(l => l.Tier == 1));
@@ -35,8 +35,8 @@ public class GalaxyDataTests
         // v6 re-pin 2026-10-24: the spiral re-cut makes sectors of 8 or 9 (planets/16); the cap stays 10 (Paul 2026-10-16).
         Assert.True(G.Sectors.Max(s => s.Members.Count) <= GalaxyRules.Default.MaxSectorSize);
         var hist = G.Sectors.GroupBy(s => s.Members.Count).ToDictionary(x => x.Key, x => x.Count());
-        Assert.Equal(new Dictionary<int, int> { [9] = 41, [8] = 23 }, hist);
-        Assert.Equal(553, G.Sectors.Sum(s => s.Members.Count));
+        Assert.Equal(new Dictionary<int, int> { [10] = 2, [9] = 42, [8] = 20 }, hist); // 2026-12-21: the five worlds harvested before the game joined five sectors (m5-harvester §2b)
+        Assert.Equal(558, G.Sectors.Sum(s => s.Members.Count));
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class GalaxyDataTests
         var seen = new HashSet<int> { G.Get("Charter").Index };
         var stack = new Stack<int>(seen);
         while (stack.Count > 0) foreach (int n in G.NearOf(stack.Pop())) if (seen.Add(n)) stack.Push(n);
-        Assert.Equal(553, seen.Count(i => !G.Systems[i].IsOutsideSectors));
+        Assert.Equal(558, seen.Count(i => !G.Systems[i].IsOutsideSectors)); // 553 + the five worlds harvested before the game (m5-harvester §2b)
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class GalaxyDataTests
     public void SlotValuesLoadForEverySystem()
     {
         var sv = SlotValues.Load(Path.Combine(TestData.DesignDir, SlotValues.File), G);
-        Assert.Equal(555, sv.Count);
+        Assert.Equal(560, sv.Count);
         var a = sv.Of(G.Get("Feldspar").Index);
         Assert.Equal((12, 9, true), (a.Energy, a.Raw, a.Populated));
     }

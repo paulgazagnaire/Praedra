@@ -162,7 +162,10 @@ public class SimpleAiAgentsTests
         // Starting refined re-pin 2026-12-20 (Dev lead; Paul: "Implement refined doubled at the start", data/design/new-game-forces.csv start_refined
         // 300 -> 600 for both sides): this old AI has more refined to spend, so the game changes; the AI code does not. With 300 starting refined
         // (Match's startRefined) the hash is exactly the previous pin aeaad57f...53f5 (main a8275dc, checked when re-pinned).
-        Assert.Equal("21ceabd89d6455c3a049324f34085ad6fa8aa15c2c4c75f84f3a5315c905c34d", h.StateHash());
+        // Harvested worlds re-pin 2026-12-21 (Paul: start every game with the lore's harvested worlds, m5-harvester §2b): five dead systems joined
+        // the galaxy, which is ordered by name, so the game plays out differently; the AI code does not change. With the five rows and the list taken
+        // out of the data this test and the three pins below give exactly their previous pins (checked when re-pinned). Previous pin 21ceabd8...c34d.
+        Assert.Equal("666d1bf4b8bb281dba29edf05365ee2a1f3bf5aa28c38363c2a41d28f4386142", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -177,7 +180,8 @@ public class SimpleAiAgentsTests
             FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0 }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
-        Assert.Equal("c182455578af39cb92fd18032d094e37ee1820e46360657734086e2ff57c6bca", h.StateHash());
+        // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin c1824555...6bca)
+        Assert.Equal("37f04b2ed02304b7bf8ef9ad1676d2e9dbf138380fce06b73182e9ecf46e06df", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
@@ -196,7 +200,8 @@ public class SimpleAiAgentsTests
         Assert.False(h.Tolls.RaidCutRamp);
         // with the Bond changes on (2026-12-18) ramp on and off no longer give the same game, so this keeps them off: with the network on that is
         // the network's pin, the same with the ramp on and off
-        Assert.Equal("9223c5e8aa46b0365b98d20b8971026fac1eebec4d1145407bb5550bb4d72d63", h.StateHash());
+        // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin 9223c5e8...2d63)
+        Assert.Equal("3383973bbf88dd6d3cadf9b6b9523a89d8309b58d5ba55b073551ed5f6be822a", h.StateHash());
     }
 
     [Fact]

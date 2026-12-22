@@ -122,6 +122,18 @@ public sealed class FogModule
         }
     }
 
+    /// <summary>
+    /// Setup (and a save from before these worlds were on the map): every side's view knows each world harvested before the game is
+    /// destroyed, as after a strike (groups A and B, Destroyed), at the day given. Raises nothing. Galaxy order. rule: m5-harvester §2b; §2 effect 6.
+    /// </summary>
+    public void LearnHarvestedBeforeGame(int day)
+    {
+        var truth = new Truth(this);
+        foreach (var side in Sides)
+            foreach (var sys in _galaxy.Systems)
+                if (!sys.InPlay) Write(null, truth, side, sys.Name, RevealKind.Destroyed, day);
+    }
+
     /// <summary>Setup: the HQ stands at <paramref name="system"/> (null = none). Raises no event and no arrival effect. rule: §F5 PlaceHq.</summary>
     public void PlaceHq(string? system)
     {

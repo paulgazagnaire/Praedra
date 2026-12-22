@@ -65,6 +65,7 @@ public static class GalaxyLoader
     public const string LanesFile = "extended-galaxy-v6-lanes.csv";
     public const string TiersFile = "lane-tiers.csv";
     public const string CountsFile = "expected-galaxy-counts.csv";
+    public const string HarvestedFile = "harvested-before-game.csv";
 
     private static readonly string[] CoreColumns = { "name", "sector", "group", "map_x", "map_y" };
 
@@ -75,7 +76,30 @@ public static class GalaxyLoader
                      File.ReadAllText(Path.Combine(designDir, LanesFile)),
                      LaneTiers.Load(Path.Combine(designDir, TiersFile)));
         ExpectedGalaxyCounts.Load(Path.Combine(designDir, CountsFile)).Check(g);
+        string harvested = Path.Combine(designDir, HarvestedFile);
+        if (File.Exists(harvested)) MarkHarvestedBeforeGame(g, File.ReadAllText(harvested));
         return g;
+    }
+
+    /// <summary>
+    /// Reads the worlds harvested before the game (columns system, harvested, source) onto the galaxy's systems. Each must be a system of the
+    /// galaxy, once, inside a sector, with no lane (a dead world is never on a charted lane). rule: m5-harvester §2b Worlds harvested before the game.
+    /// </summary>
+    public static void MarkHarvestedBeforeGame(Galaxy g, string csv)
+    {
+        var t = CsvTable.Parse(csv, HarvestedFile);
+        t.Require("system", "harvested");
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string name = t.Get(r, "system").Trim(), year = t.Get(r, "harvested").Trim();
+            if (!g.TryFindSystem(name, out int i)) throw new DataLoadException($"{t.Where(r)}: '{name}' is not a system of the galaxy.");
+            var s = g.Systems[i];
+            if (s.HarvestedBeforeGame != null) throw new DataLoadException($"{t.Where(r)}: '{name}' appears twice.");
+            if (year.Length == 0) throw new DataLoadException($"{t.Where(r)}: '{name}' has no harvested year.");
+            if (s.IsOutsideSectors) throw new DataLoadException($"{t.Where(r)}: '{name}' is outside every sector; a harvested world sits in one.");
+            if (g.NeighboursOf(i).Count > 0) throw new DataLoadException($"{t.Where(r)}: '{name}' has a lane; a world harvested before the game has none.");
+            s.HarvestedBeforeGame = year;
+        }
     }
 
     public static Galaxy Load(string planetsCsv, string lanesCsv, LaneTiers tiers, GalaxyRules? rules = null)

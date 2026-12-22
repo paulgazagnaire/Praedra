@@ -41,7 +41,7 @@ public sealed class ResearchModule
     private ResearchModule(Game game, EconomyModule eco, FleetModule fleets, ResearchData data, ResearchParams p)
     {
         _game = game; _eco = eco; _fleets = fleets; Data = data; Params = p;
-        _systemsInPlay = fleets.Galaxy.Systems.Count;
+        _systemsInPlay = fleets.Galaxy.Systems.Count(s => s.InPlay); // rule: m5-harvester §2b (a world harvested before the game is not in play)
 
         var rows = new List<ResearchRow>(data.Rows);
         // rule: m5-research §Sensor Station tiers: off = no row; on = a Facility row at order SensorTier2Order for both sides, and the engine

@@ -142,7 +142,7 @@ public partial class GameScreen
             if (capitalGone || Vm.DominanceDueDay != null)
             {
                 // counted only once they can matter: before that "108 of 555" invites a sum the rule does not make
-                c2.AddChild(Ui.Row("Systems you hold", $"{mine} of {G.Systems.Count}"));
+                c2.AddChild(Ui.Row("Systems you hold", $"{mine} of {G.Systems.Count(x => x.InPlay)}")); // the worlds harvested before the game were never in play (m5-harvester §2b)
                 c2.AddChild(Ui.Row("Enemy systems you know of", theirs.ToString(), null, $"Only what your side has seen: {unknown} systems you have never explored or whose owner you do not know."));
             }
             if (Vm.DominanceDueDay is int due && Vm.DominanceLeader is Side lead)

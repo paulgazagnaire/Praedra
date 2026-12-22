@@ -156,7 +156,7 @@ public partial class GameScreen
     /// <summary>The numbers behind the marks, for the tooltip: the tile itself shows none.</summary>
     string TileTip(string n, bool mine, bool explored, bool dead, SystemPicture pic, Side? holder, bool known)
     {
-        if (dead) return $"{n}: harvested{(S.DestroyedDay(n) is int d ? $" on day {d}" : "")}. Nothing is left.";
+        if (dead) return $"{n}: harvested{(S.HarvestedBeforeGame(n) is string y ? $" in {y}" : S.DestroyedDay(n) is int d ? $" on day {d}" : "")}. Nothing is left.";
         if (!explored) return $"{n}: unexplored. A fleet there shows who holds it; {BuildingsMissions} shows what is built there.";
         var eco = S.Host.Economy;
         var lines = new List<string>();

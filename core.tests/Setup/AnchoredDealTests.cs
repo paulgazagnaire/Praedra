@@ -50,7 +50,7 @@ public class AnchoredDealTests
     public void AN3_ExactTotals(StartPreset p)
     {
         var t = ND.Totals[p];
-        int inSectors = TestData.RealGalaxy.Systems.Count(s => !s.IsOutsideSectors); int Scaled(int x) => (x * inSectors * 2 + 360) / 720;
+        int inSectors = TestData.RealGalaxy.Systems.Count(s => !s.IsOutsideSectors && s.InPlay); int Scaled(int x) => (x * inSectors * 2 + 360) / 720; // the worlds harvested before the game are not counted (m5-harvester §2b)
         Assert.Equal((38, 138), (Scaled(ND.Totals[StartPreset.MedA].CollectiveTotal), Scaled(ND.Totals[StartPreset.MedA].HandTotal))); // setup-victory/10 banner
         for (int seed = 1; seed <= 6; seed++)
         {

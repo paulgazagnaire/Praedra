@@ -26,9 +26,14 @@ public sealed partial class GameSession
     /// <summary>The day the system was destroyed: from this session's notice, else from the core (kept in saves since m5-harvester §7); null for an older save.</summary>
     public int? DestroyedDay(string system) => _destroyedDay.TryGetValue(system, out int d) ? d : Game.State.Harvester.DestroyedDay(system);
 
+    /// <summary>The lore year of a world harvested before the game (e.g. "R.145"), else null. rule: m5-harvester §2b.</summary>
+    public string HarvestedBeforeGame(string system) =>
+        Data.Galaxy.TryFindSystem(system, out int i) ? Data.Galaxy.Systems[i].HarvestedBeforeGame : null;
+
     /// <summary>The words for the panel and the hover line.</summary>
     public string DestroyedWords(string system) =>
-        DestroyedDay(system) is int d ? $"Destroyed by the harvester on day {d}" : "Destroyed";
+        HarvestedBeforeGame(system) is string y ? $"Harvested by the Hand in {y}"
+        : DestroyedDay(system) is int d ? $"Destroyed by the harvester on day {d}" : "Destroyed";
 
     /// <summary>Does this fleet hold a completed harvester? (The core's own test.)</summary>
     public bool HoldsHarvester(Fleet f) =>
