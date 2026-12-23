@@ -2,6 +2,7 @@ import sys;sys.path.insert(0,'/tmp/all')
 from sheet import *
 from dec import P,AL
 from itertools import groupby
+from functools import partial
 def enc(v):
     pal=[];rows=[]
     for y in range(72):
@@ -14,8 +15,8 @@ def enc(v):
         rows.append(''.join(k+(str(n) if n>1 else '') for k,n in ((k,len(list(g))) for k,g in groupby(cs))))
     return pal,'/'.join(rows)
 if __name__=='__main__':
-    raw_=open(P).read(); end='\n' if raw_.endswith('\n') else ''; d=json.loads(raw_); ks=[k for k in d['leader'] if k!='VessaLisk']
-    with Pool(4) as p: res=p.map(one,ks)
+    raw_=open(P).read(); end='\n' if raw_.endswith('\n') else ''; d=json.loads(raw_); ks=list(d['leader'])
+    with Pool(4) as p: res=p.map(partial(one,force=True),ks)
     for k,v,_ in res:
         assert os.path.exists(f'/tmp/all/m-{k}.png'),k
         pal,rows=enc(v); e=dict(d['leader'][k],pal=pal,rows=rows); assert len(pal)<=52 and (dec(e)==v).all(),k; d['leader'][k]=e; np.save(f'/tmp/all/v-{k}.npy',v)

@@ -10,3 +10,10 @@ Paul: "Redo a complete update of the dithered portraits for all leaders. What yo
 - Eyes are no longer drawn by rule: eyewarp() enlarges each painted eye 1.25x onto whole pixels before the downscale; then a dark lid row and one pupil pixel on pale irises. Lightness is sharpened, colour is not (it turned brown eyes blue).
 - Contrast: tone curve with the first version's range as the target (con.py measures old vs new). `hold=1` keeps dark skin as dark as painted.
 - Always check with h2.py (face beside painting, 7x) for ALL leaders before showing Paul. Needs old-pictures.json (the game file before the redraw) in /tmp/all.
+
+## v3 (2026-12-23, after Paul's pins on v2)
+Paul: Placida Ren "doesn't look as good as the previous", Hostilia Saxa "lost a bit of personality", Spurius Cato "face looks bad", Vessa Lisk "her eyes still look bad", Pip Okkel "still fucked", Obol's eye.
+- `om` (default 1, .35 with hold): the new drawing takes the spread of light and dark of the leader's first card.
+- `split` (.8): cream lights, cool shadows. `hair` (1.7): near-black mass with lighter strands. `nored`: no sore red eye rims. `noglare`: no grey specks on lit skin.
+- Pip and Obol have hand-set eyes (`px`). Vessa is now drawn like the rest, her blood drops kept.
+- Check with `var4.py out.png "[dict()]" Key Key` (old | new | painting) and `v3sheets.py`.

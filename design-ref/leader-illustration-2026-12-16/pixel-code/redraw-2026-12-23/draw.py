@@ -67,7 +67,7 @@ def draw(k,dbg=False,**o):
     # sharpen inside the figure only
     f=np.where(A[...,None],C,0); w=A.astype(np.float32)[...,None]
     def blur(sg): return cv2.GaussianBlur(f,(0,0),sg)/np.maximum(cv2.GaussianBlur(w,(0,0),sg)[...,None] if w.ndim==2 else cv2.GaussianBlur(w,(0,0),sg).reshape(72,120,1),1e-3)
-    S=C+o.get('sharp',.75)*(C-blur(.8))
+    S=C+o.get('sharp',.9)*(C-blur(.8))
     L=lab(np.clip(S,0,255))
     # tone: open the shadows so black cloth reads on a dark card, keep the lights
     face=np.zeros((72,120),bool); hd=None
@@ -87,10 +87,26 @@ def draw(k,dbg=False,**o):
     fm=cv2.GaussianBlur(face.astype(np.float32),(0,0),1.2)
     if face.any():
         a_,b_=np.percentile(l0[face],[2,98]); lf=curve(l0,face,con,max(.13,min(a_-.12*con,op2(of_,(1,0))[0])),min(.97,max(b_+.07*con,min(b_+(0 if o.get('hold') else .09),op2(of_,(1,0))[1]))))
+        if o.get('soft'):                                   # smooth faces: open the shadow side, keep the light side bright
+            u_=np.clip((lf-.2)/(np.median(lf[face])-.2),0,1); lf=lf+o['soft']*u_*(1-u_)*4*.12+o['soft']*.02
         if o.get('hold'): lf=lf-np.clip(np.median(lf[face])-np.median(l0[face])+.02,0,1)*np.clip((lf-.2)/.3,0,1)   # dark skin stays as dark as painted
     else: lf=l1
+    om=o.get('om',.35 if o.get('hold') else 1)                                        # the first card's light: give the new drawing its spread of tones
+    if om:
+        def match(x,ref,oref,k):
+            if ref.sum()<60 or oref.sum()<60: return x
+            q_=np.linspace(0,100,201); a_=np.percentile(l0[ref],q_)+np.arange(201)*1e-6; b_=nd.gaussian_filter1d(np.percentile(ol[oref],q_),9,mode='nearest'); return x*(1-k)+np.interp(l0,a_,b_)*k
+        if face.any(): lf=match(lf,face,oa&face,om)
+        l1=match(l1,A&~face,oa&~face,om*.6)
+    if o.get('hair',1.7) and hd is not None:                     # dark hair: near-black mass with lighter strands
+        hh=A&~face&(l0<.42)&(np.arange(72)[:,None]<hd[3]+8); hb=cv2.GaussianBlur(np.where(hh,l0,0),(0,0),1.6)/np.maximum(cv2.GaussianBlur(hh.astype(np.float64),(0,0),1.6),1e-3)
+        l1=np.where(hh,np.clip(hb*.85+(l0-hb)*o.get('hair',1.7),.12,.55),l1)
     L[...,0]=l1*(1-fm)+lf*fm
-    L[...,1:]*=o.get('sat',1.06)
+    L[...,1:]*=o.get('sat',1.06); L[...,1:][face]*=o.get('fsat',1.1)
+    sp=o.get('split',.8)                                     # cream lights, cool shadows (what gave the first cards their edge)
+    if sp:
+        l_=L[...,0]; hi_=np.clip((l_-.68)/.2,0,1)*face; sh_=np.clip((.42-l_)/.2,0,1)
+        L[...,1]+=sp*(-.012*hi_-.006*sh_); L[...,2]+=sp*(.010*hi_-np.where(face,.012,.014)*sh_)
     for bx0,by0,bx1,by1,sc_,da,db in o.get('tint',[]):    # recolour a box (skin that the painting's light turned warm)
         q=np.zeros((72,120),np.float32); q[by0:by1,bx0:bx1]=1; q=q*A if o.get('hard') else cv2.GaussianBlur(q,(0,0),.8)*np.clip((l0-o.get('tmin',0))/.1,0,1)
         L[...,1]=L[...,1]*(1-q+q*sc_)+q*da; L[...,2]=L[...,2]*(1-q+q*sc_)+q*db
@@ -120,6 +136,10 @@ def draw(k,dbg=False,**o):
             side=lambda r_:(P_[r_,x_-1,0]+P_[r_,x_+1,0])/2
             if side(y_)<side(y_+1)-.08 and side(y_)<.42: PU[i_]=np.roll(px_,1,0)
         for px_ in PU: PM|=px_; P_[px_,1:]*=.4; P_[px_,0]=np.minimum(P_[px_,0],P_[px_,0]*.3+.19*.7)
+        if face.any() and o.get('wcap',True):               # no eye white brighter than the skin around it
+            cap=np.median(lf[face])+.01; zz=ez>.6; P_[...,0]=np.where(zz&(P_[...,0]>cap)&(np.hypot(P_[...,1],P_[...,2])<.045),cap,P_[...,0])
+        if o.get('nored',True) and face.any():              # no sore red rims
+            am=np.median(L[face][:,1])+.004; P_[...,1]=np.where(P_[...,1]>am,am+(P_[...,1]-am)*.25,P_[...,1])
         L[...]=L*(1-q)+P_*q
         for sd,g_ in (EI.items() if o.get('paint',False) else ()): paint_eye(L,A,im,l,t,s,g_,o.get('eye'+sd,{}))
     # palette: the face gets a third of it
@@ -130,6 +150,11 @@ def draw(k,dbg=False,**o):
         near=np.hypot(L[...,1]-md[0],L[...,2]-md[1])<.034
         fz|=A&near&(L[...,0]>.3)&(xx>x0-4)&(xx<x1+5)&(yy>y0-h_*.5)&(yy<y1+5)
         fz=(nd.median_filter(fz.astype(np.uint8),3)>0)&A
+    if hd is not None and fz.sum()>60:                      # pale highlights inside the skin belong to the skin, not to the clothes' greys
+        fz2=nd.binary_fill_holes(nd.binary_closing(fz,iterations=1)|fz)&A&(np.arange(72)[:,None]<hd[3]+3); new=fz2&~fz&(L[...,0]>np.median(L[fz][:,0])); md=np.median(L[fz&(L[...,0]>np.percentile(L[fz][:,0],70))][:,1:],axis=0)
+        L[new,1:]=L[new,1:]*.3+md*.7; fz|=new
+        gl=fz&(L[...,0]>.72)&(np.hypot(L[...,1],L[...,2])<np.hypot(*md)*.62) if o.get('noglare',True) else np.zeros_like(fz)
+        L[gl,1:]=L[gl,1:]*.35+md*.65
     ey=(ez>.45)&A; fz&=~ey
     parts=[(A&~fz&~ey,o.get('n',19)),(ey,o.get('ne',16)),(fz,o.get('nf',17))] if ey.any() else [(A&~fz,o.get('n',22)),(fz,o.get('nf',20))] if fz.sum()>60 else [(A,38)]
     v=np.zeros((72,120,4),np.uint8); Cn=[]
