@@ -15,5 +15,7 @@ xvfb-run -a -s "-screen 0 ${SIZE}x24" "$G" --path . --rendering-method "$M" --re
 code=$?
 grep "^TOUR\|SCRIPT ERROR\|SHADER ERROR" "$O/log.txt"
 # without a Vulkan driver Godot quietly draws in Compatibility, and a comparison would then prove nothing
+# the game says "no lane A to B" when an option finds nothing, and then shows the plain map: that picture is not the screen its name promises
+awk '/^no /{m=$0} /^shot /{if(m!=""){print $2": "m;n=1} m=""} END{exit n}' "$O/log.txt" || code=1
 grep -q "^TOUR in $M " "$O/log.txt" || { echo "NOT drawn in $M, see $O/log.txt"; exit 1; }
 exit $code

@@ -2,14 +2,19 @@
 """compare.py OLD_DIR NEW_DIR [OUT_DIR]: compares two sets of screens from shoot.sh dot by dot.
 
 Prints, for every screen, how many dots differ by more than 2 of 255 and where the largest patch of them is. With OUT_DIR it also writes, for
-every screen that differs, that patch as old | new | difference. Exit code 1 when a screen is missing, has another size, or differs in more than LIMIT."""
+every screen that differs, that patch as old | new | difference. Exit code 1 when a screen is missing, has another size, differs in more than LIMIT of its
+dots, or is the same picture as another screen of its set: then an option of screens.txt probably did nothing.
+
+LIMIT is 0 unless given: between two versions in one drawing mode every difference is real. Between two modes take LIMIT=0.003: Compatibility against
+Mobile gave 0.21% at most, all of it dither dots and line edges (#683)."""
+import collections
 import os
 import sys
 
 import numpy as np
 from PIL import Image
 
-OVER, CELL, LIMIT = 2, 30, 0.003  # 0.3% of the dots: Compatibility against Mobile gave 0.21% at most, all of it dither dots and line edges (#683)
+OVER, CELL, LIMIT = 2, 30, float(os.environ.get("LIMIT", 0))
 
 
 def load(path):
@@ -39,6 +44,14 @@ def main(old, new, out=None):
             y, x = max(0, cy * CELL - CELL), max(0, cx * CELL - CELL); e = np.repeat(np.clip(d * 4, 0, 255)[:, :, None], 3, 2)
             cut = np.concatenate([i[y:y + 3 * CELL, x:x + 3 * CELL] for i in (a, b, e)], 1).astype("uint8")
             Image.fromarray(cut).resize((cut.shape[1] * 4, cut.shape[0] * 4), 0).save(os.path.join(out, name))
+    for d in (old, new):
+        twins = collections.defaultdict(list)
+        for f in names:
+            if os.path.exists(os.path.join(d, f)):
+                twins[load(os.path.join(d, f)).tobytes()].append(f[:-4])
+        for same in twins.values():
+            if len(same) > 1:
+                print(f"{d}: ONE PICTURE for {', '.join(same)}: did their options do anything?"); bad += 1
     print(f"{len(names)} screens, {bad} to look at")
     return 1 if bad or not names else 0
 

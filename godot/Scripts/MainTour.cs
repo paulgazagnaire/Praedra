@@ -15,7 +15,7 @@ namespace PraedraViewer;
 /// </summary>
 public partial class Main
 {
-    static ulong _tourFrom; static bool _touring;
+    static ulong _tourFrom; static bool _touring; // never set back: a tour ends by closing the game
     /// <summary>The clock moving marks and fires on the map run on, in milliseconds. During a tour it counts pictures, so a slow computer draws the same.</summary>
     public static ulong DrawMs => _touring ? 100000 + (Engine.GetProcessFrames() - _tourFrom) * 1000 / 30 : Time.GetTicksMsec();
 

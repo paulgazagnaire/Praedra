@@ -1,4 +1,5 @@
 # name|options (godot/README.md). The save is praedra/qa/saves/ui-playthrough-day487.json in the project folder; other saves may lack a system named here.
+# Options are split at spaces, quotes do nothing: write Cassia_Ravilla. Look at the picture of a new line once: some values the game cannot use are ignored without a word.
 menu|--menu
 battle-setup|--battle-test
 map-far|--deselect
@@ -26,14 +27,12 @@ layer-intel-far|--layer Intel --deselect
 layer-slots|--layer Slots --zoom 2.5 --deselect
 layer-slots-far|--layer Slots --deselect
 sector-hover|--sectorhover Charter_Sector --deselect
-sectors|--sectors
 sector|--sector Charter_Sector
 sector-late|--sector Charter_Sector --frames 200
 fleet-command|--window fleet any:Command
 fleet-ships|--window fleet any:Ships
 fleet-fighters|--window fleet any:Fighters
 fleet-troops|--window fleet any:Troops
-fleet-orders|--window fleet any:Orders
 fleet-top4|--window fleet top4
 ground-leaders|--window ground HQ
 ground-troops|--window troops HQ
@@ -41,7 +40,6 @@ ground-fighters|--window fighters HQ
 ground-fleets|--window fleets HQ
 ground-unexplored|--window ground Brushfield
 ground-harvested|--strike Brushfield --window ground Brushfield
-infra|--window infra HQ
 infra-ships|--window infra HQ:Shipyard
 infra-training|--window infra HQ:Training
 infra-construction|--window infra HQ:Construction
@@ -50,7 +48,7 @@ infra-defences|--window infra HQ:Defences
 infocard|--window infra HQ:Shipyard --infocard Mandate
 mission|--window mission auto:Espionage:auto:Team
 mission-decoys|--window mission auto:Sabotage:auto:Decoys:sf
-leadertip|--window ground HQ --leadertip Cassia_Ravilla
+leadertip|--window ground HQ --leadertip The_Chair
 drawer-needs|--open Needs
 drawer-selected|--focus Charter 4 --open Selected
 drawer-fleets|--open Fleets
@@ -67,7 +65,7 @@ dlg-victory|--dialog Victory
 dlg-report|--dialog Report
 eco-refined|--ecocard Refined
 eco-upkeep|--ecocard Upkeep
-lanecard|--lanecard Charter Castra
+lanecard|--lanecard Charter Pyrite
 newgame-hand|--newgame --side Hand
 newgame-collective|--newgame --side Collective
 newgame-hand-day60|--newgame --side Hand --days 60 --zoom 2.5 --deselect
