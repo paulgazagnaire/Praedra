@@ -162,7 +162,8 @@ internal struct Pilot
 
         int way = SpaceMath.Direction(dx, dy);
         nose = _s.Astern ? SpaceMath.Wrap((long)way + SpaceMath.HalfTurn) : way;
-        long wish = _cruise;
+        // damaged engines: a ship that is faster than they could make it keeps its speed. rule: m7-space-battle §4.7, §4.8
+        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _cruise;
         // a tight bend: ask for less speed while the way is far off. rule: m7-space-battle §7.3
         bool bend = v > _top / 50 && along * 1000 < v * 866;
         if (bend) wish = Math.Min(wish, _top * _s.BendPercent / 100);

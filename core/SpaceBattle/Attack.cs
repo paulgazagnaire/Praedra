@@ -8,7 +8,7 @@ internal sealed class AttackFlights
 {
     private const int PointsRound = 24, PointsFlown = 4; // of the points round the target, the nearest are flown ahead. rule: m7-space-battle §10.3
     private const long PastMm = 300_000;                   // a pass goes on this far beyond good range before it would brake
-    private const int OtherLines = 12, PassesFlown = 4;    // directions a pass may come from; how many are flown ahead
+    private const int OtherLines = 12, PassesFlown = 4, MostFlown = 10; // directions a pass may come from; how many good ones are flown ahead, and how many at most
     private const int PassNearPercent = 65, PassFarPercent = 95; // of good range, when a rock leaves no room at the usual distance
     private const int LongestPassTicks = 900;               // a pass that takes longer is not worth it: the ship goes to a place in range instead
     private const int KeepSidePercent = 130;               // the side chosen before counts this much more
@@ -117,15 +117,17 @@ internal sealed class AttackFlights
         lines.Sort((a, b) => a.Way != b.Way ? a.Way.CompareTo(b.Way) : a.K.CompareTo(b.K));
         Plan? best = null;
         long bestScore = 0;
-        int taken = 0;
-        foreach (var l in lines.Take(PassesFlown))
+        int taken = 0, good = 0;
+        foreach (var l in lines.Take(MostFlown))
         {
+            if (good == PassesFlown) break;
             var p = _planner.Make(q with { Points = l.Points, Astern = false });
             if (p == null) continue;
             int over = OverAt(c, p, target);
             if (over > LongestPassTicks) continue;
             long score = FlankTime(c, p, target) * 1_000_000 / over;
             if (l.Side == side) score = score * KeepSidePercent / 100;
+            if (score > 0) good++;
             if (score > bestScore) { best = p; bestScore = score; taken = l.Side; }
         }
         side = taken;
@@ -148,14 +150,14 @@ internal sealed class AttackFlights
         return Math.Abs(dx * vy - dy * vx) / v;
     }
 
-    /// <summary>Ticks of the glide in good range with a clear line to the target.</summary>
+    /// <summary>Ticks of the glide in good range with a clear line to the target, at more than half of top speed: a pass is flown fast or not at all.</summary>
     private long FlankTime(SpaceClass c, Plan p, Mover target)
     {
         long n = 0;
         for (int k = p.LastBurn + 1; k < p.Frames.Length; k += 5)
         {
             var m = p.Frames[k].M; var t = target.At(k + 1);
-            if (SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) <= c.GoodRangeMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) n += 5;
+            if (m.Speed > c.TopSpeed / 2 && SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) <= c.GoodRangeMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) n += 5;
         }
         return n;
     }

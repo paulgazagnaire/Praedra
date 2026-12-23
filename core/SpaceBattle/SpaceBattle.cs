@@ -60,6 +60,7 @@ public sealed class SpaceBattle
     private const int HoldThinkTicks = 50; // a side-on ship that found no pass looks for one this often
     private const int LookTicks = 10, DodgeTicks = 50; // how often a plan is held against where the seen enemies fly now; the least time between two dodges
     private const long NearMm = 200_000;  // nearer than this a dodge comes too late
+    private const long BetterPlaceMm = 100_000; // a place beside the ordered one is given up for one at least this much nearer to it
     private const int ThinkTicks = 10; // an attack looks at its flight once a second. rule: m7-space-battle §7.6
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
@@ -124,6 +125,7 @@ public sealed class SpaceBattle
         {
             if (s.RetryAt >= 0 && Tick >= s.RetryAt) MakePlan(s, PlanReason.Blocked);
             else if (s.Plan != null && Tick >= s.DodgeAt && WillMeet(s)) Dodge(s);
+            else if (s.Plan != null && Tick % LookTicks == 0 && PlaceIsFree(s)) MakePlan(s, PlanReason.Blocked);
             else if (s.Order?.Kind == SpaceOrderKind.Attack && Tick >= s.LookAt && s.RetryAt < 0) ThinkAttack(s);
         }
         MoveAll();
@@ -200,6 +202,17 @@ public sealed class SpaceBattle
                 if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < _apart) return true;
         }
         return false;
+    }
+
+    /// <summary>The plan ends beside the ordered place because somebody lay there, and that ship is leaving. rule: m7-space-battle §7.5</summary>
+    private bool PlaceIsFree(SpaceShip s)
+    {
+        if (s.Order is not { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } o) return false;
+        var want = o.Points[^1];
+        long off = SpaceMath.Length(s.Plan!.GoalX - want.X, s.Plan.GoalY - want.Y);
+        if (off <= BetterPlaceMm) return false;
+        var place = _planner.FreePlace(s.Class, want, Request(s, o).Movers, s.M);
+        return SpaceMath.Length(place.X - want.X, place.Y - want.Y) < off - BetterPlaceMm;
     }
 
     /// <summary>A new plan, taken only when it leads clear of everybody.</summary>
