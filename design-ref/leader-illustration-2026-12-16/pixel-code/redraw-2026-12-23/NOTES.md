@@ -21,3 +21,7 @@ Paul: Placida Ren "doesn't look as good as the previous", Hostilia Saxa "lost a 
 ## v4 (2026-12-23, Paul on Isse "her eyes look soooooooo bad", on Forty-One "redo the eyes")
 - `set=True` (`set_eyes`): lash line, 3 px iris with pupil, corners and lower lid on whole pixels; place and colour measured in the painting. At least two rows tall unless the eye is nearly shut. On for 23 leaders with pale or wide eyes (end of leaders.py). Squints and smiles keep the painted eyes: opening them kills the character.
 - Isse and Forty-One are hand-set (`px`). Compare with `cmp.py out.png <page>` (without | with) and `near.py`.
+
+## v5 (2026-12-23, Paul on The Chair "you lost the contrast again on this one", pinned on the v1 sheet)
+- `gains.py` measures each finished card against the leader's first card (5th to 95th percentile of lightness, face and rest apart) and writes the `fgain`/`ggain` that make up the difference; GAIN at the end of leaders.py. Rerun it after changing a leader's options, then check with con.py: "face flatter than old" must be empty.
+- The Chair: sharper grooves (`sharp` 1.4, `om` .8).

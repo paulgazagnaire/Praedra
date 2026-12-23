@@ -143,6 +143,8 @@ def draw(k,dbg=False,**o):
             am=np.median(L[face][:,1])+.004; P_[...,1]=np.where(P_[...,1]>am,am+(P_[...,1]-am)*.25,P_[...,1])
         L[...]=L*(1-q)+P_*q
         for sd,g_ in (EI.items() if o.get('paint',False) else ()): paint_eye(L,A,im,l,t,s,g_,o.get('eye'+sd,{}))
+    for m_,g_ in ((face&A,o.get('fgain',1)),(A&~face,o.get('ggain',1))):      # make up what the palette rounds off, so the card is as bold as the first one
+        if g_!=1 and m_.any(): c_=np.median(L[m_][:,0]); L[m_,0]=np.clip(c_+(L[m_][:,0]-c_)*g_,.09,.97)
     if ST: ez=set_eyes(L,A,l0,im,face,pix,l,t,s,o)
     # palette: the face gets a third of it
     CW=[1,2.0,2.0]; dith=o.get('dith',.02)*B4[np.arange(72)[:,None]%4,np.arange(120)[None]%4]

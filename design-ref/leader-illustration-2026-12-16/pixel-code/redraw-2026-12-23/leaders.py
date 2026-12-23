@@ -88,7 +88,11 @@ OPT={
  'AnselBatten':dict(hold=1,post=ansel,sharp=.5,fcon=1.0,fup=0,tmin=.24,eyel=dict(white='#B7A392'),eyer=dict(white='#B7A392'),tint=[(30,0,84,44,.45,.020,.028)]),
  'JuneHalvey':dict(patch=[(79,68,100,72)]),
  'Gran':dict(patch=[(32,66,50,72)]),
- 'TheChair':dict(noglare=False,split=0,om=.6,con=1.0,eyes=False,mouth=False),
+ 'TheChair':dict(noglare=False,split=.35,om=.8,sharp=1.4,con=1.0,eyes=False,mouth=False),
 }
 # eyes built on whole pixels (draw.py set_eyes): better for pale or wide-open eyes; squints and smiles keep the painted ones
 for _k in 'CassiaRavilla FidelisCensor AureliaQuell ConstansOrdo CyprianGalena TulliaCinnabar PlacidaRen PythiaKallos MantisDoran Nine ClementiaNoll Lethe Usura Ledger Keth JuneHalvey MaraKeel Static Kettle TayLinnet Gran IvesHart VessaLisk'.split(): OPT.setdefault(_k,{})['set']=True
+
+# contrast made up to the leader's first card (gains.py): face, clothes and hair
+GAIN={"LucanMordant": [1.05, 1.0], "DecimusVaro": [1.22, 1.08], "IlianVenia": [1.03, 1.0], "QuintusFerro": [1.2, 1.04], "HostiliaSaxa": [1.0, 1.05], "FidelisCensor": [1.11, 1.02], "AureliaQuell": [1.17, 1.05], "Colonel8812": [1.11, 1.0], "ConstansOrdo": [1.25, 1.14], "TerminusRade": [1.11, 1.12], "PerpetuaStabil": [1.19, 1.04], "CyprianGalena": [1.05, 1.01], "TulliaCinnabar": [1.03, 1.0], "PlacidaRen": [1.0, 1.12], "PythiaKallos": [1.01, 1.07], "MantisDoran": [1.06, 1.0], "DaedalaVoss": [1.04, 1.0], "Nine": [1.02, 1.0], "Lethe": [1.15, 1.05], "Obol": [1.06, 1.0], "Usura": [1.04, 1.0], "Mora": [1.07, 1.0], "MaeAbara": [1.06, 1.0], "Nobody": [1.07, 1.0], "Keth": [1.0, 1.07], "Foreman": [1.07, 1.0], "SisterWake": [1.04, 1.0], "JuneHalvey": [1.08, 1.0], "OzGantry": [1.12, 1.0], "DayAfter": [1.1, 1.0], "Static": [1.03, 1.06], "RowanFurrow": [1.03, 1.0], "TayLinnet": [1.19, 1.0], "Jackdaw": [1.02, 1.1], "Sefa": [1.01, 1.0], "BrotherNail": [1.0, 1.04], "IdaHush": [1.02, 1.0], "PipOkkel": [1.09, 1.0], "NikanSev": [1.07, 1.0], "RyBastow": [1.14, 1.0], "MatThistle": [1.05, 1.0], "Sunday": [1.0, 1.02]}
+for _k,(_f,_g) in GAIN.items(): OPT.setdefault(_k,{}).update(fgain=_f,ggain=_g)
