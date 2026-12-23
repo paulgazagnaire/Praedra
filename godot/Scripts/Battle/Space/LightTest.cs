@@ -105,6 +105,7 @@ public partial class LightTest : Control
             case Phase.Warm: // every case once, so that no measured picture has to wait for a shader
                 if (_frame == 1) { Step(0.05f); return; }
                 Step(0.6f); if (_frame < (_fast ? 2 : 4)) return;
+                if (_child) Tell("warm", N(_at)); // a sign of life: preparing the shaders can take longer than the first copy waits in silence
                 if (++_at < _cases.Count) Begin(_cases[_at]); else { _at = 0; _phase = Phase.Run; Begin(_cases[0]); }
                 return;
             case Phase.Run:
