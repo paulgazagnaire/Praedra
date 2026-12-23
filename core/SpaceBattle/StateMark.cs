@@ -1,0 +1,27 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>Adds up one number for a state, value by value (FNV-1a). rule: m7-space-battle §17.1</summary>
+internal struct StateMark
+{
+    private ulong _h = 14695981039346656037UL;
+    public StateMark() { }
+    public readonly ulong Value => _h;
+
+    public void Add(long v)
+    {
+        for (int i = 0; i < 8; i++) { _h ^= (byte)(v >> (8 * i)); _h = unchecked(_h * 1099511628211UL); }
+    }
+
+    public void Add(in Motion m) { Add(m.X); Add(m.Y); Add(m.VX); Add(m.VY); Add(m.H); Add(m.W); }
+
+    public void Add(in Burners b) { Add((b.Main ? 1 : 0) + (b.Jets ? 2 : 0) + (b.Back ? 4 : 0)); Add(b.MainTicks); Add(b.JetTicks); }
+
+    public void Add(SpaceOrder? o)
+    {
+        if (o == null) { Add(-1); return; }
+        Add(o.Ship); Add((int)o.Kind); Add(o.Target); Add(o.Facing ?? -1);
+        if (o.Points.IsDefault) return;
+        Add(o.Points.Length);
+        foreach (var (x, y) in o.Points) { Add(x); Add(y); }
+    }
+}

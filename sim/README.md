@@ -42,3 +42,14 @@ It prints a summary per side on day 0 and every 365 days (systems held, raw, ref
 ships, fighters, regiments, uprisings active, items built, objects scrapped), then the event totals, the final state hash, the random
 draws and a runtime line (the runner's own clock). Same seed and ruleset, same output except the runtime. `--ruleset` is the support
 garrison ruleset (default Classic).
+
+## `space`: the space battle in free flight
+
+```
+dotnet run --project sim -- space run [--scene first] [--seed 1] [--ticks 1800] [--log <file>]
+dotnet run --project sim -- space film [--out space-film.html] [--only <part of a run's name>]
+```
+
+`run` flies one scene of `data/design/space-scenes.csv` (m7-space-battle) with both sides on attack and writes its log (§16). No guns yet. `film` flies the
+duel of the first scene and a set of single manoeuvres and writes one web page that plays them from above, at true speed or four times as fast. It opens with
+the duel; the single runs are folded away below it.

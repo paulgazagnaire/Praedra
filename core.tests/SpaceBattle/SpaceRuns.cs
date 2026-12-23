@@ -1,0 +1,139 @@
+using System.Collections.Immutable;
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Scenes, small helpers, and the random runs that several tests read: four ships, for 3 minutes an order for somebody every 5 seconds.</summary>
+internal static class SpaceRuns
+{
+    public const long M = 1000, Km = 1_000_000; // millimetres
+    public const int Deg = SpaceMath.Degree;
+    public static readonly string[] Four = { "Mandate", "Writ", "Rake", "Wasp" };
+
+    public static readonly SpaceData Sheet = SpaceData.Default;
+    public static readonly SpaceScene First = SpaceScene.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "first");
+    public static readonly SpaceScene Open = new("open", First.RadiusMm, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceStart>.Empty);
+
+    public static SB In(SpaceScene scene, params SpaceStart[] ships) => SB.Create(scene with { Ships = ships.ToImmutableArray() }, Sheet, 1, true);
+    public static long Away(in Motion a, long x, long y) => SpaceMath.Length(a.Xmm - x, a.Ymm - y);
+    public static long Away(in Motion a, in Motion b) => Away(a, b.Xmm, b.Ymm);
+    public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
+    /// <summary>The way a ship flies.</summary>
+    public static int Way(in Motion m) => SpaceMath.Direction(m.VX, m.VY);
+    public static bool AtRest(SB b) => b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0 && s.Motion.W == 0);
+
+    public static void ToRest(SB b, int limit, Action? each = null)
+    {
+        for (int k = 0; k < limit; k++) { b.Step(); each?.Invoke(); if (AtRest(b)) return; }
+        Assert.Fail($"not at rest after {limit} ticks");
+    }
+
+    public static (long X, long Y) RandomPlace(GameRng rng, long radiusM = 7000)
+    {
+        while (true)
+        {
+            long x = rng.NextInt(-(int)radiusM, (int)radiusM) * M, y = rng.NextInt(-(int)radiusM, (int)radiusM) * M;
+            if (SpaceMath.Length(x, y) <= radiusM * M) return (x, y);
+        }
+    }
+
+    public sealed class Seen
+    {
+        /// <summary>WrongPlace: a plan ended beside the ordered place though nobody lay there.</summary>
+        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, Corners, NotAlongNose, RestLate;
+        public long Held, Plans;
+        public int[] ByKind = new int[Enum.GetValues<PlanKind>().Length];
+        public List<string> Notes = new();
+    }
+
+    private static readonly Lazy<Seen> _some = new(() => Random(0, 40));
+    /// <summary>The runs of the ordinary test suite; the long job flies 500.</summary>
+    public static Seen Some => _some.Value;
+
+    public static Seen Random(int from, int runs, SpaceData? data = null)
+    {
+        var all = new Seen { Runs = runs };
+        Parallel.For(from, from + runs, r =>
+        {
+            var one = OneRandom(r, data ?? Sheet);
+            lock (all)
+            {
+                all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
+                all.CutBySafeStop += one.CutBySafeStop; all.ShortDark += one.ShortDark; all.NotAtRest += one.NotAtRest; all.WrongPlace += one.WrongPlace;
+                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Held += one.Held; all.Plans += one.Plans;
+                for (int k = 0; k < all.ByKind.Length; k++) all.ByKind[k] += one.ByKind[k];
+                all.Notes.AddRange(one.Notes);
+            }
+        });
+        return all;
+    }
+
+    private const int OrdersUntil = 1800, FiveMinutes = 3000, GiveUp = 9000;
+
+    private static Seen OneRandom(int seed, SpaceData data)
+    {
+        var o = new Seen { Runs = 1 };
+        var rng = new GameRng((ulong)seed + 1000);
+        var b = SB.Create(First, data, (ulong)seed);
+        int n = b.Ships.Count;
+        var lit = new int[n]; var dark = new int[n]; var held = new int[n];
+        Array.Fill(dark, 1000); Array.Fill(held, -100);
+        for (int t = 1; ; t++)
+        {
+            if (t <= OrdersUntil && t % 50 == 1)
+            {
+                int s = rng.NextInt(0, n - 1);
+                var to = RandomPlace(rng);
+                b.Submit(rng.NextInt(0, 9) == 0 ? SpaceOrder.Back(s, to.X, to.Y) : SpaceOrder.Move(s, to) with { Facing = rng.NextInt(0, 2) == 0 ? rng.NextInt(0, 359) * Deg : null });
+            }
+            var before = b.Ships.Select(s => s.Motion).ToArray();
+            var plans = b.Ships.Select(s => s.CurrentPlan).ToArray();
+            b.Step();
+            for (int i = 0; i < n; i++)
+            {
+                var s = b.Ships[i]; var m = s.Motion;
+                if (s.HeldBy >= 0) held[i] = t;
+                // at its goal: on the ordered place, or the nearest that others and the rocks leave free. rule: m7-space-battle §7.5
+                if (plans[i] is { } done && s.CurrentPlan == null && t == done.Arrive && s.CurrentOrder is { } order)
+                {
+                    var (x, y) = order.Points[^1];
+                    bool taken = First.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
+                    if (Away(m, done.GoalX, done.GoalY) > Sheet.Params.ArriveM * M || !taken && Away(m, x, y) > 130 * M) { o.WrongPlace++; o.Notes.Add($"run {seed} ship {i}: {Away(m, x, y) / M} m off at {t}"); }
+                }
+                foreach (var c in First.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
+                if (SpaceMath.Length(m.Xmm, m.Ymm) > First.RadiusMm) o.OffField++;
+                for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Sheet.Params.ClearSpaceM * M) o.Touches++;
+                // rule: m7-space-battle §4.9
+                if (s.Thrust.Main != 0)
+                {
+                    if (lit[i] == 0) { o.Burns++; if (dark[i] < Sheet.Params.MinDarkTicks) { o.ShortDark++; o.Notes.Add($"run {seed} ship {i}: dark {dark[i]} at {t}"); } }
+                    lit[i]++; dark[i] = 0;
+                }
+                else
+                {
+                    if (lit[i] > 0 && lit[i] < Sheet.Params.MinBurnTicks)
+                        if (t - held[i] <= 1) o.CutBySafeStop++; else { o.ShortBurns++; o.Notes.Add($"run {seed} ship {i}: burn {lit[i]} at {t}"); }
+                    lit[i] = 0; dark[i]++;
+                }
+                // the main engines alone push along the nose, or straight astern; near the fastest speed only what is still missing. rule: m7-space-battle §4.1, §4.5
+                long fastest = s.Thrust.Main > 0 ? s.Class.TopSpeed : s.Class.TopSpeed * data.Params.BackSpeedPercent / 100;
+                if (s.Thrust.Main != 0 && s.Thrust.Jet == 0 && before[i].Speed < fastest * 9 / 10)
+                {
+                    int push = SpaceMath.Direction(m.VX - before[i].VX, m.VY - before[i].VY), nose = s.Thrust.Main > 0 ? before[i].H : SpaceMath.Wrap(before[i].H + (long)SpaceMath.HalfTurn);
+                    if (Off(push, nose) > Deg / 10) { o.NotAlongNose++; o.Notes.Add($"run {seed} ship {i}: push {Off(push, nose) / 1000} thousandths of a degree off the keel at {t}"); }
+                }
+                // rule: m7-space-battle §7.3
+                if (before[i].Speed > s.Class.TopSpeed / 5 && m.Speed > s.Class.TopSpeed / 5 && Off(Way(before[i]), Way(m)) > 10 * Deg) { o.Corners++; o.Notes.Add($"run {seed} ship {i}: corner at {t}"); }
+            }
+            if (t < OrdersUntil) continue;
+            if (t == GiveUp) { o.NotAtRest++; o.Notes.Add($"run {seed}: not at rest"); break; }
+            if (!b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0)) continue;
+            if (t > OrdersUntil + FiveMinutes) o.RestLate++;
+            break;
+        }
+        o.Held = b.Ships.Sum(s => s.TimesHeld); o.Plans = b.PlansByKind.Sum(); o.ByKind = b.PlansByKind;
+        return o;
+    }
+}

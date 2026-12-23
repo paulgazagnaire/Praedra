@@ -1,0 +1,130 @@
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The two attack flights, without guns and with everybody seen. rule: m7-space-battle §10</summary>
+public class SpaceAttackTests
+{
+    private static int NoseOff(SpaceShip s, SpaceShip t) => Off(s.Motion.H, SpaceMath.Direction(t.Motion.Xmm - s.Motion.Xmm, t.Motion.Ymm - s.Motion.Ymm)) / Deg;
+
+    // m7-space-battle T46, T47
+    [Fact]
+    public void TheMandateSlidesInNoseOnAndBacksOff()
+    {
+        var b = In(Open, new SpaceStart("Mandate", 0, -3 * Km, 40 * Deg), new SpaceStart("Rake", 0, 3 * Km, 90 * Deg));
+        SpaceShip hand = b.Ships[0], enemy = b.Ships[1];
+        b.Submit(SpaceOrder.Attack(0, 1));
+        for (int t = 1; t <= 1500; t++)
+        {
+            b.Step();
+            // on the way in, engines dark, the nose comes round to the target before the guns reach it
+            if (Away(hand.Motion, enemy.Motion) < hand.Class.LongReachMm) { Assert.Equal(0, hand.Thrust.Main); Assert.InRange(NoseOff(hand, enemy), 0, 3); }
+        }
+        Assert.Equal(0, hand.Motion.Speed);
+        Assert.InRange(Away(hand.Motion, enemy.Motion), 2050 * M, 2150 * M);
+
+        // T47: the Rake comes to 1.5 km; the Mandate backs away with its bow on it
+        b.Submit(SpaceOrder.Move(1, (0, hand.Motion.Ymm + 1500 * M)));
+        long nearest = long.MaxValue;
+        for (int t = 1; t <= 1200; t++) { b.Step(); nearest = Math.Min(nearest, Away(hand.Motion, enemy.Motion)); Assert.InRange(NoseOff(hand, enemy), 0, 10); }
+        Assert.True(nearest < 1700 * M);
+        Assert.InRange(Away(hand.Motion, enemy.Motion), 1630 * M, 2333 * M);
+        Assert.InRange(NoseOff(hand, enemy), 0, 1);
+    }
+
+    // m7-space-battle T48: glide, burn round, glide. Without rocks, the three minutes after the first pass begins
+    [Theory]
+    [InlineData("Rake", "Mandate", 0)]
+    [InlineData("Rake", "Mandate", 130)]
+    [InlineData("Wasp", "Writ", 0)]
+    [InlineData("Wasp", "Writ", 130)]
+    public void ASideOnShipGoesRoundItsTargetAndNeverStops(string name, string target, int from)
+    {
+        var b = In(Open, new SpaceStart(target, 0, 0, 0), new SpaceStart(name, SpaceMath.Scale(6 * Km, SpaceMath.Sin(from * Deg)), SpaceMath.Scale(6 * Km, SpaceMath.Cos(from * Deg)), (from + 180) * Deg));
+        SpaceShip still = b.Ships[0], ship = b.Ships[1];
+        b.Submit(SpaceOrder.Attack(1, 0));
+        while (Away(ship.Motion, still.Motion) >= ship.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 1000); }
+        int dark = 0, flank = 0, glides = 0, last = SpaceMath.Direction(ship.Motion.Xmm, ship.Motion.Ymm);
+        long round = 0;
+        bool gliding = false;
+        for (int t = 1; t <= 1800; t++)
+        {
+            b.Step();
+            Assert.True(ship.Motion.Speed * 100 >= ship.Class.TopSpeed * 30L, $"{ship.Motion.Speed * 100 / ship.Class.TopSpeed}% of top speed at tick {b.Tick}");
+            Assert.InRange(Away(ship.Motion, still.Motion), 1400 * M, 2800 * M);
+            bool off = ship.Thrust is { Main: 0, Jet: 0 };
+            if (off) dark++;
+            if (off && !gliding) glides++;
+            gliding = off;
+            if (Off(NoseOff(ship, still) * Deg, 90 * Deg) <= 45 * Deg) flank++;
+            int at = SpaceMath.Direction(ship.Motion.Xmm, ship.Motion.Ymm);
+            round += SpaceMath.Delta(last, at);
+            last = at;
+        }
+        Assert.True(dark * 100 >= 40 * 1800, $"dark {dark} of 1800");
+        Assert.True(flank * 100 >= 85 * 1800, $"flank {flank} of 1800");
+        Assert.True(Math.Abs(round) >= 360L * Deg, $"{Math.Abs(round) / Deg} degrees round it");
+        Assert.True(glides >= 3, $"{glides} glides");
+    }
+
+    // m7-space-battle T64: the duel of the first scene
+    [Fact]
+    public void InTheDuelNoSideOnShipComesToAStop()
+    {
+        var b = SB.Create(First, Sheet, 1);
+        foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+        var met = new bool[4];
+        while (b.Tick < 1800)
+        {
+            b.Step();
+            foreach (var s in b.Ships.Where(s => s.Class.SideOn))
+            {
+                met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
+                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 25L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
+            }
+        }
+        Assert.True(met[2] && met[3]);
+    }
+
+    // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene
+    [Theory]
+    [InlineData("Mandate", "Rake")]
+    [InlineData("Writ", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    [InlineData("Wasp", "Mandate")]
+    public void ToldApartByTheWayTheyMove(string name, string target)
+    {
+        var c = Sheet[name];
+        var rng = new GameRng(51);
+        int inReach = 0, asItShould = 0;
+        for (int k = 0; k < 50; k++)
+        {
+            var (x, y) = Free(rng, c, (0, 0), 3 * Km);
+            var b = In(First, new SpaceStart(name, x, y, rng.NextInt(0, 359) * Deg), new SpaceStart(target, 0, 0, rng.NextInt(0, 359) * Deg));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            for (int t = 1; t <= 1800; t++)
+            {
+                b.Step();
+                var s = b.Ships[0];
+                if (Away(s.Motion, b.Ships[1].Motion) > c.GoodRangeMm) continue;
+                inReach++;
+                int off = NoseOff(s, b.Ships[1]);
+                if (c.SideOn ? off > 45 && s.Motion.Speed > c.TopSpeed / 2 : off <= 20) asItShould++;
+            }
+        }
+        Assert.True(inReach > 50 * 300, $"{inReach} ticks in range");
+        Assert.True(asItShould * 100 >= 80 * inReach, $"{asItShould * 100 / inReach}% of {inReach} ticks");
+    }
+
+    private static (long X, long Y) Free(GameRng rng, SpaceClass c, (long X, long Y) from, long least)
+    {
+        while (true)
+        {
+            var p = RandomPlace(rng, 6500);
+            if (SpaceMath.Length(p.X - from.X, p.Y - from.Y) >= least && !First.RockCircles.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < r.R + c.RockRoomMm + 5 * M)) return p;
+        }
+    }
+}

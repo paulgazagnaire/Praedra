@@ -60,7 +60,7 @@ internal static class SimCli
     {
         try
         {
-            if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Usage + Tourney.Usage + Hunt.Usage + RouteReport.Usage + Bench.Usage + InfluenceReport.Usage + TacticalCmd.Usage + TacticalFixtures.Usage); return args.Length == 0 ? 1 : 0; }
+            if (args.Length == 0 || args[0] is "-h" or "--help" or "help") { Console.WriteLine(Usage + Tourney.Usage + Hunt.Usage + RouteReport.Usage + Bench.Usage + InfluenceReport.Usage + TacticalCmd.Usage + TacticalFixtures.Usage + SpaceCmd.Usage); return args.Length == 0 ? 1 : 0; }
             if (args[0] == "battle") return Battle(args.Skip(1).ToArray());
             if (args[0] == "mission") return MissionCmd(args.Skip(1).ToArray());
             if (args[0] == "campaign") return Campaign(args.Skip(1).ToArray());
@@ -72,6 +72,7 @@ internal static class SimCli
             if (args[0] == "influence") return InfluenceReport.Run(args.Skip(1).ToArray());
             if (args[0] == "newgame") return NewGameCmd(args.Skip(1).ToArray());
             if (args[0] == "tactical") return TacticalCmd.Run(args.Skip(1).ToArray());
+            if (args[0] == "space") return SpaceCmd.Run(args.Skip(1).ToArray());
             throw new ArgumentException($"Unknown command '{args[0]}'.");
         }
         catch (Exception e) when (e is ArgumentException or Praedra.Core.Data.DataLoadException or FileNotFoundException or DirectoryNotFoundException)

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flight film: four ships from above</title>
+<style>
+body { font: 14px sans-serif; margin: 12px; background: #fff; color: #000; }
+#wrap { display: flex; gap: 14px; flex-wrap: wrap; }
+#film { border: 1px solid #888; background: #10141e; }
+button { font: inherit; margin: 1px; }
+button.on { font-weight: bold; outline: 2px solid #06c; }
+td, th { text-align: left; padding: 1px 6px 1px 0; vertical-align: top; }
+#bar { width: 100%; }
+</style>
+</head>
+<body>
+<div id="wrap">
+<div>
+<canvas id="film" width="900" height="900"></canvas>
+<div><button id="play">Pause</button> <button id="again">From the start</button> <button id="contact">From first contact</button> <button id="s1">1x true speed</button> <button id="s4">4x</button>
+<label><input type="checkbox" id="field"> whole field</label> <b id="clock"></b></div>
+<input type="range" id="bar" min="0" value="0">
+<p id="line">Yours hold their distance with the nose on the enemy. The enemy runs round you with its flank out.</p>
+</div>
+<div style="max-width:620px">
+<h3 id="title"></h3>
+<p id="note"></p>
+<table id="read"></table>
+<p><button id="first" data-i="0"></button></p>
+<details><summary>Single runs</summary><div id="runs"></div></details>
+<p>Ships are drawn at their true length. White dot = nose. White-blue flame = main engines, longer when they push harder. Thin grey plume = brake jets. Thin line behind = the way flown. Dashed line ahead = the planned path. Cross = where it was sent. Faint circle = clear space: two of these never overlap. Grey = rock, green haze = gas. The faint dots are 1 km apart.</p>
+</div>
+</div>
+<script>
+"use strict";
+const runs = /*RUNS*/[];
+const $ = id => document.getElementById(id), cv = $("film"), g = cv.getContext("2d");
+const colour = { Mandate: "#5aa9ff", Writ: "#9fd0ff", Rake: "#ff9a3c", Wasp: "#ffd08a" };
+let run, time = 0, speed = 1, playing = true, last = 0;
+
+for (const r of runs) {
+  r.head = r.log[0]; r.steps = []; r.events = [];
+  for (let i = 1; i < r.log.length; i++) (r.log[i].s ? r.steps : r.events).push(r.log[i].s ? r.log[i].s : r.log[i]);
+  r.log = null;
+  r.end = r.steps.length - 1;
+  let x0 = 1e12, x1 = -1e12, y0 = 1e12, y1 = -1e12;
+  const see = (x, y) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
+  for (const s of r.steps) for (const u of s) see(u[1], u[2]);
+  for (const e of r.events) if (e.to) for (const p of e.to) see(p[0], p[1]);
+  const half = Math.max(x1 - x0, y1 - y0) / 2 + 900e3;
+  r.box = [(x0 + x1) / 2, (y0 + y1) / 2, half];
+}
+
+function list() {
+  let html = "", group = "";
+  runs.forEach((r, i) => {
+    if (i === 0) return; // the duel has its own button, the single runs are folded away
+    if (r.group !== group) { html += (group ? "</table>" : "") + "<h4>" + r.group + "</h4><table>"; group = r.group; r.first = true; }
+    if (r.first || runs[i - 1].row !== r.row) html += "<tr><th>" + r.row + "</th><td>";
+    html += '<button data-i="' + i + '">' + r.name + "</button>";
+  });
+  $("runs").innerHTML = html + "</table>";
+  $("first").textContent = runs[0].name;
+  document.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => pick(+b.dataset.i));
+}
+
+function pick(i) {
+  run = runs[i]; time = 0; playing = true;
+  $("title").textContent = run.row + ": " + run.name; $("note").textContent = run.note;
+  $("bar").max = run.end; $("field").checked = false;
+  document.querySelectorAll("button[data-i]").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
+  $("contact").style.display = $("line").style.display = run.contact > 0 ? "" : "none";
+  labels();
+}
+function labels() {
+  $("play").textContent = playing ? "Pause" : "Play";
+  $("s1").classList.toggle("on", speed === 1); $("s4").classList.toggle("on", speed === 4);
+}
+
+const mix = (a, b, f) => a + (b - a) * f;
+const turn = (a, b, f) => { let d = ((b - a) % 360000 + 540000) % 360000 - 180000; return a + d * f; };
+
+function draw() {
+  const k = Math.min(Math.floor(time), run.end), f = Math.min(time - k, 1), A = run.steps[k], B = run.steps[Math.min(k + 1, run.end)];
+  const W = cv.width, R = run.head.field.radius, box = $("field").checked ? [0, 0, R * 1.02] : run.box, z = W / 2 / box[2];
+  const X = x => W / 2 + (x - box[0]) * z, Y = y => W / 2 - (y - box[1]) * z;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.lineWidth = 1; g.setLineDash([]);
+  g.fillStyle = "#3a4665";
+  for (let a = -8e6; a <= 8e6; a += 1e6) for (let b = -8e6; b <= 8e6; b += 1e6) if (Math.hypot(a, b) < R) g.fillRect(X(a) - 1, Y(b) - 1, 2, 2);
+  g.strokeStyle = "#54638a"; g.beginPath(); g.arc(X(0), Y(0), R * z, 0, 7); g.stroke();
+  const blob = (list, fill) => { g.fillStyle = fill; for (const s of list) for (const c of s.circles) { g.beginPath(); g.arc(X(c[0]), Y(c[1]), c[2] * z, 0, 7); g.fill(); } };
+  blob(run.head.gas, "rgba(70,170,120,.16)"); blob(run.head.rocks, "#6d6f76");
+
+  const plans = {}, goals = {};
+  for (const e of run.events) { if (e.t > k) break; if (e.e === "plan") plans[e.id] = e; if (e.e === "order") goals[e.id] = e; }
+  const now = A.map((u, i) => { const v = B[i]; return { id: u[0], x: mix(u[1], v[1], f), y: mix(u[2], v[2], f), h: turn(u[3], v[3], f), vx: v[4], vy: v[5], main: v[6], jd: v[7], jet: v[8], s: run.head.ships[i] }; });
+  let rows = "<tr><th>ship</th><th>speed</th><th>engines</th><th>jets</th><th>target</th><th>nose off target</th></tr>";
+  for (const u of now) {
+    const c = colour[u.s.cls] || "#fff";
+    g.strokeStyle = c; g.globalAlpha = .55; g.beginPath();
+    for (let q = 0; q <= k; q += 2) { const p = run.steps[q][u.id]; q ? g.lineTo(X(p[1]), Y(p[2])) : g.moveTo(X(p[1]), Y(p[2])); }
+    g.lineTo(X(u.x), Y(u.y)); g.stroke(); g.globalAlpha = 1;
+    const p = plans[u.id];
+    if (p && p.way.length) {
+      g.setLineDash([6, 5]); g.beginPath(); g.moveTo(X(u.x), Y(u.y));
+      for (const w of p.way) if (w[0] > k) g.lineTo(X(w[1]), Y(w[2]));
+      g.stroke(); g.setLineDash([]);
+    }
+    const o = goals[u.id];
+    if (o && o.to) for (const q of o.to) { const a = X(q[0]), b = Y(q[1]); g.beginPath(); g.moveTo(a - 5, b - 5); g.lineTo(a + 5, b + 5); g.moveTo(a - 5, b + 5); g.lineTo(a + 5, b - 5); g.stroke(); }
+    g.globalAlpha = .3; g.beginPath(); g.arc(X(u.x), Y(u.y), 500e3 * z, 0, 7); g.stroke(); g.globalAlpha = 1;
+    // the ship: x along the nose, y to starboard, metres
+    const L = u.s.length / 2, w = u.s.width / 2;
+    g.save(); g.translate(X(u.x), Y(u.y)); g.scale(z, z);
+    if (u.jet > 0) { // the flame points away from where the jets push the ship
+      g.save(); g.rotate((u.jd / 1000 + 180) * Math.PI / 180); g.fillStyle = "rgba(170,176,188,.75)"; const n = (L * .5 + 90e3) * (.4 + .6 * u.jet / 1000);
+      g.beginPath(); g.moveTo(-w * .15, 0); g.lineTo(0, -n - w); g.lineTo(w * .15, 0); g.fill(); g.restore();
+    }
+    g.rotate(u.h / 1000 * Math.PI / 180);
+    if (u.main) {
+      const n = (L * .8 + 150e3) * (.3 + .7 * Math.abs(u.main) / 1000), s = u.main > 0 ? 1 : -1;
+      for (const [wide, long, fill] of [[.7, 1, "#8fc4ff"], [.35, .6, "#f2f8ff"]]) {
+        g.fillStyle = fill; g.beginPath(); g.moveTo(-w * wide, s * L * .95); g.lineTo(0, s * (L + n * long)); g.lineTo(w * wide, s * L * .95); g.fill();
+      }
+    }
+    g.fillStyle = c; g.beginPath(); g.moveTo(0, -L); g.lineTo(w, -L * .45); g.lineTo(w, L); g.lineTo(-w, L); g.lineTo(-w, -L * .45); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(0, -L, Math.max(w * .35, 2.5 / z), 0, 7); g.fill();
+    g.restore();
+    g.fillStyle = "#fff"; g.font = "13px sans-serif"; g.fillText(u.s.cls, X(u.x) + 12, Y(u.y) - 12);
+    const v = Math.hypot(u.vx, u.vy);
+    let far = "", off = "";
+    if (o && o.target !== undefined) {
+      const t = now[o.target], d = Math.hypot(t.x - u.x, t.y - u.y), b = Math.atan2(t.x - u.x, t.y - u.y) * 180 / Math.PI;
+      far = t.s.cls + ", " + (d / 1e6).toFixed(1) + " km"; off = Math.abs(((b - u.h / 1000) % 360 + 540) % 360 - 180).toFixed(0) + " degrees";
+    }
+    rows += "<tr><td>" + u.s.cls + "</td><td>" + (v / 1000).toFixed(0) + " m/s (" + Math.round(v * 100 / u.s.topSpeed) + "%)</td><td>" + (u.main > 0 ? "burn" : u.main < 0 ? "back" : "-") + "</td><td>" + (u.jet ? "on" : "-") + "</td><td>" + far + "</td><td>" + off + "</td></tr>";
+  }
+  g.strokeStyle = "#fff"; g.fillStyle = "#fff"; g.beginPath(); g.moveTo(15, W - 15); g.lineTo(15 + 1e6 * z, W - 15); g.stroke(); g.fillText("1 km", 15, W - 21);
+  const s = Math.floor(time / 10);
+  g.font = "22px sans-serif"; g.fillText(Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), 15, 30);
+  $("clock").textContent = (time / 10).toFixed(1) + " s of " + (run.end / 10).toFixed(1) + " s";
+  $("read").innerHTML = rows; $("bar").value = time;
+}
+
+function frame(ms) {
+  if (playing) time = Math.min(run.end, time + (ms - last) / 100 * speed);
+  last = ms; draw(); requestAnimationFrame(frame);
+}
+$("play").onclick = () => { playing = !playing; if (playing && time >= run.end) time = 0; labels(); };
+$("again").onclick = () => { time = 0; playing = true; labels(); };
+$("contact").onclick = () => { time = Math.max(0, run.contact); playing = true; labels(); };
+$("s1").onclick = () => { speed = 1; labels(); };
+$("s4").onclick = () => { speed = 4; labels(); };
+$("bar").oninput = () => { time = +$("bar").value; };
+window.film = { pick, at: t => { playing = false; time = t; labels(); draw(); } };
+list(); pick(0); requestAnimationFrame(ms => { last = ms; frame(ms); });
+</script>
+</body>
+</html>
