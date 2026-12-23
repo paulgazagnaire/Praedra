@@ -45,8 +45,8 @@ public partial class LightTest : Control
 
     readonly Dictionary<(string mode, string key), Row> _rows = new(); readonly Dictionary<string, string> _failed = new(StringComparer.Ordinal);
     readonly List<Case> _cases = Cases(); readonly List<double> _times = new(), _own = new(), _gpu = new();
-    string _mode; bool _child, _fast, _quit; string _stills; SpaceScene _scene; Label _line; ColorRect _dark; Window.ModeEnum _oldMode; DisplayServer.VSyncMode _oldVsync;
-    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; string _heard; int _craft, _squadrons; double _heatFirst, _heatLast;
+    string _mode, _asked; bool _child, _fast, _quit; string _stills; SpaceScene _scene; Label _line; ColorRect _dark; Window.ModeEnum _oldMode; DisplayServer.VSyncMode _oldVsync;
+    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; double _heatFirst, _heatLast;
 
     static string File(string mode) => "user://speed-test-" + mode + ".txt";
     static string N(double v, string f = "0") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -55,7 +55,8 @@ public partial class LightTest : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); FocusMode = FocusModeEnum.All; GrabFocus();
         var args = OS.GetCmdlineUserArgs(); _child = args.Contains("--light-test-child"); _fast = args.Contains("--light-test-fast"); _quit = args.Contains("--light-test-quit"); int st = Array.IndexOf(args, "--light-test-stills"); if (st >= 0) _stills = args[st + 1]; _mode = RenderingServer.GetCurrentRenderingMethod();
-        int want = Array.IndexOf(args, "--light-test-child"); if (_child && args[want + 1] != _mode) { Tell("cannot", args[want + 1]); GetTree().Quit(); SetProcess(false); return; } // Godot fell back to another mode
+        _asked = _child ? args.SkipWhile(a => a != "--light-test-child").Skip(1).FirstOrDefault() ?? _mode : _mode; if (_asked != _mode) { Tell("cannot", _asked); GetTree().Quit(); SetProcess(false); return; } // Godot fell back to another mode
+        if (_child) Tell("started", _mode); // the first sign of life: opening the game and its first shaders can take a long time on a computer that never did it
         _oldMode = GetWindow().Mode; _oldVsync = DisplayServer.WindowGetVsyncMode(); if (!args.Contains("--light-test-window")) GetWindow().Mode = Window.ModeEnum.Fullscreen;
         if (_oldVsync != DisplayServer.VSyncMode.Disabled) DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled); // we want to know what the computer can do, not what the screen shows
         RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), true);
@@ -67,7 +68,7 @@ public partial class LightTest : Control
 
     public override void _ExitTree()
     {
-        if (_child) return; if (_phase == Phase.Other && _pid > 0 && OS.IsProcessRunning(_pid)) OS.Kill(_pid); // the second copy we started ourselves
+        if (_child) return; if (_phase == Phase.Other) CloseOther();
         RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow); // Godot's own setting, as the rest of the game has it
         GetWindow().Mode = _oldMode; DisplayServer.WindowSetVsyncMode(_oldVsync); OS.LowProcessorUsageMode = false; RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), false);
     }
@@ -150,8 +151,8 @@ public partial class LightTest : Control
 
     // ---------------------------------------------------------------- the other drawing modes: the game starts itself again
 
-    /// <summary>What the second copy of the game tells the first one, in a small file: "at N" while it works, then its rows and "done"; or "cannot", "stopped".</summary>
-    void Tell(string word, string rest) { using var f = FileAccess.Open(File(_child ? OS.GetCmdlineUserArgs()[Array.IndexOf(OS.GetCmdlineUserArgs(), "--light-test-child") + 1] : _mode), FileAccess.ModeFlags.Write); f?.StoreString(word + "\t" + rest + "\n"); }
+    /// <summary>What the second copy of the game tells the first one, in a small file: "started", "warm N" and "at N" while it works, then its rows and "done"; or "cannot", "stopped".</summary>
+    void Tell(string word, string rest) { using var f = FileAccess.Open(File(_asked), FileAccess.ModeFlags.Write); f?.StoreString(word + "\t" + rest + "\n"); }
 
     void SendRows()
     {
@@ -164,7 +165,7 @@ public partial class LightTest : Control
         _at++; if (_at >= Modes.Length) { OS.LowProcessorUsageMode = false; StartHeat(); return; }
         string m = Modes[_at]; Say($"Speed test: the game now opens a second time to try the drawing mode \"{ModeName(m)}\". Please wait, it closes by itself."); OS.LowProcessorUsageMode = true; // this copy stays quiet meanwhile
         var args = new List<string> { "--rendering-method", m, "--resolution", GetWindow().Size.X + "x" + GetWindow().Size.Y, "--", "--light-test-child", m }; args.AddRange(OS.GetCmdlineUserArgs().Where(a => a is "--light-test-fast" or "--light-test-window")); if (_stills != null) args.AddRange(new[] { "--light-test-stills", _stills });
-        _heard = null; _patience = Time.GetTicksMsec(); _pid = OS.CreateInstance(args.ToArray()); if (_pid <= 0) { _failed[m] = "did not start"; StartOther(); }
+        _heard = null; _ran = false; _patience = Time.GetTicksMsec(); _pid = OS.CreateInstance(args.ToArray()); if (_pid <= 0) { _failed[m] = "did not start"; StartOther(); }
     }
 
     void Wait(ulong now)
@@ -178,9 +179,11 @@ public partial class LightTest : Control
         }
         if (text != null && text.StartsWith("cannot", StringComparison.Ordinal)) { _failed[m] = "does not work on this computer"; StartOther(); return; }
         if (text != null && text.StartsWith("stopped", StringComparison.Ordinal)) { Leave(); return; }
-        double silent = (Time.GetTicksMsec() - _patience) / 1000.0; bool runs = OS.IsProcessRunning(_pid);
-        if (silent > (_fast ? 240 : 60) || !runs && silent > 20) { if (runs) OS.Kill(_pid); _failed[m] = "did not finish"; StartOther(); }
+        double silent = (Time.GetTicksMsec() - _patience) / 1000.0; bool runs = OS.IsProcessRunning(_pid); _ran |= runs;
+        if (silent > (_fast ? 240 : 120) || _ran && !runs && silent > 20) { CloseOther(); _failed[m] = "did not finish"; StartOther(); }
     }
+    /// <summary>Closes the second copy we started ourselves. A system that never once said it runs is not believed when it says it is gone.</summary>
+    void CloseOther() { if (_pid > 0 && (!_ran || OS.IsProcessRunning(_pid))) OS.Kill(_pid); }
     static double D(string s) => double.Parse(s, CultureInfo.InvariantCulture);
 
     void StartHeat()
