@@ -4,6 +4,7 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+uniform float clock = 0.0; // the scene's own seconds: a flame wavers with the battle, not with the computer
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_map : hint_depth_texture, repeat_disable, filter_nearest;
 varying vec2 v_q;
@@ -34,7 +35,7 @@ float cloudy(vec2 p) { return texture(noise, p).r; }
 void fragment() {
 	vec2 q = clamp(v_q, -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
 	if (k < 0.5) {
-		float t = q.x * 0.5 + 0.5, w = abs(q.y), n = cloudy(vec2(t * 0.5 - v_d.y * 7.0 - TIME * 1.6, q.y * 0.18 + v_d.y * 3.1));
+		float t = q.x * 0.5 + 0.5, w = abs(q.y), n = cloudy(vec2(t * 0.5 - v_d.y * 7.0 - clock * 1.6, q.y * 0.18 + v_d.y * 3.1));
 		float core = exp(-w * w * 26.0 * (1.0 + 2.0 * t)) * pow(1.0 - t, 1.7), body = exp(-w * w * 7.0 * (1.0 + 1.2 * t)) * pow(1.0 - t, 1.25) * (0.45 + 0.95 * n);
 		o = (v_c.rgb * body * 1.25 + vec3(1.0, 1.05, 1.1) * core * 2.6 * v_c.a) * smoothstep(1.0, 0.75, t);
 	} else if (k < 1.5) {
@@ -48,11 +49,11 @@ void fragment() {
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
 	} else {
-		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10);
-		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85), h = clamp(v_d.z * s * (0.35 + 1.35 * n2) - 0.12, 0.0, 2.0);
+		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10), n3 = cloudy(q * 1.15 + v_d.y * 2.3 + n2 * 0.12);
+		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85 + (n3 - 0.5) * 0.5), h = clamp(v_d.z * s * (0.30 + 0.95 * n2 + 0.55 * n3) - 0.12, 0.0, 2.0);
 		vec3 fire = mix(vec3(0.10, 0.062, 0.032), vec3(1.10, 0.84, 0.44), smoothstep(0.04, 0.34, h));
-		fire = mix(fire, vec3(3.4, 2.65, 1.45), smoothstep(0.30, 0.62, h));
-		fire = mix(fire, vec3(10.0, 9.0, 7.0), smoothstep(0.62, 1.10, h));
+		fire = mix(fire, vec3(3.4, 2.65, 1.45), smoothstep(0.34, 0.80, h));
+		fire = mix(fire, vec3(10.0, 9.0, 7.0), smoothstep(0.66, 1.12, h));
 		a = clamp(s * 1.5 * v_c.a * (0.5 + n2), 0.0, 1.0);
 		o = mix(v_c.rgb * (0.55 + 0.9 * n2), fire, smoothstep(0.03, 0.16, h)) * a;
 	}
@@ -67,6 +68,6 @@ void fragment() {
 		soft = clamp((VERTEX.z - p.z / p.w) / v_d.w, 0.0, 1.0);
 	}
 	a *= soft;
-	ALBEDO = given(added(o * soft, 1.0 - a));
+	ALBEDO = given_on(o * soft, 1.0 - a);
 	ALPHA = a;
 }

@@ -4,7 +4,14 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, depth_test_disabled,
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform sampler2D word : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 colour = vec3(0.4, 0.6, 0.9);
+uniform vec4 place = vec4(500.0, 0.0, 120.0, 400.0); // radius of the circle, where on it (radians from the camera's side), height and width of the word: metres
+uniform float near = 1.0;                            // 1: read from inside the circle's near half, -1: from its far half
+uniform float fade = 1.0;
+void vertex() {
+	float a = place.y + near * (UV.x - 0.5) * place.w / place.x, r = place.x - near * (0.5 - UV.y) * place.z;
+	VERTEX = vec3(sin(a), 0.0, cos(a)) * r;
+}
 void fragment() {
-	ALBEDO = given(added(colour * texture(word, UV).r * 1.5, 1.0));
+	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0);
 	ALPHA = 0.0;
 }

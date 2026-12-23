@@ -28,7 +28,7 @@ public partial class LightTest : Control
 
     static readonly string[] Steps =
     {
-        "1 space, the planet", "2 + gas, dots, 3,000 specks", "3 + sun, 21 rocks, shadows", "4 + four ships, lights, engines", "5 + glow and clean edges", "6 + one thick cloud", "7 + the heaviest battle",
+        "1 space, the planet", "2 + gas, dots, 4,000 specks", "3 + sun, 21 rocks, shadows", "4 + four ships, lights, engines", "5 + glow and clean edges", "6 + one thick cloud", "7 + the heaviest battle",
     };
     static readonly (string key, string what, SpaceParts parts)[] Prices =
     {

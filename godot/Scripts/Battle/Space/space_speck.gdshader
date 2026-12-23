@@ -1,8 +1,9 @@
-// The 3,000 specks and pebbles that slide past (check L7). They throw no shadow and take none, so their light is worked out per corner: cheap.
+// The 4,000 specks and pebbles that slide past (check L7). They throw no shadow and take only that of the rocks, so their light is worked out per corner: cheap.
 shader_type spatial;
 render_mode unshaded, fog_disabled, shadows_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform vec3 stone = vec3(0.15, 0.16, 0.15);
 uniform float sun_strength = 3.6;
 varying vec3 v_c;
@@ -12,7 +13,7 @@ void vertex() {
 #ifndef NO_FIRE_LIGHT
 	sky += field_light(at.xz).rgb * 0.12 * (0.5 - 0.5 * n.y);
 #endif
-	v_c = stone * (0.7 + 0.6 * fract(at.x * 3.1 + at.z * 1.7)) * (sun_colour * sun_strength * max(dot(n, sun_dir), 0.0) + sky);
+	v_c = stone * (0.7 + 0.6 * fract(at.x * 3.1 + at.z * 1.7)) * (sun_colour * sun_strength * max(dot(n, sun_dir), 0.0) * shade_at(at) + sky);
 	v_c = mix(v_c, gas_mid * 0.7, clamp(1.0 - exp((at.y - GAS_Y) * 0.35 - 0.7), 0.0, 0.8) * step(at.y, GAS_Y + 2.0));
 }
 void fragment() { ALBEDO = given(v_c); }

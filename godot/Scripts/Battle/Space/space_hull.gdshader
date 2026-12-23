@@ -5,7 +5,8 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
-uniform sampler2D steel : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceLook.Noise: cloud, fine, grain, scratches
+#include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
+uniform sampler2D steel : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise: cloud, fine, grain, scratches
 uniform float sun_strength = 5.0;       // every class has its own (check L11)
 uniform vec3 sky_light = vec3(0.10, 0.135, 0.15);
 uniform vec3 gas_light = vec3(0.07, 0.17, 0.145);
@@ -14,7 +15,11 @@ uniform vec4 dark_from[8];              // places that see no sky, in units: a h
 uniform vec4 dark_to[8];
 uniform int dark_n = 0;
 uniform vec2 hot = vec2(1e5, 1e6);      // where the engine metal starts to colour and where it is hottest, along the ship (units, astern positive)
-uniform float stern = 1e5;                // where the engines burn (units along the ship); their light falls on the plates around them (check L15)
+uniform vec3 engine_at = vec3(0.0, 0.0, 1e5); // the middle of the engines' fire, just behind the stern (units, in the ship); its light runs along the hull and picks out every rib (checks L14, L15)
+uniform vec3 engine_light = vec3(0.0);
+uniform float engine_reach = 18.0;
+uniform float graze = 0.6;                // how much of the sun plates keep that it only grazes: little on the Mandate's stepped roof
+uniform float lamp_part = 1.0;            // how much of the light of fire nearby this side's hulls take
 uniform float engines_on = 1.0;
 uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
 uniform float fog_far = 0.0018;         // per unit of distance beyond fog_from
@@ -32,8 +37,14 @@ varying vec3 v_sky;
 varying float v_metal;
 varying float v_rough;
 varying float v_fog;
+varying float v_shade;
+varying vec3 v_there; // sun and sky on this spot, for the lamps to be added to, and the same after the tone curve
+varying vec3 v_toned;
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// Plates are full of small things that shade one another when the sun only grazes them.
+float grazed(float nl) { return nl * mix(graze, 1.0, smoothstep(0.25, 0.70, nl)); }
 
 void vertex() {
 	v_p = VERTEX / UNIT;
@@ -89,8 +100,11 @@ void fragment() {
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside);
-	v_sky += vec3(0.16, 0.62, 1.35) * engines_on * exp(-abs(stern - p.z) * 1.1) * (1.0 - 0.7 * inside) * 2.4;
+	vec3 to = engine_at - p; float far = length(to);
+	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it
+	v_there = v_albedo * (1.0 - v_metal) * (sun_colour * sun_strength * grazed(max(dot(wn, sun_dir), 0.0)) * v_shade + v_sky) + 0.004; v_toned = tone(v_there);
 	v_fog = clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	ALBEDO = vec3(1.0);
 }
@@ -104,10 +118,10 @@ void light() {
 		float dn = nh * nh * (a2 - 1.0) + 1.0, k = 0.5 * a;
 		float ggx = a2 / (dn * dn) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
 		vec3 f0 = mix(vec3(0.04), v_albedo, v_metal);
-		vec3 sun = sun_colour * sun_strength * nl * ATTENUATION;
+		vec3 sun = sun_colour * sun_strength * grazed(nl) * ATTENUATION * v_shade;
 		vec3 c = matt * (sun + v_sky) + min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5;
-		DIFFUSE_LIGHT += mix(c, fog_colour, v_fog);
+		DIFFUSE_LIGHT += stored(mix(c, fog_colour, v_fog));
 	} else {
-		DIFFUSE_LIGHT += added((matt + 0.02) * LIGHT_COLOR * (ATTENUATION * (nl * 0.85 + 0.15) / PI), 1.0) ;
+		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02) * mix(vec3(dot(LIGHT_COLOR, vec3(0.3, 0.6, 0.1))), LIGHT_COLOR, 0.45) * (lamp_part * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
 	}
 }

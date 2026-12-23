@@ -4,11 +4,17 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>The thin glowing lines that lie flat on the field, and the names that curve along them (check L22). Blue is you, orange the enemy.</summary>
+/// <summary>The thin glowing lines that lie flat on the field, and the names that curve along them (check L22). Blue is you, orange the enemy.
+/// A name keeps to its circle but slides along it so that it never lies over a hull or over another name; when there is no such place it is not shown.</summary>
 public partial class SpaceLines : Node3D
 {
-    readonly List<(Node3D ring, Node3D ship)> _rings = new(); readonly List<(Node3D word, Node3D ship)> _words = new();
+    readonly List<(Node3D ring, Node3D ship)> _rings = new(); readonly List<Name> _words = new();
     readonly List<ShaderMaterial> _mats = new();
+
+    /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
+    sealed class Name { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
+    readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
 
     /// <summary>The ring round a ship: four broken quarters, one for each side of the hull; for a big ship a thick piece shows the side that fires.</summary>
     public void Ship(Node3D ship, string name, bool you, float radius, float strength, bool thick)
@@ -46,23 +52,20 @@ public partial class SpaceLines : Node3D
         var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 200 }; AddChild(mi); _rings.Add((mi, ship));
     }
 
-    /// <summary>A word laid flat along a circle around the ship, bent with it (scene.js "label"). It stays on the camera's side of the circle (near) or on the far one;
+    /// <summary>A word laid flat along a circle around the ship, bent with it (scene.js "label"). It likes the camera's side of the circle best (near) or the far one;
     /// off: radians to the left of the middle. r and height in metres; the height is that of the line, a little more than that of the letters.</summary>
     void Word(Node3D ship, string text, float r, float off, Vector3 c, float height, bool near)
     {
-        var tex = Letters(text); float wide = height * tex.GetWidth() / tex.GetHeight() / r; const int N = 40; var v = new Vector3[N * 2 + 2]; var uv = new Vector2[N * 2 + 2]; var ix = new List<int>();
+        var tex = Letters(text); const int N = 40; var v = new Vector3[N * 2 + 2]; var uv = new Vector2[N * 2 + 2]; var ix = new List<int>();
         for (int i = 0; i <= N; i++)
         {
-            float x = i / (float)N, a = (x - 0.5f) * wide + (near ? -off : off);
-            for (int k = 0; k < 2; k++)
-            {
-                float up = 0.5f - k, rr = near ? r - up * height : r + up * height; v[i * 2 + k] = near ? new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * rr : new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)) * rr; uv[i * 2 + k] = new Vector2(x, k);
-            }
+            for (int k = 0; k < 2; k++) uv[i * 2 + k] = new Vector2(i / (float)N, k); // space_word.gdshader bends it
             if (i < N) { int k = i * 2; ix.AddRange(new[] { k, k + 2, k + 3, k, k + 3, k + 1 }); }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.TexUV] = uv; arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays); var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_word"), RenderPriority = 12 }; mat.SetShaderParameter("word", tex); mat.SetShaderParameter("colour", c); m.SurfaceSetMaterial(0, mat);
-        var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mi); _words.Add((mi, ship));
+        float big = r + height * 4; var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-big, -10, -big), new Vector3(2 * big, 20, 2 * big)) }; AddChild(mi);
+        float wide = height * tex.GetWidth() / tex.GetHeight(); _words.Add(new Name { Node = mi, Ship = ship, Mat = mat, R = r, High = height, Wide = wide, Near = near, Best = near ? -off : Mathf.Pi - off });
     }
 
     /// <summary>A word in the game's own letters as a picture with smaller copies of itself, so that it stays clean when it is small on the screen.</summary>
@@ -83,11 +86,64 @@ public partial class SpaceLines : Node3D
         cut.GenerateMipmaps(); return ImageTexture.CreateFromImage(cut);
     }
 
-    /// <summary>Follows the ships and turns the names towards the camera. scale: screen pixels in one pixel of a picture 1,920 wide.</summary>
-    public void Follow(float cameraYaw, float scale)
+    /// <summary>Follows the ships and lays the names out for this camera; dt 0 (a still) lays them out at once, without a fade. scale: screen pixels in one pixel of a picture 1,920 wide; metre: screen pixels in a metre at the middle of the field; all: every hull in the picture;
+    /// taken: other lines' names that are already laid out.</summary>
+    public void Follow(float cameraYaw, float scale, float metre, float dt, IEnumerable<SpaceShip> all, SpaceLines first = null)
     {
         foreach (var (ring, ship) in _rings) { ring.Position = ship.Position with { Y = 0 }; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; }
-        foreach (var (word, ship) in _words) { word.Position = ship.Position with { Y = 0 }; word.Rotation = new Vector3(0, cameraYaw, 0); word.Visible = ship.Visible; }
         foreach (var m in _mats) m.SetShaderParameter("screen_scale", scale);
+        _bodies.Clear(); var from = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
+        foreach (var s in all)
+        {
+            if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float rise = s.Kind.Size.Y * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
+            _bodies.Add(new Body(new Vector2(s.Node.Position.X, s.Node.Position.Z), way, s.Kind.Length * 0.5f + rise * along, s.Kind.Size.X * 0.5f + rise, s.Kind.Length * 0.57f + 70, s.Node));
+        }
+        _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
+        foreach (var w in _words)
+        {
+            if (!w.Ship.Visible) { w.Node.Visible = false; w.At = float.NaN; continue; }
+            w.Grow = Math.Max(1, 17 * scale / Math.Max(1e-6f, w.High * metre)); // in the widest view a name stays large enough to read
+            if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
+            else if (w.Next == w.At) { if (w.At == Nowhere || !Free(w, w.At, cameraYaw, 20, out _)) { float p = Pick(w, cameraYaw); if (p != w.At) { w.Next = p; if (w.At == Nowhere) { w.At = p; w.Fade = 0; } } } }
+            if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
+            bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
+            w.Node.Position = w.Ship.Position with { Y = 0 }; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
+            w.Mat.SetShaderParameter("place", new Vector4(w.R + (w.Grow - 1) * w.High * 0.5f, w.At, w.High * w.Grow, w.Wide * w.Grow)); w.Mat.SetShaderParameter("near", near ? 1f : -1f); w.Mat.SetShaderParameter("fade", w.Fade);
+        }
     }
+
+    const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Name> _laid = new();
+    static readonly float[] Slides = { 0, 0.14f, -0.14f, 0.28f, -0.28f, 0.42f, -0.42f, 0.56f, -0.56f, 0.72f, -0.72f, 0.9f, -0.9f, 1.08f, -1.08f };
+
+    /// <summary>The best free place on the circle: near the middle of the side it likes, then of the other side; outside other ships' rings if it can be.</summary>
+    float Pick(Name w, float yaw)
+    {
+        float best = Nowhere, least = 1e9f;
+        for (int side = 0; side < 2; side++) foreach (float d in Slides)
+        {
+            float at = side == 0 ? w.Best + d : Mathf.Pi - w.Best + d; if (at > Mathf.Pi) at -= Mathf.Tau; if (Math.Abs(Math.Abs(at) - Mathf.Pi / 2) < 0.30f) continue;
+            float cost = Math.Abs(d) + side * 1.3f; if (cost >= least || !Free(w, at, yaw, 55, out float crowded)) continue; cost += crowded; if (cost < least) { least = cost; best = at; }
+        }
+        return best;
+    }
+
+    /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
+    bool Free(Name w, float at, float yaw, float room, out float crowded)
+    {
+        crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = new Vector2(w.Ship.Position.X, w.Ship.Position.Z);
+        for (int i = 0; i < 7; i++)
+        {
+            float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = w.Spots[i] = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
+            foreach (var b in _bodies)
+            {
+                var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) return false;
+                if (b.Ship != w.Ship && e.LengthSquared() < b.Ring * b.Ring) crowded += 0.12f;
+            }
+            foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
+        }
+        return true;
+    }
+
+    /// <summary>The names as they lie now, for the checks: the corners of each on the field, and the ship it belongs to.</summary>
+    public IEnumerable<(string ship, Vector2[] spots, float half)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship.Name, w.Spots, w.High * w.Grow * 0.36f); }
 }

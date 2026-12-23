@@ -17,7 +17,19 @@ vec3 to_linear(vec3 c) { return mix(c / 12.92, pow((max(c, vec3(0.0)) + 0.055) /
 vec3 tone(vec3 c) { c *= exposure; return c * (1.0 + c / WHITE2) / (1.0 + c); }
 vec3 untone(vec3 y) { y = clamp(y, 0.0, 0.985); vec3 b = 1.0 - y; return (sqrt(b * b + 4.0 * y / WHITE2) - b) * WHITE2 * 0.5 / exposure; }
 
-// The game's drawing mode takes the colour of an unlit surface and its own glow as a picture's colour and turns it into light with a curve of
+// Mobile keeps the picture's light in a store that ends at 2 and has only 1,023 even steps: fire would turn grey and the dark gas would lose its
+// colour. So there (and in Forward+) the tone curve is worked out here, and the store holds the finished picture's light times this. SpaceScene sets the
+// environment to match: no curve, half the brightness.
+const float STORE = 2.0;
+vec3 stored(vec3 c) { // what light() adds up
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return c;
+#else
+	return tone(c) * STORE;
+#endif
+}
+
+// Compatibility takes the colour of an unlit surface and its own glow as a picture's colour and turns it into light with a curve of
 // its own (scene.glsl, srgb_to_linear). This is that curve backwards, so that what goes in as light comes out as the same light.
 vec3 given(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -26,7 +38,7 @@ vec3 given(vec3 c) {
 	for (int i = 0; i < 2; i++) x -= (x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878) - c) / (x * (x * 0.915918033 + 1.364342222) + 0.012522878);
 	return max(x, vec3(0.0));
 #else
-	return c;
+	return stored(c);
 #endif
 }
 
@@ -35,20 +47,44 @@ vec3 given(vec3 c) {
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
-vec3 dots(vec3 c, vec2 px, float size, float levels) {
-	vec3 v = to_srgb(tone(c));
+vec3 dots_toned(vec3 c, vec2 px, float size, float levels) {
+	vec3 r1 = sqrt(tone(c)), r2 = sqrt(r1); // the way to the picture's colours and back without a pow: half the screen is gas. Less than one step of 255 off
+	vec3 v = max(0.662002687 * r1 + 0.684122060 * r2 - 0.323583601 * sqrt(r2) - 0.0225411470 * r1 * r1, vec3(0.0));
 	float l = max(dot(v, vec3(0.30, 0.55, 0.15)), 1e-4);
 	float q = floor(l * levels + bayer8(floor(px / size)) + 1.0 / 128.0) / levels;
-	return untone(to_linear(v * (q / l)));
+	v *= q / l;
+	return v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878);
+}
+vec3 dots(vec3 c, vec2 px, float size, float levels) { return untone(dots_toned(c, px, size, levels)); }
+vec3 dots_stored(vec3 c, vec2 px, float size, float levels) { // the same, ready for light()
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return dots(c, px, size, levels);
+#else
+	return dots_toned(c, px, size, levels) * STORE;
+#endif
 }
 
-// The game's drawing mode (Compatibility) adds light onto the finished picture, after the tone curve; the other two add it before.
-// Light that should be added is turned here into what has to be added to the finished picture to get the same result over a dark place.
-vec3 added(vec3 c, float over) {
+// Light is added onto the finished picture, after the tone curve (in Compatibility even after the picture's own curve). Light that should be
+// added is turned here into what has to be added there to get the same result. stored_on: for light(). given_on: for unlit surfaces.
+vec3 stored_on_toned(vec3 c, vec3 b, vec3 toned) { // b: the light that is there already, and tone(b)
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	vec3 b = vec3(0.022) * over;
-	return untone(to_linear(to_srgb(tone(b + c)) - to_srgb(tone(b))));
+	return untone(to_linear(to_srgb(tone(b + c)) - to_srgb(toned)));
 #else
-	return c;
+	return (tone(b + c) - toned) * STORE;
 #endif
+}
+vec3 stored_on(vec3 c, vec3 b) { return stored_on_toned(c, b, tone(b)); }
+vec3 given_on(vec3 c, float over) { // over a dark place, over: how much of it still shows
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return given(stored_on(c, vec3(0.022) * over));
+#else
+	return stored_on(c, vec3(0.022) * over);
+#endif
+}
+
+// Fire near a hull or a rock. The lamps are set so that the engine only tells how far away they are (SpaceScene.Lamp, no attenuation of its own); the light then
+// falls off as in the target pictures: almost evenly, to nothing at the lamp's reach.
+float lamp_falls(float given_attenuation) {
+	float near = 1.0 - sqrt(sqrt(max(1.0 - sqrt(clamp(given_attenuation, 0.0, 1.0)), 0.0))), root = sqrt(near);
+	return near * root * sqrt(root); // near to the power of 1.75, without a pow for every lamp
 }
