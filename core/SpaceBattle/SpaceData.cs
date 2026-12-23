@@ -135,8 +135,8 @@ public readonly record struct Circle(long X, long Y, long R);
 /// <summary>A rock or a gas cloud: all its circles together. rule: m7-space-battle §2.2</summary>
 public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles);
 
-/// <summary>Where a ship starts: millimetres, heading in millionths of a degree.</summary>
-public sealed record SpaceStart(string Class, long X, long Y, int Heading);
+/// <summary>Where a ship starts: millimetres, heading in millionths of a degree; at full speed along its nose when asked for (tests and film).</summary>
+public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool FullSpeed = false);
 
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>
 public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)

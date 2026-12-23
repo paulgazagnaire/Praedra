@@ -53,7 +53,7 @@ public sealed record SpaceParams
     /// <summary>Stern first must be this much sooner. DEFAULT. rule: m7-space-battle §7.4</summary>
     public int BackwardMarginPercent { get; init; } = 10;
     /// <summary>A seen enemy is taken to fly straight on this long, then to stand. DEFAULT. rule: m7-space-battle §7.5</summary>
-    public int PredictTicks { get; init; } = 100;
+    public int PredictTicks { get; init; } = 300;
     /// <summary>A ship that found no way, or was held back, tries again after this long. DEFAULT. rule: m7-space-battle §7.6</summary>
     public int RetryTicks { get; init; } = 20;
     /// <summary>A new plan when the target is this far from where the plan expected it. DEFAULT. rule: m7-space-battle §7.6</summary>

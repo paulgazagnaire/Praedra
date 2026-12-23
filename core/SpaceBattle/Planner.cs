@@ -21,6 +21,8 @@ public sealed class Plan
     /// <summary>The place asked for, or the nearest free one. Millimetres.</summary>
     public required long GoalX { get; init; }
     public required long GoalY { get; init; }
+    /// <summary>It leaves moving ships to the safe stop. rule: m7-space-battle §7.5</summary>
+    public bool Bold { get; init; }
     public int Arrive => Start + Frames.Length;
     public Motion Rest => Frames[^1].M;
 }
@@ -134,16 +136,17 @@ internal sealed class Planner
         points[^1] = FreePlace(q.Class, points[^1], q.Movers, q.From);
         var rooms = Rooms(q.Class, q.Movers, q.From);
         var best = Search(q, points, rooms);
+        bool isBold = false;
         if ((best == null || best.Cost > _poor) && q.Movers.Any(o => !o.Standing))
         {
             var bold = Search(q with { Movers = q.Movers.Where(o => o.Standing).ToList() }, points, rooms);
-            if (bold != null && (best == null || bold.Cost < best.Cost * BoldPercent / 100)) best = bold;
+            if (bold != null && (best == null || bold.Cost < best.Cost * BoldPercent / 100)) { best = bold; isBold = true; }
         }
         if (best == null) return null;
         return new Plan
         {
             Frames = best.Frames, Burners = best.Burners, Start = q.Tick, LastBurn = best.LastBurn, Astern = best.Style.Astern, Kind = best.Kind,
-            GoalX = points[^1].X, GoalY = points[^1].Y,
+            GoalX = points[^1].X, GoalY = points[^1].Y, Bold = isBold,
         };
     }
 

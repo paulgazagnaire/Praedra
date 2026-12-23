@@ -84,6 +84,9 @@ public static class Flight
         return (e + gain * n * (n - 1) / 2) / n;
     }
 
+    /// <summary>Full speed along the nose.</summary>
+    public static void Start(SpaceClass c, ref Motion m) { m.VX = SpaceMath.Scale(c.TopSpeed, SpaceMath.Sin(m.H)); m.VY = SpaceMath.Scale(c.TopSpeed, SpaceMath.Cos(m.H)); }
+
     /// <summary>Straight back at full strength, to a full stop. rule: m7-space-battle §4.2, §6.3, §8 (Stop)</summary>
     public static Thrust Brake(SpaceClass c, in Motion m)
     {

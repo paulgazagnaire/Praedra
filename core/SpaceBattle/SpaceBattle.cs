@@ -29,6 +29,7 @@ public sealed class SpaceShip
     internal Plan? Plan;
     internal SpaceOrder? Order;
     internal int RetryAt = -1;
+    internal int DodgeAt;           // the next tick its plan is held against where the enemies fly
     internal int LookAt;            // attack: the next tick it thinks about its flight
     internal bool Approaching, BackingOff, Passing, Holding; // attack: still far off; attack: backs off; the glide past the target has begun; no pass is free, it goes to a place instead
     internal int PassSide;          // attack: passes right (+1) or left (-1) of the target
@@ -57,6 +58,8 @@ public sealed class SpaceBattle
 {
     private const int TooNearPercent = 65; // of the pass distance: the glide is laid out anew
     private const int HoldThinkTicks = 50; // a side-on ship that found no pass looks for one this often
+    private const int LookTicks = 10, DodgeTicks = 50; // how often a plan is held against where the seen enemies fly now; the least time between two dodges
+    private const long NearMm = 200_000;  // nearer than this a dodge comes too late
     private const int ThinkTicks = 10; // an attack looks at its flight once a second. rule: m7-space-battle §7.6
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
@@ -89,6 +92,7 @@ public sealed class SpaceBattle
         _ships = scene.Ships.Select((s, i) => new SpaceShip { Id = i, Class = data[s.Class], M = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading } }).ToArray();
         for (int i = 0; i < _ships.Length; i++)
         {
+            if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
             if (!Clear(_ships[i].Class, _ships[i].M)) throw new ArgumentException($"Ship {i} starts in a rock's room or off the field.");
             for (int j = 0; j < i; j++) if (Apart(_ships[i].M, _ships[j].M) < _apart) throw new ArgumentException($"Ships {j} and {i} start inside each other's clear space.");
         }
@@ -119,6 +123,7 @@ public sealed class SpaceBattle
         foreach (var s in _ships)
         {
             if (s.RetryAt >= 0 && Tick >= s.RetryAt) MakePlan(s, PlanReason.Blocked);
+            else if (s.Plan != null && Tick >= s.DodgeAt && WillMeet(s)) Dodge(s);
             else if (s.Order?.Kind == SpaceOrderKind.Attack && Tick >= s.LookAt && s.RetryAt < 0) ThinkAttack(s);
         }
         MoveAll();
@@ -177,6 +182,36 @@ public sealed class SpaceBattle
 
     private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, x.EnginesOut ? null : x.Plan, Tick - 1)
         : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null && !x.EnginesOut, Data.Params.PredictTicks);
+
+    /// <summary>
+    /// A seen enemy that moves has left the way it was taken to fly, and the plan now leads into its space: better a new plan now than the safe stop later.
+    /// rule: m7-space-battle §7.6
+    /// </summary>
+    private bool WillMeet(SpaceShip s)
+    {
+        s.DodgeAt = Tick + LookTicks;
+        var p = s.Plan!;
+        int k = Tick - 1 - p.Start;
+        foreach (var x in _ships)
+        {
+            if (x.Side == s.Side || x.M.Speed == 0 || Apart(s.M, x.M) < _apart + NearMm) continue;
+            var o = AsSeenBy(s, x);
+            for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
+                if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < _apart) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A new plan, taken only when it leads clear of everybody.</summary>
+    private void Dodge(SpaceShip s)
+    {
+        s.DodgeAt = Tick + DodgeTicks;
+        if (s.Order!.Kind == SpaceOrderKind.Attack) { MakePlan(s, PlanReason.Blocked); return; }
+        var p = _planner.Make(Request(s, s.Order));
+        if (p == null || p.Bold) return;
+        s.Plan = p; PlansByKind[(int)p.Kind]++;
+        Log?.Planned(this, s, p, PlanReason.Blocked);
+    }
 
     // ---- attack. rule: m7-space-battle §10.3
 
@@ -414,7 +449,7 @@ public sealed class SpaceBattle
         foreach (var s in _ships)
         {
             Add(s.M.X); Add(s.M.Y); Add(s.M.VX); Add(s.M.VY); Add(s.M.H); Add(s.M.W);
-            Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1); Add(s.LookAt); Add((s.BackingOff ? 1 : 0) + (s.Passing ? 2 : 0) + (s.Holding ? 4 : 0) + (s.Approaching ? 8 : 0));
+            Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1); Add(s.LookAt); Add(s.DodgeAt); Add((s.BackingOff ? 1 : 0) + (s.Passing ? 2 : 0) + (s.Holding ? 4 : 0) + (s.Approaching ? 8 : 0));
             Add(s.B.Main ? s.B.Back ? 2 : 1 : 0); Add(s.B.Jets ? 1 : 0); Add(Math.Min(s.B.MainTicks, 1000)); Add(Math.Min(s.B.JetTicks, 1000));
         }
         Add(_rng.Draws);
