@@ -5,8 +5,8 @@ from multiprocessing import Pool
 try: from leaders import OPT
 except ImportError: OPT={}
 OPT=dict(OPT)
-def one(k):
-    if k=='VessaLisk' and not OPT.get(k): v=load(k); return k,v,{}
+def one(k,force=False):
+    if k=='VessaLisk' and not force: v=load(k); return k,v,{}
     v,i=draw(k,dbg=True,**OPT.get(k,{})); return k,reduce(v),i.get('eyes',{})
 def crop(k):
     r=R[k]; im=Image.open(r['f']).convert('RGB'); return im.crop((round(r['left']),round(r['top']),round(r['left']+r['W']),round(r['top']+r['W']*.6)))

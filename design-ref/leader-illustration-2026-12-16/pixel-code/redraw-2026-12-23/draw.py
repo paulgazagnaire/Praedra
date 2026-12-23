@@ -9,6 +9,8 @@ from scipy import ndimage as nd
 from dec import dec,load,flat
 R=json.load(open('/tmp/all/reg.json'))
 B4=(np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]])+.5)/16-.5
+_O=json.load(open('/tmp/all/old-pictures.json'))['leader']
+OLD0=lambda k:dec(_O[k])
 def hx(s): s=s.lstrip('#'); return np.array([int(s[i:i+2],16) for i in (0,2,4)],float)
 # --- OKLab
 M1=np.array([[.4122214708,.5363325363,.0514459929],[.2119034982,.6806995451,.1073969566],[.0883024619,.2817188376,.6299787005]])
@@ -48,7 +50,9 @@ def down(x,sc=4):
 def draw(k,dbg=False,**o):
     im,a,l,t,s=source(k,o); old=load(k)
     pix=lambda i:((R[k]['lm'][i][0]-l)*s,(R[k]['lm'][i][1]-t)*s)
-    hi=warp(im,l,t,s)
+    hi=warp(im,l,t,s); hi0=hi
+    ez=np.zeros((72,120),np.float32)
+    if R[k]['lm'] and o.get('eyes',True): hi,ez,EI=eyewarp(hi,k,pix,o)
     if a is None: ah=cv2.resize((old[...,3]>0).astype(np.float32),(480,288),interpolation=cv2.INTER_NEAREST)
     else: ah=np.clip(warp(a,l,t,s),0,1)
     for b in o.get('add',[]): ah[b[1]*4:b[3]*4,b[0]*4:b[2]*4]=np.maximum(ah[b[1]*4:b[3]*4,b[0]*4:b[2]*4],cv2.resize((old[b[1]:b[3],b[0]:b[2],3]>0).astype(np.float32),None,fx=4,fy=4,interpolation=cv2.INTER_NEAREST))
@@ -71,17 +75,53 @@ def draw(k,dbg=False,**o):
         P=np.array([pix(i) for i in range(468)]); x0,y0=P.min(0); x1,y1=P.max(0); hd=(x0,y0,x1,y1)
         poly=cv2.convexHull(P.astype(np.float32)).astype(np.int32); q=np.zeros((72,120),np.uint8); cv2.fillConvexPoly(q,poly,1); face=q.astype(bool)&A
     l0=L[...,0]; fl=np.median(l0[face]) if face.any() else .6
-    g=o.get('gamma', 1.0 if fl>.5 else .92)
-    lift=o.get('lift',.2)
-    l1=np.clip(l0,0,1)**g; l1=(l1**4+lift**4)**.25   # soft floor
+    con=o.get('con',.6)                                  # contrast (Paul 2026-12-23: "push the contrast more")
+    def curve(x,ref,k,lo_,hi_):
+        a_,m_,b_=np.percentile(x[ref],[2,50,98]); m2=lo_+(hi_-lo_)*np.clip((m_-a_)/(b_-a_+1e-6),.3,.7)
+        u=np.where(x<m_,(x-a_)/(m_-a_+1e-6)*.5,.5+(x-m_)/(b_-m_+1e-6)*.5); u=np.clip(u,0,1.04); u=u*(1-k)+np.clip(u,0,1)**2*(3-2*np.clip(u,0,1))*k
+        mm=m_*.75+m2*.25; return np.where(u<.5,lo_+(mm-lo_)*u*2,mm+(hi_-mm)*(u-.5)*2)
+    ov_=OLD0(k); oa=ov_[...,3]>0; ol=lab(ov_[...,:3])[...,0]; of_=oa&face if face.any() else oa; ob=oa&~face
+    op2=lambda m,f: tuple(np.percentile(ol[m],[2,98])) if m.sum()>50 else f
+    body=A&~face; a_,b_=np.percentile(l0[body],[2,98]) if body.any() else (.2,.8)
+    l1=curve(l0,body if body.any() else A,con*.7,max(.13,min(a_,.17,op2(ob,(1,0))[0])),min(.96,max(b_+.10*con,op2(ob,(1,0))[1])))
     fm=cv2.GaussianBlur(face.astype(np.float32),(0,0),1.2)
-    ll=np.clip(l0,0,1)**g; fc=o.get('fcon',1.12); piv=np.median(ll[face]) if face.any() else .6
-    lf=np.clip(piv+(ll-piv)*fc+o.get('fup',.03),.12,.97)
+    if face.any():
+        a_,b_=np.percentile(l0[face],[2,98]); lf=curve(l0,face,con,max(.13,min(a_-.12*con,op2(of_,(1,0))[0])),min(.97,max(b_+.07*con,min(b_+(0 if o.get('hold') else .09),op2(of_,(1,0))[1]))))
+        if o.get('hold'): lf=lf-np.clip(np.median(lf[face])-np.median(l0[face])+.02,0,1)*np.clip((lf-.2)/.3,0,1)   # dark skin stays as dark as painted
+    else: lf=l1
     L[...,0]=l1*(1-fm)+lf*fm
     L[...,1:]*=o.get('sat',1.06)
     for bx0,by0,bx1,by1,sc_,da,db in o.get('tint',[]):    # recolour a box (skin that the painting's light turned warm)
         q=np.zeros((72,120),np.float32); q[by0:by1,bx0:bx1]=1; q=q*A if o.get('hard') else cv2.GaussianBlur(q,(0,0),.8)*np.clip((l0-o.get('tmin',0))/.1,0,1)
         L[...,1]=L[...,1]*(1-q+q*sc_)+q*da; L[...,2]=L[...,2]*(1-q+q*sc_)+q*db
+    PM=np.zeros((72,120),bool)                           # pupils: single pixels the palette must not swallow
+    if ez.any():                                         # eyes: the painting's own pixels, unsharpened, then a light touch
+        q=np.clip(ez*1.3,0,1)[...,None]; P_=lab(np.clip(C+o.get('esharp',1.15)*(C-blur(.8)),0,255)); P0=lab(np.clip(C,0,255)); P_[...,1:]=P0[...,1:]*1.15   # sharpen lightness only: colour sharpening turned brown eyes blue
+        PU=[]; P_[...,1:]*=o.get('esat',1)
+        IB=[lab(np.median([raw(dict(im=im,l=l,t=t,s=s),g_['c'][0]+dx*g_['rad'],g_['c'][1]+dy*g_['rad'],.12) for dx,dy in ((-.62,.1),(.62,.1),(-.4,.45),(.4,.45),(0,.6))],axis=0)) for g_ in EI.values()]
+        ib=np.mean(IB,axis=0)                               # both eyes share one iris colour
+        for sd,g_ in EI.items():                            # brown irises: keep the darks warm
+            wz=np.clip(1.6-np.hypot(np.arange(120)[None]-g_['cx'],np.arange(72)[:,None]+.5-(g_['row']+g_['rows']/2)),0,1)   # the iris pixels
+            if ib[2]<=.018 and ib[0]>.3 and 'esat' not in o:      # pale grey, blue or green iris: let its own colour show, and a pupil
+                P_[...,1:]=P_[...,1:]*(1-.7*wz[...,None])+ib[1:]*[2.5,2.8]*.7*wz[...,None]
+                px_=(np.arange(72)[:,None]==max(g_["py"],g_["row"]))&(np.arange(120)[None]==g_['cx']); PU.append(px_)
+            elif ib[0]>.42 and 'esat' not in o: PU.append((np.arange(72)[:,None]==max(g_["py"],g_["row"]))&(np.arange(120)[None]==g_['cx']))
+            if ib[2]>.018:
+                z_=(np.abs(np.arange(120)[None]+.5-g_['cx']-.5)<4)&(P_[...,0]<.5); P_[...,2]=np.where(z_,np.maximum(P_[...,2],.012),P_[...,2]); P_[...,1]=np.where(z_,np.maximum(P_[...,1],.008),P_[...,1])
+        P_[...,0]=o.get('emix',.35)*np.interp(P_[...,0],np.sort(l0[face]),np.sort(lf[face]))+(1-o.get('emix',.35))*(P_[...,0]+.02) if face.any() else P_[...,0]
+        if o.get('lid',.6) and face.any():                  # a dark upper lid, one pixel, only where the painting's own lid came out pale
+            t_=max(.17,np.percentile(lf[face],4))
+            for g_ in EI.values():
+                y_=g_['row']-1; x_=np.arange(120)+.5; w_=np.clip(np.minimum(x_-g_['x0']+.6,g_['x1']+.6-x_),0,1)*np.clip(1.25-np.abs(x_-g_['cx']-.5)/5.5,.3,1)*o.get('lid',.6)
+                P_[y_,:,0]=np.where(P_[y_,:,0]>t_,P_[y_,:,0]*(1-w_)+t_*w_,P_[y_,:,0])
+        for i_,px_ in enumerate(PU):
+            y_,x_=np.argwhere(px_)[0]
+            if y_+1>=max(g_['row']+g_['rows'] for g_ in EI.values() if abs(g_['cx']-x_)<1): continue
+            side=lambda r_:(P_[r_,x_-1,0]+P_[r_,x_+1,0])/2
+            if side(y_)<side(y_+1)-.08 and side(y_)<.42: PU[i_]=np.roll(px_,1,0)
+        for px_ in PU: PM|=px_; P_[px_,1:]*=.4; P_[px_,0]=np.minimum(P_[px_,0],P_[px_,0]*.3+.19*.7)
+        L[...]=L*(1-q)+P_*q
+        for sd,g_ in (EI.items() if o.get('paint',False) else ()): paint_eye(L,A,im,l,t,s,g_,o.get('eye'+sd,{}))
     # palette: the face gets a third of it
     CW=[1,2.0,2.0]; dith=o.get('dith',.02)*B4[np.arange(72)[:,None]%4,np.arange(120)[None]%4]
     fz=cv2.dilate(face.astype(np.uint8),np.ones((3,3))).astype(bool)&A
@@ -90,17 +130,18 @@ def draw(k,dbg=False,**o):
         near=np.hypot(L[...,1]-md[0],L[...,2]-md[1])<.034
         fz|=A&near&(L[...,0]>.3)&(xx>x0-4)&(xx<x1+5)&(yy>y0-h_*.5)&(yy<y1+5)
         fz=(nd.median_filter(fz.astype(np.uint8),3)>0)&A
-    parts=[(A&~fz,o.get('n',22)),(fz,o.get('nf',20))] if fz.sum()>60 else [(A,38)]
+    ey=(ez>.45)&A; fz&=~ey
+    parts=[(A&~fz&~ey,o.get('n',19)),(ey,o.get('ne',16)),(fz,o.get('nf',17))] if ey.any() else [(A&~fz,o.get('n',22)),(fz,o.get('nf',20))] if fz.sum()>60 else [(A,38)]
     v=np.zeros((72,120,4),np.uint8); Cn=[]
     for m,kn in parts:
-        X=L[m]*CW; c=kmeans(X,np.ones(len(X)),kn); D=X.copy(); D[:,0]+=dith[m]*(1 if m is not fz else .6)
+        W1=np.ones((72,120)); W1[PM]=8; X=L[m]*CW; c=kmeans(X,W1[m],kn); D=X.copy(); D[:,0]+=dith[m]*(0 if m is ey else .6 if m is fz else 1)
         v[m,:3]=np.round(rgb(c/CW))[((D[:,None]-c[None])**2).sum(2).argmin(1)]; Cn.append(c)
     Cn=Cn[-1]; palr=np.round(rgb(Cn/CW)); v[...,3]=np.where(A,255,0)      # Cn/palr: the face's own colours, used by eyes and mouth
-    info=dict(im=im,l=l,t=t,s=s,snapP=Cn,pix=pix,pal=palr,A=A,L=L,hi=hi,face=face,hd=hd)
+    info=dict(ez=ez,im=im,l=l,t=t,s=s,snapP=Cn,pix=pix,pal=palr,A=A,L=L,hi=hi,face=face,hd=hd)
     if R[k]['lm'] and o.get('eyes',True):
         for side in ('l','r'):
             if side in o.get('noeye',''): continue
-            eye(v,info,side,o)
+            if o.get('eye'+side,{}).get('rule'): eye(v,info,side,o)
     if R[k]['lm'] and o.get('mouth',True): mouth(v,info,o)
     if o.get('post'): o['post'](v,info)
     for x0,y0,x1,y1 in o.get('patch',[]):                # a scrap of a prop cut by the bottom edge: cover it with the cloth above
@@ -110,6 +151,48 @@ def draw(k,dbg=False,**o):
             if h!='.': v[y,x+i,:3]=hx(h); v[y,x+i,3]=255
     v[v[...,3]==0]=0
     return (v,info) if dbg else v
+def eyewarp(hi,k,pix,o):
+    """enlarge each eye a little and shift it so the iris lands squarely on whole pixels, then let the downscale do the drawing"""
+    H,W=hi.shape[:2]; sc=W//120; yy,xx=np.mgrid[0:H,0:W].astype(np.float32); X=(xx+.5)/sc; Y=(yy+.5)/sc; mx,my=X.copy(),Y.copy(); EI={}; ez=np.zeros((72,120),np.float32)
+    E={}
+    for sd,e in EYE.items():
+        if sd in o.get('noeye',''): continue
+        c=np.array(pix(e['c'])); up=np.mean([pix(i)[1] for i in e['up']]); lo=np.mean([pix(i)[1] for i in e['lo']]); rad=np.mean([np.hypot(*(np.array(pix(i))-c)) for i in e['ring']])
+        w=abs(pix(e['o'])[0]-pix(e['i'])[0]); mid=(pix(e['o'])[0]+pix(e['i'])[0])/2; E[sd]=(c,up,lo,rad,w,mid)
+    if not E: return hi,ez,EI
+    z=o.get('zoom',1.25)
+    for sd,(c,up,lo,rad,w,mid) in E.items():
+        ov=o.get('eye'+sd,{}); d=2*rad*z; op=(lo-up)*z; cy=(up+lo)/2
+        tx=np.floor(c[0])+.5; ty=np.round(cy) if op>=1.6 else np.floor(cy)+.5
+        tx+=ov.get('dx',0); ty+=ov.get('dy',0)
+        rx,ry=max(3.6,w*.95),max(3.0,w*.62); r=np.sqrt(((X-tx)/rx)**2+((Y-ty)/ry)**2); f=np.clip(1-r,0,1); f=f*f*(3-2*f); f=np.clip(f*1.6,0,1)
+        sx,sy=c[0]+(X-tx)/z,cy+(Y-ty)/z; mx+=f*(sx-X); my+=f*(sy-Y)
+        x0,x1=tx+(mid-w/2-c[0])*z,tx+(mid+w/2-c[0])*z; EI[sd]=dict(cx=int(tx),row=int(ty-1) if op>=1.6 else int(ty),rows=2 if op>=1.6 else 1,x0=x0,x1=x1,c=c/1.0,rad=rad,cy=cy,py=int(np.floor(ty+(c[1]-cy)*z)),xs=(mid-w/2,mid+w/2),op=op)
+        yc,xc=np.mgrid[0:72,0:120]+.5; ez=np.maximum(ez,np.clip(1.5-np.sqrt(((xc-(tx+(mid-c[0])*z))/(w*z*.5+.6))**2+((yc-ty)/(op*.5+1.3))**2),0,1).astype(np.float32))
+    return cv2.remap(hi,mx*sc-.5,my*sc-.5,cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE),ez,EI
+def paint_eye(L,A,im,l,t,s,g,ov):
+    """on top of the downscaled painting: lid line, iris with pupil, a hint of white. Colours come from the painting."""
+    if ov.get('none'): return
+    info=dict(im=im,l=l,t=t,s=s); c,rad,cx,row,rows=g['c'],g['rad'],g['cx'],g['row'],g['rows']
+    iris=lab(np.median([raw(info,c[0]+dx*rad,c[1]+dy*rad,.12) for dx,dy in ((-.62,.1),(.62,.1),(-.4,.45),(.4,.45),(0,.6))],axis=0)); cool=iris[2]<.022
+    if 'iris' in ov: iris=lab(hx(ov['iris']))
+    else: iris[0]=np.clip(iris[0]+(.07 if cool else .03),.42 if cool else .33,.62); iris[1:]*=1.7 if cool else 1.3
+    skin=lab(raw(info,c[0],g['cy']+g['op']*.5+1.4,.5)); lash=np.array([min(.27,skin[0]-.22),.012,.012]); lash[0]=max(.14,lash[0]); pu=np.array([max(.12,min(.19,lash[0]-.03)),.004,.004])
+    def mix(y,x,col,k):
+        if 0<=y<72 and 0<=x<120 and A[y,x]: L[y,x]=L[y,x]*(1-k)+np.asarray(col)*k
+    for dx,k in ((-2,.35),(-1,.7),(0,.75),(1,.7),(2,.35)):
+        if g['x0']-.3<=cx+dx+.5<=g['x1']+.3: mix(row-1,cx+dx,lash,k)
+    dk=iris*[.82,1,1]
+    if rows==2:
+        for dx,col in ((-1,iris*[.9,1,1]),(0,pu),(1,iris*[.9,1,1])): mix(row,cx+dx,col,.85)
+        for dx,col in ((-1,iris),(0,dk),(1,iris)): mix(row+1,cx+dx,col,.8 if dx==0 else .55)
+    else:
+        for dx,col in ((-1,dk),(0,pu),(1,dk)): mix(row,cx+dx,col,.8)
+    wl=ov.get('wl',min(.80,skin[0]+.07)); 
+    for sx in (-2,2):
+        x=cx+sx
+        if g['x0']<=x+.5<=g['x1']:
+            q=lab(raw(info,c[0]+np.sign(sx)*rad*1.35,c[1]+.1*rad,.15)); mix(row,x,[np.clip(q[0]+.05,wl-.12,wl),q[1]*.6,q[2]*.6],.75)
 def snap(info,c):
     q=lab(c)*[1,2.0,2.0]; return info['pal'][((info['snapP']-q)**2).sum(1).argmin()]
 def raw(info,x,y,r):
