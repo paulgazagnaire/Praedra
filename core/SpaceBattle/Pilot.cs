@@ -37,6 +37,7 @@ internal struct Pilot
     private const int MainOffPercent10 = 5, JetsOffPercent10 = 3;       // dark below this, tenths of a percent
     private const int LowPushPercent = 10;                              // the least push of a lit engine
     private const int BrakePercent = 93;                                // brakes are laid out for this share of their strength
+    private const int FreeLeanCos1000 = 990;                            // within 8 degrees of the way to go the jets correct freely
     private const int HopTicks = 22;                                    // a short hop burns this long at least
 
     private readonly SpaceClass _c;
@@ -177,16 +178,22 @@ internal struct Pilot
             long keep = Math.Min(wish, v), gx = keep * dx / d - m.VX, gy = keep * dy / d - m.VY;
             backV = -(gx * m.VX + gy * m.VY) / v;
             sideV = (gx * m.VY - gy * m.VX) / v; // plus = to the right of the way it flies
-            // the widest bend: lean as far as the jets can until the way is right
-            if (bend && _s.BendPercent == 100 && Math.Abs(sideV) < backV) sideV = across > 0 ? -backV : backV;
         }
         else { backV = 0; sideV = 0; }
 
+        int off = Math.Abs(SpaceMath.Delta(m.H, nose));
+        bool near = off <= _s.LightUpDegrees * SpaceMath.Degree;
+
         // ---- jets
-        if (_p.JetsWaitForNose && sideV != 0)
+        // the nose leads: the jets lean only as far as the nose is ahead of the way. In a bend the ship brakes to the bend speed and slides on; leaning
+        // takes more speed away, but never the last of it, until the engines light. rule: m7-space-battle §4.2, §7.3
+        if (v > 0 && along * 1000 < v * FreeLeanCos1000)
         {
             int lead = SpaceMath.Delta(SpaceMath.Direction(m.VX, m.VY), _s.Astern ? SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn) : m.H);
-            if (lead == 0 || lead > 0 != sideV > 0) sideV = 0;
+            if (across > 0) lead = -lead; // plus = the nose is on the side the way must go
+            long most = lead <= 0 ? 0 : SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(lead, SpaceMath.QuarterTurn)));
+            sideV = Math.Clamp(sideV, -most, most);
+            if (bend && v <= _top * _s.BendPercent / 100) { backV = 0; if (!near && v <= _top * _p.SlideFloorPercent / 100) sideV = 0; }
         }
         long jetNeed = Math.Max(backV, Math.Abs(sideV));
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && jetNeed * 1000 < _top * JetsOffPercent10) Dark(ref B.Jets, ref B.JetTicks); }
@@ -196,15 +203,13 @@ internal struct Pilot
             bool soon = left < Flight.Slide(_c, v) + v * 40 / 1000;
             if (!soon || jetNeed * 100 > _top * MainOnPercent) Light(ref B.Jets, ref B.JetTicks);
         }
-        if (B.Jets && v > 0) thrust = JetsOwn(m, v, Math.Max(0, backV) / JetTime, sideV / JetTime);
+        if (B.Jets && v > 0) thrust = Lean(_c, _p, m, v, Math.Max(0, backV) / JetTime, sideV / JetTime);
 
         // ---- main engines (astern: the bow jets that push the ship back)
-        int off = Math.Abs(SpaceMath.Delta(m.H, nose));
         long nx = SpaceMath.Sin(m.H), ny = SpaceMath.Cos(m.H);
         if (_s.Astern) { nx = -nx; ny = -ny; }
         long lack = SpaceMath.Scale(wx - m.VX, nx) + SpaceMath.Scale(wy - m.VY, ny);
         // in a bend the engines stay lit: they give back what the leaning jets take
-        bool near = off <= _s.LightUpDegrees * SpaceMath.Degree;
         if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!near || lack * 1000 < _top * MainOffPercent10 && (bend || !B.Jets))) Dark(ref B.Main, ref B.MainTicks); }
         else if (lack * 100 > _top * MainOnPercent && near && B.MainTicks >= _p.MinDarkTicks) Light(ref B.Main, ref B.MainTicks);
         if (B.Main)
@@ -223,20 +228,20 @@ internal struct Pilot
         // desired push: against the way to the goal, and against the drift across it
         long px = -(back * dx / d) - across * dy / d, py = -(back * dy / d) + across * dx / d;
         long b = -(px * m.VX + py * m.VY) / v, s = (px * m.VY - py * m.VX) / v;
-        return JetsOwn(m, v, Math.Max(0, b), s);
+        return Lean(_c, _p, m, v, Math.Max(0, b), s);
     }
 
     /// <summary>
     /// The jets' push from its share straight back and its share to the side of the ship's own way: never stronger than the class's push, never leaning
     /// further than allowed, never making the ship faster. rule: m7-space-battle §4.2
     /// </summary>
-    private readonly Thrust JetsOwn(in Motion m, long v, long back, long side)
+    public static Thrust Lean(SpaceClass c, SpaceParams p, in Motion m, long v, long back, long side)
     {
-        long sin = SpaceMath.Sin(_p.JetLeanDegrees * SpaceMath.Degree), cos = SpaceMath.Cos(_p.JetLeanDegrees * SpaceMath.Degree);
+        long sin = SpaceMath.Sin(p.JetLeanDegrees * SpaceMath.Degree), cos = SpaceMath.Cos(p.JetLeanDegrees * SpaceMath.Degree);
         if (sin == 0) side = 0;
         if (side != 0) back = Math.Max(back, Math.Abs(side) * cos / sin + 1);
         long size = SpaceMath.Length(back, side);
-        if (size > _c.Push) { back = back * _c.Push / size; side = side * _c.Push / size; size = _c.Push; }
+        if (size > c.Push) { back = back * c.Push / size; side = side * c.Push / size; size = c.Push; }
         // not faster than before: size <= 2 v cos(lean)
         if (size > 0 && size * size > 2 * v * back) { long f = 2 * v * back / size; back = back * f / size; side = side * f / size; }
         return new Thrust(0, (-back * m.VX + side * m.VY) / v, (-back * m.VY - side * m.VX) / v);
@@ -287,6 +292,6 @@ internal struct Pilot
         return true;
     }
 
-    private static void Light(ref bool on, ref int ticks) { if (!on) { on = true; ticks = 0; } }
-    private static void Dark(ref bool on, ref int ticks) { if (on) { on = false; ticks = 0; } }
+    public static void Light(ref bool on, ref int ticks) { if (!on) { on = true; ticks = 0; } }
+    public static void Dark(ref bool on, ref int ticks) { if (on) { on = false; ticks = 0; } }
 }

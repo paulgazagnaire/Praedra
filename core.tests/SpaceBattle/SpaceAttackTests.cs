@@ -1,6 +1,7 @@
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
@@ -34,35 +35,58 @@ public class SpaceAttackTests
         Assert.InRange(NoseOff(hand, enemy), 0, 1);
     }
 
-    // m7-space-battle T48
-    [Fact]
-    public void TheRakeGlidesPastWithItsFlankOut()
+    // m7-space-battle T48: glide, burn round, glide. Without rocks, the three minutes after the first pass begins
+    [Theory]
+    [InlineData("Rake", "Mandate", 0)]
+    [InlineData("Rake", "Mandate", 130)]
+    [InlineData("Wasp", "Writ", 0)]
+    [InlineData("Wasp", "Writ", 130)]
+    public void ASideOnShipGoesRoundItsTargetAndNeverStops(string name, string target, int from)
     {
-        var b = In(Open, new SpaceStart("Mandate", 0, -1 * Km, 0), new SpaceStart("Rake", 500 * M, 5 * Km + 500 * M, 180 * Deg));
-        SpaceShip target = b.Ships[0], rake = b.Ships[1];
+        var b = In(Open, new SpaceStart(target, 0, 0, 0), new SpaceStart(name, SpaceMath.Scale(6 * Km, SpaceMath.Sin(from * Deg)), SpaceMath.Scale(6 * Km, SpaceMath.Cos(from * Deg)), (from + 180) * Deg));
+        SpaceShip still = b.Ships[0], ship = b.Ships[1];
         b.Submit(SpaceOrder.Attack(1, 0));
-        long nearest = long.MaxValue;
-        int inRange = 0, flank = 0, fast = 0, passes = 0;
-        bool inside = false, behind = false;
-        for (int t = 1; t <= 3000; t++)
+        while (Away(ship.Motion, still.Motion) >= ship.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 1000); }
+        int dark = 0, flank = 0, glides = 0, last = SpaceMath.Direction(ship.Motion.Xmm, ship.Motion.Ymm);
+        long round = 0;
+        bool gliding = false;
+        for (int t = 1; t <= 1800; t++)
         {
             b.Step();
-            var m = rake.Motion;
-            long d = Away(m, target.Motion);
-            bool past = (Int128)(target.Motion.Xmm - m.Xmm) * m.VX + (Int128)(target.Motion.Ymm - m.Ymm) * m.VY < 0;
-            if (passes == 0 && d < 4000 * M && !past && !behind) Assert.Equal(0, rake.Thrust.Main); // engines dark on the way in
-            if (past && d < 2400 * M) behind = true;
-            if (d < rake.Class.GoodRangeMm)
-            {
-                inside = true; nearest = Math.Min(nearest, d); inRange++;
-                if (Off(NoseOff(rake, target) * Deg, 90 * Deg) <= 45 * Deg) flank++;
-                if (m.Speed > rake.Class.TopSpeed / 2) fast++;
-            }
-            else if (inside) { inside = false; passes++; Assert.InRange(nearest, 1400 * M, 2250 * M); nearest = long.MaxValue; }
+            Assert.True(ship.Motion.Speed * 100 >= ship.Class.TopSpeed * 30L, $"{ship.Motion.Speed * 100 / ship.Class.TopSpeed}% of top speed at tick {b.Tick}");
+            Assert.InRange(Away(ship.Motion, still.Motion), 1400 * M, 2800 * M);
+            bool off = ship.Thrust is { Main: 0, Jet: 0 };
+            if (off) dark++;
+            if (off && !gliding) glides++;
+            gliding = off;
+            if (Off(NoseOff(ship, still) * Deg, 90 * Deg) <= 45 * Deg) flank++;
+            int at = SpaceMath.Direction(ship.Motion.Xmm, ship.Motion.Ymm);
+            round += SpaceMath.Delta(last, at);
+            last = at;
         }
-        Assert.True(passes >= 2, $"{passes} passes in five minutes"); // it comes back
-        Assert.True(flank * 100 >= 80 * inRange, $"flank {flank} of {inRange}");
-        Assert.True(fast * 100 >= 80 * inRange, $"fast {fast} of {inRange}");
+        Assert.True(dark * 100 >= 40 * 1800, $"dark {dark} of 1800");
+        Assert.True(flank * 100 >= 85 * 1800, $"flank {flank} of 1800");
+        Assert.True(Math.Abs(round) >= 360L * Deg, $"{Math.Abs(round) / Deg} degrees round it");
+        Assert.True(glides >= 3, $"{glides} glides");
+    }
+
+    // m7-space-battle T64: the duel of the first scene
+    [Fact]
+    public void InTheDuelNoSideOnShipComesToAStop()
+    {
+        var b = SB.Create(First, Sheet, 1);
+        foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+        var met = new bool[4];
+        while (b.Tick < 1800)
+        {
+            b.Step();
+            foreach (var s in b.Ships.Where(s => s.Class.SideOn))
+            {
+                met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
+                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 25L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
+            }
+        }
+        Assert.True(met[2] && met[3]);
     }
 
     // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene

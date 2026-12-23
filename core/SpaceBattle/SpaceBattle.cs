@@ -31,8 +31,8 @@ public sealed class SpaceShip
     internal int RetryAt = -1;
     internal int DodgeAt;           // the next tick its plan is held against where the enemies fly
     internal int LookAt;            // attack: the next tick it thinks about its flight
-    internal bool Approaching, BackingOff, Passing, Holding; // attack: still far off; attack: backs off; the glide past the target has begun; no pass is free, it goes to a place instead
-    internal int PassSide;          // attack: passes right (+1) or left (-1) of the target
+    internal bool Approaching, BackingOff, Holding; // attack: still far off; backs off; no way round is free, it goes to a place instead
+    internal int PassSide;          // attack: has the target to starboard (+1) or to port (-1)
     internal Mover? Expected;       // attack: where the plan takes the target to be, from tick ExpectedFrom on
     internal int ExpectedFrom;
 
@@ -56,8 +56,8 @@ public sealed class SpaceShip
 /// </summary>
 public sealed class SpaceBattle
 {
-    private const int TooNearPercent = 65; // of the pass distance: the glide is laid out anew
-    private const int HoldThinkTicks = 50; // a side-on ship that found no pass looks for one this often
+    private const int HoldThinkTicks = 20; // a side-on ship that found no way round looks for one this often
+    private const int RoundOnTicks = 300;  // a flight round the target is laid out anew when no more than this is left of it
     private const int LookTicks = 10, DodgeTicks = 50; // how often a plan is held against where the seen enemies fly now; the least time between two dodges
     private const long NearMm = 200_000;  // nearer than this a dodge comes too late
     private const long BetterPlaceMm = 100_000; // a place beside the ordered one is given up for one at least this much nearer to it
@@ -244,16 +244,12 @@ public sealed class SpaceBattle
         {
             if (_attacks.Near(s.Class, d)) { MakePlan(s, PlanReason.Target); return; }
         }
-        else if (s.Class.SideOn && !s.Holding)
+        // the way round is laid out two minutes ahead, and laid out on in good time
+        else if (s.Class.SideOn && (s.Holding || s.Plan.Arrive - Tick < RoundOnTicks))
         {
-            // a glide that has begun is not touched until the target is behind and out of reach
-            if (d <= s.Class.LongReachMm && Tick - s.Plan.Start - 1 > s.Plan.LastBurn) s.Passing = true;
-            if (s.Passing)
-            {
-                // unless the target comes so near that the two would meet
-                if (AttackFlights.Over(s.Class, s.M, t.M) || AttackFlights.Nearest(s.M, t.M) < _attacks.PassMm(s.Class) * TooNearPercent / 100) MakePlan(s, PlanReason.Target);
-                return;
-            }
+            s.LookAt = Tick + HoldThinkTicks;
+            MakePlan(s, PlanReason.Target);
+            return;
         }
         var e = s.Expected!.At(Tick - 1 - s.ExpectedFrom);
         // far away a small shift of the target does not matter yet
@@ -271,7 +267,7 @@ public sealed class SpaceBattle
         var t = _ships[s.Order!.Target];
         var q = Request(s, s.Order);
         var target = q.Movers.First(m => m.Id == t.Id);
-        s.Expected = target; s.ExpectedFrom = Tick - 1; s.Passing = s.Holding = s.BackingOff = s.Approaching = false;
+        s.Expected = target; s.ExpectedFrom = Tick - 1; s.Holding = s.BackingOff = s.Approaching = false;
         if (s.Class.SideOn)
         {
             if (!_attacks.Near(s.Class, Apart(s.M, t.M)))
@@ -279,8 +275,8 @@ public sealed class SpaceBattle
                 s.Approaching = true;
                 return _attacks.Hold(q, target, s.Class.LongReachMm);
             }
-            var pass = _attacks.Pass(q, target, ref s.PassSide);
-            if (pass != null) return pass;
+            var round = _planner.Round(q, target, ref s.PassSide);
+            if (round != null) return round;
             s.Holding = true;
             return _attacks.Hold(q, target, _attacks.PassMm(s.Class));
         }
@@ -344,6 +340,7 @@ public sealed class SpaceBattle
             if (s.Plan is not { } p) continue;
             int k = Tick - p.Start - 1;
             var step = p.Frames[k].M;
+            if (k == p.TurnBack) s.PassSide = -s.PassSide; // rule: m7-space-battle §10.3
             int by = Blocker(i, step, next);
             if (by == -1) { FreeNose(s, p, k, ref step); next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
             s.HeldBy = by == i ? -1 : by; s.TimesHeld++;
@@ -462,7 +459,7 @@ public sealed class SpaceBattle
         foreach (var s in _ships)
         {
             Add(s.M.X); Add(s.M.Y); Add(s.M.VX); Add(s.M.VY); Add(s.M.H); Add(s.M.W);
-            Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1); Add(s.LookAt); Add(s.DodgeAt); Add((s.BackingOff ? 1 : 0) + (s.Passing ? 2 : 0) + (s.Holding ? 4 : 0) + (s.Approaching ? 8 : 0));
+            Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1); Add(s.LookAt); Add(s.DodgeAt); Add(s.PassSide); Add((s.BackingOff ? 1 : 0) + (s.Holding ? 2 : 0) + (s.Approaching ? 4 : 0));
             Add(s.B.Main ? s.B.Back ? 2 : 1 : 0); Add(s.B.Jets ? 1 : 0); Add(Math.Min(s.B.MainTicks, 1000)); Add(Math.Min(s.B.JetTicks, 1000));
         }
         Add(_rng.Draws);

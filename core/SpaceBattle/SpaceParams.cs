@@ -32,8 +32,8 @@ public sealed record SpaceParams
     public int LightUpTightDegrees { get; init; } = 8;
     /// <summary>How far the brake jets may lean off straight back. Review. rule: m7-space-battle §4.2</summary>
     public int JetLeanDegrees { get; init; } = 45;
-    /// <summary>Switch: the jets lean only while the nose is ahead of the way in the direction of the turn. Review. rule: m7-space-battle §4.2</summary>
-    public bool JetsWaitForNose { get; init; } = false;
+    /// <summary>In a bend, while the nose is not yet round, the ship slides on with at least this share of its top speed. Review 2. rule: m7-space-battle §4.2</summary>
+    public int SlideFloorPercent { get; init; } = 12;
     /// <summary>Top speed astern, percent of top speed. Brief (M6). rule: m7-space-battle §4.5</summary>
     public int BackSpeedPercent { get; init; } = 50;
     /// <summary>A burn lasts at least this long, and so does the dark pause after it. Review. rule: m7-space-battle §4.9</summary>
@@ -70,6 +70,13 @@ public sealed record SpaceParams
     public int BackOffPercent { get; init; } = 70;
     /// <summary>Side on: passes the target at this share of good range. DEFAULT. rule: m7-space-battle §10.3</summary>
     public int PassPercent { get; init; } = 80;
+    /// <summary>Side on: a way that passes nearer or further than this is not glided, the ship burns round. Admiral 2026-12-23. rule: m7-space-battle §10.3</summary>
+    public int PassNearPercent { get; init; } = 65;
+    public int PassFarPercent { get; init; } = 95;
+    /// <summary>Side on: in the burn round the nose leaves the flank heading by at most this much. DEFAULT. rule: m7-space-battle §10.3</summary>
+    public int RoundLeanDegrees { get; init; } = 30;
+    /// <summary>Side on: the bend back to the other flank is flown at this share of top speed. DEFAULT, 30 or more. rule: m7-space-battle §10.3</summary>
+    public int RoundBendPercent { get; init; } = 60;
     /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
     public int ThreatPercent { get; init; } = 125;
 

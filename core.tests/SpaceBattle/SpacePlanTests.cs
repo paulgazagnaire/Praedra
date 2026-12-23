@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 14435146209771452349;
+    private const ulong DuelHash = 5995669774288261922;
 
     private static SB Duel()
     {
@@ -37,16 +37,6 @@ public class SpacePlanTests
     public void FiveHundredRandomRuns()
     {
         var s = SpaceRuns.Random(0, 500);
-        _out.WriteLine(Table(s));
-        NobodyIsTouched(s); EverybodyArrives(s); FlySmoothly(s);
-    }
-
-    // the same with the other version of the jets (JetsWaitForNose), as long as it is not decided
-    [Fact]
-    [Trait("Category", "Play")]
-    public void RandomRunsWithJetsThatWaitForTheNose()
-    {
-        var s = SpaceRuns.Random(0, 200, SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), Sheet.Params with { JetsWaitForNose = true }));
         _out.WriteLine(Table(s));
         NobodyIsTouched(s); EverybodyArrives(s); FlySmoothly(s);
     }
@@ -134,16 +124,21 @@ public class SpacePlanTests
         }
     }
 
-    // m7-space-battle T21, T59: a right angle at full speed, no corner, and not dead slow
+    // m7-space-battle T21, T59: a sharp turn at full speed, 5 km to go. No corner, never dead slow, the way bends after the nose, and hardly later than with
+    // jets that may lean before the nose has come round (freeSeconds, measured before that version was taken out)
     [Theory]
-    [InlineData("Mandate", 18, 440)]
-    [InlineData("Writ", 21, 170)]
-    [InlineData("Rake", 19, 290)]
-    [InlineData("Wasp", 22, 120)]
-    public void ARightAngleAtFullSpeed(string name, int slowestPercent, int fullAgain)
+    [InlineData("Mandate", 90, 91.5)]
+    [InlineData("Writ", 90, 88.1)]
+    [InlineData("Rake", 90, 78.3)]
+    [InlineData("Wasp", 90, 41.9)]
+    [InlineData("Mandate", 135, 116.4)]
+    [InlineData("Writ", 135, 98.6)]
+    [InlineData("Rake", 135, 95.2)]
+    [InlineData("Wasp", 135, 49.2)]
+    public void ASharpTurnAtFullSpeed(string name, int turn, double freeSeconds)
     {
         var b = In(Open, new SpaceStart(name, -3 * Km, 0, 0, true));
-        b.Submit(SpaceOrder.Move(0, (2 * Km, 0)));
+        b.Submit(SpaceOrder.Move(0, (-3 * Km + SpaceMath.Scale(5 * Km, SpaceMath.Sin(turn * Deg)), SpaceMath.Scale(5 * Km, SpaceMath.Cos(turn * Deg)))));
         long top = Sheet[name].TopSpeed, slowest = top;
         int full = 0, burns = 0;
         bool lit = false;
@@ -154,15 +149,19 @@ public class SpacePlanTests
             var s = b.Ships[0];
             if (s.Thrust.Main != 0 && !lit) { burns++; Assert.InRange(Off(s.Motion.H, SpaceMath.Direction(plan.GoalX - s.Motion.Xmm, plan.GoalY - s.Motion.Ymm)), 0, 36 * Deg); } // T6: lights near the way it must go
             lit = s.Thrust.Main != 0;
-            if (full == 0) { slowest = Math.Min(slowest, s.Motion.Speed); if (slowest < top / 2 && s.Motion.Speed > top * 98 / 100) full = b.Tick; }
+            if (full == 0)
+            {
+                slowest = Math.Min(slowest, s.Motion.Speed);
+                if (slowest < top / 2 && s.Motion.Speed > top * 98 / 100) full = b.Tick;
+                int ahead = SpaceMath.Delta(s.Motion.H, Way(s.Motion)); // both turns go to starboard: plus = the way is ahead of the nose
+                Assert.True(ahead <= 10 * Deg, $"the way is {ahead / Deg} degrees ahead of the nose at tick {b.Tick}");
+            }
             b.Step();
         }
         Assert.InRange(slowest * 100 / top, 10, 100);
         Assert.InRange(full, 1, 900);
         Assert.InRange(burns, 1, 3);
-        // the engine's own numbers, pinned loosely: what the film showed
-        Assert.InRange(slowest * 100 / top, slowestPercent - 3, slowestPercent + 3);
-        Assert.InRange(full, fullAgain - 30, fullAgain + 30);
+        Assert.InRange(b.Tick / 10.0, 0, freeSeconds + 5);
     }
 
     // m7-space-battle T22

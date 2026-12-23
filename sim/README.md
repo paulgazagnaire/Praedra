@@ -51,4 +51,5 @@ dotnet run --project sim -- space film [--out space-film.html] [--only <part of 
 ```
 
 `run` flies one scene of `data/design/space-scenes.csv` (m7-space-battle) with both sides on attack and writes its log (§16). No guns yet. `film` flies the
-set of runs the step 2 review asks for and writes one web page that plays them from above, at true speed or four times as fast, each run with its own button.
+duel of the first scene and a set of single manoeuvres and writes one web page that plays them from above, at true speed or four times as fast. It opens with
+the duel; the single runs are folded away below it.

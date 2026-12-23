@@ -143,8 +143,14 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
 {
     public const string File = "space-scenes.csv";
 
+    private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
+
+    public ImmutableArray<SpaceShape> Rocks { get => _rocks; init { _rocks = value; RockCircles = Circles(value); } }
+
     /// <summary>All rock circles in order of rock and row.</summary>
-    public ImmutableArray<Circle> RockCircles { get; } = Rocks.SelectMany(r => r.Circles).ToImmutableArray();
+    public ImmutableArray<Circle> RockCircles { get; private init; } = Circles(Rocks);
+
+    private static ImmutableArray<Circle> Circles(ImmutableArray<SpaceShape> rocks) => rocks.SelectMany(r => r.Circles).ToImmutableArray();
 
     public static SpaceScene Load(string designDir, string scene)
     {

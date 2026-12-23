@@ -247,4 +247,13 @@ public class SpaceFlightTests
         var code = new SpaceParams();
         foreach (var p in SpaceParams.Props()) Assert.Equal(p.GetValue(code), p.GetValue(Sheet.Params));
     }
+
+    // m7-space-battle §2.2: a scene with other rocks has the circles of those rocks
+    [Fact]
+    public void ASceneWithOtherRocksHasTheirCircles()
+    {
+        Assert.Equal(3, First.RockCircles.Length);
+        Assert.Empty((First with { Rocks = Open.Rocks }).RockCircles);
+        Assert.Equal(First.RockCircles.AsEnumerable(), (Open with { Rocks = First.Rocks }).RockCircles);
+    }
 }
