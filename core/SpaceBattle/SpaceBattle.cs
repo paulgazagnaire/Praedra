@@ -65,7 +65,7 @@ public sealed class SpaceBattle
     public IReadOnlyList<SpaceShip> Ships => _ships;
     public long PlanTrials => _planner.Trials;
     /// <summary>Plans made, by how far down the list the planner had to go. rule: m7-space-battle §7.4</summary>
-    public int[] PlansByKind { get; } = new int[5];
+    public int[] PlansByKind { get; } = new int[Enum.GetValues<PlanKind>().Length];
     /// <summary>The log of the battle, when one is kept. rule: m7-space-battle §16</summary>
     public SpaceLog? Log { get; init; }
 
@@ -303,7 +303,7 @@ public sealed class SpaceBattle
         {
             Add(s.M.X); Add(s.M.Y); Add(s.M.VX); Add(s.M.VY); Add(s.M.H); Add(s.M.W);
             Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1);
-            Add(s.B.Main ? 1 : 0); Add(s.B.Jets ? 1 : 0); Add(Math.Min(s.B.MainTicks, 1000)); Add(Math.Min(s.B.JetTicks, 1000));
+            Add(s.B.Main ? s.B.Back ? 2 : 1 : 0); Add(s.B.Jets ? 1 : 0); Add(Math.Min(s.B.MainTicks, 1000)); Add(Math.Min(s.B.JetTicks, 1000));
         }
         Add(_rng.Draws);
         return h;

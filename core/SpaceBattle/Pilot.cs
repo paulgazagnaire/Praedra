@@ -4,6 +4,8 @@ namespace Praedra.Core.SpaceBattle;
 public struct Burners
 {
     public bool Main, Jets;
+    /// <summary>The main burn pushes stern first.</summary>
+    public bool Back;
     /// <summary>Ticks since each was lit or went dark.</summary>
     public int MainTicks, JetTicks;
 
@@ -41,6 +43,7 @@ internal struct Pilot
     private readonly SpaceParams _p;
     private readonly Route _r;
     private readonly Style _s;
+    private readonly int _hits;
     private readonly long _top, _push, _cruise;
     private long _hopPush;
     private int _next;      // the corner the ship is on its way to
@@ -52,7 +55,7 @@ internal struct Pilot
 
     public Pilot(SpaceClass c, SpaceParams p, int engineHits, Route r, Style s, in Motion m, Burners b)
     {
-        _c = c; _p = p; _r = r; _s = s; B = b;
+        _c = c; _p = p; _r = r; _s = s; _hits = engineHits; B = b;
         _top = Flight.TopSpeed(c, engineHits);
         _push = Flight.MainPush(c, engineHits);
         if (s.Astern) { _top = _top * p.BackSpeedPercent / 100; _push = c.Push; }
@@ -106,8 +109,29 @@ internal struct Pilot
         return left;
     }
 
+    /// <summary>What a lit main engine still gives when it is no longer wanted but its two seconds are not over. rule: m7-space-battle §4.9</summary>
+    public static long LowPush(SpaceClass c, int engineHits, bool back) => (back ? -c.Push : Flight.MainPush(c, engineHits)) * LowPushPercent / 100;
+
     /// <summary>One tick at the helm. <paramref name="nose"/> is where the nose should go, or -1 when nothing needs it. Returns false once the ship lies at its goal.</summary>
     public bool Steer(in Motion m, out Thrust thrust, out int nose)
+    {
+        if (!(B.Main && B.Back != _s.Astern))
+        {
+            bool more = Helm(m, out thrust, out nose);
+            if (B.Main) B.Back = _s.Astern;
+            return more;
+        }
+        // a burn of the flight before, the other way along the keel: it runs out first. rule: m7-space-battle §4.9
+        var old = B;
+        B.Main = false; B.MainTicks = -1;
+        Helm(m, out thrust, out nose);
+        if (++old.MainTicks >= _p.MinBurnTicks) return true;
+        B.Main = true; B.MainTicks = old.MainTicks; B.Back = old.Back;
+        thrust = thrust with { Main = LowPush(_c, _hits, old.Back) };
+        return true;
+    }
+
+    private bool Helm(in Motion m, out Thrust thrust, out int nose)
     {
         if (B.MainTicks < 10_000) B.MainTicks++;
         if (B.JetTicks < 10_000) B.JetTicks++;
