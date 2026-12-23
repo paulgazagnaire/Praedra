@@ -1,0 +1,113 @@
+// A ship's hull in real light (checks L11 to L13): one low sun, its shadows, a weak sky, the light of fire nearby. The colour is the Ship
+// Designer's vertex colour; on top of it the designer's rolled plates, wear, soot and rust (logic.js "THE STEEL"), which fade out as they get
+// smaller than a pixel, so that nothing flickers. All the sunlight is worked out in one place, because the game's drawing mode adds separate
+// lights onto the finished picture.
+shader_type spatial;
+render_mode cull_disabled, ambient_light_disabled, specular_disabled, fog_disabled;
+#include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+uniform sampler2D steel : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceLook.Noise: cloud, fine, grain, scratches
+uniform float sun_strength = 5.0;       // every class has its own (check L11)
+uniform vec3 sky_light = vec3(0.10, 0.135, 0.15);
+uniform vec3 gas_light = vec3(0.07, 0.17, 0.145);
+uniform vec4 paint = vec4(0.62, 0.7, 0.3, 0.0); // the builder's word: light castings, painted parts, bare chips, rust
+uniform vec4 dark_from[8];              // places that see no sky, in units: a hangar, the gap between two shells. w = how dark
+uniform vec4 dark_to[8];
+uniform int dark_n = 0;
+uniform vec2 hot = vec2(1e5, 1e6);      // where the engine metal starts to colour and where it is hottest, along the ship (units, astern positive)
+uniform float stern = 1e5;                // where the engines burn (units along the ship); their light falls on the plates around them (check L15)
+uniform float engines_on = 1.0;
+uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
+uniform float fog_far = 0.0018;         // per unit of distance beyond fog_from
+uniform float fog_from = 160.0;
+#ifdef WRECK
+uniform float cut = 0.0;                // the hull is broken here (units along the ship)
+uniform float half_side = 1.0;          // +1 keeps the stern, -1 the bow
+uniform float glow_edge = 1.0;          // the torn edge still glows
+#endif
+
+varying vec3 v_p;
+varying vec3 v_n;
+varying vec3 v_albedo;
+varying vec3 v_sky;
+varying float v_metal;
+varying float v_rough;
+varying float v_fog;
+
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+void vertex() {
+	v_p = VERTEX / UNIT;
+	v_n = NORMAL;
+}
+
+void fragment() {
+	vec3 p = v_p, n = normalize(v_n);
+#ifdef WRECK
+	float edge = (p.z - cut - (texture(steel, p.xy * 0.13).r - 0.5) * 2.4 - (texture(steel, p.xy * 0.6).g - 0.5) * 0.5) * half_side;
+	if (edge < 0.0) discard;
+#endif
+	// flat coordinates on the plate: along the ship, and up or across it
+	vec2 q = abs(n.z) > 0.75 ? p.xy : vec2(p.z, dot(p, normalize(cross(n, vec3(0.0, 0.0, 1.0)) + 1e-5)));
+	float px = max(length(dFdx(q)), length(dFdy(q)));
+	float inside = 0.0;
+	for (int i = 0; i < dark_n; i++) {
+		vec3 a = smoothstep(dark_from[i].xyz - 0.05, dark_from[i].xyz + 0.05, p) * (1.0 - smoothstep(dark_to[i].xyz - 0.05, dark_to[i].xyz + 0.05, p));
+		inside = max(inside, a.x * a.y * a.z * dark_from[i].w);
+	}
+	vec4 A = texture(steel, q / 6.3 + 0.13), B = texture(steel, q / 1.7 + 0.37), C = texture(steel, q / vec2(2.9, 0.62));
+	// rows of rolled plate laid like brick, some cut in two
+	float row = floor(q.y / 0.43), qx = q.x + 7.3 * h1(vec2(row, 3.0)), cw = 0.95 + 0.5 * h1(vec2(row, 9.0)), col = floor(qx / cw);
+	vec2 f = vec2(fract(qx / cw) * cw, fract(q.y / 0.43) * 0.43);
+	float id = h1(vec2(col, row)), sd = min(min(f.x, cw - f.x), min(f.y, 0.43 - f.y));
+	if (id > 0.45) { float s = cw * (0.35 + 0.3 * h1(vec2(row, col))); sd = min(sd, abs(f.x - s)); if (f.x > s) id = h1(vec2(id * 91.0, col)); }
+	float seam = (1.0 - smoothstep(0.003, 0.003 + max(px, 0.002), sd)) * clamp(0.009 / px, 0.0, 1.0) * (1.0 - inside);
+	float plain = clamp(1.4 - px * 7.0, 0.35, 1.0); // from far away the plates calm down (check L13)
+
+	vec3 c = COLOR.rgb;
+	float top = max(c.r, max(c.g, c.b)), grey = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
+	float pt = smoothstep(0.3, 0.46, grey) * smoothstep(0.03, 0.07, top);        // painted
+	float ca = smoothstep(0.2, 0.27, top) * (1.0 - smoothstep(0.2, 0.36, grey)); // light castings
+	float keep = 1.0 - 0.55 * pt - 0.45 * ca;
+	c *= 1.0 + keep * plain * (0.24 * (1.0 - ca) * (id - 0.5) + 0.26 * (A.r - 0.5) + 0.18 * (B.r - 0.5));
+	c *= 1.0 - 0.07 * plain * smoothstep(0.45, 0.95, C.b);
+	c *= 1.0 - 0.34 * seam * (1.0 - 0.6 * pt) * (1.0 - ca);
+	float scratch = max(B.a * 0.9, C.a) * smoothstep(0.45, 0.75, A.r) * (1.0 - inside) * plain;
+	c = mix(c, max(c * 1.7, vec3(0.17, 0.18, 0.195)), 0.22 * scratch * step(0.0008, top));
+	if (paint.w > 0.0) { // years: rust runs down from the joints, dust lies in the lee
+		vec4 R1 = texture(steel, q / vec2(1.3, 5.5) + 0.23), R2 = texture(steel, q / 3.1 + 0.71);
+		float ru = smoothstep(0.5, 0.78, 0.55 * R1.g + 0.5 * R2.r + 0.12 * (1.0 - smoothstep(0.0, 0.08, sd))) * (1.0 - 0.8 * inside);
+		c = mix(c, vec3(0.085, 0.042, 0.022) * (0.7 + 0.8 * B.r), clamp(paint.w * ru, 0.0, 0.9) * step(0.004, top));
+	}
+	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 * (B.r - 0.5));
+	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
+	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
+#ifdef WRECK
+	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
+	EMISSION = given(vec3(6.0, 3.6, 1.3) * glow_edge * (1.0 - smoothstep(0.0, 0.28, edge)));
+#endif
+	v_albedo = c;
+	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
+	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside);
+	v_sky += vec3(0.16, 0.62, 1.35) * engines_on * exp(-abs(stern - p.z) * 1.1) * (1.0 - 0.7 * inside) * 2.4;
+	v_fog = clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
+	ALBEDO = vec3(1.0);
+}
+
+void light() {
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	vec3 matt = v_albedo * (1.0 - v_metal);
+	if (LIGHT_IS_DIRECTIONAL) {
+		vec3 h = normalize(LIGHT + VIEW);
+		float nh = clamp(dot(NORMAL, h), 0.0, 1.0), nv = max(dot(NORMAL, VIEW), 0.05), a = v_rough * v_rough, a2 = a * a;
+		float dn = nh * nh * (a2 - 1.0) + 1.0, k = 0.5 * a;
+		float ggx = a2 / (dn * dn) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+		vec3 f0 = mix(vec3(0.04), v_albedo, v_metal);
+		vec3 sun = sun_colour * sun_strength * nl * ATTENUATION;
+		vec3 c = matt * (sun + v_sky) + min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5;
+		DIFFUSE_LIGHT += mix(c, fog_colour, v_fog);
+	} else {
+		DIFFUSE_LIGHT += added((matt + 0.02) * LIGHT_COLOR * (ATTENUATION * (nl * 0.85 + 0.15) / PI), 1.0) ;
+	}
+}

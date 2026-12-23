@@ -1,0 +1,41 @@
+using System;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>Everything that burns, flies or glows: one draw for all of it (space_fx.gdshader). Filled anew every frame. Lengths in metres.</summary>
+public partial class SpaceFx : MultiMeshInstance3D
+{
+    const int Most = 6000, Stride = 20;
+    readonly float[] _buf = new float[Most * Stride]; int _n; readonly ShaderMaterial _mat;
+    public int Count => _n;
+
+    public SpaceFx()
+    {
+        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.SetShaderParameter("noise", SpaceLook.Noise);
+        var quad = new QuadMesh { Size = new Vector2(2, 2), Material = _mat };
+        Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Most, VisibleInstanceCount = 0 };
+        CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
+    }
+
+    public void Begin() => _n = 0;
+    public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
+
+    void Put(Vector3 at, Vector3 along, float w0, float w1, Vector3 c, float a, float kind, float seed, float z, float soft)
+    {
+        if (_n >= Most) return; int k = _n++ * Stride; var b = _buf;
+        b[k] = along.X; b[k + 1] = w0; b[k + 2] = 0; b[k + 3] = at.X; b[k + 4] = along.Y; b[k + 5] = w1; b[k + 6] = 0; b[k + 7] = at.Y; b[k + 8] = along.Z; b[k + 9] = 0; b[k + 10] = 1; b[k + 11] = at.Z;
+        b[k + 12] = c.X; b[k + 13] = c.Y; b[k + 14] = c.Z; b[k + 15] = a; b[k + 16] = kind; b[k + 17] = seed; b[k + 18] = z; b[k + 19] = soft;
+    }
+
+    /// <summary>An engine's flame, from its mouth backwards.</summary>
+    public void Flame(Vector3 from, Vector3 to, float half, Vector3 c, float seed) => Put(from, to - from, half, half * 0.75f, c, 1, 0, seed, 0, 0);
+    /// <summary>A soft ball of light.</summary>
+    public void Glow(Vector3 p, float r, Vector3 c, float core, float soft = 30) => Put(p, Vector3.Right, r, 0, c, core, 1, 0, 0, soft);
+    /// <summary>A hard bright streak, from its tail to its head.</summary>
+    public void Streak(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 0, 0);
+    /// <summary>The thin wavering trail of a shell; it is brightest at the shell.</summary>
+    public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
+    /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>
+    public void Puff(Vector3 p, float r, Vector3 smoke, float a, float seed, float heat, float turn = 0, float soft = 30) => Put(p, Vector3.Right, r, turn, smoke, a, 4, seed, heat, soft);
+}

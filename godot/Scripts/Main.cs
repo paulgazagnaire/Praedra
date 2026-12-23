@@ -36,6 +36,10 @@ public partial class Main : Control
         if (Arg("--planet-shots") is string shotDir) { PlanetShots(shotDir); return; }
         // the tactical space battle, step 1: the battle drawing test and the ship model line-up (Scripts/Battle/)
         if (_args.Contains("--battle-bench")) { ShowBench(); return; }
+        // the new space battle (Scripts/Battle/Space/): one still of its scene for review
+        if (_args.Contains("--light-test") || _args.Contains("--light-test-child")) { ShowLightTest(); return; }
+        if (_args.Contains("--light-test-click")) { ShowBattleSetup(); Battle.Space.LightTestClick.Start(this); return; }
+        if (Arg("--space-still") is string still) { Swap(new Battle.Space.SpaceStill { Path = still }); return; }
         // the tactical space battle, step 2: the battle test mode, its scripted checks and review pictures (Scripts/Battle/Tactical/)
         if (float.TryParse(Arg("--battle-pitch"), NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch)) Battle.TacticalScreen.Pitch = (Battle.TacticalScreen.PitchOverride = pitch).Value;
         if (Arg("--battle-script") is string script)
@@ -118,7 +122,16 @@ public partial class Main : Control
         setup.Back += () => ShowMenu();
         setup.Fight += s => ShowBattle(s);
         setup.DrawingTest += () => ShowBench(true);
+        setup.LightTest += ShowLightTest;
         Swap(setup);
+    }
+
+    /// <summary>The speed test of the new space battle's look (Scripts/Battle/Space/LightTest.cs).</summary>
+    void ShowLightTest()
+    {
+        var test = new Battle.Space.LightTest();
+        test.Done += ShowBattleSetup;
+        Swap(test);
     }
 
     void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)

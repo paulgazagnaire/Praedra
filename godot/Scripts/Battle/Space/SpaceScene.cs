@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>One ship of the scene and how it lies there. Units of 45 m and degrees, as in the target pictures: yaw 0 looks along +X, counter-clockwise.</summary>
+public sealed class SpaceShip
+{
+    public SpaceShips.Kind Kind; public bool You; public Node3D Node; public Vector3 Home; public float Yaw, Bank, Phase;
+    public Vector3 Forward => -Node.Basis.Z.Normalized();
+    public Vector3 World(Vector3 local) => Node.Transform * local;
+    /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
+    public void Pose(float t, float sway)
+    {
+        var b = Basis.FromEuler(new Vector3(0, Mathf.DegToRad(Yaw - 90 + sway * 6 * Mathf.Sin(t * 0.11f + Phase)), 0)) * new Basis(Vector3.Back, Mathf.DegToRad(-Bank - sway * 4 * Mathf.Sin(t * 0.17f + Phase * 2)));
+        Node.Transform = new Transform3D(b, Home - b.Z * (sway * 600 * Mathf.Sin(t * 0.13f + Phase)));
+    }
+}
+
+/// <summary>What of the scene is on: the build-up's step and the price list's switches (28-work-order-screen-light-test.md).</summary>
+public sealed record SpaceParts(int Step = 7, bool Gas = true, bool Dots = true, bool Specks = true, bool Shadows = true, bool Glow = true, bool Edges = true, bool FireLight = true, float Sharp = 1);
+
+/// <summary>
+/// The new space battle's scene (draft for the light test): space with a planet's rim far below, the gas sheet with its dots, specks, one low sun, asteroids, ships that take
+/// and throw shadows, a cloud, glow, lines, fire. It stands beside the old battle screen and shares nothing with it but the models of the classes that have no new one yet.
+/// Nothing here decides a rule: ships sway about their places and shots are decoration.
+/// </summary>
+public partial class SpaceScene : Node3D
+{
+    public Camera3D Cam { get; private set; }
+    public readonly List<SpaceShip> Ships = new();
+    public SpaceFx Fx { get; private set; }
+    public SpaceField Field { get; private set; }
+    public SpaceFight Fight { get; private set; }
+    public SpaceParts Parts { get; private set; } = new();
+    /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
+    public float Turn, Across = 10000;
+    /// <summary>Seconds of the scene's own clock.</summary>
+    public float Now = 30;
+
+    DirectionalLight3D _sun; Godot.Environment _env; MeshInstance3D _gas; Node3D _rockRoot, _speckRoot, _firstShips, _moreShips; SpaceLines _lines, _linesAll; SpaceCloud _cloud;
+    readonly List<OmniLight3D> _lamps = new(); readonly List<(ShaderMaterial m, SpaceRocks.Size s)> _rockMats = new(); ShaderMaterial _gasMat, _speckMat; bool _close;
+    readonly List<SpaceShip> _all = new(); ShaderMaterial[] _gasSeen; // every material that draws gas
+
+    // where the four ships of the first scene lie in the target pictures: x, z, yaw, bank
+    static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] First = { ("Mandate", true, -46, 17, 24, 2), ("Writ", true, -22, 27, 30, -3), ("Rake", false, 30, -14, 112, 3), ("Wasp", false, 14, 9, 192, -16) };
+    static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] FirstClose = { ("Mandate", true, -19, 8.5f, 31, 2), ("Writ", true, -3.5f, 15.5f, 37, -3), ("Rake", false, 27, -16.5f, 118, 3), ("Wasp", false, 19.5f, 9.5f, 196, -16) };
+    // the other twelve of the worst case: eight a side with an Edict and a Barricade among them
+    static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] More =
+    {
+        ("Edict", true, -34, 52, 26, 0), ("Mandate II", true, -20, -2, 18, 2), ("Decree", true, 14, 46, 52, -2), ("Warrant", true, -44, -12, 12, 4), ("Injunction", true, 2, 26, 40, 0), ("Writ", true, 34, 58, 60, -4),
+        ("Barricade", false, 66, -22, 196, 2), ("Homeward", false, 46, -44, 214, -2), ("Jubilee", false, 18, -32, 224, 3), ("Nest", false, 92, -36, 205, 0), ("Rake", false, 50, 6, 172, -3), ("Wasp", false, 34, 14, 214, 12),
+    };
+
+    /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
+    public void Build(bool closeUp = false)
+    {
+        _close = closeUp;
+        Cam = new Camera3D { Fov = SpaceLook.Fov, Current = true }; AddChild(Cam);
+        _env = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Disabled, ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled,
+            TonemapMode = Godot.Environment.ToneMapper.Reinhardt, TonemapWhite = SpaceLook.White, TonemapExposure = 0.94f,
+        };
+        AddChild(new WorldEnvironment { Environment = _env });
+        _sun = new DirectionalLight3D { LightEnergy = 1, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, ShadowBias = 0.06f, ShadowNormalBias = 0.8f, ShadowBlur = 4f, DirectionalShadowFadeStart = 1, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly };
+        AddChild(_sun); _sun.LookAtFromPosition(Vector3.Zero, -SpaceLook.Sun, Vector3.Up);
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftMedium); RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
+        AddChild(Field = new SpaceField());
+
+        _gasMat = new ShaderMaterial();
+        _gas = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(120000, 120000), SubdivideDepth = 24, SubdivideWidth = 24, Material = _gasMat }, Position = new Vector3(0, SpaceLook.GasY, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true };
+        AddChild(_gas);
+
+        AddChild(_rockRoot = new Node3D()); var rocks = closeUp ? SpaceRocks.CloseUp() : SpaceRocks.Field(); SpaceRocks.Prepare(rocks);
+        foreach (var size in Enum.GetValues<SpaceRocks.Size>())
+        {
+            var m = new ShaderMaterial(); _rockMats.Add((m, size));
+            foreach (var r in rocks.Where(r => r.Size == size)) _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(r), Transform = SpaceRocks.Place(r), MaterialOverride = m });
+        }
+        AddChild(_firstShips = new Node3D()); AddChild(_moreShips = new Node3D());
+        AddChild(_lines = new SpaceLines()); AddChild(_linesAll = new SpaceLines());
+        foreach (var s in closeUp ? FirstClose : First) Enter(s, _firstShips, _lines);
+        if (!closeUp) foreach (var s in More) Enter(s, _moreShips, _linesAll);
+        _lines.Reach(_all[1].Node, "CIWS", true, 1700);
+
+        _speckMat = new ShaderMaterial(); AddChild(_speckRoot = new Node3D());
+        bool Taken(Vector3 p) => _all.Any(s => { var e = p - s.Home; float a = Math.Clamp(e.Dot(s.Forward), -s.Kind.Length * 0.55f, s.Kind.Length * 0.55f); return (e - s.Forward * a).Length() < s.Kind.Length * 0.16f + 160; });
+        foreach (var m in closeUp ? SpaceRocks.Specks(2600, _speckMat, Taken, 95, 15, 0.55f) : SpaceRocks.Specks(3000, _speckMat, Taken)) _speckRoot.AddChild(m);
+
+        // the cloud of the target pictures: middle, three radii (units); its underside stands in the gas
+        var at = closeUp ? new Vector3(-43, SpaceLook.GasY / SpaceLook.Unit + 0.6f, 26.5f) : new Vector3(-84, SpaceLook.GasY / SpaceLook.Unit + 0.6f, 38); var radii = closeUp ? new Vector3(14.5f, 6.2f, 12) : new Vector3(27, 7.5f, 19);
+        AddChild(_cloud = new SpaceCloud(at, radii, closeUp ? 1f : 0.62f, closeUp ? 3.0f : 1.7f)); _cloudAt = new Vector4(at.X, at.Z, radii.X, radii.Z);
+        AddChild(Fx = new SpaceFx());
+        for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 1.2f }; _lamps.Add(l); AddChild(l); }
+        _gasSeen = _rockMats.Select(r => r.m).Append(_gasMat).Append(_cloud.Mat).ToArray(); Fight = new SpaceFight(this, _moreShips);
+        Set(new SpaceParts());
+    }
+    Vector4 _cloudAt;
+
+    void Enter((string cls, bool you, float x, float z, float yaw, float bank) s, Node3D root, SpaceLines lines)
+    {
+        var k = SpaceShips.Get(s.cls); var ship = new SpaceShip { Kind = k, You = s.you, Node = SpaceShips.Spawn(k), Yaw = s.yaw, Bank = s.bank, Home = new Vector3(s.x, 0, s.z) * SpaceLook.Unit, Phase = _all.Count * 1.7f };
+        root.AddChild(ship.Node); ship.Pose(0, 0); _all.Add(ship);
+        lines.Ship(ship.Node, s.cls, s.you, k.Length * 0.57f + 70, k.Length > 600 ? 1 : 0.8f, k.Length > 600);
+    }
+
+    // ---------------------------------------------------------------- what is on
+
+    public void Set(SpaceParts p)
+    {
+        Parts = p; int n = p.Step; var vp = GetViewport();
+        bool dots = p.Dots, fire = p.FireLight && n >= 4, gas = p.Gas && n >= 2;
+        string[] Off(params (bool off, string name)[] q) => q.Where(x => x.off).Select(x => x.name).ToArray();
+        _gasMat.Shader = SpaceLook.Shader("space_gas", Off((!gas, "NO_GAS"), (!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT"))); SpaceLook.Common(_gasMat);
+        foreach (var (m, size) in _rockMats)
+        {
+            m.Shader = SpaceLook.Shader("space_rock", Off((!gas, "NO_GAS"), (!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT"))); SpaceLook.Common(m);
+            m.SetShaderParameter("rough", SpaceLook.RockSkin); m.SetShaderParameter("grain", size switch { SpaceRocks.Size.Large => 1.9f, SpaceRocks.Size.Medium => 1.1f, _ => 0.7f });
+        }
+        _speckMat.Shader = SpaceLook.Shader("space_speck", Off((!fire, "NO_FIRE_LIGHT"))); SpaceLook.Common(_speckMat);
+        _cloud.Mat.Shader = SpaceLook.Shader("space_cloud", Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
+        var light = Field.GetTexture();
+        foreach (var m in _rockMats.Select(r => r.m).Append(_gasMat).Append(_speckMat).Append(_cloud.Mat))
+        {
+            m.SetShaderParameter("field_map", light); m.SetShaderParameter("field_span", SpaceField.Span / SpaceLook.Unit);
+            m.SetShaderParameter("planet", _close ? new Vector4(84, 64, 74, -34) : new Vector4(176, 150, 150, -34)); m.SetShaderParameter("sun_fade", _close ? 0.0094f : 0.0038f);
+            if (m != _cloud.Mat) m.SetShaderParameter("cloud_at", n >= 6 ? _cloudAt : Vector4.Zero);
+        }
+        bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
+        Field.RenderTargetUpdateMode = told ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Once;
+        _speckRoot.Visible = n >= 2 && p.Specks; _rockRoot.Visible = n >= 3; _firstShips.Visible = _lines.Visible = n >= 4; _moreShips.Visible = _linesAll.Visible = n >= 7; _cloud.Visible = n >= 6; Fx.Visible = n >= 4;
+        _sun.ShadowEnabled = n >= 3 && p.Shadows;
+        bool glow = n >= 5 && p.Glow; _env.GlowEnabled = glow;
+        vp.Msaa3D = n >= 5 && p.Edges ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
+        vp.Scaling3DScale = p.Sharp;
+        Ships.Clear(); if (n >= 4) Ships.AddRange(n >= 7 ? _all : _all.Take(4));
+        foreach (var l in _lamps) l.Visible = false;
+        bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
+        // the glow: a tight one round every light and a wide weak one (scene.js: three widths, 0.10, 0.13, 0.16)
+        _env.GlowNormalized = false; _env.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive; _env.GlowIntensity = compat ? 0.55f : 0.75f; _env.GlowStrength = 1.0f; _env.GlowBloom = 0; _env.GlowHdrThreshold = compat ? 0.78f : 1.0f; _env.GlowHdrScale = 2; _env.GlowHdrLuminanceCap = 12;
+        for (int i = 0; i < 7; i++) _env.SetGlowLevel(i, i switch { 0 => 0.6f, 1 => 0.8f, 2 => 0.9f, 3 => 0.8f, 4 => 0.6f, _ => 0f });
+    }
+
+    /// <summary>When the scene leaves, the screen's own settings go back to what the game had.</summary>
+    public override void _ExitTree() { var vp = GetViewport(); vp.Msaa3D = Viewport.Msaa.Disabled; vp.Scaling3DScale = 1; }
+
+    // ---------------------------------------------------------------- every picture
+
+    /// <summary>Lets the scene's clock run and draws the moment. frozen: the ships lie exactly as in the target pictures (stills).</summary>
+    public void Advance(float dt, bool frozen = false)
+    {
+        Now += dt; Place(); float t = Now;
+        float dot = Math.Max(2, MathF.Round(2 * Size().X / 1920f * Parts.Sharp)); foreach (var m in _gasSeen) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("drift", t); }
+        if (Parts.Step < 4) return;
+        Fx.Begin(); Field.Begin(); _lampN = 0;
+        foreach (var s in Ships) s.Pose(t, frozen ? 0 : 1);
+        if (Parts.Step >= 7) Fight.Draw(t); else if (frozen) TargetFire();
+        foreach (var s in Ships) if (s.Node.Visible) Engines(s);
+        for (int i = _lampN; i < _lamps.Count; i++) _lamps[i].Visible = false;
+        Fx.End(); Field.End();
+        float scale = Size().X / 1920f * Parts.Sharp; _lines.Follow(Mathf.DegToRad(Turn), scale); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale);
+    }
+
+    Vector2 Size() { var vp = GetViewport(); return vp is Window w ? w.Size : vp.GetVisibleRect().Size; }
+
+    /// <summary>The camera: slant 52 degrees, turning about the middle of the field.</summary>
+    void Place()
+    {
+        var size = Size(); float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), dist = Across > 0 ? Across / (2 * half * aspect) : WholeField(aspect, half);
+        float s = Mathf.DegToRad(SpaceLook.Slant), a = Mathf.DegToRad(Turn);
+        Cam.Near = dist * 0.42f; Cam.Far = dist * 3.2f; Cam.Position = new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)) * dist; Cam.LookAt(Vector3.Zero, Vector3.Up);
+        _sun.DirectionalShadowMaxDistance = dist * (Across > 0 ? 1.55f : 1.5f);
+        float unit = dist / SpaceLook.Unit; // haze: what is far away fades a little (scene.js "composite")
+        if (Mathf.Abs(unit - _hazeFor) > 0.5f)
+        {
+            _hazeFor = unit; foreach (var m in _rockMats.Select(r => r.m).Concat(_all.Select(q => q.Kind.Hull))) { m.SetShaderParameter("fog_from", unit * 0.72f); m.SetShaderParameter("fog_far", 0.42f / unit); }
+        }
+    }
+    float _hazeFor = -1;
+
+    /// <summary>How far away the camera has to be for the whole field to fit into the picture.</summary>
+    static float WholeField(float aspect, float half)
+    {
+        float s = Mathf.DegToRad(SpaceLook.Slant), lo = 8000, hi = 90000;
+        for (int i = 0; i < 24; i++)
+        {
+            float d = (lo + hi) / 2; bool fits = true;
+            for (int k = 0; k < 36 && fits; k++)
+            {
+                float a = Mathf.Tau * k / 36, x = Mathf.Sin(a) * SpaceLook.FieldRadius, z = Mathf.Cos(a) * SpaceLook.FieldRadius, deep = d - z * Mathf.Cos(s), up = -z * Mathf.Sin(s);
+                fits = Math.Abs(x) < deep * half * aspect * 0.97f && Math.Abs(up) < deep * half * 0.97f;
+            }
+            if (fits) hi = d; else lo = d;
+        }
+        return hi;
+    }
+
+    /// <summary>What checks L3, L4 and L5 ask, read off the finished scene: how deep the gas lies, how high the sun stands, how long each rock's shadow on the gas is beside the rock's own width.</summary>
+    public string Measured()
+    {
+        var to = _sun.GlobalBasis.Z.Normalized(); var flat = new Vector3(to.X, 0, to.Z).Normalized(); var side = flat.Cross(Vector3.Up); var all = new List<string>(); float gas = _gas.GlobalPosition.Y;
+        foreach (var r in _rockRoot.GetChildren().OfType<MeshInstance3D>())
+        {
+            float left = 1e9f, right = -1e9f, foot = 1e9f, tip = 1e9f; // along the ground, away from the sun is negative
+            foreach (var v in ((ArrayMesh)r.Mesh).SurfaceGetArrays(0)[(int)Mesh.ArrayType.Vertex].AsVector3Array())
+            {
+                var p = r.GlobalTransform * v; if (p.Y < gas) continue; float s = p.Dot(side), f = p.Dot(flat); left = Math.Min(left, s); right = Math.Max(right, s); foot = Math.Min(foot, f); tip = Math.Min(tip, f - (p.Y - gas) / to.Y * new Vector2(to.X, to.Z).Length());
+            }
+            if (right > left) all.Add($"{right - left:0} m wide, shadow {foot - tip:0} m ({(foot - tip) / (right - left):0.0})");
+        }
+        return $"L3 gas {-gas:0} m below the ships. L4 sun {Mathf.RadToDeg(Mathf.Asin(to.Y)):0.0} degrees up. L5 " + all.Count + " of " + _rockRoot.GetChildCount() + " rocks stand out of the gas: " + string.Join("; ", all);
+    }
+
+    int _lampN;
+    /// <summary>Real light on the hulls near a fire. The eight most important ones of the moment get one; the gas hears of all of them (SpaceField).</summary>
+    public void Lamp(Vector3 p, Vector3 colour, float power, float range)
+    {
+        if (!Parts.FireLight || _lampN >= _lamps.Count || power <= 0.01f) return; var l = _lamps[_lampN++];
+        l.Position = p; l.LightColor = new Color(colour.X, colour.Y, colour.Z); l.LightEnergy = power; l.OmniRange = range; l.Visible = true;
+    }
+
+    // flame length, half width, brightness of the four ships as in the target pictures (units); a class that is not in here gets them from its size
+    static readonly Dictionary<string, (float len, float half, float k)> Burn = new(StringComparer.Ordinal) { ["Mandate"] = (4.6f, 0.62f, 1.5f), ["Wasp"] = (3.4f, 0.36f, 1.7f), ["Writ"] = (1.7f, 0.24f, 1.3f), ["Rake"] = (2.6f, 0.46f, 1.4f) };
+
+    /// <summary>Engines (check L15): a thin wavering flame each, blue-white for both sides, their light on the gas, and the wake the ship leaves in it (L20).</summary>
+    void Engines(SpaceShip s)
+    {
+        const float U = SpaceLook.Unit; var k = s.Kind; var f = s.Forward;
+        var (len, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (Math.Clamp(k.Length * 0.17f, 60, 420) / U, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f);
+        for (int i = 0; i < k.Engines.Length; i++)
+        {
+            var p = s.World(k.Engines[i]);
+            Fx.Flame(p + f * 0.12f * U, p - f * len * U, half * U, SpaceLook.Engine * b * 0.7f, 0.13f * i + 0.31f + s.Phase); Fx.Glow(p - f * 0.15f * U, half * 3.0f * U, SpaceLook.Engine * b * 0.36f, 0.9f, 27);
+        }
+        var stern = s.World(new Vector3(0, 0, k.Length * 0.5f)); float w = k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) };
+        if (Parts.FireLight) Field.Light(stern - f * len * 0.3f * U, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f), Math.Max(4.5f, w * 2.1f) * U);
+        Field.Wake(s.Node.Position - f * k.Length * 0.3f, f, w * U, k.Name == "Rake" ? 0.4f : 1);
+    }
+
+    // ---------------------------------------------------------------- the target pictures' own moment (stills)
+
+    /// <summary>The very moment of the target pictures: shells in the air, the Writ's CIWS, a muzzle flash, the hit on the Rake and her older wound (scene.js "effects"). Only the stills we lay beside them use it.</summary>
+    void TargetFire()
+    {
+        const float U = SpaceLook.Unit; var r = SpaceLook.Rng(77); float R() => (float)r(); SpaceShip m = Ships[0], wr = Ships[1], rk = Ships[2], ws = Ships[3];
+        // a place on a ship in the canvas's units: bow, up, starboard
+        Vector3 At(SpaceShip s, float x, float y, float z) => s.World(new Vector3(z, y, -x) * U);
+        Vector3 V(float x, float y, float z) => new Vector3(x, y, z) * U;
+        var hit = At(rk, -1.6f, 1.0f, -3.3f); var muz = At(m, 8.3f, 1.96f, -0.72f);
+        void Shell(Vector3 a, Vector3 b, float t, Vector3 tint, float seed, float al = 1)
+        {
+            var d = (b - a).Normalized(); Vector3 p = a.Lerp(b, t), tail = a.Lerp(b, Math.Max(0, t - 0.62f));
+            Fx.Trail(tail, p, 0.42f * U, 0.16f * U, tint * 0.55f + Vector3.One * 0.05f, 0.85f * al, seed, 0.55f); Fx.Streak(p - d * 3.7f * U, p, 0.05f * U, 0.115f * U, new(7.5f, 7.4f, 7.0f), al); Fx.Glow(p - d * 0.25f * U, 0.85f * U, new(0.55f, 0.55f, 0.50f), 0.5f, 0);
+        }
+        Vector3 On(float x, float z) => At(rk, x, 1, z); var you = SpaceLook.You; var foe = SpaceLook.Foe;
+        Shell(muz, On(-2.2f, -3), 0.17f, you, 0.21f); Shell(At(m, 8.3f, 1.96f, 0.8f), On(2.6f, -3), 0.46f, you, 0.53f); Shell(At(m, 5.5f, 1.8f, -2), On(1.2f, -3.4f), 0.72f, you, 0.87f);
+        Shell(At(rk, 3.77f, 0.9f, -2.9f), At(m, 4, 1.6f, 0.6f), 0.36f, foe, 0.36f); Shell(At(rk, -0.25f, 0.9f, -2.9f), At(m, -2, 1.6f, 2), 0.62f, foe, 0.64f);
+        { var a = At(rk, 1.76f, 0.9f, -2.9f); Shell(a, a.Lerp(At(m, 9.5f, 0.5f, -6.5f), 1.32f), 0.93f, foe, 0.12f, 0.8f); }
+        Muzzle(muz, (On(0, 0) - muz).Normalized(), 1, 1);
+        { // the Writ's CIWS at the Wasp running past
+            var to = ws.Node.Position; float[][] guns = { new[] { 1.9f, 0.7f, 0.6f }, new[] { -1.9f, 0.7f, 0.6f }, new[] { 1.9f, 0.7f, -0.6f } };
+            foreach (var g in guns)
+            {
+                var a = At(wr, g[0], g[1], g[2]); var d0 = (to - a).Normalized(); float far = a.DistanceTo(to);
+                for (int i = 0; i < 13; i++) { float t = (i + 0.55f * R()) / 12 * 1.12f; const float sp = 0.055f; var d = (d0 + new Vector3((R() - 0.5f) * sp * 2.4f, (R() - 0.5f) * sp, (R() - 0.5f) * sp * 2.4f)).Normalized(); var p = a + d * (U + t * far); Speck(p, d); }
+                Fx.Glow(a + d0 * 0.35f * U, 0.30f * U, new(1.5f, 1.5f, 1.35f), 1, 13); Fx.Streak(a + d0 * 0.1f * U, a + d0 * 0.75f * U, 0.09f * U, 0.02f * U, new(4, 4, 3.4f));
+            }
+        }
+        { // the hit on the Rake
+            var a = (m.Node.Position - hit).Normalized();
+            for (int i = 0; i < 5; i++) Fx.Puff(hit + V((R() - 0.5f) * 3.4f, 1.2f + i * 0.55f + R() * 0.6f, (R() - 0.5f) * 2.4f - 0.5f * i), (1.5f + 0.3f * i) * U, new(0.034f, 0.036f, 0.036f), 0.40f, R(), 0.08f, 0, 36);
+            Fx.Glow(hit + a * 0.6f * U, 7 * U, new(1.05f, 0.72f, 0.34f), 0.45f, 90); var f0 = rk.Forward;
+            void P(float al, float outw, float up, float rr, float sd, float st) => Fx.Puff(hit + f0 * al * U + a * outw * U + V(0, up, 0), rr * U, new(0.055f, 0.048f, 0.042f), 1, sd, st, 0, 27);
+            P(1.5f, 0.1f, 0.9f, 1.5f, 0.11f, 0.50f); P(-1.3f, 0.2f, 0.7f, 1.5f, 0.29f, 0.62f); P(0.7f, 1.1f, 1.0f, 1.7f, 0.71f, 0.72f); P(-0.4f, 1.7f, 0.5f, 1.4f, 0.93f, 0.66f); P(0.1f, 0.6f, 0.9f, 2.1f, 0.37f, 1.02f); P(0, 0.7f, 0.8f, 1.3f, 0.55f, 1.25f);
+            for (int i = 0; i < 70; i++) { var d = (a * 0.9f + new Vector3((R() - 0.5f) * 1.7f, (R() - 0.25f) * 1.5f, (R() - 0.5f) * 1.7f)).Normalized(); float l0 = 1 + R() * R() * 7.5f, ln = 0.35f + R() * 1.1f; var p = hit + d * l0 * U; Fx.Streak(p, p + d * ln * U, 0.018f * U, 0.05f * U, new(5.5f, 3.9f, 1.9f), 0.5f + 0.7f * R()); }
+            Field.Light(hit, new Vector3(1.0f, 0.70f, 0.33f) * 30, 11.5f * U); Field.Hole(hit, 6.2f * U, 1, 1); Lamp(hit + a * 1.5f * U + V(0, 1.5f, 0), new(1.0f, 0.70f, 0.33f), 9, 26 * U);
+        }
+        { // an older wound on the Rake that still smokes
+            var w = At(rk, -5.0f, 1.2f, -2.2f); var dr = (-rk.Forward + new Vector3(0.15f, 0.25f, 0.1f)).Normalized();
+            for (int i = 0; i < 11; i++) Fx.Puff(w + dr * i * 1.05f * U + V((R() - 0.5f) * 0.175f * i, 0.12f * i, (R() - 0.5f) * 0.175f * i), (0.65f + 0.17f * i) * U, new(0.020f, 0.022f, 0.023f), 0.62f * (1 - i / 12.5f), R(), i == 0 ? 0.9f : 0, 0, 27);
+            Fx.Glow(w, 0.8f * U, new(0.9f, 0.6f, 0.25f), 0.8f, 18);
+        }
+    }
+
+    /// <summary>A CIWS slug in flight (check K1).</summary>
+    public void Speck(Vector3 p, Vector3 d) => Fx.Streak(p - d * 28, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f));
+
+    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then a grey puff that drifts for a second. flash 1 to 0, puff 1 to 0.</summary>
+    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff)
+    {
+        const float U = SpaceLook.Unit; var p = at + d * 0.35f * U;
+        if (flash > 0)
+        {
+            Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);
+            if (Parts.FireLight) Field.Light(p, new Vector3(0.62f, 0.8f, 1.0f) * 9 * flash, 6.5f * U); Lamp(p, new(0.62f, 0.8f, 1.0f), 7 * flash, 15 * U);
+        }
+        if (puff > 0) Fx.Puff(p + d * (1.6f - 0.7f * puff) * U, (1.9f - 0.9f * puff) * U, new(0.13f, 0.15f, 0.16f), 0.45f * puff, 0.4f, 0, 0, 27);
+    }
+}

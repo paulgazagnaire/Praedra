@@ -1,0 +1,57 @@
+using System;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>The gas's memory (checks L16 and L20): a picture of the field from above, drawn anew every frame. Its left half holds the light that falls on the gas,
+/// its right half the holes and wakes in it. The gas, the rocks and the specks look their light up in it, so a hundred muzzle flashes cost no more than one.</summary>
+public partial class SpaceField : SubViewport
+{
+    public const int Px = 1024;                 // pixels across one half
+    public const float Span = 20000f;           // metres across the picture
+    const int Most = 512;
+
+    readonly MultiMesh _mm; readonly float[] _buf = new float[Most * 12]; int _n;
+
+    public SpaceField()
+    {
+        Size = new Vector2I(Px * 2, Px); UseHdr2D = true; Disable3D = true; TransparentBg = false; RenderTargetClearMode = ClearMode.Always; RenderTargetUpdateMode = UpdateMode.Always;
+        var back = new ColorRect { Color = Colors.Black, Size = new Vector2(Px * 2, Px) }; AddChild(back);
+        _mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
+        AddChild(new MultiMeshInstance2D { Multimesh = _mm, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_field") } });
+    }
+
+    public void Begin() => _n = 0;
+
+    void Put(Vector2 mid, Vector2 x, Vector2 y, float a, float b, float c, float d)
+    {
+        if (_n >= Most) return; int k = _n++ * 12;
+        _buf[k] = x.X; _buf[k + 1] = y.X; _buf[k + 2] = 0; _buf[k + 3] = mid.X; _buf[k + 4] = x.Y; _buf[k + 5] = y.Y; _buf[k + 6] = 0; _buf[k + 7] = mid.Y;
+        _buf[k + 8] = a; _buf[k + 9] = b; _buf[k + 10] = c; _buf[k + 11] = d;
+    }
+
+    static Vector2 At(Vector3 p, bool dents) => new((p.X / Span + 0.5f + (dents ? 1 : 0)) * Px, (p.Z / Span + 0.5f) * Px);
+
+    /// <summary>Light on the gas from a point: colour times strength, and how wide it reaches (metres).</summary>
+    public void Light(Vector3 p, Vector3 colour, float reach)
+    {
+        float up = (p.Y - SpaceLook.GasY) / reach, half = reach * 1.789f / Span * Px;
+        Put(At(p, false), new Vector2(half, 0), new Vector2(0, half), colour.X, colour.Y, colour.Z, Math.Min(0.99f, up * up));
+    }
+
+    /// <summary>A hole torn into the gas: how wide (metres), how open (0 to 1), how strong its rim.</summary>
+    public void Hole(Vector3 p, float wide, float open, float rim)
+    {
+        float half = wide * 1.6f / Span * Px;
+        Put(At(p, true), new Vector2(half, 0), new Vector2(0, half), open, rim, 0, 1.5f);
+    }
+
+    /// <summary>The wake behind a ship under way: from its stern backwards.</summary>
+    public void Wake(Vector3 stern, Vector3 forward, float width, float strength)
+    {
+        var back = -new Vector2(forward.X, forward.Z).Normalized(); float len = width * 22 / Span * Px, half = width * 9 / Span * Px; var from = At(stern, true);
+        Put(from + back * len / 2, back * len / 2, new Vector2(-back.Y, back.X) * half, strength, 0, 0, 3.5f);
+    }
+
+    public void End() { _mm.Buffer = _buf; _mm.VisibleInstanceCount = _n; }
+}

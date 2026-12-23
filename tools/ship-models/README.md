@@ -36,6 +36,19 @@ canvas tweak: the .pship files are committed as they are (no LFS); raise it agai
   and the Writ are flagged and correct (Ship Designer, 2026-12-12). Battle footprints come from the rule sheet, never from model size.
   The harvester has no model: `standIn: true`.
 
+## The new battle's own ships (`--battle`)
+
+```
+node convert.js --battle           # from source/battle/logic.js into godot/art/ships-battle/
+node convert.js --battle --check   # fail if godot/art/ships-battle differs from what that source makes now
+```
+
+The new space battle (`godot/Scripts/Battle/Space/`) draws the newer Mandate, Writ, Rake and Wasp that Paul approved in the target pictures of
+2026-12-23. The normal game keeps its models, so these four have a source and a folder of their own and never touch `godot/art/ships/`.
+`source/battle/logic.js` is the frozen copy from `specs/space-combat/tactical/first-scene-source/approved-ships-2026-12-23/`; do not
+refresh it with `--pull`. `index.json` there also says, for each ship, where its engines burn, which places see no sky (hangars, gaps), how its
+steel is painted, and where every turret stands, all read from the same code.
+
 ## Sizes
 
 Capital hulls are all built at 45 m a model unit on the canvas, so their true relative sizes come straight from the code (Edict

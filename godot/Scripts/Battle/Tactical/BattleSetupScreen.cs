@@ -18,7 +18,7 @@ public partial class BattleSetupScreen : Control
 {
     public event Action Back;
     public event Action<BattleTestSetup> Fight;
-    public event Action DrawingTest;
+    public event Action DrawingTest, LightTest;
 
     BattleTestSetup _s;
 
@@ -100,7 +100,9 @@ public partial class BattleSetupScreen : Control
         // everything else, folded
         var more = Ui.Button(_more ? "Hide more settings" : "More settings: fleets, field, fog, speed and other battles", () => { _more = !_more; Rebuild(); });
         more.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        _root.AddChild(more);
+        var under = Ui.HBox(12); under.AddChild(more); _root.AddChild(under);
+        // one click away from here: how fast this computer draws the new look (Scripts/Battle/Space/LightTest.cs)
+        under.AddChild(Ui.Button("Speed test of the new look", () => LightTest?.Invoke(), "Draws a draft of the new space battle in full screen, step by step, and shows how fast this computer is. About five minutes; Esc stops it."));
         if (!_more) return;
 
         _root.AddChild(MiddleColumn());
