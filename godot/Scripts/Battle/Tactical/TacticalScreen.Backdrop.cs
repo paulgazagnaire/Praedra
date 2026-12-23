@@ -120,8 +120,8 @@ uniform sampler2D planet : filter_linear, source_color;
 uniform float planet_level = 1.0;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 vec3 to_lin(vec3 c) { return c; }
-#else // Mobile and Forward+ draw in linear light (ship_hull.gdshader says why); without this the near-black came out grey
-vec3 to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+#else // Mobile and Forward+ draw in linear light; without this the near-black came out grey. Compatibility's own quick formula, as in ship_hull.gdshader
+vec3 to_lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }
 #endif
 float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void sky() {

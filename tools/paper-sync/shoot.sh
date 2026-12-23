@@ -12,7 +12,7 @@ shot() {
   name=$1; shift; want "$name" || return 0
   timeout 240 xvfb-run -a -s "-screen 0 2880x1620x24" "$G" --path . --rendering-method "${MODE:-mobile}" --resolution 2880x1620 -- \
     --screenshot "$O/$name.png" 40 --dump-ui "$O/$name.json" "$@" >"$O/$name.log" 2>&1
-  echo "$name $? $(test -f "$O/$name.json" && echo ok || echo MISSING)"
+  echo "$name $? $(test -f "$O/$name.json" && echo ok || echo MISSING) $(grep -om1 'Forward Mobile\|Compatibility -' "$O/$name.log")" # the mode it really drew in
 }
 H="--newgame --side Hand --seed 1"
 shot fleet-command $H --window fleet Charter:Command
