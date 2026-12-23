@@ -12,7 +12,7 @@ public partial class GalaxyView
     const float FireReach = 8.4f;  // layout px of fire beyond the sphere's margin (Paul 2026-12-14: 30% smaller than the first 12)
     internal float FireOuter(int i) => SphereClear(i) + FireReach;
     /// <summary>Seconds since start: the clock the moving map marks (traffic, fire) run on.</summary>
-    internal static float MapClock => Time.GetTicksMsec() / 1000f;
+    internal static float MapClock => Main.DrawMs / 1000f;
 
     /// <summary>True where the fire is drawn: an uprising on a world held by a side, as the red ring was (never unknown, neutral or harvested).</summary>
     internal bool Burns(int i) => FireUprisings && IsUprising?.Invoke(i) == true && !DrawsDestroyed(i) && IsUnknown?.Invoke(i) != true && OwnerOf?.Invoke(i) != null;

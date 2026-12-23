@@ -1,0 +1,73 @@
+# name|options (godot/README.md). The save is praedra/qa/saves/ui-playthrough-day487.json in the project folder; other saves may lack a system named here.
+menu|--menu
+battle-setup|--battle-test
+map-far|--deselect
+map-mid|--zoom 2.5 --deselect
+map-near|--lookat Charter 6 --deselect
+map-close|--lookat Charter 12 --deselect
+map-far-alt|--deselect --alt
+map-mid-alt|--zoom 2.5 --deselect --alt
+map-near-alt|--lookat Charter 6 --deselect --alt
+map-near-card|--focus Charter 5
+map-harvested|--lookat Kir 8 --deselect
+map-noroutes|--routes off --zoom 2.5 --deselect
+map-nosectorlook|--sectorlook off --zoom 2.5 --deselect
+map-days|--days 5 --zoom 2.5 --deselect
+layer-support|--layer Support --zoom 2.5 --deselect
+layer-support-far|--layer Support --deselect
+layer-trouble|--layer Trouble --zoom 2.5 --deselect
+layer-trouble-far|--layer Trouble --deselect
+layer-troops|--layer Troops --zoom 2.5 --deselect
+layer-troops-far|--layer Troops --deselect
+layer-yards|--layer Yards --zoom 2.5 --deselect
+layer-yards-far|--layer Yards --deselect
+layer-intel|--layer Intel --zoom 2.5 --deselect
+layer-intel-far|--layer Intel --deselect
+layer-slots|--layer Slots --zoom 2.5 --deselect
+layer-slots-far|--layer Slots --deselect
+sector-hover|--sectorhover Charter_Sector --deselect
+sectors|--sectors
+sector|--sector Charter_Sector
+sector-late|--sector Charter_Sector --frames 200
+fleet-command|--window fleet any:Command
+fleet-ships|--window fleet any:Ships
+fleet-fighters|--window fleet any:Fighters
+fleet-troops|--window fleet any:Troops
+fleet-orders|--window fleet any:Orders
+fleet-top4|--window fleet top4
+ground-leaders|--window ground HQ
+ground-troops|--window troops HQ
+ground-fighters|--window fighters HQ
+ground-fleets|--window fleets HQ
+ground-unexplored|--window ground Brushfield
+ground-harvested|--strike Brushfield --window ground Brushfield
+infra|--window infra HQ
+infra-ships|--window infra HQ:Shipyard
+infra-training|--window infra HQ:Training
+infra-construction|--window infra HQ:Construction
+infra-mines|--window infra HQ:Mines
+infra-defences|--window infra HQ:Defences
+infocard|--window infra HQ:Shipyard --infocard Mandate
+mission|--window mission auto:Espionage:auto:Team
+mission-decoys|--window mission auto:Sabotage:auto:Decoys:sf
+leadertip|--window ground HQ --leadertip Cassia_Ravilla
+drawer-needs|--open Needs
+drawer-selected|--focus Charter 4 --open Selected
+drawer-fleets|--open Fleets
+drawer-leaders|--characters
+drawer-missions|--missions
+drawer-log|--open Log
+gamemenu|--gamemenu
+howto|--howto
+goal|--goal
+dlg-load|--dialog Load
+dlg-save|--dialog Save
+dlg-settings|--dialog Settings
+dlg-victory|--dialog Victory
+dlg-report|--dialog Report
+eco-refined|--ecocard Refined
+eco-upkeep|--ecocard Upkeep
+lanecard|--lanecard Charter Castra
+newgame-hand|--newgame --side Hand
+newgame-collective|--newgame --side Collective
+newgame-hand-day60|--newgame --side Hand --days 60 --zoom 2.5 --deselect

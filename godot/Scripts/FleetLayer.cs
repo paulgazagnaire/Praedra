@@ -706,7 +706,7 @@ public partial class FleetLayer : Control
     /// another of its eight directions (<see cref="Octant"/>).</summary>
     internal int RimLight(int fleet, int octant, ulong? at = null)
     {
-        ulong now = at ?? Time.GetTicksMsec();
+        ulong now = at ?? Main.DrawMs;
         if (_facing.TryGetValue(fleet, out var was) && was != octant)
         {
             // the light as it lay on the ship before the turn, turned with it, then round to the top left the short way
