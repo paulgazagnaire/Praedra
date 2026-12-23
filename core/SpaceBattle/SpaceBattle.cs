@@ -1,0 +1,311 @@
+using System.Collections.Immutable;
+using Praedra.Core.Clock;
+
+namespace Praedra.Core.SpaceBattle;
+
+public enum SpaceOrderKind { Move, Back, Stop }
+
+/// <summary>An order to one ship. Places in millimetres, facing in millionths of a degree. rule: m7-space-battle §8</summary>
+public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
+{
+    public ImmutableArray<(long X, long Y)> Points { get; init; } = ImmutableArray<(long X, long Y)>.Empty;
+    public int? Facing { get; init; }
+
+    public static SpaceOrder Move(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Move) { Points = points.ToImmutableArray() };
+    public static SpaceOrder Back(int ship, long x, long y) => new(ship, SpaceOrderKind.Back) { Points = ImmutableArray.Create((x, y)) };
+    public static SpaceOrder Stop(int ship) => new(ship, SpaceOrderKind.Stop);
+}
+
+/// <summary>Why a ship got a new plan. rule: m7-space-battle §7.6, §16.5</summary>
+public enum PlanReason { Order, Blocked, Engines, Done, None }
+
+/// <summary>One ship in the battle, for reading.</summary>
+public sealed class SpaceShip
+{
+    internal Motion M;
+    internal Burners B = Burners.Dark;
+    internal Plan? Plan;
+    internal SpaceOrder? Order;
+    internal int RetryAt = -1;
+    internal bool Stopping; // brakes because it was told to, or because nothing else is left to do
+
+    public required int Id { get; init; }
+    public required SpaceClass Class { get; init; }
+    public int Side => Class.Side;
+    public Motion Motion => M;
+    public Thrust Thrust { get; internal set; }
+    public Plan? CurrentPlan => Plan;
+    public SpaceOrder? CurrentOrder => Order;
+    public int EngineHits { get; internal set; }
+    public bool EnginesOut => EngineHits >= Flight.EnginesOut;
+    /// <summary>The safe stop held it back in this tick, because of this ship (-1: nobody). rule: m7-space-battle §6.3</summary>
+    public int HeldBy { get; internal set; } = -1;
+    public long TimesHeld { get; internal set; }
+}
+
+/// <summary>
+/// The space battle in free flight. Step 2 of the first scene: ships fly by orders, round rocks and round each other; there are no guns yet and everybody
+/// sees everybody. Only <see cref="Step"/> changes the state. rule: m7-space-battle
+/// </summary>
+public sealed class SpaceBattle
+{
+    /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
+    private const int DriftLookTicks = 600;
+
+    private readonly SpaceShip[] _ships;
+    private readonly List<(SpaceOrder? Order, int Ship, int Hits)> _inbox = new();
+    private readonly Planner _planner;
+    private readonly GameRng _rng; // step 3 draws from it; flight never does. rule: m7-space-battle §Random draws
+    private readonly long _apart;
+
+    public SpaceScene Scene { get; }
+    public SpaceData Data { get; }
+    public int Tick { get; private set; }
+    public ulong Seed { get; }
+    public IReadOnlyList<SpaceShip> Ships => _ships;
+    public long PlanTrials => _planner.Trials;
+    /// <summary>Plans made, by how far down the list the planner had to go. rule: m7-space-battle §7.4</summary>
+    public int[] PlansByKind { get; } = new int[5];
+    /// <summary>The log of the battle, when one is kept. rule: m7-space-battle §16</summary>
+    public SpaceLog? Log { get; init; }
+
+    private SpaceBattle(SpaceScene scene, SpaceData data, ulong seed)
+    {
+        Scene = scene; Data = data; Seed = seed;
+        _planner = new Planner(scene, data.Params);
+        _rng = new GameRng(seed);
+        _apart = data.Params.ClearSpaceM * 1000L;
+        _ships = scene.Ships.Select((s, i) => new SpaceShip { Id = i, Class = data[s.Class], M = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading } }).ToArray();
+        for (int i = 0; i < _ships.Length; i++)
+        {
+            if (!Clear(_ships[i].Class, _ships[i].M)) throw new ArgumentException($"Ship {i} starts in a rock's room or off the field.");
+            for (int j = 0; j < i; j++) if (Apart(_ships[i].M, _ships[j].M) < _apart) throw new ArgumentException($"Ships {j} and {i} start inside each other's clear space.");
+        }
+    }
+
+    public static SpaceBattle Create(SpaceScene scene, SpaceData data, ulong seed, bool log = false)
+    {
+        var b = new SpaceBattle(scene, data, seed) { Log = log ? new SpaceLog() : null };
+        b.Log?.Header(b);
+        b.Log?.StepLine(b);
+        return b;
+    }
+
+    /// <summary>Gives an order; it counts from the next tick. rule: m7-space-battle §8</summary>
+    public void Submit(SpaceOrder order) => _inbox.Add((order, order.Ship, 0));
+
+    /// <summary>Damages a ship's engines (0 to 4 hits in all), for the tests and the film until guns do it. rule: m7-space-battle §4.8</summary>
+    public void SetEngineHits(int ship, int hits) => _inbox.Add((null, ship, Math.Clamp(hits, 0, Flight.EnginesOut)));
+
+    /// <summary>The plan an order would give now, or null when the ship cannot take it. rule: m7-space-battle §17.3</summary>
+    public Plan? Preview(SpaceOrder order) => Refusal(order) == null && order.Kind != SpaceOrderKind.Stop ? _planner.Make(Request(_ships[order.Ship], order)) : null;
+
+    /// <summary>One tick. rule: m7-space-battle §Tick order</summary>
+    public void Step()
+    {
+        Tick++;
+        TakeOrders();
+        foreach (var s in _ships)
+            if (s.RetryAt >= 0 && Tick >= s.RetryAt) MakePlan(s, PlanReason.Blocked);
+        MoveAll();
+        foreach (var s in _ships)
+            if (s.Plan != null && Tick >= s.Plan.Arrive) { s.Plan = null; Log?.PlanDone(this, s); }
+        Log?.StepLine(this);
+    }
+
+    // ---- orders. rule: m7-space-battle §8
+
+    private void TakeOrders()
+    {
+        foreach (var (order, ship, hits) in _inbox)
+        {
+            var s = _ships[ship];
+            if (order == null)
+            {
+                bool changed = s.EngineHits != hits;
+                s.EngineHits = hits;
+                if (!changed) continue;
+                if (s.EnginesOut) { s.Plan = null; s.Order = null; s.RetryAt = -1; s.B = Burners.Dark; Log?.PlanDone(this, s); }
+                else if (s.Plan != null) MakePlan(s, PlanReason.Engines);
+                continue;
+            }
+            string? why = Refusal(order);
+            if (why != null) { Log?.Refused(this, order, why); continue; }
+            Log?.Ordered(this, order);
+            s.RetryAt = -1;
+            if (order.Kind == SpaceOrderKind.Stop) { s.Plan = null; s.Order = null; s.Stopping = true; Log?.PlanDone(this, s); continue; }
+            s.Order = order;
+            MakePlan(s, PlanReason.Order);
+        }
+        _inbox.Clear();
+    }
+
+    /// <summary>Why an order is not taken, or null.</summary>
+    private string? Refusal(SpaceOrder o)
+    {
+        if (o.Ship < 0 || o.Ship >= _ships.Length) return "gone";
+        if (o.Kind == SpaceOrderKind.Stop) return null;
+        if (_ships[o.Ship].EnginesOut) return "engines";
+        return o.Points.IsDefaultOrEmpty ? "nowhere" : null;
+    }
+
+    private PlanRequest Request(SpaceShip s, SpaceOrder o)
+    {
+        var movers = new List<Mover>();
+        foreach (var x in _ships)
+        {
+            if (x == s) continue;
+            movers.Add(x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, x.EnginesOut ? null : x.Plan, Tick - 1)
+                : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null && !x.EnginesOut, Data.Params.PredictTicks));
+        }
+        return new PlanRequest(s.Class, s.EngineHits, s.M, s.B, Tick - 1, o.Points)
+        {
+            Facing = o.Facing, Astern = o.Kind == SpaceOrderKind.Back ? true : null, Movers = movers,
+        };
+    }
+
+    private void MakePlan(SpaceShip s, PlanReason why)
+    {
+        var p = s.Order == null ? null : _planner.Make(Request(s, s.Order));
+        s.Plan = p;
+        s.Stopping = p == null;
+        s.RetryAt = p == null && s.Order != null ? Tick + Data.Params.RetryTicks : -1; // rule: m7-space-battle §7.6
+        if (p != null) { PlansByKind[(int)p.Kind]++; Log?.Planned(this, s, p, why); }
+    }
+
+    // ---- movement with the safe stop. rule: m7-space-battle §6.3
+
+    private void MoveAll()
+    {
+        int n = _ships.Length;
+        var next = new Motion[n];
+        var thrust = new Thrust[n];
+        var burn = new Burners[n];
+        // the safe picture: everybody brakes
+        for (int i = 0; i < n; i++)
+        {
+            var s = _ships[i];
+            s.HeldBy = -1;
+            next[i] = s.M;
+            burn[i] = Braked(s);
+            thrust[i] = s.EnginesOut ? Thrust.None : Flight.Brake(s.Class, s.M);
+            Flight.Move(ref next[i], thrust[i], s.Class.TopSpeed);
+            Nose(s, ref next[i]);
+        }
+        // one by one, the brake is swapped for the plan's own step when the picture stays safe
+        for (int i = 0; i < n; i++)
+        {
+            var s = _ships[i];
+            if (s.Plan is not { } p) continue;
+            int k = Tick - p.Start - 1;
+            var step = p.Frames[k].M;
+            int by = Blocker(i, step, next);
+            if (by == -1) { next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
+            s.HeldBy = by == i ? -1 : by; s.TimesHeld++;
+            s.Plan = null; s.Stopping = true;
+            s.RetryAt = Tick + Data.Params.RetryTicks; // rule: m7-space-battle §6.4, §7.6
+        }
+        StopDead(next, thrust);
+        for (int i = 0; i < n; i++) { var s = _ships[i]; s.M = next[i]; s.Thrust = thrust[i]; s.B = burn[i]; }
+    }
+
+    private static Burners Braked(SpaceShip s)
+    {
+        var b = s.B;
+        b.MainTicks = b.Main ? 0 : b.MainTicks + 1;
+        b.Main = false;
+        bool jets = !s.EnginesOut && (s.M.VX != 0 || s.M.VY != 0);
+        b.JetTicks = b.Jets == jets ? b.JetTicks + 1 : 0;
+        b.Jets = jets;
+        return b;
+    }
+
+    /// <summary>The nose of a ship that has no plan: its arrival facing, else it stays. rule: m7-space-battle §5.3</summary>
+    private static void Nose(SpaceShip s, ref Motion m)
+    {
+        if (s.Order?.Facing is int f && !s.EnginesOut) Flight.Swing(s.Class, ref m, f); else Flight.StopSwing(s.Class, ref m);
+    }
+
+    /// <summary>The ship that makes this step unsafe; the ship itself for a rock or the edge; -1 when the step is safe.</summary>
+    private int Blocker(int i, in Motion step, Motion[] next)
+    {
+        var c = _ships[i].Class;
+        if (!Clear(c, step)) return i;
+        long slide = Flight.Slide(c, step.Speed);
+        for (int j = 0; j < next.Length; j++)
+        {
+            if (j == i) continue;
+            var o = _ships[j];
+            long other = o.EnginesOut ? next[j].Speed * DriftLookTicks / 1000 : Flight.Slide(o.Class, next[j].Speed);
+            if (Apart(step, next[j]) - slide - other > _apart) continue; // too far apart to meet
+            if (!Together(c, step, o, next[j])) return j;
+        }
+        return -1;
+    }
+
+    private bool Together(SpaceClass c, in Motion m, SpaceShip o, in Motion n)
+    {
+        if (!o.EnginesOut) return Planner.Together(c, m, o.Class, n, _apart);
+        Motion a = m, b = n;
+        for (int k = 0; k < DriftLookTicks; k++)
+        {
+            if (Apart(a, b) < _apart) return false;
+            Flight.Move(ref a, Flight.Brake(c, a), c.TopSpeed);
+            b.X += b.VX; b.Y += b.VY;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Only a ship without engines cannot brake. When one would come into another ship's space, both stop dead; at a rock or the edge it stops alone.
+    /// No damage. rule: m7-space-battle §4.8, §6.3
+    /// </summary>
+    private void StopDead(Motion[] next, Thrust[] thrust)
+    {
+        void Dead(int i) { var h = next[i]; next[i] = _ships[i].M; next[i].VX = next[i].VY = 0; next[i].H = h.H; next[i].W = h.W; thrust[i] = Thrust.None; if (_ships[i].Plan != null) { _ships[i].Plan = null; _ships[i].RetryAt = Tick + Data.Params.RetryTicks; } }
+        for (int i = 0; i < next.Length; i++)
+            if (_ships[i].EnginesOut && next[i].Speed > 0 && !Inside(_ships[i].Class, next[i])) Dead(i);
+        for (bool again = true; again;)
+        {
+            again = false;
+            for (int i = 0; i < next.Length; i++)
+                for (int j = i + 1; j < next.Length; j++)
+                    if (Apart(next[i], next[j]) < _apart && (next[i].Speed > 0 || next[j].Speed > 0)) { Dead(i); Dead(j); again = true; }
+        }
+    }
+
+    private static long Apart(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
+
+    /// <summary>Clear of every rock and on the field, now and to the end of its slide.</summary>
+    private bool Clear(SpaceClass c, in Motion m)
+    {
+        long v = m.Speed, slide = v == 0 ? 0 : Flight.Slide(c, v), x = m.Xmm, y = m.Ymm;
+        long ex = v == 0 ? x : x + m.VX * slide / v, ey = v == 0 ? y : y + m.VY * slide / v;
+        if (SpaceMath.Length(x, y) > Scene.RadiusMm || SpaceMath.Length(ex, ey) > Scene.RadiusMm) return false;
+        foreach (var r in Scene.RockCircles) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
+        return true;
+    }
+
+    private bool Inside(SpaceClass c, in Motion m)
+    {
+        if (SpaceMath.Length(m.Xmm, m.Ymm) > Scene.RadiusMm) return false;
+        foreach (var r in Scene.RockCircles) if (SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R + c.RockRoomMm) return false;
+        return true;
+    }
+
+    /// <summary>A number that is the same exactly when everything that decides the future is the same (FNV-1a). rule: m7-space-battle §17.1</summary>
+    public ulong StateHash()
+    {
+        ulong h = 14695981039346656037UL;
+        void Add(long v) { for (int i = 0; i < 8; i++) { h ^= (byte)(v >> (8 * i)); h = unchecked(h * 1099511628211UL); } }
+        Add(Tick);
+        foreach (var s in _ships)
+        {
+            Add(s.M.X); Add(s.M.Y); Add(s.M.VX); Add(s.M.VY); Add(s.M.H); Add(s.M.W);
+            Add(s.EngineHits); Add(s.RetryAt); Add(s.Plan?.Arrive ?? -1);
+            Add(s.B.Main ? 1 : 0); Add(s.B.Jets ? 1 : 0); Add(Math.Min(s.B.MainTicks, 1000)); Add(Math.Min(s.B.JetTicks, 1000));
+        }
+        Add(_rng.Draws);
+        return h;
+    }
+}

@@ -1,0 +1,12 @@
+scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
+first,field,0,,0,0,7500,,"m7-space-battle §2.1 (work order; open card A)"
+first,rock,0,large,-2300,200,1500,,"m7-space-battle §2.3"
+first,rock,1,medium,2600,-900,500,,"m7-space-battle §2.3"
+first,rock,2,small,900,1700,150,,"m7-space-battle §2.3"
+first,gas,0,,2900,2300,1100,,"m7-space-battle §2.3"
+first,gas,0,,3900,2700,900,,"m7-space-battle §2.3"
+first,gas,0,,2300,3100,800,,"m7-space-battle §2.3"
+first,ship,0,Mandate,300,-6300,,0,"m7-space-battle §2.3"
+first,ship,1,Writ,1500,-6100,,0,"m7-space-battle §2.3"
+first,ship,2,Rake,200,6300,,180,"m7-space-battle §2.3"
+first,ship,3,Wasp,-900,6000,,180,"m7-space-battle §2.3"

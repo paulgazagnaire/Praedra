@@ -1,0 +1,99 @@
+using System.Globalization;
+using System.Reflection;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// The numbers and switches of the space battle, with the sheet's values as defaults. <c>data/design/space-battle.csv</c> (key, value, tag, source) holds
+/// the same values with their tags; <see cref="Load"/> reads it and a test pins it to these defaults. rule: m7-space-battle §Numbers
+/// </summary>
+public sealed record SpaceParams
+{
+    public const string File = "space-battle.csv";
+
+    /// <summary>The battle ends without a winner after this many ticks. Today. rule: m7-space-battle §1.6</summary>
+    public int TickCap { get; init; } = 12000;
+
+    /// <summary>Top speed = base + per sublight point, metres a second. Ship specs. rule: m7-space-battle §3</summary>
+    public int SpeedBaseMps { get; init; } = 28;
+    public int SpeedPerPointMps { get; init; } = 14;
+    /// <summary>Sight = base + per detection point, metres. Brief. rule: m7-space-battle §3</summary>
+    public int SightBaseM { get; init; } = 2000;
+    public int SightPerPointM { get; init; } = 100;
+
+    /// <summary>The main engines light when the nose is this close to the way the ship must go. DEFAULT. rule: m7-space-battle §4.1</summary>
+    public int LightUpDegrees { get; init; } = 30;
+    /// <summary>The same close to a rock, tried when no other way is free. DEFAULT. rule: m7-space-battle §4.1, §7.4</summary>
+    public int LightUpTightDegrees { get; init; } = 8;
+    /// <summary>How far the brake jets may lean off straight back. Review. rule: m7-space-battle §4.2</summary>
+    public int JetLeanDegrees { get; init; } = 45;
+    /// <summary>Switch: the jets lean only while the nose is ahead of the way in the direction of the turn. Review. rule: m7-space-battle §4.2</summary>
+    public bool JetsWaitForNose { get; init; } = false;
+    /// <summary>Top speed astern, percent of top speed. Brief (M6). rule: m7-space-battle §4.5</summary>
+    public int BackSpeedPercent { get; init; } = 50;
+    /// <summary>A burn lasts at least this long, and so does the dark pause after it. Review. rule: m7-space-battle §4.9</summary>
+    public int MinBurnTicks { get; init; } = 20;
+    public int MinDarkTicks { get; init; } = 20;
+
+    /// <summary>A swing builds up in this share of the quarter-turn time, and dies down in the same. DEFAULT (M4). rule: m7-space-battle §5.1</summary>
+    public int SwingRampPercent { get; init; } = 15;
+
+    /// <summary>Clear space of a ship, across. Brief (audit 4). rule: m7-space-battle §6.1</summary>
+    public int ClearSpaceM { get; init; } = 1000;
+    /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
+    public int RockMarginM { get; init; } = 50;
+
+    /// <summary>Two plans this close in time are equal: the shorter way wins. DEFAULT. rule: m7-space-battle §7.4</summary>
+    public int TieTicksPercent { get; init; } = 3;
+    /// <summary>Stern first must be this much sooner. DEFAULT. rule: m7-space-battle §7.4</summary>
+    public int BackwardMarginPercent { get; init; } = 10;
+    /// <summary>A seen enemy is taken to fly straight on this long, then to stand. DEFAULT. rule: m7-space-battle §7.5</summary>
+    public int PredictTicks { get; init; } = 100;
+    /// <summary>A ship that found no way, or was held back, tries again after this long. DEFAULT. rule: m7-space-battle §7.6</summary>
+    public int RetryTicks { get; init; } = 30;
+    /// <summary>A new plan when the target is this far from where the plan expected it. DEFAULT. rule: m7-space-battle §7.6</summary>
+    public int ReplanTargetM { get; init; } = 200;
+    /// <summary>A ship at rest lies this close to its point. DEFAULT. rule: m7-space-battle §7.7</summary>
+    public int ArriveM { get; init; } = 25;
+    /// <summary>A waypoint is passed this close. DEFAULT. rule: m7-space-battle §7.7</summary>
+    public int WaypointM { get; init; } = 150;
+
+    /// <summary>Good range keeps this share of the strong side's damage. Today. rule: m7-space-battle §10.2</summary>
+    public int RangeSharePercent { get; init; } = 90;
+    /// <summary>Bow on: holds at this share of good range, backs off inside the second one. DEFAULT. rule: m7-space-battle §10.3</summary>
+    public int HoldPercent { get; init; } = 90;
+    public int BackOffPercent { get; init; } = 70;
+    /// <summary>Side on: passes the target at this share of good range. DEFAULT. rule: m7-space-battle §10.3</summary>
+    public int PassPercent { get; init; } = 80;
+    /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
+    public int ThreatPercent { get; init; } = 125;
+
+    /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
+    public static SpaceParams Load(string designDir)
+    {
+        var t = CsvTable.Load(Path.Combine(designDir, File));
+        t.Require("key", "value", "tag", "source");
+        var p = new SpaceParams();
+        var props = Props();
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string key = t.Get(r, "key").Trim(), v = t.Get(r, "value").Trim();
+            var prop = props.FirstOrDefault(x => x.Name == key) ?? throw new DataLoadException($"{t.Where(r)}: unknown key '{key}'.");
+            if (!seen.Add(key)) throw new DataLoadException($"{t.Where(r)}: key '{key}' twice.");
+            if (t.Get(r, "tag").Trim().Length == 0) throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.");
+            object value = prop.PropertyType == typeof(bool)
+                ? v switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{t.Where(r)}: '{key}' must be on or off.") }
+                : int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) ? i
+                : throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number.");
+            prop.SetValue(p, value);
+        }
+        foreach (var prop in props)
+            if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
+        return p;
+    }
+
+    internal static IReadOnlyList<PropertyInfo> Props() => typeof(SpaceParams).GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(x => x.CanWrite).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+}
