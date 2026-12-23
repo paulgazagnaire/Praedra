@@ -25,6 +25,12 @@ public sealed class SpaceClass
     public required int SightMm { get; init; }
     /// <summary>The ship's middle stays this far from every rock. rule: m7-space-battle §6.2</summary>
     public required int RockRoomMm { get; init; }
+    /// <summary>It fights with its flank, not with its bow. rule: m7-space-battle §10.1</summary>
+    public required bool SideOn { get; init; }
+    /// <summary>The longest range at which the guns of its strong side that reach that far still do most of its damage. rule: m7-space-battle §10.2</summary>
+    public required int GoodRangeMm { get; init; }
+    /// <summary>The reach of its longest gun.</summary>
+    public required int LongReachMm { get; init; }
     public required long HullMilli { get; init; }
     public required long ShieldMilli { get; init; }
 }
@@ -58,6 +64,8 @@ public sealed class SpaceData
         stats.Require("name", "side", "hull", "shield_pool", "sublight");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "source");
+        var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
+        guns.Require("name", "arc", "weapon", "dps_battery", "range_dat");
         var statRow = Rows(stats);
         var capRow = Rows(caps);
         var byName = new SortedDictionary<string, SpaceClass>(StringComparer.Ordinal);
@@ -71,8 +79,10 @@ public sealed class SpaceData
             long top = (p.SpeedBaseMps + (long)p.SpeedPerPointMps * stats.GetInt(s, "sublight")) * 100_000;
             int ramp = Math.Max(1, quarter * p.SwingRampPercent / 100);
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
+            var (sideOn, good, longest) = Strength(guns, name, p);
             byName.Add(name, new SpaceClass
             {
+                SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest,
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0,
                 TopSpeed = top, Push = top / burn, BurnTicks = burn, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate / ramp,
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,
@@ -81,6 +91,34 @@ public sealed class SpaceData
             });
         }
         return new SpaceData(byName, p);
+    }
+
+    /// <summary>
+    /// Bow or side: where the heavy and pulse guns do more damage a second; a ship with neither uses its CIWS. Good range: the longest at which the guns
+    /// of that side that reach so far do <see cref="SpaceParams.RangeSharePercent"/> of its damage. rule: m7-space-battle §10.1, §10.2
+    /// </summary>
+    private static (bool SideOn, int GoodMm, int LongMm) Strength(CsvTable guns, string name, SpaceParams p)
+    {
+        var bow = new List<(int Reach, long Damage, bool Light)>();
+        var side = new List<(int Reach, long Damage, bool Light)>();
+        for (int r = 0; r < guns.RowCount; r++)
+        {
+            if (guns.Get(r, "name").Trim() != name) continue;
+            string arc = guns.Get(r, "arc").Trim();
+            // rule: m7-space-battle §Numbers (ReachPerRange)
+            bool light = guns.Get(r, "weapon").Trim() == "laser_cannon";
+            int reach = light ? guns.GetInt(r, "range_dat") * p.ReachCiwsPerPointM * 1000 : guns.GetInt(r, "range_dat") * 1_000_000 / p.ReachPointsPerKm;
+            var g = (reach, (long)Milli.Parse(guns.Get(r, "dps_battery"), guns.Where(r)), light);
+            if (arc == "fore") bow.Add(g); else if (arc == "port") side.Add(g);
+        }
+        if (bow.Concat(side).Any(g => !g.Item3)) { bow.RemoveAll(g => g.Light); side.RemoveAll(g => g.Light); }
+        long Sum(List<(int Reach, long Damage, bool Light)> l) => l.Sum(g => g.Damage);
+        bool sideOn = Sum(side) > Sum(bow);
+        var strong = sideOn ? side : bow;
+        int good = 0;
+        foreach (int reach in strong.Select(g => g.Reach).Distinct().OrderDescending())
+            if (good == 0 && strong.Where(g => g.Reach >= reach).Sum(g => g.Damage) * 100 >= Sum(strong) * p.RangeSharePercent) good = reach;
+        return (sideOn, good, bow.Concat(side).Select(g => g.Reach).DefaultIfEmpty(0).Max());
     }
 
     private static Dictionary<string, int> Rows(CsvTable t) // lookup only

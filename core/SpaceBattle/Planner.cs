@@ -105,6 +105,7 @@ internal sealed class Planner
     private static readonly int[] Waits = { 0, 100, 200, 300 }; // ticks a ship waits for another to pass
     private const int RingPercent = 3, WideRingPercent = 15;
     private const int PoorPercent = 130;    // a flight this much longer than the straight one is worth a second look
+    private const int BoldPercent = 60;     // leaving the moving ships to the safe stop must be this much sooner
     private const int RockSpareMm = 1000;
     private const int KeepOffMm = 10_000;   // a plan stays this much further from other ships than it must
     private const int JointEvery = 3;       // ticks between two looks at "what if both brake now"
@@ -114,6 +115,7 @@ internal sealed class Planner
     private readonly List<Frame> _frames = new();
     private readonly List<Burners> _burners = new();
     private (long X, long Y)? _inTheWay; // where a trial met another ship
+    private long _poor;                  // a flight that takes longer than this is a poor one
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
 
@@ -123,7 +125,7 @@ internal sealed class Planner
     private sealed record Best(Frame[] Frames, Burners[] Burners, int LastBurn, Style Style, int Cost, int Burns, long Slowest, long Way, PlanKind Kind);
 
     /// <summary>
-    /// The best plan, or null when there is no way now. Other ships are flown round when that works; when it does not, the plan leaves the moving ones out
+    /// The best plan, or null when there is no way now. Other ships are flown round when that works; when it does not, or only by a very long way, the plan leaves the moving ones out
     /// and the safe stop holds the ship back when it comes to it. rule: m7-space-battle §6.3, §7.4, §7.5
     /// </summary>
     public Plan? Make(PlanRequest q)
@@ -131,7 +133,12 @@ internal sealed class Planner
         var points = new List<(long X, long Y)>(q.Points);
         points[^1] = FreePlace(q.Class, points[^1], q.Movers, q.From);
         var rooms = Rooms(q.Class, q.Movers, q.From);
-        var best = Search(q, points, rooms) ?? Search(q with { Movers = q.Movers.Where(o => o.Standing).ToList() }, points, rooms);
+        var best = Search(q, points, rooms);
+        if ((best == null || best.Cost > _poor) && q.Movers.Any(o => !o.Standing))
+        {
+            var bold = Search(q with { Movers = q.Movers.Where(o => o.Standing).ToList() }, points, rooms);
+            if (bold != null && (best == null || bold.Cost < best.Cost * BoldPercent / 100)) best = bold;
+        }
         if (best == null) return null;
         return new Plan
         {
@@ -143,7 +150,7 @@ internal sealed class Planner
     private Best? Search(PlanRequest q, List<(long X, long Y)> points, List<Circle> rooms)
     {
         Best? best = null;
-        _inTheWay = null;
+        _inTheWay = null; _poor = long.MaxValue;
         if (!q.OnlyLastWay)
         {
             var routes = AllRoutes(q, points, rooms);
@@ -152,8 +159,8 @@ internal sealed class Planner
             // a goal inside the slide: stopping first may well be the soonest
             bool close = SpaceMath.Length(points[0].X - q.From.Xmm, points[0].Y - q.From.Ymm) < 2 * Flight.Slide(q.Class, q.From.Speed);
             // so does a way that takes much longer than the distance asks for
-            long far = Routes.Length(q.From.Xmm, q.From.Ymm, routes[0]) * 1000 / q.Class.TopSpeed;
-            bool poor = best == null || best.Cost > far * PoorPercent / 100 + 2 * (q.Class.BurnTicks + q.Class.QuarterTicks);
+            _poor = Routes.Length(q.From.Xmm, q.From.Ymm, routes[0]) * 1000 / q.Class.TopSpeed * PoorPercent / 100 + 2 * (q.Class.BurnTicks + q.Class.QuarterTicks);
+            bool poor = best == null || best.Cost > _poor;
             if (poor && _inTheWay is { } met) GiveWay(q, points, rooms, routes, met, ref best);
             if (q.From.Speed > 0 && (close || poor)) StopFirst(q, points, rooms, 0, PlanKind.StopFirst, ref best);
             if (best == null) Try(q, rooms, routes, Full, AllBends, _p.LightUpTightDegrees, q.From, null, PlanKind.TightLightUp, ref best);

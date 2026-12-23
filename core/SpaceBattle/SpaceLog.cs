@@ -76,6 +76,7 @@ public sealed class SpaceLog
     internal void Ordered(SpaceBattle b, SpaceOrder o)
     {
         string more = o.Points.IsDefaultOrEmpty ? "" : ",\"to\":" + Places(o.Points);
+        if (o.Target >= 0) more += $",\"target\":{o.Target}";
         if (o.Facing is int f) more += $",\"face\":{Angle(f)}";
         _events.Add($"{{\"t\":{b.Tick},\"e\":\"order\",\"id\":{o.Ship},\"order\":\"{o.Kind.ToString().ToLowerInvariant()}\"{more}}}");
     }

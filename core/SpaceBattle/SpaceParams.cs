@@ -22,6 +22,10 @@ public sealed record SpaceParams
     public int SightBaseM { get; init; } = 2000;
     public int SightPerPointM { get; init; } = 100;
 
+    /// <summary>Range numbers of the ship data to reach: heavy and pulse guns so many points for a kilometre, CIWS so many metres for a point. Brief (audit 3). rule: m7-space-battle §3</summary>
+    public int ReachPointsPerKm { get; init; } = 15;
+    public int ReachCiwsPerPointM { get; init; } = 100;
+
     /// <summary>The main engines light when the nose is this close to the way the ship must go. DEFAULT. rule: m7-space-battle §4.1</summary>
     public int LightUpDegrees { get; init; } = 30;
     /// <summary>The same close to a rock, tried when no other way is free. DEFAULT. rule: m7-space-battle §4.1, §7.4</summary>
@@ -51,7 +55,7 @@ public sealed record SpaceParams
     /// <summary>A seen enemy is taken to fly straight on this long, then to stand. DEFAULT. rule: m7-space-battle §7.5</summary>
     public int PredictTicks { get; init; } = 100;
     /// <summary>A ship that found no way, or was held back, tries again after this long. DEFAULT. rule: m7-space-battle §7.6</summary>
-    public int RetryTicks { get; init; } = 30;
+    public int RetryTicks { get; init; } = 20;
     /// <summary>A new plan when the target is this far from where the plan expected it. DEFAULT. rule: m7-space-battle §7.6</summary>
     public int ReplanTargetM { get; init; } = 200;
     /// <summary>A ship at rest lies this close to its point. DEFAULT. rule: m7-space-battle §7.7</summary>
