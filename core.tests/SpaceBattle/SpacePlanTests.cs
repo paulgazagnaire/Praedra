@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 5995669774288261922;
+    private const ulong DuelHash = 8245197031363930749;
 
     private static SB Duel()
     {
@@ -250,12 +250,74 @@ public class SpacePlanTests
         b.Submit(SpaceOrder.Move(0, (0, 0))); b.Step();
         Assert.Equal(1, Events("refused", "engines"));
 
+        // a ship that is not there: refused as well, whatever the order
+        foreach (var o in new[] { SpaceOrder.Stop(9), SpaceOrder.Stop(-1), SpaceOrder.Move(2, (0, 0)), SpaceOrder.Attack(7, 0) })
+        {
+            b.Submit(o); b.Step();
+            Assert.Contains(b.Log!.Lines, l => l.Contains($"\"e\":\"refused\",\"id\":{o.Ship},") && l.Contains("\"why\":\"gone\""));
+            Assert.Null(b.Preview(o));
+        }
+
         // Stop brakes at once, straight back, and the swing dies down. rule: m7-space-battle §8
         b = In(Open, new SpaceStart("Rake", 0, 0, 0, true));
         b.Submit(SpaceOrder.Stop(0));
         ToRest(b, 130);
         Assert.InRange(b.Ships[0].Motion.Ymm, 550 * M, 600 * M);
         Assert.Equal(0, b.Ships[0].Motion.Xmm);
+    }
+
+    // m7-space-battle T65: a preview of any order changes nothing, and what it shows is what is flown
+    [Fact]
+    public void PreviewsChangeNothingAndAreWhatIsFlown()
+    {
+        SB asked = Duel(), left = Duel();
+        for (int t = 0; t < 1000; t++)
+        {
+            if (t == 0 || t >= 700 && t % 50 == 0) // from first contact on
+                foreach (var o in OrdersFor(t / 50 % 4))
+                {
+                    asked.Preview(o);
+                    Assert.Equal(left.StateHash(), asked.StateHash());
+                }
+            asked.Step(); left.Step();
+            Assert.Equal(left.StateHash(), asked.StateHash());
+        }
+
+        // the fight goes on, one new order every 2 seconds
+        for (int n = 0; n < 16; n++)
+        {
+            var o = OrdersFor(n % 4)[n / 4];
+            var shown = left.Preview(o)!;
+            left.Submit(o); left.Step();
+            Assert.Equal(shown.Mark, left.Ships[o.Ship].CurrentPlan!.Mark);
+            for (int t = 0; t < 20; t++) left.Step();
+        }
+
+        static SpaceOrder[] OrdersFor(int ship) => new[]
+        {
+            SpaceOrder.Attack(ship, ship < 2 ? 2 : 0), SpaceOrder.Attack(ship, ship < 2 ? 3 : 1), SpaceOrder.Move(ship, (0, 5 * Km), (2 * Km, 0)),
+            SpaceOrder.Back(ship, -4 * Km, -4 * Km), SpaceOrder.Stop(ship),
+        };
+    }
+
+    // m7-space-battle T3: the state number tells battles apart that stand alike but will go on differently
+    [Fact]
+    public void TheStateNumberKnowsWhatIsStillToCome()
+    {
+        SB With(ulong seed, params SpaceOrder[] orders)
+        {
+            var b = SB.Create(First, Sheet, seed);
+            foreach (var o in orders) b.Submit(o);
+            return b;
+        }
+        SB[] apart =
+        {
+            With(1), With(2), With(1, SpaceOrder.Attack(0, 2)), With(1, SpaceOrder.Attack(0, 3)), With(1, SpaceOrder.Move(0, (0, 0))),
+            With(1, SpaceOrder.Move(0, (0, 1))), With(1, SpaceOrder.Move(0, (0, 0)) with { Facing = 90 * Deg }),
+        };
+        Assert.Equal(apart.Length, apart.Select(b => b.StateHash()).Distinct().Count()); // not yet taken
+        foreach (var b in apart) b.Step();
+        Assert.Equal(apart.Length, apart.Select(b => b.StateHash()).Distinct().Count()); // taken
     }
 
     // m7-space-battle T60

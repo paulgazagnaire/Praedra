@@ -27,6 +27,19 @@ public sealed class Plan
     internal int TurnBack { get; init; } = -1;
     public int Arrive => Start + Frames.Length;
     public Motion Rest => Frames[^1].M;
+
+    /// <summary>The whole plan as one number, worked out once: a plan never changes. rule: m7-space-battle §17.1</summary>
+    internal long Mark => _mark ??= WorkOutMark();
+    private long? _mark;
+
+    private long WorkOutMark()
+    {
+        var h = new StateMark();
+        h.Add(Start); h.Add(LastBurn); h.Add(TurnBack); h.Add(GoalX); h.Add(GoalY); h.Add((int)Kind); h.Add((Astern ? 1 : 0) + (Bold ? 2 : 0));
+        foreach (var f in Frames) { h.Add(f.M); h.Add(f.T.Main); h.Add(f.T.JetX); h.Add(f.T.JetY); }
+        foreach (var b in Burners) h.Add(b);
+        return (long)h.Value;
+    }
 }
 
 /// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
@@ -71,6 +84,13 @@ internal sealed class Mover
         var g = new List<Motion>();
         while (m.VX != 0 || m.VY != 0) { Flight.Move(ref m, Flight.Brake(c, m), c.TopSpeed); g.Add(m); }
         return g.ToArray();
+    }
+
+    /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
+    public void AddTo(ref StateMark h)
+    {
+        h.Add(Id); h.Add(_now); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
+        if (_guess.Length > 0) { h.Add(_guess[0]); h.Add(_guess[^1]); }
     }
 
     /// <summary>The ship k ticks from now.</summary>
@@ -560,7 +580,7 @@ internal sealed class Planner
                 long d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
                 if (d < _apart + _keep[j]) { Met = (o.Xmm, o.Ymm); return false; }
                 long clear = d - _apart - slide - Flight.Slide(_movers[j].Class, o.Speed);
-                if (clear > KeepOffMm) { _next[n] = tick + (int)(clear / (2 * 4 * 16_800 + 1)); continue; } // both at the fastest speed there is
+                if (clear > KeepOffMm) { _next[n] = tick + (int)(clear / (4 * (_c.TopSpeed + _movers[j].Class.TopSpeed) / 1000 + 1)); continue; } // both at their top speed
                 if (!Together(_c, m, _movers[j].Class, o, _apart)) { Met = (o.Xmm, o.Ymm); return false; }
                 _next[n] = tick + JointEvery;
             }
