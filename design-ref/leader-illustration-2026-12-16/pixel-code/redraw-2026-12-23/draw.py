@@ -23,7 +23,7 @@ def kmeans(X,w,k,seed=1):
     rs=np.random.RandomState(seed); C=[X[(w*np.linalg.norm(X-np.average(X,axis=0,weights=w),axis=1)).argmin()]]
     d=((X-C[0])**2).sum(1)
     for _ in range(k-1):
-        C.append(X[(d*w).argmax()] if _%2 else X[rs.choice(len(X),p=d*w/(d*w).sum())]); d=np.minimum(d,((X-C[-1])**2).sum(1))
+        C.append(X[(d*w).argmax()] if _%2 else X[rs.choice(len(X),p=np.nan_to_num(d*w+1e-12)/np.nan_to_num(d*w+1e-12).sum())]); d=np.minimum(d,((X-C[-1])**2).sum(1))
     C=np.array(C)
     for _ in range(25):
         a=((X[:,None]-C[None])**2).sum(2).argmin(1)
@@ -52,7 +52,8 @@ def draw(k,dbg=False,**o):
     pix=lambda i:((R[k]['lm'][i][0]-l)*s,(R[k]['lm'][i][1]-t)*s)
     hi=warp(im,l,t,s); hi0=hi
     ez=np.zeros((72,120),np.float32)
-    if R[k]['lm'] and o.get('eyes',True): hi,ez,EI=eyewarp(hi,k,pix,o)
+    ST=bool(o.get('set',False) and R[k]['lm'] and o.get('eyes',True)); EI={}
+    if R[k]['lm'] and o.get('eyes',True) and not ST: hi,ez,EI=eyewarp(hi,k,pix,o)
     if a is None: ah=cv2.resize((old[...,3]>0).astype(np.float32),(480,288),interpolation=cv2.INTER_NEAREST)
     else: ah=np.clip(warp(a,l,t,s),0,1)
     for b in o.get('add',[]): ah[b[1]*4:b[3]*4,b[0]*4:b[2]*4]=np.maximum(ah[b[1]*4:b[3]*4,b[0]*4:b[2]*4],cv2.resize((old[b[1]:b[3],b[0]:b[2],3]>0).astype(np.float32),None,fx=4,fy=4,interpolation=cv2.INTER_NEAREST))
@@ -142,6 +143,7 @@ def draw(k,dbg=False,**o):
             am=np.median(L[face][:,1])+.004; P_[...,1]=np.where(P_[...,1]>am,am+(P_[...,1]-am)*.25,P_[...,1])
         L[...]=L*(1-q)+P_*q
         for sd,g_ in (EI.items() if o.get('paint',False) else ()): paint_eye(L,A,im,l,t,s,g_,o.get('eye'+sd,{}))
+    if ST: ez=set_eyes(L,A,l0,im,face,pix,l,t,s,o)
     # palette: the face gets a third of it
     CW=[1,2.0,2.0]; dith=o.get('dith',.02)*B4[np.arange(72)[:,None]%4,np.arange(120)[None]%4]
     fz=cv2.dilate(face.astype(np.uint8),np.ones((3,3))).astype(bool)&A
@@ -176,6 +178,57 @@ def draw(k,dbg=False,**o):
             if h!='.': v[y,x+i,:3]=hx(h); v[y,x+i,3]=255
     v[v[...,3]==0]=0
     return (v,info) if dbg else v
+def set_eyes(L,A,l0,im,face,pix,l,t,s,o):
+    """Each eye built on whole pixels: lash line, three-pixel iris with a pupil, eye corners, lower lid.
+    Where things sit and every colour is read from the painting at full size, then given the face's own light."""
+    ez=np.zeros((72,120),np.float32); IM=lab(im.clip(0,255)); f=face&A
+    x_=l0[f]; y_=L[...,0][f]; i_=np.argsort(x_); x_=x_[i_]+np.arange(len(x_))*1e-7; y_=np.maximum.accumulate(nd.gaussian_filter1d(y_[i_],max(4,len(y_)*.03),mode='nearest'))
+    lo_,hi_=x_[int(len(x_)*.03)],x_[int(len(x_)*.97)]
+    def M(v): return np.interp(v,x_,y_)+min(0,v-lo_)*.9+max(0,v-hi_)*.5
+    skin=np.median(L[f],axis=0); cs=o.get('esat',1.0)
+    H,W=im.shape[:2]; yy,xx=np.mgrid[0:H,0:W]; X=(xx+.5-l)*s; Y=(yy+.5-t)*s
+    def med(m,p=50):
+        if m.sum()<6: return None
+        q=IM[m]; c=np.median(q,axis=0); c[0]=np.percentile(q[:,0],p); return c
+    def col(c,lmin=.1,lmax=.9,sat=1): return np.array([np.clip(M(c[0]),lmin,lmax),c[1]*sat,c[2]*sat])
+    UP=dict(l=[33,246,161,160,159,158,157,173,133],r=[362,398,384,385,386,387,388,466,263]); LO=dict(l=[33,7,163,144,145,153,154,155,133],r=[362,382,381,380,374,373,390,249,263]); RI=dict(l=[469,470,471,472],r=[474,475,476,477]); CC=dict(l=468,r=473)
+    for sd in 'lr':
+        if sd in o.get('noeye',''): continue
+        e=o.get('eye'+sd,{}); up=np.array([pix(i) for i in UP[sd]]); lo=np.array([pix(i) for i in LO[sd]]); cx,cy=pix(CC[sd]); rad=np.mean([np.hypot(pix(i)[0]-cx,pix(i)[1]-cy) for i in RI[sd]])
+        cx+=e.get('dx',0); cy+=e.get('dy',0); up=up[np.argsort(up[:,0])]; lo=lo[np.argsort(lo[:,0])]; xL,xR=up[0,0],up[-1,0]
+        T=lambda x:np.interp(x,up[:,0],up[:,1]); B=lambda x:np.interp(x,lo[:,0],lo[:,1])
+        poly=(Y>T(X))&(Y<B(X))&(X>xL)&(X<xR); R_=np.hypot(X-cx,Y-cy)
+        iris=med(poly&(R_<rad*.85)&(R_>rad*.45)); pup=med(poly&(R_<rad*.35),30); wh=med(poly&(R_>rad*1.15),60); lash=med((np.abs(Y-T(X)+.12)<.35)&(X>xL)&(X<xR),25); under=med((Y>B(X)+.2)&(Y<B(X)+1)&(X>xL+.6)&(X<xR-.6))
+        if iris is None: iris=lash.copy()
+        if pup is None: pup=lash.copy()
+        if wh is None: wh=under.copy()
+        h=B(cx)-T(cx); n=e.get('n',int(np.clip(round(h*1.05),1 if h<1.05 else 2,3))); c0=int(np.floor(cx)); r0=int(round(cy-n/2+.12)); r0=e.get('row',r0)
+        w=e.get('w',3); half=(w-1)//2; xl=int(round(xL-.15)); xr=int(round(xR+.15))-1; xl=min(xl,c0-half-(1 if xL<cx-rad*.8 else 0)); xr=max(xr,c0+half+(1 if xR>cx+rad*.8 else 0))
+        LA=col(lash,.13,.4,.8); LA[0]=np.clip(LA[0]-.06,.13,skin[0]*.42); LA[1]=min(LA[1],skin[1]*.9)
+        sk=np.clip(skin[0]/.8,.62,1.05); shade=np.clip(M(under[0])/skin[0],.72,1); IR=iris*[1,cs*1.05,cs*1.05]; IR[0]=np.interp(iris[0],[.22,.28,.33,.38,.5],e.get('ir',[.29,.385,.49,.56,.62]))*sk*(.55+.45*shade); IR[1]=min(IR[1],.03); PU=col(pup,.1,.24,.5); PU[0]=min(PU[0],.2,IR[0]-.1)
+        info_=(round(float(iris[0]),2),round(float(shade),2),n); o.get('log',{}).setdefault(sd,info_)
+        WH=col(wh,.3,.86,.8); WH[0]=np.clip(WH[0]+.06,(skin[0]-.1)*(.35+.65*shade),(skin[0]-.02)*(.5+.5*shade)); WH[1]=min(WH[1],skin[1]*.6); WH[2]=min(WH[2],skin[2]*.75)
+        UN=col(under,.25,.9); UN[1]=min(UN[1],skin[1]+.006)
+        def put(y,x,c,k=1.0):
+            if 0<=y<72 and 0<=x<120 and A[y,x]: L[y,x]=L[y,x]*(1-k)+np.asarray(c)*k; ez[y,x]=1
+        off=lambda x: int(np.clip(round((T(np.clip(x+.5,xL,xR))-T(cx))*1.0),-1,n)); offb=lambda x:int(np.clip(round((B(np.clip(x+.5,xL,xR))-B(cx))*1.0),-n,1))
+        for x in range(xl,xr+1):
+            ir=abs(x-c0)<=half; end=x in (xl,xr); t0=r0-1+(0 if ir else max(0,off(x))); b0=r0+n+(0 if ir else min(0,offb(x)))
+            if end: t0=min(max(t0,r0-1+(1 if n>1 else 0)),r0+n-1); b0=max(b0,t0+1)
+            put(t0,x,LA+(skin-LA)*(.42 if end else 0 if ir else .1)*shade)
+            for y in range(t0+1,b0):
+                if ir:
+                    d=(y-r0)/(max(n-1,1)); c=IR.copy(); c[0]+=.07*d-(.03 if n==1 else .02)
+                    if x==c0: c=PU.copy() if y==r0+(n-1)//2 else IR-[.07,0,0]
+                    put(y,x,c)
+                elif not end: put(y,x,WH-[.04*(y==t0+1),0,0])
+                else: put(y,x,WH*.55+LA*.45)
+            if not end: put(b0,x,UN*.72+LA*.28 if ir else UN*.85+LA*.15)
+        # the lid between brow and lashes, as light as it is painted
+        for x in range(xl+1,xr):
+            y=r0-2+(max(0,off(x)) if abs(x-c0)>half else 0); m=(np.abs(X-x-.5)<.5)&(np.abs(Y-(T(np.clip(x+.5,xL,xR))-.85))<.4); c=med(m)
+            if c is not None: c=col(c,.15,.9); c[1]=min(c[1],skin[1]+.006); c[0]=max(c[0],LA[0]+.16*shade); put(y,x,c,.9)
+    return ez
 def eyewarp(hi,k,pix,o):
     """enlarge each eye a little and shift it so the iris lands squarely on whole pixels, then let the downscale do the drawing"""
     H,W=hi.shape[:2]; sc=W//120; yy,xx=np.mgrid[0:H,0:W].astype(np.float32); X=(xx+.5)/sc; Y=(yy+.5)/sc; mx,my=X.copy(),Y.copy(); EI={}; ez=np.zeros((72,120),np.float32)

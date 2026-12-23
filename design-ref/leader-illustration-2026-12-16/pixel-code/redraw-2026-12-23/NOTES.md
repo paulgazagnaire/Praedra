@@ -17,3 +17,7 @@ Paul: Placida Ren "doesn't look as good as the previous", Hostilia Saxa "lost a 
 - `split` (.8): cream lights, cool shadows. `hair` (1.7): near-black mass with lighter strands. `nored`: no sore red eye rims. `noglare`: no grey specks on lit skin.
 - Pip and Obol have hand-set eyes (`px`). Vessa is now drawn like the rest, her blood drops kept.
 - Check with `var4.py out.png "[dict()]" Key Key` (old | new | painting) and `v3sheets.py`.
+
+## v4 (2026-12-23, Paul on Isse "her eyes look soooooooo bad", on Forty-One "redo the eyes")
+- `set=True` (`set_eyes`): lash line, 3 px iris with pupil, corners and lower lid on whole pixels; place and colour measured in the painting. At least two rows tall unless the eye is nearly shut. On for 23 leaders with pale or wide eyes (end of leaders.py). Squints and smiles keep the painted eyes: opening them kills the character.
+- Isse and Forty-One are hand-set (`px`). Compare with `cmp.py out.png <page>` (without | with) and `near.py`.
