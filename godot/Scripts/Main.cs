@@ -33,6 +33,7 @@ public partial class Main : Control
         bool smoke = _args.Contains("--smoke") || (DisplayServer.GetName() == "headless" && !_args.Contains("--playtest"));
         GameBoot.LoadData();
         if (_args.Contains("--playtest")) { Playtest(); return; }
+        if (Arg("--tour") is string tourList) { Tour(tourList, ArgAfter("--tour", 2), ArgAfter("--tour", 3)); return; }
         if (Arg("--planet-shots") is string shotDir) { PlanetShots(shotDir); return; }
         // the tactical space battle, step 1: the battle drawing test and the ship model line-up (Scripts/Battle/)
         if (_args.Contains("--battle-bench")) { ShowBench(); return; }
