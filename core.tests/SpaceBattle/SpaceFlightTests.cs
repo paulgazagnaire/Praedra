@@ -152,7 +152,7 @@ public class SpaceFlightTests
         }
     }
 
-    // m7-space-battle T9
+    // m7-space-battle T9, T59
     [Fact]
     public void FromRestAShipStartsAlongItsKeel()
     {
@@ -165,6 +165,10 @@ public class SpaceFlightTests
             while (b.Ships[0].Motion.Speed == 0) { nose = b.Ships[0].Motion.H; b.Step(); }
             int off = Off(Way(b.Ships[0].Motion), nose);
             Assert.True(off < Deg / 10 || off > SpaceMath.HalfTurn - Deg / 10, $"{off}");
+            int burns = 0;
+            bool lit = false;
+            foreach (var f in b.Ships[0].CurrentPlan!.Frames) { if (f.T.Main != 0 && !lit) burns++; lit = f.T.Main != 0; }
+            Assert.InRange(burns, 1, 2);
         }
     }
 

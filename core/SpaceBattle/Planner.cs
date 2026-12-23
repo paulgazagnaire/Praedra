@@ -352,8 +352,7 @@ internal sealed class Planner
         var m = from;
         var burners = before is { } h && lead > 0 ? h.B[^1] : q.Burners;
         var pilot = new Pilot(c, _p, q.EngineHits, route, style, m, burners);
-        long top = Flight.TopSpeed(c, q.EngineHits);
-        if (style.Astern) top = top * _p.BackSpeedPercent / 100;
+        long top = Flight.TopSpeed(c, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100; // rule: m7-space-battle §4.5
         _frames.Clear(); _burners.Clear();
         int lastBurn = -1, noseWish = m.H;
         long way = 0, slowest = long.MaxValue;
@@ -364,7 +363,7 @@ internal sealed class Planner
         {
             if (lead + k > limit) { return; }
             if (!pilot.Steer(m, out var thrust, out int nose)) break;
-            Flight.Move(ref m, thrust, top);
+            Flight.Move(ref m, thrust, thrust.Main < 0 ? topAstern : top);
             if (thrust.Main != 0) lastBurn = _frames.Count;
             if (nose >= 0) noseWish = nose;
             Flight.Swing(c, ref m, noseWish);
