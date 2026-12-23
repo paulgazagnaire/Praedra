@@ -171,7 +171,8 @@ internal sealed class Planner
             if (best == null || best.Cost > _poor) Try(q, rooms, routes, Full, AllBends, _p.LightUpTightDegrees, q.From, null, PlanKind.TightLightUp, ref best);
             if (best == null) Try(q, rooms, routes, Slow, AllBends, _p.LightUpTightDegrees, q.From, null, PlanKind.Slower, ref best);
         }
-        if (best == null || best.Cost > _poor) LastWay(q, points, rooms, ref best);
+        // the last way flies bow first: a ship that was told to back keeps its poor way, it does not turn round. rule: m7-space-battle §8 (Back)
+        if (best == null || best.Cost > _poor && q.Astern != true) LastWay(q, points, rooms, ref best);
         return best;
     }
 
