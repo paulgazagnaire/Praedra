@@ -61,9 +61,11 @@ public partial class TacticalScreen
         var sh = new Shader
         {
             Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_never, " + (add ? "blend_add" : "blend_mix") + ";\n" +
+                   // Mobile blends in linear light, where a faint puff looks much stronger (tactical_line.gdshader): colour and strength are turned too
+                   "#if CURRENT_RENDERER == RENDERER_COMPATIBILITY\n#define LIN(x) (x)\n#else\n#define LIN(x) pow(x, 2.2)\n#endif\n" +
                    "void fragment() {\n\tfloat d = length(UV - vec2(0.5)) * 2.0;\n\tfloat a = clamp(1.0 - d, 0.0, 1.0);\n" +
-                   (add ? "\tALBEDO = COLOR.rgb * (0.8 + 1.4 * a * a);\n\tALPHA = COLOR.a * a;\n}\n"
-                        : "\tALBEDO = COLOR.rgb;\n\tALPHA = COLOR.a * smoothstep(0.0, 0.7, a);\n}\n"),
+                   (add ? "\tvec3 c = COLOR.rgb * (0.8 + 1.4 * a * a);\n\tALBEDO = vec3(LIN(c.r), LIN(c.g), LIN(c.b));\n\tALPHA = LIN(COLOR.a * a);\n}\n"
+                        : "\tALBEDO = vec3(LIN(COLOR.r), LIN(COLOR.g), LIN(COLOR.b));\n\tALPHA = LIN(COLOR.a * smoothstep(0.0, 0.7, a));\n}\n"),
         };
         return new QuadMesh { Size = new Vector2(1, 1), Material = new ShaderMaterial { Shader = sh } };
     }

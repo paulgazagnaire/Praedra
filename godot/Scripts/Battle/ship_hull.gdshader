@@ -17,12 +17,12 @@ uniform float dot_px = 2.0;
 // A tint mixed over the hull (0 = none): the battle screen marks sides with it (blue you, orange the enemy).
 uniform vec4 tint = vec4(0.0, 0.0, 0.0, 0.0);
 
-// The Compatibility renderer (the game's) blends and outputs in sRGB, so colours go out as they are; Forward+ and Mobile work in
+// The Compatibility renderer blends and outputs in sRGB, so colours go out as they are; Forward+ and Mobile work in
 // linear light and turn it back into sRGB at the end, so colours are turned into linear first. Either way a face shows its sRGB colour.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 vec3 to_lin(vec3 c) { return c; }
 #else
-vec3 to_lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+vec3 to_lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); } // Compatibility's own quick formula, so a dark hull is as dark in both
 #endif
 float b2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float b4(vec2 a) { return b2(0.5 * a) * 0.25 + b2(a); }
