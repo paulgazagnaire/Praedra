@@ -25,3 +25,6 @@ Paul: Placida Ren "doesn't look as good as the previous", Hostilia Saxa "lost a 
 ## v5 (2026-12-23, Paul on The Chair "you lost the contrast again on this one", pinned on the v1 sheet)
 - `gains.py` measures each finished card against the leader's first card (5th to 95th percentile of lightness, face and rest apart) and writes the `fgain`/`ggain` that make up the difference; GAIN at the end of leaders.py. Rerun it after changing a leader's options, then check with con.py: "face flatter than old" must be empty.
 - The Chair: sharper grooves (`sharp` 1.4, `om` .8).
+
+- Isse again: always look at 1x too. Pale whites inside a dark lid ring read as round glasses at card size; darker corners and an open lower lid fix it.
+- Paper got v5 on 2026-12-23 18:40 Paris (branch claude/paper-leader-redraw-2026-12-23, before/ and after/), without this last Isse fix.
