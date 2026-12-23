@@ -42,7 +42,7 @@ vec3 dots(vec3 c, vec2 px, float size, float levels) {
 	return untone(to_linear(v * (q / l)));
 }
 
-// The game's drawing mode (Compatibility) adds light onto the finished picture, after the tone curve; the other two add it before.
+// Compatibility adds light onto the finished picture, after the tone curve; Mobile (the game's drawing mode) and Forward+ add it before.
 // Light that should be added is turned here into what has to be added to the finished picture to get the same result over a dark place.
 vec3 added(vec3 c, float over) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
