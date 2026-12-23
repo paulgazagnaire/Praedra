@@ -28,7 +28,7 @@ public partial class LightTest : Control
 
     static readonly string[] Steps =
     {
-        "1 space, the planet", "2 + gas, dots, 3,000 specks", "3 + sun, 21 rocks, shadows", "4 + four ships, engines, fire", "5 + glow and clean edges", "6 + one thick cloud", "7 + the heaviest battle",
+        "1 space, the planet", "2 + gas, dots, 3,000 specks", "3 + sun, 21 rocks, shadows", "4 + four ships, lights, engines", "5 + glow and clean edges", "6 + one thick cloud", "7 + the heaviest battle",
     };
     static readonly (string key, string what, SpaceParts parts)[] Prices =
     {
@@ -65,7 +65,12 @@ public partial class LightTest : Control
         Say("Speed test of the new battle. Getting ready..."); _phase = Phase.Open;
     }
 
-    public override void _ExitTree() { if (_child) return; GetWindow().Mode = _oldMode; DisplayServer.WindowSetVsyncMode(_oldVsync); OS.LowProcessorUsageMode = false; RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), false); }
+    public override void _ExitTree()
+    {
+        if (_child) return; if (_phase == Phase.Other && _pid > 0 && OS.IsProcessRunning(_pid)) OS.Kill(_pid); // the second copy we started ourselves
+        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow); // Godot's own setting, as the rest of the game has it
+        GetWindow().Mode = _oldMode; DisplayServer.WindowSetVsyncMode(_oldVsync); OS.LowProcessorUsageMode = false; RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), false);
+    }
 
     public override void _UnhandledKeyInput(InputEvent e) { if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { if (_child) { Tell("stopped", _mode); GetTree().Quit(); } else Leave(); } }
     void Leave() { if (_quit) GetTree().Quit(); else Done?.Invoke(); }
@@ -201,7 +206,7 @@ public partial class LightTest : Control
 
     string Table()
     {
-        var sb = new StringBuilder(); var size = GetWindow().Size; const int W = 32; string F(double v) => N(v, v < 10 ? "0.0" : "0");
+        var sb = new StringBuilder(); var size = GetWindow().Size; const int W = 34; string F(double v) => N(v, v < 10 ? "0.0" : "0");
         string Two(string m, string key) => _rows.TryGetValue((m, key), out var r) ? $"{F(r.Avg),5} {F(r.Slow),5}" : _failed.ContainsKey(m) ? "    -     -" : "    ?     ?";
         sb.AppendLine($"Chip: {Chip()}"); sb.AppendLine($"Picture: {size.X} x {size.Y} pixels. {(DisplayServer.ScreenGetRefreshRate() > 0 ? "The screen shows " + N(DisplayServer.ScreenGetRefreshRate()) + " pictures a second at most. " : "")}{OS.GetName()} {OS.GetVersion()}, {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Heaviest battle: 16 ships, {_squadrons} squadrons ({_craft} craft), every gun firing, two ships blow up"); sb.AppendLine();
