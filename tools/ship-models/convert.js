@@ -9,6 +9,8 @@
 //   node convert.js --src /path/to/logic.js          (another copy of the builders, e.g. the shared folder's)
 //   node convert.js --pull                           (copy the shared folder's current logic.js into source/ first, then convert)
 //   node convert.js --check                          (convert in memory and fail if the game's files differ: CI-style drift check)
+//   node convert.js --battle                         (the ships Paul approved for the new space battle only, 2026-12-23: from source/battle/logic.js
+//                                                     into godot/art/ships-battle/; the normal game never reads that folder. Works with --check too)
 //
 // Output: godot/art/ships/<id>.pship (gzip) and godot/art/ships/index.json. File layout, version 2, little endian, gzip-wrapped:
 //   "PSHP", u16 version = 2, u16 partCount, f32 metresPerUnit
@@ -28,7 +30,6 @@ const vm = require('vm'), fs = require('fs'), path = require('path'), zlib = req
 const THREE = require('./node_modules/three/build/three.cjs');
 
 const HERE = __dirname, REPO = path.resolve(HERE, '../..');
-const OUT = path.join(REPO, 'godot/art/ships');
 const SHARED = '/mnt/project-files/praedra/look-dev/ships-dithered/logic.js';
 const CAPITAL_M_PER_UNIT = 45; // every capital hull on the canvas is built at 1 unit = 45 m (logic.js "detail pass helpers")
 const TOLERANCE = 0.15;        // a model whose length is more than 15% off its lore length is flagged in the index
@@ -38,13 +39,17 @@ const TOLERANCE = 0.15;        // a model whose length is more than 15% off its 
 const LODS = [0.02, 0.08];
 
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-let src = opt('--src') || path.join(HERE, 'source/logic.js');
+// The new space battle has models of its own: the four ships Paul approved for it (card, 2026-12-23), from the frozen copy of the hull code his
+// target pictures were drawn with. The older models in godot/art/ships/ are what the normal game's windows show, so they stay untouched.
+const battle = args.includes('--battle'), BATTLE_SHIPS = ['mandate', 'writ', 'rake', 'wasp'];
+const OUT = path.join(REPO, battle ? 'godot/art/ships-battle' : 'godot/art/ships');
+let src = opt('--src') || path.join(HERE, battle ? 'source/battle/logic.js' : 'source/logic.js');
 if (args.includes('--pull')) { fs.mkdirSync(path.join(HERE, 'source'), { recursive: true }); fs.copyFileSync(SHARED, path.join(HERE, 'source/logic.js')); src = path.join(HERE, 'source/logic.js'); }
 const check = args.includes('--check');
 
 const classes = fs.readFileSync(path.join(HERE, 'classes.csv'), 'utf8').trim().split('\n').slice(1).map((l) => {
   const c = l.split(','); return { id: c[0], cls: c[1], side: c[2], kind: c[3], lore: c[4] ? parseFloat(c[4]) : null, loreSource: c.slice(5).join(',') };
-});
+}).filter((c) => !battle || BATTLE_SHIPS.includes(c.id));
 
 // ---- run the canvas's own code ----
 const code = fs.readFileSync(src, 'utf8');
@@ -52,12 +57,13 @@ const ctx = vm.createContext({ THREE, console, Math, Set, Map, Object, Array, JS
 vm.runInContext('class DCLogic { constructor(p) { this.props = p || {}; } setState(u) { this.state = Object.assign({}, this.state, u); } }', ctx);
 vm.runInContext(code + '\n;this.Component = Component;', ctx);
 const comp = new ctx.Component({});
-comp.scene = new THREE.Scene();
+comp.scene = new THREE.Scene(); comp.camera = new THREE.PerspectiveCamera(); // the newer builders set its view angle; nothing here looks through it
 comp.matSolid = { name: 'solid' }; comp.matGlow = { name: 'glow' }; comp.matMirror = { name: 'mirror' }; // rebuild() only compares materials
 
 function build(id) {
-  comp.state.ship = id; comp.state.lift = false; comp.rebuild();
+  comp.state.ship = id; comp.state.lift = false; comp.mounts = []; comp.rebuild();
   const parts = [];
+  comp.ship.scale.setScalar(1); // the newer builders enlarge small ships to fill the canvas; the game wants them at their true size
   comp.ship.updateMatrixWorld(true);
   comp.ship.traverse((o) => {
     if (!o.isMesh) return;
@@ -70,6 +76,24 @@ function build(id) {
     parts.push({ kind: (ring ? 2 : 0) + (o.material === comp.matGlow ? 1 : 0), pos, col: C, pivot: [pivot.x, pivot.y, pivot.z] });
   });
   return parts;
+}
+
+// What the new battle's light needs to know about a hull and its builder already wrote down: where the engines burn, which places are dark
+// inside, how its paint takes the light. In metres, axes as in the file. The Mandate has no such list on the canvas (her builder is older):
+// her engine bells and her gap and launch tunnel are the numbers the canvas and the target pictures use for her.
+function light(id) {
+  const fx = comp.flx && comp.flx[id], M = CAPITAL_M_PER_UNIT, r = (v) => +v.toFixed(2);
+  if (id === 'mandate') return { engines: [[-10.62, 0, 0.735], [-10.62, 0, -0.735], [-10.62, 0, 2.2], [-10.62, 0, -2.2]].map((e) => e.map((v) => r(v * M))),
+    dark: [[-9.6, 12, -0.35, 0.35, -2.3, 2.3, 1], [6.1, 9.7, -0.6, 0.6, -1.06, 1.06, 1]].map((b) => b.map((v, i) => (i < 6 ? r(v * M) : v))), paint: null, hot: [-10.25, -10.95].map((v) => r(v * M)) };
+  const k = M / fx.sc; // the builder's own units, brought to the canvas's
+  return { engines: fx.lamps.filter((l) => l[3] === '#a9c8ff' || l[3] === '#cfe0ff').map((l) => l.slice(0, 3).map((v) => r(v * k))),
+    dark: fx.boxes.slice(0, 8).map((b) => b.map((v, i) => (i < 6 ? r(v * k) : v))), paint: fx.pal, hot: fx.hot[0] < -1e3 ? null : fx.hot.map((v) => r(v * k)) };
+}
+
+// Where the turrets stand (metres, axes as in the file) and what they are: the canvas notes every gun it mounts.
+function turrets(id) {
+  const k = CAPITAL_M_PER_UNIT / (((comp.flx && comp.flx[id]) || {}).sc || 1), KIND = { laser: 'ciws', pulse: 'pulse' };
+  return comp.mounts.map((m) => ({ kind: KIND[m.kind] || 'heavy', at: [0, 1, 2].map((i) => Math.round(((m.bb[2 * i] + m.bb[2 * i + 1]) / 2) * k) || 0) }));
 }
 
 const srgb = (c) => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); };
@@ -144,7 +168,7 @@ for (const c of classes) {
   index.classes.push({ class: c.cls, side: c.side, kind: c.kind, model: c.id + '.pship', standIn: false, triangles: r.tris, lodTriangles: r.lodTris, vertices: r.verts, bytes: r.gz.length,
     metresPerUnit: +mpu.toFixed(4), lengthM: +L.toFixed(1), widthM: +(r.size[2] * mpu).toFixed(1), heightM: +(r.size[1] * mpu).toFixed(1),
     loreLengthM: c.lore, lengthOffLore: +off.toFixed(3), flag: Math.abs(off) > TOLERANCE ? 'length off lore by more than 15%' : null, loreSource: c.loreSource,
-    turningRing: parts.some((p) => p.kind >= 2) });
+    turningRing: parts.some((p) => p.kind >= 2), ...(battle ? { light: light(c.id), turrets: turrets(c.id) } : {}) });
   console.log(c.id.padEnd(11), String(r.tris).padStart(6), 'tris (far ' + r.lodTris.join(', ') + ')', String(r.verts).padStart(6), 'verts', String(r.gz.length).padStart(8), 'bytes',
     L.toFixed(0).padStart(5), 'm long (lore ' + c.lore + ')', Math.abs(off) > TOLERANCE ? '  <-- ' + (off * 100).toFixed(0) + '%' : '');
 }

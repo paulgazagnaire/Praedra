@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// The ships of the new space battle. The Mandate, the Writ, the Rake and the Wasp are the models Paul approved for this battle (2026-12-23), in files of
+/// their own (godot/art/ships-battle/, tools/ship-models `node convert.js --battle`); every other class still uses the game's model of today. Unlike
+/// <see cref="ShipModels"/> the meshes carry normals, so that they can take real light and throw real shadows.
+/// </summary>
+public static class SpaceShips
+{
+    public const string Dir = "res://art/ships-battle/";
+
+    public sealed class Kind
+    {
+        public string Name; public bool Hand;
+        /// <summary>Full model first, then the two with small parts left out (convert.js LODS).</summary>
+        public ArrayMesh[] Meshes;
+        public Vector3 Size;                       // metres: beam, height, length
+        public Vector3[] Engines;                  // in game axes from the ship's middle
+        public (string Kind, Vector3 At)[] Turrets;
+        public ShaderMaterial Hull, Lit;
+        public float SunStrength; public Color Mean; public int Triangles;
+        public Vector4[] DarkFrom, DarkTo; public Vector2 Hot; public Vector4 Paint;
+        public float Length => Size.Z;
+    }
+
+    static readonly Dictionary<string, Kind> _kinds = new(StringComparer.Ordinal);
+
+    // How strongly the sun lights each approved hull (check L11: dark hulls need far more light than white ones), from the target pictures (scene.js).
+    static readonly Dictionary<string, float> Sunlight = new(StringComparer.Ordinal) { ["Mandate"] = 20, ["Writ"] = 11.5f, ["Rake"] = 3.3f, ["Wasp"] = 5 };
+
+    public static Kind Get(string cls)
+    {
+        if (_kinds.TryGetValue(cls, out var k)) return k;
+        return _kinds[cls] = Load(cls);
+    }
+
+    static JsonDocument _index;
+    static JsonElement? Approved(string cls)
+    {
+        if (_index == null)
+        {
+            using var f = Godot.FileAccess.Open(Dir + "index.json", Godot.FileAccess.ModeFlags.Read) ?? throw new IOException("cannot open " + Dir + "index.json: " + Godot.FileAccess.GetOpenError());
+            _index = JsonDocument.Parse(f.GetAsText());
+        }
+        foreach (var c in _index.RootElement.GetProperty("classes").EnumerateArray()) if (c.GetProperty("class").GetString() == cls) return c;
+        return null;
+    }
+
+    static Kind Load(string cls)
+    {
+        var own = Approved(cls); var old = ShipModels.Find(cls) ?? throw new InvalidDataException("no ship model for " + cls);
+        var parts = ShipModels.ReadParts(own is JsonElement e ? Dir + e.GetProperty("model").GetString() : ShipModels.Dir + old.Model).Where(p => p.Kind < 2).ToList();
+        var mn = new Vector3(1e9f, 1e9f, 1e9f); var mx = -mn;
+        foreach (var p in parts) foreach (var v in p.V) { mn = mn.Min(v); mx = mx.Max(v); }
+        var mid = (mn + mx) / 2; var k = new Kind { Name = cls, Hand = old.Side == "Hand", Size = mx - mn, Triangles = parts.Sum(p => p.Idx.Length / 3) };
+        int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
+        for (int l = 0; l <= far; l++)
+        {
+            k.Meshes[l] = new ArrayMesh();
+            foreach (var p in parts) Add(k.Meshes[l], p, l == 0 ? p.Idx : p.Lods[l - 1], mid);
+        }
+        k.Mean = MeanTop(parts.First(p => p.Kind == 0));
+        k.Hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull") }; k.Lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit") };
+        foreach (var m in k.Meshes) for (int s = 0; s < m.GetSurfaceCount(); s++) m.SurfaceSetMaterial(s, m.SurfaceGetName(s) == "lit" ? k.Lit : k.Hull);
+        // the file's axes (bow +X, up +Y, starboard +Z) to the game's (bow -Z, up +Y, starboard +X), from the middle of the model
+        Vector3 G(double x, double y, double z) => new Vector3((float)z, (float)y, -(float)x) - mid;
+        k.DarkFrom = new Vector4[8]; k.DarkTo = new Vector4[8]; int dark = 0; k.Hot = new Vector2(1e5f, 1e6f); k.Paint = new Vector4(k.Hand ? 0.62f : 0.46f, 0.68f, 1, k.Hand ? 0 : 0.1f);
+        if (own is JsonElement o)
+        {
+            double[] D(JsonElement a) => a.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+            var light = o.GetProperty("light");
+            k.Engines = light.GetProperty("engines").EnumerateArray().Select(a => { var d = D(a); return G(d[0], d[1], d[2]); }).ToArray();
+            foreach (var b in light.GetProperty("dark").EnumerateArray()) { var d = D(b); Vector3 p = G(d[1], d[2], d[4]) / SpaceLook.Unit, q = G(d[0], d[3], d[5]) / SpaceLook.Unit; k.DarkFrom[dark] = new Vector4(p.X, p.Y, p.Z, (float)d[6]); k.DarkTo[dark++] = new Vector4(q.X, q.Y, q.Z, 0); }
+            if (light.GetProperty("hot").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("hot")); k.Hot = new Vector2(-(float)h[0] - mid.Z, -(float)h[1] - mid.Z) / SpaceLook.Unit; }
+            if (light.GetProperty("paint").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("paint")); k.Paint = new Vector4((float)h[0], (float)h[1], (float)h[2], (float)h[3]); } else k.Paint = new Vector4(0.44f, 0.7f, 1, 0);
+            k.Turrets = o.GetProperty("turrets").EnumerateArray().Select(t => { var d = D(t.GetProperty("at")); return (t.GetProperty("kind").GetString(), G(d[0], d[1], d[2])); }).ToArray();
+        }
+        else { k.Engines = FindEngines(parts, mid, k.Size); k.Turrets = GuessTurrets(k); }
+        // a class with no number of its own yet: a hull of the same brightness gets the same sun as the four approved ones (their law: a light hull 3, a dark one 20)
+        k.SunStrength = Sunlight.TryGetValue(cls, out float s0) ? s0 : Math.Clamp(0.30f / Math.Max(0.012f, k.Mean.G), 2.8f, 16f);
+        k.Hull.SetShaderParameter("steel", SpaceLook.Noise); k.Hull.SetShaderParameter("sun_dir", SpaceLook.Sun);
+        k.Hull.SetShaderParameter("sun_strength", k.SunStrength); k.Hull.SetShaderParameter("paint", k.Paint); k.Hull.SetShaderParameter("hot", k.Hot);
+        k.Hull.SetShaderParameter("dark_from", k.DarkFrom); k.Hull.SetShaderParameter("dark_to", k.DarkTo); k.Hull.SetShaderParameter("dark_n", dark);
+        k.Hull.SetShaderParameter("stern", k.Engines.Length == 0 ? 1e5f : k.Engines.Max(v => v.Z) / SpaceLook.Unit);
+        float sky = k.Hand ? 2.1f : 0.62f; // the weak light from everywhere, by side as in the target pictures
+        k.Hull.SetShaderParameter("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.SetShaderParameter("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
+        return k;
+    }
+
+    /// <summary>One surface. Corners are split where faces meet at an angle, so every face stays flat.</summary>
+    static void Add(ArrayMesh target, ShipModels.Part p, int[] ix, Vector3 mid)
+    {
+        if (ix.Length == 0) return;
+        var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int), int>(ix.Length);
+        for (int t = 0; t < ix.Length; t += 3)
+        {
+            Vector3 a = p.V[ix[t]], b = p.V[ix[t + 1]], d = p.V[ix[t + 2]]; var nor = (b - a).Cross(d - a); float len = nor.Length(); nor = len > 1e-9f ? nor / len : Vector3.Up;
+            int key = ((int)MathF.Round(nor.X * 200) + 256) * 1048576 + ((int)MathF.Round(nor.Y * 200) + 256) * 1024 + (int)MathF.Round(nor.Z * 200) + 256;
+            for (int i = 0; i < 3; i++)
+            {
+                int corner = ix[t + (i == 0 ? 0 : 3 - i)]; // Godot's front faces run clockwise
+                if (!at.TryGetValue((corner, key), out int k)) { at[(corner, key)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear()); }
+                idx[t + i] = k;
+            }
+        }
+        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.Color] = c.ToArray(); arrays[(int)Mesh.ArrayType.Index] = idx;
+        target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        target.SurfaceSetName(target.GetSurfaceCount() - 1, (p.Kind & 1) == 1 ? "lit" : "hull");
+    }
+
+    /// <summary>The usual colour of the plates that look up (linear, by area): how light or dark a hull is.</summary>
+    static Color MeanTop(ShipModels.Part p)
+    {
+        Vector3 sum = default; float w = 0;
+        for (int t = 0; t < p.Idx.Length; t += 3)
+        {
+            Vector3 a = p.V[p.Idx[t]], n = (p.V[p.Idx[t + 1]] - a).Cross(p.V[p.Idx[t + 2]] - a); if (n.Y <= 0) continue;
+            var c = p.C[p.Idx[t]].SrgbToLinear(); sum += new Vector3(c.R, c.G, c.B) * n.Y; w += n.Y;
+        }
+        sum /= Math.Max(w, 1e-6f); return new Color(sum.X, sum.Y, sum.Z);
+    }
+
+    /// <summary>Where a ship of today's models burns: the lit parts at its very stern, those that lie together taken as one engine.</summary>
+    static Vector3[] FindEngines(List<ShipModels.Part> parts, Vector3 mid, Vector3 size)
+    {
+        var found = new List<(Vector3 at, float w)>();
+        foreach (var p in parts.Where(p => p.Kind == 1))
+            for (int t = 0; t < p.Idx.Length; t += 3)
+            {
+                Vector3 a = p.V[p.Idx[t]] - mid, b = p.V[p.Idx[t + 1]] - mid, c = p.V[p.Idx[t + 2]] - mid, m = (a + b + c) / 3;
+                if (m.Z < size.Z * 0.36f) continue; float w = (b - a).Cross(c - a).Length(); if (w < 0.5f) continue;
+                int i = found.FindIndex(q => new Vector2(q.at.X / q.w - m.X, q.at.Y / q.w - m.Y).Length() < Math.Max(8, size.X * 0.10f));
+                if (i < 0) found.Add((m * w, w)); else found[i] = (found[i].at + m * w, found[i].w + w);
+            }
+        var best = found.OrderByDescending(f => f.w).Take(6).Select(f => f.at / f.w).ToArray();
+        return best.Length > 0 ? best : new[] { new Vector3(0, 0, size.Z * 0.48f) };
+    }
+
+    /// <summary>Until a class has a model with known turrets, its guns stand in two rows along its upper edges (the light test only needs a place to fire from).</summary>
+    static (string, Vector3)[] GuessTurrets(Kind k)
+    {
+        var l = new List<(string, Vector3)>(); int rows = k.Length > 1500 ? 6 : k.Length > 450 ? 4 : 2;
+        for (int i = 0; i < rows; i++) foreach (int s in new[] { -1, 1 })
+            l.Add((i % 2 == 0 ? "heavy" : "ciws", new Vector3(s * k.Size.X * 0.36f, k.Size.Y * 0.28f, -k.Length * (0.38f - 0.7f * i / Math.Max(1, rows - 1)))));
+        return l.ToArray();
+    }
+
+    // A ship swaps to the model with small parts left out when it gets shorter than this on a screen 1,080 pixels high (as ShipModels.FarPixels, but earlier:
+    // in the fighting view lettering, bolts and thin lines are to be gone, check L13).
+    static readonly float[] FarPixels = { 260, 90 };
+
+    /// <summary>A ship for the scene. Its far models stand by from the start; the camera's distance picks one.</summary>
+    public static Node3D Spawn(Kind k, ShaderMaterial hull = null, ShaderMaterial lit = null)
+    {
+        var root = new Node3D { Name = k.Name.Replace(' ', '_') }; float from = 0;
+        for (int i = 0; i < k.Meshes.Length; i++)
+        {
+            float to = i + 1 < k.Meshes.Length ? k.Length * 1080 / (FarPixels[i] * 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2))) : 0;
+            var mi = new MeshInstance3D { Mesh = k.Meshes[i], VisibilityRangeBegin = from, VisibilityRangeEnd = to };
+            if (hull != null) for (int s = 0; s < k.Meshes[i].GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, k.Meshes[i].SurfaceGetName(s) == "lit" ? lit : hull);
+            root.AddChild(mi); from = to;
+        }
+        return root;
+    }
+}

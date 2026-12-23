@@ -1,0 +1,72 @@
+// Fire, sparks, shells, trails, engine flames and muzzle light: flat pieces that turn towards the camera, all in one draw (scene.js "effects").
+// What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
+//   0 engine flame   1 soft light   2 hard streak   3 thin trail   4 fire and smoke
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
+#include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
+uniform sampler2D depth_map : hint_depth_texture, repeat_disable, filter_nearest;
+varying vec2 v_q;
+varying flat vec4 v_c;
+varying flat vec4 v_d;
+
+void vertex() {
+	v_q = VERTEX.xy; // -1 to 1
+	v_c = COLOR; v_d = INSTANCE_CUSTOM;
+	vec3 a = MODEL_MATRIX[3].xyz, along = MODEL_MATRIX[0].xyz, w = MODEL_MATRIX[1].xyz, eye = CAMERA_POSITION_WORLD, at;
+	if (v_d.x == 1.0 || v_d.x == 4.0) {
+		vec3 f = normalize(eye - a), x = normalize(cross(vec3(0.0, 1.0, 0.0), f)), y = cross(f, x);
+		vec2 q = mat2(vec2(cos(w.y), sin(w.y)), vec2(-sin(w.y), cos(w.y))) * v_q;
+		at = a + (x * q.x + y * q.y) * w.x;
+	} else {
+		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
+		float t = v_q.x * 0.5 + 0.5, half_w = mix(w.x, w.y, t);
+		float pixel = length(eye - mid) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
+		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, 0.6) : 1.0;
+		at = a + along * t + s * v_q.y * grown;
+	}
+	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+}
+
+float cloudy(vec2 p) { return texture(noise, p).r; }
+
+void fragment() {
+	vec2 q = clamp(v_q, -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
+	if (k < 0.5) {
+		float t = q.x * 0.5 + 0.5, w = abs(q.y), n = cloudy(vec2(t * 0.5 - v_d.y * 7.0 - TIME * 1.6, q.y * 0.18 + v_d.y * 3.1));
+		float core = exp(-w * w * 26.0 * (1.0 + 2.0 * t)) * pow(1.0 - t, 1.7), body = exp(-w * w * 7.0 * (1.0 + 1.2 * t)) * pow(1.0 - t, 1.25) * (0.45 + 0.95 * n);
+		o = (v_c.rgb * body * 1.25 + vec3(1.0, 1.05, 1.1) * core * 2.6 * v_c.a) * smoothstep(1.0, 0.75, t);
+	} else if (k < 1.5) {
+		float r = length(q);
+		o = v_c.rgb * (exp(-r * r * 5.5) * 0.55 + exp(-r * r * 36.0) * 1.2 * v_c.a) * smoothstep(1.0, 0.6, r);
+	} else if (k < 2.5) {
+		float w = abs(q.y), t = q.x * 0.5 + 0.5;
+		o = v_c.rgb * exp(-w * w * 3.0) * smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t) * v_c.a;
+	} else if (k < 3.5) {
+		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
+		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
+		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
+	} else {
+		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10);
+		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85), h = clamp(v_d.z * s * (0.35 + 1.35 * n2) - 0.12, 0.0, 2.0);
+		vec3 fire = mix(vec3(0.10, 0.062, 0.032), vec3(1.10, 0.84, 0.44), smoothstep(0.04, 0.34, h));
+		fire = mix(fire, vec3(3.4, 2.65, 1.45), smoothstep(0.30, 0.62, h));
+		fire = mix(fire, vec3(10.0, 9.0, 7.0), smoothstep(0.62, 1.10, h));
+		a = clamp(s * 1.5 * v_c.a * (0.5 + n2), 0.0, 1.0);
+		o = mix(v_c.rgb * (0.55 + 0.9 * n2), fire, smoothstep(0.03, 0.16, h)) * a;
+	}
+	float soft = 1.0;
+	if (v_d.w > 0.0) {
+		float z = textureLod(depth_map, SCREEN_UV, 0.0).x;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+#else
+		vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
+#endif
+		soft = clamp((VERTEX.z - p.z / p.w) / v_d.w, 0.0, 1.0);
+	}
+	a *= soft;
+	ALBEDO = given(added(o * soft, 1.0 - a));
+	ALPHA = a;
+}

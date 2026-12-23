@@ -139,19 +139,22 @@ public static class ShipModels
 
     // ---------------------------------------------------------------- file reading (layout in tools/ship-models/convert.js)
 
-    static Model Read(Entry e)
+    /// <summary>One part of a ship file: corners in game axes and metres (not yet centred), sRGB colours, triangles, the lower-detail triangle lists.</summary>
+    internal sealed record Part(int Kind, Vector3[] V, Color[] C, int[] Idx, int[][] Lods, Vector3 Pivot);
+
+    /// <summary>Reads a ship file from any folder (this one's, or the new space battle's own: Space/SpaceShips.cs).</summary>
+    internal static List<Part> ReadParts(string path)
     {
-        byte[] gz = Godot.FileAccess.GetFileAsBytes(Dir + e.Model);
-        if (gz == null || gz.Length == 0) throw new IOException("cannot read " + Dir + e.Model + ": " + Godot.FileAccess.GetOpenError());
+        byte[] gz = Godot.FileAccess.GetFileAsBytes(path);
+        if (gz == null || gz.Length == 0) throw new IOException("cannot read " + path + ": " + Godot.FileAccess.GetOpenError());
         using var ms = new MemoryStream();
         using (var z = new GZipStream(new MemoryStream(gz), CompressionMode.Decompress)) z.CopyTo(ms);
         ms.Position = 0;
         var r = new BinaryReader(ms);
-        if (new string(r.ReadChars(4)) != "PSHP") throw new InvalidDataException("not a ship file: " + e.Model);
-        int version = r.ReadUInt16(); if (version != 2) throw new InvalidDataException(e.Model + ": ship file version " + version + ", this game reads 2");
+        if (new string(r.ReadChars(4)) != "PSHP") throw new InvalidDataException("not a ship file: " + path);
+        int version = r.ReadUInt16(); if (version != 2) throw new InvalidDataException(path + ": ship file version " + version + ", this game reads 2");
         int parts = r.ReadUInt16(); float mpu = r.ReadSingle();
-        var raw = new List<(int kind, Vector3[] v, Color[] c, int[] idx, int[][] lods, Vector3 pivot)>();
-        var bmin = new Vector3(1e9f, 1e9f, 1e9f); var bmax = -bmin;
+        var raw = new List<Part>();
         for (int p = 0; p < parts; p++)
         {
             int kind = r.ReadByte(); r.ReadBytes(3);
@@ -165,7 +168,6 @@ public static class ShipModels
                 var q = new Vector3(r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16()) / 65535f;
                 var m = (mn + q * sz) * mpu;                 // model axes, metres: bow +X, up +Y, starboard +Z
                 v[i] = new Vector3(m.Z, m.Y, -m.X);          // game axes: bow -Z, up +Y, starboard +X
-                bmin = bmin.Min(v[i]); bmax = bmax.Max(v[i]);
             }
             for (int i = 0; i < nv; i++) c[i] = Color.Color8(r.ReadByte(), r.ReadByte(), r.ReadByte());
             bool wide = nv > 65535;
@@ -177,10 +179,18 @@ public static class ShipModels
                 for (int i = 0; i < n; i++) lods[l][i] = wide ? (int)r.ReadUInt32() : r.ReadUInt16();
             }
             var pv = pivot * mpu;
-            raw.Add((kind, v, c, idx, lods, new Vector3(pv.Z, pv.Y, -pv.X)));
+            raw.Add(new Part(kind, v, c, idx, lods, new Vector3(pv.Z, pv.Y, -pv.X)));
         }
+        return raw;
+    }
+
+    static Model Read(Entry e)
+    {
+        var raw = ReadParts(Dir + e.Model);
+        var bmin = new Vector3(1e9f, 1e9f, 1e9f); var bmax = -bmin;
+        foreach (var p in raw) foreach (var v in p.V) { bmin = bmin.Min(v); bmax = bmax.Max(v); }
         var centre = (bmin + bmax) / 2;
-        int farN = raw.Count == 0 ? 0 : raw.Min(x => x.lods.Length);
+        int farN = raw.Count == 0 ? 0 : raw.Min(x => x.Lods.Length);
         ArrayMesh hull = new(), ring = null; Vector3 ringPivot = Vector3.Zero; int tris = 0;
         var far = new ArrayMesh[farN]; for (int l = 0; l < farN; l++) far[l] = new ArrayMesh();
         foreach (var (kind, v, c, idx, lods, pivot) in raw)
