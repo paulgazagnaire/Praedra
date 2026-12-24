@@ -2,6 +2,8 @@
 // that stands in the gas fades into the very same colour, by as much as there is of it. What lies behind (veils, planet, stars) is drawn by itself (SpaceBackdrop).
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;   // SpaceLook.GasMap: broad, fine, two kinds of ridges
 uniform sampler2D field_map : repeat_disable, filter_linear;       // SpaceField: left half light of fire, right half holes and wakes
+uniform sampler2D bank_map : repeat_disable, filter_linear;         // SpaceLook.Banks: where the gas lies high and where it is open
+uniform float bank_span = 640.0;                                   // units across it
 uniform float field_span = 444.4;                                  // units across the field map
 uniform float sun_fade = 0.0036;                                   // how fast the gas darkens away from the sun, per unit
 uniform vec4 cloud_at[8];                                          // the thick clouds: x, z, half length, half width; their shadows, and gas always lies round their feet
@@ -14,8 +16,6 @@ uniform float gas_amount = 1.0;                                    // GasLook.Am
 uniform vec4 gas_banks = vec4(0.0014, 0.0, 0.0, 0.0);              // how big its banks are (1 / units), another piece of the pattern (x, y)
 uniform vec2 gas_open = vec2(-1.0, 0.07);                          // where it is open: under this much of the bank pattern; how soft the shore is
 
-uniform vec4 gas_shape[8];                                         // GasLook.Shape: x, z, radius, how much
-uniform int gas_shapes = 0;
 
 const vec2 GAS_TILE = vec2(260.0);
 vec2 gas_uv(vec2 p) { return vec2(0.86 * p.x + 0.5 * p.y, -0.5 * p.x + 0.86 * p.y) / GAS_TILE + gas_banks.yz; }
@@ -32,13 +32,8 @@ vec4 field_dent(vec2 p) {
 	return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5 + 0.5, u.y), 0.0) * in_field;
 }
 
-// The pattern of the banks: the gas lies where it is higher than gas_open.x (GasBanks.Threshold works out which number leaves which share of the field open, with the same formula).
-float gas_bank(vec2 p) {
-	vec2 q = p * gas_banks.x + gas_banks.yz;
-	float b = 0.66 * textureLod(gas_map, q, 2.0).x + 0.34 * textureLod(gas_map, q.yx * 2.7 + 0.31, 1.0).x;
-	for (int i = 0; i < gas_shapes; i++) { float r = 1.0 - clamp(distance(p, gas_shape[i].xy) / gas_shape[i].z, 0.0, 1.0); b += gas_shape[i].w * r * r * (3.0 - 2.0 * r); }
-	return b;
-}
+// The banks: the gas lies where this is higher than gas_open.x. Worked out once for the place, with the shape it asked for (SpaceLook.Banks).
+float gas_bank(vec2 p) { return textureLod(bank_map, p / bank_span + 0.5, 0.0).r; }
 
 // How much of the gas is left so far from the middle: all of it on the field, nothing 6 km past its edge, and in between first the thin places open and then the thick ones. No line anywhere.
 float thins(float r, float thick) {

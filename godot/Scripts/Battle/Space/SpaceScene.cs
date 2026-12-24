@@ -86,7 +86,7 @@ public partial class SpaceScene : Node3D
     public void Build(SpaceLog log) => Build(Bake(SpacePlace.Of(log), log), null);
 
     /// <summary>All of a battle's scene that takes long to work out: shadows, stone, clouds, gas, ship models.</summary>
-    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceCloud.Block[] Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, SpaceFlight[] Flights, SpaceWar War);
+    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceCloud.Block[] Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, ImageTexture BankMap, float BankSpan, SpaceFlight[] Flights, SpaceWar War);
     static readonly object OneBake = new();
     /// <summary>The place of the last battle: "Again" is the same one, and it takes ten of its twelve seconds.</summary>
     static Baked _last;
@@ -107,7 +107,7 @@ public partial class SpaceScene : Node3D
                 var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius, gas.Shape), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
+                var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
             var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
@@ -141,7 +141,7 @@ public partial class SpaceScene : Node3D
         _gas = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(120000, 120000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = _gasMat, Position = new Vector3(0, GasY, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true };
         AddChild(_gas);
 
-        AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open;
+        AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open; _bankMap = baked.BankMap; _bankSpan = baked.BankSpan;
         for (int i = 0; i < rocks.Count; i++)
         {
             var m = new ShaderMaterial(); _rockMats.Add(m); m.SetShaderParameter("stone_map", skins[i].Stone); m.SetShaderParameter("stone_light", skins[i].Light); m.SetShaderParameter("stone_px", skins[i].Stone.GetWidth()); m.SetShaderParameter("middle", rocks[i].At);
@@ -172,7 +172,7 @@ public partial class SpaceScene : Node3D
         _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
-    readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open;
+    readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;
     float GasY => -(_place.Gas?.Low ?? 150);
     /// <summary>The field's radius in metres.</summary>
     public float Radius => _place.Radius;
@@ -257,7 +257,7 @@ public partial class SpaceScene : Node3D
     void Dress(ShaderMaterial m)
     {
         const float U = SpaceLook.Unit; SpaceLook.Common(m, _place.Sun, _place.Gas); Shaded(m); _view.Tell([m]); m.SetShaderParameter("field_map", Field.GetTexture()); m.SetShaderParameter("field_span", Field.Span / U); m.SetShaderParameter("field_edge", (_place.Crowd || _log != null || !_place.Target ? Radius : 60000) / U);
-        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open); var shape = _place.Gas?.Shape ?? []; m.SetShaderParameter("gas_shape", Enumerable.Range(0, 8).Select(i => i < shape.Length ? new Vector4(shape[i].X / U, shape[i].Z / U, shape[i].R / U, shape[i].More) : Vector4.Zero).ToArray()); m.SetShaderParameter("gas_shapes", Math.Min(8, shape.Length));
+        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open); m.SetShaderParameter("bank_map", _bankMap); m.SetShaderParameter("bank_span", _bankSpan);
     }
     void Shaded(ShaderMaterial m) { m.SetShaderParameter("shade_map", _shade.Light); m.SetShaderParameter("shade_top", _shade.Top); m.SetShaderParameter("shade_span", Field.Span / SpaceLook.Unit); m.SetShaderParameter("shade_high", SpaceBake.TopHigh); }
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>

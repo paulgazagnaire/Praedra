@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -63,17 +64,34 @@ public static class SpaceLook
     public static ImageTexture GasMap => _gas.Value;
     public static ImageTexture Noise => _noise.Value;
 
-    /// <summary>The broad clouds of the gas picture at a place of it (0 to 1, repeating), a little blurred as the shader's gas_bank reads them.</summary>
-    static float Broad(float u, float v, int blur)
+    /// <summary>Where the gas of a place lies high and where it is open: a map of the field and 6.5 km around it, the height that leaves the wanted share of the field open, and how many units the map is across. Finer than a picture's
+    /// 255 steps, or a shore would run in stairs.</summary>
+    public static (ImageTexture Map, float Open, float Span) Banks(GasLook gas, float banks, Vector2 piece, float radius)
     {
-        var d = _gasBytes.Value; float s = 0; int x = (int)(Mathf.PosMod(u, 1) * 2048), y = (int)(Mathf.PosMod(v, 1) * 2048); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) s += d[(((y + (j - 2) * blur) & 2047) * 2048 + ((x + (i - 2) * blur) & 2047)) * 4]; return s / (16 * 255f);
-    }
-    /// <summary>Which height of the bank pattern leaves this share of the field open (the same formula as gas_bank in space_gas_colour.gdshaderinc). banks: one unit in that pattern; x, y: which piece of it.</summary>
-    public static float Shoreline(float open, float banks, Vector2 piece, float radius, (float X, float Z, float R, float More)[] shape)
-    {
-        if (open <= 0) return -9; var all = new List<float>(); float r = radius / Unit; for (int i = 0; i < 6000; i++) { float a = i * 2.39996f, far = r * MathF.Sqrt((i + 0.5f) / 6000); var p = new Vector2(far * MathF.Cos(a), far * MathF.Sin(a)); var q = p * banks + piece; float b = 0.66f * Broad(q.X, q.Y, 2) + 0.34f * Broad(q.Y * 2.7f + 0.31f, q.X * 2.7f + 0.31f, 1);
-            foreach (var s in shape) { float k = 1 - Math.Clamp(p.DistanceTo(new Vector2(s.X, s.Z) / Unit) * Unit / s.R, 0, 1); b += s.More * k * k * (3 - 2 * k); } all.Add(b); }
-        all.Sort(); return all[(int)Math.Clamp(open * all.Count, 0, all.Count - 1)];
+        const int N = 1024; float span = 2 * (radius + 6500) / Unit, r = radius / Unit; var high = new float[N * N]; var d = new byte[N * N * 2];
+        Parallel.For(0, N, y =>
+        {
+            for (int x = 0; x < N; x++)
+            {
+                // broad banks drawn out the way the gas flows, bent so that their shores curl
+                var p = new Vector2((x + 0.5f) / N - 0.5f, (y + 0.5f) / N - 0.5f) * span; var q = new Vector3((0.86f * p.X + 0.5f * p.Y) * 0.72f, (-0.5f * p.X + 0.86f * p.Y) * 1.3f, 0) * (banks * 10) + new Vector3(piece.X * 31 + 7, piece.Y * 31 + 3, 5.5f);
+                var bent = new Vector3(SpaceNoise.Cloud(q * 1.6f + Vector3.One * 13, 4) - 0.5f, SpaceNoise.Cloud(q * 1.6f + Vector3.One * 29, 4) - 0.5f, 0); float b = SpaceNoise.Cloud(q + bent * 1.5f, 6, 0.52f);
+                high[y * N + x] = b;
+            }
+        });
+        // every place's banks are equally high, whatever piece of the pattern it has; then comes the shape it asked for
+        float mean = high.Average(), spread = MathF.Sqrt(high.Average(v => (v - mean) * (v - mean)));
+        Parallel.For(0, N, y =>
+        {
+            var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(d.AsSpan(y * N * 2, N * 2));
+            for (int x = 0; x < N; x++)
+            {
+                var p = new Vector2((x + 0.5f) / N - 0.5f, (y + 0.5f) / N - 0.5f) * span * Unit; float b = 0.5f + 0.085f * (high[y * N + x] - mean) / spread;
+                foreach (var s in gas.Shape) { float k = 1 - Math.Clamp(p.DistanceTo(new Vector2(s.X, s.Z)) / s.R, 0, 1); b += s.More * k * k * (3 - 2 * k); } high[y * N + x] = b; row[x] = (Half)b;
+            }
+        });
+        var all = new List<float>(); for (int y = 0; y < N; y += 8) for (int x = 0; x < N; x += 8) if (new Vector2(x - N / 2, y - N / 2).Length() * span / N < r) all.Add(high[y * N + x]); all.Sort();
+        return (ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rh, d)), gas.Open <= 0 ? -9 : all[(int)Math.Clamp(gas.Open * all.Count, 0, all.Count - 1)], span);
     }
 
     static ImageTexture Picture(int n, byte[] rgba)
