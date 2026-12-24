@@ -22,6 +22,8 @@ public partial class SpaceCommand
     Grip _grip; int _gripShip, _gripPoint;
 
     public IReadOnlyList<int> Chosen => _chosen;
+    /// <summary>For the checks: what the pointer rests on, the place on the field under a point of the picture, where the end of a ship's way, its chevron and its waypoints are, and the way that is shown for it.</summary>
+    public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public float Metres => Pixel(); public bool Covered(Vector2 p) => _list.GetGlobalRect().Grow(4).HasPoint(p) || _panel.Visible && _panel.GetGlobalRect().Grow(4).HasPoint(p); public Vector2 ButtonAt(string name) => _buttons[name].GetGlobalRect().GetCenter(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
     void Choose(IEnumerable<int> ids, bool add = false) { if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Mine(i)) _chosen.Add(i); _backing = false; if (_eye.Follows) Follow(); }
     bool Mine(int ship) => _log.Ships[ship].Hand && _view.Ship(ship) != null;
 
@@ -53,8 +55,9 @@ public partial class SpaceCommand
     void Pointing(float dt)
     {
         var on = GetViewport().GetMousePosition(); _overPanel = !_left && !_right && (_list.GetGlobalRect().HasPoint(on) || _panel.Visible && _panel.GetGlobalRect().HasPoint(on));
-        int now = _grip != Grip.None && _drawn || _overPanel ? -1 : Under(_mouse); if (now != _under) { _under = now; _underFor = 0; } else _underFor += dt;
+        int now = _grip != Grip.None && _drawn || _overPanel ? -1 : Under(_mouse); if (now != _under) { if (_under >= 0) _s.Ships[_under].Hull.SetShaderParameter("picked", 0f); _under = now; _underFor = 0; } else _underFor += dt;
         Hand = _under < 0 || _chosen.Count == 0 || _backing || _chosen.Count == 1 && _chosen[0] == _under ? TacticalLook.Cursor.Arrow : Mine(_under) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
+        if (_under >= 0) _s.Ships[_under].Hull.SetShaderParameter("picked", Mathf.SmoothStep(0, 0.15f, _underFor) * (1 - Mathf.SmoothStep(0.8f, 1.2f, _underFor))); // the hull tints for a second, then the thin outline stays (check O5)
     }
 
     // ---------------------------------------------------------------- mouse and trackpad
@@ -83,7 +86,7 @@ public partial class SpaceCommand
             case MouseButton.WheelUp when b.Pressed: _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); return; }
-            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; _grip = Take(b.Position); return;
+            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); return;
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
             case MouseButton.Right when b.Pressed: _right = true; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
             case MouseButton.Right when _right: _right = false; if (_drop is var (ship, point)) Drop(ship, point); else Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; return;
@@ -98,15 +101,14 @@ public partial class SpaceCommand
     }
 
     /// <summary>The left button goes down: on the end of a way, its chevron or a waypoint of a chosen ship it takes hold of it, elsewhere it begins a box.</summary>
-    Grip Take(Vector2 p)
+    (Grip Grip, int Ship, int Point) Hold(Vector2 p)
     {
-        const float Hold = 15; foreach (int s in _chosen)
+        const float Room = 15; foreach (int s in _chosen)
         {
-            if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Hold) { _gripShip = s; return Grip.Look; }
-            if (Screen(end.At).DistanceTo(p) < Hold && Under(p) < 0) { _gripShip = s; _gripPoint = -1; return Grip.End; }
-            if (PointAt(p) is var (ship, point) && ship == s) { _gripShip = s; _gripPoint = point; return Grip.Point; }
+            if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (Screen(end.At).DistanceTo(p) < Room && Under(p) < 0) return (Grip.End, s, -1);
+            if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
         }
-        return Grip.Box;
+        return (Grip.Box, -1, -1);
     }
 
     void Let(InputEventMouseButton b)

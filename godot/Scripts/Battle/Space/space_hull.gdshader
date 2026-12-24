@@ -34,6 +34,7 @@ uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse 
 uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
 uniform float there = 1.0;              // 0 to 1: it fades into sight
 uniform float burnt = 0.0;              // a wreck is black
+uniform float picked = 0.0;             // the pointer rests on it: it tints in its side's colour (check O5)
 #include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
 #endif
 #ifdef WRECK
@@ -130,6 +131,7 @@ void fragment() {
 		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
 	}
 	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
+	shine += grey_as * picked * (0.10 + 0.16 * max(n.y, 0.0));
 #endif
 #if defined(WAR) || defined(WRECK)
 	EMISSION = given(shine);

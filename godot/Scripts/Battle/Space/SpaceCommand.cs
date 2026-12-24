@@ -94,9 +94,16 @@ public partial class SpaceCommand : Control
 
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
-        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _held.Remove(i); _newest.Remove(i); }
+        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); }
         _chosen.RemoveAll(i => _view.Ship(i) == null);
-        foreach (var e in events) if (e is Rules.OrderRefused r && r.Order.Ship >= 0) Refuse(Why(r.Why), Vector2.Inf);
+        foreach (var e in events) switch (e)
+            {
+                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
+                // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
+                case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
+                case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
+            }
+        foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
     /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds.</summary>

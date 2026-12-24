@@ -22,7 +22,8 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- what a ship has been told
 
     Rules.SpaceOrder OrderOf(int ship) => _newest.TryGetValue(ship, out var o) ? o.Kind == Rules.SpaceOrderKind.Stop ? null : o : _view.Ship(ship)?.Order;
-    Rules.Plan PlanOf(int ship) => _held.TryGetValue(ship, out var w) ? w.Plan : _newest.ContainsKey(ship) ? null : _view.Ship(ship)?.Plan;
+    Rules.Plan PlanOf(int ship) => _held.TryGetValue(ship, out var w) ? w.Plan : _newest.ContainsKey(ship) || _awaits.Contains(ship) ? null : _view.Ship(ship)?.Plan;
+    readonly HashSet<int> _awaits = new(); // ships whose order has been taken and whose way to it is not laid out yet
     /// <summary>The waypoints that are left, the last one is where it ends.</summary>
     ImmutableArray<(long X, long Y)> Left(int ship)
     {
@@ -153,7 +154,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing: the way it is on, its waypoints, its target. While the player looks for a new one, the old one steps back.</summary>
     void Told(int ship, bool chosen, bool asked)
     {
-        float strong = asked ? 0.35f : chosen ? 1 : 0.45f; var order = OrderOf(ship); if (order == null) return; var plan = PlanOf(ship); var here = _s.Ships[ship].Flight.Place(_clock);
+        float strong = asked ? 0.35f : chosen ? 1 : 0.45f; var order = OrderOf(ship); if (order == null || !_ways) return; var plan = PlanOf(ship); var here = _s.Ships[ship].Flight.Place(_clock);
         if (plan != null) { Path(plan, ship, strong); if (order.Kind != Rules.SpaceOrderKind.Attack && order.Kind != Rules.SpaceOrderKind.Escort) Rest(plan, ship, chosen && !asked, strong); }
         Points(Left(ship), ship, chosen && !asked);
         if (order.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(order.Target) != null) { var foe = _s.Ships[order.Target]; Diamond(foe.Flight.Place(_clock) + Up(foe.Kind.Length * 0.35f + 26 * Pixel()), Number(ship), Foe * (0.5f + 0.7f * strong), Orange); if (plan == null) _over.Dashes(here, foe.Flight.Place(_clock), Foe * 0.4f * strong, 1.3f, 8, 7); }
@@ -199,7 +200,7 @@ public partial class SpaceCommand
     void Aids(SpaceHost.Way w)
     {
         var rest = w.Plan.Rest; var at = Place(rest); float nose = Deg(rest.H); var me = _view.Ship(w.Order.Ship); if (me == null) return; var fire = w.Lines.Where(l => l.With != null).Select(l => l.With.Value).ToHashSet();
-        Guns(me.Class, at, nose, Way * 0.45f, fire); if (w.Sight.Count > 2) _ink.Line(w.Sight.Select(p => SpaceLog.Place(p.X, p.Y)).ToArray(), Pale * 0.9f, 1.2f, true);
+        if (_circles) Guns(me.Class, at, nose, Way * 0.45f, fire); if (_sights && w.Sight.Count > 2) _ink.Line(w.Sight.Select(p => SpaceLog.Place(p.X, p.Y)).ToArray(), Pale * 0.9f, 1.2f, true);
         foreach (var l in w.Lines) // one line for every enemy in sight: blue when the ship could shoot it from there, orange when it could be shot there
         {
             if (_view.Ship(l.Enemy) == null) continue; var foe = _s.Ships[l.Enemy].Flight.Place(_clock); var d = (foe - at).Normalized(); var side = new Vector3(-d.Z, 0, d.X) * (3.5f * Pixel()); Vector3 a = at + d * me.Class.LengthMm * 0.0005f, b = foe - d * _s.Ships[l.Enemy].Kind.Length * 0.5f; bool both = l.Out != Rules.FireAnswer.OutOfReach && l.Back != Rules.FireAnswer.OutOfReach;

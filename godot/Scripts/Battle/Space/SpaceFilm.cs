@@ -13,7 +13,8 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceFilm : Control
 {
-    public string Path; SpaceCommand _c; Control _pointer; IEnumerator<int> _play; Vector2 _at = new(900, 640); bool _shift; int _picture = -1, _wait; System.IO.Stream _out; HashSet<int> _stills; Vector2 _press; float _pressed = -9, _now;
+    /// <summary>A check: no picture is kept; it ends with a sum and leaves with 1 when one of its lines failed.</summary>
+    public string Trial; public string Path; SpaceCommand _c; Control _pointer; IEnumerator<int> _play; Vector2 _at = new(900, 640); bool _shift; int _picture = -1, _wait; System.IO.Stream _out; HashSet<int> _stills; Vector2 _press; float _pressed = -9, _now;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float Dt = 1 / 30f;
@@ -21,7 +22,7 @@ public partial class SpaceFilm : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { ByHand = Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
-        _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (!Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
+        _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
     /// <summary>The pointer as the player sees it; a ring where a button went down.</summary>
@@ -33,7 +34,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (!_c.Ready) return; if (_wait++ < 6) return; _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0) { var im = _out != null || _stills.Contains(_picture) ? GetViewport().GetTexture().GetImage() : null; if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture); } if (_out != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         if (!_play.MoveNext() || _out == null && _picture >= _stills.Max()) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
         _picture++; _now += Dt; if (_out == null) GetViewport().Disable3D = !_stills.Contains(_picture); // only the pictures that are kept are drawn

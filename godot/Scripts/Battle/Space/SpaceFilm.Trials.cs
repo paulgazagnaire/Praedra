@@ -1,0 +1,142 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// The checks of the player's screen (order 38, part 2), with real events on a running battle: `-- --space-trial orders|choose|way|unseen [seed=N] [from=SECONDS]`. Every line says what was tried and what came of it.
+public partial class SpaceFilm
+{
+    int _tried, _good; readonly SortedDictionary<string, (int Good, int Of)> _rows = new(StringComparer.Ordinal); RandomNumberGenerator _dice; bool _over;
+    void Check(string row, bool good, string what) { _tried++; if (good) _good++; var r = _rows.GetValueOrDefault(row); _rows[row] = (r.Good + (good ? 1 : 0), r.Of + 1); if (!good) GD.Print($"no   {row}: {what}"); }
+
+    void Try()
+    {
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        _now += Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
+    }
+
+    float Any(float a, float b) => _dice.RandfRange(a, b);
+    Rules.SpaceView View => _c.View;
+    IEnumerable<int> Mine() => View.Ships.Where(s => s.Side == 0).Select(s => s.Id);
+    IEnumerable<int> Foes() => View.Ships.Where(s => s.Side != 0).Select(s => s.Id);
+    Vector2 Spot(int ship) => _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[ship].Node.Position);
+    bool Clear(Vector2 p) => p.X > 30 && p.Y > 60 && p.X < Size.X - 30 && p.Y < Size.Y - 30 && !_c.Covered(p);
+    /// <summary>Free ground in the picture: no ship near it, no panel over it, on the field.</summary>
+    Vector2 Free() { for (int i = 0; i < 4000; i++) { var p = new Vector2(Any(60, Size.X - 60), Any(80, Size.Y - 60)); if (Clear(p) && _c.FieldAt(p).Length() < SpaceLook.FieldRadius - 700 && _c.Nearest(p) < 0 && _c.Scene.Ships.All(s => !s.Node.Visible || Spot(s.Index).DistanceTo(p) > 60) && Open(_c.FieldAt(p))) return p; } return Size / 2; }
+    /// <summary>Room to stand there: the rules move an end that lies in a rock or too near another ship, and the picture shows that; here it would only blur what is checked.</summary>
+    bool Open(Vector3 at) => View.Scene.Rocks.All(r => r.Circles.All(c => SpaceLog.Place(c.X, c.Y).DistanceTo(at) > c.R / 1000f + 700)) && View.Ships.All(s => SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm).DistanceTo(at) > 1200 && (s.Order == null || s.Order.Points.All(q => SpaceLog.Place(q.X, q.Y).DistanceTo(at) > 1200)));
+    static float Apart((long X, long Y) p, Vector3 at) => SpaceLog.Place(p.X, p.Y).DistanceTo(at with { Y = 0 });
+
+    /// <summary>The camera so many metres across over a place, by itself: the checks are about the hands.</summary>
+    void Over(Vector3 at, float across, float turn) => _c.Eye.Set(at, across, turn);
+    Vector3 Middle() { var all = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); return all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; }
+
+    IEnumerable<int> Choose(int ship) { Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
+    int Own(int n) => Mine().ElementAtOrDefault(n);
+    IEnumerable<int> Press(string button) { foreach (int i in Go(() => _c.ButtonAt(button), 0.15f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; }
+
+    /// <summary>Forty orders with the mouse and forty with a trackpad, every row of the table of order 38, the battle standing still and running by turns, from 5 to 14 km across and from all sides.</summary>
+    IEnumerable<int> Orders()
+    {
+        string[] rows = ["move", "attack", "escort", "waypoint more", "waypoint gone", "facing", "end dragged", "waypoint dragged", "stop", "back up", "behaviour"];
+        foreach (bool pad in new[] { false, true }) for (int n = 0; n < 40; n++)
+        {
+            string row = rows[n % rows.Length], name = (pad ? "trackpad, " : "mouse, ") + row; bool running = n / rows.Length % 2 == 1; if (_c.Paused == running) Hit(Key.Space); yield return 0;
+            int ship = Own(n % 2), other = Own(1 - n % 2); if (Mine().Count() < 2) { Check(name, false, "a ship of the player is gone: take another seed"); yield break; }
+            if (row == "attack" && !Foes().Any()) { Check(name, false, "no enemy in sight: take another moment"); continue; }
+            Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (pad) { foreach (int i in Pinch(Any(0.8f, 1.25f), 0.2f)) yield return i; foreach (int i in Pan(new Vector2(Any(-6, 6), Any(-6, 6)), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
+            foreach (int i in Choose(ship)) yield return i; if (_c.Chosen.Count != 1 || _c.Chosen[0] != ship) { Check(name, false, "the ship was not chosen by its number"); continue; }
+            Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour; int count = 0; string why = null; int foe = -1;
+            if (row is "waypoint more" or "waypoint gone" or "facing" or "end dragged" or "waypoint dragged") // these need a way to work on
+            {
+                var a = Free(); foreach (int i in Go(() => a, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
+                if (row is "waypoint gone" or "waypoint dragged") { Shift(true); var b = Free(); for (int k = 0; k < 40 && b.DistanceTo(a) < 80; k++) b = Free(); foreach (int i in Go(() => b, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; Shift(false); }
+                foreach (int i in Wait(0.3f)) yield return i;
+            }
+            switch (row)
+            {
+                case "move": { var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; break; }
+                case "attack": foe = Foes().ElementAt(n % Foes().Count()); foreach (int i in Go(On(foe), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
+                case "escort": foreach (int i in Go(On(other), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
+                case "waypoint more": { count = _c.PointsAt(ship).Length; Shift(true); var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; Shift(false); break; }
+                case "waypoint gone": count = _c.PointsAt(ship).Length; foreach (int i in Go(() => _c.PointsAt(ship)[0], 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
+                case "facing" when pad: { var to = Free(); foreach (int i in Go(() => _c.ChevronAt(ship), 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
+                case "facing": { var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; Mouse(MouseButton.Right, true); yield return 0; var to = Free(); foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Right, false); break; }
+                case "end dragged": { var to = Free(); foreach (int i in Go(() => _c.EndAt(ship), 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
+                case "waypoint dragged": { count = _c.PointsAt(ship).Length; var to = Free(); foreach (int i in Go(() => _c.PointsAt(ship)[0], 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
+                case "stop": if (pad) foreach (int i in Press("Stop")) yield return i; else Hit(Key.X); break;
+                case "back up": { if (pad) foreach (int i in Press("Back up")) yield return i; else Hit(Key.B); yield return 0; var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(n % 4 < 2 ? MouseButton.Left : MouseButton.Right)) yield return i; break; }
+                case "behaviour": if (pad) foreach (int i in Press("Defensive")) yield return i; else Hit(Key.V); break;
+            }
+            yield return 0; bool paused = _c.Paused; if (paused) Hit(Key.Space); foreach (int i in Wait(0.3f)) yield return i; if (paused) Hit(Key.Space); // the battle has to take it: that is what counts
+            var s = View.Ship(ship); if (s == null) { Check(name, false, "the ship is gone"); continue; } var o = s.Order; float near = 2.5f * _c.Metres + 15; string told = o == null ? "no order" : $"{o.Kind} to {string.Join(" ", o.Points.Select(q => $"({q.X / 1000},{q.Y / 1000})"))} target {o.Target} facing {o.Facing / 1e6f}";
+            bool good = row switch
+            {
+                "move" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == 1 && Apart(o.Points[0], goal) < near,
+                "attack" => o?.Kind == Rules.SpaceOrderKind.Attack && o.Target == foe,
+                "escort" => o?.Kind == Rules.SpaceOrderKind.Escort && o.Target == other,
+                "waypoint more" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count + 1 && Apart(o.Points[^1], goal) < near,
+                "waypoint gone" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count - 1,
+                "facing" => o?.Kind == Rules.SpaceOrderKind.Move && o.Facing is int f && Math.Abs(Mathf.AngleDifference(Mathf.DegToRad(f / 1e6f), Toward(SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), goal))) < 0.2f,
+                "end dragged" => o?.Kind == Rules.SpaceOrderKind.Move && Apart(o.Points[^1], goal) < near,
+                "waypoint dragged" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count && Apart(o.Points[0], goal) < near,
+                "stop" => o == null || o.Kind == Rules.SpaceOrderKind.Stop,
+                "back up" => o?.Kind == Rules.SpaceOrderKind.Back && Apart(o.Points[^1], goal) < near,
+                _ => s.Behaviour != was,
+            };
+            Check(name, good, $"{(running ? "running" : "standing still")}, {_c.Eye.Across:0} m across, ship {ship}: wanted ({goal.X:0},{-goal.Z:0}) {why}, got {told}; refused: {_c.Refused ?? "no"}");
+        }
+        static float Toward(Vector3 a, Vector3 b) => Mathf.Atan2(b.X - a.X, -(b.Z - a.Z));
+    }
+
+    /// <summary>Fifty clicks on hulls in flight from 2, 10 and 15 km, up to 20 pixels beside them. An enemy cannot be chosen: there the pointer has to be on it.</summary>
+    IEnumerable<int> Choosing()
+    {
+        Hit(Key.Space); foreach (float across in new[] { 2000f, 10000, 15000 }) for (int n = 0; n < 50; n++)
+        {
+            string row = $"{across / 1000:00} km"; var all = View.Ships.Select(s => s.Id).ToArray(); int ship = all[n % all.Length]; Over(_c.Scene.Ships[ship].Flight.Place(_c.Clock), across, Any(-180, 180)); yield return 0; yield return 0; Hit(Key.Escape); yield return 0; if (View.Ship(ship) == null) { n--; foreach (int i in Wait(1)) yield return i; continue; }
+            float side = n % 3 == 0 ? 0 : Any(4, 18); var way = Vector2.FromAngle(Any(0, Mathf.Tau)); Vector2 At() // a point on the hull, or so many pixels beside its outline
+            {
+                var at = Spot(ship); if (side == 0) return at; var line = Outline(ship); float far = 0; while (far < 900 && SpaceOutline.Off(line, at + way * far) < side) far += 1; return at + way * far;
+            }
+            if (!Clear(At()) || _c.Scene.Ships.Any(s => s.Index != ship && s.Node.Visible && View.Ship(s.Index) != null && SpaceOutline.Off(Outline(s.Index), At()) < 24)) { way = -way; if (!Clear(At())) side = 0; }
+            foreach (int i in Go(At, 0.25f)) yield return i; var on = At(); bool mine = Mine().Contains(ship); if (mine) { foreach (int i in Click(MouseButton.Left)) yield return i; } else yield return 0; yield return 0;
+            Check(row, mine ? _c.Chosen.Count == 1 && _c.Chosen[0] == ship : _c.Pointed == ship, $"{View.Ship(ship)?.Class.Name} {side:0} pixels beside it at {on}: chosen {string.Join(",", _c.Chosen)}, pointer on {_c.Pointed}");
+        }
+    }
+    Vector2[] Outline(int ship) { var s = _c.Scene.Ships[ship]; var pose = s.Node.Transform; return SpaceOutline.Of(s.Kind, pose, _c.Scene.Cam.Position - pose.Origin).Select(p => _c.Scene.Cam.UnprojectPosition(p)).ToArray(); }
+
+    /// <summary>The way that was on the screen, against the way that is flown: in every tick the ship is where the picture before it said (10 m at most), or the picture after it shows another way that starts where the ship is.</summary>
+    IEnumerable<int> Ways()
+    {
+        Hit(Key.Space); var shown = new Dictionary<int, Rules.Plan>(); var click = new Dictionary<int, (Rules.Plan Way, int Tick)>(); int tick = View.Tick, orders = 0; float worst = 0, next = 0; int again = 0, ticks = 0; var kept = new List<float>();
+        while (_now < F("for", 120) && View.Result == null && Mine().Any())
+        {
+            if (_now > next) { next = _now + 6; int ship = Own(orders++ % Mine().Count()); foreach (int i in Choose(ship)) yield return i; Over(Middle(), 10000, 0); yield return 0; var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; if (_c.WayOf(ship) is { } w) click[ship] = (w, 0); }
+            yield return 0; if (View.Tick == tick) { foreach (int i in Mine()) shown[i] = _c.WayOf(i); continue; }
+            tick = View.Tick; foreach (int i in Mine())
+            {
+                var m = View.Ship(i).Motion; var was = shown.GetValueOrDefault(i); if (was != null && tick - was.Start - 1 is >= 0 and int k && k < was.Frames.Length) { float off = Rules.SpaceMath.Length(m.Xmm - was.Frames[k].M.Xmm, m.Ymm - was.Frames[k].M.Ymm) / 1000f; ticks++; if (off > 10 && !ReferenceEquals(_c.WayOf(i), was)) again++; else worst = Math.Max(worst, off); Check("in the next tick", off <= 10 || _c.WayOf(i) is { } now && !ReferenceEquals(now, was), $"ship {i} tick {tick}: {off:0.0} m beside the way shown"); }
+                if (click.TryGetValue(i, out var c) && tick - c.Way.Start - 1 is >= 0 and int j) { float off = j < c.Way.Frames.Length ? Rules.SpaceMath.Length(m.Xmm - c.Way.Frames[j].M.Xmm, m.Ymm - c.Way.Frames[j].M.Ymm) / 1000f : 0; if (off > 10) { kept.Add((tick - c.Way.Start) / 10f); click.Remove(i); } }
+                shown[i] = _c.WayOf(i);
+            }
+        }
+        GD.Print($"{ticks} ticks, worst {worst:0.0} m beside the way in the picture; {again} times the ship had laid out another way and the next picture showed it; {orders} orders, {kept.Count} of them were flown differently later on, after {string.Join(" ", kept.Select(k => k.ToString("0.0")))} s");
+    }
+
+    /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting.</summary>
+    IEnumerable<int> Unseen()
+    {
+        Hit(Key.Space); var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
+        {
+            yield return 0; foreach (var s in _c.Scene.Ships.Where(s => !s.You))
+            {
+                if (View.Ship(s.Index) != null) { gone.Remove(s.Index); continue; } gone.TryAdd(s.Index, _now); bool faded = _now - gone[s.Index] > 1.3f; var there = _c.Scene.Cam.UnprojectPosition(s.Node.Position);
+                Check("no answer to the pointer", _c.Nearest(there) != s.Index, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("not drawn", !s.Node.Visible, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("no name", !_c.Scene.Names().Any(n => n.Item1 == s.Index), $"ship {s.Index} at {_now:0.0} s");
+            }
+        }
+    }
+}
