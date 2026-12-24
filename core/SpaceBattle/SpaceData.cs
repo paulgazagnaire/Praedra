@@ -167,8 +167,6 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
 {
     /// <summary>The friend it escorts from the start, -1 for none. rule: m7-space-battle §8 (Escort), §2.3</summary>
     public int Escorts { get; init; } = -1;
-    /// <summary>False: its jump drive is burnt out, it cannot retreat from this battle. rule: m7-space-battle §19.3</summary>
-    public bool MayLeave { get; init; } = true;
 }
 
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>

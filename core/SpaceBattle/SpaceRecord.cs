@@ -74,7 +74,7 @@ public sealed class SpaceRecord
     {
         if (_read != null) return _read;
         var lines = new List<string> { Head, $"version {Version.ReplaceLineEndings(" ")}", $"scene {Scene} {Start}", $"dice {Dice}", $"numbers {Numbers}" };
-        foreach (var s in Ships) lines.Add($"ship {s.Class} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts} {(s.MayLeave ? 1 : 0)}");
+        foreach (var s in Ships) lines.Add($"ship {s.Class} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}");
         var numbers = new Dictionary<SpacePreview, int>(ReferenceEqualityComparer.Instance); // only ever asked for the number of one
         int Number(SpacePreview? p) => p == null ? -1 : numbers.TryGetValue(p, out int n) ? n : numbers[p] = numbers.Count;
         var rows = _asked.Values.Select(a => (a.At, Line: Lazily(() => AskLine(a)))).Concat(_orders.Select(o => (o.At, Line: Lazily(() => $"order {o.Tick} {Number(o.Order.Shown)} {Text(o.Order)}"))));
@@ -114,7 +114,7 @@ public sealed class SpaceRecord
                 case "scene": scene = w.Next(); start = w.Mark(); break;
                 case "dice": dice = w.Mark(); break;
                 case "numbers": numbers = w.Mark(); break;
-                case "ship": ships.Add(new SpaceStart(w.Next(), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int(), MayLeave = w.Int() == 1 }); break;
+                case "ship": ships.Add(new SpaceStart(w.Next(), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() }); break;
                 case "end": end = w.Int(); break;
                 case "ask" or "order" or "mark": break; // read when it is fought
                 case var other: throw w.Wrong($"'{other}'");

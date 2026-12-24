@@ -135,7 +135,7 @@ public sealed partial class SpaceBattle
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
-    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen", "jump" or "burnt". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen" or "jump". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
 
     /// <summary>

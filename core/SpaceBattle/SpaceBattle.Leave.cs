@@ -57,8 +57,8 @@ public sealed partial class SpaceBattle
         return (SpaceMath.Scale(radius, SpaceMath.Sin(way)), SpaceMath.Scale(radius, SpaceMath.Cos(way)));
     }
 
-    /// <summary>Why this ship can never leave this battle, as things stand: "burnt" (its jump drive is spent from the start), "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
-    private static string? CannotLeave(SpaceShip s) => !s.MayLeave ? "burnt" : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
+    /// <summary>Why this ship can never leave this battle, as things stand: "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
+    private static string? CannotLeave(SpaceShip s) => s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now. Here an interdiction field and a Hold beam will hold it. rule: m7-space-battle §19.2</summary>
     private static bool CountsDown(SpaceShip s) => true;

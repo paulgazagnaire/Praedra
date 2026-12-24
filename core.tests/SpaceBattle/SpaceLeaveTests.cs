@@ -100,11 +100,10 @@ public class SpaceLeaveTests(ITestOutputHelper output)
     [Theory]
     [InlineData("engines")]
     [InlineData("jump")]
-    [InlineData("burnt")]
     [InlineData(null)]
     public void WhoCannotLeaveSaysSo(string? why)
     {
-        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Writ", 0, 7400, 0) with { MayLeave = why != "burnt" }, At("Mandate", 0, 0, 0), At("Rake", 0, -5000, 0)) }, Peace, 1, false, true);
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Writ", 0, 7400, 0), At("Mandate", 0, 0, 0), At("Rake", 0, -5000, 0)) }, Peace, 1, false, true);
         if (why == "engines") b.SetEngineHits(0, Flight.EnginesOut);
         if (why == "jump") b.Ships[0].Systems[(int)SpaceSystem.Jump] = 4;
         for (int t = 0; t < 400; t++) b.Step();

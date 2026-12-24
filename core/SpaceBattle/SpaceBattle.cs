@@ -113,7 +113,6 @@ public sealed class SpaceShip
     internal bool GotAway;          // its side had lost, and it was still there
     /// <summary>rule: m7-space-battle §19.5</summary>
     public ShipFate Fate => Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
-    internal bool MayLeave = true;  // rule: m7-space-battle §19.3
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     public SpaceBehaviour Behaviour { get; internal set; }
@@ -217,7 +216,6 @@ public sealed partial class SpaceBattle
         _instead = new SpaceShip?[_ships.Length];
         for (int i = 0; i < _ships.Length; i++)
         {
-            _ships[i].MayLeave = scene.Ships[i].MayLeave;
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
@@ -632,7 +630,7 @@ public sealed partial class SpaceBattle
     /// that flies to a place flies on and leaves the rest to the safe stop, instead of laying out another way each time the small one turns. rule: m7-space-battle §7.5
     /// </summary>
     private static bool Slips(SpaceShip x, SpaceShip s, SpaceOrder told) => x.Side != s.Side && x.Class.Small && !s.Class.Small && !x.EnginesOut && (x.M.Speed > 0 || x.Plan != null)
-        && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } && told.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Back);
+        && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } && told.Goes;
 
     private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.EnginesOut ? Mover.Drifting(x.Id, x.Class, x.M)
         : x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)
