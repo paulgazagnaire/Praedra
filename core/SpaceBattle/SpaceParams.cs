@@ -180,6 +180,7 @@ public sealed record SpaceParams
         }
         foreach (var prop in props)
             if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
+        if (p.EngineBitePoints < 1) throw new DataLoadException($"{File}: 'EngineBitePoints' must be above 0."); // every that many points are an engine hit. rule: m7-space-battle §12.10
         return p;
     }
 

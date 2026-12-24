@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Praedra.Core.Clock;
 using Praedra.Core.Battle;
 using Praedra.Core.Data;
 using Praedra.Core.TacticalBattle;
@@ -172,6 +173,31 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
 public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)
 {
     public const string File = "space-scenes.csv";
+    private const int StartShiftM = 300, StartTurnDegrees = 10; // rule: m7-space-battle §2.3 (Admiral, 65-first-fight-without-fighters B2, B3)
+    private const int StartDraws = 1000;          // so often it draws for one number; a scene with no room for its ships is an error, not an endless search. rule: m7-space-battle §2.3
+
+    /// <summary>
+    /// The same fight from start n: 0 is the one in the data, any other number has every ship up to 300 m to each side and 10 degrees off, always the same for the same number.
+    /// Where two ships would stand too near to each other or a ship in a rock, it draws again. rule: m7-space-battle §2.3
+    /// </summary>
+    public SpaceScene Start(ulong n, SpaceData data)
+    {
+        if (n == 0) return this;
+        var rng = new GameRng(n);
+        for (int draw = 0; draw < StartDraws; draw++)
+        {
+            var moved = this with
+            {
+                Ships = Ships.Select(s => s with
+                {
+                    X = s.X + rng.NextInt(-StartShiftM, StartShiftM) * 1000L, Y = s.Y + rng.NextInt(-StartShiftM, StartShiftM) * 1000L,
+                    Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-StartTurnDegrees, StartTurnDegrees) * (long)SpaceMath.Degree),
+                }).ToImmutableArray(),
+            };
+            if (SpaceBattle.NoStart(moved, data) == null) return moved; // else draw again
+        }
+        throw new InvalidOperationException($"Scene {Name}: no other start with number {n} in {StartDraws} draws.");
+    }
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 

@@ -203,10 +203,24 @@ public sealed partial class SpaceBattle
         for (int i = 0; i < _ships.Length; i++)
         {
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
-            if (!Clear(_ships[i].Class, _ships[i].M)) throw new ArgumentException($"Ship {i} starts in a rock's room or off the field.");
-            for (int j = 0; j < i; j++) if (Apart(_ships[i].M, _ships[j].M) < _apart) throw new ArgumentException($"Ships {j} and {i} start inside each other's clear space.");
         }
+        if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
         for (int i = 0; i < _ships.Length; i++) if (scene.Ships[i].Escorts >= 0) _inbox.Add(SpaceOrder.Escort(i, scene.Ships[i].Escorts));
+    }
+
+    /// <summary>Why the ships of a scene cannot start where they stand; null when they can. rule: m7-space-battle §2.3</summary>
+    internal static string? NoStart(SpaceScene scene, SpaceData data)
+    {
+        var at = new Motion[scene.Ships.Length];
+        for (int i = 0; i < at.Length; i++)
+        {
+            var c = data[scene.Ships[i].Class];
+            at[i] = new Motion { X = scene.Ships[i].X * 1000, Y = scene.Ships[i].Y * 1000, H = scene.Ships[i].Heading };
+            if (scene.Ships[i].FullSpeed) Flight.Start(c, ref at[i]);
+            if (!Clear(scene, c, at[i])) return $"Ship {i} starts in a rock's room or off the field.";
+            for (int j = 0; j < i; j++) if (Apart(at[i], at[j]) < data.Params.ClearSpaceM * 1000L) return $"Ships {j} and {i} start inside each other's clear space.";
+        }
+        return null;
     }
 
     /// <summary>A ship as it goes into the battle.</summary>
@@ -1241,7 +1255,7 @@ public sealed partial class SpaceBattle
     private int Blocker(int i, in Motion step, Motion[] next)
     {
         var c = _ships[i].Class;
-        if (!Clear(c, step)) return i;
+        if (!Clear(Scene, c, step)) return i;
         long slide = Flight.Slide(c, step.Speed);
         for (int j = 0; j < next.Length; j++)
         {
@@ -1300,12 +1314,12 @@ public sealed partial class SpaceBattle
     private static long Apart(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
     /// <summary>Clear of every rock and on the field, now and to the end of its slide.</summary>
-    private bool Clear(SpaceClass c, in Motion m)
+    private static bool Clear(SpaceScene scene, SpaceClass c, in Motion m)
     {
         long v = m.Speed, slide = v == 0 ? 0 : Flight.Slide(c, v), x = m.Xmm, y = m.Ymm;
         long ex = v == 0 ? x : x + m.VX * slide / v, ey = v == 0 ? y : y + m.VY * slide / v;
-        if (SpaceMath.Length(x, y) > Scene.RadiusMm || SpaceMath.Length(ex, ey) > Scene.RadiusMm) return false;
-        foreach (var r in Scene.RockCircles) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
+        if (SpaceMath.Length(x, y) > scene.RadiusMm || SpaceMath.Length(ex, ey) > scene.RadiusMm) return false;
+        foreach (var r in scene.RockCircles) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
         return true;
     }
 
