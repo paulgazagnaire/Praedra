@@ -48,10 +48,10 @@ public partial class SpaceDoor
     void WriteOwn(SpacePane p, float x, float y)
     {
         int side = _show.Side; y = Roster(p, 1 - side, x, y, "enemy", $"Against you: {Named(1 - side)[..1].ToLowerInvariant()}{Named(1 - side)[1..]}"); Button1("Fair enemy", "fair", x, y + 6, 104); Pair2(y + 11); y += 52;
-        p.Words(x, y, "You lead", Look.Text); float at = x + ListWide; foreach (int s in new[] { 1, 0 }) at -= Pick1(Named(s), "side", s, side == s, at, y) + 20; y += 24; p.Words(x, y, "You", Look.Text); at = x + ListWide; foreach (var (word, of) in new[] { ("Defend", 0), ("Attack", 1) }) at -= Pick1(word, "attack", of, _show.Attacker == side == (of == 1), at, y) + 20; y += 32; Roster(p, side, x, y, "you", "");
+        p.Words(x, y, "You lead", Look.Text); float at = x + ListWide; foreach (int s in new[] { 1, 0 }) at -= Pick1(Named(s), "side", s, side == s, at, y) + 20; y += 24; p.Words(x, y, "And you", Look.Text); at = x + ListWide; foreach (var (word, of) in new[] { ("Defend", 0), ("Attack", 1) }) at -= Pick1(word, "attack", of, _show.Attacker == side == (of == 1), at, y) + 20; y += 32; Roster(p, side, x, y, "you", "");
         void Pair2(float y1) { float a = x + ListWide; foreach (var g in new[] { AdmiralGrade.Hard, AdmiralGrade.Normal, AdmiralGrade.Easy }) a -= Pick1(g.ToString(), "grade", (int)g, _c.Grade == g, a, y1, Ui.Enemy) + 18; }
         float Pick1(string text, string name, int of, bool on, float right, float y1, Color? ink = null) { bool over = _over == name && _overOf == of; float w = p.Words(right, y1, text, on || over ? Bright : Look.Muted, right: true); if (on) p.Fill(right - w, y1 + 19, w, 2, ink ?? Ui.You); p.Spots.Add(new(new Rect2(right - w - 8, y1 - 3, w + 16, 26), name, of)); return w; }
-        void Button1(string text, string name, float x1, float y1, float w) { bool over = _over == name; var box = new Rect2(x1, y1, w, 30); p.Fill(x1, y1, w, 30, new Color(0.035f, 0.043f, 0.067f, 0.62f)); p.Frame(box, over ? Look.Muted : Line1); p.Words(x1 + w / 2, y1 + 5, text, over ? Bright : Look.Text, middle: true); p.Spots.Add(new(box, name, 0)); }
+        void Button1(string text, string name, float x1, float y1, float w) { bool over = _over == name; var box = new Rect2(x1, y1, w, 30); p.Fill(x1, y1, w, 30, new Color(0.035f, 0.043f, 0.067f, 0.62f)); p.Frame(box, over ? Look.Muted : Line1); p.Words(x1 + w / 2, y1 + 5, text, over ? Bright : Look.Text, middle: true); if (over) p.Words(x1 + w + 14, y1 + 5, "another one", Look.Muted); p.Spots.Add(new(box, name, 0)); }
     }
 
     /// <summary>The classes of a side, the biggest first, three in a line. Returns where it ends.</summary>
@@ -77,8 +77,7 @@ public partial class SpaceDoor
 
     // ---------------------------------------------------------------- squadrons, as they fit
 
-    static readonly string[] Mixes = ["half against fighters, half with torpedoes", "all against fighters", "all with torpedoes", "none"];
-    /// <summary>So many squadrons as a ship has room for, in one of four mixes.</summary>
+    /// <summary>So many squadrons as a ship has room for, in one of four mixes: 0 half against fighters and half with torpedoes, 1 all against fighters, 2 all with torpedoes, 3 none.</summary>
     ImmutableArray<string> Aboard(string cls, int mix)
     {
         var c = _data[cls]; var all = DoorStandIns.Squadrons(c.Side, _data); if (c.Hangar == 0 || all.Count == 0 || mix == 3) return []; var light = all.Where(q => !DoorStandIns.Bomber(q)).ToArray(); var heavy = all.Where(DoorStandIns.Bomber).ToArray(); int bombers = mix switch { 0 => c.Hangar / 2, 1 => 0, _ => c.Hangar }; if (heavy.Length == 0) bombers = 0; if (light.Length == 0) bombers = c.Hangar;
@@ -86,8 +85,8 @@ public partial class SpaceDoor
     }
     /// <summary>The ships of both rows with squadrons aboard: the player's first, then the enemy's.</summary>
     (bool You, int At) Carrier(int of) => of < 100 ? (true, of) : (false, of - 100);
-    void Mix(int of) { var (you, at) = Carrier(of); var fleet = you ? _show.You : _show.Foe; if (!_c.Mine || at >= fleet.Length) return; int now = Enumerable.Range(0, 4).FirstOrDefault(m => Aboard(fleet[at].Class, m).SequenceEqual(fleet[at].Squadrons)); Set(you, fleet.SetItem(at, fleet[at] with { Squadrons = Aboard(fleet[at].Class, (now + 1) % 4) })); }
-    string MixWords(int of) { var (you, at) = Carrier(of); var fleet = you ? _show.You : _show.Foe; if (at >= fleet.Length) return ""; var q = fleet[at].Squadrons; return q.IsDefaultOrEmpty ? "none" : Who(q); }
+    void Mix(int of) { var (you, at) = Carrier(of); var fleet = you ? _show.You : _show.Foe; if (!_c.Mine || at >= fleet.Length) return; int now = Enumerable.Range(0, 4).FirstOrDefault(m => Aboard(fleet[at].Class, m).SequenceEqual(fleet[at].Squadrons.IsDefault ? [] : fleet[at].Squadrons)); Set(you, fleet.SetItem(at, fleet[at] with { Squadrons = Aboard(fleet[at].Class, (now + 1) % 4) })); }
+    string MixWords(int of) { var (you, at) = Carrier(of); var fleet = you ? _show.You : _show.Foe; if (at >= fleet.Length) return ""; var q = fleet[at].Squadrons; return q.IsDefaultOrEmpty ? "No squadrons" : Who(q); }
 
     // ---------------------------------------------------------------- the ship under the pointer
 

@@ -28,8 +28,11 @@ public partial class SpaceDoor : Control
     /// <summary>Who stands on a side, the biggest first: "Rake and 3 Wasps".</summary>
     public static string Who(IEnumerable<string> classes)
     {
-        var all = classes.GroupBy(c => c).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
+        var all = classes.GroupBy(c => c).Select(g => Many(g.Count(), g.Key)).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
     }
+
+    /// <summary>"3 Wasps", but "2 Bond II".</summary>
+    static string Many(int n, string cls) => n == 1 ? cls : cls.EndsWith(" II", StringComparison.Ordinal) ? $"{n} {cls}" : $"{n} {cls}s";
 
     public override void _Ready()
     {
@@ -117,7 +120,7 @@ public partial class SpaceDoor : Control
             case "place": Go(DoorStandIns.Places[of].Id); break; case "fight": Pick(of); break; case "fights": Front(false); break; case "own": Front(true); break; case "change": _c.Own = Mine(); Front(true); break;
             case "grade": _c.Grade = (AdmiralGrade)of; Changed(); break;
             case "you" or "foe": Take(name == "you", of); break; case "wing": Mix(of); break; case "add": Add(_classes[of]); break; case "fair": Fair(); break; case "side": Lead(of); break; case "attack": _c.Own = _c.Own with { Attacker = of == 1 ? _c.Own.Side : 1 - _c.Own.Side }; Changed(); break;
-            case "number": if (_typing != null) Typed(true); else if (_c.Number != null) { _c.Number = null; Changed(); } else _typing = ""; break; case "fog": _c.FogOff = !_c.FogOff; Changed(); break; case "pace": _c.Pace = _c.Pace switch { 1 => 2, 2 => 4, 4 => 0.5f, _ => 1 }; Changed(); break;
+            case "number": if (_typing != null) Typed(true); else _typing = ""; break; case "fog": _c.FogOff = !_c.FogOff; Changed(); break; case "pace": _c.Pace = _c.Pace switch { 1 => 2, 2 => 4, 4 => 0.5f, _ => 1 }; Changed(); break;
             case "leads": { int Next(int n) => (n + 10) % 110; if (of == 0) _c.LeadsYou = Next(_c.LeadsYou); else _c.LeadsFoe = Next(_c.LeadsFoe); Changed(); break; }
         }
     }
@@ -145,8 +148,8 @@ public partial class SpaceDoor : Control
     const float Slot = 74, RowWide = 8 * Slot, Icon2 = 64; // a ship at twice its size
     void WriteBattle(SpacePane p)
     {
-        var look = DoorStandIns.Look(_show.Place); p.Box = new Rect2(Mid - RowWide / 2, 0, RowWide, Wide.Y - 112); p.Words(Mid, 16, look.Name, Bright, 32, middle: true); p.Words(Mid, 52, look.Line, Look.Muted, middle: true);
-        Row(p, false, 86); Row(p, true, Wide.Y - UnderField + 8); float top = OverField + 4, low = Wide.Y - UnderField - 38; bool mine = _c.Mine;
+        var look = DoorStandIns.Look(_show.Place); p.Box = new Rect2(Mid - RowWide / 2, 0, RowWide, Wide.Y - 104); p.Words(Mid, 16, look.Name, Bright, 32, middle: true); p.Words(Mid, 52, look.Line, Look.Muted, middle: true);
+        Row(p, false, 86); Row(p, true, Wide.Y - UnderField + 5); float top = OverField + 4, low = Wide.Y - UnderField - 38; bool mine = _c.Mine;
         SideLine(p, false, top); SideLine(p, true, low);
     }
     static string Named(int side) => side == 0 ? "The Hand" : "The Collective";
@@ -160,8 +163,13 @@ public partial class SpaceDoor : Control
     void Row(SpacePane p, bool you, float y)
     {
         var fleet = you ? _show.You : _show.Foe; string ramp = you ? "you" : "enemy", spot = you ? "you" : "foe"; int n = fleet.Length; float x = Mid - n * Slot / 2; bool own = _c.Mine; if (n == 0) { p.Words(Mid, y + 10, you ? "No ship yet" : "No enemy yet", Amber, middle: true); return; }
-        for (int i = 0; i < n; i++) { bool over = _over == spot && _overOf == i; p.Picture(x + i * Slot + (Slot - Icon2) / 2, y + (over ? -2 : 0), SpaceIcons.Class(fleet[i].Class, ramp), 2, 1, !you); p.Spots.Add(new(new Rect2(x + i * Slot, y - 4, Slot, 54), spot, i)); }
-        for (int i = 0; i < n;) { int to = i; while (to + 1 < n && fleet[to + 1].Class == fleet[i].Class && Same(fleet[to + 1].Squadrons, fleet[i].Squadrons)) to++; int many = to - i + 1; bool over = _over == spot && _overOf >= i && _overOf <= to; p.Words(x + (i + to + 1) * Slot / 2, y + 33, many > 1 ? $"{many} {fleet[i].Class}s" : fleet[i].Class, over ? Bright : Look.Text, middle: true); i = to + 1; }
+        for (int i = 0; i < n; i++) { bool over = _over == spot && _overOf == i; p.Picture(x + i * Slot + (Slot - Icon2) / 2, y + (over ? -2 : 0), SpaceIcons.Class(fleet[i].Class, ramp), 2, 1, !you); p.Spots.Add(new(new Rect2(x + i * Slot, y - 4, Slot, 54), spot, i)); Wing(fleet[i].Squadrons, x + (i + 0.5f) * Slot, i + (you ? 0 : 100)); }
+        for (int i = 0; i < n;) { int to = i; while (to + 1 < n && fleet[to + 1].Class == fleet[i].Class && Same(fleet[to + 1].Squadrons, fleet[i].Squadrons)) to++; int many = to - i + 1; bool over = _over == spot && _overOf >= i && _overOf <= to; p.Words(x + (i + to + 1) * Slot / 2, y + 33, Many(many, fleet[i].Class), over ? Bright : Look.Text, middle: true); i = to + 1; }
+        void Wing(ImmutableArray<string> all, float mid, int of) // its squadrons, a small mark each: a full one carries torpedoes
+        {
+            if (DoorStandIns.Squadrons(you ? _show.Side : 1 - _show.Side, _data).Count == 0 || _data[fleet[of % 100].Class].Hangar == 0) return; bool over = _over == "wing" && _overOf == of; int many = all.IsDefaultOrEmpty ? 0 : all.Length; float wide = Math.Max(1, many) * 7 - 2, at = MathF.Round(mid - wide / 2); var ink = over ? Bright : you ? Ui.You : Ui.Enemy;
+            if (many == 0) p.Fill(MathF.Round(mid) - 6, y + 56, 12, 1, over ? Bright : Look.Soft); for (int i = 0; i < many; i++) if (DoorStandIns.Bomber(all[i])) p.Fill(at + i * 7, y + 54, 5, 5, ink); else p.Fill(at + i * 7 + 1, y + 55, 3, 3, over ? Bright : Look.Text); p.Spots.Add(new(new Rect2(mid - Slot / 2, y + 49, Slot, 14), "wing", of));
+        }
         static bool Same(ImmutableArray<string> a, ImmutableArray<string> b) => a.IsDefaultOrEmpty ? b.IsDefaultOrEmpty : !b.IsDefaultOrEmpty && a.SequenceEqual(b);
     }
 
@@ -192,25 +200,24 @@ public partial class SpaceDoor : Control
         {
             case "place": { var look = DoorStandIns.Places[_overOf]; return Ground(_overOf) == null ? (look.Name, "nobody has found it yet", false) : look.Id == _show.Place ? null : ("Fight here", "", false); }
             case "you" or "foe": return _c.Mine ? ("Take it out", "", false) : null;
-            case "wing": return ("Squadrons", MixWords(_overOf), false);
+            case "wing": return (MixWords(_overOf), _c.Mine ? "click for others" : "", false);
             case "add": { var c = _data[_classes[_overOf]]; full = (c.Side == _show.Side ? _show.You : _show.Foe).Length >= Rules.SpaceFleet.MostShips; return full ? ("Eight ships at most", "", true) : ("Add", $"cost {c.Cost}", false); }
-            case "fair": return ("Another enemy", $"worth {DoorStandIns.Worth(_show.You, _data)}, as you are", false);
-            case "number": return _typing != null ? ("Type it", "Enter takes it", false) : _c.Number == null ? ("Type a number", "the same one gives the same battle", false) : ("A new one every time", "", false);
+            case "number": return _typing == null ? ("Type a number", "the same one gives the same battle", false) : _typing == "" ? ("Type it", "or Enter for a new one every time", false) : ("Enter", "takes it", false);
             case "fog": return (_c.FogOff ? "Hide them again" : "See everything", "", false); case "pace": return ("Slower or faster", "", false); case "leads": return ("How well this Admiral leads", "", false);
         }
         return null;
     }
     void WriteTag(SpacePane p, (string Verb, string Word, bool Bad) t)
     {
-        const float Pad = 8, High = 25; float wide = SpacePane.Wide(t.Verb) + (t.Word == "" ? 0 : 8 + SpacePane.Wide(t.Word)) + 2 * Pad; var mouse = _was; var at = (mouse + new Vector2(18, 20)).Round(); if (at.X + wide > Wide.X - 4) at.X = mouse.X - 10 - wide; if (at.Y + High > Wide.Y - 4) at.Y = mouse.Y - 12 - High; at = at.Round();
-        p.Fill(at.X, at.Y, wide, High, new Color(Look.Band, 0.92f)); float x = at.X + Pad; x += p.Words(x, at.Y + 2, t.Verb, t.Bad && t.Word == "" ? Ui.Enemy : Bright); if (t.Word != "") p.Words(x + 8, at.Y + 2, t.Word, t.Bad ? Ui.Enemy : Look.Muted); p.Box = new Rect2(at, new Vector2(wide, High));
+        const float Pad = 8, High = 25; float wide = SpacePane.Wide(t.Verb) + (t.Word == "" ? 0 : 8 + SpacePane.Wide(t.Word)) + 2 * Pad; var mouse = _was; var at = (mouse + new Vector2(18, 20)).Round(); if (at.X + wide > Wide.X - 4) at.X = mouse.X - 10 - wide; if (_over is "you" or "foe" or "wing" || at.Y + High > Wide.Y - 4) at.Y = mouse.Y - 12 - High; at = at.Round();
+        p.Fill(at.X, at.Y, wide, High, new Color(Look.Band, 1)); float x = at.X + Pad; x += p.Words(x, at.Y + 2, t.Verb, t.Bad && t.Word == "" ? Ui.Enemy : Bright); if (t.Word != "") p.Words(x + 8, at.Y + 2, t.Word, t.Bad ? Ui.Enemy : Look.Muted); p.Box = new Rect2(at, new Vector2(wide, High));
     }
 
     // ---------------------------------------------------------------- for the checks
 
     /// <summary>Where something that can be pressed is on the screen; null: it is not there.</summary>
     public Vector2? At(string name, int of = 0) { foreach (var p in _panes) if (p.On) foreach (var s in p.Spots) if (s.Name == name && s.Of == of) return _all.GetGlobalTransform() * s.Box.GetCenter(); return null; }
-    public int Many(string name) => _panes.Where(p => p.On).Sum(p => p.Spots.Count(s => s.Name == name)); public bool Reading => _page != null; public string Why => _why; public string[] Classes => _classes; public DoorFight[] Fights => _fights;
+    public int HowMany(string name) => _panes.Where(p => p.On).Sum(p => p.Spots.Count(s => s.Name == name)); public bool Reading => _page != null; public string Why => _why; public string[] Classes => _classes; public DoorFight[] Fights => _fights;
     /// <summary>Everything that was asked for is drawn.</summary>
     public bool Drawn => _painting == null && _placing == null && _stale > 1e8f && _turn >= 1;
 }
