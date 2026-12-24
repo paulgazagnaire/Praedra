@@ -65,7 +65,7 @@ public partial class SpaceCommand
 
     void WriteNews(Overlay on)
     {
-        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
         foreach (var n in _news)
         {
             float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = n.Ship < 0 || _log.Ships[n.Ship].Hand ? Ui.You : Orange; bool over = n.Ship >= 0 && n.Ship == _edgeOver; var row = new Rect2(at, new Vector2(wide, high)); _newsRows.Add((n.Ship, row));
