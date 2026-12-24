@@ -25,6 +25,8 @@ public sealed class Plan
     public required long GoalY { get; init; }
     /// <summary>It leaves moving ships to the safe stop. rule: m7-space-battle §7.5</summary>
     public bool Bold { get; init; }
+    /// <summary>It was laid out under way because another ship was there: when that one has gone on there may be a much sooner way. rule: m7-space-battle §7.5</summary>
+    public bool Anew { get; init; }
     /// <summary>Only the braking of a ship that has no way yet: it comes to rest, but it has not arrived. rule: m7-space-battle §7.9</summary>
     internal bool OnlyStops { get; init; }
     /// <summary>The frame in which a flight round a target turns back to the other side, -1 for never. rule: m7-space-battle §10.3</summary>
@@ -52,7 +54,7 @@ public sealed class Plan
         return new Plan
         {
             Frames = frames, Burners = burners, Start = now, LastBurn = on.LastBurn >= 0 ? keep + on.LastBurn : Array.FindLastIndex(frames, Math.Max(0, keep - 1), f => f.T.Main != 0),
-            Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = pieces.Any(p => p.Bold) || keep > 0 && Pieces.IsEmpty && Bold,
+            Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = pieces.Any(p => p.Bold) || keep > 0 && Pieces.IsEmpty && Bold, Anew = Anew,
             FirstPoint = before > 0 ? FirstPoint : on.FirstPoint, Passes = Passes[..before].Select(t => Math.Min(t, on.Passes[0])).Concat(on.Passes).ToArray(), // two waypoints in one place: it is never past the first of them later than past the second
             Pieces = pieces,
         };
@@ -275,7 +277,10 @@ internal sealed class Search
     /// <summary>Which end goes first in the trials that are flown now, when the request leaves it open; null: whichever arrives sooner. rule: m7-space-battle §7.10</summary>
     public bool? End { get; set; }
 
-    public bool? SternFirst => Astern ? true : Q.Astern ?? End;
+    /// <summary>Never stern first, unless the order says so.</summary>
+    public bool BowFirst { get; set; }
+    public bool? Told => Q.Astern ?? (BowFirst ? false : null);
+    public bool? SternFirst => Astern ? true : Told ?? End;
 }
 
 /// <summary>A flight that arrived, and what it is judged by.</summary>

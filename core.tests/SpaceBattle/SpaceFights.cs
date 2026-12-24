@@ -59,7 +59,9 @@ internal static class SpaceFights
     /// <summary>Both sides led by the script.</summary>
     public static Record Battle(string scene, ulong seed, SpaceData data)
     {
-        var o = new Record { B = SB.Create(Scene(scene), data, seed, false, true) };
+        // from the places that the other starts are drawn round, where the scene has them: its own start is picked again from time to time, and these tests are about something else
+        var at = Scene(scene);
+        var o = new Record { B = SB.Create(at.About.IsDefaultOrEmpty ? at : at with { Ships = at.About }, data, seed, false, true) };
         var b = o.B;
         var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
         o.Moments.Add(Now(b));

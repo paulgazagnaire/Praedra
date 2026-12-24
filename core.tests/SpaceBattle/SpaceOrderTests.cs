@@ -168,4 +168,46 @@ public class SpaceOrderTests
         Assert.InRange(Away(b.Ships[0].Motion, 0, 5 * Km), 0, 25 * M);
         Assert.Null(b.View(0).Ship(0)!.WaitsFor);
     }
+
+    // m7-space-battle T156 (68 B1): the way shown is the way flown. From the start of the first fight the Mandate is sent to 60 random places, each time as a player does it: the order is
+    // looked at until the search is over, then given. Nobody is in the way; at most one is flown more than 300 m beside the way that was shown
+    [Fact]
+    public void TheWayShownIsTheWayFlown()
+    {
+        var off = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(1, 61, n =>
+        {
+            var rng = new GameRng((ulong)n);
+            var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
+            var order = SpaceOrder.Move(0, RandomPlace(rng, 5500));
+            var p = b.Preview(order);
+            for (int k = 0; k < 600 && p is { Searching: true }; k++) p = b.Preview(order, p);
+            if (p?.Plan is not { } plan) return;
+            var shown = plan.Frames.Where((_, k) => k % 5 == 0).Select(x => x.M).ToArray();
+            b.Submit(order with { Shown = p });
+            b.Step();
+            long most = 0;
+            for (int t = 0; t < 3000 && b.Ships[0].CurrentPlan != null; t++) { b.Step(); if (t % 5 == 0) most = Math.Max(most, shown.Min(m => Away(m, b.Ships[0].Motion))); }
+            if (most > 300 * M) off.Add($"{n}: {most / M} m, {plan.Kind}");
+        });
+        Assert.True(off.Count <= 1, string.Join("; ", off));
+    }
+
+    // m7-space-battle T156: with a second point the way on is not kept waiting by that: all of it is there after 40 looks, but for one list in ten whose way on is hard to find
+    [Fact]
+    public void AListIsShownToItsEndSoon()
+    {
+        var late = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(1, 41, n =>
+        {
+            var rng = new GameRng((ulong)n);
+            var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
+            var order = SpaceOrder.Move(0, RandomPlace(rng, 5500), RandomPlace(rng, 5500));
+            var p = b.Preview(order);
+            int looks = 1;
+            for (; looks < 40 && (p?.Plan == null || p.WayAhead.Length > 0); looks++) p = b.Preview(order, p);
+            if (p?.Plan is not { } plan || p.WayAhead.Length > 0 && plan.Arrive - b.Tick < b.Data.Params.StretchTicks) late.Add($"{n}: {p?.Plan?.Kind}, {p?.WayAhead.Length} to go");
+        });
+        Assert.True(late.Count <= 4, string.Join("; ", late));
+    }
 }

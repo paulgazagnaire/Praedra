@@ -48,6 +48,7 @@ garrison ruleset (default Classic).
 ```
 dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
 dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--seed 1] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
+dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
 dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
 dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
@@ -55,7 +56,7 @@ dotnet run --project sim -- space film   [--out space-film.html] [--only <part o
 `run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`) to its end and writes
 its log (§16). The Collective is led by the simple enemy (§18). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy
 with every ship, `big` sends what can break a shield at the biggest enemy as soon as that one is in sight (or `--late` seconds after) and leaves the escorts to escort,
-`script` is the simple enemy on the Hand's side. `five-wasps` is the first fight a player gets; its marks are the tests T136 and T137. With `--starts moved` it is battle
+`once` gives every ship one attack order at first contact and nothing after it, `script` is the simple enemy on the Hand's side. `five-wasps` is the first fight a player gets; its marks are the tests T136 and T137. With `--starts moved` it is battle
 number `--seed` of `fights`: every ship starts a little beside its place and turned a little (`SpaceScene.Start`, the game's "Another start"). `--set` changes numbers and switches of `space-battle.csv` for this run, for example
 `PressPercent=0,VolleyFire=true`.
 
@@ -63,6 +64,11 @@ number `--seed` of `fights`: every ship starts a little beside its place and tur
 lost, laps, slowed attacks, how often a ship stood still, how much a big ship flew away from its own target or astern, how much a small ship drifted and
 how often an escort changed its place, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
 `--threads 1`).
+
+`pick` looks for a new exact start of the first fight a player gets. Every change to how ships fly or hurt can throw the old one out: then the test T136 fails, and as long as T137
+(the same fight from varied starts) passes, the fight is as good as before and only its showcase has to be picked again. It counts the start in the data and then `--battles` others
+round it, the first with the number `--seed`, and prints the best one as rows for `data/design/space-scenes.csv`. About 10 seconds for a start that is far off, two minutes for one
+that is not.
 
 `battle` writes one web page that plays battles of `fights` from above, one for each seed: shells, shields, damage, and what each side sees. `film` writes one with the movement
 alone: the duel of the first scene without guns, and a set of single manoeuvres folded away below it.

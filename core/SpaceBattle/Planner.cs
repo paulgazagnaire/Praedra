@@ -284,7 +284,7 @@ internal sealed class Planner
         long line = Routes.Length(from.Xmm, from.Ymm, routes[0]), least = from.Speed == 0 || after.Count == 0 ? line : Math.Max(line, Flight.Slide(c, from.Speed) + Routes.Length(stop.Xmm, stop.Ymm, after[0]));
         s.MostWay = 1000 * (least * (!strict ? AtMostPercent : routes[0].Last < goal.Count ? StraightPercent : RoundPercent) / 100 + LittleMm);
         s.NoseAlong = strict && s.Q.Facing == null;
-        foreach (bool astern in s.Q.Astern is bool a ? new[] { a } : BothEnds)
+        foreach (bool astern in s.Told is bool a ? new[] { a } : BothEnds)
         {
             bool here = !astern || s.Q.Astern == true || goal.Count == 1 && IsStepBack(from, goal[0]), there = here || goal.Count == 1 && IsStepBack(stop, goal[0]);
             s.End = astern;
@@ -362,10 +362,16 @@ internal sealed class Planner
                     int at = -1;
                     var was = style;
                     (long X, long Y) ended = (0, 0);
+                    var passed = new long[Style.MostCorners];
                     for (int k = 0; k < MostSlowings; k++)
                     {
                         _trouble = -1;
-                        if (Trial(s, r, style, NoStop, PlanKind.Slower)) yield return true;
+                        bool flown = Trial(s, r, style, NoStop, PlanKind.Slower);
+                        // while this search waits for its next turn the planner flies for others: what went wrong here is read before that
+                        int trouble = _trouble;
+                        Motion? last = _frames.Count == 0 ? null : _frames[^1].M;
+                        _passedAt.CopyTo(passed, 0);
+                        if (flown) yield return true;
                         if (Took(style))
                         {
                             // it gets through: and a little faster at each of them?
@@ -378,16 +384,15 @@ internal sealed class Planner
                                 }
                             break;
                         }
-                        if (_trouble is < 0 or >= Style.MostCorners || _frames.Count == 0) break;
-                        var end = _frames[^1].M;
+                        if (trouble is < 0 or >= Style.MostCorners || last is not { } end) break;
                         // it ended in the same place again: the corner before it was the one
                         if (k > 0 && at > 0 && SpaceMath.Length(end.Xmm - ended.X, end.Ymm - ended.Y) < SamePlaceMm) { style = was; at--; }
-                        else at = _trouble;
+                        else at = trouble;
                         ended = (end.Xmm, end.Ymm);
                         while (at >= 0 && style.Step(at) == Pilot.BendSteps.Length - 1) at--;
                         if (at < 0) break;
                         was = style;
-                        style = style.With(at, Pilot.Slower(c, style, at, _passedAt[at]));
+                        style = style.With(at, Pilot.Slower(c, style, at, passed[at]));
                     }
                     if (!Halting(s)) yield break;
                 }
@@ -1035,7 +1040,7 @@ internal sealed class Planner
         s.Best = new Found(new Plan
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = lastBurn < 0 ? -1 : lead + lastBurn, Astern = style.Astern, Kind = kind,
-            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
+            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
             Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
         s.Fresh = true;
@@ -1318,8 +1323,8 @@ internal sealed class Planner
             }
         if (s.Attack.Post is { Kind: PostKind.Astern } stern)
         {
-            // round one way or the other; and where there is no room for a circle behind the stern, to and fro
-            bool loops = stern.Alone && _p.SternLoopPercent > 0;
+            // round one way or the other; and where there is no room for a circle behind the stern, to and fro, or beside others a smaller one
+            bool loops = _p.SternLoopPercent > 0;
             foreach (var post in new[] { stern with { Loops = loops }, stern with { Loops = loops, Other = true }, stern, stern with { Other = true } }.Skip(loops ? 0 : 2))
             {
                 bool passes = Along(s, post) || _frames.Count >= LoopTicks && SpaceBattle.Behind(s.Target!.At(0), s.Q.From);
@@ -1366,7 +1371,7 @@ internal sealed class Planner
         Mover friend = s.Target!;
         Mover? threat = s.Attack.Threat;
         var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners, aside);
-        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners);
+        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners, q.Tick);
         bool hounds = post.Kind != PostKind.Beside;
         long top = Math.Max(1, Flight.TopSpeed(q.Class, q.EngineHits));
         var m = q.From;

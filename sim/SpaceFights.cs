@@ -34,11 +34,37 @@ internal static partial class SpaceCmd
         var data = Data(o.GetValueOrDefault("--set", ""));
         foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
         {
-            var scene = Without(SpaceScene.Load(DesignDir, name), o.GetValueOrDefault("--without", ""));
+            var scene = SpaceScene.Load(DesignDir, name).Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
             Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
             Report(name, who, all, o.ContainsKey("--list"));
         }
+        return 0;
+    }
+
+    /// <summary>
+    /// Looks for an exact start of the first fight: the one in the data, then others round it, each counted as T136 does. Prints the one with the most room as rows for the data file.
+    /// </summary>
+    private static int Pick(string[] a)
+    {
+        var o = Options(a, "--seed", "--battles");
+        var data = SpaceData.Default;
+        var scene = SpaceScene.Load(DesignDir, FirstFight.Scene);
+        (SpaceScene Start, FirstFight Fight)? best = null;
+        ulong first = Seed(o);
+        foreach (ulong n in Enumerable.Range(0, Whole(o, "--battles", 30)).Select(k => first + (ulong)k).Prepend(0UL))
+        {
+            var start = scene.Start(n, data);
+            if (n > 0 && FirstFight.FarOff(start, data) is { } why) { Console.WriteLine($"{n}: {why}"); continue; }
+            var fight = FirstFight.From(start, data, false);
+            Console.WriteLine($"{n}: {fight}");
+            if (best == null || fight.Room > best.Value.Fight.Room) best = (start, fight);
+        }
+        var (at, holds) = best!.Value;
+        if (holds.Room < 0) { Console.WriteLine("None of them meets all the marks. Look further with another --seed."); return 1; }
+        Console.WriteLine($"The best: {holds}");
+        for (int i = 0; i < at.Ships.Length; i++)
+            Console.WriteLine($"{scene.Name},ship,{i},{at.Ships[i].Class},{at.Ships[i].X / 1000},{at.Ships[i].Y / 1000},,{at.Ships[i].Heading / SpaceMath.Degree},\"65-first-fight-without-fighters §B1 (Admiral 2026-12-24): picked for its marks with `sim space pick`, to the metre\"");
         return 0;
     }
 
@@ -102,11 +128,11 @@ internal static partial class SpaceCmd
             if (shot >= 0 && b.Tick == shot + DamageTicks) damage = Done(b);
             foreach (var s in b.Ships)
             {
-                bool rests_ = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
+                bool rests_ = !s.Gone && !s.EnginesOut && (s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } || FirstFight.Idle(b, s)) && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
                 if (rests_ && since[s.Id] < 0) since[s.Id] = b.Tick;
                 else if (since[s.Id] >= 0 && (!rests_ || b.Result != null))
                 {
-                    if (b.Tick - since[s.Id] > RestTicks) rests.Add(($"{s.Class.Name}", $"{s.CurrentOrder?.Kind}", since[s.Id], b.Tick - since[s.Id]));
+                    if (b.Tick - since[s.Id] > RestTicks) rests.Add(($"{s.Class.Name}", s.CurrentOrder?.Kind.ToString() ?? "without an order", since[s.Id], b.Tick - since[s.Id]));
                     since[s.Id] = -1;
                 }
                 if (s.Gone) continue;

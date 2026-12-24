@@ -20,6 +20,12 @@ public sealed class SpacePreview
     internal ImmutableArray<Plan?> Known { get; set; } = ImmutableArray<Plan?>.Empty;
     /// <summary>An order took its search over: it is not worked on here any more.</summary>
     internal bool Given { get; set; }
+    /// <summary>The calls that made it what it is, for the record of the battle. rule: m7-space-battle §16.12</summary>
+    internal List<SpaceRecord.Asked> Asked { get; } = new();
+    /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
+    internal int SoonerThan { get; set; } = -1;
+    /// <summary>The last call did some work.</summary>
+    internal bool Worked { get; set; }
 
     /// <summary>The way it showed before, while it looks for another one because something stands in that one now.</summary>
     internal Plan? Last { get; set; }
@@ -59,8 +65,12 @@ public sealed partial class SpaceBattle
     /// the same size each knows the new ways of those before it in the list. Submit them in the same order, each with its preview. They share the work of one
     /// tick. rule: m7-space-battle §17.3
     /// </summary>
-    public IReadOnlyList<SpacePreview?> Preview(IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?>? before = null)
+    public IReadOnlyList<SpacePreview?> Preview(IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?>? before = null) => Preview(orders, before, null);
+
+    /// <param name="hints">for a battle that is fought again: what each new preview began with then</param>
+    internal IReadOnlyList<SpacePreview?> Preview(IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?>? before, IReadOnlyList<Hint?>? hints)
     {
+        var began = new Hint?[orders.Count];
         var shown = new SpacePreview?[orders.Count];
         var known = ImmutableArray<Plan?>.Empty;
         foreach (var o in orders) _told.Add(o.Ship);
@@ -68,16 +78,18 @@ public sealed partial class SpaceBattle
         {
             foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
-                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length);
+                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length, hints?[i], hints != null);
+                began[i] = shown[i]?.Ship.Hint;
                 if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
                 known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
             }
         }
         finally { _told.Clear(); Array.Clear(_instead); } // the battle itself must never plan with them
+        if (shown.Any(p => p is { Worked: true })) Record.Ask(_done, orders, shown, began);
         return shown;
     }
 
-    private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps)
+    private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps, Hint? hint, bool again)
     {
         var o = OnField(order);
         if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour || _ships[o.Ship].EnginesOut) return null;
@@ -85,7 +97,9 @@ public sealed partial class SpaceBattle
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;
         // the pointer has moved: the rocks are passed on the same sides as before. rule: m7-space-battle §7.10
-        if (p != before) s.Hint = before is not { } b || b.Ship.Id != s.Id ? null : HasWay(b.Ship) && !b.Ship.Plan!.Pieces.IsEmpty ? new Hint(b.Ship.Plan.Pieces[0].Route, real.M.Xmm, real.M.Ymm, b.Ship.Plan.Pieces[0].Style.Corners) : b.Ship.Hint;
+        if (p != before && again) s.Hint = hint;
+        else if (p != before) s.Hint = before is not { } b || b.Ship.Id != s.Id ? null : HasWay(b.Ship) && !b.Ship.Plan!.Pieces.IsEmpty ? new Hint(b.Ship.Plan.Pieces[0].Route, real.M.Xmm, real.M.Ymm, b.Ship.Plan.Pieces[0].Style.Corners) : b.Ship.Hint;
+        p.Worked = p.Tick != _done || !p.Known.SequenceEqual(known) || s.Search != null || GoesOn(s);
         if (p.Tick != _done || !p.Known.SequenceEqual(known))
         {
             s.M = real.M; s.B = real.B;
@@ -93,7 +107,7 @@ public sealed partial class SpaceBattle
             if (p != before || !(HasWay(s) ? o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
-                s.Plan = null;
+                s.Plan = null; p.SoonerThan = -1;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
             }
@@ -102,6 +116,8 @@ public sealed partial class SpaceBattle
         if (s.Search == null && GoesOn(s)) LookOnward(s, false);
         if (s.Search != null) Work(s, s.Search, steps);
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
+        // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
+        else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
         var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));

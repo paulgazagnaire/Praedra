@@ -1,0 +1,206 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// What it takes to fight the same battle once more: the set-up, the dice, and every order with its tick and with the way that was shown when it was given. The battle writes it
+/// itself (<see cref="SpaceBattle.Record"/>). A way shown is the work of a search that may not have been over, so not the way is kept but the questions that led to it
+/// (<see cref="SpaceBattle.Preview(IReadOnlyList{SpaceOrder}, IReadOnlyList{SpacePreview})"/>): asked again in the same ticks they give the same answers. Previews that no order
+/// came of leave no trace. rule: m7-space-battle §16.12
+/// </summary>
+public sealed class SpaceRecord
+{
+    private const string Head = "praedra-space-battle 1";
+    private const int MarkTicks = 100; // so often the state is written down, to tell where a battle that is fought again parts from this one
+
+    /// <summary>One call for a preview that did some work: the orders asked for, what each gave, and the hint a new one began with.</summary>
+    internal sealed record Asked(int At, int Tick, ImmutableArray<SpaceOrder> Orders, ImmutableArray<SpacePreview?> Gave, ImmutableArray<Hint?> Hints);
+    private sealed record Told(int At, int Tick, SpaceOrder Order);
+    private sealed record Mark(int Tick, ulong Hash);
+
+    private readonly List<Told> _orders = new();
+    private readonly List<Mark> _marks = new();
+    private readonly SortedDictionary<int, Asked> _asked = new();
+    private int _at;
+    private List<string>? _read; // the lines of a record from a file
+
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; }
+
+    public string Scene { get; private init; }
+    /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
+    public ulong Start { get; private init; }
+    public ulong Dice { get; private init; }
+    /// <summary>One number for all of <see cref="SpaceParams"/>: with other rules it is another battle.</summary>
+    public ulong Numbers { get; private init; }
+    public ImmutableArray<SpaceStart> Ships { get; private init; }
+    /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
+    public string Version { get; set; } = "";
+    /// <summary>The last tick written down.</summary>
+    public int Ticks { get; private set; }
+
+    // ---- the battle writes
+
+    internal static SpaceRecord Of(SpaceBattle b) => new(b.Scene, b.Seed, b.Data.Params.Mark);
+    internal void Ask(int tick, IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?> gave, IReadOnlyList<Hint?> hints)
+    {
+        var a = new Asked(_at++, tick, orders.Select(o => o with { Shown = null }).ToImmutableArray(), gave.ToImmutableArray(), hints.ToImmutableArray());
+        foreach (var p in gave) p?.Asked.Add(a);
+    }
+    internal void Tell(int tick, SpaceOrder order) => _orders.Add(new Told(_at++, tick, order));
+    /// <summary>The battle takes this preview: what led to it is written down, and what led to those it was asked for together with.</summary>
+    internal void Keep(SpacePreview shown)
+    {
+        var todo = new Stack<SpacePreview>();
+        for (todo.Push(shown); todo.TryPop(out var p);)
+        {
+            foreach (var a in p.Asked)
+                if (_asked.TryAdd(a.At, a)) foreach (var q in a.Gave) if (q != null && q != p) todo.Push(q);
+            p.Asked.Clear();
+        }
+    }
+    internal void Stepped(SpaceBattle b)
+    {
+        Ticks = b.Tick;
+        if (b.Tick % MarkTicks == 0 || b.Result != null) _marks.Add(new Mark(b.Tick, b.StateHash()));
+    }
+
+    // ---- the file: one line for each question, order and mark, in the order they came
+
+    public void Write(string path) => File.WriteAllLines(path, Lines());
+
+    public IReadOnlyList<string> Lines()
+    {
+        if (_read != null) return _read;
+        var lines = new List<string> { Head, $"version {Version.ReplaceLineEndings(" ")}", $"scene {Scene} {Start}", $"dice {Dice}", $"numbers {Numbers}" };
+        foreach (var s in Ships) lines.Add($"ship {s.Class} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}");
+        var numbers = new Dictionary<SpacePreview, int>(ReferenceEqualityComparer.Instance); // only ever asked for the number of one
+        int Number(SpacePreview? p) => p == null ? -1 : numbers.TryGetValue(p, out int n) ? n : numbers[p] = numbers.Count;
+        // in the order they came: a preview gets its number in the first line that names it
+        var rows = _asked.Values.Select(a => (a.At, What: (object)a)).Concat(_orders.Select(o => (o.At, What: (object)o))).OrderBy(r => r.At);
+        foreach (var (_, what) in rows) lines.Add(what is Asked a ? AskLine(a) : OrderLine((Told)what));
+        foreach (var m in _marks) lines.Add($"mark {m.Tick} {m.Hash}");
+        lines.Add($"end {Ticks}");
+        return lines;
+
+        string OrderLine(Told o) => $"order {o.Tick} {Number(o.Order.Shown)} {Text(o.Order)}";
+        string AskLine(Asked a) => $"ask {a.Tick}" + string.Concat(a.Orders.Select((o, i) => $" | {Number(a.Gave[i])} {Text(a.Hints[i])} {Text(o)}"));
+    }
+
+    private static string Text(SpaceOrder o)
+    {
+        var s = new StringBuilder().Append(o.Kind).Append(' ').Append(o.Ship).Append(' ').Append(o.Target).Append(' ').Append(o.Bearing).Append(' ')
+            .Append(o.Facing is int f ? f.ToString(CultureInfo.InvariantCulture) : "-").Append(' ').Append(o.Behaviour).Append(' ').Append(o.Points.IsDefault ? 0 : o.Points.Length);
+        if (!o.Points.IsDefault) foreach (var (x, y) in o.Points) s.Append(' ').Append(x).Append(' ').Append(y);
+        return s.ToString();
+    }
+    private static string Text(Hint? h) => h == null ? "-" : $"{h.Route.X.Length} {h.X} {h.Y} {h.Corners}{string.Concat(h.Route.X.Select((x, i) => $" {x} {h.Route.Y[i]} {(h.Route.Hard[i] ? 1 : 0)}"))}";
+
+    public static SpaceRecord Read(string path) => Of(File.ReadAllLines(path), path);
+
+    public static SpaceRecord Of(IReadOnlyList<string> lines, string name = "record")
+    {
+        if (lines.Count == 0 || lines[0] != Head) throw new FormatException($"{name} is no record of a space battle, or one of another version of the file.");
+        string scene = "", version = "";
+        ulong start = 0, dice = 0, numbers = 0;
+        int end = 0;
+        var ships = ImmutableArray.CreateBuilder<SpaceStart>();
+        for (int i = 1; i < lines.Count; i++)
+        {
+            var w = new Words(lines[i], $"{name}, line {i + 1}");
+            switch (w.Next())
+            {
+                case "version": version = lines[i]["version".Length..].Trim(); break;
+                case "scene": scene = w.Next(); start = w.Mark(); break;
+                case "dice": dice = w.Mark(); break;
+                case "numbers": numbers = w.Mark(); break;
+                case "ship": ships.Add(new SpaceStart(w.Next(), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() }); break;
+                case "end": end = w.Int(); break;
+                case "ask" or "order" or "mark": break; // read when it is fought
+                case var other: throw w.Wrong($"'{other}'");
+            }
+        }
+        return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start }, dice, numbers)
+            { Version = version, Ticks = end, _read = lines.ToList() };
+    }
+
+    // ---- fought again
+
+    /// <summary>The first mark at which the battle that was fought again was not the one written down any more; null: it is the same one from the first tick to the last.</summary>
+    public int? PartsAt { get; private set; }
+
+    /// <summary>
+    /// Fights it again, up to the last tick that was written down. The field comes from the scene of that name, the places from here. With the same rules it is the same battle to
+    /// the last millimetre, else <see cref="PartsAt"/> says so. rule: m7-space-battle §16.12
+    /// </summary>
+    public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
+    {
+        var b = SpaceBattle.Create(SpaceScene.Load(designDir, Scene) with { Ships = Ships, Number = Start }, data, Dice, log, events);
+        var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
+        PartsAt = data.Params.Mark == Numbers ? null : 0;
+        var lines = Lines();
+        void StepTo(int tick) { while (b.Tick < tick && b.Result == null) { b.Step(); stepped?.Invoke(b); } }
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var w = new Words(lines[i], $"line {i + 1}");
+            string what = w.Next();
+            if (what is not ("ask" or "order")) continue;
+            StepTo(w.Int());
+            if (what == "order") { int n = w.Int(); b.Submit(Order(ref w) with { Shown = n < 0 ? null : shown.GetValueOrDefault(n) }); continue; }
+            var orders = new List<SpaceOrder>(); var numbers = new List<int>(); var hints = new List<Hint?>();
+            while (w.More) { w.Next(); numbers.Add(w.Int()); hints.Add(ReadHint(ref w)); orders.Add(Order(ref w)); }
+            var gave = b.Preview(orders, numbers.Select(n => n < 0 ? null : shown.GetValueOrDefault(n)).ToList(), hints);
+            for (int k = 0; k < gave.Count; k++) if (numbers[k] >= 0) shown[numbers[k]] = gave[k];
+        }
+        StepTo(Ticks);
+        var now = b.Record._marks.ToDictionary(m => m.Tick, m => m.Hash);
+        foreach (string line in lines)
+        {
+            var w = new Words(line, "mark");
+            if (w.Next() != "mark") continue;
+            int tick = w.Int();
+            if (PartsAt == null && (!now.TryGetValue(tick, out ulong hash) || hash != w.Mark())) PartsAt = tick;
+        }
+        return b;
+    }
+
+    private static SpaceOrder Order(ref Words w)
+    {
+        var kind = w.Name<SpaceOrderKind>();
+        int ship = w.Int(), target = w.Int(), bearing = w.Int();
+        int? facing = w.Next() is var f && f == "-" ? null : w.Whole(f);
+        var how = w.Name<SpaceBehaviour>();
+        var points = new (long, long)[w.Int()];
+        for (int i = 0; i < points.Length; i++) points[i] = (w.Long(), w.Long());
+        return new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
+    }
+
+    private static Hint? ReadHint(ref Words w)
+    {
+        string first = w.Next();
+        if (first == "-") return null;
+        int n = w.Whole(first);
+        long hx = w.Long(), hy = w.Long();
+        ulong corners = w.Mark();
+        long[] x = new long[n], y = new long[n];
+        var hard = new bool[n];
+        for (int i = 0; i < n; i++) (x[i], y[i], hard[i]) = (w.Long(), w.Long(), w.Int() == 1);
+        return new Hint(new Route(x, y, hard), hx, hy, corners);
+    }
+
+    /// <summary>The words of a line, one after the other.</summary>
+    private struct Words(string line, string where)
+    {
+        private readonly string[] _words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        private int _at;
+        public readonly bool More => _at < _words.Length;
+        public string Next() => More ? _words[_at++] : throw Wrong("the end of the line");
+        public readonly FormatException Wrong(string what) => new($"{where}: {what} is not what a record of a space battle has there.");
+        public readonly int Whole(string word) => int.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : throw Wrong($"'{word}'");
+        public int Int() => Whole(Next());
+        public long Long() => Next() is var word && long.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) ? n : throw Wrong($"'{word}'");
+        public ulong Mark() => Next() is var word && ulong.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out ulong n) ? n : throw Wrong($"'{word}'");
+        public T Name<T>() where T : struct, Enum => Next() is var word && Enum.TryParse(word, out T value) && Enum.IsDefined(value) ? value : throw Wrong($"'{word}'");
+    }
+}

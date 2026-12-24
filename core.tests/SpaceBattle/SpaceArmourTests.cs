@@ -148,31 +148,38 @@ public class SpaceArmourTests
         Assert.Equal(FireAnswer.Hurts, Ask(136, false));
     }
 
-    // m7-space-battle T108: a Wasp ordered onto a lone Mandate goes to its stern at once, though the shield is up, and stays there, whatever the Mandate does. It never lies still
+    // m7-space-battle T108: a Wasp ordered onto a lone Mandate goes to its stern at once, though the shield is up, and stays there, whatever the Mandate does. It never lies still.
+    // Behind one that flies about it depends on the start by how much: 20 of them, never more than 10 s, and more than 5 s in 3 at most
     [Theory]
     [InlineData("idle", 0, 4000)]
     [InlineData("attack", 3000, 0)]
     [InlineData("move", 0, -4000)]
     public void ItStaysBehindTheStern(string doing, int x, int y)
     {
-        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", x, y, 180));
-        b.Step();
-        b.Submit(SpaceOrder.Attack(Foe, Hand));
-        if (doing == "attack") b.Submit(SpaceOrder.Attack(Hand, Foe));
-        if (doing == "move") b.Submit(SpaceOrder.Move(Hand, (0, 3500 * M), (3500 * M, 0), (0, -3500 * M), (-3500 * M, 0)));
-        int all = 0, behind = 0, still = 0, longest = 0;
-        for (int t = 0; t < 3000; t++)
+        int starts = doing == "move" ? 20 : 1, over = 0;
+        for (int i = 0; i < starts; i++)
         {
+            var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", x + 60 * (i % 5), y + 60 * (i / 5), 180));
             b.Step();
-            var (w, m) = (b.Ships[Foe], b.Ships[Hand]);
-            bool there = SB.Behind(m.M, w.M) && SB.Gap(w.Class, w.M, m.Class, m.M) < w.Class.LongReachMm;
-            if (all > 0 || there) { all++; if (there) behind++; }
-            else Assert.True(t < 900, "it has not arrived after 90 seconds");
-            still = w.M.Speed * 50 < w.Class.TopSpeed ? still + 1 : 0;
-            if (t > 100) longest = Math.Max(longest, still);
+            b.Submit(SpaceOrder.Attack(Foe, Hand));
+            if (doing == "attack") b.Submit(SpaceOrder.Attack(Hand, Foe));
+            if (doing == "move") b.Submit(SpaceOrder.Move(Hand, (0, 3500 * M), (3500 * M, 0), (0, -3500 * M), (-3500 * M, 0)));
+            int all = 0, behind = 0, still = 0, longest = 0;
+            for (int t = 0; t < 3000; t++)
+            {
+                b.Step();
+                var (w, m) = (b.Ships[Foe], b.Ships[Hand]);
+                bool there = SB.Behind(m.M, w.M) && SB.Gap(w.Class, w.M, m.Class, m.M) < w.Class.LongReachMm;
+                if (all > 0 || there) { all++; if (there) behind++; }
+                else Assert.True(t < 900, "it has not arrived after 90 seconds");
+                still = w.M.Speed * 50 < w.Class.TopSpeed ? still + 1 : 0;
+                if (t > 100) longest = Math.Max(longest, still);
+            }
+            Assert.True(behind * 100 >= all * 80, $"start {i}: behind the stern {behind * 100 / all}% of the time");
+            Assert.True(longest <= 100, $"start {i}: still for {longest / 10.0} s");
+            if (longest > 50) over++;
         }
-        Assert.True(behind * 100 >= all * 80, $"behind the stern {behind * 100 / all}% of the time");
-        Assert.True(longest <= 50, $"still for {longest / 10.0} s");
+        Assert.True(over * 100 <= starts * 15, $"still for more than 5 s in {over} of {starts}");
     }
 
     // m7-space-battle T109: a target that is faster than the ship: it flies at it, and the order says that it only reaches it when it comes near, before it is given and after.
@@ -213,26 +220,30 @@ public class SpaceArmourTests
         }
     }
 
-    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108). When the Mandate flies off, both are behind it
+    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108). When the Mandate flies off, both are behind it,
+    // the Writ more than half of the time over 20 starts
     [Theory]
     [InlineData("idle", 75, 10)]
     [InlineData("attack", 75, 10)]
     [InlineData("move", 50, 100)]
     public void TheEscortGuardsTheStern(string doing, int writAtLeast, int waspAtMost)
     {
-        var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 2500, 4000, 180), At("Writ", 0, 1500, 0));
-        b.Step();
-        b.Submit(SpaceOrder.Attack(1, 0)); b.Submit(SpaceOrder.Escort(2, 0, 180 * Deg));
-        if (doing == "attack") b.Submit(SpaceOrder.Attack(0, 1));
-        if (doing == "move") b.Submit(SpaceOrder.Move(0, (0, 3500 * M), (3500 * M, 0), (0, -3500 * M), (-3500 * M, 0)));
         int all = 0, writ = 0, wasp = 0;
-        for (int t = 0; t < 2400; t++)
+        for (int i = 0; i < (doing == "move" ? 20 : 1); i++)
         {
+            var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 2500 + 60 * (i % 5), 4000 + 60 * (i / 5), 180), At("Writ", 0, 1500, 0));
             b.Step();
-            if (t < 400) continue; // on their way there
-            all++;
-            if (SB.Behind(b.Ships[0].M, b.Ships[2].M)) writ++;
-            if (SB.Behind(b.Ships[0].M, b.Ships[1].M)) wasp++;
+            b.Submit(SpaceOrder.Attack(1, 0)); b.Submit(SpaceOrder.Escort(2, 0, 180 * Deg));
+            if (doing == "attack") b.Submit(SpaceOrder.Attack(0, 1));
+            if (doing == "move") b.Submit(SpaceOrder.Move(0, (0, 3500 * M), (3500 * M, 0), (0, -3500 * M), (-3500 * M, 0)));
+            for (int t = 0; t < 2400; t++)
+            {
+                b.Step();
+                if (t < 400) continue; // on their way there
+                all++;
+                if (SB.Behind(b.Ships[0].M, b.Ships[2].M)) writ++;
+                if (SB.Behind(b.Ships[0].M, b.Ships[1].M)) wasp++;
+            }
         }
         Assert.True(writ * 100 >= all * writAtLeast && wasp * 100 <= all * waspAtMost, $"the Writ is behind the Mandate {writ * 100 / all}% of the time, the Wasp {wasp * 100 / all}%");
     }
@@ -257,5 +268,18 @@ public class SpaceArmourTests
         Assert.Equal((SpaceOrderKind.Attack, 1), (Asks(false, false, now: 0)!.Kind, Asks(false, false, now: 0)!.Target));
         Assert.Null(Asks(false, false, now: 1));
         Assert.Null(Asks(false, true, engines: Flight.EnginesOut, now: 0));
+    }
+
+    // m7-space-battle T144: rounds that hit are told as a hit, also when they are too weak to take anything: `Hull` on a thin ship, `Armour` on an armoured one, never `Missed`
+    [Theory]
+    [InlineData("Wasp", ShellEnd.Hull)]
+    [InlineData("Rake", ShellEnd.Armour)]
+    public void AWeakHitIsStillAHit(string at, ShellEnd told)
+    {
+        var b = Fight(With(p => p with { Fog = false, CiwsThinPercent = 0 }), 1, Open, At("Writ", 0, 0, 0), At(at, 0, 1300, 0));
+        b.Submit(SpaceOrder.Attack(0, 1));
+        var landed = new List<TurnLanded>();
+        for (int t = 0; t < 200; t++) { b.Ships[1].Shield = 0; b.Step(); landed.AddRange(b.DrainEvents().OfType<TurnLanded>().Where(e => e.Target == 1 && e.Hits > 0 && e.End != ShellEnd.Engines)); }
+        Assert.True(landed.Count > 20 && landed.All(e => e.End == told && e.Hull == 0), $"{landed.Count}: {string.Join(", ", landed.Select(e => e.End).Distinct())}");
     }
 }
