@@ -18,7 +18,7 @@ internal sealed class NearestPlayer : ISpaceCommander
             bool attacks = s.Order?.Kind == SpaceOrderKind.Attack;
             if (attacks && v.Ship(s.Order!.Target) != null) continue;
             if (Nearest(v, s) is { } t) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
-            else if (!attacks && s.Order?.Kind != SpaceOrderKind.Move && (s.State & 4) == 0) orders.Add(SpaceOrder.Move(s.Id, Look(v)));
+            else if (!attacks && s.Order?.Kind != SpaceOrderKind.Move && (s.State & 4) == 0) orders.Add(SpaceOrder.Move(s.Id, Look(v, ref _leg)));
         }
         return orders;
     }
@@ -27,10 +27,39 @@ internal sealed class NearestPlayer : ISpaceCommander
     internal static long Far(ShipView s, in Motion to) => SpaceMath.Length(to.Xmm - s.Motion.Xmm, to.Ymm - s.Motion.Ymm);
 
     /// <summary>Where an enemy was last seen, else the middle and then four places round it.</summary>
-    private (long X, long Y) Look(SpaceView v)
+    internal static (long X, long Y) Look(SpaceView v, ref int leg)
     {
         if (v.Marks.Length > 0) { var m = v.Marks.OrderByDescending(m => m.Tick).ThenBy(m => m.Id).First().Motion; return (m.Xmm, m.Ymm); }
         long far = v.Scene.RadiusMm * 6 / 10;
-        return (_leg++ % 5) switch { 0 => (0, 0), 1 => (0, far), 2 => (far, 0), 3 => (-far, -far / 2), _ => (0, -far) };
+        return (leg++ % 5) switch { 0 => (0, 0), 1 => (0, far), 2 => (far, 0), 3 => (-far, -far / 2), _ => (0, -far) };
+    }
+}
+
+/// <summary>
+/// Goes for the big one: every ship that can break a shield attacks the longest enemy ship its side knows of, as soon as that one is in sight, and stays on it; a shorter one that
+/// is in sight before it is left alone. The other ships go on with what they do: an escort escorts. Late: it gives the order this many ticks after it could have, as a person does.
+/// rule: 65-first-fight-without-fighters §B2
+/// </summary>
+internal sealed class BigPlayer(int late = 0) : ISpaceCommander
+{
+    private const int ThinkTicks = 10, LookTicks = 600; // it goes and looks for them after a minute only: until then they come by themselves
+    private readonly SortedDictionary<int, int> _seen = new(); // by enemy ship: the tick in which it came into sight first
+    private int _leg;
+
+    public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+    {
+        var orders = new List<SpaceOrder>();
+        foreach (var e in v.Ships.Where(e => e.Side != 0)) _seen.TryAdd(e.Id, v.Tick);
+        if (v.Tick % ThinkTicks != 0) return orders;
+        int longest = v.Ships.Where(e => e.Side != 0).Select(e => e.Class.LengthMm).Concat(v.Marks.Select(m => m.Class.LengthMm)).DefaultIfEmpty(0).Max();
+        foreach (var s in v.Ships.Where(s => s.Side == 0 && s.Guns.Any(g => g.ShellsLeft > 0) && s.Class.Batteries.Any(b => b.Gun != GunKind.Ciws)))
+        {
+            bool Big(int ship) => v.Data[v.Scene.Ships[ship].Class].LengthMm == longest;
+            if (s.Order is { Kind: SpaceOrderKind.Attack } now && Big(now.Target)) continue;
+            var t = v.Ships.Where(e => e.Side != 0 && Big(e.Id)).OrderBy(e => NearestPlayer.Far(s, e.Motion)).ThenBy(e => e.Id).FirstOrDefault();
+            if (t != null) { if (v.Tick >= _seen[t.Id] + late) orders.Add(SpaceOrder.Attack(s.Id, t.Id)); }
+            else if (s.Order == null && (s.State & 4) == 0 && v.Tick >= LookTicks) orders.Add(SpaceOrder.Move(s.Id, NearestPlayer.Look(v, ref _leg)));
+        }
+        return orders;
     }
 }

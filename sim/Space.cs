@@ -7,12 +7,14 @@ using Praedra.Core.SpaceBattle;
 internal static partial class SpaceCmd
 {
     public const string Usage = """
-          dotnet run --project sim -- space run    [--scene first] [--seed 1] [--hand script] [--set <Name>=<value>,...] [--log <file>]
-          dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--battles 100] [--set <Name>=<value>,...] [--threads <n>]
+          dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
+          dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
-        idle (no orders), nearest (every ship attacks the nearest enemy) or script (as the enemy).
+        idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
+        it came into sight; escorts go on escorting) or script (as the enemy).
+        --starts: fixed is the start in the data, moved another one for every seed (the game's "Another start"). --without leaves out the ships of a class.
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
@@ -51,6 +53,7 @@ internal static partial class SpaceCmd
 
     private static int Whole(Dictionary<string, string> o, string name, int otherwise) =>
         !o.TryGetValue(name, out var text) ? otherwise : int.TryParse(text, out int n) && n > 0 ? n : throw new ArgumentException($"{name} needs a whole number above 0, not '{text}'.");
+    private static int Late(Dictionary<string, string> o) => o.ContainsKey("--late") ? Whole(o, "--late", 0) * 10 : 0; // a second has ten ticks
     private static ulong Seed(Dictionary<string, string> o) =>
         ulong.TryParse(o.GetValueOrDefault("--seed", "1"), out ulong seed) ? seed : throw new ArgumentException($"--seed needs a whole number, not '{o["--seed"]}'.");
 
@@ -73,10 +76,11 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>Who leads the Hand. Idle: nobody gives an order, the ships do what they do by themselves.</summary>
-    private static ISpaceCommander? Hand(string who) => who switch
+    private static ISpaceCommander? Hand(string who, int late = 0) => who switch
     {
         "idle" => null,
         "nearest" => new NearestPlayer(),
+        "big" => new BigPlayer(late),
         "script" => new SimpleEnemy(0),
         _ => throw new ArgumentException($"Unknown leader '{who}'."),
     };
@@ -97,13 +101,29 @@ internal static partial class SpaceCmd
         return b;
     }
 
+    /// <summary>The start as it stands in the data (fixed), or another one by the seed (moved).</summary>
+    private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed) => o.GetValueOrDefault("--starts", otherwise) switch
+    {
+        "fixed" => scene,
+        "moved" => scene.Start(seed, data),
+        var no => throw new ArgumentException($"--starts is fixed or moved, not '{no}'."),
+    };
+
+    /// <summary>The scene without the ships of a class; whoever escorted one of them escorts nobody.</summary>
+    private static SpaceScene Without(SpaceScene scene, string cls)
+    {
+        if (cls == "") return scene;
+        var stay = Enumerable.Range(0, scene.Ships.Length).Where(i => scene.Ships[i].Class != cls).ToList();
+        return scene with { Ships = stay.Select(i => scene.Ships[i] with { Escorts = stay.IndexOf(scene.Ships[i].Escorts) }).ToImmutableArray() };
+    }
+
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--set", "--log");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
-        if (o.GetValueOrDefault("--starts", "fixed") == "moved") scene = Shifted(scene, data, Seed(o));
-        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script")), true);
+        scene = Start(o, "fixed", scene, data, Seed(o));
+        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true);
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
         Console.WriteLine($"{Outcome(b)} after {b.Tick / 10.0:F1} s ({b.Result!.Reason}), longest silence {b.Result.LongestSilence / 10.0:F1} s, hash {b.StateHash():X16}");
         foreach (var s in b.Ships)
@@ -125,7 +145,7 @@ internal static partial class SpaceCmd
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
-            var b = Fight(Shifted(scene, data, seed), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true);
+            var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true);
             string story = Story(b);
             Console.WriteLine($"Battle {n}: {story}");
             return $"{{\"name\":\"Battle {n}\",\"note\":\"{story}\",\"contact\":{b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min()},{Lines(b)}}}";

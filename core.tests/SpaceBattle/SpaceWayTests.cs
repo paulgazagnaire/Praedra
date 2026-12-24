@@ -10,26 +10,35 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceWayTests
 {
     /// <summary>48 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
-    private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat)> At)[]> _fights = new(() =>
+    private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat, Duty[] Duties)> At)[]> _fights = new(() =>
     {
-        var all = new (SB, List<(Motion[], int[])>)[48];
+        var all = new (SB, List<(Motion[], int[], Duty[])>)[48];
         Parallel.For(0, all.Length, k =>
         {
             var scene = Scene("first");
             scene = scene with { Ships = scene.Ships.Select((s, n) => s with { X = s.X + (k * 5 + n * 3) % 8 * 75 * M - 262 * M, Heading = SpaceMath.Wrap(s.Heading + ((k * 3 + n) % 7 - 3) * 3L * Deg) }).ToImmutableArray() };
             var b = SB.Create(scene, With(p => p), (ulong)k + 1);
             var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
-            var at = new List<(Motion[], int[])>();
+            var at = new List<(Motion[], int[], Duty[])>();
             while (b.Result == null)
             {
                 b.Step(); b.DrainEvents();
-                at.Add((b.Ships.Select(s => s.M).ToArray(), b.Ships.Select(s => s.Threat).ToArray()));
+                at.Add((b.Ships.Select(s => s.M).ToArray(), b.Ships.Select(s => s.Threat).ToArray(), b.Ships.Select(s => DutyOf(b, s)).ToArray()));
                 foreach (var c in led) foreach (var o in c.Think(b.View(c == led[0] ? 0 : 1))) b.Submit(o);
             }
             all[k] = (b, at);
         });
         return all;
     });
+
+    /// <summary>What a small ship is about: hunts a faster ship; goes for the stern of a big one or guards that of its friend against a small enemy; anything else.</summary>
+    private enum Duty { Plain, Hunts, Stern }
+    private static Duty DutyOf(SB b, SpaceShip s) => s.CurrentOrder switch
+    {
+        { Kind: SpaceOrderKind.Attack } o => b.Ships[o.Target].Class.TopSpeed > s.Class.TopSpeed ? Duty.Hunts : b.Ships[o.Target].Class.Armoured ? Duty.Stern : Duty.Plain,
+        { Kind: SpaceOrderKind.Escort } o when b.Ships[o.Target].Class.Armoured && (s.Threat >= 0 && b.Ships[s.Threat].Class.Small || b.Ships.Any(e => e.Side != s.Side && !e.Gone && e.Class.Small && (e.SeenBy >> s.Side & 1) != 0)) => Duty.Stern,
+        _ => Duty.Plain,
+    };
 
     // m7-space-battle T80: further than 75% of its good range from a target that it sees, the Mandate does not fly away from it, but while its nose comes about
     [Fact]
@@ -78,12 +87,12 @@ public class SpaceWayTests
     }
 
     // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield are on the move: at rest for longer than 10 s in one battle of 48, for
-    // 25 s at most. Near the stern of a big ship, its friend's or its target's, they keep that one's pace. Hunting a ship that is faster they have to turn round after it
-    // again and again, and fly at less than half their speed for up to half of the time
+    // 25 s at most. How often they are below half of their speed has a mark for each thing they do, near a stern itself (they keep that one's pace there) none
     [Fact]
     public void SmallShipsDart()
     {
-        int slow = 0, all = 0, longest = 0, stands = 0, atStern = 0, slowThere = 0;
+        int longest = 0, stands = 0, atStern = 0, slowThere = 0;
+        int[] all = new int[3], slow = new int[3];
         string who = "";
         foreach (var (b, at) in _fights.Value)
             foreach (var s in b.Ships.Where(s => s.Class.Small))
@@ -94,13 +103,15 @@ public class SpaceWayTests
                     long v = at[t].Where[s.Id].Speed;
                     bool there = b.Ships.Any(x => x.Class.Armoured && (x.Tally.GoneAt < 0 || t < x.Tally.GoneAt) && SB.Behind(at[t].Where[x.Id], at[t].Where[s.Id]) && Away(at[t].Where[x.Id], at[t].Where[s.Id]) < 2500 * M);
                     if (there) { atStern++; if (v * 2 < s.Class.TopSpeed) slowThere++; }
-                    else { all++; if (v * 2 < s.Class.TopSpeed) slow++; }
+                    else { int d = (int)at[t].Duties[s.Id]; all[d]++; if (v * 2 < s.Class.TopSpeed) slow[d]++; }
                     k = v * 50 < s.Class.TopSpeed ? k + 1 : 0;
                     if (k == 101) stands++;
                     if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {b.Seed} at {t}");
                 }
             }
-        Assert.True(all > 10_000 && slow * 100 <= 55 * all && stands <= 1 && longest <= 250, $"{slow} of {all} ticks below half speed, at a stern {slowThere} of {atStern}, {stands} at rest for more than 10 s, the longest {longest}: {who}");
+        string says = $"below half speed: {string.Join(", ", Enum.GetValues<Duty>().Select(d => $"{d} {slow[(int)d]} of {all[(int)d]}"))}, at a stern {slowThere} of {atStern}; {stands} at rest for more than 10 s, the longest {longest}: {who}";
+        Assert.True(all.All(n => n > 1_000) && stands <= 1 && longest <= 250, says);
+        Assert.True(slow[(int)Duty.Plain] * 100 <= 20 * all[(int)Duty.Plain] && slow[(int)Duty.Hunts] * 100 <= 60 * all[(int)Duty.Hunts] && slow[(int)Duty.Stern] * 100 <= 60 * all[(int)Duty.Stern], says);
     }
 
     // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way: from 100 m short of the clear space it takes two quarter turns and a

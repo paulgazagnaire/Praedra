@@ -294,6 +294,8 @@ public sealed partial class SpaceBattle
             var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 2), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
             if (best.Id < 0 || (it.good, it.Item2, it.Item3, it.Item4).CompareTo((best.Good, best.Score, best.Bare, best.Near)) > 0) best = it;
         }
+        // a target that this gun really hurts comes first, whoever it is; with none of them in reach it helps on the ship's own target, then stays on the one it had, and only
+        // then takes the best of those it can do no more than keep the shield down of. rule: m7-space-battle §12.10
         return best.Good > 1 ? best.Id : ordered >= 0 ? ordered : kept >= 0 ? kept : best.Id;
     }
 
