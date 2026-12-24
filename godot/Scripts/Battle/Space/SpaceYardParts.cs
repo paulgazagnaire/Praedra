@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
@@ -100,10 +101,28 @@ public static class SpaceYardParts
         for (int z = 0; z < nz; z++) for (int x = 0; x < nx; x++) for (int y = 0; y < ny; y++)
         {
             if (k.Chance(0.45f)) colour = (int)(k.R() * Boxes.Length); if (!k.Chance(full - 0.10f * y / ny)) continue; if (x > 0 && x < nx - 1 && y > 0 && y < ny - 1 && z > 0 && z < nz - 1) continue; // nobody sees the inner ones
-            var at = new Vector3((x + 0.5f) * cell.X, (y + 0.5f) * cell.Y, (z + 0.5f) * cell.Z) - half; k.Container(at, Z, Y, one, Boxes[colour] with { Colour = Boxes[colour].Colour * k.R(0.75f, 1.1f) });
+            var at = new Vector3((x + 0.5f) * cell.X, (y + 0.5f) * cell.Y, (z + 0.5f) * cell.Z) - half; k.Container(at, Z, Y, one, Boxes[colour] with { Colour = Boxes[colour].Colour * k.R(0.75f, 1.1f) }, y < ny - 1);
         }
         for (int z = 0; z <= nz; z++) { float w = z * cell.Z - half.Z; for (int x = 0; x <= nx; x += nx) k.Beam(new Vector3(x * cell.X - half.X, -half.Y - 12, w), new Vector3(x * cell.X - half.X, half.Y + 10, w), 6, 6, X, Dark); foreach (int s in new[] { -1, 1 }) k.Beam(new Vector3(-half.X, s * (half.Y + 8), w), new Vector3(half.X, s * (half.Y + 8), w), 6, 6, Y, Dark); }
         for (int x = 0; x <= nx; x += nx) foreach (int s in new[] { -1, 1 }) { k.Beam(new Vector3(x * cell.X - half.X, s * (half.Y + 8), -half.Z), new Vector3(x * cell.X - half.X, s * (half.Y + 8), half.Z), 7, 7, Y, Dark); foreach (int e in new[] { -1, 1 }) k.Lamp(new Vector3(x * cell.X - half.X, half.Y + 16, e * half.Z), Y, 6, s > 0 ? White : Signal, 0.7f); }
+    }
+
+    /// <summary>A town of containers: blocks of uneven height on a lattice floor, straight streets between them with lamps on masts, a crane that straddles one of them. It lies along Z, 1,560 m long and 720 m wide.</summary>
+    public static void Terminal(SpaceKit k)
+    {
+        const float Road = 66; int[] wide = [6, 8, 5], deep = [4, 3, 4, 3]; float W = wide.Sum() * 33 + Road * 2, L = deep.Sum() * 90 + Road * 3, foot = -96; var was = k.At; float x0 = -W / 2;
+        for (int a = 0; a < wide.Length; a++)
+        {
+            float z0 = -L / 2; for (int b = 0; b < deep.Length; b++)
+            {
+                int id = a * 4 + b, high = new[] { 4, 7, 3, 6, 6, 2, 8, 5, 3, 6, 5, 4 }[id]; float mx = x0 + wide[a] * 16.5f, mz = z0 + deep[b] * 45; k.At = was * new Transform3D(Basis.Identity, new Vector3(mx, foot + high * 16, mz)); if (id == 5) { k.At = was * new Transform3D(Basis.Identity, new Vector3(mx, foot + 60, mz)); Tanks(k, 2, 1, 50); } else Stack(k, wide[a], high, deep[b], 0.90f); z0 += deep[b] * 90 + Road;
+            }
+            x0 += wide[a] * 33 + Road;
+        }
+        k.At = was; for (float z = -L / 2; z <= L / 2 + 1; z += L / 14) k.Beam(new Vector3(-W / 2 - 16, foot - 22, z), new Vector3(W / 2 + 16, foot - 22, z), 12, 20, Y, Dark); for (int i = 0; i <= 6; i++) k.Beam(new Vector3((i / 6f - 0.5f) * W, foot - 40, -L / 2 - 20), new Vector3((i / 6f - 0.5f) * W, foot - 40, L / 2 + 20), 14, 22, Y, Steel);
+        x0 = -W / 2; for (int a = 0; a < 2; a++) { x0 += wide[a] * 33 + Road; float x = x0 - Road / 2; k.Block(new Vector3(x, foot - 9, 0), new Vector3(Road * 0.8f, 5, L), Dark with { Plate = 1 }); Hazard(k, new Vector3(x, foot - 5, -L / 2), new Vector3(x, foot - 5, L / 2), 1.5f, 3, Y, 24); for (float z = -L / 2 + 40; z < L / 2; z += 130) { k.Pipe(new Vector3(x + 26, foot - 8, z), new Vector3(x + 26, foot + 120, z), 2.2f, Light, 6, 1.2f); var at = new Vector3(x + 22, foot + 121, z); k.Lamp(at, new Vector3(-0.3f, -1, 0), 10, White, 1); k.Shine(at, -Y, White, 20, 300); } }
+        { float z0 = -L / 2; for (int b = 0; b < 3; b++) { z0 += deep[b] * 90 + Road; k.Block(new Vector3(0, foot - 9, z0 - Road / 2), new Vector3(W, 5, Road * 0.8f), Dark); } }
+        k.At = was * new Transform3D(Basis.Identity, new Vector3(-W / 2 + 6 * 33 + Road / 2 + 120, 0, -L * 0.12f)); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) k.Beam(new Vector3(s * 175, foot - 10, e * 34), new Vector3(s * 175, 210, e * 26), 11, 13, X, Yellow); k.Truss(new Vector3(-240, 226, 0), new Vector3(260, 226, 0), 44, 36, Y, 4.5f, Yellow with { Plate = 0 }, 14); k.Block(new Vector3(60, 250, 0), new Vector3(46, 20, 52), Red); k.Container(new Vector3(60, 150, 0), Z, Y, new Vector3(27, 27, 82), Bone); foreach (int s in new[] { -1, 1 }) k.Pipe(new Vector3(60 + s * 10, 165, 0), new Vector3(60 + s * 10, 240, 0), 1, Black, 5); foreach (float x in new[] { -200f, -80, 40, 160 }) { var at = new Vector3(x, 204, 0); k.Lamp(at, -Y, 11, White, 1); k.Shine(at, -Y, White, 24, 420); } k.Lamp(new Vector3(-240, 252, 0), Y, 7, Signal, 0.9f); k.Lamp(new Vector3(260, 252, 0), Y, 7, Signal, 0.9f); k.At = was;
     }
 
     /// <summary>A crane on a mast: a long lattice arm with a counterweight. The arm turns, so it is a mesh of its own.</summary>

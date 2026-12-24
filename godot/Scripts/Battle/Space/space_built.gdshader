@@ -42,6 +42,16 @@ float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() {
 	v_p = VERTEX / UNIT; v_n = NORMAL; v_part = CUSTOM0; v_burnt = CUSTOM0.rgb; v_lamps = vec4(CUSTOM1.rgb * CUSTOM1.rgb * 8.0, CUSTOM1.a);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
+#ifdef DEEP
+	{ // the camera's far end lies nearer than the deepest of them: behind it they keep their order, squeezed into the last bit of depth
+		vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); POSITION = PROJECTION_MATRIX * seen;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		POSITION.z = min(POSITION.z, POSITION.w * (0.99998 - 0.4 / max(-seen.z, 1.0)));
+#else
+		POSITION.z = max(POSITION.z, POSITION.w * (0.00002 + 0.4 / max(-seen.z, 1.0)));
+#endif
+	}
+#endif
 }
 
 void fragment() {

@@ -6,7 +6,7 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>One lamp of a thing that somebody built: where it hangs (the thing's own axes, metres), its light, how large it is. Beat: 0 it burns steadily, up to 1 a signal lamp that blinks (its own moment), over 1 a welder's flame.</summary>
+/// <summary>One lamp of a thing that somebody built: where it hangs (the thing's own axes, metres), its light, how large it is. Beat: 0 it burns steadily, up to 1 a signal lamp that blinks (its own moment), over 1 a welder's flame, under 0 the glow over a slow fire.</summary>
 public readonly record struct SpaceLit(Vector3 At, Vector3 Colour, float Size, float Beat = 0);
 
 /// <summary>A cone of light in dusty air: where it begins, where it points, how long it is and how wide at its end, in metres.</summary>

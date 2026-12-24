@@ -82,7 +82,8 @@ public sealed class SpaceHulk
         for (int i = 0; i < bays; i++) for (int j = 0; j < m; j++) Plate(k, i, j, P, W, Open(i), m, bays);
         for (int i = 0; i <= bays; i++) if (Open(Math.Min(i, bays - 1))) Rib(k, i, st[i], P, W, m);
         for (int i = 0; i < bays; i++) if (Open(i)) { Longs(k, i, P, W, m); Decks(k, i, st, bays); }
-        foreach (var f in Fires) for (int q = 0; q < 5; q++) k.Shine(f.At + new Vector3(k.R(-0.5f, 0.5f), k.R(-0.35f, 0.35f), k.R(-0.5f, 0.5f)) * f.R, Vector3.Zero, new Color(1, 0.62f, 0.30f), 7, f.R * 1.1f, true);
+        foreach (var f in Fires) for (int q = 0; q < 5; q++) { var at = f.At + new Vector3(k.R(-0.5f, 0.5f), k.R(-0.35f, 0.35f), k.R(-0.5f, 0.5f)) * f.R; k.Shine(at, Vector3.Zero, new Color(1, 0.62f, 0.30f), 7, f.R * 1.1f, true); if (q < 3) k.Burn(at, f.R * 0.55f, new Color(1, 0.66f, 0.34f)); }
+        foreach (var a in Alive) { var s = At(a.At.Z + Length / 2); var at = new Vector3(a.At.X * 0.3f, s.Lift + s.High * 1.12f, a.At.Z + 30); k.Pipe(at - Vector3.Up * 12, at + Vector3.Up * 34, 1.6f, Bone, 6, 0.8f); k.Lamp(at + Vector3.Up * 36, Vector3.Up, 13, new Color(1, 0.80f, 0.48f), 0.9f); } // the last lamp on its mast
         if (Engines) Stern(k, st[bays]); Dress(k, st, P, W, m, bays); if (!Building) Loose(k, P, W, m, bays);
     }
 
@@ -123,7 +124,7 @@ public sealed class SpaceHulk
         for (int j = 0; j < m; j++)
         {
             float w = Math.Min(W(i, j), W(i, j + 1)); if (w < FrameAt || !Building && w < FrameAt + 0.5f && Hash(i, j / 3, Seed + 9) < 0.30f) continue; Vector3 a = In(P(i, j)), b = In(P(i, j + 1)); if (a.DistanceSquaredTo(b) < 4) continue; var p = Worn(Bone, w); var o = ((a + b) / 2 - middle).Normalized();
-            k.Beam(a, b, wide, deep, o, p, W(i, j) < 0 || W(i, j + 1) < 0);
+            k.Beam(a, b, wide, deep, o, p, W(i, j) < 0 || W(i, j + 1) < 0); if (Building && Hash(i, j, Seed + 77) < 0.035f && w < 0.25f) k.Weld(a + o * 6);
         }
     }
 

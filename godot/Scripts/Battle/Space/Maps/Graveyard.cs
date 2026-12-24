@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -14,7 +15,7 @@ public sealed class Graveyard : SpaceMap
     public override string Words => "Dead ships stand like walls and make rooms. Hold a door, or go round and take them from behind.";
 
     public override SunLook Sun { get; } = new() { From = 305, Up = 21, Colour = new(0.86f, 0.95f, 1.0f), Strength = 1.35f, Above = new(0.058f, 0.084f, 0.110f), Below = new(0.046f, 0.064f, 0.082f) };
-    public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.60f, Open = 0.74f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.45f, VeilColour = new(0.014f, 0.024f, 0.034f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.45f, Open = 0.93f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.10f, VeilColour = new(0.012f, 0.020f, 0.030f) };
 
     public override void Sky(SpaceSky sky)
     {
@@ -24,7 +25,7 @@ public sealed class Graveyard : SpaceMap
         sky.Add(new SpaceShine { Way = new Vector3(0.45f, -1, 0.62f), Size = 0.5f, Colour = new(1.5f, 1.65f, 1.7f), Reach = 26, Glow = 0.35f, Beams = 0.35f }); // the other sun, small and cold, behind the dust
     }
 
-    static readonly BuiltLook Old = new() { Mix = 0.86f, RustA = new(0.10f, 0.15f, 0.15f), RustB = new(0.155f, 0.066f, 0.030f), Dust = new(0.40f, 0.49f, 0.56f), Dusty = 0.80f }; static readonly System.Func<ShaderMaterial> Skin = Old.Material;
+    static readonly BuiltLook Old = new() { Mix = 0.86f, RustA = new(0.10f, 0.15f, 0.15f), RustB = new(0.155f, 0.066f, 0.030f), Dust = new(0.40f, 0.49f, 0.56f), Dusty = 0.62f }; static readonly System.Func<ShaderMaterial> Skin = Old.Material;
     static readonly Paint Grey = new(0.098f, 0.122f, 0.142f, 0.50f), Dark = new(0.050f, 0.062f, 0.074f, 0.42f), Ribs = new(0.110f, 0.100f, 0.090f, 0.80f), Pale = new(0.24f, 0.265f, 0.275f, 0.42f), Ochre = new(0.23f, 0.125f, 0.060f, 0.60f);
 
     /// <summary>The flagship: 2.7 km, broken in two. Both halves are the same hull.</summary>
@@ -58,18 +59,28 @@ public sealed class Graveyard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        root.AddChild(new SpaceShafts(seen, new Vector3(0.050f, 0.072f, 0.092f), 0.55f)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.105f, 0.150f, 0.185f), 0.34f, 130, 1f, 1500, 0.07f)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
         SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.26f, 0.31f, 0.35f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
-        // the rest of both fleets, farther and farther down in the haze
-        var f = Shapes.Value; var haze = new Vector3(0.0085f, 0.0135f, 0.0185f); float P = seen.Wide ? WidePlaces : 1;
-        foreach (var (w, e, n, deep, size, h, roll, tip) in Lost) SpaceBuilt.Below(root, seen, f[w], Old.Material(), haze, 0.5f, 300, 6800, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll, tip));
+        // the rest of both fleets, farther and farther down, until the dark takes them
+        var f = Few.Value; var haze = new Vector3(0.0040f, 0.0066f, 0.0095f); float P = seen.Wide ? WidePlaces : 1;
+        foreach (var many in Lost.GroupBy(l => l.Which)) SpaceBuilt.Below(root, seen, f[many.Key], Old.Material(), haze, 0.58f, 500, 8500, many.Select(l => SpaceBuilt.Under(l.East * P, l.North * P, l.Deep, l.Size, l.Heading, l.Roll, l.Tip)).ToArray());
     }
-    /// <summary>Which shape, east, north, how deep, how large, heading, roll, tip.</summary>
-    static readonly (int, float, float, float, float, float, float, float)[] Lost =
-    [
-        (6, -5200, 4300, 900, 1.3f, 35, 60, 10), (7, 2700, 900, 1100, 1.1f, 100, 160, -12), (4, -2000, -900, 1500, 1.2f, 250, 25, 14), (5, 5600, 4400, 1300, 1.4f, 80, 70, 8), (6, 300, -4700, 1000, 1.2f, 150, 10, -20), (7, -5400, -4700, 1800, 1.5f, 310, 35, 9),
-        (4, 3300, 5200, 2300, 1.7f, 205, 110, -9), (5, -7300, 1500, 2600, 1.6f, 15, 40, 12), (6, 7200, -3600, 2200, 1.6f, 65, 80, 0), (3, -1300, 2300, 3400, 1.6f, 290, 60, 6), (2, 5200, -300, 4200, 1.8f, 130, 30, -7), (7, 1500, -7300, 2900, 1.9f, 20, 140, 10), (4, -8300, -2500, 3900, 2.1f, 95, 15, -6),
-    ];
+
+    /// <summary>The same kinds of hulls with few, large plates: nobody comes near them.</summary>
+    static readonly System.Lazy<SpaceForm[]> Few = new(() => SpaceBuilt.Forms(
+        () => SpaceBuilt.Form(25, k => { var h = Flagship(); h.To = 1350; h.Frame = 84; h.Deck = 90; h.Build(k); }),
+        () => SpaceBuilt.Form(26, k => { var h = Flagship(); h.Seed = 5; h.From = 1300; h.Sound = 0.6f; h.Frame = 84; h.Deck = 90; h.Build(k); }),
+        () => SpaceBuilt.Form(27, k => new SpaceHulk { Seed = 82, Frame = 80, Deck = 80, Shape = [new(0, 40, 36), new(160, 96, 80), new(420, 140, 110), new(1500, 150, 118), new(1900, 150, 124), new(2100, 140, 116)], Ring = Keel, Skin = Grey, Second = Dark, Bone = Ribs, Sound = 0.55f, Bare = [(300, 900, 0.1f)], Guns = 3 }.Build(k)),
+        () => SpaceBuilt.Form(28, k => new SpaceHulk { Seed = 83, Frame = 76, Deck = 80, Shape = [new(0, 84, 84), new(90, 150, 150), new(700, 160, 160), new(1700, 150, 150), new(1900, 96, 96)], Ring = Round, Skin = Pale, Second = Ochre, Bone = Ribs, Sound = 0.58f, Bare = [(900, 1300, 0.1f)], Guns = 0, Towers = false }.Build(k)),
+        () => SpaceBuilt.Form(29, k => new SpaceHulk { Seed = 84, Frame = 70, Deck = 80, Shape = [new(0, 50, 34), new(240, 130, 84), new(900, 170, 112)], Skin = Grey, Second = Dark, Bone = Ribs, Sound = 0.6f, To = 720, Guns = 2, Engines = false }.Build(k))));
+    /// <summary>Which shape, east, north, how deep, how large, heading, roll, tip: a few near ones, then the whole fleet, all drifting the way the battle went.</summary>
+    static readonly (int Which, float East, float North, float Deep, float Size, float Heading, float Roll, float Tip)[] Lost = Fleet();
+    static (int, float, float, float, float, float, float, float)[] Fleet()
+    {
+        var all = new List<(int, float, float, float, float, float, float, float)> { (4, -5200, 4300, 900, 0.9f, 35, 60, 10), (3, 2500, 900, 1300, 1.0f, 100, 160, -12), (2, -2100, -900, 1700, 1.0f, 250, 25, 14), (4, 5600, 4400, 1300, 1.3f, 80, 70, 8), (0, 300, -4700, 2300, 1.1f, 150, 10, -20), (1, -5600, -4700, 1900, 1.0f, 310, 35, 9) }; var r = SpaceLook.Rng(43); float R() => (float)r();
+        for (int i = 0; i < 38; i++) { float t = i / 37f, deep = 2600 + 11500 * MathF.Pow(t, 1.3f), wide = 6500 + deep * 1.1f; float a = i * 2.39996f, far = wide * MathF.Sqrt((i % 13 + 0.5f) / 13); all.Add(((i * 7 + 2) % 5, far * MathF.Cos(a), far * MathF.Sin(a), deep, 0.9f + 1.0f * R() * R() + t * 0.5f, 60 + 70 * (R() - 0.5f) + (R() < 0.25f ? 180 * R() : 0), 360 * R(), 40 * (R() - 0.5f))); }
+        return all.ToArray();
+    }
 
     static readonly BodyLook Bits = new() { Dark = new(0.030f, 0.036f, 0.042f), Pale = new(0.15f, 0.17f, 0.18f), Dust = new(0.30f, 0.37f, 0.42f), Dusty = 0.4f, Edge = 0.9f, Bump = 0.6f, Shine = 0.5f };
     public override IEnumerable<StrewnLook> Strewn()

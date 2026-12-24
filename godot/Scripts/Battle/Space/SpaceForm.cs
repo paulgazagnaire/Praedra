@@ -27,7 +27,7 @@ public sealed class SpaceForm
         return new SpaceForm { Mesh = mesh, V = v.ToArray(), Ix = ix.ToArray() };
     }
 
-    /// <summary>A mesh whose corners and faces are at hand already (SpaceKit, SpaceCrust).</summary>
+    /// <summary>A mesh whose corners and faces are at hand already (SpaceKit, SpacePlate).</summary>
     public static SpaceForm Of(ArrayMesh mesh, Vector3[] v, int[] ix) => new() { Mesh = mesh, V = v, Ix = ix };
     float _radius = -1;
     /// <summary>How far it reaches from its middle, seen from above.</summary>

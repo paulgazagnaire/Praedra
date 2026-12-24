@@ -29,12 +29,12 @@ public sealed class Yard : SpaceMap
     {
         var r = SpaceLook.Rng(77); float R() => (float)r(); static float Noise(Vector2 p, float z, int l) => SpaceNoise.Cloud(new Vector3(p.X, p.Y, z), l);
         float Land(Vector2 p) { var w = new Vector2(Noise(p * 0.05f, 3, 4), Noise(p * 0.05f, 9, 4)) - Vector2.One * 0.5f; return 0.5f + 5 * (Noise(p * 0.034f + w * 1.1f, 21, 6) - 0.445f); }
-        var works = new List<(Vector2 At, float Wide, float Much)>(); for (int i = 0; i < 4000 && works.Count < 90; i++) { var p = new Vector2(R() * 2 - 1, R() * 2 - 1) * Reach; if (Land(p) < 0.55f) continue; float wide = works.Count < 9 ? 5 + 5 * R() : 1.4f + 2.6f * R(); bool free = true; foreach (var q in works) if (q.At.DistanceTo(p) < 0.8f * (q.Wide + wide)) { free = false; break; } if (free) works.Add((p, wide, 0.55f + 0.45f * R())); }
+        var works = new List<(Vector2 At, float Wide, float Much)>(); for (int i = 0; i < 4000 && works.Count < 150; i++) { var p = new Vector2(R() * 2 - 1, R() * 2 - 1) * Reach; if (Land(p) < 0.55f) continue; float wide = works.Count < 16 ? 5 + 5 * R() : 1.4f + 3.2f * R(); bool free = true; foreach (var q in works) if (q.At.DistanceTo(p) < 0.8f * (q.Wide + wide)) { free = false; break; } if (free) works.Add((p, wide, 0.55f + 0.45f * R())); }
         var stacks = new List<(Vector2 At, float Long)>(); foreach (var w in works) for (int i = 0; i < (w.Wide > 4 ? 6 : 1); i++) stacks.Add((w.At + new Vector2(R() - 0.5f, R() - 0.5f) * w.Wide * 1.3f, 4 + 9 * R())); var wind = new Vector2(0.95f, 0.31f).Normalized(); var side = new Vector2(-wind.Y, wind.X);
         return SpaceWorld.Paint(n, (u, v) =>
         {
             var p = new Vector2(u * 2 - 1, v * 2 - 1) * Reach; float land = Math.Clamp(Land(p), 0, 1), much = 0, warp = Noise(p * 0.22f, 5, 5) - 0.5f, smoke = 0; foreach (var (at, wide, m) in works) { float d = p.DistanceTo(at) / wide; if (d > 2.4f) continue; d += 1.5f * warp; much = Math.Max(much, m * SpaceNoise.Step(1.35f, 0.25f, d)); }
-            much = Math.Max(much, 0.42f * SpaceNoise.Step(0.50f, 0.62f, Noise(p * 0.09f, 31, 5))); foreach (var (at, far) in stacks) { var o = p - at; float x = o.Dot(wind); if (x < 0 || x > far) continue; float y = o.Dot(side) + 0.5f * (Noise(new Vector2(x * 0.5f, at.X), at.Y, 3) - 0.5f) * x * 0.5f, w = 0.10f + 0.11f * x; if (Math.Abs(y) > w * 2) continue; smoke = Math.Max(smoke, MathF.Exp(-y * y / (w * w)) * (1 - x / far) * Math.Min(1, x * 5)); }
+            much = Math.Max(much, 0.50f * SpaceNoise.Step(0.46f, 0.58f, Noise(p * 0.09f, 31, 5))); foreach (var (at, far) in stacks) { var o = p - at; float x = o.Dot(wind); if (x < 0 || x > far) continue; float y = o.Dot(side) + 0.5f * (Noise(new Vector2(x * 0.5f, at.X), at.Y, 3) - 0.5f) * x * 0.5f, w = 0.10f + 0.11f * x; if (Math.Abs(y) > w * 2) continue; smoke = Math.Max(smoke, MathF.Exp(-y * y / (w * w)) * (1 - x / far) * Math.Min(1, x * 5)); }
             float road = SpaceNoise.Step(0.955f, 0.985f, SpaceNoise.Ridge(new Vector3(p.X * 0.075f, p.Y * 0.075f, 50), 2)); return new Color(much, land, smoke, road);
         });
     }
@@ -53,7 +53,7 @@ public sealed class Yard : SpaceMap
         () => SpaceBuilt.Form(3, k => OnTheSlip(4, 1180, 118).Build(k)),
         () => SpaceBuilt.Form(4, k => Spine(k, -475, 475)),
         () => SpaceBuilt.Form(5, k => { Spine(k, -170, 170, 270); k.Wedge(new Vector3(0, 110, 0), new Vector3(150, 90, 130), new(0.8f, 0.8f), Light); k.Wedge(new Vector3(0, 200, 0), new Vector3(210, 34, 170), new(0.95f, 0.95f), Dark); for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 24; k.Block(new Vector3(105.5f * Mathf.Cos(a) * 1.0f, 216, 85.5f * Mathf.Sin(a)), new Vector3(9, 8, 9), new SpaceKit.Paint(new Color(1f, 0.9f, 0.68f), 0, 0, 0.35f, 0)); } Mast(k, 234, 420); k.Lamp(new Vector3(0, 432, 0), Vector3.Up, 10, new Color(1, 0.1f, 0.05f), 1); }),
-        () => SpaceBuilt.Form(6, k => Stack(k, 9, 6, 5)),
+        () => SpaceBuilt.Form(6, k => Terminal(k)),
         () => SpaceBuilt.Form(7, k => Stack(k, 6, 5, 7, 0.7f)),
         () => SpaceBuilt.Form(8, k => Tanks(k, 5, 2, 52)),
         () => SpaceBuilt.Form(9, k => Gantry(k)),
@@ -73,13 +73,13 @@ public sealed class Yard : SpaceMap
         {
             float turn = s > 0 ? 0 : 180; Vector2 At(float x, float y, float a, float dx, float dy) { float r = Mathf.DegToRad(a); return new(x + dx * Mathf.Cos(r) + dy * Mathf.Sin(r), y - dx * Mathf.Sin(r) + dy * Mathf.Cos(r)); }
             var slip = At(3650, 950, 196, 0, -130); yield return SpaceBuilt.Body(f[2], Skin, s * slip.X, s * slip.Y, 196 + turn, -20, 0, 0, true, "large");
-            yield return Put(5, s * -3150, s * 2500, 24 + turn); yield return Put(6, s * -3560, s * 2840, 24 + turn, -10); yield return Put(5, s * -5150, s * 700, 100 + turn, 6); yield return Put(6, s * 1500, s * 3050, 70 + turn); yield return Put(7, s * 1950, s * 3330, 70 + turn, -14); yield return Put(6, s * 5650, s * 2700, 130 + turn, 10);
+            yield return Put(5, s * -3350, s * 3000, 114 + turn, -20, "large"); yield return Put(6, s * -5750, s * 900, 100 + turn, 6); yield return Put(6, s * 1500, s * 3050, 70 + turn); yield return Put(7, s * 1950, s * 3330, 70 + turn, -14); yield return Put(6, s * 5650, s * 2700, 130 + turn, 10);
         }
     }
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -13)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
+        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen)))); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
@@ -90,7 +90,7 @@ public sealed class Yard : SpaceMap
             foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
         }
         // the lower levels of the yard, and the cable down to the ground
-        var haze = new Vector3(0.0150f, 0.0118f, 0.0112f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.62f, 700, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
+        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.76f, 700, 7000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
         SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, SpaceBuilt.Under(0, 0, 0, 1, 0, 0));
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
@@ -117,7 +117,7 @@ public sealed class Yard : SpaceMap
     /// <summary>Which shape, east, north, how deep, how large, heading.</summary>
     static readonly (int, float, float, float, float, float)[] Lower =
     [
-        (0, -4700, 4100, 1500, 1.1f, 62), (1, 5600, -2600, 1900, 1.2f, 330), (3, 2500, 5200, 1300, 1.5f, 40), (3, 3300, 5900, 1300, 1.5f, 40), (5, 700, -4900, 1100, 1.4f, 15), (6, 1300, -5200, 1100, 1.4f, 15), (5, -6800, -3600, 1700, 1.6f, 75), (0, -2300, -6100, 2900, 1.3f, 200), (1, 1900, 6900, 3300, 1.3f, 110),
+        (0, -4700, 4100, 1500, 1.1f, 62), (1, 5600, -2600, 1900, 1.2f, 330), (3, 2500, 5200, 1300, 1.5f, 40), (3, 3300, 5900, 1300, 1.5f, 40), (5, 700, -4900, 1400, 1.1f, 15), (6, 1300, -5200, 1100, 1.4f, 15), (5, -6800, -3600, 1700, 1.6f, 75), (0, -2300, -6100, 2900, 1.3f, 200), (1, 1900, 6900, 3300, 1.3f, 110),
         (7, -3900, -3400, 1300, 1.8f, 130), (3, -7600, 1400, 2500, 1.8f, 95), (4, -7600, 300, 2500, 1.8f, 95), (6, 7300, 1200, 2100, 2f, 20), (5, 7900, 700, 2100, 2f, 20), (0, 7600, 5200, 3900, 1.5f, 250),
     ];
     /// <summary>The cable from the middle of the yard down to the planet, with its cars.</summary>

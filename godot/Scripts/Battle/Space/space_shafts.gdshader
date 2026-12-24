@@ -11,6 +11,7 @@ uniform float thick = 0.6;       // how much of it, 0 to 1
 uniform float top = 3.0;         // from this height (units) down to the gas
 uniform float lanes = 0.5;       // how much it gathers in lanes, 0 to 1
 uniform float fine = 0.006;      // how fine those are (1 / units)
+uniform float stretch = 0.45;    // how long they are: smaller is longer
 uniform float reach = 300.0;     // units from the middle: thinner from here on
 varying vec3 v_at;
 
@@ -23,7 +24,7 @@ void fragment() {
 	vec2 sd = normalize(sun_dir.xz), side = vec2(-sd.y, sd.x);
 	for (int i = 0; i < 6; i++) {
 		float y = mix(top, gas_y, (float(i) + step_by) / 6.0); vec3 p = eye + d * ((y - eye.y) / d.y);
-		vec4 m = textureLod(gas_map, vec2(dot(p.xz, side), dot(p.xz, sd) * 0.45) * fine + vec2(0.13 + drift * 0.00010, y * 0.004), 1.0);
+		vec4 m = textureLod(gas_map, vec2(dot(p.xz, side), dot(p.xz, sd) * stretch) * fine + vec2(0.13 + drift * 0.00010, y * 0.004), 1.0);
 		float here = mix(0.6, smoothstep(0.46, 0.76, m.x) * (0.4 + 1.2 * m.y) * 1.8, lanes) * smoothstep(reach * 1.5, reach * 0.8, length(p.xz)); much += here; sun += here * shade_at(p);
 	}
 	sun = 1.0 - exp(-sun / 6.0 * thick / max(-d.y, 0.3));

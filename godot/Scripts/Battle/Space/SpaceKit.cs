@@ -22,6 +22,8 @@ public sealed class SpaceKit
     readonly List<SpaceLit> _lit = new();
     /// <summary>A welder at work: a flame that comes and goes (it is only seen where a place asks for the lamps of the thing, <see cref="SpaceGlow.Lamps"/>).</summary>
     public void Weld(Vector3 at, float size = 7) => _lit.Add(new SpaceLit(At * at, new Vector3(1.5f, 1.65f, 1.9f), size, 2));
+    /// <summary>The glow over a slow fire, seen like the welders.</summary>
+    public void Burn(Vector3 at, float size, Color colour) => _lit.Add(new SpaceLit(At * at, new Vector3(colour.R, colour.G, colour.B), size, -1));
     readonly Func<double> _rng; int _part; readonly List<(Vector3 At, Vector3 To, Vector3 Colour, float Far, bool Fire)> _lights = new();
     /// <summary>Where the next parts go: the kit's own axes to the thing's.</summary>
     public Transform3D At = Transform3D.Identity;
@@ -125,9 +127,9 @@ public sealed class SpaceKit
     public void Shine(Vector3 at, Vector3 to, Color colour, float strong, float far, bool fire = false) => _lights.Add((At * at, to == Vector3.Zero ? to : (At.Basis * to).Normalized(), new Vector3(colour.R, colour.G, colour.B) * strong, far, fire));
 
     /// <summary>A ship's container: long box with corner posts and ribs on its sides.</summary>
-    public void Container(Vector3 mid, Vector3 along, Vector3 up, Vector3 size, Paint p)
+    public void Container(Vector3 mid, Vector3 along, Vector3 up, Vector3 size, Paint p, bool plain = false)
     {
-        var x = up.Cross(along).Normalized(); var h = size / 2; Block(mid, x, up, along, new Vector3(h.X * 0.94f, h.Y * 0.94f, h.Z * 0.985f), p); var frame = p with { Colour = p.Colour * 0.62f, Plate = 0 }; float t = size.Y * 0.09f;
+        var x = up.Cross(along).Normalized(); var h = size / 2; Block(mid, x, up, along, new Vector3(h.X * 0.94f, h.Y * 0.94f, h.Z * 0.985f), p); var frame = p with { Colour = p.Colour * 0.62f, Plate = 0 }; float t = size.Y * 0.09f; if (plain) { foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) Beam(mid + x * s * h.X + along * e * h.Z - up * h.Y, mid + x * s * h.X + along * e * h.Z + up * h.Y, t, t, x, frame, false); return; }
         foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) { Beam(mid + x * s * h.X + along * e * h.Z - up * h.Y, mid + x * s * h.X + along * e * h.Z + up * h.Y, t, t, x, frame, false); Beam(mid + x * s * h.X + up * e * h.Y - along * h.Z, mid + x * s * h.X + up * e * h.Y + along * h.Z, t, t, up, frame, false); }
         int n = (int)(size.Z / size.Y * 1.5f); for (int i = 1; i < n; i++) { var q = mid + along * (size.Z * (i / (float)n - 0.5f)); Block(q + up * h.Y * 0.95f, x, up, along, new Vector3(h.X * 0.92f, t * 0.35f, t * 0.3f), frame, 8); }
     }

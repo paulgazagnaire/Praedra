@@ -1,4 +1,4 @@
-// For things with a mesh of their own (SpaceKit, SpaceCrust): how much of the sun a spot sees past everything solid. Needs space_shade.gdshaderinc before it.
+// For things with a mesh of their own (SpaceKit, SpacePlate): how much of the sun a spot sees past everything solid. Needs space_shade.gdshaderinc before it.
 float sun_at(vec3 p, vec3 n) {
 #ifdef NO_SHADE
 	return 1.0;

@@ -25,7 +25,7 @@ public sealed record BuiltLook
     }
 }
 
-/// <summary>Puts things made of code parts (<see cref="SpaceKit"/>, <see cref="SpaceHulk"/>, <see cref="SpaceYardParts"/>, <see cref="SpaceCrust"/>) into a place.</summary>
+/// <summary>Puts things made of code parts (<see cref="SpaceKit"/>, <see cref="SpaceHulk"/>, <see cref="SpaceYardParts"/>, <see cref="SpacePlate"/>) into a place.</summary>
 public static class SpaceBuilt
 {
     /// <summary>Works several shapes out side by side; the order stays.</summary>
@@ -41,7 +41,7 @@ public static class SpaceBuilt
     public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
         const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.SetShaderParameter("deep_from", from / U); m.SetShaderParameter("deep_gone", gone / U); m.SetShaderParameter("deep_ink", haze); m.SetShaderParameter("deep_least", least); seen.Dress(m);
-        foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 });
     }
     /// <summary>A place for <see cref="Below"/>: metres to the east and north, metres under the ships, how large, turned to a heading and rolled (degrees).</summary>
     public static Transform3D Under(float east, float north, float deep, float size, float heading, float roll, float tip = 0) => new((new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).Scaled(Vector3.One * size), new Vector3(east, -deep, -north));
@@ -56,7 +56,7 @@ public static class SpaceBuilt
         root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-40000, -9000, -40000), new Vector3(80000, 12000, 80000)) });
     }
 
-    /// <summary>The material of <see cref="SpaceCrust"/>.</summary>
+    /// <summary>The material of <see cref="SpacePlate"/>.</summary>
     public static ShaderMaterial Crust() { var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_crust") }; m.SetMeta("shader", "space_crust"); m.SetShaderParameter("steel", SpaceLook.Noise); return m; }
 
     /// <summary>Small wreckage for the strewn things of a place, 100 m in radius so that a size in metres is divided by 100: 0 a torn plate with its ribs, 1 a bent beam, 2 a burst box, 3 a piece of pipe work.</summary>
