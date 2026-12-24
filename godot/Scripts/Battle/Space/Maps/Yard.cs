@@ -14,7 +14,7 @@ public sealed class Yard : SpaceMap
     public override string Words => "A dock covers a big ship on three sides, and is its grave when somebody stands in the door.";
 
     /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
-    public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.0f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
+    public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.35f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0030f, 0.0048f, 0.0095f), Middle = new(0.0085f, 0.0135f, 0.0240f), Bright = new(0.050f, 0.070f, 0.105f), Amount = 0.40f, Open = 0.84f, Banks = 0.7f, Shore = 0.18f, Seed = 33, Low = 150, Fade = 0.0022f, Veils = 0 };
 
     static readonly Vector3 World = new(6000, -64000, 4000); const float Radius = 47000, Reach = 42;
@@ -62,7 +62,7 @@ public sealed class Yard : SpaceMap
         () => SpaceBuilt.Form(12, k => Mast(k, -120, 210))));
 
     /// <summary>The docks: which shape, east, north, heading of the mouth.</summary>
-    static readonly (int Which, float East, float North, float Heading)[] Docks = [(0, -1040, 1005, 0), (0, 1040, -1005, 180), (1, 3650, 950, 196), (1, -3650, -950, 16)];
+    static readonly (int Which, float East, float North, float Heading)[] Docks = [(0, -1040, 1005, 0), (0, 1040, -1005, 180), (1, 4300, 950, 196), (1, -4300, -950, 16)];
 
     public override IEnumerable<SpaceBody> Bodies()
     {
@@ -72,15 +72,15 @@ public sealed class Yard : SpaceMap
         foreach (int s in new[] { 1, -1 })
         {
             float turn = s > 0 ? 0 : 180; Vector2 At(float x, float y, float a, float dx, float dy) { float r = Mathf.DegToRad(a); return new(x + dx * Mathf.Cos(r) + dy * Mathf.Sin(r), y - dx * Mathf.Sin(r) + dy * Mathf.Cos(r)); }
-            var slip = At(3650, 950, 196, 0, -130); yield return SpaceBuilt.Body(f[2], Skin, s * slip.X, s * slip.Y, 196 + turn, -20, 0, 0, true, "large");
-            yield return Put(5, s * -3350, s * 3000, 114 + turn, -20, "large"); yield return Put(6, s * -5750, s * 900, 100 + turn, 6); yield return Put(6, s * 1500, s * 3050, 70 + turn); yield return Put(7, s * 1950, s * 3330, 70 + turn, -14); yield return Put(6, s * 5650, s * 2700, 130 + turn, 10);
+            var slip = At(4300, 950, 196, 0, -130); yield return SpaceBuilt.Body(f[2], Skin, s * slip.X, s * slip.Y, 196 + turn, -20, 0, 0, true, "large");
+            yield return Put(5, s * -4050, s * 3550, 124 + turn, -20, "large"); yield return Put(6, s * -5750, s * 900, 100 + turn, 6); yield return Put(6, s * 1500, s * 3050, 70 + turn); yield return Put(7, s * 1950, s * 3330, 70 + turn, -14); yield return Put(6, s * 5650, s * 2700, 130 + turn, 10);
         }
     }
 
     public override void More(Node3D root, SpaceSeen seen)
     {
         var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
-        SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen)))); SpaceGlow.Cones(root, seen, Floods(seen));
+        SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
         int i = 0; foreach (var (w, e, n, h) in Docks)

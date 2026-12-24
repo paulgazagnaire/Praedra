@@ -21,7 +21,7 @@ void fragment() {
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye;
 	float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2), over = near - radius, px = max(length(fwidth(d)) * along * 0.7, 1e-5), disc = clamp(0.5 - over / px, 0.0, 1.0);
 	vec3 rim_n = normalize(d * along - to); float sun_side = smoothstep(-0.75, 0.95, dot(rim_n, normalize(day_from - pole * dot(day_from, pole)))), up = max(over, 0.0);
-	vec3 halo = sulphur * (exp(-up * 1.5) * 1.25 + exp(-up * 0.50) * 0.42 + exp(-up * 0.20) * 0.07) * (0.10 + 1.15 * sun_side * sun_side); halo *= mix(vec3(1.0), vec3(1.0, 0.78, 0.58), smoothstep(0.5, 7.0, up));
+	vec3 halo = sulphur * (exp(-up * 1.5) * 1.5 + exp(-up * 0.50) * 0.42 + exp(-up * 0.20) * 0.07) * (0.10 + 1.15 * sun_side * sun_side); halo *= mix(vec3(1.0), vec3(1.0, 0.78, 0.58), smoothstep(0.5, 7.0, up));
 	if (disc <= 0.0) { ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = clamp(max(halo.r, halo.g) * 14.0, 0.0, 1.0); }
 	else {
 		float t = along - sqrt(max(radius * radius - near2, 0.0)); vec3 n = (eye + d * t - middle) / radius; vec2 p = on_map(n); float slant = max(-dot(n, d), 0.05), nl = dot(n, day_from);
@@ -49,13 +49,13 @@ void fragment() {
 			// thin lines along the floor, broken here and there; the lowest steps have their light
 			float wide = cuts[which].y, u = (hit.x - cuts[which].x) / wide * 5.0, line = abs(fract(u + 0.5) - 0.5) * wide / 5.0, thick = 0.010 + 0.022 * s.r, floor_ = smoothstep(0.93, 0.99, low), hot = texture(gas_map, vec2(hit.y * 0.045, floor(u + 0.5) * 0.31 + float(which) * 0.17)).x;
 			float alive = smoothstep(0.40, 0.56, hot + 0.10 * (s.g - 0.5)), aa = max(px / slant * 0.6, 0.012); float seam = (1.0 - smoothstep(thick, thick + aa, line)) * clamp(thick / aa * 0.8, 0.0, 1.0);
-			shine = vec3(1.05, 0.062, 0.020) * seam * alive * floor_ * (0.35 + 1.9 * s.g * s.g) + vec3(0.46, 0.026, 0.008) * alive * floor_ * exp(-line * 9.0) * 0.40 + vec3(0.24, 0.015, 0.006) * smoothstep(0.55, 1.0, low) * smoothstep(0.42, 0.60, texture(gas_map, vec2(hit.y * 0.045, float(which) * 0.17)).x) * (0.25 + 0.5 * riser);
+			shine = vec3(0.80, 0.040, 0.014) * seam * alive * floor_ * (0.35 + 1.9 * s.g * s.g) + vec3(0.30, 0.017, 0.005) * alive * floor_ * exp(-line * 12.0) * 0.40 + vec3(0.12, 0.0075, 0.003) * smoothstep(0.55, 1.0, low) * smoothstep(0.42, 0.60, texture(gas_map, vec2(hit.y * 0.045, float(which) * 0.17)).x) * (0.25 + 0.5 * riser);
 			c = mix(c, vec3(0.13, 0.105, 0.045) * light, 0.30 * low); // dust lies in it
 		} else if (which >= 0 && in0 > -0.30) c = mix(c, mix(vec3(0.120, 0.104, 0.074), ground, 0.35) * sun * light * (0.6 + 0.9 * b.r), 0.65 * smoothstep(-0.30, -0.02, in0)); // what was dug out lies along its rim
 		// sulphur dust that blows over it, and the thick air towards the edge of the world
 		vec2 blow = vec2(drift * 0.012, -drift * 0.004); vec4 m = texture(gas_map, vec2(dot(p + blow, vec2(0.8, 0.6)) * 0.011, dot(p + blow, vec2(-0.6, 0.8)) * 0.030) + 0.11); float dust = smoothstep(0.58, 0.84, m.x + 0.12 * (a.r - 0.5)) * (0.25 + 0.85 * m.z);
 		{ vec2 o = q - machine + 0.9 * (vec2(g.x, a.r) - 0.5) + vec2(0.0, 0.0); float back = max(o.y, 0.0), wide = 1.7 + 0.24 * back, smoke = exp(-o.x * o.x / (wide * wide)) * (o.y < 0.0 ? exp(-o.y * o.y * 0.55) : exp(-back * 0.11)); dust = max(dust, 1.35 * smoke * smoothstep(0.22, 0.75, 0.55 * a.r + 0.45 * b.r + 0.12 * smoke)); }
-		float scatter = 0.25 + 1.0 * smoothstep(0.2, 1.0, nl) + 0.5 * sun_side; c = mix(c + shine, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter, clamp(dust * 0.60, 0.0, 0.8)); float air = 1.0 - exp(-0.022 / (slant * slant * slant)); c = mix(c, sulphur * (0.05 + 1.05 * pow(sun_side, 3.0)) * scatter * 0.70, air);
+		float scatter = 0.25 + 1.0 * smoothstep(0.2, 1.0, nl) + 0.5 * sun_side; c = mix(c + shine, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter, clamp(dust * 0.55, 0.0, 0.7)); float air = 1.0 - exp(-0.0105 / (slant * slant * slant)); c = mix(c, sulphur * (0.05 + 1.15 * pow(sun_side, 3.0)), air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}
 }

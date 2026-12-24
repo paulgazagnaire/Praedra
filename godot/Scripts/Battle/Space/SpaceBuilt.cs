@@ -34,8 +34,8 @@ public static class SpaceBuilt
     public static SpaceForm Form(int seed, Action<SpaceKit> build) { var k = new SpaceKit(seed); build(k); return k.Form(); }
 
     /// <summary>A thing at the height of the ships. east, north: metres from the middle of the field; heading: where its bow (or its mouth) points, degrees as on a compass; lift: metres over the ships; roll and tip: degrees round its long axis and nose down.</summary>
-    public static SpaceBody Body(SpaceForm form, Func<ShaderMaterial> skin, float east, float north, float heading, float lift = 0, float roll = 0, float tip = 0, bool hollow = true, string kind = "large")
-        => new(form, BodyStuff.Metal, new Vector3(east, lift, -north), 1, (new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).GetEuler(EulerOrder.Xyz)) { Skin = skin, Hollow = hollow, Kind = kind };
+    public static SpaceBody Body(SpaceForm form, Func<ShaderMaterial> skin, float east, float north, float heading, float lift = 0, float roll = 0, float tip = 0, bool hollow = true, string kind = "large", float size = 1)
+        => new(form, BodyStuff.Metal, new Vector3(east, lift, -north), size, (new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).GetEuler(EulerOrder.Xyz)) { Skin = skin, Hollow = hollow, Kind = kind };
 
     /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. least: how much of them the haze has taken already where it begins (0 to 1); from, gone: metres under the ships.</summary>
     public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
@@ -67,7 +67,7 @@ public static class SpaceBuilt
         {
             case 0: for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) { if (k.Chance(0.18f)) continue; float x = (i - 2) * 38, z = (j - 1.5f) * 38; k.Block(new Vector3(x, x * x * 0.0025f + k.R(-3, 3), z), new Vector3(1, x * 0.004f, 0).Normalized(), Vector3.Up, Vector3.Back, new Vector3(k.R(12, 20), 2.5f, k.R(14, 20)), p); } for (int i = 0; i < 4; i++) k.Beam(new Vector3((i - 1.5f) * 44, -8, -76), new Vector3((i - 1.5f) * 44 + k.R(-14, 14), k.R(-20, 0), k.R(40, 90)), 6, 12, Vector3.Up, p); break;
             case 1: { var at = new Vector3(-96, 0, 0); var way = new Vector3(1, 0, 0); for (int i = 0; i < 5; i++) { var to = at + way * 38; k.Truss(at, to, 17, 17, Vector3.Up, 3.4f, p, 2); at = to; way = (way + new Vector3(0, k.R(-0.3f, 0.3f), k.R(-0.25f, 0.45f))).Normalized(); } break; }
-            case 2: k.Container(Vector3.Zero, Vector3.Back, Vector3.Up, new Vector3(56, 56, 150), p); k.Block(new Vector3(18, 34, 62), new Vector3(0.8f, 0.6f, 0).Normalized(), new Vector3(-0.6f, 0.8f, 0).Normalized(), Vector3.Back, new Vector3(26, 2, 24), p); break;
+            case 2: k.Container(Vector3.Zero, Vector3.Back, Vector3.Up, new Vector3(56, 56, 150), p, true); k.Block(new Vector3(18, 34, 62), new Vector3(0.8f, 0.6f, 0).Normalized(), new Vector3(-0.6f, 0.8f, 0).Normalized(), Vector3.Back, new Vector3(26, 2, 24), p); break;
             default: for (int i = 0; i < 4; i++) k.Pipe(new Vector3(-90 + i * 8, (i - 1.5f) * 16, 0), new Vector3(k.R(50, 95), (i - 1.5f) * 16 + k.R(-20, 20), k.R(-30, 30)), 6, p, 7); k.Pipe(new Vector3(-20, -40, 0), new Vector3(-20, 40, 0), 9, p, 8); k.Block(new Vector3(-70, 0, 0), new Vector3(20, 84, 34), p); break;
         }
         return k.Bits();

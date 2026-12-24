@@ -24,6 +24,8 @@ public sealed class SpacePlate
     /// <summary>What stood on it: 0 fields and farms, 1 a town, 2 bare hills.</summary>
     public int Ground;
 
+    /// <summary>The same plate with fewer corners, for one that lies far below.</summary>
+    public SpacePlate Coarse(float cell) { var p = (SpacePlate)MemberwiseClone(); p.Cell = cell; p._rim = null; p._loop = null; return p; }
     float N(float x, float y, float z, float wide) => SpaceHulk.Noise(new Vector3(x, y, z) / wide + Vector3.One * (Seed * 17.3f + 40)) - 0.5f;
     static float Old(Vector2 p, float y, float wide) => SpaceHulk.Noise(new Vector3(p.X, y, p.Y) / wide + Vector3.One * 57) - 0.5f;
     /// <summary>How high the old ground lies there, over the height of the ships: low hills, and a step where it broke but did not part.</summary>
@@ -40,7 +42,8 @@ public sealed class SpacePlate
         }
     }
 
-    Vector2[] _rim; float[] _long; Vector2[] _in; (Side How, int Number)[] _of; int _u, _v; const float Cell = 17;
+    Vector2[] _rim; float[] _long; Vector2[] _in; (Side How, int Number)[] _of; int _u, _v; /// <summary>How fine it is: metres from one corner to the next.</summary>
+    public float Cell = 20;
     /// <summary>Its outline, once round, clockwise from its north west corner as one sees it from above.</summary>
     void Outline()
     {

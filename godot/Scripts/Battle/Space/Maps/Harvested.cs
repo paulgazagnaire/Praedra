@@ -42,8 +42,9 @@ public sealed class Harvested : SpaceMap
         new() { Seed = 7, Ground = 1, Length = 420, Wide = 330, Deep = 300, East = (SpacePlate.Side.Torn, 26), West = (SpacePlate.Side.Torn, 27), North = (SpacePlate.Side.Torn, 28), South = (SpacePlate.Side.Torn, 29), Corners = [new(70, 20), new(-30, 60), new(-80, -30), new(20, 0)], Was = new(700, 1800) },
     ];
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(Plates.SelectMany(s => new Func<SpaceForm>[] { s.Form, () => SpaceBuilt.Form(s.Seed, s.Ruins) }).ToArray()));
+    static readonly Lazy<SpaceForm[]> Coarse = new(() => SpaceBuilt.Forms(Plates.Select(s => (Func<SpaceForm>)s.Coarse(38).Form).ToArray()));
     /// <summary>Which plate, east, north, heading, lift, roll, tip: the lower half of the place, the upper is the same turned round.</summary>
-    static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Half = [(0, 70, 1010, 4, -10, 5, -3), (1, -2850, 950, -3, 0, -6, 2), (2, -2960, -1230, 9, -40, 7, -6), (3, -5350, -900, 5, -10, 4, 3), (4, 1450, 3900, 38, -20, -9, 5), (5, -4350, 2950, -24, -30, 11, -6), (6, 3000, 2750, 62, 10, -14, 9)];
+    static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Half = [(0, 70, 1010, 4, -10, 5, -3), (1, -3080, 950, -3, 0, -6, 2), (2, -3180, -1230, 9, -40, 7, -6), (3, -5650, -900, 5, -10, 4, 3), (4, 1980, 4080, 38, -20, -9, 5), (5, -4350, 2950, -24, -30, 11, -6), (6, 3000, 2750, 62, 10, -14, 9)];
     static IEnumerable<(int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)> All => Half.Concat(Half.Select(h => h with { East = -h.East, North = -h.North, Heading = h.Heading + 180 }));
 
     static readonly Lazy<SpaceForm> Machine = new(() => SpaceBuilt.Form(71, SpaceHarvester.Build));
@@ -62,16 +63,16 @@ public sealed class Harvested : SpaceMap
         SpaceGlow.Cones(root, seen, Enumerable.Range(0, 5).Select(i => new SpaceCone(stands * new Vector3((i - 2) * 96, 16, -160), stands.Basis * new Vector3((i - 2) * 0.12f, -0.75f, -1), 2400, 440, new Vector3(0.40f, 0.34f, 0.20f))));
         root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.07f, 130, 1f, 1700, 0.10f));
         SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
-        var f = Shapes.Value; var haze = new Vector3(0.050f, 0.040f, 0.017f); float P = seen.Wide ? WidePlaces : 1;
+        var f = Coarse.Value; var haze = new Vector3(0.050f, 0.040f, 0.017f); float P = seen.Wide ? WidePlaces : 1;
         foreach (var (w, e, n, deep, size, h, roll) in new[] { (3, -7200f, 4600f, 2600f, 1.5f, 50f, 20f), (0, 7000f, -5600f, 2200f, 1.4f, 230f, -26f), (1, 6200f, 5200f, 3400f, 1.9f, 320f, 34f), (4, -4700f, -4800f, 1700f, 1.4f, 110f, 14f), (4, 900f, -5200f, 2400f, 1.8f, 200f, 30f), (2, 3000f, 3900f, 1900f, 1.3f, 15f, -34f), (2, -9000f, -1500f, 4200f, 2.0f, 5f, 38f) })
-            SpaceBuilt.Below(root, seen, f[w * 2], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll));
+            SpaceBuilt.Below(root, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll));
     }
 
     static readonly BodyLook Crumbs = new() { Dark = new(0.045f, 0.041f, 0.040f), Pale = new(0.16f, 0.145f, 0.135f), Dust = new(0.20f, 0.19f, 0.185f), Dusty = 0.7f, Edge = 0.35f };
     public override IEnumerable<StrewnLook> Strewn()
     {
-        yield return new StrewnLook(SpaceForms.Rock(90, 7), BodyStuff.Stone, StrewnLook.Strew(420, 77, r => { float a = (float)(r() * 6.2832), far = 9000 * Mathf.Sqrt((float)r()); return (new Vector3(far * Mathf.Cos(a), -120 - 1500 * (float)(r() * r()), far * Mathf.Sin(a)), 6 + 60 * (float)(r() * r() * r() * r())); })) { Look = Crumbs, Drift = new Vector3(0.3f, 0, 0.4f) };
-        yield return new StrewnLook(SpaceForms.Rock(91, 5), BodyStuff.Stone, StrewnLook.Strew(900, 78, r => { var b = Near[(int)(r() * Near.Length)]; float along = (float)(r() - 0.5) * Plates[b.Which].Length * 1.1f, off = (Plates[b.Which].Wide / 2 + 20 + 340 * (float)(r() * r())) * (r() < 0.7 ? -1 : 1), t = Mathf.DegToRad(b.Heading); return (new Vector3(b.East + along * Mathf.Sin(t) + off * Mathf.Cos(t), 130 * (float)(r() - 0.7), -(b.North + along * Mathf.Cos(t) - off * Mathf.Sin(t))), 1.5f + 13 * (float)(r() * r() * r())); })) { Look = Crumbs };
+        yield return new StrewnLook(SpaceForms.Rock(90, 5), BodyStuff.Stone, StrewnLook.Strew(420, 77, r => { float a = (float)(r() * 6.2832), far = 9000 * Mathf.Sqrt((float)r()); return (new Vector3(far * Mathf.Cos(a), -120 - 1500 * (float)(r() * r()), far * Mathf.Sin(a)), 6 + 60 * (float)(r() * r() * r() * r())); })) { Look = Crumbs, Drift = new Vector3(0.3f, 0, 0.4f) };
+        yield return new StrewnLook(SpaceForms.Rock(91, 4), BodyStuff.Stone, StrewnLook.Strew(900, 78, r => { var b = Near[(int)(r() * Near.Length)]; float along = (float)(r() - 0.5) * Plates[b.Which].Length * 1.1f, off = (Plates[b.Which].Wide / 2 + 20 + 340 * (float)(r() * r())) * (r() < 0.7 ? -1 : 1), t = Mathf.DegToRad(b.Heading); return (new Vector3(b.East + along * Mathf.Sin(t) + off * Mathf.Cos(t), 130 * (float)(r() - 0.7), -(b.North + along * Mathf.Cos(t) - off * Mathf.Sin(t))), 1.5f + 13 * (float)(r() * r() * r())); })) { Look = Crumbs };
     }
     static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Near = All.ToArray();
 }
