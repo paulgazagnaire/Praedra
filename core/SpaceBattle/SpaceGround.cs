@@ -1,0 +1,108 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>Where one side of a place starts: the middle of its fleet in millimetres, and where its bows point, in millionths of a degree. rule: m7-space-battle §20.1</summary>
+public readonly record struct SideStart(long X, long Y, int Heading);
+
+/// <summary>
+/// A place without ships: the field, its rocks and gas, and where the two sides start. One file for each in data/design/space-maps, so that whoever builds a place touches nobody else's.
+/// rule: m7-space-battle §20.1
+/// </summary>
+public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SideStart> Sides)
+{
+    public const string Folder = "space-maps";
+    /// <summary>A field for an Edict is 22 km across instead of 15: places move out by that much, and bodies grow by a fifth. rule: m7-space-battle §20.2</summary>
+    public const int WideTo = 22, WideFrom = 15, WideBodyPercent = 120;
+
+    /// <summary>It is the place as it is with an Edict in it. rule: m7-space-battle §20.2</summary>
+    public bool IsWide { get; private init; }
+
+    /// <summary>
+    /// The same place for a fight with an Edict. A rock or a cloud goes further out as one body round its <see cref="SpaceShape.Middle"/> and grows as one body, so what is drawn round that middle
+    /// stays what is there. rule: m7-space-battle §20.2
+    /// </summary>
+    public SpaceGround Wide => IsWide ? this : this with
+    {
+        IsWide = true, RadiusMm = Out(RadiusMm), Rocks = Rocks.Select(Out).ToImmutableArray(), Gas = Gas.Select(Out).ToImmutableArray(),
+        Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
+    };
+
+    private static long Out(long v) => v * WideTo / WideFrom;
+    private static long Grown(long v) => v * WideBodyPercent / 100;
+    private static SpaceShape Out(SpaceShape s)
+    {
+        var (mx, my) = s.Middle;
+        return s with { Circles = s.Circles.Select(c => new Circle(Out(mx) + Grown(c.X - mx), Out(my) + Grown(c.Y - my), Grown(c.R))).ToImmutableArray(), Look = Out(s.Look) };
+    }
+
+    /// <summary>The drawn rock goes with it: `at` in metres, the third number is its height, `r` its size.</summary>
+    private static string? Out(string? look)
+    {
+        if (look == null || JsonNode.Parse(look) is not JsonObject o) return look;
+        if (o["at"] is JsonArray { Count: 3 } at) o["at"] = new JsonArray(Out(Whole(at[0])), Out(Whole(at[1])), Grown(Whole(at[2])));
+        if (o["r"] is { } r) o["r"] = Grown(Whole(r));
+        return o.ToJsonString();
+    }
+    /// <summary>A number of a look as it stands there, without what is behind the point.</summary>
+    internal static long Whole(JsonNode? n) => n?.ToJsonString() is { } text && long.TryParse(text.Split('.')[0], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long v) ? v
+        : throw new DataLoadException($"{Folder}: a rock's look has '{n?.ToJsonString()}' where a number of metres belongs.");
+
+    /// <summary>Every place there is, by id. rule: m7-space-battle §20.1</summary>
+    public static ImmutableArray<SpaceGround> All(string designDir)
+    {
+        string folder = Path.Combine(designDir, Folder);
+        return !Directory.Exists(folder) ? ImmutableArray<SpaceGround>.Empty
+            : Directory.GetFiles(folder, "*.csv").Select(f => Path.GetFileNameWithoutExtension(f)).Order(StringComparer.Ordinal).Select(id => Load(designDir, id)).ToImmutableArray();
+    }
+
+    public static SpaceGround Load(string designDir, string id)
+    {
+        string file = Path.Combine(designDir, Folder, id + ".csv");
+        if (!File.Exists(file)) throw new DataLoadException($"{Folder}: no place '{id}'.");
+        return Load(CsvTable.Load(file), id);
+    }
+
+    internal static SpaceGround Load(CsvTable t, string id)
+    {
+        t.Require("scene", "kind", "id", "name", "x_m", "y_m", "radius_m", "heading_deg", "source");
+        long radius = 0;
+        SortedDictionary<int, (string Size, List<Circle> C)> rocks = new(), gas = new();
+        var looks = new SortedDictionary<int, string>();
+        var sides = new SideStart?[2];
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string kind = t.Get(r, "kind").Trim(), name = t.Get(r, "name").Trim();
+            int n = t.GetInt(r, "id");
+            if (t.Get(r, "scene").Trim() != id) throw new DataLoadException($"{t.Where(r)}: this file is the place '{id}', not '{t.Get(r, "scene").Trim()}'.");
+            if (kind == "look") { looks[n] = name; continue; }
+            long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
+            switch (kind)
+            {
+                case "field": radius = Size(); break;
+                case "rock": Add(rocks); break;
+                case "gas": Add(gas); break;
+                case "side":
+                    if (n is < 0 or > 1 || sides[n] != null) throw new DataLoadException($"{t.Where(r)}: a place has one side 0 and one side 1.");
+                    sides[n] = new SideStart(x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree));
+                    break;
+                default: throw new DataLoadException($"{t.Where(r)}: a place has no '{kind}'.");
+            }
+            long Size() => t.GetInt(r, "radius_m") is > 0 and int m ? m * 1000L : throw new DataLoadException($"{t.Where(r)}: a radius must be above 0.");
+            void Add(SortedDictionary<int, (string Size, List<Circle> C)> d)
+            {
+                if (!d.TryGetValue(n, out var s)) d[n] = s = (name, new List<Circle>());
+                s.C.Add(new Circle(x, y, Size()));
+            }
+        }
+        if (radius <= 0) throw new DataLoadException($"{t.Source}: '{id}' has no field.");
+        if (sides[0] is not { } one || sides[1] is not { } two) throw new DataLoadException($"{t.Source}: '{id}' needs a side 0 and a side 1.");
+        foreach (var s in new[] { one, two }) if (SpaceMath.Length(s.X, s.Y) >= radius) throw new DataLoadException($"{t.Source}: a side of '{id}' starts off the field.");
+        foreach (int n in looks.Keys) if (!rocks.ContainsKey(n)) throw new DataLoadException($"{t.Source}: '{id}' has a look for rock {n}, but no such rock.");
+        ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
+        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id) }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two));
+    }
+}

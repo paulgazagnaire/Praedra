@@ -76,3 +76,29 @@ internal sealed class BigPlayer(int late = 0) : ISpaceCommander
         return orders;
     }
 }
+
+/// <summary>
+/// As the one that goes for the big one, and every small ship attacks the enemy nearest to it of those that are behind a friend that can break a shield; back to that friend when there is
+/// none. rule: 67-the-raid §C5
+/// </summary>
+internal sealed class HuntPlayer : ISpaceCommander
+{
+    private const int ThinkTicks = 10, BehindDegrees = 45;
+    private const long BehindMm = 2_500_000;
+    private readonly BigPlayer _big = new();
+
+    public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+    {
+        var orders = _big.Think(v).ToList();
+        if (v.Tick % ThinkTicks != 0 || v.Ships.FirstOrDefault(s => s.Side == 0 && !s.Class.Small) is not { } friend) return orders;
+        var behind = v.Ships.Where(e => e.Side != 0 && e.Class.Small && NearestPlayer.Far(friend, e.Motion) < BehindMm && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)friend.Motion.H + SpaceMath.HalfTurn),
+            SpaceMath.Direction(e.Motion.Xmm - friend.Motion.Xmm, e.Motion.Ymm - friend.Motion.Ymm))) < BehindDegrees * SpaceMath.Degree).ToList();
+        foreach (var s in v.Ships.Where(s => s.Side == 0 && s.Class.Small))
+        {
+            if (s.Order is { Kind: SpaceOrderKind.Attack } now && v.Ship(now.Target) != null) continue;
+            if (behind.OrderBy(e => NearestPlayer.Far(s, e.Motion)).ThenBy(e => e.Id).FirstOrDefault() is { } t) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
+            else if (s.Order?.Kind != SpaceOrderKind.Escort) orders.Add(SpaceOrder.Escort(s.Id, friend.Id));
+        }
+        return orders;
+    }
+}

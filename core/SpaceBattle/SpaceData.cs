@@ -44,6 +44,9 @@ public sealed class SpaceClass
     public required ImmutableArray<SpaceTurret> Turrets { get; init; }
     /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
     public required ImmutableArray<SpaceBattery> Batteries { get; init; }
+    /// <summary>So many squadrons and regiments it has room for. Today. rule: m7-space-battle §20.3</summary>
+    public int Hangar { get; init; }
+    public int Troops { get; init; }
     /// <summary>A small ship: none of its guns hurts a shield. rule: m7-space-battle §10.7</summary>
     public bool Small => Batteries.All(b => b.Gun == GunKind.Ciws);
 }
@@ -78,7 +81,7 @@ public sealed class SpaceData
         var stats = CsvTable.Load(Path.Combine(design, NewBattleData.StatsFile));
         var caps = CsvTable.Load(Path.Combine(dataDir, "classic", "capital-ships.csv"));
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
-        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight");
+        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "fighter_squadrons", "troop_capacity");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
@@ -111,6 +114,7 @@ public sealed class SpaceData
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
+                Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"),
             });
         }
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
@@ -160,6 +164,11 @@ public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circ
 {
     /// <summary>How the screen draws this rock, as it stands in the data; no rule reads it. rule: m7-space-battle §16.3</summary>
     public string? Look { get; init; }
+
+    /// <summary>The point it grows and moves round in a wide field: where it is drawn, else the middle of the box round its circles. Millimetres. rule: m7-space-battle §20.2</summary>
+    public (long X, long Y) Middle => Look != null && System.Text.Json.Nodes.JsonNode.Parse(Look)?["at"] is System.Text.Json.Nodes.JsonArray { Count: >= 2 } at
+        ? (SpaceGround.Whole(at[0]) * 1000, SpaceGround.Whole(at[1]) * 1000)
+        : ((Circles.Min(c => c.X - c.R) + Circles.Max(c => c.X + c.R)) / 2, (Circles.Min(c => c.Y - c.R) + Circles.Max(c => c.Y + c.R)) / 2);
 }
 
 /// <summary>Where a ship starts: millimetres, heading in millionths of a degree; at full speed along its nose when asked for (tests and film).</summary>
@@ -167,10 +176,17 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
 {
     /// <summary>The friend it escorts from the start, -1 for none. rule: m7-space-battle §8 (Escort), §2.3</summary>
     public int Escorts { get; init; } = -1;
+    /// <summary>Its place there, see <see cref="SpaceOrder.Bearing"/>.</summary>
+    public int Bearing { get; init; }
+    /// <summary>It starts hurt: so much hull is left, in thousandths of a point, -1 for all of it; and so many hits each <see cref="SpaceSystem"/> has, empty for none. rule: m7-space-battle §20.4</summary>
+    public long HullMilli { get; init; } = -1;
+    public ImmutableArray<int> Hits { get; init; } = ImmutableArray<int>.Empty;
+    /// <summary>The classes of the squadrons aboard. rule: m7-space-battle §20.3</summary>
+    public ImmutableArray<string> Squadrons { get; init; } = ImmutableArray<string>.Empty;
 }
 
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>
-public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)
+public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)
 {
     public const string File = "space-scenes.csv";
     private const int StartShiftM = 300, StartTurnDegrees = 10; // rule: m7-space-battle §2.3 (Admiral, 65-first-fight-without-fighters B2, B3)
@@ -182,6 +198,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
     {
+        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data);
         if (n == 0) return this;
         var rng = new GameRng(n);
         for (int draw = 0; draw < StartDraws; draw++)
