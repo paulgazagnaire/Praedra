@@ -20,6 +20,10 @@ public partial class GameScreen
 {
     string WhereIs(Fleet f)
     {
+        if (S.PursuitOf(f) is { } chase && f.At == null)
+            return $"Pursuing the enemy to {chase.To}, arriving day {chase.ArrivalDay}. They cannot leave before then.";
+        if (S.HuntOf(f.Id) is { } hunt)
+            return $"At {f.At}. Its jump drives are hot and the enemy is after it: it cannot leave before day {hunt.ArrivalDay}.";
         if (f.Transit is { } t && f.At == null)
             return $"Travelling {t.Path[t.HopIndex]} -> {t.Path[t.HopIndex + 1]} (next stop day {t.DueDay}). Heading for {t.Path[^1]}, arriving day {GameSession.ArrivalDay(t)}.";
         if (S.PlannedMoveOf(f.Id) is { } pm) return $"At {f.At}. Leaving for {pm.To}, arrives day {pm.ArrivalDay}.";
@@ -49,7 +53,9 @@ public partial class GameScreen
         bool atSystem = f.At != null;
         string at = f.At;
         var tags = new List<(string, Color)> { ("YOUR FLEET", Ui.You) };
-        if (!atSystem) tags.Add(("MOVING", Ui.Text2));
+        if (S.PursuitOf(f) != null) tags.Add(("PURSUING", Ui.You));
+        else if (S.HuntOf(f.Id) != null) tags.Add(("STUCK", Ui.Warn));
+        else if (!atSystem) tags.Add(("MOVING", Ui.Text2));
         else if (S.PlannedMoveOf(f.Id) != null) tags.Add(("LEAVING", Ui.Warn));
         if (S.HoldsHarvester(f)) tags.Add(("HARVESTER", Ui.Enemy));
         var here = atSystem ? S.Game.State.Fleets.Values.Where(x => x.Side == Me && x.At == at).OrderBy(x => x.Id).ToList() : new List<Fleet> { f };
@@ -87,7 +93,11 @@ public partial class GameScreen
             ZonesOn ? "Then click a destination system. The route and arrival day show before anything is sent. A right-click on a system sends it there at once."
                 : "Then click a destination system (or a row of a sector window). The route and arrival day show before anything is sent. A right-click on a system sends it there at once.", !atSystem, "Primary");
         move.Alignment = HorizontalAlignment.Center;
-        if (!atSystem) Note("The fleet is travelling; give orders when it arrives.");
+        if (S.PursuitOf(f) is { } on && !atSystem)
+        {
+            if (!S.TurningBack(f)) Act("Turn back", () => TurnBack(f), TurnBackTip(on)).Alignment = HorizontalAlignment.Center;
+        }
+        else if (!atSystem) Note("The fleet is travelling; give orders when it arrives.");
         // at a world it can strike, say where the two orders it came for are (QA playthrough 2026-11-27, item 8): they stay in the Fleet
         // window, the one place for each order (2026-11-22, F2)
         else if (MergesAwayWhy(f) == null && CanAttackHere(f))
