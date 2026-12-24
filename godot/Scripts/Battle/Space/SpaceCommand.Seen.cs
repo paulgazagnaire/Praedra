@@ -111,7 +111,7 @@ public partial class SpaceCommand
     {
         if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _contactWords != WaitsForYou; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
         if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + Waits; }
-        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f;
+        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
     readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring
