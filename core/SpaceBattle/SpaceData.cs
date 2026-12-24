@@ -68,6 +68,9 @@ public sealed class SpaceData
 
     private SpaceData(SortedDictionary<string, SpaceClass> byName, ImmutableArray<SpaceWeapon> weapons, SpaceParams p) { _byName = byName; _weapons = weapons; Params = p; }
 
+    /// <summary>The computer admiral's numbers, by grade. rule: m7-space-battle §30.7</summary>
+    public ImmutableArray<AdmiralDials> Admirals { get; private init; } = ImmutableArray<AdmiralDials>.Empty;
+
     public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
@@ -117,7 +120,7 @@ public sealed class SpaceData
                 Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"),
             });
         }
-        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
     }
 
     /// <summary>

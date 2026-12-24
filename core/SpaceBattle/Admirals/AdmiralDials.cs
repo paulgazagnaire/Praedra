@@ -1,0 +1,73 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Reflection;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>How well the computer admiral thinks. It never sees or hits better. rule: m7-space-battle §30.7</summary>
+public enum AdmiralGrade { Easy, Normal, Hard }
+
+/// <summary>
+/// The numbers of the computer admiral, one record for each grade. <c>data/design/space-admirals.csv</c> (key, easy, normal, hard, tag, source) has a row for each. rule: m7-space-battle §30.7
+/// </summary>
+public sealed record AdmiralDials
+{
+    public const string File = "space-admirals.csv";
+
+    /// <summary>A ship is thought about this often at the most, in ticks.</summary>
+    public int ThinkTicks { get; init; } = 10;
+    /// <summary>So many seconds it plays ahead.</summary>
+    public int AheadS { get; init; } = 90;
+    /// <summary>The work of one tick: seconds of single ships played on the sand table. Counted, never timed.</summary>
+    public int WorkPerTick { get; init; } = 3000;
+    /// <summary>For one ship it weighs so many of the nearest enemies as targets,</summary>
+    public int Targets { get; init; } = 8;
+    /// <summary>and places in so many directions.</summary>
+    public int Ways { get; init; } = 8;
+    /// <summary>An order stands so long before a better one may take its place, in ticks: the Hand is slow to change its mind, the Collective quick.</summary>
+    public int HandKeepTicks { get; init; } = 100;
+    public int CollectiveKeepTicks { get; init; } = 100;
+    /// <summary>Another order must be better by this much, in hundredths of a point of cost, or the old one stands.</summary>
+    public int Margin { get; init; } = 60;
+    /// <summary>It knows more than one plan.</summary>
+    public bool Plans { get; init; } = true;
+    /// <summary>It uses what single classes can do: fields, hold beams, squadrons on orders of their own.</summary>
+    public bool Specials { get; init; } = true;
+    /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
+    public int HandLeavePercent { get; init; } = 20;
+    public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
+    public int OnlyPlan { get; init; }
+
+    private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && x.Name != nameof(OnlyPlan)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+
+    /// <summary>The three grades, by number; every value must be there exactly once, with its tag.</summary>
+    public static ImmutableArray<AdmiralDials> Load(string designDir)
+    {
+        var t = CsvTable.Load(Path.Combine(designDir, File));
+        var grades = Enum.GetValues<AdmiralGrade>();
+        t.Require("key", "easy", "normal", "hard", "tag", "source");
+        var all = grades.Select(_ => new AdmiralDials()).ToArray();
+        var props = Props();
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string key = t.Get(r, "key").Trim();
+            var prop = props.FirstOrDefault(x => x.Name == key) ?? throw new DataLoadException($"{t.Where(r)}: unknown key '{key}'.");
+            if (!seen.Add(key)) throw new DataLoadException($"{t.Where(r)}: key '{key}' twice.");
+            if (t.Get(r, "tag").Trim().Length == 0) throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.");
+            foreach (var grade in grades)
+            {
+                string v = t.Get(r, grade.ToString().ToLowerInvariant()).Trim();
+                object value = prop.PropertyType == typeof(bool)
+                    ? v switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{t.Where(r)}: '{key}' must be on or off.") }
+                    : int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i) && i >= 0 ? i
+                    : throw new DataLoadException($"{t.Where(r)}: '{key}' must be a whole number, 0 or more.");
+                prop.SetValue(all[(int)grade], value);
+            }
+        }
+        foreach (var prop in props) if (!seen.Contains(prop.Name)) throw new DataLoadException($"{File}: no row for '{prop.Name}'.");
+        return all.ToImmutableArray();
+    }
+}

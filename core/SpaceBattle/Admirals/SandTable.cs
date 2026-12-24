@@ -6,11 +6,11 @@ namespace Praedra.Core.SpaceBattle;
 internal enum Errand { Attack, Go, Follow, Hold }
 
 /// <summary>An errand and whom or where it is about; the place in decimetres.</summary>
-internal readonly record struct Task_(Errand Do, int Who = -1, int X = 0, int Y = 0, int Nose = -1);
+internal readonly record struct Job(Errand Do, int Who = -1, int X = 0, int Y = 0, int Nose = -1);
 
 /// <summary>
 /// The table on which an admiral plays a battle ahead before it gives an order: the ships it knows of as plain pieces that fly, turn and fire once a second, by the same guns, shields and speeds as
-/// in the battle but with none of its fine work: no planned ways, no dice, every shell counted at its chance to hit. Whole numbers only, and nothing here changes the battle. rule: m7-space-battle §20
+/// in the battle but with none of its fine work: no planned ways, no dice, every shell counted at its chance to hit. Whole numbers only, and nothing here changes the battle. rule: m7-space-battle §30.2
 /// </summary>
 internal sealed class SandTable
 {
@@ -19,7 +19,7 @@ internal sealed class SandTable
     {
         public int Id, Kind, Side, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
         public bool Gone;
-        public Task_ Task;
+        public Job Job;
     }
 
     /// <summary>A class as the table needs it.</summary>
@@ -101,7 +101,7 @@ internal sealed class SandTable
     private int At(int by, int arc, int target, int up, int band) => (((by * 4 + arc) * _kinds.Length + target) * 2 + up) * Bands + band;
 
     /// <summary>Puts the pieces down as they are now.</summary>
-    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Foe_> foes)
+    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes)
     {
         foreach (var s in own) KindOf(s.Class);
         foreach (var f in foes) KindOf(f.Class);
@@ -111,7 +111,7 @@ internal sealed class SandTable
         foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen]);
         foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0);
         for (int f = 0; f < foes.Count; f++) // whom an enemy goes for it goes on with
-            for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Task = new(Errand.Attack, j);
+            for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
         // how much each hurts the other side when it has its best side on them
         for (int a = 0; a < _n; a++)
         {
@@ -134,7 +134,7 @@ internal sealed class SandTable
         return new Piece
         {
             Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = Part(m.H), W = (int)((long)m.W * 10 * Parts / SpaceMath.Turn),
-            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = c.Cost, Task = new(Errand.Hold),
+            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = c.Cost, Job = new(Errand.Hold),
         };
     }
 
@@ -142,10 +142,10 @@ internal sealed class SandTable
     /// Plays so many seconds with these errands for the own ships and returns what they are worth against each other then: what the enemy has lost less what its own side has lost, in cost.
     /// The enemy does what is plain: its big ships go for the best target near them, its small ones for a ship without a shield.
     /// </summary>
-    public long Play(ReadOnlySpan<Task_> own, int seconds)
+    public long Play(ReadOnlySpan<Job> own, int seconds)
     {
         Array.Copy(_start, _now, _n);
-        for (int i = 0; i < own.Length; i++) _now[i].Task = own[i];
+        for (int i = 0; i < own.Length; i++) _now[i].Job = own[i];
         long before = Value();
         for (int t = 0; t < seconds; t++)
         {
@@ -189,7 +189,7 @@ internal sealed class SandTable
             ref var p = ref _now[i];
             if (p.Gone) continue;
             var k = _kinds[p.Kind];
-            bool lost = p.Task.Do == Errand.Attack && _now[p.Task.Who].Gone;
+            bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             if ((p.Side == 0 || Fixed) && !lost && !Plain) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
@@ -199,12 +199,12 @@ internal sealed class SandTable
                 if (q.Gone || q.Side == p.Side) continue;
                 long d = Far(p.X - q.X, p.Y - q.Y), late = Math.Max(0, d - k.Good) / Math.Max(1, k.Top) + 10;
                 long v = k.Small ? (q.Shield == 0 ? 1_000_000 : 0) - d : (long)q.Threat * _fire[At(p.Kind, k.SideOn ? 1 : 0, q.Kind, q.Shield > 0 ? 1 : 0, 0)] / Math.Max(1, (q.Hull + q.Shield) / 1000) / late;
-                if (p.Task.Do == Errand.Attack && p.Task.Who == j) v += Math.Abs(v) * Stick / 100;
+                if (p.Job.Do == Errand.Attack && p.Job.Who == j) v += Math.Abs(v) * Stick / 100;
                 if (v > score) (best, score) = (j, v);
             }
-            if (best < 0) p.Task = new(Errand.Hold);
-            else if (k.Small && _now[best].Shield > 0 && Friend(i) is >= 0 and var f) p.Task = new(Errand.Follow, f);
-            else p.Task = new(Errand.Attack, best);
+            if (best < 0) p.Job = new(Errand.Hold);
+            else if (k.Small && _now[best].Shield > 0 && Friend(i) is >= 0 and var f) p.Job = new(Errand.Follow, f);
+            else p.Job = new(Errand.Attack, best);
         }
     }
 
@@ -258,11 +258,11 @@ internal sealed class SandTable
     {
         var k = _kinds[p.Kind];
         int top = k.Top * (4 - p.EngineHits) / 4, nose = p.H, wx = 0, wy = 0; // the speed it wants, and where its nose goes
-        switch (p.Task.Do)
+        switch (p.Job.Do)
         {
             case Errand.Attack:
             {
-                ref var t = ref _now[p.Task.Who];
+                ref var t = ref _now[p.Job.Who];
                 int dx = t.X - p.X, dy = t.Y - p.Y, d = Math.Max(1, Far(dx, dy));
                 if (k.Small) { Stalk(ref p, k, ref t, dx, dy, d, top, out nose, out wx, out wy); break; }
                 int way = Way(dx, dy);
@@ -290,19 +290,19 @@ internal sealed class SandTable
             }
             case Errand.Go:
             {
-                int dx = p.Task.X - p.X, dy = p.Task.Y - p.Y, d = Far(dx, dy);
-                if (d < 700) nose = p.Task.Nose >= 0 ? p.Task.Nose : p.H; else Toward(p, k, dx, dy, d, d, top, p.Task.Nose, out nose, out wx, out wy);
+                int dx = p.Job.X - p.X, dy = p.Job.Y - p.Y, d = Far(dx, dy);
+                if (d < 700) nose = p.Job.Nose >= 0 ? p.Job.Nose : p.H; else Toward(p, k, dx, dy, d, d, top, p.Job.Nose, out nose, out wx, out wy);
                 break;
             }
             case Errand.Follow:
             {
-                ref var f = ref _now[p.Task.Who];
+                ref var f = ref _now[p.Job.Who];
                 int dx = f.X - p.X, dy = f.Y - p.Y, d = Far(dx, dy);
                 if (d > 18_000) Toward(p, k, dx, dy, d, d, top, -1, out nose, out wx, out wy);
                 else { nose = Far(f.VX, f.VY) > 100 ? Way(f.VX, f.VY) : f.H; Ahead(nose, Math.Min(top, Far(f.VX, f.VY)), out wx, out wy); }
                 break;
             }
-            default: nose = p.Task.Nose >= 0 ? p.Task.Nose : p.H; break;
+            default: nose = p.Job.Nose >= 0 ? p.Job.Nose : p.H; break;
         }
         Swing(ref p, k, nose & (Parts - 1));
         if (p.EngineHits < 4) Push(ref p, k, wx, wy);
@@ -460,7 +460,7 @@ internal sealed class SandTable
                 int v = _fire[At(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band)];
                 if (v == 0) continue;
                 long s = (long)q.Threat * v / Math.Max(1, (q.Hull + q.Shield) / 1000);
-                if (p.Task.Do == Errand.Attack && p.Task.Who == j) s = long.MaxValue;
+                if (p.Job.Do == Errand.Attack && p.Job.Who == j) s = long.MaxValue;
                 if (best[arc] < 0 || s > score[arc]) { best[arc] = j; score[arc] = s; dps[arc] = v; }
             }
             // turrets serve more than one side: the best side has all of its own, the others what is left of them
