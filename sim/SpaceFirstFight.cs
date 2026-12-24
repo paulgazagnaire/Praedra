@@ -44,7 +44,7 @@ internal sealed record FirstFight(int? Nobody, int? Nearest, int? Big, int? Late
     /// <summary>How many of the battles from first to last the Hand wins; battle k has the dice k, and when they are varied the start k as well.</summary>
     public static int Wins(SpaceScene scene, SpaceData data, int first, int last, bool varied, Func<ISpaceCommander?> hand, bool writ = true)
     {
-        if (!writ) scene = scene with { Ships = scene.Ships.RemoveAt(scene.Ships.Select(s => s.Class).ToList().IndexOf("Writ")) }; // nobody else escorts anybody in this scene
+        if (!writ) scene = scene.Without("Writ");
         int wins = 0;
         Parallel.For(first, last + 1, k =>
         {

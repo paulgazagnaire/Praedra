@@ -118,14 +118,6 @@ internal static partial class SpaceCmd
         var no => throw new ArgumentException($"--starts is fixed or moved, not '{no}'."),
     };
 
-    /// <summary>The scene without the ships of a class; whoever escorted one of them escorts nobody.</summary>
-    private static SpaceScene Without(SpaceScene scene, string cls)
-    {
-        if (cls == "") return scene;
-        var stay = Enumerable.Range(0, scene.Ships.Length).Where(i => scene.Ships[i].Class != cls).ToList();
-        return scene with { Ships = stay.Select(i => scene.Ships[i] with { Escorts = stay.IndexOf(scene.Ships[i].Escorts) }).ToImmutableArray() };
-    }
-
     private static int RunOne(string[] a)
     {
         var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record");

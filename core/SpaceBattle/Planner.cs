@@ -1051,7 +1051,7 @@ internal sealed class Planner
         s.Best = new Found(new Plan
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = lastBurn < 0 ? -1 : lead + lastBurn, Astern = style.Astern, Kind = kind,
-            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
+            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
             Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
         s.Fresh = true;
