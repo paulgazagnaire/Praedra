@@ -35,9 +35,12 @@ public partial class SpaceField : SubViewport
 
     static Vector2 At(Vector3 p, bool dents) => new((p.X / Span + 0.5f + (dents ? 1 : 0)) * Px, (p.Z / Span + 0.5f) * Px);
 
+    /// <summary>0 in the order view: fire that stands still lights nothing.</summary>
+    public float Dim = 1;
     /// <summary>Light on the gas from a point: colour times strength, and how wide it reaches (metres).</summary>
     public void Light(Vector3 p, Vector3 colour, float reach)
     {
+        colour *= Dim; if (Dim < 0.01f) return;
         float up = (p.Y - SpaceLook.GasY) / reach, half = reach * 1.789f / Span * Px;
         Put(At(p, false), new Vector2(half, 0), new Vector2(0, half), colour.X, colour.Y, colour.Z, Math.Min(0.99f, up * up));
     }

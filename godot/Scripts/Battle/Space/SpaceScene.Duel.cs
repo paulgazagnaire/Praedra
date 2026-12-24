@@ -16,18 +16,22 @@ public partial class SpaceScene
     /// <summary>Where a ship stood, and how it was turned, at a moment; without its lean.</summary>
     static Transform3D Stood(SpaceFlight f, float t) => new(new Basis(Vector3.Up, -Mathf.DegToRad(f.Nose(t))), f.Place(t));
 
+    const float Idles = 0.24f; // how brightly an engine that works glows while the ship glides
+    readonly Vector4[] _mouths = new Vector4[8]; // where the engines of the ship in hand are (units), and how brightly each still burns
     void Fly(SpaceShip s, float t)
     {
         const float U = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float power = fl.Main(t) * s.Power * s.Shown, on = power > 0 ? fl.Burning(t) : -1, part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
         var (_, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (0, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f); var f = s.Forward;
-        float light = on < 0 ? 0 : power * (0.8f + 0.7f * flare); s.Hull.SetShaderParameter("engines_on", light); s.Lit.SetShaderParameter("engines_on", on < 0 ? 0 : 0.35f + 0.65f * power);
+        float left = 0; int many = Math.Min(8, k.Engines.Length); for (int i = 0; i < many; i++) { _mouths[i] = new Vector4(k.Engines[i].X / U, k.Engines[i].Y / U, k.Engines[i].Z / U, Nozzle(s, i, t)); left += _mouths[i].W / many; }
+        s.Lit.SetShaderParameter("mouths", _mouths); s.Lit.SetShaderParameter("mouth_n", left < 1 ? many : 0); float light = on < 0 ? 0 : power * (0.8f + 0.7f * flare) * left; s.Hull.SetShaderParameter("engines_on", light); float idles = s.Power > 0 ? Idles * s.Shown : 0; s.Lit.SetShaderParameter("engines_on", on < 0 ? idles : 0.35f + 0.65f * power);
+        if (on < 0 && idles > 0 && !Painted) for (int i = 0; i < k.Engines.Length; i++) { float lit = i < many ? _mouths[i].W : 1; if (lit > 0) Fx.Glow(s.World(k.Engines[i]) - f * 0.1f * U, half * 1.7f * U, SpaceLook.Engine * b * lit * idles, 0.9f, 27); } // a ship that glides: whoever looks can still count the engines that work, and a dead one is black
         if (on >= 0)
         {
             float len = part * k.Length / Seen, wide = half * U * (1 + 0.6f * flare);
             for (int i = 0; i < k.Engines.Length; i++)
             {
-                var p = s.World(k.Engines[i]);
-                Fx.Flame(p + f * 0.12f * U, p - f * (len + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
+                float lit = i < many ? _mouths[i].W : 1; if (lit <= 0) continue; var p = s.World(k.Engines[i]);
+                Fx.Flame(p + f * 0.12f * U, p - f * (len * (0.4f + 0.6f * lit) + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * lit * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * lit * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
             }
             float w = k.Wake;
             if (Parts.FireLight) Field.Light(s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f) * light, Math.Max(4.5f, w * 2.1f) * U * (1 + 0.5f * flare));
@@ -52,7 +56,7 @@ public partial class SpaceScene
             {
                 float then = n * apart, old = t - then, left = 1 - old / Lasts, power = fl.Main(then + 0.01f) * InSight(s, then); var was = Stood(fl, then); var back = was.Basis.Z * (s.Kind.Length * 0.12f * (1 - MathF.Exp(-old * 1.4f)));
                 float r = wide * (1 + old * 0.40f); var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f));
-                foreach (var e in engines) Fx.Glow(was * e + back, r, c, 0, 0);
+                for (int e = 0; e < engines.Length; e++) if (Nozzle(s, e, then) is > 0 and var lit) Fx.Glow(was * engines[e] + back, r, c * lit, 0, 0);
             }
         }
     }

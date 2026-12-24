@@ -36,6 +36,8 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Glow(Vector3 p, float r, Vector3 c, float core, float soft = 30) => Put(p, Vector3.Right, r, 0, c, core, 1, 0, 0, soft);
     /// <summary>A hard bright streak, from its tail to its head.</summary>
     public void Streak(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 0, 0);
+    /// <summary>One piece of a line made of several: like a streak, but its ends do not fade, so that no gap shows where the next one begins.</summary>
+    public void Piece(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 1, 0);
     /// <summary>The thin wavering trail of a shell; it is brightest at the shell.</summary>
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
     /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>

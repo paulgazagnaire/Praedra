@@ -40,6 +40,10 @@ public partial class Main : Control
         // the new space battle (Scripts/Battle/Space/): one still of its scene for review
         if (_args.Contains("--light-test") || _args.Contains("--light-test-child")) { ShowLightTest(); return; }
         if (_args.Contains("--light-test-click")) { ShowBattleSetup(); Battle.Space.LightTestClick.Start(this); return; }
+        if (_args.Contains("--space-battle")) { ShowSpaceBattle(Arg("--space-battle") is string setup && !setup.StartsWith("--") ? setup : "first", (ulong)(NewGameSeed() ?? 1)); return; }
+        if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
+        if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
+        if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }
         if (Arg("--space-still") is string still) { Swap(new Battle.Space.SpaceStill { Path = still }); return; }
         // the tactical space battle, step 2: the battle test mode, its scripted checks and review pictures (Scripts/Battle/Tactical/)
         if (float.TryParse(Arg("--battle-pitch"), NumberStyles.Float, CultureInfo.InvariantCulture, out float pitch)) Battle.TacticalScreen.Pitch = (Battle.TacticalScreen.PitchOverride = pitch).Value;
@@ -123,7 +127,7 @@ public partial class Main : Control
         setup.Back += () => ShowMenu();
         setup.Fight += s => ShowBattle(s);
         setup.DrawingTest += () => ShowBench(true);
-        setup.LightTest += ShowLightTest;
+        setup.LightTest += ShowLightTest; setup.NewBattle += ShowSpaceDoor;
         Swap(setup);
     }
 
@@ -133,6 +137,17 @@ public partial class Main : Control
         var test = new Battle.Space.LightTest();
         test.Done += ShowBattleSetup;
         Swap(test);
+    }
+
+    /// <summary>The new space battle (Scripts/Battle/Space): its door, then the battle, then back to one of the two. Every "Again" has other dice.</summary>
+    void ShowSpaceDoor()
+    {
+        var door = new Battle.Space.SpaceDoor(); door.Back += ShowBattleSetup; door.Fight += name => ShowSpaceBattle(name, 1); Swap(door);
+    }
+
+    void ShowSpaceBattle(string name, ulong seed)
+    {
+        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed }; battle.Leave += ShowBattleSetup; battle.Another += ShowSpaceDoor; battle.Again += () => ShowSpaceBattle(name, seed + 1); Swap(battle);
     }
 
     void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)

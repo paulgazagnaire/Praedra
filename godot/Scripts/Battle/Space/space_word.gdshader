@@ -1,6 +1,7 @@
 // A word laid flat on the field, bent along a circle (check L22). Light only, like the lines.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
+#define KEEPS_COLOUR // in the grey order view
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform sampler2D word : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 colour = vec3(0.4, 0.6, 0.9);
@@ -12,6 +13,9 @@ void vertex() {
 	VERTEX = vec3(sin(a), 0.0, cos(a)) * r;
 }
 void fragment() {
-	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0);
-	ALPHA = 0.0;
+	// a dark edge, so that it can be read over the bright planet
+	vec2 e = vec2(0.075 * place.z / place.w, 0.075); float dark = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; dark = max(dark, texture(word, UV + vec2(cos(a), sin(a)) * e).r); }
+	dark = max(dark, texture(word, UV).r) * 0.75 * fade;
+	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0 - dark);
+	ALPHA = dark;
 }

@@ -11,14 +11,14 @@ public partial class SpaceScene
     static readonly Vector3 FireLight = new(1.0f, 0.70f, 0.33f);
     /// <summary>The same light on stone and steel: there it must end up as the pale yellow it is on the gas, because orange is the enemy's colour. FieldReach: how far a light on the gas goes, in its own reach.</summary>
     static readonly Vector3 FireLit = new(1.0f, 0.91f, 0.53f); const float FieldReach = 1.789f;
-    static readonly Vector3 Soot = new(0.022f, 0.021f, 0.018f), Ash = new(0.050f, 0.051f, 0.047f);
+    internal static readonly Vector3 Soot = new(0.022f, 0.021f, 0.018f), Ash = new(0.050f, 0.051f, 0.047f);
 
     internal static float H(int a, int b = 0) { uint h = unchecked((uint)(a * 374761393 + b * 668265263)); h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16; return (h & 0xffffff) / 16777216f; }
-    static Vector3 HV(int a, int b) => new(H(a, b) - 0.5f, H(a, b + 101) - 0.5f, H(a, b + 202) - 0.5f);
+    internal static Vector3 HV(int a, int b) => new(H(a, b) - 0.5f, H(a, b + 101) - 0.5f, H(a, b + 202) - 0.5f);
     /// <summary>0 before a, 1 after b, soft in between.</summary>
     static float Soft(float a, float b, float x) => Mathf.SmoothStep(a, b, x);
     /// <summary>A curve through points (moment, value).</summary>
-    static float Curve(float x, ReadOnlySpan<float> at, ReadOnlySpan<float> v)
+    internal static float Curve(float x, ReadOnlySpan<float> at, ReadOnlySpan<float> v)
     {
         if (x <= at[0]) return v[0]; for (int i = 1; i < at.Length; i++) if (x < at[i]) { float f = (x - at[i - 1]) / (at[i] - at[i - 1]); return Mathf.Lerp(v[i - 1], v[i], f); }
         return v[^1];

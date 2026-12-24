@@ -10,17 +10,16 @@ namespace PraedraViewer.Battle.Space;
 /// (fire, land, shield, destroyed); nothing here hits, hurts or kills. Nothing remembers the picture before: SpaceScene.War.cs draws any moment from these lists.
 /// Places in metres, moments in seconds of the battle's clock.
 /// </summary>
-public sealed class SpaceWar
+public sealed partial class SpaceWar
 {
-    /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see.</summary>
-    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false);
+    /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see. Off: the way it glances off.</summary>
+    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default);
     /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see.</summary>
-    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until);
+    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } }
     /// <summary>A spot where a heavy shell tore a hull open.</summary>
     public readonly record struct Wound(float At, Vector3 Local, float Wide);
 
-    public const float ShellSpeed = 1100, SlugSpeed = 2000, ShellLong = 170, FliesOn = 2; // checks G4, K1, G8
-    const float Fan = 15; // degrees (check K1)
+    public const float ShellSpeed = 1100, ShellLong = 170, FliesOn = 2; // checks G4, G8
 
     public readonly List<Turn> Turns = new();
     /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third and below a sixth; how it dies.</summary>
@@ -39,21 +38,53 @@ public sealed class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _f = flights; _k = kinds; _ships = log.Ships; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
+        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Ships; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Ships[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
-        foreach (var s in log.Shots) Turns.Add(Make(log, s));
+        foreach (var s in log.Shots) { Turns.Add(Make(s)); Tear(Turns[^1]); }
         foreach (var turn in Turns) Swings(turn);
         for (int i = 0; i < n; i++) Judge(log, i);
+        _shots = log.Shots.Count; _aimed = log.Aims.Count; _died = log.Deaths.Count;
     }
 
     static float H(int a, int b = 0) => SpaceScene.H(a, b);
 
-    Turn Make(SpaceLog log, SpaceLog.Shot s)
+    // ---------------------------------------------------------------- a battle that is being fought
+
+    readonly List<int> _open = new(); readonly Dictionary<(int, string), Swing> _aims = new(); int _shots, _aimed, _died; readonly int[] _judged;
+
+    /// <summary>The log has grown by a tick. Shells in the air are laid out anew: where they will strike is a guess until they do.</summary>
+    public void Grow(SpaceLog log)
     {
-        var gun = Gun(s); var mount = gun.Pivot; var at = _f[s.From].Pose(s.Fired); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
-        var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim));
-        Round[] rounds; float until;
-        if (s.Gun == SpaceLog.Gun.Ciws) { rounds = Slugs(s, muzzle, seed); until = rounds.Max(r => r.Ends) + 0.5f; }
+        float now = log.Last * log.Tick;
+        for (; _aimed < log.Aims.Count; _aimed++)
+        {
+            var (at, ship, mount, target) = log.Aims[_aimed]; if (!_guns[ship].TryGetValue(mount ?? "", out int g)) continue; var way = _f[target].Place(at) - _f[ship].Pose(at) * _k[ship].Turrets[g].Pivot; way.Y = 0; float takes = _k[ship].Turrets[g].Kind == "ciws" ? 0.5f : 1.5f;
+            if (_bursts.TryGetValue((ship, g), out var fires) && fires[^1].Target != target) Cut(fires[^1], at); Unaim(ship, mount, g); var swing = _aims[(ship, mount)] = new Swing(at, Math.Clamp(takes - 0.1f, 0.15f, 1.35f), way.Normalized(), at + takes); _swings[ship][g].Add(swing);
+        }
+        for (; _shots < log.Shots.Count; _shots++) { var s = log.Shots[_shots]; if (s.From >= 0 && _guns[s.From].TryGetValue(s.Mount ?? "", out int g)) Unaim(s.From, s.Mount, g); Turns.Add(Make(s)); _open.Add(_shots); Swings(Turns[^1]); }
+        for (int i = _open.Count - 1; i >= 0; i--)
+        {
+            int k = _open[i]; var turn = Turns[k] = Make(Turns[k].Shot, Turns[k], now); if (turn.Shot.End == SpaceLog.End.Flying || turn.Rounds.Any(r => r.Lands > now)) continue; _open.RemoveAt(i); Tear(turn);
+        }
+        for (; _died < log.Deaths.Count; _died++) _f[log.Deaths[_died].Ship].Die(log.Deaths[_died].At);
+        for (int i = 0; i < _f.Length; i++) Judge(log, i);
+    }
+    void Unaim(int ship, string mount, int g) { if (_aims.Remove((ship, mount), out var old)) _swings[ship][g].Remove(old); }
+
+    void Tear(Turn turn)
+    {
+        var s = turn.Shot; if (s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
+        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length)));
+    }
+
+    /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
+    Turn Make(SpaceLog.Shot s, Turn old = null, float now = -1)
+    {
+        var before = old?.Rounds;
+        bool seen = s.From >= 0; var gun = Gun(s); var mount = gun.Pivot; var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
+        var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero;
+        Round[] rounds; float until; Burst stream = null;
+        if (s.Gun == SpaceLog.Gun.Ciws) { stream = old?.Stream ?? Begin(s); rounds = Slugs(s, gun, stream, before, now); until = rounds.Length == 0 ? s.Fired : rounds.Max(r => r.Ends) + 0.5f; }
         else
         {
             rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? 9 : 0);
@@ -61,38 +92,17 @@ public sealed class SpaceWar
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
-                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
+                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = _k[s.At].Length * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
-                if (told && s.Gun == SpaceLog.Gun.Heavy && s.End == SpaceLog.End.Hull) Wounds[s.At].Add(new Wound(s.Lands, local, SpaceScene.BurstWide(_k[s.At].Length)));
             }
             until = s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3);
         }
-        _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until);
+        _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream };
     }
 
     /// <summary>Whether the Hand sees what a shell does to a ship. If not (the ship is deep in the gas), the shell is gone where it lands: no fire and no smoke gives the place away. A heavy one leaves a dull glow in the gas (Deep).</summary>
-    bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
-
-    /// <summary>One second of a gun: ten slugs, fanned out (check K1). When the burst hits, every third one meets the hull around the spot the rules name; the others fly on past it.</summary>
-    Round[] Slugs(SpaceLog.Shot s, Vector3 muzzle, int seed)
-    {
-        var all = new Round[10]; var foe = _f[s.At]; var q = s.Shells[0]; bool hits = q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed); float half = Mathf.DegToRad(Fan / 2);
-        for (int i = 0; i < all.Length; i++)
-        {
-            float leaves = s.Fired + i * 0.1f + (i > 0 ? 0.07f * H(seed, i + 70) : 0); // loose, or the guns of a ship would shoot in rows
-            var from = _f[s.From].Pose(leaves) * muzzle; float far = from.DistanceTo(foe.Place(leaves)), lands = leaves + far / SlugSpeed; var then = foe.Pose(lands); int own = seed + i * 5;
-            if (hits && i % 3 == 0)
-            {
-                var local = _k[s.At].Strike(-(q.Along + (H(own, 1) - 0.5f) * 0.10f) * _k[s.At].Length, then.Basis.Transposed() * (from - then.Origin) + Vector3.Up * far * 0.7f, true); // on the upper edge of the side it comes from: a spark behind the hull would be a hit nobody sees
-                all[i] = new Round(from, then * local, local, leaves, lands, lands, Known(s.At, lands), own); continue;
-            }
-            float off = q.Hit ? 0 : (q.Miss > 0 ? -1 : 1) * (_k[s.At].Length * 0.5f + Math.Abs(q.Miss)); var d = (then * new Vector3(0, 0, off) - from).Normalized().Rotated(Vector3.Up, ((hits ? ((i / 3 * 2 + i % 3) * 5 % 6 + H(own, 2)) / 3 : (i * 3 % 10 + H(own, 2)) / 5) - 1) * half); // all over the fan, but not one after the other
-            d.Y += (H(own, 4) - 0.5f) * half * 0.8f;
-            float runs = Math.Max(far * 1.2f, far + 250); all[i] = new Round(from, from + d.Normalized() * far, default, leaves, lands, leaves + runs / SlugSpeed, false, own);
-        }
-        return all;
-    }
+    public bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
 
     /// <summary>Which turret of the model each turret of the log is: the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
     static Dictionary<string, int> Guns(SpaceLog.Ship ship, SpaceShips.Kind k)
@@ -101,42 +111,52 @@ public sealed class SpaceWar
         float middle = k.Turrets.Average(g => g.At.Y); foreach (var (id, t) in ship.Turrets.OrderBy(q => q.Key, StringComparer.Ordinal)) map[id] = Enumerable.Range(0, k.Turrets.Length).MinBy(i => (new Vector2(k.Turrets[i].At.X, k.Turrets[i].At.Z) - b - new Vector2(t.Across, -t.Along) + a).Length() + (k.Turrets[i].At.Y < middle == t.Belly ? 0 : 20) + (map.ContainsValue(i) ? 5 : 0));
         return map;
     }
-    SpaceGuns.Gun Gun(SpaceLog.Shot s) => _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? _k[s.From].Turrets[g] : new SpaceGuns.Gun("heavy", default, new Vector3(0, _k[s.From].Size.Y * 0.4f, 0), Vector3.Forward, 24, 180);
+    SpaceGuns.Gun Gun(SpaceLog.Shot s) => s.From < 0 ? new SpaceGuns.Gun("heavy", default, default, Vector3.Forward, 0, 180) : _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? _k[s.From].Turrets[g] : new SpaceGuns.Gun("heavy", default, new Vector3(0, _k[s.From].Size.Y * 0.4f, 0), Vector3.Forward, 24, 180);
 
     /// <summary>A turret begins to swing when the log says it aims, points at its target when it fires, stays there, and goes back to its rest when nothing follows for some seconds.</summary>
     void Swings(Turn turn)
     {
-        var s = turn.Shot; if (!_guns[s.From].TryGetValue(s.Mount ?? "", out int g)) return; var l = _swings[s.From][g]; bool ciws = s.Gun == SpaceLog.Gun.Ciws; float last = l.Count > 0 ? l[^1].Fires : -99, begins = s.Turned >= 0 && s.Turned < s.Fired ? s.Turned : s.Fired - (ciws ? 0.5f : 1.5f);
-        if (l.Count > 0) { if (begins - last > 8) l.Add(new Swing(last + 5, 2.5f, Vector3.Zero, last)); else begins = Math.Max(begins, last + (ciws ? 0.6f : 0.1f)); }
+        var s = turn.Shot; if (s.From < 0 || !_guns[s.From].TryGetValue(s.Mount ?? "", out int g)) return; if (turn.Stream != null) { SwingsTo(s, g, turn.Stream); return; } var l = _swings[s.From][g]; float last = l.Count > 0 ? l[^1].Fires : -99, begins = s.Turned >= 0 && s.Turned < s.Fired ? s.Turned : s.Fired - 1.5f;
+        if (l.Count > 0) { if (begins - last > 8) l.Add(new Swing(last + 5, 2.5f, Vector3.Zero, last)); else begins = Math.Max(begins, last + 0.1f); }
         l.Add(new Swing(begins, Math.Clamp(s.Fired - begins - 0.1f, 0.15f, 1.35f), turn.Way, s.Fired));
     }
 
     /// <summary>How a turret stands at this moment: how far it has turned (radians) and how far its barrels have slid back (0 to 1).</summary>
     public (float Turn, float Kick) Stands(int ship, int gun, float t)
     {
-        var l = _swings[ship][gun]; int lo = 0, hi = l.Count; while (lo < hi) { int m = (lo + hi) / 2; if (l[m].At <= t) lo = m + 1; else hi = m; } if (lo == 0) return (0, 0);
+        if (_bursts.TryGetValue((ship, gun), out var fires)) return (Follows(ship, gun, fires, t), 0); var l = _swings[ship][gun]; int lo = 0, hi = l.Count; while (lo < hi) { int m = (lo + hi) / 2; if (l[m].At <= t) lo = m + 1; else hi = m; } if (lo == 0) return (0, 0);
         var now = l[lo - 1]; var g = _k[ship].Turrets[gun]; var back = _f[ship].Pose(t).Basis.Transposed(); float Goal(Swing w) => w.Way == Vector3.Zero ? 0 : g.Turn(back * w.Way);
         float from = lo > 1 ? Goal(l[lo - 2]) : 0, turn = from + Mathf.AngleDifference(from, Goal(now)) * Mathf.SmoothStep(0, 1, Math.Clamp((t - now.At) / now.Takes, 0, 1)), since = t - (t >= now.Fires ? now.Fires : lo > 1 ? l[lo - 2].Fires : -99);
         return (turn, since < 0 || since > 0.8f ? 0 : since < 0.05f ? since / 0.05f : MathF.Pow(1 - (since - 0.05f) / 0.75f, 1.6f));
     }
 
+    /// <summary>Seconds a dying ship burns before it breaks: Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small.</summary>
+    public static float Burns(float length) => length > 1500 ? 20 : length > 600 ? 6 : length > 350 ? 3 : 1.5f;
+
     void Judge(SpaceLog log, int i)
     {
-        var f = _f[i]; var k = _k[i]; float below(float part) { for (int t = 0; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
-        Hurt[i] = below(2 / 3f); Broken[i] = below(1 / 3f); Lost[i] = below(1 / 6f);
+        var f = _f[i]; var k = _k[i]; float below(float part, float found) { if (found is > 0 and < float.PositiveInfinity) return found; for (int t = _judged[i]; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
+        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; var key = (Wounds[i].Count, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
         // it burns where it was hit: the smoke comes from the wound that took it below two thirds, the fires from that one and from another a good way off
         var by = Wounds[i].Where(w => w.At <= Math.Min(Hurt[i], 1e6f) + 0.05f).ToList(); var first = by.Count > 0 ? by[^1].Local : k.Strike(k.Length * 0.12f, Vector3.Right); var later = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f && Math.Abs(w.Local.Z - first.Z) > k.Length * 0.18f).ToList();
         var second = later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right);
         // two more places at the very end: the middles of the two longest stretches that do not burn yet
         float[] ends = [-k.Length * 0.46f, Math.Min(first.Z, second.Z), Math.Max(first.Z, second.Z), k.Length * 0.46f]; var free = Enumerable.Range(0, 3).OrderByDescending(q => ends[q + 1] - ends[q]).Take(2).Select(q => (ends[q] + ends[q + 1]) / 2).ToArray();
         Fires[i] = [first, second, k.Strike(free[0], first.X > 0 ? Vector3.Left : Vector3.Right), k.Strike(free[1], first.X > 0 ? Vector3.Right : Vector3.Left)];
-        foreach (var d in log.Deaths) if (d.Ship == i)
+        if (Dies[i] == null) foreach (var d in log.Deaths) if (d.Ship == i)
         {
-            float l = k.Length; var (burn, pods, wide, closes) = l > 1500 ? (20f, 12, 1200f, 15f) : l > 600 ? (6f, 6, 700f, 10f) : l > 350 ? (3f, 4, l, 7f) : (1.5f, 2, l, 5f); // Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small
-            Dies[i] = new Death(d.At, burn, pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
+            float l = k.Length; var (pods, wide, closes) = l > 1500 ? (12, 1200f, 15f) : l > 600 ? (6, 700f, 10f) : l > 350 ? (4, l, 7f) : (2, l, 5f);
+            Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
         }
-        var seen = Sight[i] = new List<(float, float)>(); if (log.Ships[i].Hand) { seen.Add((-10, float.PositiveInfinity)); return; }
-        for (int t = 0; t <= log.Last; t++)
+        Look(log, i, Sight[i] == null ? 0 : then + 1);
+    }
+    readonly (int, float, float, bool)[] _burnt;
+
+    /// <summary>When the Hand saw the ship, carried on from this tick.</summary>
+    void Look(SpaceLog log, int i, int from)
+    {
+        var f = _f[i]; var seen = Sight[i] ??= new List<(float, float)>(); if (log.Ships[i].Hand) { if (seen.Count == 0) seen.Add((-10, float.PositiveInfinity)); return; }
+        for (int t = from; t <= log.Last; t++)
         {
             float at = t * log.Tick; bool now = f.There(at) && f.Seen(at); if (at > f.Dead) break; bool was = seen.Count > 0 && float.IsPositiveInfinity(seen[^1].Item2);
             if (now && !was) seen.Add((t == 0 ? -10 : at, float.PositiveInfinity)); else if (!now && was) seen[^1] = (seen[^1].Item1, at);
@@ -148,6 +168,9 @@ public sealed class SpaceWar
     {
         float best = 0; foreach (var (from, to) in Sight[ship]) { if (from > t) break; best = Math.Max(Math.Min(1, t - from), 0) * (t < to ? 1 : 0) + (t >= to ? Math.Clamp(1 - (t - to), 0, 1) * Math.Min(1, to - from) : 0); } return best;
     }
+
+    /// <summary>The Hand sees it now; one that has just gone out of sight still fades away.</summary>
+    public bool InSight(int ship, float t) => Sight[ship].Any(s => s.From <= t && t < s.To);
 
     /// <summary>Every turn of a turret of which something can still be seen at this moment.</summary>
     public IEnumerable<Turn> Now(float t)

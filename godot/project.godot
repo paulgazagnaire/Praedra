@@ -40,3 +40,10 @@ limits/message_queue/max_size_mb=64
 ; without Metal or Vulkan falls back to Compatibility by itself (rendering_device/fallback_to_opengl3, on by default).
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+space_grey={
+"type": "float",
+"value": 0.0
+}

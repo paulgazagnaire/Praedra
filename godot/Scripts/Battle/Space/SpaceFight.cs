@@ -12,18 +12,17 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed class SpaceFight
 {
-    const float Reload = 20, PulseReload = 10, ShellSpeed = 1100, SlugSpeed = 2000, SlugReach = 1700; // checks G2, P1, G4, K1, K2
-    const int Craft = 12; const float CraftShow = 6; // craft in a squadron; drawn six times larger than life (25-ship-specs.md)
+    const float Reload = 20, PulseReload = 10, ShellSpeed = 1100, SlugReach = 1700, SlugRate = 30; // checks G2, P1, G4, K1, K2
     static readonly string[] HandFighters = { "Gleaner", "Sickle", "Thresher", "Winnower" }, CollFighters = { "Swift", "Fang", "Ox", "Breaker" };
 
     sealed class Guns { public SpaceShip S; public Vector3[] Heavy, Ciws, Pulse; public int Turns, Slugs, Pulses; public List<SpaceShip> Foes; }
-    sealed class Squad { public string Cls; public bool You; public SpaceShip Carrier, Target; public float Phase, R, Speed; public Vector3 Mid, Dir; }
+    sealed class Squad { public string Cls; public bool You; public SpaceShip Carrier, Target; public float Phase, R, Speed; public int Place; public Squad Leads; public Vector3 Mid; }
 
-    readonly SpaceScene _s; readonly List<Guns> _guns = new(); readonly List<Squad> _squads = new(); readonly Dictionary<string, (MultiMesh mm, List<Squad> list, float[] buf)> _craft = new(StringComparer.Ordinal);
+    readonly SpaceScene _s; readonly List<Guns> _guns = new(); readonly List<Squad> _squads = new(); readonly SpaceWing _wing = new();
     readonly List<Wreck> _wrecks = new();
     sealed class Wreck { public SpaceShip S; public Node3D Bow, Stern; public ShaderMaterial[] Mats; public float Burst; }
 
-    public int Squadrons => _squads.Count; public int CraftOut => _squads.Count * Craft;
+    public int Fighters => _squads.Count;
     /// <summary>Seconds from one pair of deaths to the next, and whether the pairs take turns (the heat minute) or the same two die every time (the measured cases).</summary>
     public float Round = 3.5f; public bool TakeTurns;
 
@@ -36,17 +35,15 @@ public sealed class SpaceFight
             var c = data.Class(ship.Kind.Name); int Sum(WeaponKind w) => c.Batteries.Where(b => b.Weapon == w).Sum(b => b.Guns);
             Vector3[] At(string kind) { var a = ship.Kind.Turrets.Where(t => t.Kind == kind).Select(t => t.At).ToArray(); return a.Length > 0 ? a : ship.Kind.Turrets.Select(t => t.At).ToArray(); }
             _guns.Add(new Guns { S = ship, Heavy = At("heavy"), Ciws = At("ciws"), Pulse = At("pulse"), Turns = (Sum(WeaponKind.HeavyCannon) + 1) / 2, Slugs = Sum(WeaponKind.LaserCannon), Pulses = (Sum(WeaponKind.IonCannon) + 1) / 2, Foes = all.Where(o => o.You != ship.You).OrderBy(o => o.Home.DistanceSquaredTo(ship.Home)).Take(4).ToList() });
-            for (int q = 0; q < c.FighterSquadrons; q++, n++)
+            Squad lead = null; for (int q = 0; q < c.FighterSquadrons; q++, n++)
             {
                 var f = ship.You ? HandFighters : CollFighters; var foes = all.Where(o => o.You != ship.You).ToList();
-                _squads.Add(new Squad { Cls = f[q % f.Length], You = ship.You, Carrier = ship, Target = foes[n * 5 % foes.Count], Phase = n * 2.4f, R = 420 + n * 97 % 900, Speed = 420 + n * 53 % 240 });
+                _squads.Add(new Squad { Cls = f[q % f.Length], You = ship.You, Carrier = ship, Target = foes[n * 5 % foes.Count], Phase = n * 2.4f, R = 1400 + n * 97 % 900, Speed = 420 + n * 53 % 240, Place = q % Group }); if (q % Group == 0) lead = _squads[^1]; _squads[^1].Leads = lead;
             }
         }
-        foreach (var g in _squads.GroupBy(q => q.Cls).OrderBy(g => g.Key, StringComparer.Ordinal))
+        root.AddChild(_wing); for (int i = 0; i < _squads.Count; i++) // every third drags smoke, every sixth burns: the picture that is measured has everything in it that a fighter can show
         {
-            var k = SpaceShips.Get(g.Key); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = k.Meshes[^1], InstanceCount = g.Count() * Craft };
-            root.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a craft is too small to throw one (check L5: from the Wasp up)
-            _craft[g.Key] = (mm, g.ToList(), new float[g.Count() * Craft * 12]);
+            var q = _squads[i]; float left = i % 6 == 5 ? 0.2f : i % 3 == 2 ? 0.4f : 1; _wing.All.Add(new SpaceSquadron(q.Cls, q.You, i) { Way = at => Path(q, at), Health = _ => left, Fired = t => [new(t - Mathf.PosMod(t + q.Phase, BurstEvery), 6, 800, false)] });
         }
         // every pair that can die: the two of the measured cases are big ships whose burst is 700 m wide (table "How a ship dies")
         foreach (string cls in new[] { "Mandate II", "Homeward", "Decree", "Jubilee", "Warrant", "Nest" })
@@ -101,40 +98,29 @@ public sealed class SpaceFight
             if (since < 0.1f) { fx.Glow(p, 70, new(2.2f, 2.8f, 4), 2, 20); if (_s.Parts.FireLight) _s.Field.Light(p, new Vector3(0.5f, 0.75f, 1) * 7, 260); }
             if (foe.Node.Visible) for (int i = 0; i < 4; i++) { var q = foe.World(new Vector3((H(id + k, i) - 0.5f) * foe.Kind.Size.X, foe.Kind.Size.Y * 0.4f, (H(id + k, i + 9) - 0.5f) * foe.Kind.Length)); fx.Streak(q, q + HV(id + k * 5 + (int)(since * 20), i) * 90, 1, 2.5f, new Vector3(2, 2.6f, 4) * (1 - since * 2)); }
         }
-        // CIWS: ten slugs a second from each gun, fanned over 15 degrees, at the nearest squadron or ship in reach (check K1)
+        // CIWS: a tight stream from each gun at the nearest squadron or ship in reach (check K1, order 60)
         if (g.Slugs == 0) return; Vector3 aimAt = default; float best = 1e12f; Vector3 me = g.S.Node.Position;
         foreach (var q in _squads) if (q.You != g.S.You) { float dd = q.Mid.DistanceSquaredTo(me); if (dd < best) { best = dd; aimAt = q.Mid; } }
         for (int gun = 0; gun < g.Slugs; gun++)
         {
-            var from = g.S.World(g.Ciws[gun % g.Ciws.Length]); var d0 = (aimAt - from).Normalized(); float beat = t * 10 + H(id, gun); int now = (int)MathF.Floor(beat);
-            for (int k = 0; k < 9; k++) { float age = (beat - now + k) / 10; if (age * SlugSpeed > SlugReach) break; var d = (d0 + HV(id + gun * 3, now - k) * 0.26f * new Vector3(1, 0.5f, 1)).Normalized(); _s.Speck(from + d * (age * SlugSpeed + 20), d); }
+            var from = g.S.World(g.Ciws[gun % g.Ciws.Length]); var d0 = (aimAt - from).Normalized(); int now = (int)MathF.Floor(t * SlugRate);
+            for (int k = 0; k < SlugReach / SpaceWar.SlugSpeed * SlugRate; k++) { float age = t - (now - k + 0.85f * H(id + gun * 3, now - k)) / SlugRate; if (age < 0) continue; var d = (d0 + HV(id + gun * 3 + 900, now - k) * 0.011f).Normalized(); _s.Slug(from + d * (age * SpaceWar.SlugSpeed + 20), d); }
             if (gun < g.Ciws.Length) fx.Glow(from + d0 * 14, 14, new(1.5f, 1.5f, 1.35f), 1, 10);
         }
     }
 
-    // ---------------------------------------------------------------- squadrons
+    // ---------------------------------------------------------------- squadrons: one fighter stands for each (62-work-order-one-fighter, after Paul)
 
-    void Squads(float t)
+    const int Group = 6; const float Apart = 212; // the squadrons of one carrier fly in a loose arrow, neighbours 300 m apart
+    /// <summary>Where a squadron is at any moment: its place in the arrow, on the leader's circle round a ship of the enemy.</summary>
+    static Vector3 Path(Squad q, float t)
     {
-        foreach (var (_, (mm, list, buf)) in _craft)
-        {
-            int k = 0;
-            foreach (var q in list)
-            {
-                float a = t * q.Speed / q.R + q.Phase; var c = q.Target.Node.Position; q.Dir = new Vector3(-Mathf.Sin(a), 0.12f * Mathf.Cos(a * 0.7f), Mathf.Cos(a)).Normalized(); q.Mid = c + new Vector3(Mathf.Cos(a) * q.R, 60 + 110 * Mathf.Sin(a * 0.7f), Mathf.Sin(a) * q.R);
-                var b = Basis.LookingAt(q.Dir, Vector3.Up) * new Basis(Vector3.Back, -0.6f); var scaled = b.Scaled(Vector3.One * CraftShow); float len = 10;
-                for (int i = 0; i < Craft; i++)
-                {
-                    float w = i % 4 - 1.5f; int row = i / 4; var p = q.Mid + b * new Vector3(w * 95, row * 18 - 18, row * 120 + Math.Abs(w) * 40) + HV(i, (int)(q.Phase * 7)) * 24;
-                    buf[k++] = scaled.X.X; buf[k++] = scaled.Y.X; buf[k++] = scaled.Z.X; buf[k++] = p.X; buf[k++] = scaled.X.Y; buf[k++] = scaled.Y.Y; buf[k++] = scaled.Z.Y; buf[k++] = p.Y; buf[k++] = scaled.X.Z; buf[k++] = scaled.Y.Z; buf[k++] = scaled.Z.Z; buf[k++] = p.Z;
-                    var tail = p + b.Z * len * CraftShow * 0.4f; _s.Fx.Flame(tail, tail + b.Z * 90, 7, SpaceLook.Engine * 1.5f, H(i, (int)q.Phase)); _s.Fx.Glow(tail, 15, SpaceLook.Engine, 1, 0);
-                    // short strings of dots from its guns, now and then (check S1)
-                    float burst = Mathf.PosMod(t * 0.8f + H(i, 5) + q.Phase, 1); if (burst < 0.35f) { var nose = p - b.Z * 40; for (int s = 0; s < 6; s++) { float at = (burst * 1.25f - s * 0.03f) * 1500; if (at > 0) _s.Fx.Streak(nose - b.Z * at, nose - b.Z * (at + 18), 1, 2.2f, new(3.2f, 3.2f, 2.8f)); } }
-                }
-            }
-            mm.Buffer = buf;
-        }
+        var l = q.Leads; float a = t * l.Speed / l.R + l.Phase; var ahead = new Vector3(-Mathf.Sin(a), 0, Mathf.Cos(a)); int row = (q.Place + 1) / 2, side = q.Place % 2 == 0 ? 1 : -1;
+        return l.Target.Node.Position + new Vector3(Mathf.Cos(a) * l.R, 60 + 110 * Mathf.Sin(a * 0.7f) + q.Place * 14, Mathf.Sin(a) * l.R) + new Vector3(ahead.Z, 0, -ahead.X) * (side * row * Apart) - ahead * (row * Apart);
     }
+
+    const float BurstEvery = 1.25f;
+    void Squads(float t) { foreach (var q in _squads) q.Mid = Path(q, t); _wing.Draw(_s, t); }
 
     // ---------------------------------------------------------------- two ships die
 
