@@ -10,7 +10,7 @@ uniform vec4 cloud_at = vec4(0.0, 0.0, 0.0, 0.0);                  // the thick 
 uniform float drift = 0.0;                                         // seconds, the gas moves slowly
 uniform float sunlight = 2.0;                                      // on the gas (check L1)
 uniform float haze = 0.90;
-uniform float wall_at = 1e6;                                       // where the wall of haze around the field begins (units from its middle)
+uniform float field_edge = 166.7;                                  // where the field ends (units from its middle): from there on the gas thins out into open space
 
 const float PLANET_ROOM = 1.02; // SpaceBake.PlanetRoom
 const vec2 GAS_TILE = vec2(260.0);
@@ -28,24 +28,29 @@ vec4 field_dent(vec2 p) {
 	return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5 + 0.5, u.y), 0.0) * in_field;
 }
 
+// How much of the gas is left so far from the middle: all of it on the field, nothing 6 km past its edge, and in between first the thin places open and then the thick ones. No line anywhere.
+float thins(float r, float thick) {
+	float gone = clamp((r - field_edge * 0.96) / 130.0, 0.0, 1.0);
+	return smoothstep(-0.10, 0.34, thick + 0.12 - gone * 1.05) * (1.0 - smoothstep(0.75, 1.0, gone));
+}
+
 // What a line of sight sees of gas and planet: once with the top sheet in shadow, once in the sun. eye in units, d normalised.
 void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit) {
 	vec2 sd = normalize(sun_dir.xz), side = vec2(-sd.y, sd.x);
 	// far below: the planet
 	vec2 pp = (eye + d * ((planet.w - eye.y) / d.y)).xz, e = pp - planet.xy;
 	float r = length(e), s = r - planet.z, disc = smoothstep(0.35, -0.35, s);
-	float seen = smoothstep(wall_at - 2.0, wall_at - 24.0, length((eye + d * ((GAS_Y - eye.y) / d.y)).xz)); // near the wall the haze swallows the planet: gone before the wall begins (check L9)
 	vec3 c = gas_deep * 0.6;
 	vec2 pm = texture(planet_map, e / (planet.z * PLANET_ROOM) * 0.5 + 0.5).rg;
 	vec3 land = mix(gas_mid * 0.8, gas_hi * 1.9, pm.g) * pm.r * 1.8 * 2.1 * mix(1.0, 0.22, smoothstep(0.10, 0.45, -s / planet.z)); // bright at its rim, as the target pictures show it; deeper in the gas swallows its light, or it would outshine the field when the camera stands on the far side
 	float rim_lit = clamp(dot(e / max(r, 1e-3), sd) * 0.62 + 0.38, 0.0, 1.0);
 	float air = exp(-abs(s) / (s > 0.0 ? 3.4 : 1.3)) * rim_lit;
-	disc *= seen; air *= seen;
 	c = land * disc + c * (1.0 - disc) + (gas_hi * 3.2 + vec3(0.13, 0.21, 0.19)) * air * air * 1.5;
 	dark = c; lit = c;
 #ifndef NO_GAS
 	vec2 p0 = (eye + d * ((GAS_Y - eye.y) / d.y)).xz;
 	float rays = texture(gas_map, vec2(dot(p0, side) * 0.021, dot(p0, sd) * 0.002)).x;
+	float bays = length(p0) > field_edge * 0.9 ? 190.0 * (textureLod(gas_map, p0 * 0.00085 + 0.37, 3.0).x - 0.47) : 0.0; // its shore runs in bays and headlands, not in a circle
 	float cs = 0.0; // the cloud's own shadow on the gas
 	if (cloud_at.z > 0.0) {
 		vec2 q = (p0 - cloud_at.xy + sd * 5.0) / cloud_at.zw;
@@ -73,6 +78,7 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit) {
 		vec3 warm = sun * mix(vec3(1.0), vec3(1.14, 1.03, 0.88), g) * (1.0 - cs);
 		float hz = smoothstep(0.62, 1.30, side_of) * (0.75 + 0.7 * m.x) * haze;
 		float al = (k == 0 ? 0.62 : 0.52) * clamp(0.35 + 0.95 * den + 0.5 * wis, 0.0, 1.0) * (1.0 - 0.42 * disc);
+		al *= thins(length(p) + bays, 0.55 * m.x + 0.30 * m.y + 0.15 * rays); // past the field it comes apart in banks and wisps, 3 to 6 km wide
 		vec3 o = a * sky + gas_hi * hz * 0.55;
 #ifndef NO_FIRE_LIGHT
 		if (k != 1) fi = field_light(k == 0 ? p : (eye + d * ((GAS_Y - 3.4 - eye.y) / d.y)).xz).rgb; // the two lower sheets share one look at it
