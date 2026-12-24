@@ -109,6 +109,7 @@ public sealed class SpaceRecord
         if (!o.Points.IsDefault) foreach (var (x, y) in o.Points) s.Append(' ').Append(x).Append(' ').Append(y);
         if (o.Switch != default) s.Append(" +").Append(o.Switch); // only what is not as it always was
         if (o.Manner != default) s.Append(" +").Append(o.Manner);
+        if (o.Contact > 0) s.Append(" +contact").Append(o.Contact);
         return s.ToString();
     }
     private static string Text(Hint? h) => h == null ? "-" : $"{h.Route.X.Length} {h.X} {h.Y} {h.Corners}{string.Concat(h.Route.X.Select((x, i) => $" {x} {h.Route.Y[i]} {(h.Route.Hard[i] ? 1 : 0)}"))}";
@@ -206,7 +207,7 @@ public sealed class SpaceRecord
         var points = new (long, long)[w.Int()];
         for (int i = 0; i < points.Length; i++) points[i] = (w.Long(), w.Long());
         var o = new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
-        while (w.Plus() is { } more) o = Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
+        while (w.Plus() is { } more) o = more.StartsWith("contact", StringComparison.Ordinal) ? o with { Contact = w.Whole(more["contact".Length..]) } : Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
         return o;
     }
 

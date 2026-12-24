@@ -129,7 +129,7 @@ public sealed partial class CharacterModule
     public bool IsDead(int id) => Get(id) is { Status: CharacterStatus.Dead };
 
     /// <summary>The system a fleet stands at, or the one it last left while on a lane.</summary>
-    private static string? PlaceOfFleet(Fleet f) => f.At ?? (f.Transit is { } t ? t.Path[t.HopIndex] : f.PreviousSystem);
+    private static string? PlaceOfFleet(Fleet f) => f.At ?? f.PreviousSystem ?? f.Transit?.Path[f.Transit.HopIndex]; // the system it last left, also after turning round (m7-pursuit §6)
 
     /// <summary>
     /// Where a character is located: a prisoner at <see cref="CharacterRecord.HeldAt"/>; an attached character at its fleet's system (null while

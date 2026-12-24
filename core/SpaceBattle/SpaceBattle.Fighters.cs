@@ -91,6 +91,7 @@ public sealed partial class SpaceBattle
         var f = Fighter(o.Ship);
         if (f == null && o.Kind is not (SpaceOrderKind.Launch or SpaceOrderKind.Recall)) return false;
         if (o.Kind == SpaceOrderKind.Retreat) o = SpaceOrder.Recall(o.Ship); // it leaves the battle aboard its carrier
+        else o = OnField(o);
         if (FighterRefusal(o) is string why) { Tell(new OrderRefused(Tick, o, why), o.Ship < 0 || o.Ship >= _units.Length ? AllSides : Own(_units[o.Ship])); return true; }
         Tell(new OrderTaken(Tick, o, false), Own(_units[o.Ship]));
         if (f != null) { TakeFighter(f, o); return true; }
@@ -115,7 +116,7 @@ public sealed partial class SpaceBattle
         {
             case SpaceOrderKind.Launch: return f.Out ? "out" : null;
             case SpaceOrderKind.Recall: return !f.Out ? f.Squadron!.Leaves ? null : "aboard" : Haven(f) == null ? "nocarrier" : null;
-            case SpaceOrderKind.Move or SpaceOrderKind.Back: return o.Points.IsDefaultOrEmpty ? "nowhere" : null;
+            case SpaceOrderKind.Move or SpaceOrderKind.Back: return o.Points.IsDefaultOrEmpty ? o.Contact > 0 ? "nocontact" : "nowhere" : null;
             case SpaceOrderKind.Field: return "nofield";
             case SpaceOrderKind.Attack or SpaceOrderKind.Escort: break;
             default: return null;

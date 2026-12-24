@@ -73,6 +73,8 @@ public sealed record SideTrapped(int Tick, int Side, bool On, int Eighth) : Spac
 public sealed record JumpStopped(int Tick, int Ship, JumpHold Why) : SpaceEvent(Tick);
 /// <summary>Its hold beam reaches this ship and begins to take hold; holds it; or has lost it, and why. Told to both sides. rule: m7-space-battle §22.2, §22.5</summary>
 public sealed record BeamChanged(int Tick, int Ship, int Target, BeamStep What, BeamBlock Why) : SpaceEvent(Tick);
+/// <summary>This side sees engines burn beyond its sight, or does so no more. Ship: what it is seen to be now, -1 when it was only lost. rule: m7-space-battle §24</summary>
+public sealed record ContactChanged(int Tick, int Side, int Number, bool On, int Ship) : SpaceEvent(Tick);
 /// <summary>It has left the field by its order. It is not destroyed and not lost. rule: m7-space-battle §19.2</summary>
 public sealed record ShipLeft(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>
