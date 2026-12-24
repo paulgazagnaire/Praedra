@@ -66,9 +66,9 @@ public partial class SpaceFilm
     {
         var foe = new Leaver(F("after", 45), false, true); foreach (int i in Again(foe, false)) yield return i; int by = Own(1); var wasps = _c.View.Scene.Ships.Select((s, i) => (s, i)).Where(s => s.s.Class == "Wasp").Select(s => s.i).ToArray(); var mid = wasps.Select(w => SpaceLog.Place(View.Scene.Ships[w].X, View.Scene.Ships[w].Y)).Aggregate(Vector3.Zero, (a, b) => a + b) / wasps.Length; var to = SpaceLog.Mm(mid.Normalized() * (mid.Length() + 700)); _c.Host.Give(Rules.SpaceOrder.Behave(by, Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Behave(Own(0), Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Move(by, to)); Hit(Key.Space);
         for (int i = 0; i < 200 / Dt && !foe.Off; i++) yield return 0; Check("a Wasp was seen and they leave", foe.Off, $"{_c.Clock:0} s"); foreach (int i in Wait(1)) yield return i; Check("the news says that they leave", _c.News.Any(n => n.EndsWith("Wasps are leaving.")), string.Join(" / ", _c.News));
-        var ring = new Dictionary<int, float>(); float back = 0, wrong = 0; int seen = 0, jumped = 0, lit = 0; string news = ""; int look = -1; for (int i = 0; i < 150 / Dt && jumped < wasps.Length && _c.Clock < 400; i++)
+        var ring = new Dictionary<int, float>(); float back = 0, wrong = 0; int seen = 0, jumped = 0, lit = 0; string news = ""; int look = -1, none = 0; for (int i = 0; i < 150 / Dt && jumped < wasps.Length && none < 3 / Dt; i++)
         {
-            yield return 0; foreach (int w in wasps)
+            yield return 0; none = wasps.Any(w => View.Ship(w) != null) ? 0 : none + 1; foreach (int w in wasps)
             {
                 var v = View.Ship(w); if (v == null) { if (ring.Remove(w) && _c.Log.Lefts.Any(l => l.Ship == w)) { jumped++; if (_c.Scene.Ships[w].Leaves) lit++; news = string.Join(" / ", _c.News); if (w == look) for (int k = 0; k < 12; k++) { foreach (int q in Keep($"a-gone-{k:00}")) yield return q; yield return 0; yield return 0; yield return 0; } } continue; }
                 if (v.LeavesAt < 0) { if (ring.ContainsKey(w)) back = 1; continue; } if (ring.Count == 0) { look = w; Over(_c.Scene.Ships[w].Flight.Place(_c.Clock), 2600, -20); yield return 0; } if (!_c.Closed.TryGetValue(w, out float now)) { wrong++; continue; }

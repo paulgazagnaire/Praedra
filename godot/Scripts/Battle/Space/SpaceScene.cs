@@ -201,10 +201,13 @@ public partial class SpaceScene : Node3D
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 
+    /// <summary>Metres from a ship's middle to the broken ring round it.</summary>
+    public static float SideRing(SpaceShips.Kind k) => k.Length * 0.57f + 70;
+
     void Join(SpaceShip ship, Node3D root, SpaceLines lines)
     {
         var k = ship.Kind; ship.Hull ??= k.Hull; ship.Lit ??= k.Lit; root.AddChild(ship.Node); ship.Pose(0, 0); _all.Add(ship);
-        lines.Ship(ship.Node, k.Name, ship.You, k.Length * 0.57f + 70, k.Length > 600 ? 1 : 0.8f, k.Length > 600);
+        lines.Ship(ship.Node, k.Name, ship.You, SideRing(k), k.Length > 600 ? 1 : 0.8f, k.Length > 600);
     }
 
     // ---------------------------------------------------------------- what is on
