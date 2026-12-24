@@ -30,7 +30,7 @@ public static class MoonForms
             float face = p.X + 0.02f - 0.24f * (1 - step) * (bowl ? -0.35f : 0.55f) + ((who & 255) / 255f - 0.5f) * 0.20f * Soft(0, 0.12f, second - first) + 0.10f * Wave(p * 2.6f + Vector3.One * 7, s + 25) + 0.05f * Crests(bent * 5, 4, s + 26);
             float d = Most(ball, face, 0.015f);
             if (bowl) d = Most(d, Core * 1.05f - (p - new Vector3(0.10f, 0, 0)).Length() + 0.05f * Crests(p * 6, 3, s + 30), 0.03f);
-            else { float core = (p - new Vector3(0.02f, 0, 0)).Length() - Core * 0.97f; var (c1, c2, cw) = Cells(p * 7 + Vector3.One * 3, s + 31); core += 0.045f * Soft(0.16f, 0, c2 - c1) - 0.025f * (cw & 255) / 255f; d = Least(d, core, 0.03f); } // the core stuck to this half: a ball under a broken skin
+            else { float core = (p - new Vector3(-0.19f, 0, 0)).Length() - Core * 1.02f; var (c1, c2, cw) = Cells(p * 7 + Vector3.One * 3, s + 31); core += 0.045f * Soft(0.16f, 0, c2 - c1) - 0.025f * (cw & 255) / 255f; d = Least(d, core, 0.03f); } // the core stuck to this half: a ball under a broken skin
             return d * 0.8f;
         }
         (float, float) Own(Vector3 p, Vector3 n)
