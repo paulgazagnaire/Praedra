@@ -24,7 +24,7 @@ public class SpaceAttackTests
             if (Away(hand.Motion, enemy.Motion) < hand.Class.LongReachMm) { Assert.Equal(0, hand.Thrust.Main); Assert.InRange(NoseOff(hand, enemy), 0, 3); }
         }
         Assert.Equal(0, hand.Motion.Speed);
-        Assert.InRange(Away(hand.Motion, enemy.Motion), 2050 * M, 2150 * M);
+        Assert.InRange(Away(hand.Motion, enemy.Motion), 1634 * M, 1750 * M); // pressed on to 75% of good range, not nearer than 70%
 
         // T47: the Rake comes to 1.5 km; the Mandate backs away with its bow on it
         b.Submit(SpaceOrder.Move(1, (0, hand.Motion.Ymm + 1500 * M)));
@@ -33,6 +33,29 @@ public class SpaceAttackTests
         Assert.True(nearest < 1700 * M);
         Assert.InRange(Away(hand.Motion, enemy.Motion), 1630 * M, 2333 * M);
         Assert.InRange(NoseOff(hand, enemy), 0, 1);
+    }
+
+    // m7-space-battle T66: a bow-on ship does not park. The duel of the first scene, three minutes from good range on
+    [Fact]
+    public void TheMandatePressesOnWithItsBowOnTheTarget()
+    {
+        var b = SB.Create(First, Sheet, 1);
+        foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+        SpaceShip hand = b.Ships[0], enemy = b.Ships[2];
+        while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 1500); }
+        int still = 0, bow = 0;
+        long flown = 0;
+        for (int t = 0; t < 1800; t++)
+        {
+            b.Step();
+            long v = hand.Motion.Speed;
+            flown += v / 1000;
+            if (v < 500_000) still++; // 5 m/s
+            if (NoseOff(hand, enemy) <= 45) bow++;
+        }
+        Assert.InRange(still, 0, 1800 * 25 / 100);
+        Assert.InRange(bow, 1800 * 75 / 100, 1800);
+        Assert.InRange(flown, 3500 * M, 8000 * M);
     }
 
     // m7-space-battle T48: glide, burn round, glide. Without rocks, the three minutes after the first pass begins

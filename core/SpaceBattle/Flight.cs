@@ -96,5 +96,5 @@ public static class Flight
     }
 
     /// <summary>How far a ship slides, at most, when it brakes from now on (millimetres, rounded up). rule: m7-space-battle §6.3</summary>
-    public static long Slide(SpaceClass c, long speed) => (long)((Int128)speed * speed / (2 * c.Push) / 1000) + 2;
+    public static long Slide(SpaceClass c, long speed) => speed * speed / (2 * c.Push) / 1000 + 2;
 }

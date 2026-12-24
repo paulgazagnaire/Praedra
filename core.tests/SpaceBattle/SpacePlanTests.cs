@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 8245197031363930749;
+    private const ulong DuelHash = 4748585340672207759;
 
     private static SB Duel()
     {
@@ -30,6 +30,9 @@ public class SpacePlanTests
     [Fact] public void RandomRunsNobodyIsTouched() => NobodyIsTouched(Some);
     [Fact] public void RandomRunsEverybodyArrives() => EverybodyArrives(Some);
     [Fact] public void RandomRunsFlySmoothly() => FlySmoothly(Some);
+
+    // m7-space-battle T14, T15: the same with attacks, escorts and engine hits among the orders, down to drifting ships
+    [Fact] public void ACrowdThatAttacksDoesNotTouch() => NobodyIsTouched(SpaceRuns.Random(5000, 12, null, true));
 
     // m7-space-battle T6, T14, T15, T20, T59 in full
     [Fact]
@@ -266,6 +269,26 @@ public class SpacePlanTests
         Assert.Equal(0, b.Ships[0].Motion.Xmm);
     }
 
+    // m7-space-battle T67: the work of a tick is counted, and an order still gets its first answer within two ticks
+    [Fact]
+    public void NoTickFliesMoreAheadThanItsShare()
+    {
+        const int longest = 9000; // one trial flight, at most, runs over
+        var b = Duel();
+        long before = 0;
+        var rng = new GameRng(5);
+        for (int t = 1; t <= 2400; t++)
+        {
+            if (t % 100 == 0) foreach (var s in b.Ships) b.Submit(SpaceOrder.Move(s.Id, RandomPlace(rng)));
+            var were = b.Ships.Select(s => s.Motion).ToArray();
+            b.Step();
+            Assert.InRange(b.PlanSteps - before, 0, Sheet.Params.PlanStepsPerTick + longest);
+            before = b.PlanSteps;
+            if (t < 200 || t % 100 != 1) continue; // two ticks after the four orders each ship does something
+            foreach (var s in b.Ships) Assert.True(s.Thrust != Thrust.None || s.Motion.W != were[s.Id].W || s.CurrentPlan != null, $"ship {s.Id} at {t}");
+        }
+    }
+
     // m7-space-battle T65: a preview of any order changes nothing, and what it shows is what is flown
     [Fact]
     public void PreviewsChangeNothingAndAreWhatIsFlown()
@@ -284,14 +307,22 @@ public class SpacePlanTests
         }
 
         // the fight goes on, one new order every 2 seconds
+        int same = 0;
         for (int n = 0; n < 16; n++)
         {
             var o = OrdersFor(n % 4)[n / 4];
-            var shown = left.Preview(o)!;
+            var shown = left.Preview(o);
+            var old = left.Ships[o.Ship].CurrentPlan;
             left.Submit(o); left.Step();
-            Assert.Equal(shown.Mark, left.Ships[o.Ship].CurrentPlan!.Mark);
+            var ship = left.Ships[o.Ship];
+            Assert.NotNull(shown);
+            if (ship.HeldBy >= 0 || ship.CurrentPlan == old) continue; // held back at once, or no way found in this tick's share of the work yet
+            Assert.Equal(shown.Mark, ship.CurrentPlan!.Mark);
+            same++;
             for (int t = 0; t < 20; t++) left.Step();
         }
+
+        Assert.InRange(same, 13, 16);
 
         static SpaceOrder[] OrdersFor(int ship) => new[]
         {
@@ -349,7 +380,7 @@ public class SpacePlanTests
         foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
         var states = new List<Motion[]> { b.Ships.Select(s => s.Motion).ToArray() };
         for (int t = 0; t < 600; t++) { b.Step(); states.Add(b.Ships.Select(s => s.Motion).ToArray()); }
-        b.Log!.End(b, "none", "cap");
+        b.Log!.End(b);
         var lines = b.Log.Lines.Select(l => JsonDocument.Parse(l).RootElement).ToList();
         Assert.Equal("praedra-space", lines[0].GetProperty("log").GetString());
         Assert.Equal(4, lines[0].GetProperty("ships").GetArrayLength());

@@ -20,6 +20,7 @@ internal struct StateMark
     {
         if (o == null) { Add(-1); return; }
         Add(o.Ship); Add((int)o.Kind); Add(o.Target); Add(o.Facing ?? -1);
+        if (o.Kind == SpaceOrderKind.Escort) Add(o.Bearing); else if (o.Kind == SpaceOrderKind.Behaviour) Add((int)o.Behaviour);
         if (o.Points.IsDefault) return;
         Add(o.Points.Length);
         foreach (var (x, y) in o.Points) { Add(x); Add(y); }

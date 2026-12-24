@@ -1,0 +1,84 @@
+using Praedra.Core.TacticalBattle;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>A ship as the damage arithmetic sees it: thousandths of a point.</summary>
+public readonly record struct Fighting(SpaceClass Class, long Hull, long Shield, int WeaponHits)
+{
+    public bool ShieldUp => Shield > 0;
+}
+
+/// <summary>
+/// The damage arithmetic of the older battle (m7-battle-tactical §10), copied: thousandths, no floating point. T40 holds it against the original.
+/// rule: m7-space-battle §12
+/// </summary>
+public static class SpaceDamage
+{
+    /// <summary>A system is gone after this many hits.</summary>
+    public const int Broken = 4;
+
+    /// <summary>Shells that are left after weapon hits. rule: m7-space-battle §11.6</summary>
+    public static int ShellsLeft(int shells, int weaponHits) => weaponHits >= Broken ? 0 : shells * (Broken - weaponHits) / Broken;
+
+    /// <summary>Hull in thousandths of the full hull.</summary>
+    public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
+
+    /// <summary>What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield, or no more than the deflection.</summary>
+    public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp)
+    {
+        if (!shieldUp) return shotMilli * w.VsHull / Milli.One;
+        if (w.Gun == GunKind.Ciws) return 0;
+        long x = shotMilli * w.VsShield / Milli.One;
+        return x <= target.DeflectionMilli ? 0 : x;
+    }
+
+    /// <summary>One shell lands: what the shield loses, what the hull loses, or it bounces. rule: m7-space-battle §12.6</summary>
+    public static (long Shield, long Hull, bool Bounced) Strike(SpaceWeapon w, long damage, int percent, SpaceClass target, long shield)
+    {
+        long hull = damage * w.VsHull / Milli.One * percent / 100;
+        if (shield <= 0) return (0, hull, false);
+        long x = damage * w.VsShield / Milli.One;
+        if (w.Gun == GunKind.Ciws || x <= target.DeflectionMilli) return (0, 0, true);
+        x = x * percent / 100;
+        // the share of the shell that the shield no longer holds goes on into the hull
+        return x <= shield ? (x, 0, false) : (shield, hull * (x - shield) / x, false);
+    }
+
+    /// <summary>The most the shield can hold at this hull.</summary>
+    public static long ShieldCap(SpaceClass c, long hull) => c.ShieldMilli * HullRatio(hull, c) / Milli.One;
+
+    /// <summary>What comes back in a second. rule: m7-space-battle §12.7</summary>
+    public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
+
+    /// <summary>Damage a second of one side against a target, hit chance counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
+    public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0)
+    {
+        long sum = 0;
+        foreach (var b in by.Class.Batteries)
+        {
+            if (b.Arc != arc || b.ReachMm < reachMm) continue;
+            var w = data.Weapon(b.Gun);
+            long v = Worth(w, b.ShotMilli, target.Class, target.ShieldUp);
+            if (v <= 0) continue;
+            sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * w.HitMilli[(int)target.Class.Size] / Milli.One * 10 / b.ReloadTicks);
+        }
+        return sum;
+    }
+
+    /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each. rule: m7-space-battle §11.7 (Today)</summary>
+    public static long Threat(SpaceData data, in Fighting ship, IEnumerable<Fighting> to)
+    {
+        long sum = 0, cost = 0;
+        foreach (var t in to)
+        {
+            long best = 0;
+            foreach (var arc in new[] { GunArc.Bow, GunArc.Port, GunArc.Starboard }) best = Math.Max(best, PerSecond(data, ship, arc, t));
+            sum += t.Class.Cost * best; cost += t.Class.Cost;
+        }
+        return cost == 0 ? 0 : sum / cost;
+    }
+
+    /// <summary>The target score: threat x the share of the target that <paramref name="perSecond"/> takes away in the time looked at. rule: m7-space-battle §11.7 (Today)</summary>
+    public static long Score(SpaceData data, long threat, long perSecond, in Fighting target) =>
+        threat * Math.Min(1000, perSecond * data.Params.TargetHorizonS * 1000 / Math.Max(1, target.Hull + target.Shield));
+}

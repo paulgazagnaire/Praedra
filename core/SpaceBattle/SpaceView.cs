@@ -1,0 +1,57 @@
+using System.Collections.Immutable;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>One battery of a ship of one's own: its next turn, and at whom. rule: m7-space-battle §17.2</summary>
+public readonly record struct GunView(GunArc Arc, GunKind Gun, int ShellsLeft, int Target, int NextTurn);
+
+/// <summary>
+/// One ship as a side may know it. An enemy has no order, no plan and no guns here; what is broken on it can be seen. Thousandths of a point.
+/// rule: m7-space-battle §17.2
+/// </summary>
+public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Thrust, long Hull, long Shield, int SeenBy, int State, ImmutableArray<int> Systems)
+{
+    public int Side => Class.Side;
+    public SpaceOrder? Order { get; init; }
+    public Plan? Plan { get; init; }
+    public SpaceBehaviour? Behaviour { get; init; }
+    public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
+    public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
+}
+
+/// <summary>Where an enemy was when it went out of sight. rule: m7-space-battle §13.6</summary>
+public sealed record MarkView(int Id, SpaceClass Class, Motion Motion, int Tick);
+
+/// <summary>What one side knows after a tick; side null = everything, for the film and the log. It is a copy: a battle that goes on does not change it. rule: m7-space-battle §17.2</summary>
+public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene Scene, ImmutableArray<ShipView> Ships, ImmutableArray<MarkView> Marks, SpaceResult? Result)
+{
+    public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
+}
+
+public sealed partial class SpaceBattle
+{
+    /// <summary>What this side knows now. rule: m7-space-battle §17.2</summary>
+    public SpaceView View(int? side)
+    {
+        var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
+        {
+            var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray());
+            return side == null || s.Side == side
+                ? v with { Order = s.Order, Plan = s.Plan, Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+        });
+        var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
+        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result);
+    }
+
+    private GunView GunOf(SpaceShip s, int i, GunState g)
+    {
+        var b = s.Class.Batteries[i];
+        return new GunView(b.Arc, b.Gun, SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)), g.Booked.Count > 0 ? g.Booked[0].Target : -1, g.Turns.Length == 0 ? -1 : Math.Max(Tick, Due(g, b, 0)));
+    }
+
+    /// <summary>What a ship sees now. rule: m7-space-battle §13.2, §17.4</summary>
+    public IReadOnlyList<(long X, long Y)> Outline(int ship) => OutlineAt(ship, _ships[ship].M.Xmm, _ships[ship].M.Ymm);
+
+    /// <summary>What a ship would see from this place, in millimetres.</summary>
+    public IReadOnlyList<(long X, long Y)> OutlineAt(int ship, long x, long y) => Sight.Outline(Sight.From(_ships[ship].Class, x, y));
+}
