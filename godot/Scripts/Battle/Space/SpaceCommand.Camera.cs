@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// Where the camera goes by itself (59-played-again, points 1, 3 and 5): at the first contact so that everybody is in the picture, with the ship that is followed, and to the last ship that dies. A hand on the trackpad always wins.
+// Where the camera goes by itself (59-played-again, points 1, 3 and 5): at the first contact so that everybody is in the picture, with the ship that is followed, and to the ship whose end ends the battle. What it does during the fight is in SpaceCommand.Fight.cs. A hand on the trackpad always wins.
 public partial class SpaceCommand
 {
     // ---------------------------------------------------------------- what a camera would see
@@ -26,32 +26,34 @@ public partial class SpaceCommand
     }
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
-    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most) => Frame(ships, most, 32) ?? Frame(ships, most, 10);
-    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
+    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Kind.Length * RingWide)).ToArray(); Rect2[] Blocks() => Taken().Append(_helpPlace).ToArray(); const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
+    (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
-        var all = ships.Select(i => (At: _s.Ships[i].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[i].Kind.Length * RingWide)).ToArray(); var size = GetViewportRect().Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var picture = new Rect2(Vector2.Zero, size); var blocks = Taken().Append(_helpPlace).ToArray();
-        if (all.Length == 0) return null; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60;
-        if (Room(From(_eye.Across, _eye.Turn), _eye.Look, _eye.Across) >= enough * k) return (_eye.Look, _eye.Across);
-        for (float across = Math.Min(_eye.Across, most); ; across = Math.Min(most, across * 1.06f))
+        if (all.Length == 0) return null; if (Spare(all, blocks, From(from.Across, _eye.Turn), from.Look, from.Across, enough * Tall) >= enough * Tall) return from;
+        for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f)) { if (Best(all, blocks, across, enough * Tall) is { } look) return (look, across); if (across >= most) return null; }
+    }
+    /// <summary>The best place to look at from so wide, with all of them in the free part; nothing when there is none.</summary>
+    Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough)
+    {
+        var size = GetViewportRect().Size; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60; var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
+        for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
-            var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
-            for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
-            {
-                var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Room(lens, look, across); if (room < enough * k) continue;
-                float worth = Math.Min(room, Good * k) - 0.12f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
-            }
-            if (best.Worth > float.NegativeInfinity) return (best.Look, across); if (across >= most) return null;
+            var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
+            float worth = Math.Min(room, Good * Tall) - 0.12f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
         }
-        // the least distance of any circle with its name to the picture's edge or to something that is written; below nothing: it lies under it
-        float Room(Lens lens, Vector3 look, float across)
+        return best.Worth > float.NegativeInfinity ? best.Look : null;
+    }
+    /// <summary>The least distance of any circle with its name to the picture's edge or to something that is written; below nothing: it lies under it. Once it is less than enough nobody needs it exactly.</summary>
+    float Spare((Vector3 At, float Reach)[] all, Rect2[] blocks, Lens lens, Vector3 look, float across, float enough)
+    {
+        var size = lens.Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), least = 1e9f, metre = size.X / across; foreach (var (at, reach) in all)
         {
-            float least = 1e9f, metre = size.X / across; foreach (var (at, reach) in all)
-            {
-                var p = lens.See(look, at); float r = reach * metre; var box = new Rect2(p.X - r, p.Y - r * flat, 2 * r, 2 * r * flat).GrowSide(Godot.Side.Bottom, 34 * k); least = Math.Min(least, Math.Min(Math.Min(box.Position.X, box.Position.Y), Math.Min(size.X - box.End.X, size.Y - box.End.Y)));
-                foreach (var b in blocks) least = Math.Min(least, Math.Max(Math.Max(b.Position.X - box.End.X, box.Position.X - b.End.X), Math.Max(b.Position.Y - box.End.Y, box.Position.Y - b.End.Y)));
-            }
-            return least;
+            var p = lens.See(look, at); float r = reach * metre; var box = new Rect2(p.X - r, p.Y - r * flat, 2 * r, 2 * r * flat).GrowSide(Godot.Side.Bottom, 34 * k); least = Math.Min(least, Math.Min(Math.Min(box.Position.X, box.Position.Y), Math.Min(size.X - box.End.X, size.Y - box.End.Y)));
+            foreach (var b in blocks) least = Math.Min(least, Math.Max(Math.Max(b.Position.X - box.End.X, box.Position.X - b.End.X), Math.Max(b.Position.Y - box.End.Y, box.Position.Y - b.End.Y))); if (least < enough) return least;
         }
+        return least;
     }
 
     // ---------------------------------------------------------------- the ship that is followed
@@ -62,7 +64,7 @@ public partial class SpaceCommand
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
     {
-        if (_chosen.Count == 0) return; Did("follow"); _with = _chosen.ToArray(); _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (_chosen.Count == 0) return; Sends(); Did("follow"); _with = _chosen.ToArray(); _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
     }
     /// <summary>For the check: whom the camera follows, and the place it wants to look at for that.</summary>
     public (int[] Ships, Vector3? At) Following => _eye.Follows ? (_with, Followed()) : ([], null);
@@ -94,11 +96,11 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there.</summary>
+    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); float most = Math.Max(Most, _eye.Across);
-        var to = Frame([.. own, .. foes], most) ?? Frame([.. own, foe], most) ?? Frame([one, foe], most) ?? Frame([one, foe], _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
+        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Max(Most, from.Across);
+        var to = Frame([.. own, .. foes], from, most) ?? Frame([.. own, foe], from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
 
@@ -108,11 +110,10 @@ public partial class SpaceCommand
     /// <summary>For the check: the ship the camera went to when the battle was decided, and when the card comes.</summary>
     public int LastShip => _last1; public float CardAt => _cardAt; public float CardTop => CardFrom;
 
-    /// <summary>The battle is decided (point 1): list and panel are gone, nobody gives orders any more, and the camera glides to the ship that died last. While it bursts it has the whole picture; just before the card comes the picture moves on until the wreck stands in the middle of what the card leaves free.</summary>
+    /// <summary>The battle is decided (point 1): list and panel are gone, nobody gives orders any more, and the camera glides to the ship that counted: the biggest one that has fallen within the last quarter of a minute, whatever ended the battle: a side that can hurt nobody any more gives up so long after its last big ship (68-camera-and-last-points, A3 and A7).</summary>
     void Finale()
     {
-        float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); var dead = _log.Deaths.Where(d => at - d.At < 1).OrderByDescending(d => d.At).ThenByDescending(d => _log.Ships[d.Ship].Length).Select(d => d.Ship).ToArray(); if (_view.Result.Reason != Rules.SpaceEndReason.Destroyed || dead.Length == 0) { _cardAt = at + EndWaits; return; }
-        _last1 = dead[0]; float l = _s.Ships[_last1].Kind.Length, across = Math.Clamp(_eye.Across, l / MostWide, l / LeastWide); _cardAt = at + SpaceWar.Burns(l) + EndWaits;
-        _eye.Go(across: across, takes: Glides, near: true, follow: () => _s.Ships[_last1].Flight.Pose(_clock).Origin with { Y = 0 } - From(across, _eye.Turn).On(GetViewportRect().Size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(GetViewportRect().Size.Y * Bursts, CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1))));
+        float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown);
+        _cardAt = at + EndWaits; if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Kind.Length) + EndWaits); if (_last1 != shown) ToWreck(_last1);
     }
 }

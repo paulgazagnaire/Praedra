@@ -36,19 +36,32 @@ public sealed class SpaceEye
     /// <summary>A move by key, button or double click. follow: it ends at a place that itself moves, and stays with it. near: the end of a battle may be looked at from nearer than a hand can go. arc: on the way it goes back by such a share, for a long way over the field.</summary>
     public void Go(Vector3? look = null, float? across = null, float turn = 0, Func<Vector3?> follow = null, float takes = Takes, bool near = false, float arc = 0)
     {
-        _takes = takes; _arc = arc;         _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
+        _takes = takes; _arc = arc; _drift = default; _widens = 0; _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
     }
+    /// <summary>It drifts there by itself, soft at both ends, for as long as this is called: quick is how fast, in 1 a second; it never goes faster than fastest, a share of the picture a second, coming nearer included. Nowhere to go: it comes to rest at once, but without a jerk.</summary>
+    public void Drift((Vector3 Look, float Across)? to, float quick, float fastest, float dt)
+    {
+        if (_t < 1 || _follow != null) return; float wide = MathF.Log(_across); const float Brakes = 0.1f, Fine = 0.02f; // seconds
+        for (float left = dt; left > 0; left -= Fine)
+        {
+            float step = Math.Min(left, Fine); if (to is { } goal) { _drift += ((goal.Look - _look) * quick * quick - _drift * 2 * quick) * step; _widens += ((MathF.Log(goal.Across) - wide) * quick * quick - _widens * 2 * quick) * step; } else { float k = MathF.Exp(-step / Brakes); _drift *= k; _widens *= k; } float fast = _drift.Length() / MathF.Exp(wide) + Math.Abs(_widens); if (fast > fastest) { _drift *= fastest / fast; _widens *= fastest / fast; } _look += _drift * step; wide += _widens * step;
+        }
+        _across = Math.Min(MathF.Exp(wide), Whole.Across); Keep();
+    }
+    Vector3 _drift; float _widens; // metres a second, and its logarithm
+
     public void ShowWhole() => Go(Whole.Look, Whole.Across);
 
     /// <summary>Fingers during a move: they take the picture as it is. On the way to a ship that is followed they change only the end of the way, else the picture would jump there.</summary>
     void Grab() { if (_follow == null) Take(); }
     void Take() { if (_t < 1) { _t = 1; _look = Look; _across = Across; _turn = Turn; } }
 
-    /// <summary>It never leaves the field: the wider the picture, the nearer its middle stays to the middle of the field.</summary>
+    const float Past = 1500; // so many metres over the edge it may look: nobody runs into a wall
+    /// <summary>It never gets lost: the wider the picture, the nearer its middle stays to the middle of the field.</summary>
     void Keep() => _look = Within(_look, _across);
     public Vector3 Within(Vector3 look, float across)
     {
-        float wide = Math.Clamp((across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = SpaceLook.FieldRadius * (1 - wide); var middle = Whole.Look * wide; var off = look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; return middle + off;
+        float wide = Math.Clamp((across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = (SpaceLook.FieldRadius + Past) * (1 - wide); var middle = Whole.Look * wide; var off = look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; return middle + off;
     }
 
     public void Step(float dt)

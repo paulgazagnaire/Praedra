@@ -174,10 +174,6 @@ public sealed record SpaceParams
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 
-    /// <summary>For the player's screen only: the battle stops once by itself when the first enemy comes into sight. Admiral (57 §2). rule: m7-space-battle §17</summary>
-    public bool StopAtFirstContact { get; init; } = true;
-    /// <summary>For the picture only: how many slugs a second leave each close-in gun. No rule counts them. Admiral (order 60). rule: m7-space-battle §17</summary>
-    public int CiwsSlugsPerSecond { get; init; } = 30;
     /// <summary>A squadron flies between this share of its top speed and all of it, and goes from the one to the other in so many ticks. Admiral (62 B3), DEFAULT. rule: m7-space-battle §14.2</summary>
     public int FighterLeastPercent { get; init; } = 50;
     public int FighterBurnTicks { get; init; } = 20;
