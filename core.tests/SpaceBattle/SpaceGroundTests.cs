@@ -1,0 +1,193 @@
+using System.Collections.Immutable;
+using Praedra.Core.Data;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Places and fleets apart from each other, ships that start hurt, and the record of such a battle. rule: m7-space-battle §20 (77-ground-and-specials part A)</summary>
+public class SpaceGroundTests
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+    private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ", "Mandate", "Mandate", "Writ", "Mandate", "Mandate", "Writ");
+    private static readonly SpaceFleet Collective = SpaceFleet.Of("Wasp", "Rake", "Rake", "Wasp", "Rake", "Rake", "Rake", "Wasp");
+
+    private static SpaceGround Shallows => SpaceGround.Load(Design, "shallows");
+
+    // m7-space-battle T200: the first place is the field of the scene `first`, circle for circle; every file of the folder is a place, in the order of their names
+    [Fact]
+    public void ThePlacesOfTheFolder()
+    {
+        var first = Scene("first");
+        Assert.Equal(first.RadiusMm, Shallows.RadiusMm);
+        Assert.Equal(first.RockCircles, Shallows.Rocks.SelectMany(r => r.Circles));
+        Assert.Equal(first.Rocks.Select(r => (r.Id, r.Size, r.Look)), Shallows.Rocks.Select(r => (r.Id, r.Size, r.Look)));
+        Assert.Equal(first.Gas.SelectMany(g => g.Circles), Shallows.Gas.SelectMany(g => g.Circles));
+        var all = SpaceGround.All(Design);
+        Assert.Contains("shallows", all.Select(g => g.Id));
+        Assert.Equal(all.Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(g => g.Id));
+        Assert.Equal(Directory.GetFiles(Path.Combine(Design, SpaceGround.Folder), "*.csv").Length, all.Length);
+    }
+
+    // m7-space-battle T200: a file that is no place says why
+    [Theory]
+    [InlineData("p,field,0,,0,0,7500,,x\np,side,0,,0,-5000,,0,x", "side 1")]
+    [InlineData("p,side,0,,0,-5000,,0,x\np,side,1,,0,5000,,180,x", "no field")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,side,0,,0,-5000,,0,x\np,side,1,,0,8000,,180,x", "off the field")]
+    [InlineData("p,field,0,,0,0,7500,,x\nq,rock,0,small,0,0,100,,x", "not 'q'")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,ship,0,Writ,0,0,,0,x", "no 'ship'")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,rock,0,small,0,0,0,,x", "above 0")]
+    public void AFileThatIsNoPlace(string rows, string why)
+    {
+        var e = Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse("scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source\n" + rows + "\n", "test"), "p"));
+        Assert.Contains(why, e.Message);
+    }
+
+    // m7-space-battle T201: with an Edict the field is 22 km across; a rock moves out as one body round the point it is drawn at and grows by a fifth, and the drawn rock does the same
+    [Fact]
+    public void AWideField()
+    {
+        foreach (var g in SpaceGround.All(Design))
+        {
+            var w = g.Wide;
+            Assert.True(w.IsWide);
+            Assert.Same(w, w.Wide);
+            Assert.Equal(g.RadiusMm * 22 / 15, w.RadiusMm);
+            foreach (var (a, b) in g.Rocks.Concat(g.Gas).Zip(w.Rocks.Concat(w.Gas)))
+            {
+                var (from, to) = (a.Middle, b.Middle);
+                Assert.InRange(to.X - from.X * 22 / 15, -1000, 1000); // a look is in whole metres
+                Assert.InRange(to.Y - from.Y * 22 / 15, -1000, 1000);
+                foreach (var (p, q) in a.Circles.Zip(b.Circles))
+                {
+                    Assert.Equal(p.R * 12 / 10, q.R);
+                    Assert.InRange(q.X - to.X - (p.X - from.X) * 12 / 10, -1000, 1000);
+                    Assert.InRange(q.Y - to.Y - (p.Y - from.Y) * 12 / 10, -1000, 1000);
+                }
+            }
+        }
+        Assert.Equal(11_000_000, Shallows.Wide.RadiusMm);
+        Assert.Equal("""{"shape":211,"at":[-5676,4092,-486],"r":1836,"stretch":[1.2,0.8,0.95],"turn":[0.3,0.7,0.1]}""", Shallows.Wide.Rocks[0].Look);
+    }
+
+    // m7-space-battle T202: two fleets of eight in every place, either side at either start, forty numbers: nobody in a rock, in gas or too near to somebody, bows to the enemy; the same number, the same places
+    [Fact]
+    public void WhereTheShipsStand()
+    {
+        foreach (var g in SpaceGround.All(Design).SelectMany(g => new[] { g, g.Wide }))
+            foreach (var (one, two) in new[] { (Hand, Collective), (Collective, Hand) })
+            {
+                var seen = new HashSet<string>();
+                for (ulong n = 0; n < 40; n++)
+                {
+                    var s = SpaceScene.Of(g, one, two, 1, n, Real);
+                    Assert.Null(SB.NoStart(s, Real));
+                    Assert.Equal(s.Ships.Select(x => (x.Class, x.X, x.Y, x.Heading, x.Escorts, x.Bearing)), SpaceScene.Of(g, one, two, 1, n, Real).Ships.Select(x => (x.Class, x.X, x.Y, x.Heading, x.Escorts, x.Bearing)));
+                    Assert.True(seen.Add(string.Join(' ', s.Ships.Select(x => (x.X, x.Y)))), $"{g.Id}: {n} is a start there was before");
+                    foreach (var (x, i) in s.Ships.Select((x, i) => (x, i)))
+                    {
+                        Assert.All(g.Gas.SelectMany(q => q.Circles), q => Assert.True(SpaceMath.Length(x.X - q.X, x.Y - q.Y) >= q.R + Real[x.Class].LengthMm / 2));
+                        Assert.InRange(Math.Abs(SpaceMath.Delta(g.Sides[i < 8 ? 0 : 1].Heading, x.Heading)), 0, 10 * Deg);
+                        Assert.Equal(i < 8, SpaceMath.Length(x.X - g.Sides[0].X, x.Y - g.Sides[0].Y) < SpaceMath.Length(x.X - g.Sides[1].X, x.Y - g.Sides[1].Y));
+                    }
+                }
+            }
+    }
+
+    // m7-space-battle T202: on an open field: the biggest in the middle, 1.3 km apart, side by side; scouts 2 km ahead, each with a big one of its own
+    [Fact]
+    public void TheLineUp()
+    {
+        var open = Shallows with { Rocks = ImmutableArray<SpaceShape>.Empty, Gas = ImmutableArray<SpaceShape>.Empty };
+        var s = SpaceScene.Of(open, SpaceFleet.Of("Mandate", "Writ", "Mandate", "Writ", "Mandate"), SpaceFleet.Of("Wasp", "Wasp"), 0, 0, Real).Ships;
+        var side = open.Sides[0];
+        Assert.Equal((side.X, side.Y), (s[0].X, s[0].Y));
+        Assert.Equal(new[] { -1300 * M, 1300 * M }, new[] { s[2].X - side.X, s[4].X - side.X }.Order());
+        Assert.All(new[] { 0, 2, 4 }, i => Assert.Equal((side.Y, 0, -1), (s[i].Y, s[i].Heading, s[i].Escorts)));
+        Assert.All(new[] { 1, 3 }, i => Assert.Equal(side.Y + 2000 * M, s[i].Y));
+        Assert.Equal(2, new[] { s[1].Escorts, s[3].Escorts }.Distinct().Count());
+        Assert.All(s.Skip(5), w => Assert.Equal(open.Sides[1].Y, w.Y)); // nobody to be ahead of
+    }
+
+    // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`
+    [Fact]
+    public void TheFirstFourStandWhereTheyAlwaysDid()
+    {
+        var s = SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, Real).Ships;
+        Assert.Equal(Scene("first").Ships.Select(x => (x.Class, x.X, x.Y, x.Heading)), s.Select(x => (x.Class, x.X, x.Y, x.Heading)));
+    }
+
+    // m7-space-battle T203: who can meet
+    [Fact]
+    public void WhoCannotMeet()
+    {
+        SpaceScene Of(SpaceFleet a, SpaceFleet b, int attacker = -1) => SpaceScene.Of(Shallows, a, b, attacker, 0, Real);
+        var rake = SpaceFleet.Of("Rake");
+        Assert.Throws<ArgumentException>(() => Of(SpaceFleet.Of(), rake));
+        Assert.Throws<ArgumentException>(() => Of(SpaceFleet.Of(Enumerable.Repeat("Writ", 9).ToArray()), rake));
+        Assert.Throws<ArgumentException>(() => Of(SpaceFleet.Of("Writ", "Wasp"), rake));
+        Assert.Throws<ArgumentException>(() => Of(SpaceFleet.Of("Wasp"), rake));
+        Assert.Throws<ArgumentException>(() => Of(SpaceFleet.Of("Writ"), rake, 2));
+        Assert.Equal(1, Of(rake, SpaceFleet.Of("Writ")).FirstSide);
+    }
+
+    // m7-space-battle T204: a ship starts as hurt as it is, and its shield as full as the hull that is left allows; with a dead generator it has none, with dead engines it lies there
+    [Fact]
+    public void ShipsThatStartHurt()
+    {
+        var fleet = new SpaceFleet(ImmutableArray.Create(
+            new FleetShip("Mandate") { HullMilli = 1_100_000, Hits = ImmutableArray.Create(0, 2, 0, 0, 4) },
+            new FleetShip("Mandate") { Hits = ImmutableArray.Create(4, 0, 0, 4, 0) }));
+        var b = SB.Create(SpaceScene.Of(Shallows, fleet, SpaceFleet.Of("Rake"), 1, 0, Real), Real, 1);
+        ShipView Ship(int id) => b.View(0).Ship(id)!;
+        Assert.Equal((1_100_000, SpaceDamage.ShieldCap(Real["Mandate"], 1_100_000), "jump"), (Ship(0).Hull, Ship(0).Shield, Ship(0).CannotLeave));
+        Assert.Equal(new[] { 0, 2, 0, 0, 4 }, Ship(0).Systems);
+        Assert.Equal((Real["Mandate"].HullMilli, 0, "engines"), (Ship(1).Hull, Ship(1).Shield, Ship(1).CannotLeave));
+        b.Submit(SpaceOrder.Move(0, (0, 0))); b.Submit(SpaceOrder.Move(1, (0, 0)));
+        var from = (Ship(1).Motion.Xmm, Ship(1).Motion.Ymm);
+        for (int k = 0; k < 100; k++) b.Step();
+        Assert.True(Ship(0).Motion.Speed > 0);
+        Assert.Equal((from, 0), ((Ship(1).Motion.Xmm, Ship(1).Motion.Ymm), Ship(1).Shield));
+    }
+
+    // m7-space-battle T205: the record of such a battle names the place, both fleets as they came, who attacked and the number; it is fought again from there, and the same fleets from another start
+    [Fact]
+    public void ItsRecord()
+    {
+        var hand = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { HullMilli = 2_000_000, Hits = ImmutableArray.Create(1, 0, 3, 0, 0), Squadrons = ImmutableArray.Create("Sickle", "Gleaner") }, new FleetShip("Writ"), new FleetShip("Writ")));
+        var b = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Rake", "Rake", "Wasp"), hand, 1, 7, Real), Real, 3);
+        var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+        while (b.Result == null && b.Tick < 1500) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+        var record = SpaceRecord.Of(b.Record.Lines());
+        Assert.Equal(("shallows", 7UL, (false, 1, 1)), (record.Scene, record.Start, record.Set));
+        var again = record.Again(Design, Real);
+        Assert.Null(record.PartsAt);
+        Assert.Equal((b.Tick, b.StateHash()), (again.Tick, again.StateHash()));
+        Assert.Equal(b.Record.Lines(), again.Record.Lines());
+        var fleet = again.Scene.Fleet(0, Real).Ships;
+        Assert.Equal(hand.Ships.Select(s => (s.Class, s.HullMilli)), fleet.Select(s => (s.Class, s.HullMilli)));
+        Assert.Equal(hand.Ships[0].Hits.AsEnumerable(), fleet[0].Hits); Assert.Equal(hand.Ships[0].Squadrons.AsEnumerable(), fleet[0].Squadrons);
+        var other = again.Scene.Start(8, Real);
+        Assert.Equal((8UL, 1, 1, "shallows"), (other.Number, other.Attacker, other.FirstSide, other.Ground!.Id));
+        Assert.Equal(again.Scene.Start(7, Real).Ships.Select(s => (s.X, s.Y, s.Heading)), b.Scene.Ships.Select(s => (s.X, s.Y, s.Heading)));
+        Assert.NotEqual(other.Ships.Select(s => (s.X, s.Y)), b.Scene.Ships.Select(s => (s.X, s.Y)));
+    }
+
+    // m7-space-battle T206: what is left of a fleet goes on to the next place as it is
+    [Fact]
+    public void WhatIsLeftFightsOn()
+    {
+        var b = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, Real), Real, 1);
+        var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+        while (b.Result == null) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+        int won = b.Result!.Winner;
+        var left = b.View(won).Ships.Where(s => s.Side == won).ToList();
+        var next = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of(left), won == 0 ? SpaceFleet.Of("Rake") : SpaceFleet.Of("Mandate"), won, 0, Real), Real, 2);
+        Assert.Equal(left.Select(s => (s.Class.Name, s.Hull)), next.Ships.Take(left.Count).Select(s => (s.Class.Name, s.Hull)));
+        Assert.All(left.Zip(next.Ships), p => Assert.Equal(p.First.Systems, Enum.GetValues<SpaceSystem>().Select(k => p.Second.Hits(k))));
+        Assert.True(left.Any(s => s.Hull < s.Class.HullMilli), "a battle that hurts nobody shows nothing");
+    }
+}

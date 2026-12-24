@@ -58,17 +58,19 @@ public sealed partial class SpaceBattle
 
     private static SpaceShip[] Muster(SpaceScene scene, SpaceData data)
     {
-        var all = new SpaceShip[scene.Squadrons.Length];
+        // those that a fleet has aboard, and those that a scene names one by one. rule: m7-space-battle §14.1, §20.3
+        var there = scene.Squadrons.Concat(scene.Ships.SelectMany((s, i) => s.Squadrons.Select(q => new SquadronStart(q, i)))).OrderBy(q => q.Carrier < 0 ? int.MaxValue : q.Carrier).ToArray();
+        var all = new SpaceShip[there.Length];
         for (int i = 0; i < all.Length; i++)
         {
-            var q = scene.Squadrons[i];
+            var q = there[i];
             var c = data[q.Class];
             if (c.Fighter is not { } kind) throw new ArgumentException($"{q.Class} is not a squadron.");
             bool aboard = q.Carrier >= 0;
             if (aboard)
             {
                 var ship = q.Carrier < scene.Ships.Length ? data[scene.Ships[q.Carrier].Class] : throw new ArgumentException($"There is no ship {q.Carrier}, the carrier of a {q.Class}.");
-                if (ship.Side != c.Side || scene.Squadrons.Count(x => x.Carrier == q.Carrier) > ship.Hangar) throw new ArgumentException($"A {ship.Name} has no room for the {q.Class}.");
+                if (ship.Side != c.Side || there.Count(x => x.Carrier == q.Carrier) > ship.Hangar) throw new ArgumentException($"A {ship.Name} has no room for the {q.Class}.");
             }
             var m = new Motion { X = q.X * 1000, Y = q.Y * 1000, H = q.Heading };
             long v = c.TopSpeed * data.Params.FighterLeastPercent / 100;

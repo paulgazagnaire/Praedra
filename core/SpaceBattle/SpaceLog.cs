@@ -19,6 +19,7 @@ public sealed class SpaceLog
         var s = new StringBuilder();
         s.Append("{\"log\":\"praedra-space\",\"v\":1,\"source\":\"Praedra.Core\",\"tickMs\":100,\"seed\":").Append(b.Seed);
         s.Append(",\"field\":{\"radius\":").Append(b.Scene.RadiusMm).Append('}');
+        if (b.Scene.Ground is { } g) s.Append(",\"ground\":{\"id\":\"").Append(g.Id).Append("\",\"wide\":").Append(g.IsWide ? 1 : 0).Append(",\"attacker\":\"").Append(Side(b.Scene.Attacker)).Append("\"}"); // rule: m7-space-battle §20.5
         Shapes("rocks", b.Scene.Rocks, true);
         Shapes("gas", b.Scene.Gas, false);
         s.Append(",\"cols\":[\"id\",\"x\",\"y\",\"h\",\"vx\",\"vy\",\"main\",\"jetDir\",\"jet\",\"turn\",\"hull\",\"shield\",\"seenBy\",\"state\"],\"ships\":[");

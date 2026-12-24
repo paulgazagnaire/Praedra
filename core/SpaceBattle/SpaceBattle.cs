@@ -235,12 +235,13 @@ public sealed partial class SpaceBattle
         for (int i = 0; i < _ships.Length; i++)
         {
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
+            Hurt(_ships[i], scene.Ships[i]);
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
         _fighters = Muster(scene, data);
         _units = _ships.Concat(_fighters).ToArray();
         Record = SpaceRecord.Of(this);
-        for (int i = 0; i < _ships.Length; i++) if (scene.Ships[i].Escorts >= 0) _inbox.Add(SpaceOrder.Escort(i, scene.Ships[i].Escorts));
+        for (int i = 0; i < _ships.Length; i++) if (scene.Ships[i].Escorts >= 0) _inbox.Add(SpaceOrder.Escort(i, scene.Ships[i].Escorts, scene.Ships[i].Bearing));
     }
 
     /// <summary>Why the ships of a scene cannot start where they stand; null when they can. rule: m7-space-battle §2.3</summary>
