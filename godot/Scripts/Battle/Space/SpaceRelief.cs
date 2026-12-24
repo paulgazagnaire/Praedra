@@ -19,9 +19,10 @@ public static class SpaceRelief
     /// <summary>Height (metres, red) and open sky (0 to 1, green); the horizons, a quarter turn = 1, direction w in layer w % 6, channel w / 6; and where the map lies: its corner (x, z) and one over its size (metres).</summary>
     public sealed record Map(ImageTexture Ground, Texture2DArray Horizon, Vector4 Frame, float Step);
 
-    public static Map Of(IReadOnlyList<(Vector3[] V, int[] Ix, byte[] Marks)> parts, Vector3 mid, Vector3 size)
+    /// <param name="grown">How many times life a fighter is drawn: its map is as much finer. 1 for ships.</param>
+    public static Map Of(IReadOnlyList<(Vector3[] V, int[] Ix, byte[] Marks)> parts, Vector3 mid, Vector3 size, float grown = 1)
     {
-        float step = Math.Max(0.5f, Math.Max(size.Z, size.X) / Long); int w = (int)MathF.Ceiling(size.X / step) + 2 * Rim, l = (int)MathF.Ceiling(size.Z / step) + 2 * Rim;
+        float step = Math.Max(0.5f / grown, Math.Max(size.Z, size.X) / Long); int w = (int)MathF.Ceiling(size.X / step) + 2 * Rim, l = (int)MathF.Ceiling(size.Z / step) + 2 * Rim;
         var from = new Vector2(-w * step / 2, -l * step / 2); var high = new float[w * l]; Array.Fill(high, float.NegativeInfinity);
         foreach (var (V, Ix, Marks) in parts)
             for (int t = 0; t < Ix.Length; t += 3)
@@ -70,9 +71,10 @@ public static class SpaceRelief
         return rise;
     }
 
-    /// <summary>For each triangle and each of its corners the distance (metres) to the triangle's three sides where the side is a real, outward edge of the hull that does not look down, else far away: nine numbers a triangle.</summary>
-    public static float[] Edges(Vector3[] v, int[] ix)
+    /// <summary>For each triangle and each of its corners the distance (metres) to the triangle's three sides where the side is a real, outward edge of the hull that does not look down, else far away: nine numbers a triangle. grown: a fighter is measured as large as it is drawn.</summary>
+    public static float[] Edges(Vector3[] v, int[] ix, float grown = 1)
     {
+        if (grown != 1) { var big = new Vector3[v.Length]; for (int i = 0; i < v.Length; i++) big[i] = v[i] * grown; v = big; }
         const float None = 4000; int n = ix.Length / 3; var to = new float[ix.Length * 3]; Array.Fill(to, None);
         // corners that lie on one spot are one corner here; triangles that share a side hang on a chain
         const long Mix = unchecked((long)0x9E3779B97F4A7C15); long Round(float m) => (long)MathF.Round(m * 50) & 0x1FFFFF; // times an odd number: else neighbours share a place in the table and it crawls

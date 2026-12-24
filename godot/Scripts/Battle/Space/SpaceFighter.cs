@@ -11,7 +11,7 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
 {
     public readonly SpaceShips.Kind Kind = SpaceShips.Get(cls); public readonly bool You = you; public readonly int Id = id;
     /// <summary>Metres it is drawn long. At its true length nobody would find it, at six times that it was lost between the small rocks; every fighter stays well under the smallest ship.</summary>
-    public float Drawn => 90 + 3 * Kind.Length;
+    public float Drawn => Kind.Drawn;
     public Func<float, Vector3> Way;
     /// <summary>When it left its carrier and when it was shot down.</summary>
     public float Since = float.NegativeInfinity, Dead = float.PositiveInfinity;
@@ -53,7 +53,7 @@ public partial class SpaceWing : Node3D
         }
         foreach (var c in _craft.Values)
         {
-            c.Mesh.VisibleInstanceCount = c.Many; if (c.Many == 0) continue; c.Mesh.Buffer = c.Buffer; float pixels = (90 + 3 * c.Kind.Length) / s.Metre; var model = c.Kind.Meshes[pixels > Near ? 0 : Math.Min(c.Kind.Meshes.Length - 1, pixels > Middle ? 1 : 2)]; if (c.Mesh.Mesh != model) c.Mesh.Mesh = model;
+            c.Mesh.VisibleInstanceCount = c.Many; if (c.Many == 0) continue; c.Mesh.Buffer = c.Buffer; float pixels = c.Kind.Drawn / s.Metre; var model = c.Kind.Meshes[pixels > Near ? 0 : Math.Min(c.Kind.Meshes.Length - 1, pixels > Middle ? 1 : 2)]; if (c.Mesh.Mesh != model) c.Mesh.Mesh = model;
         }
     }
 
@@ -69,7 +69,7 @@ public partial class SpaceWing : Node3D
             AddChild(new MultiMeshInstance3D { Multimesh = c.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a fighter is too small to throw one (check L5: from the Wasp up)
         }
         if (c.Many * 12 == c.Buffer.Length) { c.Mesh.InstanceCount = All.Count(o => o.Kind == q.Kind); Array.Resize(ref c.Buffer, c.Mesh.InstanceCount * 12); }
-        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Drawn / q.Kind.Length * Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - q.Since));
+        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - q.Since));
         var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); int k = c.Many++ * 12; var f = c.Buffer;
         f[k] = b.X.X; f[k + 1] = b.Y.X; f[k + 2] = b.Z.X; f[k + 3] = p.X; f[k + 4] = b.X.Y; f[k + 5] = b.Y.Y; f[k + 6] = b.Z.Y; f[k + 7] = p.Y; f[k + 8] = b.X.Z; f[k + 9] = b.Y.Z; f[k + 10] = b.Z.Z; f[k + 11] = p.Z;
     }

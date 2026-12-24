@@ -27,6 +27,10 @@ uniform sampler2D ground : repeat_disable, filter_linear;
 uniform sampler2DArray horizon : repeat_disable, filter_linear;
 uniform vec4 relief_at = vec4(0.0);     // the corner of the map (x, z in metres) and one over its size; 0 = this hull has none
 uniform float relief_step = 2.0;        // metres a spot of the map
+uniform vec4 bars = vec4(0.0);          // two painted rings: where each has its middle along the ship, and half of their width (units); 0 = none
+uniform float grown = 1.0;              // how many times life it is drawn: 1 for a ship, 5 to 13 for a fighter
+uniform float clear = 0.0;               // how much further its light and its dark plates are pushed apart, around clear_at: small things need it to be seen
+uniform float clear_at = 0.1;
 uniform float edge_shine = 4.4;         // what the edge of a plate sees more of sky and engine light than the plate
 #ifdef WAR
 uniform vec4 scars[16];                 // where shells tore it open (units, in the ship) and how wide
@@ -73,10 +77,10 @@ vec2 relief(vec3 p, vec3 n) {
 	if (relief_at.z <= 0.0) return vec2(1.0);
 	float wall = 1.0 - smoothstep(0.3, 0.8, n.y); // a wall asks the ground in front of it
 	vec2 uv = (p.xz + n.xz * wall * relief_step * 1.6 - relief_at.xy) * relief_at.zw; vec2 here = texture(ground, uv).rg;
-	float up = p.y - here.r, under = smoothstep(1.5 + relief_step, 5.0 + 2.0 * relief_step, -up); // over the ground there; or below something
+	float up = p.y - here.r, under = smoothstep(1.5 / grown + relief_step, 5.0 / grown + 2.0 * relief_step, -up); // over the ground there; or below something
 	float way = fract(atan(v_sun.z, v_sun.x) / 6.2831853) * 24.0, a = floor(way), b = mod(a + 1.0, 24.0);
 	float rise = tan(mix(dot(texture(horizon, vec3(uv, mod(a, 6.0))), quarter(a)), dot(texture(horizon, vec3(uv, mod(b, 6.0))), quarter(b)), way - a) * 1.5707);
-	float lift = max(up, 0.0) * wall / 40.0, sun = v_sun.y / max(length(v_sun.xz), 0.01), soft = 0.05;
+	float lift = max(up, 0.0) * wall * grown / 40.0, sun = v_sun.y / max(length(v_sun.xz), 0.01), soft = 0.05;
 	return vec2(mix(1.0 - smoothstep(sun - soft, sun + soft, rise - lift), 1.0, under), mix(mix(here.g, 1.0, clamp(lift * 2.0, 0.0, 1.0)), 0.35, under));
 }
 
@@ -104,10 +108,10 @@ void fragment() {
 #endif
 	// flat coordinates on the plate: along the ship, and up or across it
 	vec2 q = abs(n.z) > 0.75 ? p.xy : vec2(p.z, dot(p, normalize(cross(n, vec3(0.0, 0.0, 1.0)) + 1e-5)));
-	float px = max(length(dFdx(q)), length(dFdy(q)));
+	q *= grown; float px = max(length(dFdx(q)), length(dFdy(q)));
 	float inside = 0.0;
 	for (int i = 0; i < dark_n; i++) {
-		vec3 a = smoothstep(dark_from[i].xyz - 0.05, dark_from[i].xyz + 0.05, p) * (1.0 - smoothstep(dark_to[i].xyz - 0.05, dark_to[i].xyz + 0.05, p));
+		vec3 a = smoothstep(dark_from[i].xyz - 0.05 / grown, dark_from[i].xyz + 0.05 / grown, p) * (1.0 - smoothstep(dark_to[i].xyz - 0.05 / grown, dark_to[i].xyz + 0.05 / grown, p));
 		inside = max(inside, a.x * a.y * a.z * dark_from[i].w);
 	}
 	vec4 A = texture(steel, q / 6.3 + 0.13), B = texture(steel, q / 1.7 + 0.37), C = texture(steel, q / vec2(2.9, 0.62));
@@ -120,9 +124,11 @@ void fragment() {
 	float plain = clamp(1.4 - px * 7.0, 0.35, 1.0); // from far away the plates calm down (check L13)
 
 	vec3 c = COLOR.rgb;
+	if (bars.z > 0.0) c = mix(c, vec3(0.36, 0.022, 0.016) * min(1.0, 8.0 / sun_strength), (1.0 - smoothstep(bars.z - 0.01, bars.z + 0.01, min(abs(p.z - bars.x), abs(p.z - bars.y)))) * (1.0 - inside) * smoothstep(0.004, 0.012, max(c.r, c.g)) * 0.94);
 	float top = max(c.r, max(c.g, c.b)), grey = (top - min(c.r, min(c.g, c.b))) / max(top, 0.001);
 	float pt = smoothstep(0.3, 0.46, grey) * smoothstep(0.03, 0.07, top);        // painted
 	float ca = smoothstep(0.2, 0.27, top) * (1.0 - smoothstep(0.2, 0.36, grey)); // light castings
+	if (clear > 0.0) c *= pow(clamp(dot(c, vec3(0.3, 0.6, 0.1)) / clear_at, 0.04, 6.0), clear);
 	float keep = 1.0 - 0.55 * pt - 0.45 * ca;
 	c *= 1.0 + keep * plain * (0.24 * (1.0 - ca) * (id - 0.5) + 0.26 * (A.r - 0.5) + 0.18 * (B.r - 0.5));
 	c *= 1.0 - 0.07 * plain * smoothstep(0.45, 0.95, C.b);
@@ -134,7 +140,7 @@ void fragment() {
 		float ru = smoothstep(0.5, 0.78, 0.55 * R1.g + 0.5 * R2.r + 0.12 * (1.0 - smoothstep(0.0, 0.08, sd))) * (1.0 - 0.8 * inside);
 		c = mix(c, vec3(0.085, 0.042, 0.022) * (0.7 + 0.8 * B.r), clamp(paint.w * ru, 0.0, 0.9) * step(0.004, top));
 	}
-	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 * (B.r - 0.5));
+	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 / grown * (B.r - 0.5));
 	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
 	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
 	vec3 shine = vec3(0.0);
