@@ -30,6 +30,7 @@ for r in $(seq $runs); do
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "wing-$r" wing from=94 "dice=$r"
+  beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }
