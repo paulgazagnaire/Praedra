@@ -8,7 +8,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// What never moves in a battle is worked out once, when the battle loads, and only looked up afterwards: the shadows of the rocks (on the gas, on each other and on
-/// themselves), the skin of the rocks and the clouds of the planet. That allows the target pictures' own recipes (scene.js), which are far too dear for every picture:
+/// themselves) and the skin of the rocks. That allows the target pictures' own recipes (scene.js), which are far too dear for every picture:
 /// a shadow that gets softer the farther it falls, and stone worked out for every spot. Lengths in units of 45 m.
 /// </summary>
 public static class SpaceBake
@@ -19,13 +19,16 @@ public static class SpaceBake
     public sealed record Skin(ImageTexture Stone, ImageTexture Light);
 
     public const int ShadePx = 4096, TopPx = 1024;
-    public const float Span = SpaceField.Span / SpaceLook.Unit;   // units across both pictures of the field, the same as the field map's
+    /// <summary>Units across both pictures of the field, the same as the field map's: read it only while something is worked out (<see cref="SpaceLook.Under"/>).</summary>
+    public static float Span => SpaceLook.Span / SpaceLook.Unit;
     public const float TopHigh = 40f;                             // the top picture counts heights over the gas from 0 to this
     const float Soft = 0.045f, SoftMost = 3.2f;                   // a shadow's edge gets this much wider per unit it falls, up to that (scene.js "sh")
-    const float Gas = SpaceLook.GasY / SpaceLook.Unit;
+    static float Gas => SpaceLook.GasY / SpaceLook.Unit;
 
     // the field as the sun sees it: two axes across its light, the third towards it
-    static readonly Vector3 S = SpaceLook.Sun, A = new Vector3(S.Z, 0, -S.X).Normalized(), B = S.Cross(A);
+    static Vector3 S, A, B;
+    /// <summary>The sun of the place that is worked out next.</summary>
+    internal static void From(Vector3 sun) { S = sun; A = new Vector3(S.Z, 0, -S.X).Normalized(); B = S.Cross(A); }
 
     // ---------------------------------------------------------------- a rock as the sun sees it
 
@@ -204,6 +207,7 @@ public static class SpaceBake
         }
         return s / 1.05f;
     }
+    internal static float Noise(float px, float py, float pz) => Noise(px, py, pz, false, out _, out _, out _);
     static float Noise(float px, float py, float pz, bool slope, out float gx, out float gy, out float gz)
     {
         float x0 = MathF.Floor(px), y0 = MathF.Floor(py), z0 = MathF.Floor(pz), x = px - x0, y = py - y0, z = pz - z0; int X = (int)x0 & 63, Y = ((int)y0 & 63) << 6, Z = ((int)z0 & 63) << 12, X1 = (X + 1) & 63, Y1 = (Y + 64) & 4095, Z1 = (Z + 4096) & 262143; var t = Random;
@@ -211,29 +215,5 @@ public static class SpaceBake
         float ab = a + ba * u, cd = c + dc * u, ef = e + fe * u, hk = h + kh * u, q0 = ab + (cd - ab) * v, q1 = ef + (hk - ef) * v; gx = gy = gz = 0;
         if (slope) { float g0 = ba + (dc - ba) * v, g1 = fe + (kh - fe) * v; gx = (g0 + (g1 - g0) * w) * 6 * x * (1 - x); gy = ((cd - ab) + ((hk - ef) - (cd - ab)) * w) * 6 * y * (1 - y); gz = (q1 - q0) * 6 * z * (1 - z); }
         return q0 + (q1 - q0) * w;
-    }
-
-    // ---------------------------------------------------------------- the planet
-
-    public const float PlanetRoom = 1.02f; // the picture reaches this many radii out
-    static readonly Lazy<ImageTexture> _planet = new(MakePlanet);
-    /// <summary>The planet far below, seen from above: red how bright the land and its clouds are in this sun, green how light their colour is (scene.js "far below: the planet"). Worked out once and kept until the game closes (8 MB).</summary>
-    public static ImageTexture Planet => _planet.Value;
-    static ImageTexture MakePlanet()
-    {
-        const int N = 2048; var d = new byte[N * N * 2];
-        static float Fb(float x, float y, int n) { float a = 0.5f, s = 0, w = 0; for (int i = 0; i < n; i++) { s += a * Noise(x, y, i * 7, false, out _, out _, out _); w += a; (x, y) = ((0.8f * x + 0.6f * y) * 2.03f + 17.3f, (-0.6f * x + 0.8f * y) * 2.03f + 17.3f); a *= 0.52f; } return s / w; }
-        static float Step(float a, float b, float v) { v = Math.Clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
-        Parallel.For(0, N, y =>
-        {
-            for (int x = 0; x < N; x++)
-            {
-                float ex = ((x + 0.5f) / N * 2 - 1) * PlanetRoom, ez = ((y + 0.5f) / N * 2 - 1) * PlanetRoom, r2 = ex * ex + ez * ez; if (r2 > PlanetRoom * PlanetRoom) continue;
-                float day = Math.Clamp(new Vector3(ex, MathF.Sqrt(Math.Max(1 - r2, 0)), ez).Dot(S) * 1.5f - 0.10f, 0, 1), bx = ex * 5, by = ez * 5;
-                float q = 1.6f * Fb(bx * 1.7f, by * 1.7f, 4), band = Fb(bx * 0.9f + by * 0.35f + q, by * 3.4f + q, 6); q = 2.2f * Fb(bx * 2 + 3, by * 2 + 3, 4); float cloud = Fb(bx * 3.1f + q, by * 3.1f + q, 6);
-                int i = (y * N + x) * 2; d[i] = (byte)Math.Clamp((0.30f + 1.5f * Step(0.40f, 0.72f, cloud)) * day / 1.8f * 255, 0, 255); d[i + 1] = (byte)Math.Clamp(band * 255, 0, 255);
-            }
-        });
-        return Finish(N, Image.Format.Rg8, d);
     }
 }
