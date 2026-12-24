@@ -386,6 +386,8 @@ public sealed partial class SpaceBattle
             var order = OnField(told, told.Shown);
             if (Refusal(order) is string why) { Tell(new OrderRefused(Tick, order, why), order.Ship < 0 || order.Ship >= _ships.Length ? AllSides : Own(_ships[order.Ship])); continue; }
             Take(_ships[order.Ship], order, false, told.Shown is { } shown && shown.Shows(told) ? shown : null);
+            // it leaves: its squadrons come home, or they stay behind. rule: m7-space-battle §14.3
+            if (order.Kind == SpaceOrderKind.Retreat) foreach (var f in Of(_ships[order.Ship])) if (f.Out || f.Squadron!.Leaves) TakeFighter(f, SpaceOrder.Recall(f.Id));
         }
         _inbox.Clear(); _told.Clear();
         // an aggressive ship without an order goes for the nearest enemy it can hurt, and so does one that has fought. rule: m7-space-battle §9

@@ -22,8 +22,8 @@ internal struct TurretState
     public static readonly TurretState Idle = new() { Target = -1, For = -1, FiredAt = -1 };
 }
 
-/// <summary>One turn of shells on its way.</summary>
-internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long FromX, long FromY, int Land, long Damage, ImmutableArray<SpaceShot> Shots);
+/// <summary>One turn of shells on its way. By: where the shooter itself was when it fired.</summary>
+internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long FromX, long FromY, int Land, long Damage, ImmutableArray<SpaceShot> Shots, Motion By);
 
 /// <summary>An enemy and what lies between: can this ship fire at it from there, with which side, and do its guns hurt it now; and the same back. rule: m7-space-battle §17.5</summary>
 public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunArc? BackWith, bool HurtsBack)
@@ -361,7 +361,7 @@ public sealed partial class SpaceBattle
                 ticks = (int)Math.Max(1, (SpaceMath.Length(toX - x, toY - y) + speed * 100 - 1) / (speed * 100));
                 if (round < 2) { toX = t.M.Xmm + t.M.VX * ticks / 1000; toY = t.M.Ymm + t.M.VY * ticks / 1000; }
             }
-        var salvo = new Salvo(++_salvos, s.Id, b.Gun, t.Id, x, y, Tick + ticks, Shot(s, b), shots.ToImmutable());
+        var salvo = new Salvo(++_salvos, s.Id, b.Gun, t.Id, x, y, Tick + ticks, Shot(s, b), shots.ToImmutable(), s.M);
         (ticks > 0 ? _inAir : _atOnce).Add(salvo);
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
@@ -418,7 +418,7 @@ public sealed partial class SpaceBattle
             if (w.Light && t.Class.Armoured)
             {
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
-                if (!Bare(t) || !Behind(t.M, new Motion { X = v.FromX * 1000, Y = v.FromY * 1000 })) continue;
+                if (!Bare(t) || !Behind(t.M, v.By)) continue;
                 engines += hu; t.EngineBite += hu;
                 for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines, by);
                 continue;
@@ -465,7 +465,7 @@ public sealed partial class SpaceBattle
             {
                 // today's roll for the shield generator: the damage in percent of the full shield, 1 at least
                 long roll = _rng.NextInt(0, b.ShieldSides - 1);
-                if (roll < 1 || roll * s.Class.ShieldMilli < 100 * s.ShieldLost) Break(s, SpaceSystem.ShieldGen, _ships[s.HurtBy]);
+                if (roll < 1 || roll * s.Class.ShieldMilli < 100 * s.ShieldLost) Break(s, SpaceSystem.ShieldGen, _units[s.HurtBy]);
             }
             s.HullSinceRoll += s.HullLost;
             long step = Math.Max(1, s.Class.HullMilli * Data.Params.SystemRollHullPercent / 100);
@@ -473,7 +473,7 @@ public sealed partial class SpaceBattle
             {
                 long score = _rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent;
                 if (score > b.Above)
-                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump, _ships[s.HurtBy]);
+                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump, _units[s.HurtBy]);
             }
             s.ShieldLost = s.HullLost = 0;
         }

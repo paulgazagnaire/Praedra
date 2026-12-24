@@ -32,6 +32,8 @@ public sealed class SpaceClass
     public required int GoodRangeMm { get; init; }
     /// <summary>The reach of its longest gun.</summary>
     public required int LongReachMm { get; init; }
+    /// <summary>So far its close-in guns reach; 0 = a ship without any, and every squadron.</summary>
+    public int CiwsReachMm { get; init; }
     public required long HullMilli { get; init; }
     public required long ShieldMilli { get; init; }
     /// <summary>What the shield gains in a second, and the damage that bounces off it. Today. rule: m7-space-battle §12.6, §12.7</summary>
@@ -109,7 +111,7 @@ public sealed class SpaceData
             var (mounts, batteries) = SpaceGuns.Of(name, turrets, guns, p);
             byName.Add(name, new SpaceClass
             {
-                SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest,
+                SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest, CiwsReachMm = batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm).DefaultIfEmpty(0).Max(),
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0,
                 TopSpeed = top, Push = top / burn, BurnTicks = burn, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate / ramp,
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,

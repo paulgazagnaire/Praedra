@@ -52,7 +52,7 @@ public sealed partial class SpaceBattle
     {
         var w = f.Squadron!;
         if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null, Shield: 0 } t || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
-        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1);
+        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1); // a tick's flight more: it is never exactly there
         if (Gap(f.Class, f.M, t.Class, t.M) < last || !InSights(f, f.Class.Fighter!.Tube!, t, first)) return;
         int pair = Math.Min(SpaceGuns.TorpedoPair, w.Torpedoes);
         w.Torpedoes -= pair; w.DroppedAt = Tick;
@@ -70,11 +70,15 @@ public sealed partial class SpaceBattle
         if (f.Behaviour == SpaceBehaviour.Passive || friend == null) { w.Prey = -1; return null; }
         bool hunts = f.Behaviour == SpaceBehaviour.Aggressive && f.Order == null;
         if (w.Prey >= 0 && _units[w.Prey] is var now && Known(now) && (hunts || Apart(now.M, friend.M) <= LetGoMm)) return now;
-        w.Prey = _fighters.Where(x => x.Side != f.Side && Known(x) && (hunts || Apart(x.M, friend.M) <= Data.Params.DefendReachM * 1000L)
+        // a bomber that guards a ship keeps out of dogfights: it only turns on one that is after it. rule: m7-space-battle §14.6
+        bool shy = !hunts && f.Class.Fighter!.Bomber;
+        w.Prey = _fighters.Where(x => x.Side != f.Side && Known(x) && (!shy || After(x, f)) && (hunts || Apart(x.M, friend.M) <= Data.Params.DefendReachM * 1000L)
                 && _fighters.Count(q => q != f && !q.Gone && q.Side == f.Side && q.Squadron!.Prey == x.Id) < OnePrey)
             .OrderByDescending(x => x.Class.Fighter!.Bomber).ThenBy(x => Apart(f.M, x.M)).FirstOrDefault()?.Id ?? -1;
         return w.Prey < 0 ? null : _units[w.Prey];
     }
+
+    private static bool After(SpaceShip x, SpaceShip f) => x.Squadron!.Prey == f.Id || x.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == f.Id;
 
     /// <summary>
     /// Two squadrons after each other: to where the other one will be, and slow when it has to turn far, so that it comes out behind it. With an enemy at its own tail it

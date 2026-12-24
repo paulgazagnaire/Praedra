@@ -46,6 +46,8 @@ public sealed partial class SpaceBattle
     private const long RunFromMm = 2_200_000, RunOutMm = 1_500_000; // a run begins so far from the target, and it is over when the squadron is so far off again. rule: m7-space-battle §14.7
     private const long PassMm = 150_000;            // it aims to pass the hull line this far off. rule: m7-space-battle §14.7
     private const int RunSpread = 40 * SpaceMath.Degree, RunSlack = 15 * SpaceMath.Degree, RunsAtOnce = 4; // rule: m7-space-battle §14.7
+    private const long DangerSpareMm = 150_000;     // and so much more it keeps away from the reach of enemy CIWS. rule: m7-space-battle §14.2
+    private const int GoesHomePercent = 40;         // of its hull: below this one without an order goes home. rule: m7-space-battle §14.6
     private const long PlaceStepMm = 100_000, PlaceFarMm = 4_000_000; // where a ring round a place would touch a rock, the nearest place where it does not
 
     private readonly FighterHelm _helm;
@@ -179,7 +181,21 @@ public sealed partial class SpaceBattle
                 if (f.Side == side && !f.Gone && f.Squadron!.Home && _ships[f.Squadron.Carrier].Behaviour != SpaceBehaviour.Passive) f.Squadron.Leaves = true;
         }
         foreach (var f in _fighters) if (!f.Gone && f.Squadron!.Home) Mend(f);
+        // nobody has told it what to do, and it is badly hurt: home, while there is one. rule: m7-space-battle §14.6
+        if (Tick % ThinkTicks == 0)
+            foreach (var f in _fighters)
+                if (f.Out && f.Order == null && f.Squadron!.State == FighterState.Flying && f.Hull * 100 < f.Class.HullMilli * (long)GoesHomePercent && Haven(f) != null)
+                {
+                    var home = SpaceOrder.Recall(f.Id);
+                    Tell(new OrderTaken(Tick, home, false) { OwnWill = true }, Own(f));
+                    TakeFighter(f, home);
+                }
         var hulls = _ships.Where(s => !s.Gone).Select(s => HullLine.Of(s.Id, s.Class, s.M)).ToList();
+        for (int side = 0; side < 2; side++)
+        {
+            _danger[side].Clear();
+            foreach (var s in _ships) if (!s.Gone && s.Side != side && s.Class.CiwsReachMm > 0 && Seen(side, s)) _danger[side].Add(new Circle(s.M.Xmm, s.M.Ymm, s.Class.CiwsReachMm + s.Class.LengthMm / 2 + DangerSpareMm));
+        }
         // all from the same picture
         var next = new Motion[_fighters.Length];
         for (int i = 0; i < next.Length; i++) if (_fighters[i].Out) next[i] = Steer(_fighters[i], hulls);
@@ -277,7 +293,7 @@ public sealed partial class SpaceBattle
         if (f.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Stop } o)
         {
             var (x, y) = o.Points[Math.Min(w.Leg, o.Points.Length - 1)];
-            if (w.Leg < o.Points.Length - 1) return Fly(f, x, y, f.Class.TopSpeed, hulls, -1);
+            if (w.Leg < o.Points.Length - 1) return Fly(f, x, y, f.Class.TopSpeed, hulls, -1, careful: true);
             return Circle(f, x, y, Data.Params.FighterRingM * 1000L, Fellows(f, q => q.Order is { } p && p.Kind == o.Kind && p.Points[^1] == o.Points[^1]), hulls);
         }
         if (f.Order is { Kind: SpaceOrderKind.Attack } a)
@@ -293,6 +309,8 @@ public sealed partial class SpaceBattle
         if (Prey(f, friend) is { } enemy) return Duel(f, enemy, hulls);
         if (friend != null)
         {
+            // CIWS that reaches the ring: they keep to the side of their friend that lies away from it. rule: m7-space-battle §14.6
+            if (SafeSide(f, friend) is var (sx, sy)) return Circle(f, sx, sy, Data.Params.FighterRingM * 1000L, Fellows(f, q => q.Squadron!.Prey < 0 && q.Order is null or { Kind: SpaceOrderKind.Escort } && Ward(q) == friend), hulls);
             // room on the ring for so many; the others further out. rule: m7-space-battle §14.6
             var all = _fighters.Where(q => q.Out && (q == f || q.Squadron!.Prey < 0) && q.Side == f.Side && (q == f || q.Order is null or { Kind: SpaceOrderKind.Escort }) && Ward(q) == friend).ToList();
             bool big = friend.Class.LengthMm > BigHullMm;
@@ -302,9 +320,35 @@ public sealed partial class SpaceBattle
         return Circle(f, f.M.Xmm, f.M.Ymm, Data.Params.FighterRingM * 1000L, new List<SpaceShip> { f }, hulls);
     }
 
+    /// <summary>
+    /// The place beside a friend that lies furthest from the enemies whose CIWS reaches the ring round it; null when none does. Who only guards a ship does not fly through
+    /// the fire of those that hunt it. rule: m7-space-battle §14.6
+    /// </summary>
+    private (long X, long Y)? SafeSide(SpaceShip f, SpaceShip friend)
+    {
+        long ring = Data.Params.DefendRingM * 1000L, dx = 0, dy = 0;
+        bool any = false;
+        foreach (var e in _ships)
+        {
+            if (e.Side == f.Side || e.Gone || e.Class.CiwsReachMm == 0 || !Seen(f.Side, e) || Apart(e.M, friend.M) > ring + e.Class.CiwsReachMm + friend.Class.LengthMm / 2) continue;
+            int at = SpaceMath.Direction(e.M.Xmm - friend.M.Xmm, e.M.Ymm - friend.M.Ymm);
+            dx -= SpaceMath.Scale(ring, SpaceMath.Sin(at)); dy -= SpaceMath.Scale(ring, SpaceMath.Cos(at));
+            any = true;
+        }
+        if (!any) return null;
+        int away = dx == 0 && dy == 0 ? friend.M.H : SpaceMath.Direction(dx, dy);
+        long far = ring + Data.Params.FighterRingM * 1000L;
+        return (friend.M.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(away)), friend.M.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(away)));
+    }
+
     private List<SpaceShip> Fellows(SpaceShip f, Func<SpaceShip, bool> with) => _fighters.Where(q => q.Out && q.Side == f.Side && with(q)).ToList();
 
-    private Motion Fly(SpaceShip f, long x, long y, long speed, List<HullLine> hulls, int notId, int atId = -1) => _helm.Fly(f.Class, f.M, x, y, speed, hulls, notId, atId, ref f.Squadron!.Side, ref f.Squadron.Round);
+    private static readonly List<Circle> NoDanger = new();
+    private readonly List<Circle>[] _danger = { new(), new() }; // by side: the reach of the enemy's CIWS, as far as it is seen; of the tick that is running
+
+    /// <summary>One tick towards this place. Careful: round the reach of enemy CIWS when there is a way; not on a run at a ship and not in a dogfight. rule: m7-space-battle §14.2</summary>
+    private Motion Fly(SpaceShip f, long x, long y, long speed, List<HullLine> hulls, int notId, int atId = -1, bool careful = false) =>
+        _helm.Fly(f.Class, f.M, x, y, speed, hulls, notId, atId, careful ? _danger[f.Side] : NoDanger, ref f.Squadron!.Side, ref f.Squadron.Round);
 
     /// <summary>
     /// Round a place, clockwise, at a speed all of them can fly; those that share the ring spread out evenly behind the first: who is too near to the one before it
@@ -331,7 +375,7 @@ public sealed partial class SpaceBattle
             }
         }
         int to = SpaceMath.Wrap((long)at + ahead);
-        return Fly(f, x + SpaceMath.Scale(ring, SpaceMath.Sin(to)), y + SpaceMath.Scale(ring, SpaceMath.Cos(to)), speed, hulls, -1);
+        return Fly(f, x + SpaceMath.Scale(ring, SpaceMath.Sin(to)), y + SpaceMath.Scale(ring, SpaceMath.Cos(to)), speed, hulls, -1, careful: true);
     }
 
     /// <summary>All of its side that have the same target and no direction yet: 40 degrees apart round the direction from which they come. rule: m7-space-battle §14.7</summary>
@@ -359,7 +403,7 @@ public sealed partial class SpaceBattle
             if (w.From < 0) SpreadOut(f, t);
             int at = SpaceMath.Direction(f.M.Xmm - t.M.Xmm, f.M.Ymm - t.M.Ymm);
             if (Apart(f.M, t.M) > RunFromMm + LinedUpMm || Math.Abs(SpaceMath.Delta(at, w.From)) > RunSlack)
-                return Fly(f, t.M.Xmm + SpaceMath.Scale(RunFromMm, SpaceMath.Sin(w.From)), t.M.Ymm + SpaceMath.Scale(RunFromMm, SpaceMath.Cos(w.From)), c.TopSpeed, hulls, -1);
+                return Fly(f, t.M.Xmm + SpaceMath.Scale(RunFromMm, SpaceMath.Sin(w.From)), t.M.Ymm + SpaceMath.Scale(RunFromMm, SpaceMath.Cos(w.From)), c.TopSpeed, hulls, -1, careful: true);
             w.Run = Run.Out;
         }
         if (w.Run == Run.Out)
@@ -402,7 +446,7 @@ public sealed partial class SpaceBattle
         then.X += then.VX * ticks; then.Y += then.VY * ticks; then.H = SpaceMath.Wrap(then.H + then.W * ticks);
         var (bx, by) = Sight.OnHull(home.Class, then, 500);
         long sin = SpaceMath.Sin(then.H), cos = SpaceMath.Cos(then.H), on = w.Lined ? Math.Max(0, ahead - lead) : InboundMm, off = w.Lined ? 0 : beside < 0 ? -2 * turns : 2 * turns;
-        return Fly(f, bx + SpaceMath.Scale(on, sin) + SpaceMath.Scale(off, cos), by + SpaceMath.Scale(on, cos) - SpaceMath.Scale(off, sin), w.Lined || far < 2 * LinedUpMm ? least : f.Class.TopSpeed, hulls, w.Lined ? home.Id : -1);
+        return Fly(f, bx + SpaceMath.Scale(on, sin) + SpaceMath.Scale(off, cos), by + SpaceMath.Scale(on, cos) - SpaceMath.Scale(off, sin), w.Lined || far < 2 * LinedUpMm ? least : f.Class.TopSpeed, hulls, w.Lined ? home.Id : -1, careful: !w.Lined);
     }
 
     /// <summary>The carrier is gone: those aboard are lost with it. rule: m7-space-battle §14.3</summary>

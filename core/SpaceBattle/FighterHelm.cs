@@ -32,6 +32,7 @@ internal sealed class FighterHelm
     private readonly int _least;
     private readonly List<Circle> _rocks = new();   // of the squadron that is flown now: what it can come near
     private readonly List<HullLine> _hulls = new();
+    private readonly List<Circle> _danger = new();
     private bool _edge;
 
     public FighterHelm(SpaceScene scene, SpaceParams p) { _scene = scene; _room = p.FighterRoomM * 1000L; _least = p.FighterLeastPercent; }
@@ -102,12 +103,12 @@ internal sealed class FighterHelm
 
     /// <summary>
     /// One tick towards this place at this speed, round what stands in the way. <paramref name="hulls"/> are the ships where they are after this tick;
-    /// <paramref name="notId"/> is the ship it comes out of or flies into, <paramref name="atId"/> the one it flies at: that one it does not go round, but it still turns off in time. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
+    /// <paramref name="danger"/>: circles it goes round when there is a way, the reach of enemy CIWS; it may be in one. <paramref name="notId"/> is the ship it comes out of or flies into, <paramref name="atId"/> the one it flies at: that one it does not go round, but it still turns off in time. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
     /// </summary>
-    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, int atId, ref int side, ref int round)
+    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, int atId, IReadOnlyList<Circle> danger, ref int side, ref int round)
     {
         LookRound(c, m, hulls, notId);
-        int want = Heading(c, m, toX, toY, atId, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
+        int want = Heading(c, m, toX, toY, atId, danger, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
         long v = Toward(c, m.Speed, speed), slow = Toward(c, m.Speed, 0);
         var next = m;
         Step(c, ref next, turn, v);
@@ -127,13 +128,24 @@ internal sealed class FighterHelm
         return next;
     }
 
-    /// <summary>The heading nearest to the straight way on which nothing stands in its way for a while.</summary>
-    private int Heading(SpaceClass c, in Motion m, long toX, long toY, int atId, ref int round)
+    /// <summary>The heading nearest to the straight way on which nothing stands in its way for a while; one outside of the danger, when there is one.</summary>
+    private int Heading(SpaceClass c, in Motion m, long toX, long toY, int atId, IReadOnlyList<Circle> danger, ref int round)
     {
         long x = m.Xmm, y = m.Ymm, far = SpaceMath.Length(toX - x, toY - y);
         int straight = far == 0 ? m.H : SpaceMath.Direction(toX - x, toY - y);
         long look = Math.Min(far, c.TopSpeed / 1000 * LookTicks);
-        if (_rocks.Count == 0 && _hulls.Count == 0 && !_edge || Open(x, y, straight, look, atId)) { round = 0; return straight; }
+        // who has its goal in there has to go in
+        _danger.Clear();
+        foreach (var d in danger) if (SpaceMath.Length(d.X - toX, d.Y - toY) >= d.R && SpaceMath.Length(d.X - x, d.Y - y) < d.R + look) _danger.Add(d);
+        if (_danger.Count > 0 && Nearest(m, straight, look, atId, ref round) is int quiet) return quiet;
+        _danger.Clear();
+        return Nearest(m, straight, look, atId, ref round) ?? straight;
+    }
+
+    private int? Nearest(in Motion m, int straight, long look, int atId, ref int round)
+    {
+        long x = m.Xmm, y = m.Ymm;
+        if (_rocks.Count == 0 && _hulls.Count == 0 && _danger.Count == 0 && !_edge || Open(x, y, straight, look, atId)) { round = 0; return straight; }
         int best = straight, least = int.MaxValue;
         for (int off = RayStep; off <= SpaceMath.HalfTurn; off += RayStep)
         {
@@ -146,6 +158,7 @@ internal sealed class FighterHelm
                 if (cost < least && Open(x, y, h, look, atId)) { least = cost; best = h; }
             }
         }
+        if (least == int.MaxValue) return null;
         round = Math.Sign(SpaceMath.Delta(straight, best));
         return best;
     }
@@ -157,6 +170,7 @@ internal sealed class FighterHelm
         long keep = _room + BesideMm, out2 = SpaceMath.Length(ex, ey);
         if (_edge && out2 > _scene.RadiusMm - keep && out2 > SpaceMath.Length(x, y) - 1000) return false;
         foreach (var r in _rocks) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < Math.Min(r.R + keep, SpaceMath.Length(r.X - x, r.Y - y) - 1000)) return false;
+        foreach (var d in _danger) if (Routes.Near(x, y, ex, ey, d.X, d.Y) < Math.Min(d.R, SpaceMath.Length(d.X - x, d.Y - y) - 1000)) return false;
         foreach (var h in _hulls) if (h.Id != atId && Between(x, y, ex, ey, h) < Math.Min(keep, Routes.Near(h.AX, h.AY, h.BX, h.BY, x, y) - 1000)) return false;
         return true;
     }
