@@ -16,7 +16,7 @@ float shade_at(vec3 p) { // units
 #ifdef NO_SHADE
 	return 1.0;
 #else
-	float up = p.y - GAS_Y;
+	float up = p.y - gas_y;
 	vec2 u = (p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5;
 	float light = textureLod(shade_map, u, 0.0).r;
 	if (light > 0.99) return 1.0;

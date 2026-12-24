@@ -11,9 +11,9 @@ public partial class SpaceBurst : MultiMeshInstance3D
     readonly float[] _buf = new float[Most * Stride]; int _n;
     public int Count => _n;
 
-    public SpaceBurst()
+    public SpaceBurst(SunLook sun)
     {
-        var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_burst"), RenderPriority = 9 }; mat.SetShaderParameter("billows", Billows);
+        var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_burst"), RenderPriority = 9 }; mat.SetShaderParameter("billows", Billows); mat.SetShaderParameter("sun_dir", sun.Way); mat.SetShaderParameter("sun_colour", sun.Colour * sun.Strength);
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2), Material = mat }, InstanceCount = Most, VisibleInstanceCount = 0 };
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
     }

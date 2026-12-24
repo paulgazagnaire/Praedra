@@ -154,7 +154,7 @@ public static class SpaceRocks
 
     /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
-    public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
+    public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float gas, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
     {
         var r = SpaceLook.Rng(5); var sets = new List<(int shape, int detail, List<Transform3D> list)>();
         foreach (int s in new[] { 101, 102, 103 }) { sets.Add((s, 1, new())); sets.Add((s, 3, new())); }
@@ -165,7 +165,7 @@ public static class SpaceRocks
             for (int k = 0; k < 20; k++)
             {
                 double a = r() * Math.Tau, d = i < inner ? near * Math.Sqrt(r()) : near + (reach - near) * Math.Pow(r(), 1.25);
-                p = new Vector3((float)(d * Math.Cos(a)), SpaceLook.GasY / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
+                p = new Vector3((float)(d * Math.Cos(a)), gas / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
                 if (!taken(p * SpaceLook.Unit)) break;
             }
             double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules

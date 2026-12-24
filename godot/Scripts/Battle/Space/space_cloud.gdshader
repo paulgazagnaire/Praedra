@@ -11,6 +11,7 @@ uniform vec3 at; // middle of the block
 uniform float foot; // height of the cloud's own middle
 uniform vec3 half_size;
 uniform float hard = 1.7;
+uniform vec3 cloud_colour = vec3(-1.0); // its own; below 0: the gas's
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 varying vec3 v_world;
@@ -32,7 +33,7 @@ void fragment() {
 	if (t1 <= t0) discard;
 	float jitter = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
 	float ds = (t1 - t0) / float(STEPS), through = 1.0;
-	vec3 c = vec3(0.0), sun_c = vec3(1.10, 1.03, 0.92) * 3.1, tint = mix(gas_mid, gas_hi, 0.72) * 1.15;
+	vec3 c = vec3(0.0), sun_c = sun_colour * vec3(1.10, 1.067, 1.022) * 3.1, tint = cloud_colour.r < 0.0 ? mix(gas_mid, gas_hi, 0.72) * 1.15 : cloud_colour;
 	vec2 sd = normalize(sun_dir.xz);
 	for (int i = 0; i < STEPS; i++) {
 		vec3 p = eye + d * (t0 + ds * (float(i) + jitter));
