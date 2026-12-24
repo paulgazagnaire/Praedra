@@ -69,9 +69,10 @@ public static class SpaceLook
         var d = _gasBytes.Value; float s = 0; int x = (int)(Mathf.PosMod(u, 1) * 2048), y = (int)(Mathf.PosMod(v, 1) * 2048); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) s += d[(((y + (j - 2) * blur) & 2047) * 2048 + ((x + (i - 2) * blur) & 2047)) * 4]; return s / (16 * 255f);
     }
     /// <summary>Which height of the bank pattern leaves this share of the field open (the same formula as gas_bank in space_gas_colour.gdshaderinc). banks: one unit in that pattern; x, y: which piece of it.</summary>
-    public static float Shoreline(float open, float banks, Vector2 piece, float radius)
+    public static float Shoreline(float open, float banks, Vector2 piece, float radius, (float X, float Z, float R, float More)[] shape)
     {
-        if (open <= 0) return -9; var all = new List<float>(); float r = radius / Unit; for (int i = 0; i < 6000; i++) { float a = i * 2.39996f, far = r * MathF.Sqrt((i + 0.5f) / 6000); var q = new Vector2(far * MathF.Cos(a), far * MathF.Sin(a)) * banks + piece; all.Add(0.66f * Broad(q.X, q.Y, 2) + 0.34f * Broad(q.Y * 2.7f + 0.31f, q.X * 2.7f + 0.31f, 1)); }
+        if (open <= 0) return -9; var all = new List<float>(); float r = radius / Unit; for (int i = 0; i < 6000; i++) { float a = i * 2.39996f, far = r * MathF.Sqrt((i + 0.5f) / 6000); var p = new Vector2(far * MathF.Cos(a), far * MathF.Sin(a)); var q = p * banks + piece; float b = 0.66f * Broad(q.X, q.Y, 2) + 0.34f * Broad(q.Y * 2.7f + 0.31f, q.X * 2.7f + 0.31f, 1);
+            foreach (var s in shape) { float k = 1 - Math.Clamp(p.DistanceTo(new Vector2(s.X, s.Z) / Unit) * Unit / s.R, 0, 1); b += s.More * k * k * (3 - 2 * k); } all.Add(b); }
         all.Sort(); return all[(int)Math.Clamp(open * all.Count, 0, all.Count - 1)];
     }
 

@@ -36,9 +36,9 @@ void fragment() {
 	v_dark = dark; v_lit = lit; v_cover = cover; v_veil = vec4(0.0);
 	if (veil.a > 0.0 && cover < 0.97) { // far below, 8 km and 2.5 km under the ships: they slide more slowly than the sheet
 		vec2 far = (eye + d * ((-178.0 - eye.y) / d.y)).xz, near = (eye + d * ((-56.0 - eye.y) / d.y)).xz;
-		vec4 a = texture(gas_map, far * 0.00125 + 0.21 + gas_banks.zy), b = texture(gas_map, vec2(near.y, -near.x) * 0.0019 + 0.63 + gas_banks.yz);
-		float fa = veil.a * smoothstep(0.42, 0.78, a.x) * (0.55 + 0.6 * a.y), fb = veil.a * 0.8 * smoothstep(0.46, 0.80, b.x) * (0.5 + 0.7 * b.y);
-		vec3 ca = veil.rgb * (0.55 + 1.3 * a.z + 0.5 * a.w), cb = veil.rgb * (0.75 + 1.5 * b.z + 0.6 * b.w);
+		vec4 a = texture(gas_map, far * 0.00095 + 0.21 + gas_banks.zy, 1.5), b = texture(gas_map, vec2(near.y, -near.x) * 0.0016 + 0.63 + gas_banks.yz, 1.2);
+		float fa = veil.a * smoothstep(0.44, 0.80, a.x + 0.10 * (a.y - 0.5)), fb = veil.a * 0.8 * smoothstep(0.48, 0.82, b.x + 0.14 * (b.y - 0.5));
+		vec3 ca = veil.rgb * (0.35 + 1.5 * a.x * a.y), cb = veil.rgb * (0.45 + 1.9 * b.x * b.y);
 		v_veil.a = 1.0 - (1.0 - fa) * (1.0 - fb); v_veil.rgb = (ca * fa * (1.0 - fb) + cb * fb) / max(v_veil.a, 1e-4);
 	}
 	ALBEDO = vec3(1.0);

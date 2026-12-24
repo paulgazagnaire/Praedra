@@ -105,9 +105,9 @@ public partial class SpaceScene : Node3D
             if (kept == null)
             {
                 var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
-                if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade = bodies.Shade; } Say("rocks");
+                if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
+                kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius, gas.Shape), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
             }
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
             var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
@@ -256,7 +256,7 @@ public partial class SpaceScene : Node3D
     void Dress(ShaderMaterial m)
     {
         const float U = SpaceLook.Unit; SpaceLook.Common(m, _place.Sun, _place.Gas); Shaded(m); m.SetShaderParameter("field_map", Field.GetTexture()); m.SetShaderParameter("field_span", Field.Span / U); m.SetShaderParameter("field_edge", (_place.Crowd || _log != null || !_place.Target ? Radius : 60000) / U);
-        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open);
+        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open); var shape = _place.Gas?.Shape ?? []; m.SetShaderParameter("gas_shape", Enumerable.Range(0, 8).Select(i => i < shape.Length ? new Vector4(shape[i].X / U, shape[i].Z / U, shape[i].R / U, shape[i].More) : Vector4.Zero).ToArray()); m.SetShaderParameter("gas_shapes", Math.Min(8, shape.Length));
     }
     void Shaded(ShaderMaterial m) { m.SetShaderParameter("shade_map", _shade.Light); m.SetShaderParameter("shade_top", _shade.Top); m.SetShaderParameter("shade_span", Field.Span / SpaceLook.Unit); m.SetShaderParameter("shade_high", SpaceBake.TopHigh); }
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>

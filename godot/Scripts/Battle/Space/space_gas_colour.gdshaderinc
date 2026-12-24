@@ -14,6 +14,9 @@ uniform float gas_amount = 1.0;                                    // GasLook.Am
 uniform vec4 gas_banks = vec4(0.0014, 0.0, 0.0, 0.0);              // how big its banks are (1 / units), another piece of the pattern (x, y)
 uniform vec2 gas_open = vec2(-1.0, 0.07);                          // where it is open: under this much of the bank pattern; how soft the shore is
 
+uniform vec4 gas_shape[8];                                         // GasLook.Shape: x, z, radius, how much
+uniform int gas_shapes = 0;
+
 const vec2 GAS_TILE = vec2(260.0);
 vec2 gas_uv(vec2 p) { return vec2(0.86 * p.x + 0.5 * p.y, -0.5 * p.x + 0.86 * p.y) / GAS_TILE + gas_banks.yz; }
 float sun_side(vec2 p, vec2 sd) { return dot(p, sd) * sun_fade + 0.53; }
@@ -32,7 +35,9 @@ vec4 field_dent(vec2 p) {
 // The pattern of the banks: the gas lies where it is higher than gas_open.x (GasBanks.Threshold works out which number leaves which share of the field open, with the same formula).
 float gas_bank(vec2 p) {
 	vec2 q = p * gas_banks.x + gas_banks.yz;
-	return 0.66 * textureLod(gas_map, q, 2.0).x + 0.34 * textureLod(gas_map, q.yx * 2.7 + 0.31, 1.0).x;
+	float b = 0.66 * textureLod(gas_map, q, 2.0).x + 0.34 * textureLod(gas_map, q.yx * 2.7 + 0.31, 1.0).x;
+	for (int i = 0; i < gas_shapes; i++) { float r = 1.0 - clamp(distance(p, gas_shape[i].xy) / gas_shape[i].z, 0.0, 1.0); b += gas_shape[i].w * r * r * (3.0 - 2.0 * r); }
+	return b;
 }
 
 // How much of the gas is left so far from the middle: all of it on the field, nothing 6 km past its edge, and in between first the thin places open and then the thick ones. No line anywhere.
@@ -55,20 +60,21 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit, out float cover) 
 		cs = max(cs, 0.62 * smoothstep(1.15, 0.45, length(q) + 0.5 * (rays - 0.5)));
 		feet = max(feet, smoothstep(1.9, 1.0, length((p0 - cloud_at[i].xy) / cloud_at[i].zw)));
 	}
-	float bank = gas_bank(p0) + 0.4 * feet;
+	float bank = gas_bank(p0), slope = clamp((bank - gas_bank(p0 + sd * 9.0)) * 9.0, -1.0, 1.0); bank += 0.4 * feet; // a bank rises: its side towards the sun is light, the other dark
 	vec3 fi = vec3(0.0);
 	for (int k = 2; k >= 0; k--) {
 		float fk = float(k);
 		vec2 p = (eye + d * ((gas_y - fk * 3.4 - eye.y) / d.y)).xz;
 		vec2 uv = gas_uv(p + vec2(17.0, -9.0) * fk) * (1.0 + 0.35 * fk) + vec2(drift * 0.00022 * (1.0 + fk), 0.0);
 		vec4 m = texture(gas_map, uv);
+		float heap = k == 0 ? clamp((m.x - texture(gas_map, gas_uv(p + sd * 3.2)+ vec2(drift * 0.00022, 0.0)).x) * 5.0, -1.0, 1.0) : 0.0; // and so does every heap on it
 		if (k == 0) m = mix(m, texture(gas_map, uv * 3.7 + m.xy * 0.05), vec4(0.0, 0.22, 0.18, 0.30)); // finer threads for the close view
 		float side_of = sun_side(p, sd), g = clamp(side_of + 0.16 * (m.x - 0.5), 0.0, 1.0);
-		float sun = mix(0.14, 1.0, g * g * (0.40 + 0.60 * g)) * (0.62 + 0.76 * rays) * sunlight;
+		float sun = mix(0.14, 1.0, g * g * (0.40 + 0.60 * g)) * (0.62 + 0.76 * rays) * sunlight * (1.0 + 0.55 * slope + 0.50 * heap);
 		float den = clamp(0.30 + 1.15 * (m.x - 0.32) + 0.35 * (m.y - 0.5), 0.0, 1.0);
 		float wis = (k == 0 ? 1.0 : 0.5) * (0.62 * m.z * smoothstep(0.35, 0.62, m.x) + 0.38 * m.w * smoothstep(0.42, 0.7, m.y));
 		// it is open where the pattern of the banks is low; the lower layers reach out farther under the shore, like shoals
-		float shore = bank + 0.16 * (m.x - 0.5) + 0.12 * (m.y - 0.5) + 0.034 * fk - gas_open.x, lies = smoothstep(-gas_open.y, gas_open.y, shore);
+		float shore = bank + 0.16 * (m.x - 0.5) + 0.12 * (m.y - 0.5) + 0.009 * fk - gas_open.x, lies = smoothstep(-gas_open.y, gas_open.y, shore);
 		if (k == 0) { // a blast tears a hole in the gas, a moving ship leaves a wake (check L20)
 			vec4 t = field_dent(p + (m.xy - 0.5) * 3.0);
 			den = clamp(den - 0.62 * t.r + 0.40 * t.g + 0.75 * t.b, 0.0, 1.0);
@@ -80,7 +86,7 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit, out float cover) 
 		vec3 sky = vec3(0.20, 0.25, 0.26) * (0.42 + 0.36 * min(sun, 1.6));
 		vec3 warm = sun * mix(vec3(1.0), vec3(1.14, 1.03, 0.88), g) * (1.0 - cs);
 		float hz = smoothstep(0.62, 1.30, side_of) * (0.75 + 0.7 * m.x) * haze;
-		float al = clamp((k == 0 ? 0.62 : 0.52) * clamp(0.35 + 0.95 * den + 0.5 * wis, 0.0, 1.0) * gas_amount, 0.0, 1.0) * lies;
+		float al = clamp((k == 0 ? 0.68 : 0.62) * clamp(0.52 + 0.80 * den + 0.4 * wis, 0.0, 1.0) * gas_amount, 0.0, 1.0) * lies;
 		al *= thins(length(p) + bays, 0.55 * m.x + 0.30 * m.y + 0.15 * rays); // past the field it comes apart in banks and wisps, 3 to 6 km wide
 		vec3 o = a * sky + gas_hi * hz * 0.55;
 #ifndef NO_FIRE_LIGHT

@@ -99,8 +99,8 @@ public sealed class SpaceSky
         return (d =>
         {
             var p = d * 1.6f + off; var w = new Vector3(SpaceNoise.Cloud(p * 1.7f + Vector3.One * 5, 4), SpaceNoise.Cloud(p * 1.7f + Vector3.One * 13, 4), SpaceNoise.Cloud(p * 1.7f + Vector3.One * 23, 4)) - Vector3.One * 0.5f;
-            float a = SpaceNoise.Step(0.44f, 0.80f, SpaceNoise.Cloud(p * 1.4f + w * 1.9f, 6)), b = SpaceNoise.Step(0.46f, 0.82f, SpaceNoise.Cloud(p * 1.1f + w * 1.5f + Vector3.One * 31, 6)), t = SpaceNoise.Ridge(p * 2.4f + w * 1.2f, 5);
-            var c = near * (0.10f + a * (0.7f + 1.1f * t * t)) + far * (b * (0.6f + 1.0f * t * t)); return c * (strong * (1 - 0.85f * Lane(d)));
+            float a = SpaceNoise.Step(0.50f, 0.78f, SpaceNoise.Cloud(p * 1.4f + w * 1.1f, 6)), b = SpaceNoise.Step(0.52f, 0.80f, SpaceNoise.Cloud(p * 1.1f + w * 0.9f + Vector3.One * 31, 6)), t = SpaceNoise.Ridge(p * 2.4f + w * 1.2f, 5);
+            var c = near * (0.06f + a * (0.95f + 0.45f * t * t)) + far * (b * (0.85f + 0.4f * t * t)); return c * (strong * (1 - 0.92f * Lane(d)));
         }, d => 1 - 0.9f * Lane(d));
     }
 }
