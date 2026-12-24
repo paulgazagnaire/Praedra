@@ -469,7 +469,7 @@ public partial class SpaceFilm
         }
     }
 
-    /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting.</summary>
+    /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting. One that dies in sight is drawn until it has broken up.</summary>
     IEnumerable<int> Unseen()
     {
         Hit(Key.Space); var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
@@ -477,7 +477,7 @@ public partial class SpaceFilm
             yield return 0; foreach (var s in _c.Scene.Ships.Where(s => !s.You))
             {
                 if (View.Ship(s.Index) != null) { gone.Remove(s.Index); continue; } gone.TryAdd(s.Index, _now); bool faded = _now - gone[s.Index] > 1.3f; var there = _c.Scene.Cam.UnprojectPosition(s.Node.Position);
-                Check("no answer to the pointer", _c.Nearest(there) != s.Index, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("not drawn", !s.Node.Visible, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("no name", !_c.Scene.Names().Any(n => n.Item1 == s.Index), $"ship {s.Index} at {_now:0.0} s");
+                Check("no answer to the pointer", _c.Nearest(there) != s.Index, $"ship {s.Index} at {_now:0.0} s"); if (faded && !_c.Log.Deaths.Any(d => d.Ship == s.Index)) Check("not drawn", !s.Node.Visible, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("no name", !_c.Scene.Names().Any(n => n.Item1 == s.Index), $"ship {s.Index} at {_now:0.0} s");
             }
         }
     }

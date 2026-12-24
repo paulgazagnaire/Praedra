@@ -11,7 +11,9 @@ public partial class SpaceCommand
 {
     // ---------------------------------------------------------------- whose camera it is
 
-    bool _ours; float _touchedAt = -99, _movedAt = -99, _gaveAt = -99, _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // the game has the camera; when a hand was last on it, the pointer last moved, the last order was given; how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
+    bool _ours; // the game has the camera
+    float _touchedAt = -99, _movedAt = -99, _gaveAt = -99; // when a hand was last on the camera, the pointer last moved, the last order was given
+    float _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
     /// <summary>For the checks: the game keeps the fight in the picture, and the wreck it shows (-1: none).</summary>
     public bool Keeps => _ours; public int Wreck => _wreck;
 
@@ -21,12 +23,13 @@ public partial class SpaceCommand
         if (_real < _backUntil) return false; if (_real - _slidesAt > OneGesture) _slides = 0; _slidesAt = _real; _slides += share; if (_slides * 100 < _screen.TouchPercent) return !_ours && _wreck < 0;
         _touchedAt = _real; if (_wreck >= 0) { Restores(false); return false; } _ours = false; return true;
     }
-    /// <summary>The player sends the camera somewhere: from the picture of a wreck too it goes straight there, as wide as he had it.</summary>
+    /// <summary>The player sends the camera somewhere: from the picture of a wreck too it goes straight there, as wide as it was before.</summary>
     void Sends() { _touchedAt = _real; _ours = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
 
     // ---------------------------------------------------------------- as near to the fight as all of it allows
 
-    (Vector3 Look, float Across)? _goal; float _soughtAt = -99, _width; int[] _fighters = []; bool _fits; const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, Leaves1 = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
+    (Vector3 Look, float Across)? _goal; float _soughtAt = -99, _width; int[] _fighters = []; bool _fits;
+    const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, StaysNear = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
 
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
@@ -49,7 +52,7 @@ public partial class SpaceCommand
     /// <summary>All ships of the player and every enemy that is near one of them. Nobody near: nobody, as long as all of the player's own are in the free part of the picture.</summary>
     int[] Fighters()
     {
-        var own = Own().Select(s => s.Id).ToArray(); var foes = _view.Ships.Where(s => s.Side != Side && Off(s.Id) < _screen.CameraReach * (_fighters.Contains(s.Id) ? Leaves1 : 1)).Select(s => s.Id).ToArray(); return foes.Length > 0 || !own.All(Whole) ? [.. own, .. foes] : [];
+        var own = Own().Select(s => s.Id).ToArray(); var foes = _view.Ships.Where(s => s.Side != Side && Off(s.Id) < _screen.CameraReach * (_fighters.Contains(s.Id) ? StaysNear : 1)).Select(s => s.Id).ToArray(); return foes.Length > 0 || !own.All(Whole) ? [.. own, .. foes] : [];
     }
     /// <summary>How far a ship is from the nearest one of the player's, or one of those from the ship that is chosen or else the biggest.</summary>
     float Off(int ship) { var at = _s.Ships[ship].Flight.Place(_clock); int one = _chosen.FirstOrDefault(Mine, _log.Ships.Select((s, i) => (s, i)).Where(s => Mine(s.i)).OrderByDescending(s => s.s.Length).Select(s => s.i).FirstOrDefault(-1)); return (Mine(ship) ? one < 0 ? [] : [one] : Own().Select(s => s.Id)).Select(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(at)).DefaultIfEmpty(1e9f).Min(); }
@@ -60,10 +63,10 @@ public partial class SpaceCommand
 
     int _wreck = -1; (int Ship, float Since) _decides = (-1, 0); (Vector3 Look, float Across, bool Follows, bool Ours) _before; // the ship that is shown while it breaks up, the one that is to be shown, the picture before that
 
-    /// <summary>The enemy has nothing left that can hurt the player: the biggest of his ships that has just fallen was the one that counted.</summary>
+    /// <summary>The enemy has nothing left that can hurt the player: the biggest of its ships that has just fallen was the one that counted.</summary>
     void Decided() { var dead = _log.Deaths.Where(d => !_log.Ships[d.Ship].Hand && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
 
-    /// <summary>In every picture: the camera goes there as soon as the player's hand has rested for a moment. If it does not rest, he has something better to look at.</summary>
+    /// <summary>In every picture: the camera goes there as soon as the player's hand has rested for a moment. If it does not rest, the player has something better to look at.</summary>
     void ShowKill()
     {
         if (_decides.Ship < 0) return; if (Over || _clock - _decides.Since > _screen.KillWaitsMs / 1000f) { _decides = (-1, 0); return; } if (_left || _right || _real - Math.Max(_touchedAt, _gaveAt) < _screen.HandRestsMs / 1000f) return;
