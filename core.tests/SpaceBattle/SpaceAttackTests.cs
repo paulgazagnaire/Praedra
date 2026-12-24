@@ -117,7 +117,7 @@ public class SpaceAttackTests
         Assert.True(glides >= 3, $"{glides} glides");
     }
 
-    // m7-space-battle T64: the duel of the first scene
+    // m7-space-battle T64: the duel of the first scene. A Wasp that has run out too far turns straight round and is slow for a second or two, but does not lie there
     [Fact]
     public void InTheDuelNoSideOnShipComesToAStop()
     {
@@ -130,7 +130,7 @@ public class SpaceAttackTests
             foreach (var s in b.Ships.Where(s => s.Class.SideOn))
             {
                 met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
-                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 20L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
+                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
             }
         }
         Assert.True(met[2] && met[3]);

@@ -526,7 +526,7 @@ public sealed partial class SpaceBattle
         {
             PlansTo = to, Plain = o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Hint = s.Hint,
             Facing = FacingAt(o, to), Astern = SternFirst(s, o), Movers = movers,
-            MaySpin = waited || o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
+            MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
             Stern = o.Kind != SpaceOrderKind.Attack ? default : chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target]),
         };
@@ -552,8 +552,9 @@ public sealed partial class SpaceBattle
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
     private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && !x.EnginesOut && x.Class.LengthMm < s.Class.LengthMm && x.BoxedUntil <= Tick;
 
-    private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, x.EnginesOut || s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)
-        : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null && !x.EnginesOut, Data.Params.PredictTicks);
+    private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.EnginesOut ? Mover.Drifting(x.Id, x.Class, x.M)
+        : x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)
+        : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null, Data.Params.PredictTicks);
 
     /// <summary>
     /// A seen enemy that moves has left the way it was taken to fly, or the friend an escort flies with has a new plan, and the escort's plan now leads into its

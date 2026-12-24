@@ -169,4 +169,23 @@ public class SpaceHuntTests
         Run(b, 400, () => b.Ships[2].Shield = 0);
         Assert.Null(b.Result);
     }
+
+    // m7-space-battle T120: a ship without engines drifts on and brakes for nobody. Who lies beside one, friend or enemy, gets a way that keeps clear of it all along: the safe
+    // stop never takes that way from it, and it is off at once
+    [Theory]
+    [InlineData("Mandate", 3, 90)]
+    [InlineData("Mandate", 3, 200)]
+    [InlineData("Mandate", 20, 45)]
+    [InlineData("Rake", 3, 90)]
+    [InlineData("Rake", 20, 60)]
+    public void NobodyCountsOnADriftingShipToBrake(string hulk, int speed, int way)
+    {
+        var b = Fight(Quiet, 1, Open, At(hulk, 0, 0, 0), At("Writ", 1060, 0, 0));
+        b.SetEngineHits(0, Flight.EnginesOut);
+        b.Ships[0].M = b.Ships[0].M with { VX = SpaceMath.Scale(speed * 100_000L, SpaceMath.Sin(way * Deg)), VY = SpaceMath.Scale(speed * 100_000L, SpaceMath.Cos(way * Deg)) };
+        b.Submit(SpaceOrder.Move(1, (-4000 * M, 500 * M)));
+        Run(b, 1500);
+        Assert.Equal(0, b.Ships[1].TimesHeld);
+        Assert.True(Away(b.Ships[1].M, new Motion { X = -4000 * M * 1000, Y = 500 * M * 1000 }) < 100 * M, $"at {b.Ships[1].M.Xmm / M}, {b.Ships[1].M.Ymm / M}");
+    }
 }

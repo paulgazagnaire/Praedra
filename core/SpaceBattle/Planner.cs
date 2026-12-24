@@ -904,11 +904,16 @@ internal sealed class Planner
     }
 
     /// <summary>
-    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it.
-    /// rule: m7-space-battle §7.5, §7.10
+    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, and
+    /// one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
-    private static IReadOnlyList<Mover> Movers(Search s) => !s.Bold ? s.Q.Movers
-        : s.Q.Movers.Where(o => o.Standing || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()).ToList();
+    private static IReadOnlyList<Mover> Movers(Search s)
+    {
+        IEnumerable<Mover> all = s.Q.Movers;
+        if (s.Q.Stern.Kind == PostKind.Closing && s.Target is { } hunted) all = all.Where(o => o.Id != hunted.Id);
+        else if (!s.Bold) return s.Q.Movers;
+        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
+    }
     private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && o.Friend && o.Class.LengthMm > s.Q.Class.LengthMm;
 
     /// <summary>The longest flight that could still beat the best one.</summary>
