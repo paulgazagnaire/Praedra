@@ -103,7 +103,7 @@ internal static class SpaceRuns
                 var s = b.Ships[i]; var m = s.Motion;
                 if (s.HeldBy >= 0) held[i] = t;
                 // at its goal: on the ordered place, or the nearest that others and the rocks leave free. rule: m7-space-battle §7.5
-                if (plans[i] is { } done && s.CurrentPlan == null && t == done.Arrive && done.Start >= told[i] - 1 && s.CurrentOrder is { Points.IsEmpty: false } order)
+                if (plans[i] is { OnlyStops: false } done && s.CurrentPlan == null && t == done.Arrive && done.Start >= told[i] - 1 && s.CurrentOrder is { Points.IsEmpty: false } order)
                 {
                     var (x, y) = order.Points[^1];
                     bool taken = scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));

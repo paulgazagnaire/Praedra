@@ -349,7 +349,7 @@ internal sealed class Planner
         return new Plan
         {
             Frames = f, Burners = b, Start = s.Q.Tick, LastBurn = Array.FindLastIndex(f, x => x.T.Main != 0), Astern = false, Kind = PlanKind.StopFirst,
-            GoalX = f[^1].M.Xmm, GoalY = f[^1].M.Ymm, Bold = true,
+            GoalX = f[^1].M.Xmm, GoalY = f[^1].M.Ymm, Bold = true, OnlyStops = true,
         };
     }
 

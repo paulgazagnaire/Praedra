@@ -23,6 +23,8 @@ public sealed class Plan
     public required long GoalY { get; init; }
     /// <summary>It leaves moving ships to the safe stop. rule: m7-space-battle §7.5</summary>
     public bool Bold { get; init; }
+    /// <summary>Only the braking of a ship that has no way yet: it comes to rest, but it has not arrived. rule: m7-space-battle §7.9</summary>
+    internal bool OnlyStops { get; init; }
     /// <summary>The frame in which a flight round a target turns back to the other side, -1 for never. rule: m7-space-battle §10.3</summary>
     internal int TurnBack { get; init; } = -1;
     public int Arrive => Start + Frames.Length;
