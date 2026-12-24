@@ -25,6 +25,6 @@ Praedra is our strategy game. It started as a rebuild of a 1990s galactic strate
 7. Undecided rules are switches or data values with the sheet's DEFAULT, never hard-coded.
 
 ## Working
-- Build and test: `dotnet test Praedra.sln`. All tests must pass before a pull request. That run skips the long `Play` runs and the wall-clock `Speed` tests (`test.runsettings`); they have their own CI jobs (`play` in four parts: a new Play test runs in "rest" by itself; the lists are in `.github/workflows/ci.yml`). Run them alone with `--settings all.runsettings --filter "Category=Speed"` (or `"Category=Play"`): a `--filter` alone is added to the default one.
+- Build and test: `dotnet test Praedra.sln`. All tests must pass before a pull request. That run skips the long `Play` runs and the wall-clock `Speed` tests (`test.runsettings`); they have their own CI jobs (`play` in parts: a new Play test finds its part by itself; the lists are in `.github/workflows/ci.yml`). A change to the space battle alone (`core/SpaceBattle`, its tests, `data/design/space-*`) runs only the battle's tests, a change to screens or tools only the playtest and the battle screen; the label `play` runs everything. Run them alone with `--settings all.runsettings --filter "Category=Speed"` (or `"Category=Play"`): a `--filter` alone is added to the default one.
 - One pull request per work package, on a branch named `m<milestone>/<topic>`. Keep it focused.
 - The .NET 8 SDK installs in cloud sessions with `apt-get install -y dotnet-sdk-8.0` (the dot.net download host is blocked).
