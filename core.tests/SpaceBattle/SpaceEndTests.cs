@@ -49,7 +49,7 @@ public class SpaceEndTests
         b.Ships[1].HullLost = b.Ships[1].Hull;
         var end = Assert.Single(Run(b, 10).OfType<BattleEnded>());
         Assert.Equal((11, 0, SpaceEndReason.Destroyed), (end.Tick, end.Winner, end.Reason));
-        ulong last = b.StateHash(); b.Step(); Assert.Equal(last, b.StateHash()); // it stands still
+        ulong last = b.StateHash(); b.Submit(SpaceOrder.Stop(0)); b.Step(); Assert.Equal(last, b.StateHash()); // it stands still
 
         b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 5000, 90));
         foreach (var s in b.Ships) s.HullLost = s.Hull;

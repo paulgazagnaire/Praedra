@@ -259,8 +259,12 @@ public sealed partial class SpaceBattle
         return b;
     }
 
-    /// <summary>Gives an order; it counts from the next tick. rule: m7-space-battle §8</summary>
-    public void Submit(SpaceOrder order) { _inbox.Add(order); Record.Tell(Tick, order); }
+    /// <summary>Gives an order; it counts from the next tick. After the end there is none, and the order is not written down either. rule: m7-space-battle §8, §16.12</summary>
+    public void Submit(SpaceOrder order)
+    {
+        if (Result != null) return;
+        _inbox.Add(order); Record.Tell(Tick, order);
+    }
 
     /// <summary>Damages a ship's engines (up to 4 hits in all) from the next tick on, for tests. Nothing is ever repaired: fewer hits than it has change nothing. rule: m7-space-battle §4.8</summary>
     public void SetEngineHits(int ship, int hits) => _ships[ship].Struck = Math.Clamp(hits, _ships[ship].EngineHits, Flight.EnginesOut);
@@ -536,11 +540,11 @@ public sealed partial class SpaceBattle
     private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } && s.PlannedTo == s.Leg
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
 
-    /// <summary>Another way is only taken when it is clear of everybody and clearly sooner.</summary>
-    private void LookForSooner(SpaceShip s)
+    /// <summary>Another way is only taken when it is clear of everybody and clearly sooner. In a preview it must be a plain one as well: not stern first. rule: m7-space-battle §7.10</summary>
+    private void LookForSooner(SpaceShip s, bool plain = false)
     {
         s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
-        s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks;
+        s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks; s.Search.BowFirst = plain;
     }
 
     /// <summary>The way to the first waypoint comes first and ends at rest there. While the ship flies it, it looks for the way on, waypoint by waypoint, up to three minutes ahead.</summary>
