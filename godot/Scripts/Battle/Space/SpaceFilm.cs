@@ -7,7 +7,7 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time]`.
+/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time] [fast=FROM,EVERY,FROM,EVERY,...: from that picture on only every so many is kept]`.
 /// FILE: raw RGB pictures one after the other, 30 a second (give it a pipe to a film maker), or a .png name for the stills only: FILE-N.png is picture N.
 /// The battle takes its steps between the pictures, so a film is the same every time, however slow the computer draws.
 /// </summary>
@@ -16,15 +16,15 @@ public partial class SpaceFilm : Control
     /// <summary>A check: no picture is kept; it ends with a sum and leaves with 1 when one of its lines failed.</summary>
     public string Trial; public string Path; SpaceCommand _c; Control _pointer; IEnumerator<int> _play; Vector2 _at = new(900, 640), _seen = new(900, 640); // where the hand is, and where the game knows it to be: a picture later, as with every mouse
      bool _shift; int _picture = -1, _wait; System.IO.Stream _out; HashSet<int> _stills; Vector2 _press; float _pressed = -9, _now;
-    (int From, int To) _cut = (0, int.MaxValue); bool Kept(int picture) => _stills.Contains(picture) || _out != null && picture >= _cut.From && picture < _cut.To;
+    (int From, int To) _cut = (0, int.MaxValue); bool Kept(int picture) => _live && _shoot || _stills.Contains(picture) || _out != null && picture >= _cut.From && picture < _cut.To && Fast(picture); int[] _fast = []; bool Fast(int p) { for (int i = _fast.Length - 2; i >= 0; i -= 2) if (p >= _fast[i]) return (p - _fast[i]) % _fast[i + 1] == 0; return true; }
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
-    const float Dt = 1 / 30f;
+    const float Dt = 1 / 30f; bool Real => Trial is "live" or "real" or "load"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { ByHand = Trial is "live" or "load" ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
-        _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
+        _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
     /// <summary>The pointer as the player sees it; a ring where a button went down.</summary>
@@ -36,9 +36,10 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
-        if (_picture >= 0) { var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
-        if (!_play.MoveNext() || _picture + 1 >= (_out == null ? _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
+        bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
+        if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
         _seen = _c.Pointer.X < 0 ? _at : _c.Pointer; _picture++; _now += Dt; GetViewport().Disable3D = !Kept(_picture); // only the pictures that are kept are drawn
         _pointer.QueueRedraw();
     }
@@ -50,11 +51,11 @@ public partial class SpaceFilm : Control
     void Mouse(MouseButton b, bool down) { if (down) { _press = _at; _pressed = _now; } Send(new InputEventMouseButton { ButtonIndex = b, Pressed = down, Position = Window(_at), GlobalPosition = Window(_at), ShiftPressed = _shift }); }
     void Hit(Key k) { Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = true }); Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = false }); }
     void Shift(bool down) { _shift = down; Send(new InputEventKey { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = down }); }
-    IEnumerable<int> Wait(float seconds) { if (Trial == "live") { float until = _now + seconds; while (_now < until) yield return 0; } else for (int i = 0; i < seconds / Dt; i++) yield return 0; }
+    IEnumerable<int> Wait(float seconds) { if (Real) { float until = _now + seconds; while (_now < until) yield return 0; } else for (int i = 0; i < seconds / Dt; i++) yield return 0; }
     /// <summary>The hand goes there, soft at both ends and on a slight bow, as a hand does. to is asked in every picture: a ship moves on meanwhile.</summary>
     IEnumerable<int> Go(Func<Vector2> to, float seconds)
     {
-        var from = _at; int n = Math.Max(1, (int)(seconds / Dt)); float began = _now; bool live = Trial == "live"; float part = 0; for (int i = 1; part < 1; i++) { part = live ? Math.Min(1, (_now - began + 1 / 60f) / seconds) : i / (float)n; float x = Mathf.SmoothStep(0, 1, part); var end = to(); var way = end - from; var next = from + way * x + new Vector2(-way.Y, way.X) * (0.06f * MathF.Sin(x * Mathf.Pi)); Send(new InputEventMouseMotion { Position = Window(next), GlobalPosition = Window(next), Relative = Window(next - _at), ShiftPressed = _shift }); _at = next; yield return 0; }
+        var from = _at; int n = Math.Max(1, (int)(seconds / Dt)); float began = _now; bool live = Real; float part = 0; for (int i = 1; part < 1; i++) { part = live ? Math.Min(1, (_now - began + 1 / 60f) / seconds) : i / (float)n; float x = Mathf.SmoothStep(0, 1, part); var end = to(); var way = end - from; var next = from + way * x + new Vector2(-way.Y, way.X) * (0.06f * MathF.Sin(x * Mathf.Pi)); Send(new InputEventMouseMotion { Position = Window(next), GlobalPosition = Window(next), Relative = Window(next - _at), ShiftPressed = _shift }); _at = next; yield return 0; }
     }
     IEnumerable<int> Click(MouseButton b) { Mouse(b, true); yield return 0; yield return 0; Mouse(b, false); yield return 0; }
     IEnumerable<int> Pinch(float factor, float seconds) { int n = (int)(seconds / Dt); for (int i = 0; i < n; i++) { Send(new InputEventMagnifyGesture { Position = Window(_at), Factor = MathF.Pow(factor, 1f / n) }); yield return 0; } }

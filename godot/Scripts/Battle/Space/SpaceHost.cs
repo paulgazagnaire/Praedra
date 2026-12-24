@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed class SpaceHost : IDisposable
 {
-    /// <summary>One tick: what the side knows after it and what happened in it.</summary>
+    /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
     public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At);
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: the ship cannot take the order.</summary>
     public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick);
@@ -39,7 +39,10 @@ public sealed class SpaceHost : IDisposable
         if (!byHand) { _thread = new Thread(Run) { IsBackground = true, Name = "space battle" }; _thread.Start(); }
     }
 
-    public bool Paused { get => Volatile.Read(ref _paused); set => Hand(() => { if (_paused == value) return; _paused = value; _due = Seconds; Monitor.Pulse(_wake); }); }
+    public bool Paused { get => Volatile.Read(ref _paused); set => Hand(() => { if (_paused == value) return; double now = Seconds; if (value) { _ran += now - _since; _left = Math.Clamp(_due - now, 0, 0.1 / _speed); } else { _since = now; _due = now + _left; } _paused = value; Monitor.Pulse(_wake); }); } // after a pause the next tick comes as much later as it was away when the battle was stopped
+    double _ran, _since, _left;
+    /// <summary>Seconds of the player in which the battle was not stopped.</summary>
+    public double Ran { get { lock (_wake) return _paused ? _ran : _ran + Seconds - _since; } }
     /// <summary>Everything the screen hands over goes through here, and is timed.</summary>
     void Hand(Action what) { double from = Seconds; lock (_wake) { LongestWait = Math.Max(LongestWait, (Seconds - from) * 1000); what(); } }
     /// <summary>Battle seconds in a second of the player.</summary>
@@ -81,7 +84,7 @@ public sealed class SpaceHost : IDisposable
         {
             double from = Seconds; _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
-            _tocks.Enqueue(new Tock(_b.View(_side), _b.DrainEvents(_side), Seconds));
+            _tocks.Enqueue(new Tock(_b.View(_side), _b.DrainEvents(_side), Ran));
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
         (int N, SpaceOrder[] Orders, int[] Now)? ask; lock (_wake) { ask = _ask; _ask = null; }

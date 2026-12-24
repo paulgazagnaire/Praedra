@@ -30,14 +30,14 @@ public static class SpaceOutline
         }
     }
 
-    /// <summary>A closed line around the hull in this pose, on the field, from where a camera in that direction (from the ship) sees it. grow: metres wider all round.</summary>
+    /// <summary>A closed line around the hull in this pose, on the field, as a camera there (metres from the ship) sees it. grow: metres wider all round.</summary>
     public static Vector3[] Of(SpaceShips.Kind k, Transform3D pose, Vector3 camera, float grow = 0)
     {
-        var ribs = Ribs(k); var line = new Vector3[Cuts * 2]; var bow = -pose.Basis.Z; bow.Y = 0; bow = bow.Normalized(); var side = new Vector3(-bow.Z, 0, bow.X); camera /= Math.Max(0.05f, camera.Y);
+        var ribs = Ribs(k); var line = new Vector3[Cuts * 2]; var bow = -pose.Basis.Z; bow.Y = 0; bow = bow.Normalized(); var side = new Vector3(-bow.Z, 0, bow.X); camera += pose.Origin;
         for (int c = 0; c < Cuts; c++)
         {
             float least = 1e9f, most = -1e9f; Vector3 left = default, right = default;
-            for (int i = 0; i < Round; i++) { var p = pose * ribs[c * Round + i]; p -= camera * p.Y; float x = p.Dot(side); if (x < least) { least = x; left = p; } if (x > most) { most = x; right = p; } }
+            for (int i = 0; i < Round; i++) { var p = pose * ribs[c * Round + i]; p = camera + (p - camera) * (camera.Y / Math.Max(1, camera.Y - p.Y)); float x = p.Dot(side); if (x < least) { least = x; left = p; } if (x > most) { most = x; right = p; } }
             float end = grow * (c == 0 ? 1 : c == Cuts - 1 ? -1 : 0); line[c] = left - side * grow + bow * end; line[Cuts * 2 - 1 - c] = right + side * grow + bow * end;
         }
         return line;

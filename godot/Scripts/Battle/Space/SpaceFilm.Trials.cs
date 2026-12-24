@@ -14,8 +14,8 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "live" => Live(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
-        _now += Trial == "live" ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
     // the loading picture: how long the window stands still, from the first picture to the tenth of the battle. Software drawing makes the battle's own pictures slow here; what counts is until it is there.
@@ -196,6 +196,26 @@ public partial class SpaceFilm
         }
     }
     float _toggled = -9;
+
+    /// <summary>
+    /// The game as it runs, with pauses (the Admiral, 2026-12-24: after a pause the picture was minutes ahead of the battle, and the whole fight invisible). 3 minutes of battle with ten pauses of 1 to 40 seconds: the moment that is drawn is never
+    /// more than 0.2 s away from the battle, and every shot and every hit in sight is in at least one picture.
+    /// </summary>
+    IEnumerable<int> Running()
+    {
+        Engine.MaxFps = 60; float[] pauses = [20, 1, 5, 40, 2, 8, 1, 12, 3, 9]; var drawn = new HashSet<(string, int)>(); _c.Scene.Drawn = new(); float worst = 0, each = F("for", 180) / pauses.Length; int pictures = 0;
+        foreach (float pause in pauses)
+        {
+            foreach (int i in Watch(pause)) yield return i; Hit(Key.Space); foreach (int i in Watch(0.2f)) yield return i; Check("the space bar starts it", !_c.Paused, $"at {_c.Clock:0.0} s"); int from = View.Tick; foreach (int i in Watch(each - 0.2f)) yield return i;
+            Check("the battle goes on", View.Tick - from > (each - 0.2f) * 10 - 5 || View.Result != null, $"{View.Tick - from} ticks in {each:0} s"); if (View.Result != null) break; Hit(Key.Space); foreach (int i in Watch(0.2f)) yield return i;
+        }
+        var (fires, noFlash, lands, noHit) = _c.Scene.Missing(drawn, _c.Clock - 1); GD.Print($"{pictures} pictures, {View.Tick} ticks; the picture was at most {worst:0.000} s away from the battle; {fires} shots and {lands} hits in sight");
+        Check("there was a fight", fires > 20 && lands > 20, $"{fires} shots, {lands} hits"); Check("every shot in sight flashes", noFlash.Count == 0, $"{noFlash.Count} of {fires} do not: {string.Join(" ", noFlash.Take(8))}"); Check("every hit in sight shows", noHit.Count == 0, $"{noHit.Count} of {lands} do not: {string.Join(" ", noHit.Take(8))}");
+        IEnumerable<int> Watch(float seconds)
+        {
+            foreach (int i in Wait(seconds)) { yield return i; pictures++; foreach (var (what, shot, _, _) in _c.Scene.Drawn) drawn.Add((what, shot)); _c.Scene.Drawn.Clear(); if (View.Result != null) continue; float off = Math.Abs(_c.Clock - View.Tick * 0.1f); worst = Math.Max(worst, off); Check("the picture stays with the battle", off <= 0.2f, $"{_c.Clock:0.00} s drawn, {View.Tick * 0.1f:0.0} s fought"); }
+        }
+    }
 
     /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting.</summary>
     IEnumerable<int> Unseen()

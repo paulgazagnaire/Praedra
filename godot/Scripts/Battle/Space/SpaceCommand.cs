@@ -64,10 +64,13 @@ public partial class SpaceCommand : Control
     /// <summary>For the checks: what the player's screen did for the last picture (milliseconds on the main thread, drawing not counted), and how many rings stand on the field.</summary>
     public double LastPicture { get; private set; } public int Rings => _rings.Count;
 
+    /// <summary>For whoever plays from a file: nothing moves while he thinks, not even the pictures of a stopped battle.</summary>
+    public bool Still;
+
     public override void _Process(double delta)
     {
         if (!_ready) { Load((float)delta); if (!_ready) return; }
-        float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
+        if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Advance(_clock - _s.Now, false, dt); Cost(2);
         Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
@@ -83,6 +86,7 @@ public partial class SpaceCommand : Control
 
     // ---------------------------------------------------------------- the battle
 
+    const float Slack = 0.15f; // seconds the moment that is drawn may be away from the battle
     /// <summary>Takes in what has happened, and moves the moment that is drawn. It runs smoothly by itself and is only led by the battle's clock: a tick that comes late is no jerk, because every ship goes on along its way meanwhile.</summary>
     void Run(float dt)
     {
@@ -90,9 +94,10 @@ public partial class SpaceCommand : Control
         {
             _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } Take(); return;
         }
-        Take(); float edge = _view.Tick * SpaceLog.Tenth, goal = _host.Paused ? edge : edge + (float)(_host.Seconds - _beat) * _host.Speed - 0.03f;
+        Take(); float edge = _view.Tick * SpaceLog.Tenth, goal = edge + Math.Clamp((float)(_host.Ran - _beat) * _host.Speed - 0.03f, 0, Slack); // a tick that comes late: the ships go on along their ways for a moment, then the picture waits for the battle
         if (_host.Paused) { _clock = _clock > edge ? _clock : Math.Min(edge, _clock + dt * _host.Speed); return; }
-        _clock += dt * _host.Speed; float off = goal - _clock; _clock = Math.Abs(off) > 0.25f ? Math.Max(_clock, goal) : _clock + Math.Max(off * Math.Min(1, dt * 3), -dt * _host.Speed * 0.5f); // never backwards
+        float step = dt * _host.Speed; if (_view.Result != null) { _clock += step; return; } // the battle is over, the wrecks drift on
+        float off = goal - _clock - step; _clock += off > Slack ? step + off : off < -Slack ? 0 : step + Math.Max(off * Math.Min(1, dt * 3), -step * 0.5f); // never backwards: whatever is too early waits until the battle is there
     }
 
     void Take()

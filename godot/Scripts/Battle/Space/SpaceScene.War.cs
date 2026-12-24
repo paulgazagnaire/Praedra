@@ -15,6 +15,16 @@ public partial class SpaceScene
     SpaceWar _war; readonly List<Wreckage> _wreckage = new();
     /// <summary>What this picture shows of the events: what (flash, impact, pass), the number of its shot, and where. Only filled when asked for.</summary>
     public List<(string What, int Shot, int Shell, Vector3 At)> Drawn;
+    /// <summary>For the check: the shots and hits in sight up to that moment, and those of them that were in no picture.</summary>
+    public (int Fires, List<string> NoFlash, int Lands, List<string> NoHit) Missing(HashSet<(string What, int Shot)> drawn, float until)
+    {
+        int fires = 0, lands = 0; var noFlash = new List<string>(); var noHit = new List<string>(); foreach (var turn in _war.Turns)
+        {
+            var s = turn.Shot; if (s.From >= 0 && s.Fired < until && _war.Known(s.From, s.Fired)) { fires++; if (!drawn.Contains(("flash", s.N))) noFlash.Add($"{s.Gun} {s.N} at {s.Fired:0.0}"); }
+            if (s.Lands < until && turn.Rounds.Any(r => r.Strikes && !r.Deep) && (s.End == SpaceLog.End.Rock || InSight(Ships[s.At], s.Lands) > 0)) { lands++; if (!drawn.Contains(("impact", s.N))) noHit.Add($"{s.Gun} {s.N} at {s.Lands:0.0}, {s.End}"); }
+        }
+        return (fires, noFlash, lands, noHit);
+    }
     /// <summary>For the count: the same picture without the guns, so that it can be seen what an event really puts into it.</summary>
     public bool Mute;
     /// <summary>For measuring: only this shot is drawn (0: all).</summary>

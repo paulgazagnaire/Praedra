@@ -8,7 +8,7 @@ root=$(cd "$(dirname "$0")/.." && pwd); godot=${GODOT:-godot}; runs=3; [ "${1:-}
 work=$(mktemp -d); trap 'rm -rf "$work/godot" "$work/core" "$work/data"' EXIT
 dotnet build "$root/godot" ${NUPKGS:+-p:RestoreAdditionalProjectSources=$NUPKGS} -v q --nologo || exit 1
 cp -r "$root/godot" "$root/core" "$root/data" "$work/"
-screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvfb-run -a -s "-screen 0 1280x720x24" "$@"; else "$@"; fi; }
+screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvfb-run -a -s "-screen 0 ${XRES:-1280x720}x24" "$@"; else "$@"; fi; }
 # trial NAME options...: one run, its log in $work/NAME.log
 trial() { local name=$1; shift; (cd "$work/godot" && screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
 # up to three at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way
@@ -21,6 +21,11 @@ for r in $(seq $runs); do
   beside "way-$r" way "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
 done
+# the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
+still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }
+shot() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; still "$@" & sleep 5; }
+shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-before-10km from=25 across=10000 ship=0 x=1500 y=1500; shot still-before-15km from=25 across=15000 ship=1 x=1500 y=-1500
+shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
 # what is measured in real time runs alone
 for r in $(seq $runs); do trial "live-$r" live "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
@@ -29,4 +34,4 @@ bad=0; for f in "$work"/*.log; do
   printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no ' "$f" | head -3 | cut -c1-240
   grep -E '^longest wait|what the screen does' "$f" | cut -c1-200
 done
-echo "logs: $work"; exit $bad
+echo "logs and stills: $work"; exit $bad
