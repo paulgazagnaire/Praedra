@@ -153,6 +153,7 @@ public sealed partial class SpaceBattle
         }
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
+            if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
             if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
             foreach (var s in _ships) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(1 - side, SpaceEndReason.Helpless);

@@ -169,6 +169,8 @@ public sealed record SpaceParams
     public int EdgeM { get; init; } = 300;
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
+    /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
+    public int HotDriveTicks { get; init; } = 600;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
     public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
