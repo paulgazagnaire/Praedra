@@ -91,7 +91,7 @@ public partial class SpaceScene : Node3D
             var clock = System.Diagnostics.Stopwatch.StartNew(); var said = new System.Text.StringBuilder("ready after"); void Say(string what) => said.Append($" {what} {clock.ElapsedMilliseconds}");
             _ = SpaceLook.GasMap; _ = SpaceLook.Noise; _ = SpaceBurst.Billows; Say("gas"); _ = SpaceBake.Planet; Say("planet"); if (place.Walled) SpaceEdge.Prepare(); Say("haze");
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
-            SpaceRocks.Prepare(place.Rocks); var (shade, skins) = SpaceBake.Rocks(place.Rocks); Say("rocks"); var cloud = SpaceCloud.Make(place.Cloud, place.Coarse, place.Hard); Say("cloud");
+            SpaceRocks.Prepare(place.Rocks); var (shade, skins) = SpaceBake.Rocks(place.Rocks); Say("rocks"); var cloud = place.Cloud.Length == 0 ? null : SpaceCloud.Make(place.Cloud, place.Coarse, place.Hard); Say("cloud");
             var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return new Baked(place, log, shade, skins, cloud, flights, war);
         }
@@ -259,6 +259,12 @@ public partial class SpaceScene : Node3D
     float _hazeFor = -1;
     /// <summary>The near half of the field takes more of the picture than the far half: seen whole, the camera looks this many metres nearer than its middle, so that the wall of haze shows all round.</summary>
     const float WholeFieldNearer = 1250;
+
+    /// <summary>The view of the whole field as any other: where the camera looks and how many metres across it sees there.</summary>
+    public (Vector3 Look, float Across) WholeView()
+    {
+        var size = Size(); float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), a = Mathf.DegToRad(Turn); return (new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer, WholeField(aspect, half) * 2 * half * aspect);
+    }
 
     /// <summary>How far away the camera has to be for the whole field to fit into the picture.</summary>
     static float WholeField(float aspect, float half)

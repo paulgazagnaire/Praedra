@@ -61,7 +61,7 @@ public sealed class SpaceWar
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, strikes = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
-                else if (strikes) { local = _k[s.At].Strike(-q.Along * _k[s.At].Length, foe.Basis.Transposed() * (from - foe.Origin)); to = foe * local; }
+                else if (strikes) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = _k[s.At].Length * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = new Round(from, to, local, s.Fired, s.Lands, strikes ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7);
                 if (strikes && s.Gun == SpaceLog.Gun.Heavy && s.End == SpaceLog.End.Hull) Wounds[s.At].Add(new Wound(s.Lands, local, SpaceScene.BurstWide(_k[s.At].Length)));
@@ -77,12 +77,15 @@ public sealed class SpaceWar
         var all = new Round[10]; var foe = _f[s.At]; var q = s.Shells[0]; bool hits = q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed); float half = Mathf.DegToRad(Fan / 2);
         for (int i = 0; i < all.Length; i++)
         {
-            float leaves = s.Fired + i * 0.1f; var from = _f[s.From].Pose(leaves) * muzzle; float far = from.DistanceTo(foe.Place(leaves)), lands = leaves + far / SlugSpeed; var then = foe.Pose(lands); int own = seed + i * 5;
+            float leaves = s.Fired + i * 0.1f + (i > 0 ? 0.07f * H(seed, i + 70) : 0); // loose, or the guns of a ship would shoot in rows
+            var from = _f[s.From].Pose(leaves) * muzzle; float far = from.DistanceTo(foe.Place(leaves)), lands = leaves + far / SlugSpeed; var then = foe.Pose(lands); int own = seed + i * 5;
             if (hits && i % 3 == 0)
             {
-                var local = _k[s.At].Strike(-(q.Along + (H(own, 1) - 0.5f) * 0.10f) * _k[s.At].Length, then.Basis.Transposed() * (from - then.Origin), true); all[i] = new Round(from, then * local, local, leaves, lands, lands, true, own); continue;
+                var local = _k[s.At].Strike(-(q.Along + (H(own, 1) - 0.5f) * 0.10f) * _k[s.At].Length, then.Basis.Transposed() * (from - then.Origin) + Vector3.Up * far * 0.7f, true); // on the upper edge of the side it comes from: a spark behind the hull would be a hit nobody sees
+                all[i] = new Round(from, then * local, local, leaves, lands, lands, true, own); continue;
             }
-            float off = q.Hit ? 0 : (q.Miss > 0 ? -1 : 1) * (_k[s.At].Length * 0.5f + Math.Abs(q.Miss)); var d = (then * new Vector3(0, 0, off) - from).Normalized().Rotated(Vector3.Up, (H(own, 2) + H(own, 3) - 1) * half * 1.25f); d.Y += (H(own, 4) - 0.5f) * half * 0.8f;
+            float off = q.Hit ? 0 : (q.Miss > 0 ? -1 : 1) * (_k[s.At].Length * 0.5f + Math.Abs(q.Miss)); var d = (then * new Vector3(0, 0, off) - from).Normalized().Rotated(Vector3.Up, ((hits ? ((i / 3 * 2 + i % 3) * 5 % 6 + H(own, 2)) / 3 : (i * 3 % 10 + H(own, 2)) / 5) - 1) * half); // all over the fan, but not one after the other
+            d.Y += (H(own, 4) - 0.5f) * half * 0.8f;
             float runs = Math.Max(far * 1.2f, far + 250); all[i] = new Round(from, from + d.Normalized() * far, default, leaves, lands, leaves + runs / SlugSpeed, false, own);
         }
         return all;

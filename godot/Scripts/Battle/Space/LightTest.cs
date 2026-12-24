@@ -106,6 +106,7 @@ public partial class LightTest : Control
             case Phase.Open: // the battle is worked out beside the window, which goes on living
                 if (_baking != null) _still = Math.Max(_still, dt);
                 if (_baking == null) { if (_frame > 3) { _since = Time.GetTicksMsec(); _baking = SpaceScene.BakeAway(); } }
+                else if (_baking.IsFaulted) { if (_frame % 60 == 1) GD.PushError(_baking.Exception.GetBaseException().ToString()); Say("The battle could not be made ready: " + _baking.Exception.GetBaseException().Message + ". Escape goes back."); }
                 else if (_baking.IsCompleted) Open(); else Say($"Speed test of the new battle. Getting the battle ready: {N((Time.GetTicksMsec() - _since) / 1000)} seconds");
                 return;
             case Phase.Warm: // every case once, so that no measured picture has to wait for a shader

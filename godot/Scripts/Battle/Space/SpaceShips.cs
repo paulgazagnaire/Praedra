@@ -178,7 +178,7 @@ public static class SpaceShips
 
     static Vector3 Cast(Kind k, float z, Vector3 from)
     {
-        z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0), new(0, 0, 0.02f), new(0, 0, -0.02f)]; var s = k.Skin;
+        z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(0, 0, 0.02f), new(0, 0, -0.02f), new(-0.1f, 0, 0), new(0.1f, 0, 0), new(-0.2f, 0, 0), new(0.2f, 0, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0)]; var s = k.Skin;
         foreach (var o in tries)
         {
             var at = new Vector3(o.X * k.Size.X, o.Y * k.Size.Y, z + o.Z * k.Length); float best = -1e9f; // how far up the way it came: the first face it meets

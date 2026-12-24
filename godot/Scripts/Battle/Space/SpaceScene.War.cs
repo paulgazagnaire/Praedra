@@ -11,9 +11,14 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceScene
 {
+    public SpaceLog Log => _log;
     SpaceWar _war; readonly List<Wreckage> _wreckage = new();
     /// <summary>What this picture shows of the events: what (flash, impact, pass), the number of its shot, and where. Only filled when asked for.</summary>
-    public List<(string What, int Shot, Vector3 At)> Drawn;
+    public List<(string What, int Shot, int Shell, Vector3 At)> Drawn;
+    /// <summary>For the count: the same picture without the guns, so that it can be seen what an event really puts into it.</summary>
+    public bool Mute;
+    /// <summary>For measuring: only this shot is drawn (0: all).</summary>
+    public int OnlyShot;
 
     /// <summary>The two halves of a ship that has blown up.</summary>
     sealed class Wreckage { public SpaceShip S; public Node3D[] Half = new Node3D[2]; public ShaderMaterial[] Hull = new ShaderMaterial[2], Lit = new ShaderMaterial[2]; }
@@ -38,11 +43,11 @@ public partial class SpaceScene
     {
         foreach (var s in Ships) State(s, t);
         foreach (var w in _wreckage) Wreck(w, t);
-        foreach (var turn in _war.Now(t))
+        if (!Mute) foreach (var turn in _war.Now(t).Where(q => OnlyShot == 0 || q.Shot.N == OnlyShot))
             switch (turn.Shot.Gun) { case SpaceLog.Gun.Heavy: Heavy(turn, t); break; case SpaceLog.Gun.Ciws: Ciws(turn, t); break; default: Pulse(turn, t); break; }
     }
 
-    void Say(string what, SpaceWar.Turn turn, Vector3 at) => Drawn?.Add((what, turn.Shot.N, at));
+    void Say(string what, SpaceWar.Turn turn, Vector3 at, int shell = 0) => Drawn?.Add((what, turn.Shot.N, shell, at));
 
     // ---------------------------------------------------------------- guns
 
@@ -55,16 +60,17 @@ public partial class SpaceScene
             var at = turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
             Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f));
         }
-        foreach (var r in turn.Rounds)
+        for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
+            var r = turn.Rounds[shell];
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(r.From, p, 15 * w, 6 * w, tint, 0.85f * left, H(r.Seed, 3), 0.35f + 0.25f * gone + 0.35f * Math.Max(0, hang)); }
             if (dim > 0 && fade > 0) { Fx.Streak(p - d * Math.Min(SpaceWar.ShellLong, at), p, 2.3f, 5.2f, Hot * fade); Fx.Glow(p - d * 11, 38, new Vector3(0.55f, 0.55f, 0.50f) * fade, 0.5f, 0); }
             if (hang < 0) continue; var foe = Ships[s.At];
-            if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p); continue; }
-            if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To); RockHit(r.To, -d, hang, r.Seed); continue; }
-            var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang));
+            if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); continue; }
+            if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed); continue; }
+            var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
             if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length), hang, r.Seed, 1 / MathF.Sqrt(s.Shells.Count(q => q.Hit)));
             else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, 1);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
@@ -80,13 +86,19 @@ public partial class SpaceScene
         var s = turn.Shot; float age = t - s.Fired; var ship = Ships[s.From]; var p = ship.World(turn.Muzzle);
         if (age < 0.1f)
         {
-            float k = 1 - 0.5f * age / 0.1f; Say("flash", turn, p); Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
-            if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k, 330); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
+            float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+            if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
+            {
+                var way = ship.Node.Basis.Transposed() * turn.Way; float out1 = Math.Min((ship.Kind.Size.X * 0.5f - turn.Muzzle.X * MathF.Sign(way.X)) / Math.Max(0.02f, Math.Abs(way.X)), (ship.Kind.Length * 0.5f - turn.Muzzle.Z * MathF.Sign(way.Z)) / Math.Max(0.02f, Math.Abs(way.Z)));
+                p += turn.Way * (Math.Max(0, out1) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+            }
+            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k, 330); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
         }
         else if (age < 0.35f) Fx.Glow(p, 40, new Vector3(0.5f, 0.75f, 1.2f) * (1 - (age - 0.1f) / 0.25f), 1, 16);
-        foreach (var r in turn.Rounds)
+        for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To); continue; } if (age > 0.6f) continue; var foe = Ships[s.At]; var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age));
+            var r = turn.Rounds[shell];
+            if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To, shell); continue; } if (age > 0.6f) continue; var foe = Ships[s.At]; var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age), shell);
             // sparks jump over the hull around the spot
             for (int i = 0; i < 5; i++)
             {
@@ -107,7 +119,7 @@ public partial class SpaceScene
             if (since < 0.05f || i == 0 && since < 0.15f) { float k = i == 0 ? 1 - since / 0.15f * 0.7f : 0.5f; var p = Ships[s.From].World(turn.Muzzle); if (i == 0) { Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, new Vector3(1, 0.95f, 0.8f) * 1.2f * k, 170); } Fx.Glow(p, i == 0 ? 30 : 17, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(p, p + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
             if (t < r.Ends) { float at = since * SpaceWar.SlugSpeed; if (at > 24) Fx.Streak(r.From + d * (at - Math.Min(28, at)), r.From + d * at, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * Math.Clamp((r.Ends - t) / 0.1f + (r.Strikes ? 1 : 0), 0, 1)); continue; }
             float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 0.45f) continue;
-            var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (i == 0 && hit < 0.2f) Say("impact", turn, q); float left = 1 - hit / 0.45f; var c = shield ? new Vector3(1.6f, 2.4f, 3.0f) : new Vector3(3.6f, 2.9f, 1.7f);
+            var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q); float left = 1 - hit / 0.45f; var c = shield ? new Vector3(1.6f, 2.4f, 3.0f) : new Vector3(3.6f, 2.9f, 1.7f);
             if (hit < 0.12f) Fx.Glow(q, 24, c * 0.7f * (1 - hit / 0.12f), 1.4f, 8); if (!shield && !bounced) Fx.Puff(q, 6 + 16 * hit, Soot, 0.5f * left, H(r.Seed, 5), 1.1f * left, i, 8);
             for (int k = 0; k < 4; k++) { var o = (-d * 0.8f + HV(r.Seed, k + 50) * 1.6f + Vector3.Up * 0.3f).Normalized(); float v = 60 + 110 * H(r.Seed, k + 60), run = v * (1 - MathF.Exp(-hit * 4)) / 4; Fx.Streak(q + o * run, q + o * (run + 9 * left + 2), 0.5f, 1.0f, c, left); }
         }
@@ -272,7 +284,7 @@ public partial class SpaceScene
     }
 
     /// <summary>One great burst: white, then cream and yellow in its folds, then black smoke that thins out. along: the ship's length runs that way, and so does the fire at first.</summary>
-    void Blast(Vector3 mid, Vector3 along, float wide, float age, float closes, int seed)
+    public void Blast(Vector3 mid, Vector3 along, float wide, float age, float closes, int seed)
     {
         float r = wide * 0.5f; var side = along.Cross(Vector3.Up).Normalized();
         if (age < 9)
