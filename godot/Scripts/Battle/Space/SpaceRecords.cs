@@ -1,0 +1,35 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// The battles that were fought here, one small file each beside the saved games, so that a battle somebody tells us about can be fought again: `sim space replay FILE` (65-first-fight-without-fighters, C6).
+/// What is in a file the battle knows itself (<see cref="Praedra.Core.SpaceBattle.SpaceRecord"/>); only the newest twenty stay.
+/// </summary>
+public static class SpaceRecords
+{
+    public static string Folder => ProjectSettings.GlobalizePath("user://space-battles"); const int Most = 20;
+    /// <summary>Which game this is: its version with the commit it was built from.</summary>
+    public static string Version { get; } = typeof(SpaceRecords).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
+
+    /// <summary>The file for a battle that begins now. Their names begin with the moment, so that the oldest one is the first by name.</summary>
+    public static string New(string setup)
+    {
+        string name = $"{DateTime.Now:yyyy-MM-dd HH-mm-ss} {setup.Replace(':', ' ')}", path = Path.Combine(Folder, name + ".txt"); for (int n = 2; File.Exists(path); n++) path = Path.Combine(Folder, $"{name} {n}.txt"); return path;
+    }
+
+    /// <summary>Writes the battle down as far as it has come. Called on the thread that fights it. A full disk must not end a battle: then there is no file.</summary>
+    public static void Write(Praedra.Core.SpaceBattle.SpaceRecord record, string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)); record.Version = Version; record.Write(path);
+            foreach (string old in Directory.GetFiles(Path.GetDirectoryName(path), "*.txt").OrderDescending(StringComparer.Ordinal).Skip(Most)) File.Delete(old);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"This battle could not be written down: {e.Message}"); }
+    }
+}

@@ -39,6 +39,10 @@ public sealed class SpacePreview
     public (int Heading, int Ticks) Turn { get; internal set; }
     /// <summary>The ship is to get behind one that is faster than it is: it will try. rule: m7-space-battle §10.10</summary>
     public bool TooSlow { get; internal set; }
+    /// <summary>The ship will wait out of reach until the target's shield is down, as <see cref="ShipView.Waits"/> says when the order runs. rule: m7-space-battle §19.6</summary>
+    public bool Waits { get; internal set; }
+    /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
+    public int LeavesAt { get; internal set; } = -1;
     /// <summary>The waypoints the plan does not reach yet.</summary>
     public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
@@ -91,7 +95,7 @@ public sealed partial class SpaceBattle
 
     private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps, Hint? hint, bool again)
     {
-        var o = OnField(order);
+        var o = OnField(order, before);
         if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
@@ -104,7 +108,7 @@ public sealed partial class SpaceBattle
         {
             s.M = real.M; s.B = real.B;
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            if (p != before || !(HasWay(s) ? o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            if (p != before || !(HasWay(s) ? o.Goes && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
@@ -123,6 +127,8 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
+        p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
+        p.LeavesAt = LeavesAt(s);
         return p;
     }
 
@@ -136,7 +142,7 @@ public sealed partial class SpaceBattle
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
-    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend" or "unseen". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen" or "jump". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
 
     /// <summary>
@@ -147,7 +153,7 @@ public sealed partial class SpaceBattle
     {
         var p = shown.Ship;
         bool now = shown.Tick == _done;
-        if (!HasWay(p) || !(now || p.Order!.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back)) return false;
+        if (!HasWay(p) || !(now || p.Order!.Goes)) return false;
         var old = s.Plan;
         s.Search = p.Search;
         if (p.Plan!.Pieces.IsEmpty || p.Order!.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort)

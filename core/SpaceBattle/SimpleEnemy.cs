@@ -16,6 +16,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     private const int QuietTicks = 200;           // nothing seen for this long: to the last mark, then to the middle
     private const long ArrivedMm = 1_500_000;     // a place it searches is done with from here on: it flies on without a stop
     private const int SweepPercent = 70;          // of the way out to where it started
+    private const long ShortOfEdgeMm = 800_000;   // so far short of the edge is the place by which it leaves
     private const int LeaveStep = 15, LeaveWithin = 90; // degrees: the ways out it looks at, and how far off straight away from the nearest enemy they may be
 
     private readonly int _side;
@@ -45,22 +46,26 @@ public sealed class SimpleEnemy : ISpaceCommander
     }
 
     /// <summary>
-    /// Nothing it has left can hurt an enemy: every ship that can still fly makes for the edge of the field that it reaches first, its turn counted, and that does not lie past the enemy, at once and all together, so that
-    /// everybody sees what they are doing. rule: m7-space-battle §15.3, §18.6
+    /// Nothing it has left can hurt an enemy: every ship that can still fly leaves, at once and all together, so that everybody sees what they are doing. rule: m7-space-battle §15.3, §18.6, §19.5
     /// </summary>
     private void Leave(SpaceView v, List<SpaceOrder> orders)
     {
-        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s)))
-        {
-            var from = v.Ships.Where(e => e.Side != _side).Select(e => (e.Id, e.Motion.Xmm, e.Motion.Ymm)).Concat(v.Marks.Select(m => (m.Id, m.Motion.Xmm, m.Motion.Ymm)))
-                .OrderBy(e => SpaceMath.Length(s.Motion.Xmm - e.Xmm, s.Motion.Ymm - e.Ymm)).ThenBy(e => e.Id).Select(e => ((long, long)?)(e.Xmm, e.Ymm)).FirstOrDefault();
-            // away from the nearest enemy; from nobody: outward
-            int away = from is var (x, y) ? SpaceMath.Direction(s.Motion.Xmm - x, s.Motion.Ymm - y) : SpaceMath.Direction(s.Motion.Xmm, s.Motion.Ymm);
-            var way = Enumerable.Range(-LeaveWithin / LeaveStep, 2 * LeaveWithin / LeaveStep + 1).Select(n => SpaceMath.Wrap((long)away + n * LeaveStep * SpaceMath.Degree))
-                .Select(h => (h, far: ToEdge(v.Scene.RadiusMm, s, h)))
-                .MinBy(w => w.far + s.Class.TopSpeed * s.Class.QuarterTicks / 1000 * (Math.Abs(SpaceMath.Delta(s.Motion.H, w.h)) / SpaceMath.Degree) / 90);
-            orders.Add(SpaceOrder.Move(s.Id, (s.Motion.Xmm + SpaceMath.Scale(way.far, SpaceMath.Sin(way.h)), s.Motion.Ymm + SpaceMath.Scale(way.far, SpaceMath.Cos(way.h)))));
-        }
+        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s))) orders.Add(Away(v, s));
+    }
+
+    /// <summary>The order to leave by the edge of the field that the ship reaches first, its turn counted, and that does not lie past its nearest enemy. rule: m7-space-battle §18.6, §19.5</summary>
+    internal static SpaceOrder Away(SpaceView v, ShipView s)
+    {
+        var from = v.Ships.Where(e => e.Side != s.Side).Select(e => (e.Id, e.Motion.Xmm, e.Motion.Ymm)).Concat(v.Marks.Select(m => (m.Id, m.Motion.Xmm, m.Motion.Ymm)))
+            .OrderBy(e => SpaceMath.Length(s.Motion.Xmm - e.Xmm, s.Motion.Ymm - e.Ymm)).ThenBy(e => e.Id).Select(e => ((long, long)?)(e.Xmm, e.Ymm)).FirstOrDefault();
+        // away from the nearest enemy; from nobody: outward
+        int away = from is var (x, y) ? SpaceMath.Direction(s.Motion.Xmm - x, s.Motion.Ymm - y) : SpaceMath.Direction(s.Motion.Xmm, s.Motion.Ymm);
+        var way = Enumerable.Range(-LeaveWithin / LeaveStep, 2 * LeaveWithin / LeaveStep + 1).Select(n => SpaceMath.Wrap((long)away + n * LeaveStep * SpaceMath.Degree))
+            .Select(h => (h, far: ToEdge(v.Scene.RadiusMm, s, h)))
+            .MinBy(w => w.far + s.Class.TopSpeed * s.Class.QuarterTicks / 1000 * (Math.Abs(SpaceMath.Delta(s.Motion.H, w.h)) / SpaceMath.Degree) / 90);
+        (long X, long Y) At(long far) => (s.Motion.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(way.h)), s.Motion.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(way.h)));
+        // by a place short of the edge on that side, so that it does not leave past the enemy; one that may not leave goes there all the same
+        return s.CannotLeave != null ? SpaceOrder.Move(s.Id, At(way.far)) : way.far > ShortOfEdgeMm ? SpaceOrder.Retreat(s.Id, At(way.far - ShortOfEdgeMm)) : SpaceOrder.Retreat(s.Id);
     }
 
     /// <summary>So far it is in this direction to the edge of the field.</summary>
@@ -72,7 +77,7 @@ public sealed class SimpleEnemy : ISpaceCommander
 
     /// <summary>A ship without a gun gets no orders; one without engines may still have a target. rule: m7-space-battle §18.5</summary>
     private static bool Armed(ShipView s) => s.Guns.Any(g => g.ShellsLeft > 0);
-    private static bool Drifts(ShipView s) => (s.State & 4) != 0;
+    internal static bool Drifts(ShipView s) => (s.State & 4) != 0;
     /// <summary>It has guns that hurt a shield.</summary>
     private static bool Heavy(SpaceClass c) => c.Batteries.Any(b => b.Gun != GunKind.Ciws);
 

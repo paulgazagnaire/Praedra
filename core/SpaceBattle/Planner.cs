@@ -32,10 +32,6 @@ internal sealed class Planner
     private readonly SpaceParams _p;
     private readonly List<Frame> _frames = new();
     private readonly List<Burners> _burners = new();
-    private (Frame[] F, Burners[] B) _halt; // the way to a stop from where the ship is now, for the trials that stop first
-    private (Search? S, int Tick, int Wait) _haltOf;
-    private (Frame[] F, Burners[] B) _turn; // the same for those that turn first. rule: m7-space-battle §7.10
-    private (Search? S, int Tick, Style Style) _turnOf;
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
 
@@ -422,7 +418,7 @@ internal sealed class Planner
     {
         var q = s.Q;
         int to = style.TurnsTo!.Value;
-        if (_turnOf == (s, q.Tick, style)) return _turn;
+        if (s.TurnOf == (q.Tick, style)) return s.Turn;
         var m = q.From;
         var far = new Route(new[] { m.Xmm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Sin(to)) }, new[] { m.Ymm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Cos(to)) }, new[] { true });
         long top = Flight.TopSpeed(q.Class, q.EngineHits);
@@ -439,8 +435,8 @@ internal sealed class Planner
             f.Add(new Frame(m, thrust)); b.Add(pilot.B);
         }
         Steps += f.Count;
-        _turnOf = (s, q.Tick, style);
-        return _turn = (f.ToArray(), b.ToArray());
+        s.TurnOf = (q.Tick, style);
+        return s.Turn = (f.ToArray(), b.ToArray());
     }
 
     /// <summary>The nose, or the stern of a ship that comes stern first, points along the last stretch of its way: its last leg, or its last kilometre when that is a bend.</summary>
@@ -473,7 +469,7 @@ internal sealed class Planner
         rooms.Select(c => c with { R = Math.Clamp(Math.Min(SpaceMath.Length(c.X - x, c.Y - y), goal.Min(g => SpaceMath.Length(c.X - g.X, c.Y - g.Y))), c.R, c.R + (Easy(c.R) - c.R) * share / 100) }).ToList();
 
     /// <summary>A place close behind the stern.</summary>
-    private static bool IsStepBack(in Motion m, (long X, long Y) p)
+    internal static bool IsStepBack(in Motion m, (long X, long Y) p)
     {
         long dx = p.X - m.Xmm, dy = p.Y - m.Ymm;
         return SpaceMath.Length(dx, dy) < StepBackMm && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn), SpaceMath.Direction(dx, dy))) <= StepBackDegrees * SpaceMath.Degree;
@@ -740,6 +736,15 @@ internal sealed class Planner
         return way;
     }
 
+    /// <summary>The corners of the shortest way round the rocks to a place, with that place; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public Route? ShortestWay(SpaceClass c, in Motion from, (long X, long Y) to)
+    {
+        long lines = 0, x = from.Xmm, y = from.Ymm;
+        var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
+        Steps += lines / LinesPerStep;
+        return found.Count == 0 ? null : found[0];
+    }
+
     /// <summary>
     /// The place asked for, or the nearest one off the rocks and on the field that a way leads to: between a rock and the edge there may be a hole that is shut in
     /// all round. Ships move, so they do not count. rule: m7-space-battle §8 (Move)
@@ -864,7 +869,7 @@ internal sealed class Planner
 
     private (Frame[] F, Burners[] B) Halt(Search s, int wait)
     {
-        if (_haltOf == (s, s.Q.Tick, wait)) return _halt;
+        if (s.HaltOf == (s.Q.Tick, wait)) return s.Halt;
         var q = s.Q;
         var f = new List<Frame>();
         var b = new List<Burners>();
@@ -885,8 +890,8 @@ internal sealed class Planner
         burn.Jets = false; burn.JetTicks = 0;
         for (int k = 0; k < wait; k++) { burn.MainTicks++; burn.JetTicks++; f.Add(new Frame(m, Thrust.None)); b.Add(burn); }
         Steps += f.Count;
-        _haltOf = (s, s.Q.Tick, wait);
-        return _halt = (f.ToArray(), b.ToArray());
+        s.HaltOf = (s.Q.Tick, wait);
+        return s.Halt = (f.ToArray(), b.ToArray());
     }
 
     /// <summary>Only the braking to a stop, for a ship that has no way yet.</summary>

@@ -10,12 +10,71 @@ on:
   workflow_dispatch: # run by hand, e.g. the crash hunt on a branch
     inputs:
       hunt:
-        description: 'sim hunt arguments (empty = the weekly set)'
+        description: 'sim hunt arguments (empty = the weekly set, no = only the tests)'
         required: false
         default: ''
 
+# A new push to a pull request stops the checks of the one before it: GitHub runs only so many jobs at once, and in a night of forty pull requests everybody waits for them.
+# Runs on main are never stopped: each one checks what its own merge changed.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pull-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
+  # What a change can break decides what runs (Dev lead 2026-12-24, for the night of forty pull requests):
+  #   all      something the campaign reads, or these checks themselves: everything
+  #   battle   only the space battle's rules, their data and tests: its own tests, short and long. Nothing in the campaign calls core/SpaceBattle
+  #            (the step below fails as soon as something does), so the AI games cannot tell the difference
+  #   places   only the space battle's places, the list of its fights and its screen's numbers: its short tests and the battle screen
+  #   neither  only screens, tools or docs: the build, the playtest and the battle screen
+  # The same on main after a merge. Everything also runs every night, by hand (workflow_dispatch) and with the label "play".
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      all: ${{ steps.want.outputs.all }}
+      battle: ${{ steps.want.outputs.battle }}
+      screen: ${{ steps.want.outputs.screen }}
+      parts: ${{ steps.want.outputs.parts }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: want
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          FULL: ${{ (github.event_name != 'pull_request' && github.event_name != 'push') || contains(github.event.pull_request.labels.*.name, 'play') }}
+        run: |
+          battle='^(core/SpaceBattle/|core\.tests/SpaceBattle/|sim/Space|data/design/space-)'
+          places='^data/design/(space-maps/|space-fights\.csv$|space-screen\.csv$)'
+          screen='^(godot/|tools/|docs/|sim/README\.md$|data/README\.md$|[^/]*\.md$)'
+          files=$(git diff --name-only "$BASE...HEAD") || FULL=true
+          echo "$files"
+          all=false; rules=false
+          if [ "$FULL" = true ] || [ -z "$files" ] || grep -qvE "$battle|$screen" <<< "$files" || grep -q '^godot/art/ships/' <<< "$files"; then all=true; fi
+          if [ $all = true ] || grep -qE "$battle" <<< "$files"; then rules=true; fi
+          if [ $rules = true ] || grep -q '^godot/' <<< "$files"; then look=true; else look=false; fi
+          if [ $all = true ]; then parts='["marks","battle","rocks","starts","harvesters","long","rest"]'; elif grep -vE "$places" <<< "$files" | grep -qE "$battle"; then parts='["marks","battle","rocks"]'; else parts='[]'; fi
+          { echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
+      - name: the campaign does not call the space battle
+        run: |
+          if grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v '^core/SpaceBattle/'; then
+            echo "The campaign uses core/SpaceBattle now: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
+
+  battle:
+    needs: scope
+    if: needs.scope.outputs.battle == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build Praedra.sln -c Release
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
+
   test:
+    needs: scope
+    if: needs.scope.outputs.all == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,8 +83,8 @@ jobs:
           dotnet-version: '8.0.x'
       - run: dotnet restore Praedra.sln
       - run: dotnet build Praedra.sln --no-restore -c Release
-      # The AI play tests (Category=Play: 44 tests that play whole AI games, about 90% of the test time) run in the play job below.
-      - run: dotnet test Praedra.sln --no-build -c Release --filter "Category!=Play&Category!=Speed" --logger "console;verbosity=normal"
+      # The AI play tests (Category=Play: whole AI games, about 90% of the test time) run in the play job below, the space battle's in the job above.
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "Category!=Play&Category!=Speed&FullyQualifiedName!~SpaceBattle" --logger "console;verbosity=normal"
       # The Godot front end is not in Praedra.sln; build it too so a core API change can't silently break the playable game (QA-23).
       - run: dotnet build godot/PraedraViewer.csproj -c Release
       # Doc comments, warnings only (Ponytail): the XML-doc compiler warnings, and any member carrying two <summary> blocks, which is a doc
@@ -36,47 +95,42 @@ jobs:
           dotnet build core/Praedra.Core.csproj -c Release --no-incremental -p:GenerateDocumentationFile=true -p:TreatWarningsAsErrors=false "-p:NoWarn=CS1591%3BCS1573" -o "$RUNNER_TEMP/doccheck"
           python3 tools/doc-check/doc_check.py "$RUNNER_TEMP/doccheck/Praedra.Core.xml" core
 
-  # The AI play tests (Category=Play): whole AI-against-AI games, 10 s to 4 min each. They run on every push to main, nightly, and on a pull
-  # request that changes the rules, the data or the tests (core, data, core.tests) or carries the label "play" (Dev lead 2026-11-08: AI
-  # changes land through core and data). A screen, tool or docs PR skips them. Ponytail audit 2026-11-08: they were 2,330 of 2,602
-  # test-seconds; in their own job they no longer hold up the other tests.
-  # In four parts side by side (Dev lead 2026-12-24: one job had grown to 48 minutes). A part is a list of names; "rest" is every play test
-  # that no list names, so a new test is never left out. When one part takes much longer than the others, move a name.
+  # The play tests (Category=Play): whole AI-against-AI games and hundreds of space battles, 10 s to 8 min each. Which parts run says the scope above.
+  # In parts side by side (Dev lead 2026-12-24: one job had grown to 48 minutes). "marks" is who wins the first fight of the space battle, "rocks" its
+  # longest test of ways (9 minutes alone), "battle" every other long test of it; the others are lists of names, and "rest" is every play test that no list names, so a new test is never left out. When one part
+  # takes much longer than the others, move a name.
   play:
+    needs: scope
+    if: needs.scope.outputs.parts != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [starts, harvesters, long, rest]
+        part: ${{ fromJSON(needs.scope.outputs.parts) }}
     env:
       part: ${{ matrix.part }}
       starts: DefaultStartPlayTests
-      harvesters: Campaign_HarvesterFunded_RunsAndReports SimpleAiAgentsTests SpacePlanTests
+      harvesters: Campaign_HarvesterFunded_RunsAndReports SimpleAiAgentsTests
       long: GamesEndTests SimpleAiGuerrillaTests SimpleAiTaskForceTests
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: rules, data or tests changed?
-        id: want
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ] || ${{ contains(github.event.pull_request.labels.*.name, 'play') }}; then echo run=true >> "$GITHUB_OUTPUT"
-          elif git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- core data core.tests; then echo run=false >> "$GITHUB_OUTPUT"; echo "No change in core, data or core.tests: the play tests are skipped (add the label 'play' to run them)."
-          else echo run=true >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-dotnet@v4
-        if: steps.want.outputs.run == 'true'
         with:
           dotnet-version: '8.0.x'
-      - if: steps.want.outputs.run == 'true'
-        run: |
-          if [ "$part" = rest ]; then filter="Category=Play"; for name in $starts $harvesters $long; do filter="$filter&FullyQualifiedName!~$name"; done
-          else filter=""; for name in ${!part}; do filter="$filter|Category=Play&FullyQualifiedName~$name"; done; filter="${filter#|}"; fi
+      - run: |
+          case "$part" in
+            marks) filter="Category=Play&FullyQualifiedName~SpaceFirstFightTests" ;;
+            rocks) filter="Category=Play&FullyQualifiedName~FiveHundredRandomRunsAmongAllTheRocks" ;;
+            battle) filter="Category=Play&FullyQualifiedName~.SpaceBattle.&FullyQualifiedName!~SpaceFirstFightTests&FullyQualifiedName!~FiveHundredRandomRunsAmongAllTheRocks" ;;
+            rest) filter="Category=Play&FullyQualifiedName!~.SpaceBattle."; for name in $starts $harvesters $long; do filter="$filter&FullyQualifiedName!~$name"; done ;;
+            *) filter=""; for name in ${!part}; do filter="$filter|Category=Play&FullyQualifiedName~$name"; done; filter="${filter#|}" ;;
+          esac
           echo "$filter"
           dotnet test core.tests -c Release --settings all.runsettings --filter "$filter" --logger "console;verbosity=normal"
       # Wall-clock speed bars (Category=Speed, the tactical battle's T53): a run of their own, so no other test shares the CPU. Inside the play
       # run xUnit ran it beside the AI games and it measured 23 ms per battle second instead of about 2.5 (Dev lead on #581). xUnit 2.4 has no
       # DisableParallelization collection; a separate run isolates it fully.
-      - if: steps.want.outputs.run == 'true' && matrix.part == 'rest'
+      - if: matrix.part == 'rest'
         run: dotnet test core.tests -c Release --no-build --settings all.runsettings --filter "Category=Speed" --logger "console;verbosity=normal"
 
   # The screen playtest (godot --playtest, about a minute): plays a Collective and a Hand game through the real buttons. It is the only check
@@ -104,6 +158,47 @@ jobs:
           timeout 1200 "$GODOT" --headless --path . -- --playtest 2>&1 | tee "$RUNNER_TEMP/playtest.log" | grep -E "PLAYTEST|^===" || true
           grep -q "PLAYTEST PASSED" "$RUNNER_TEMP/playtest.log" || { grep -E "FAIL" "$RUNNER_TEMP/playtest.log"; exit 1; }
 
+  # The new space battle, drawn and clicked: main menu, Battle test mode, The new battle, two fights to their end card (SpaceDoorCheck). The playtest
+  # above draws nothing, so it cannot see a shader that does not compile or a battle that never starts. Without a graphics card: Mesa draws. The
+  # pictures of every page are the run's "battle-screen" artifact.
+  battle-screen:
+    needs: scope
+    if: needs.scope.outputs.screen == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Godot 4.7.1 mono, and a graphics card made of software
+        run: |
+          (sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers) > "$RUNNER_TEMP/apt.txt" 2>&1 || { tail -20 "$RUNNER_TEMP/apt.txt"; exit 1; }
+          curl -sSLf -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_mono_linux_x86_64.zip
+          echo "6ca7ff0459f1b806900be683c1b0837c607a9c16834c530dc68c81b9fc3ae1f6  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.7.1-stable_mono_linux_x86_64/Godot_v4.7.1-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+      - run: dotnet build godot/PraedraViewer.csproj
+      - name: import assets
+        working-directory: godot
+        run: timeout 600 "$GODOT" --headless --path . --import
+      - name: the battle, from the main menu to the end card
+        working-directory: godot
+        run: |
+          mkdir -p "$RUNNER_TEMP/pages"; log="$RUNNER_TEMP/pages/log.txt"; code=0
+          timeout 1200 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --space-door "$RUNNER_TEMP/pages/page.png" > "$log" 2>&1 || code=$?
+          grep -E '^(ok|no) ' "$log" || tail -40 "$log"
+          grep -q 'Forward Mobile' "$log" || { echo "It was not drawn in the Mobile mode."; grep -m3 -i 'vulkan\|opengl' "$log"; code=1; }
+          if grep -m10 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: battle-screen
+          path: ${{ runner.temp }}/pages
+          retention-days: 3
+          if-no-files-found: ignore
+
   # The crash and softlock hunt (Paul 2026-11-27: "Hundreds of long games across seeds and difficulties, plus old saves, with every crash
   # fixed. I'm not sure we're tracking this. But we must!"). Nightly and by hand only, never on a pull request. Plays long AI games across
   # seeds, AI levels, start presets, a passive Hand run by Sibyl, switch variants and the old saves (core.tests/Setup/saves), with a save and
@@ -113,7 +208,7 @@ jobs:
   # to day 3000; since the 5000-day cap with the stall stop (Paul 2026-12-19, sim/Hunt.cs) expect up to about 1.6 times that. The seeds move on every week (week
   # number x 12), so the weekly runs keep covering new games; a full sweep (hundreds of games) runs by hand in a cloud session.
   hunt:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 0') || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 0') || (github.event_name == 'workflow_dispatch' && github.event.inputs.hunt != 'no')
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:

@@ -1,0 +1,165 @@
+using Praedra.Core.SpaceBattle;
+using Xunit.Abstractions;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The raid: small ships that wait for the shield, the head that leads them, what becomes of it, and what the card at the end can say. rule: m7-space-battle §19.6 to §19.8, §15.6</summary>
+public class SpaceRaidTests(ITestOutputHelper output)
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+
+    // m7-space-battle T157: five Wasps are sent at a Mandate whose shield is up. They wait out of reach of its guns,
+    // never at rest for longer than 10 s, and say so; one that gets out of the way of another is up to 500 m inside that reach for a tenth of the time at most. The shield falls: two are behind it within
+    // 75 s. The shield is back to half: nobody is in reach of its guns 40 s later
+    [Fact]
+    public void SmallShipsWaitForTheShield()
+    {
+        Parallel.For(0, 6, k =>
+        {
+            var b = SB.Create(Open with { Ships = [At("Mandate", 0, 0, k * 60), .. Enumerable.Range(0, 5).Select(i => At("Wasp", -3000 + 1500 * i, -6500, 0))] }, With(p => p with { Fog = false }), (ulong)k + 1, false, true);
+            var m = b.Ships[0];
+            var wasps = b.Ships.Skip(1).ToList();
+            var all = new List<SpaceEvent>();
+            var still = new int[6];
+            int inside = 0;
+            void Go(int ticks, long shield, Action? each = null)
+            {
+                for (int t = 0; t < ticks; t++) { m.Shield = shield; m.Hull = m.Class.HullMilli; foreach (var w in wasps) { w.Hull = w.Class.HullMilli; w.Shield = w.Class.ShieldMilli; } b.Step(); all.AddRange(b.DrainEvents()); each?.Invoke(); }
+            }
+            int Behind() => wasps.Count(w => Away(w.M, m.M) < 2500 * M && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.M.H + SpaceMath.HalfTurn), SpaceMath.Direction(w.M.Xmm - m.M.Xmm, w.M.Ymm - m.M.Ymm))) < 45 * Deg);
+            foreach (var w in wasps) b.Submit(SpaceOrder.Attack(w.Id, 0));
+            Go(900, m.Class.ShieldMilli, () =>
+            {
+                Assert.All(wasps, w => Assert.True(Away(w.M, m.M) > m.Class.LongReachMm - 500 * M, $"{k}, tick {b.Tick}: Wasp {w.Id} is {Away(w.M, m.M) / 1e6:F1} km off"));
+                inside += wasps.Count(w => Away(w.M, m.M) <= m.Class.LongReachMm);
+                foreach (var w in wasps) Assert.True((still[w.Id] = w.M.Speed * 50 < w.Class.TopSpeed ? still[w.Id] + 1 : 0) <= 100, $"{k}, tick {b.Tick}: Wasp {w.Id} lies still");
+            });
+            Assert.True(inside * 10 <= 5 * 900, $"{k}: {inside} ticks inside its reach");
+            Assert.All(wasps, w => Assert.True(b.View(1).Ship(w.Id)!.Waits));
+            Assert.Equal(5, all.OfType<ShipWaits>().Count(e => e.For == -2));
+            int there = -1;
+            Go(750, 0, () => { if (there < 0 && Behind() >= 2) there = b.Tick; });
+            output.WriteLine($"{k}: two behind it after {(there - 900) / 10} s, {inside} ticks inside its reach");
+            Assert.True(there >= 0, $"{k}: not two of them behind it after 75 s");
+            Assert.All(wasps, w => Assert.False(b.View(1).Ship(w.Id)!.Waits));
+            Go(400, m.Class.ShieldMilli * 60 / 100);
+            Assert.All(wasps, w => Assert.True(Away(w.M, m.M) > m.Class.LongReachMm - 500 * M, $"{k}: Wasp {w.Id} is still {Away(w.M, m.M) / 1e6:F1} km off"));
+        });
+    }
+
+    // m7-space-battle T158: the preview of an attack says that the ship will wait: a ship with nothing but CIWS at an armoured one whose shield is up, and nobody else
+    [Fact]
+    public void ThePreviewSaysThatItWillWait()
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 6000, 180), At("Wasp", 6000, 0, 270), At("Writ", 0, -3000, 0));
+        b.Step();
+        bool Says(int ship, int at) => b.Preview(SpaceOrder.Attack(ship, at))!.Waits;
+        Assert.True(Says(2, 0)); Assert.True(Says(3, 1));
+        Assert.False(Says(1, 0)); Assert.False(Says(0, 2)); Assert.False(Says(3, 2));
+        b.Ships[0].Shield = 0;
+        Assert.False(Says(2, 0));
+    }
+
+    // m7-space-battle T159: who hit the engines: the event says it and the tally counts it, for a Wasp behind a Mandate and for the shells of a Rake at a Writ
+    [Fact]
+    public void WhoHitTheEngines()
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, -1900, 90));
+        var hits = Nailed(b, 1200, () => { b.Ships[0].Shield = 0; b.Ships[1].Hull = b.Ships[1].Class.HullMilli; b.Ships[1].Shield = b.Ships[1].Class.ShieldMilli; }).OfType<SystemHit>().Where(e => e.Ship == 0).ToList();
+        Assert.Equal(4, hits.Count);
+        Assert.All(hits, e => Assert.True(e is { Ship: 0, What: SpaceSystem.Engines, By: 1 }, $"{e}"));
+        Assert.Equal(4, b.Ships[1].Tally.EngineHits);
+
+        int all = 0;
+        for (ulong seed = 1; seed <= 10; seed++)
+        {
+            b = Fight(Clear, seed, Open, At("Writ", 0, 0, 0), At("Rake", 2000, 0, 180));
+            hits = Nailed(b, 600, () => { b.Ships[0].Shield = 0; if (!b.Ships[0].Gone) b.Ships[0].Hull = b.Ships[0].Class.HullMilli; }).OfType<SystemHit>().Where(e => e.Ship == 0).ToList();
+            Assert.All(hits, e => Assert.Equal(1, e.By));
+            Assert.Equal(hits.Count(e => e.What == SpaceSystem.Engines), b.Ships[1].Tally.EngineHits);
+            all += hits.Count;
+        }
+        Assert.True(all > 10, $"{all} hits on systems in ten fights");
+    }
+
+    // m7-space-battle T160: where a big enemy stood while the shield was down: beside the Mandate for 40 s, where half of its guns bear, behind it for 20 s. In front of it, with the shield up,
+    // out of reach of its guns, and a Wasp anywhere: nothing
+    [Theory]
+    [InlineData("Rake", 2500, 0, 0, 400, 400, false)]
+    [InlineData("Rake", -2500, 0, 0, 400, 400, false)]
+    [InlineData("Rake", 0, -2500, 0, 200, 200, true)]
+    [InlineData("Rake", 0, 2500, 0, 400, 0, false)]
+    [InlineData("Rake", 2500, 0, 1, 400, 0, false)]
+    [InlineData("Rake", 6000, 0, 0, 400, 0, false)]
+    [InlineData("Wasp", 1900, 0, 0, 400, 0, false)]
+    public void WhereTheEnemyStood(string enemy, int x, int y, int shield, int ticks, int counted, bool behind)
+    {
+        var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At(enemy, x, y, 180));
+        void Set() { b.Ships[0].Shield = shield * b.Ships[0].Class.ShieldMilli; b.Ships[0].LastHit = b.Tick; } // hit all the time: the shield does not come back
+        Set();
+        Nailed(b, ticks, Set);
+        var side = b.WeakSideOf(0);
+        output.WriteLine($"{side}");
+        if (counted == 0) { Assert.Null(side); return; }
+        Assert.Equal((0, 1, behind, counted), (side!.Ship, side.Enemy, side.Behind, side.Ticks));
+        Assert.True(side.Guns < side.Of, $"{side}");
+    }
+
+    // m7-space-battle T161: the head of the raid, 12 battles from varied starts, half of them against nobody. Its big ship runs out only while two small ones are behind the Mandate and the
+    // shield is down. They leave when the engines are dead, when the big ship is badly hit or gone, or when one small ship is left; a small one alone only without a shield. Who leaves
+    // does not come back (without a jump drive it flies to the edge), and nobody gets more than one order a second
+    [Fact]
+    public void TheRaidComesAndGoes()
+    {
+        int out_ = 0, worked = 0, gaveUp = 0, alone = 0;
+        Parallel.For(1, 13, k =>
+        {
+            var scene = Scene(RaidEnemy.Scene).Start((ulong)k, Real);
+            var b = SB.Create(scene, Real, (ulong)k, false, true);
+            var led = new ISpaceCommander?[] { k % 2 == 0 ? null : new BigPlayer(), RaidEnemy.Leads(scene) };
+            int rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false }).Id, last = -10;
+            var leaving = new HashSet<int>();
+            while (b.Result == null)
+            {
+                b.Step(); b.DrainEvents();
+                var v = b.View(1);
+                foreach (var o in led[0]?.Think(b.View(0)) ?? []) b.Submit(o);
+                var orders = led[1]!.Think(v);
+                if (orders.Count > 0) { Assert.True(b.Tick >= last + 10); last = b.Tick; Assert.Equal(orders.Count, orders.Select(o => o.Ship).Distinct().Count()); }
+                var m = b.Ships[0];
+                var big = b.Ships[rake];
+                bool helpless = v.Helpless == 1, dead = m.EnginesOut || m.Gone;
+                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * Real.Params.RaidGiveUpPercent || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
+                foreach (var o in orders)
+                {
+                    var s = b.Ships[o.Ship];
+                    if (o.Kind == SpaceOrderKind.Retreat)
+                    {
+                        if (!helpless && !dead && !bad) { Assert.True(s.Class.Small && s.Shield == 0, $"{k}, tick {b.Tick}: {s.Class.Name} {s.Id} leaves for nothing"); Interlocked.Increment(ref alone); }
+                        if (o.Ship == rake) { if (dead) Interlocked.Increment(ref worked); else Interlocked.Increment(ref gaveUp); }
+                        leaving.Add(o.Ship);
+                    }
+                    else Assert.True(!leaving.Contains(o.Ship) || o.Kind == SpaceOrderKind.Move && v.Ship(o.Ship)!.CannotLeave != null, $"{k}, tick {b.Tick}: {s.Class.Name} {s.Id} comes back with {o}");
+                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead) { Assert.Equal(0, m.Shield); Interlocked.Increment(ref out_); }
+                }
+                foreach (var o in orders) b.Submit(o);
+            }
+        });
+        output.WriteLine($"runs out {out_}, worked {worked}, given up {gaveUp}, alone {alone}");
+        Assert.True(out_ > 0 && worked > 0 && gaveUp > 0 && alone > 0);
+    }
+
+    // m7-space-battle T162: what becomes of the raid, 100 battles from varied starts for each way to play the Hand. The same numbers come from `sim space raid`
+    [Fact, Trait("Category", "Play")]
+    public void DoingNothingIsTheWorstAnswer()
+    {
+        var rows = Enumerable.Range(0, Raids.Rows.Length).Select(row => Raids.Count(Design, Real, row, 1, 100)).ToArray();
+        output.WriteLine(string.Join("\n", rows.Select(r => r.ToString())));
+        var (nobody, big, hunt, less) = (rows[0], rows[1], rows[2], rows[3]);
+        Assert.True(nobody.Work > big.Work + 10 && big.Work <= 35 && hunt.Work <= big.Work + 5 && less.Work >= big.Work && big.Caught is >= 30 and <= 70, string.Join("\n", rows.Select(r => r.ToString())));
+    }
+}
