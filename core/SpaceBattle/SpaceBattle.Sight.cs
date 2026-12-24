@@ -72,7 +72,8 @@ public sealed partial class SpaceBattle
         }
         for (int side = 0; side < 2; side++)
         {
-            if (_marks[side].Length == 0) _marks[side] = new LastSeen[_ships.Length];
+            // everybody has seen where the others came out of the Deep. rule: m7-space-battle §13.6
+            if (_marks[side].Length == 0) _marks[side] = _ships.Select(x => x.Side == side ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
             foreach (var x in _ships)
             {
                 if (x.Gone) continue;

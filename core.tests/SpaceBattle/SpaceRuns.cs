@@ -49,7 +49,7 @@ internal static class SpaceRuns
         public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate;
         public long Held, Plans;
         /// <summary>Two friends near each other that both want to go somewhere and both hardly move: the longest it lasted, in ticks, and how often longer than 15 seconds.</summary>
-        public int Jammed, Jams;
+        public int Jammed, Jams, Stuck, Blocks; // two friends near each other that both hardly move: the longest, how often over 15 seconds; and with neither of them turning, the longest and how often over 3 seconds
         public int[] ByKind = new int[Enum.GetValues<PlanKind>().Length];
         public List<string> Notes = new();
     }
@@ -68,7 +68,7 @@ internal static class SpaceRuns
             {
                 all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
                 all.CutBySafeStop += one.CutBySafeStop; all.ShortDark += one.ShortDark; all.NotAtRest += one.NotAtRest; all.WrongPlace += one.WrongPlace; all.LeftOff += one.LeftOff;
-                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Jams += one.Jams; all.Jammed = Math.Max(all.Jammed, one.Jammed); all.Held += one.Held; all.Plans += one.Plans;
+                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Jams += one.Jams; all.Jammed = Math.Max(all.Jammed, one.Jammed); all.Stuck = Math.Max(all.Stuck, one.Stuck); all.Blocks += one.Blocks; all.Held += one.Held; all.Plans += one.Plans;
                 for (int k = 0; k < all.ByKind.Length; k++) all.ByKind[k] += one.ByKind[k];
                 all.Notes.AddRange(one.Notes);
             }
@@ -93,7 +93,7 @@ internal static class SpaceRuns
         int n = b.Ships.Count;
         var lit = new int[n]; var dark = new int[n]; var held = new int[n]; var told = new int[n];
         var came = new Motion?[n]; // where its plan for this order came to rest
-        var jam = new int[n * n];
+        var jam = new int[n * n]; var stuck = new int[n * n];
         Array.Fill(dark, 1000); Array.Fill(held, -100);
         for (int t = 1; ; t++)
         {
@@ -150,9 +150,12 @@ internal static class SpaceRuns
                 for (int j = 0; j < i; j++)
                 {
                     var (x, y) = (b.Ships[i], b.Ships[j]);
-                    if (x.Side != y.Side || !Crawls(x) || !Crawls(y) || Away(x.Motion, y.Motion) > 1500 * M) { jam[i * n + j] = 0; continue; }
+                    if (x.Side != y.Side || !Crawls(x) || !Crawls(y) || Away(x.Motion, y.Motion) > 1500 * M) { jam[i * n + j] = stuck[i * n + j] = 0; continue; }
                     o.Jammed = Math.Max(o.Jammed, ++jam[i * n + j]);
-                    if (jam[i * n + j] == 151) { o.Jams++; o.Notes.Add($"run {seed}: ships {j} and {i} hold each other up at {t}"); }
+                    stuck[i * n + j] = x.Motion.W == 0 && y.Motion.W == 0 ? stuck[i * n + j] + 1 : 0;
+                    o.Stuck = Math.Max(o.Stuck, stuck[i * n + j]);
+                    if (stuck[i * n + j] == 31) { o.Blocks++; o.Notes.Insert(0, $"run {seed}: ships {j} and {i} hold each other up at {t}"); }
+                    if (jam[i * n + j] == 151) { o.Jams++; o.Notes.Add($"run {seed}: ships {j} and {i} stand near each other for 15 s at {t}"); }
                 }
             if (t < OrdersUntil) continue;
             if (crowd) break; // attacks and escorts have no end

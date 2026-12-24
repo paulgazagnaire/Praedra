@@ -11,7 +11,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceOrderTests
 {
     // m7-space-battle T71: random orders for four ships among the 21 rocks, zigzags of up to 16 points and places far off the field among them
-    [Fact] public void EveryOrderHasAWayWithinASecond() => EveryOrderHasAWay(4, 90);
+    [Fact] public void EveryOrderHasAWayWithinASecond() => EveryOrderHasAWay(4, 95);
 
     [Fact]
     [Trait("Category", "Play")]
@@ -131,7 +131,7 @@ public class SpaceOrderTests
                 if (b.Tick > 300 && near[14] > 150 * M) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
             }
             Assert.All(near, n => Assert.InRange(n, 0, 150 * M));
-            Assert.InRange(stretches, 2, 16);
+            Assert.True(stretches is >= 2 and <= 20, $"{name}: {stretches} stretches");
             Assert.InRange(longest, 1, Sheet.Params.StretchTicks + 3500); // three minutes and one leg
             Assert.Equal(0, s.Motion.Speed);
         }

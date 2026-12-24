@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 /// The slow flights: a bow-on ship with room closes in and backs away; all others keep some way ahead or astern, or turn on the spot and go then.
 /// rule: m7-space-battle §10.3, §10.6
 /// </summary>
-internal enum SlowMode { Press, Run, Ahead, Astern, TurnFirst }
+internal enum SlowMode { Press, Run, Ahead, Astern, BackFirst, TurnFirst }
 
 /// <summary>
 /// The hand on the helm of a slow fight in range. Bow on: the nose stays on the target, the ship presses on slowly while the target is far and backs away when
@@ -19,6 +19,7 @@ internal struct Presser
     private const int LitBelowPercent = 60;     // of the speed wanted: below it the engines light, and burn until it is reached
     private const int DartLitBelowPercent = 95; // the same for a small ship, which must not fall below its least speed
     private const int RunNearPercent = 50, RunFarPercent = 90; // of good range: a small ship breaks off its run at the target here, and turns in again there
+    public const int CreepPercent = 12;         // of top speed: before a rock it goes no slower than this while its nose comes round
     private const int LeastPercent = 10;        // of top speed: for less than this the engines stay dark
     private const int JetsOnPercent = 8, JetsOffPercent = 1; // of top speed
 
@@ -64,6 +65,7 @@ internal struct Presser
         }
         if (_mode == SlowMode.Run && aimed) wish = _top;
         if (_mode == SlowMode.TurnFirst && !aimed) wish = 0;
+        if (_mode == SlowMode.BackFirst && !aimed) wish = -Math.Min(_way, _top * CreepPercent / 100);
         bool back = wish < 0;
         long nx = SpaceMath.Sin(m.H), ny = SpaceMath.Cos(m.H), along = SpaceMath.Scale(m.VX, nx) + SpaceMath.Scale(m.VY, ny);
 
@@ -83,7 +85,7 @@ internal struct Presser
         // ---- main engines ahead, bow jets astern
         long lack = back ? along - wish : wish - along;
         bool wrong = B.Main && B.Back != back;
-        aimed = _mode == SlowMode.TurnFirst ? aimed : aimed || _way > 0 && Math.Abs(wish) == _way; // the way along its own nose does not wait for the turn
+        aimed = _mode == SlowMode.TurnFirst ? aimed : aimed || _way > 0 && Math.Abs(wish) == _way || _mode == SlowMode.BackFirst; // the way along its own nose does not wait for the turn
         if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (wrong || !aimed || lack * 100 < _top)) Pilot.Dark(ref B.Main, ref B.MainTicks); }
         else if (aimed && Math.Abs(wish) * 100 > _top * LeastPercent && lack * 100 > Math.Abs(wish) * (100 - (Math.Abs(wish) == _way ? _lit : LitBelowPercent)) && B.MainTicks >= _p.MinDarkTicks)
         {

@@ -431,19 +431,23 @@ public class SpaceGunTests
         Assert.Equal(before, b.StateHash());
     }
 
-    // m7-space-battle T68: an enemy that went out of sight counts where it was last seen, as if nothing had happened to it since; one that was never seen does not
+    // m7-space-battle T68: an enemy that went out of sight counts where it was last seen, as if nothing had happened to it since; one that was never seen where it
+    // came out of the Deep
     [Fact]
     public void FireLinesToWhereItWasLastSeen()
     {
         var b = Fight(With(p => p with { DamagePercent = 0 }), 1, Open, At("Mandate", 0, -5000, 0), At("Rake", 0, -3500, 90), At("Rake", 0, 7000, 90));
         b.Step();
-        var seen = b.FireLines(Hand, 500 * M, -5000 * M, 0).Single();
-        Assert.Equal((1, false), (seen.Enemy, seen.LastSeen));
+        FireLine Line(int enemy) => b.FireLines(Hand, 500 * M, -5000 * M, 0).Single(l => l.Enemy == enemy);
+        var seen = Line(1);
+        Assert.False(seen.LastSeen);
+        Assert.True(Line(2).LastSeen);
+        Assert.NotNull(b.FireLines(Hand, 0, 5500 * M, 0).Single(l => l.Enemy == 2).With);
         // both are somewhere else: a mark in a place that the ship can look into would go
         b.Ships[0].M = new Motion { X = 0, Y = -7400 * M * 1000 };
         b.Ships[1].M = new Motion { X = 7000 * M * 1000, Y = 0, H = 90 * Deg };
         for (int t = 0; t < 120 && b.View(0).Ship(1) != null; t++) b.Step(); // it fired: it stays in sight for ten seconds
         Assert.Null(b.View(0).Ship(1));
-        Assert.Equal(seen with { LastSeen = true }, b.FireLines(Hand, 500 * M, -5000 * M, 0).Single());
+        Assert.Equal(seen with { LastSeen = true }, Line(1));
     }
 }

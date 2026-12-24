@@ -55,9 +55,10 @@ public class SpaceFriendTests
         var b = Fight(With(p => p), 1, scene, At(north, 0, -3000, 0), At(south, 0, 3000, 180));
         b.Submit(SpaceOrder.Move(0, (0, 3000 * M))); b.Submit(SpaceOrder.Move(1, (0, -3000 * M)));
         var (at, longest, log) = Fly(b, 6000);
-        // the longer one, or the one with the lower id, goes first; the other one clears the way for it
+        // the longer one goes first, the other one clears the way for it; two of the same length lose as much each
         int first = b.Ships[1].Class.LengthMm > b.Ships[0].Class.LengthMm ? 1 : 0;
-        Assert.True(!at.Contains(0) && at[first] * 10 <= alone[first] * 15 && at[1 - first] * 10 <= alone[1 - first] * 25 && longest <= 150, $"alone {alone[0]} {alone[1]}, together {at[0]} {at[1]}, both still {longest}\n{log}");
+        var (soon, late) = north == south ? (20, 20) : (15, 25);
+        Assert.True(!at.Contains(0) && at[first] * 10 <= alone[first] * soon && at[1 - first] * 10 <= alone[1 - first] * late && longest <= 150, $"alone {alone[0]} {alone[1]}, together {at[0]} {at[1]}, both still {longest}\n{log}");
     }
 
     // m7-space-battle T85: an enemy lies in the only gap: the ship goes up to it, says whom it waits for, and goes on when that one is gone
@@ -102,7 +103,7 @@ public class SpaceFriendTests
             for (int k = 0; k < 2; k++) b.Submit(orders[k] with { Shown = shown[k] });
             b.Step();
             var made = b.DrainEvents().OfType<PlanMade>().ToList();
-            Assert.Equal(orders.Select((o, k) => (o.Ship, shown[k]!.Plan!.Mark)), made.Select(e => (e.Ship, e.Plan.Mark)));
+            Assert.True(orders.Select((o, k) => (o.Ship, shown[k]!.Plan!.Mark)).SequenceEqual(made.Select(e => (e.Ship, e.Plan.Mark))), $"{n}: shown {string.Join(", ", orders.Select((o, k) => $"{o.Ship} {shown[k]!.Plan!.Kind} bold {shown[k]!.Plan!.Bold} {shown[k]!.Plan!.Arrive}"))}; flown {string.Join(", ", made.Select(e => $"{e.Ship} {e.Why} {e.Plan.Kind} bold {e.Plan.Bold} {e.Plan.Arrive}"))}");
         }
     }
 

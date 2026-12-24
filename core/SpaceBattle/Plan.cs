@@ -48,12 +48,13 @@ public sealed class Plan
         Array.Copy(Frames, skip, frames, 0, keep); on.Frames.CopyTo(frames, keep);
         Array.Copy(Burners, skip, burners, 0, keep); on.Burners.CopyTo(burners, keep);
         int before = Math.Max(0, on.FirstPoint - FirstPoint);
+        var pieces = (keep == 0 ? ImmutableArray<Piece>.Empty : Pieces.RemoveAll(p => p.To >= on.Pieces[0].To)).Add(on.Pieces[0] with { Rests = rests });
         return new Plan
         {
             Frames = frames, Burners = burners, Start = now, LastBurn = on.LastBurn >= 0 ? keep + on.LastBurn : Array.FindLastIndex(frames, Math.Max(0, keep - 1), f => f.T.Main != 0),
-            Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = Bold || on.Bold,
+            Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = pieces.Any(p => p.Bold) || keep > 0 && Pieces.IsEmpty && Bold,
             FirstPoint = before > 0 ? FirstPoint : on.FirstPoint, Passes = Passes[..before].Concat(on.Passes).ToArray(),
-            Pieces = (keep == 0 ? ImmutableArray<Piece>.Empty : Pieces.RemoveAll(p => p.To >= on.Pieces[0].To)).Add(on.Pieces[0] with { Rests = rests }),
+            Pieces = pieces,
         };
     }
 
@@ -102,6 +103,8 @@ internal sealed class Mover
     public bool Settled { get; }
     /// <summary>It lies still and will not move by itself.</summary>
     public bool Standing { get; }
+    /// <summary>One of our own: it tells where it goes.</summary>
+    public bool Friend { get; private init; }
 
     private Mover(int id, SpaceClass c, in Motion now, Plan? plan, int tick, bool settled, Motion[]? guess)
     {
@@ -110,7 +113,7 @@ internal sealed class Mover
     }
 
     /// <summary>A friend: its plan is known, and without one it lies still or brakes. A plan that does not end at rest will go on.</summary>
-    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, plan == null || plan.Rest.Speed == 0, plan == null ? Braking(c, now) : null);
+    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, plan == null || plan.Rest.Speed == 0, plan == null ? Braking(c, now) : null) { Friend = true };
 
     /// <summary>A seen enemy: it flies straight on for a while, then stands; one that brakes will stop.</summary>
     public static Mover Seen(int id, SpaceClass c, in Motion now, bool brakes, int straightTicks)
@@ -132,8 +135,17 @@ internal sealed class Mover
         return g.ToArray();
     }
 
+    /// <summary>The same friend as if it braked now, as the safe stop would make it do.</summary>
+    public Mover Braked()
+    {
+        if (_plan == null) return this;
+        if (_braked == null) { _braked = Known(Id, Class, _now, null, _tick); _braked._ahead = _ahead; }
+        return _braked;
+    }
+    private Mover? _braked;
+
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
-    public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; return m; }
+    public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }
 
     /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
     public void AddTo(ref StateMark h)
@@ -162,6 +174,9 @@ internal sealed class Mover
     public Motion Rest => At(int.MaxValue / 2);
 }
 
+/// <summary>A way that was shown before, and from where. rule: m7-space-battle §7.10</summary>
+internal sealed record Hint(Route Route, long X, long Y, ulong Corners = 0);
+
 /// <summary>What the planner is asked for. Places in millimetres.</summary>
 internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From, Burners Burners, int Tick, IReadOnlyList<(long X, long Y)> Points)
 {
@@ -181,6 +196,10 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public int? WayPercent { get; init; }
     /// <summary>Escort: the enemy that decides on which side of the friend the place is, as far as its side knows. rule: m7-space-battle §8 (Escort)</summary>
     public Mover? Threat { get; init; }
+    /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>
+    public bool Plain { get; init; }
+    /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>
+    public Hint? Hint { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
     public bool OnlyLastWay { get; init; }
 }
@@ -235,7 +254,13 @@ internal sealed class Search
     /// <summary>The trials keep some way in a turn. rule: m7-space-battle §10.6</summary>
     public bool Rolls { get; set; }
 
-    public bool? SternFirst => Astern ? true : Q.Astern;
+    /// <summary>For a plain way: the longest flight that still is one, in thousandths of a millimetre; and the nose has to come to rest along the last stretch. rule: m7-space-battle §7.10</summary>
+    public long MostWay { get; set; } = long.MaxValue;
+    public bool NoseAlong { get; set; }
+    /// <summary>Which end goes first in the trials that are flown now, when the request leaves it open; null: whichever arrives sooner. rule: m7-space-battle §7.10</summary>
+    public bool? End { get; set; }
+
+    public bool? SternFirst => Astern ? true : Q.Astern ?? End;
 }
 
 /// <summary>A flight that arrived, and what it is judged by.</summary>
