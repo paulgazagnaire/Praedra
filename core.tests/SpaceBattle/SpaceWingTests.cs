@@ -171,7 +171,8 @@ public class SpaceWingTests
                     int s = rng.NextInt(0, n - 1); var o = SpaceOrder.Move(s, RandomPlace(rng));
                     b.Submit(o); alone.Submit(o);
                     int f = n + rng.NextInt(0, b.Fighters.Count - 1), friend = Enumerable.Range(0, n).Where(i => b.Ships[i].Side == b.Fighters[f - n].Side).ElementAt(rng.NextInt(0, 1));
-                    b.Submit(rng.NextInt(0, 5) switch { 0 => SpaceOrder.Recall(f), 1 or 2 => SpaceOrder.Escort(f, friend), 3 => SpaceOrder.Stop(f), _ => SpaceOrder.Move(f, RandomPlace(rng, 7500), RandomPlace(rng, 7500)) });
+                    int enemy = Enumerable.Range(0, n).Where(i => b.Ships[i].Side != b.Fighters[f - n].Side).ElementAt(rng.NextInt(0, 1));
+                    b.Submit(rng.NextInt(0, 8) switch { >= 6 => SpaceOrder.Attack(f, enemy), 0 => SpaceOrder.Recall(f), 1 or 2 => SpaceOrder.Escort(f, friend), 3 => SpaceOrder.Stop(f), _ => SpaceOrder.Move(f, RandomPlace(rng, 7500), RandomPlace(rng, 7500)) });
                     if (t == 1) b.Submit(SpaceOrder.Launch(0));
                 }
                 b.Step(); alone.Step();

@@ -6,8 +6,16 @@ public sealed record FighterKind(int Torpedoes, long TorpedoMilli)
     public bool Bomber => Torpedoes > 0;
 }
 
-/// <summary>A ship as the helm of a squadron looks at it: its hull line now, and how far it moves in a tick. Millimetres.</summary>
-internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long VX, long VY);
+/// <summary>A ship as the helm of a squadron looks at it: the two ends of its hull line now, and how far each moves in a tick while it flies and turns on as it does. Millimetres.</summary>
+internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long AVX, long AVY, long BVX, long BVY)
+{
+    public static HullLine Of(int id, SpaceClass c, in Motion m)
+    {
+        var (ax, ay) = Sight.OnHull(c, m, 500); var (bx, by) = Sight.OnHull(c, m, -500);
+        long vx = m.VX / 1000, vy = m.VY / 1000, tx = (ay - m.Ymm) * m.W / 57_295_780, ty = (m.Xmm - ax) * m.W / 57_295_780; // the bow end swings by its turn in radians
+        return new HullLine(id, ax, ay, bx, by, vx + tx, vy + ty, vx - tx, vy - ty);
+    }
+}
 
 /// <summary>
 /// Flies a squadron: its way follows its nose, it is never slower than a share of its top speed, and after every step one full circle to port or to starboard is free,
@@ -60,13 +68,12 @@ internal sealed class FighterHelm
         foreach (var r in _rocks) if (SpaceMath.Length(r.X - x, r.Y - y) < r.R + _room) return false;
         foreach (var h in _hulls)
         {
-            long dx = h.VX * ticks, dy = h.VY * ticks;
-            if (Routes.Near(h.AX + dx, h.AY + dy, h.BX + dx, h.BY + dy, x, y) < _room) return false;
+            if (Routes.Near(h.AX + h.AVX * ticks, h.AY + h.AVY * ticks, h.BX + h.BVX * ticks, h.BY + h.BVY * ticks, x, y) < _room) return false;
         }
         return true;
     }
 
-    /// <summary>From here it can brake to its least speed in a turn to this side and fly one full circle. The ships fly straight on in the meantime.</summary>
+    /// <summary>From here it can brake to its least speed in a turn to this side and fly one full circle. The ships fly and turn on in the meantime as they do now.</summary>
     private bool Circles(SpaceClass c, Motion m, int side)
     {
         long v = m.Speed, least = Least(c);
@@ -95,12 +102,12 @@ internal sealed class FighterHelm
 
     /// <summary>
     /// One tick towards this place at this speed, round what stands in the way. <paramref name="hulls"/> are the ships where they are after this tick;
-    /// <paramref name="notId"/> is the ship it comes out of or flies into. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
+    /// <paramref name="notId"/> is the ship it comes out of or flies into, <paramref name="atId"/> the one it flies at: that one it does not go round, but it still turns off in time. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
     /// </summary>
-    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, ref int side, ref int round)
+    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, int atId, ref int side, ref int round)
     {
         LookRound(c, m, hulls, notId);
-        int want = Heading(c, m, toX, toY, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
+        int want = Heading(c, m, toX, toY, atId, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
         long v = Toward(c, m.Speed, speed), slow = Toward(c, m.Speed, 0);
         var next = m;
         Step(c, ref next, turn, v);
@@ -121,12 +128,12 @@ internal sealed class FighterHelm
     }
 
     /// <summary>The heading nearest to the straight way on which nothing stands in its way for a while.</summary>
-    private int Heading(SpaceClass c, in Motion m, long toX, long toY, ref int round)
+    private int Heading(SpaceClass c, in Motion m, long toX, long toY, int atId, ref int round)
     {
         long x = m.Xmm, y = m.Ymm, far = SpaceMath.Length(toX - x, toY - y);
         int straight = far == 0 ? m.H : SpaceMath.Direction(toX - x, toY - y);
         long look = Math.Min(far, c.TopSpeed / 1000 * LookTicks);
-        if (_rocks.Count == 0 && _hulls.Count == 0 && !_edge || Open(x, y, straight, look)) { round = 0; return straight; }
+        if (_rocks.Count == 0 && _hulls.Count == 0 && !_edge || Open(x, y, straight, look, atId)) { round = 0; return straight; }
         int best = straight, least = int.MaxValue;
         for (int off = RayStep; off <= SpaceMath.HalfTurn; off += RayStep)
         {
@@ -136,7 +143,7 @@ internal sealed class FighterHelm
                 int cost = off - (round == s ? Loyal : 0), h = SpaceMath.Wrap((long)straight + s * (long)off);
                 // with no side chosen yet the one it is already turned to
                 if (round == 0) cost += Math.Abs(SpaceMath.Delta(m.H, h)) / 16;
-                if (cost < least && Open(x, y, h, look)) { least = cost; best = h; }
+                if (cost < least && Open(x, y, h, look, atId)) { least = cost; best = h; }
             }
         }
         round = Math.Sign(SpaceMath.Delta(straight, best));
@@ -144,13 +151,13 @@ internal sealed class FighterHelm
     }
 
     /// <summary>Nothing stands on this line. What is already nearer than it should be counts only when the line leads still nearer to it.</summary>
-    private bool Open(long x, long y, int heading, long look)
+    private bool Open(long x, long y, int heading, long look, int atId)
     {
         long ex = x + SpaceMath.Scale(look, SpaceMath.Sin(heading)), ey = y + SpaceMath.Scale(look, SpaceMath.Cos(heading));
         long keep = _room + BesideMm, out2 = SpaceMath.Length(ex, ey);
         if (_edge && out2 > _scene.RadiusMm - keep && out2 > SpaceMath.Length(x, y) - 1000) return false;
         foreach (var r in _rocks) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < Math.Min(r.R + keep, SpaceMath.Length(r.X - x, r.Y - y) - 1000)) return false;
-        foreach (var h in _hulls) if (Between(x, y, ex, ey, h) < Math.Min(keep, Routes.Near(h.AX, h.AY, h.BX, h.BY, x, y) - 1000)) return false;
+        foreach (var h in _hulls) if (h.Id != atId && Between(x, y, ex, ey, h) < Math.Min(keep, Routes.Near(h.AX, h.AY, h.BX, h.BY, x, y) - 1000)) return false;
         return true;
     }
 
