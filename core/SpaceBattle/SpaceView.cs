@@ -32,7 +32,7 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public bool Leaving { get; init; }
     /// <summary>The tick in which it will be gone: of an own ship as soon as its way to the edge is laid out, of an enemy when its count runs; -1 = not known. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; init; } = -1;
-    /// <summary>Why an own ship can never leave this battle: "engines", "jump" or "burnt"; null when it can. rule: m7-space-battle §19.3</summary>
+    /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     public string? CannotLeave { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
     public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
