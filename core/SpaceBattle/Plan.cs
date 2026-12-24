@@ -1,0 +1,162 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>One tick of a plan: where the ship is after it, and what pushed in it.</summary>
+public readonly record struct Frame(Motion M, Thrust T);
+
+/// <summary>How far down the list of ways the planner had to go. rule: m7-space-battle §7.4</summary>
+public enum PlanKind { Normal = 0, GiveWay = 1, TightLightUp = 2, Slower = 3, StopFirst = 4, LastWay = 5 }
+
+/// <summary>A flight worked out ahead and stored tick by tick; the battle plays it. rule: m7-space-battle §7.1</summary>
+public sealed class Plan
+{
+    /// <summary>Frame k is the ship after tick <see cref="Start"/> + k + 1.</summary>
+    public required Frame[] Frames { get; init; }
+    public required int Start { get; init; }
+    /// <summary>The last frame in which the main engines burn, -1 for none: after it the nose is free. rule: m7-space-battle §5.3</summary>
+    public required int LastBurn { get; init; }
+    /// <summary>Which engines are lit after each frame, for a new plan that starts there.</summary>
+    internal Burners[] Burners { get; init; } = Array.Empty<Burners>();
+    public required bool Astern { get; init; }
+    public required PlanKind Kind { get; init; }
+    /// <summary>The place asked for, or the nearest free one. Millimetres.</summary>
+    public required long GoalX { get; init; }
+    public required long GoalY { get; init; }
+    /// <summary>It leaves moving ships to the safe stop. rule: m7-space-battle §7.5</summary>
+    public bool Bold { get; init; }
+    /// <summary>The frame in which a flight round a target turns back to the other side, -1 for never. rule: m7-space-battle §10.3</summary>
+    internal int TurnBack { get; init; } = -1;
+    public int Arrive => Start + Frames.Length;
+    public Motion Rest => Frames[^1].M;
+
+    /// <summary>The whole plan as one number, worked out once: a plan never changes. rule: m7-space-battle §17.1</summary>
+    internal long Mark => _mark ??= WorkOutMark();
+    private long? _mark;
+
+    private long WorkOutMark()
+    {
+        var h = new StateMark();
+        h.Add(Start); h.Add(LastBurn); h.Add(TurnBack); h.Add(GoalX); h.Add(GoalY); h.Add((int)Kind); h.Add((Astern ? 1 : 0) + (Bold ? 2 : 0));
+        foreach (var f in Frames) { h.Add(f.M); h.Add(f.T.Main); h.Add(f.T.JetX); h.Add(f.T.JetY); }
+        foreach (var b in Burners) h.Add(b);
+        return (long)h.Value;
+    }
+}
+
+/// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
+internal sealed class Mover
+{
+    private readonly Motion _now;
+    private readonly Plan? _plan;
+    private readonly int _tick;
+    private readonly Motion[] _guess = Array.Empty<Motion>();
+
+    public int Id { get; }
+    public SpaceClass Class { get; }
+    /// <summary>It lies still, or its resting place is known.</summary>
+    public bool Settled { get; }
+    /// <summary>It lies still and will not move by itself.</summary>
+    public bool Standing { get; }
+
+    private Mover(int id, SpaceClass c, in Motion now, Plan? plan, int tick, bool settled, Motion[]? guess)
+    {
+        Id = id; Class = c; _now = now; _plan = plan; _tick = tick; Settled = settled; Standing = now.Speed == 0 && plan == null;
+        if (guess != null) _guess = guess;
+    }
+
+    /// <summary>A friend: its plan is known, and without one it lies still or brakes.</summary>
+    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, true, plan == null ? Braking(c, now) : null);
+
+    /// <summary>A seen enemy: it flies straight on for a while, then stands; one that brakes will stop.</summary>
+    public static Mover Seen(int id, SpaceClass c, in Motion now, bool brakes, int straightTicks)
+    {
+        if (now.Speed == 0) return new Mover(id, c, now, null, 0, true, null);
+        if (brakes) return new Mover(id, c, now, null, 0, false, Braking(c, now));
+        var g = new Motion[straightTicks];
+        var m = now;
+        for (int k = 0; k < g.Length; k++) { m.X += m.VX; m.Y += m.VY; g[k] = m; }
+        if (g.Length > 0) { g[^1].VX = 0; g[^1].VY = 0; }
+        return new Mover(id, c, now, null, 0, false, g);
+    }
+
+    private static Motion[]? Braking(SpaceClass c, Motion m)
+    {
+        if (m.Speed == 0) return null;
+        var g = new List<Motion>();
+        while (m.VX != 0 || m.VY != 0) { Flight.Move(ref m, Flight.Brake(c, m), c.TopSpeed); g.Add(m); }
+        return g.ToArray();
+    }
+
+    /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
+    public void AddTo(ref StateMark h)
+    {
+        h.Add(Id); h.Add(_now); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
+        if (_guess.Length > 0) { h.Add(_guess[0]); h.Add(_guess[^1]); }
+    }
+
+    /// <summary>The ship k ticks from now.</summary>
+    public Motion At(int k)
+    {
+        if (k <= 0) return _now;
+        if (_plan != null)
+        {
+            int i = Math.Min(_tick + k - _plan.Start - 1, _plan.Frames.Length - 1);
+            return i < 0 ? _now : _plan.Frames[i].M;
+        }
+        return _guess.Length == 0 ? _now : _guess[Math.Min(k, _guess.Length) - 1];
+    }
+
+    public Motion Rest => At(int.MaxValue / 2);
+}
+
+/// <summary>What the planner is asked for. Places in millimetres.</summary>
+internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From, Burners Burners, int Tick, IReadOnlyList<(long X, long Y)> Points)
+{
+    public int? Facing { get; init; }
+    /// <summary>Null: whichever arrives sooner. rule: m7-space-battle §7.4, §8 (Back)</summary>
+    public bool? Astern { get; init; }
+    public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
+    /// <summary>Only the last way, for the test of its own (T60).</summary>
+    public bool OnlyLastWay { get; init; }
+}
+
+/// <summary>
+/// One search for a flight. It may go on over several ticks: each trial starts from where the ship is in its own tick, and the ship flies the best way
+/// found so far until a clearly better one turns up. rule: m7-space-battle §7.4 (The work is shared out)
+/// </summary>
+internal sealed class Search
+{
+    /// <summary>From where the next trial starts; new in every tick.</summary>
+    public required PlanRequest Q { get; set; }
+    public required List<Circle> Rooms { get; set; }
+    /// <summary>The trials still to fly; each step flies one at most.</summary>
+    public IEnumerator<bool> Work { get; set; } = null!;
+    public PlanReason Why { get; init; }
+    public int Since { get; init; }
+    /// <summary>The old plan stays unless a way is found that keeps clear of everybody. rule: m7-space-battle §7.6 (dodge)</summary>
+    public bool OnlyClear { get; init; }
+    /// <summary>Attack: the target as the ship sees it now, and what the ship remembers of the attack.</summary>
+    public Mover? Target { get; set; }
+    public AttackState Attack;
+
+    public Found? Best { get; set; }
+    /// <summary>The best was found in this tick and still starts where the ship is.</summary>
+    public bool Fresh { get; set; }
+    public int Trials { get; set; }
+
+    // of the search that is running
+    public long Poor { get; set; } = long.MaxValue;     // a flight that takes longer than this is a poor one
+    public (long X, long Y)? InTheWay { get; set; }     // where a trial met another ship
+    public bool Bold { get; set; }                      // the moving ships are left to the safe stop
+    /// <summary>Stern first whatever the request says, for backing away from a target.</summary>
+    public bool Astern { get; set; }
+
+    public bool? SternFirst => Astern ? true : Q.Astern;
+}
+
+/// <summary>A flight that arrived, and what it is judged by.</summary>
+internal sealed record Found(Plan Plan, int Cost, int Burns, long Slowest, long Way)
+{
+    /// <summary>Attack: the side the target is on, and the score of a way round it.</summary>
+    public int Side { get; init; }
+    public long Score { get; init; }
+}

@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="space-film.html" LogicalName="space-film.html" />
+    <EmbeddedResource Include="space-battle-film.html" LogicalName="space-battle-film.html" />
   </ItemGroup>
 
   <ItemGroup>

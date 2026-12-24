@@ -33,6 +33,14 @@ public sealed class SpaceClass
     public required int LongReachMm { get; init; }
     public required long HullMilli { get; init; }
     public required long ShieldMilli { get; init; }
+    /// <summary>What the shield gains in a second, and the damage that bounces off it. Today. rule: m7-space-battle §12.6, §12.7</summary>
+    public required long RegenMilli { get; init; }
+    public required long DeflectionMilli { get; init; }
+    public required SizeClass Size { get; init; }
+    public required int Cost { get; init; }
+    public required ImmutableArray<SpaceTurret> Turrets { get; init; }
+    /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
+    public required ImmutableArray<SpaceBattery> Batteries { get; init; }
 }
 
 /// <summary>The classes that have flight data, by name. rule: m7-space-battle §3, §Numbers</summary>
@@ -48,7 +56,11 @@ public sealed class SpaceData
 
     public SpaceParams Params { get; }
 
-    private SpaceData(SortedDictionary<string, SpaceClass> byName, SpaceParams p) { _byName = byName; Params = p; }
+    private readonly ImmutableArray<SpaceWeapon> _weapons;
+
+    private SpaceData(SortedDictionary<string, SpaceClass> byName, ImmutableArray<SpaceWeapon> weapons, SpaceParams p) { _byName = byName; _weapons = weapons; Params = p; }
+
+    public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
     public IEnumerable<string> Names => _byName.Keys;
@@ -61,11 +73,13 @@ public sealed class SpaceData
         var stats = CsvTable.Load(Path.Combine(design, NewBattleData.StatsFile));
         var caps = CsvTable.Load(Path.Combine(dataDir, "classic", "capital-ships.csv"));
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
-        stats.Require("name", "side", "hull", "shield_pool", "sublight");
+        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
-        guns.Require("name", "arc", "weapon", "dps_battery", "range_dat");
+        guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
+        var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
+        turrets.Require("name", "kind", "id", "along_m", "across_m", "on", "gun", "arc", "turns", "mounts", "source");
         var statRow = Rows(stats);
         var capRow = Rows(caps);
         var byName = new SortedDictionary<string, SpaceClass>(StringComparer.Ordinal);
@@ -80,6 +94,7 @@ public sealed class SpaceData
             int ramp = Math.Max(1, quarter * p.SwingRampPercent / 100);
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
             var (sideOn, good, longest) = Strength(guns, name, p);
+            var (mounts, batteries) = SpaceGuns.Of(name, turrets, guns, p);
             byName.Add(name, new SpaceClass
             {
                 SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest,
@@ -88,9 +103,11 @@ public sealed class SpaceData
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,
                 RockRoomMm = length * 500 + p.RockMarginM * 1000,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
+                RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
+                Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
             });
         }
-        return new SpaceData(byName, p);
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile))), p);
     }
 
     /// <summary>
@@ -105,9 +122,9 @@ public sealed class SpaceData
         {
             if (guns.Get(r, "name").Trim() != name) continue;
             string arc = guns.Get(r, "arc").Trim();
-            // rule: m7-space-battle §Numbers (ReachPerRange)
-            bool light = guns.Get(r, "weapon").Trim() == "laser_cannon";
-            int reach = light ? guns.GetInt(r, "range_dat") * p.ReachCiwsPerPointM * 1000 : guns.GetInt(r, "range_dat") * 1_000_000 / p.ReachPointsPerKm;
+            if (SpaceGuns.Gun(guns.Get(r, "weapon").Trim()) is not GunKind gun) continue;
+            bool light = gun == GunKind.Ciws;
+            int reach = SpaceGuns.ReachMm(gun, guns.GetInt(r, "range_dat"), p);
             var g = (reach, (long)Milli.Parse(guns.Get(r, "dps_battery"), guns.Where(r)), light);
             if (arc == "fore") bow.Add(g); else if (arc == "port") side.Add(g);
         }
@@ -136,7 +153,11 @@ public readonly record struct Circle(long X, long Y, long R);
 public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles);
 
 /// <summary>Where a ship starts: millimetres, heading in millionths of a degree; at full speed along its nose when asked for (tests and film).</summary>
-public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool FullSpeed = false);
+public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool FullSpeed = false)
+{
+    /// <summary>The friend it escorts from the start, -1 for none. rule: m7-space-battle §8 (Escort), §2.3</summary>
+    public int Escorts { get; init; } = -1;
+}
 
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>
 public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)
@@ -156,15 +177,24 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
     {
         var t = CsvTable.Load(Path.Combine(designDir, File));
         t.Require("scene", "kind", "id", "name", "x_m", "y_m", "radius_m", "heading_deg", "source");
+        return Load(t, scene);
+    }
+
+    private static SpaceScene Load(CsvTable t, string scene)
+    {
         long radius = 0;
         var rocks = new SortedDictionary<int, (string Size, List<Circle> C)>();
         var gas = new SortedDictionary<int, (string Size, List<Circle> C)>();
         var ships = new SortedDictionary<int, SpaceStart>();
+        var escorts = new List<(int Ship, int Friend)>();
+        SpaceScene? like = null;
         for (int r = 0; r < t.RowCount; r++)
         {
             if (t.Get(r, "scene").Trim() != scene) continue;
             string kind = t.Get(r, "kind").Trim(), name = t.Get(r, "name").Trim();
             int id = t.GetInt(r, "id");
+            if (kind == "like") { like = Load(t, name); continue; } // the field, the rocks and the gas of that scene
+            if (kind == "escort") { escorts.Add((id, t.GetInt(r, "name"))); continue; }
             long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
             switch (kind)
             {
@@ -180,8 +210,14 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
                 s.C.Add(new Circle(x, y, t.GetInt(r, "radius_m") * 1000L));
             }
         }
+        if (like != null) radius = like.RadiusMm;
         if (radius <= 0) throw new DataLoadException($"{File}: scene '{scene}' has no field.");
+        foreach (var (ship, friend) in escorts)
+        {
+            if (!ships.ContainsKey(ship) || !ships.ContainsKey(friend)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {ship} or {friend}.");
+            ships[ship] = ships[ship] with { Escorts = friend };
+        }
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, Shapes(rocks), Shapes(gas), ships.Values.ToImmutableArray());
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray());
     }
 }

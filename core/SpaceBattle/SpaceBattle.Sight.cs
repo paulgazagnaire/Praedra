@@ -1,0 +1,148 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>What a side last knew of an enemy. rule: m7-space-battle §13.6</summary>
+internal struct LastSeen
+{
+    public Motion M;
+    public int Tick;
+    /// <summary>It is drawn: the enemy is out of sight and its place has not been seen empty.</summary>
+    public bool Shown;
+}
+
+/// <summary>This part: who sees whom, what each side may know, and the end. rule: m7-space-battle §13, §15, §16.7</summary>
+public sealed partial class SpaceBattle
+{
+    private const int AllSides = 7, TruthOnly = 4; // who an event is for: 1 the Hand, 2 the Collective, 4 the log and the film
+
+    /// <summary>The sight rule of this field; the screen asks it for outlines. rule: m7-space-battle §13.2, §17.4</summary>
+    public Sight Sight { get; }
+    /// <summary>Null while the battle goes on.</summary>
+    public SpaceResult? Result { get; private set; }
+    /// <summary>The tick in which a side first saw an enemy, and in which it first fired; -1 for never.</summary>
+    public int[] FirstSight { get; } = { -1, -1 };
+    public int[] FirstShot { get; } = { -1, -1 };
+
+    private readonly LastSeen[][] _marks = { Array.Empty<LastSeen>(), Array.Empty<LastSeen>() };
+    private readonly List<(SpaceEvent E, int For)> _events = new(); // of the tick that is running
+    private readonly List<(SpaceEvent E, int For)>[] _kept = { new(), new(), new() };
+    private bool _keepEvents;
+    private int _couldHurt; // the last tick in which somebody could hurt an enemy
+
+    private static int Bit(int side) => 1 << side;
+    /// <summary>Its own side, and the log.</summary>
+    private static int Own(SpaceShip s) => Bit(s.Side) | TruthOnly;
+    /// <summary>Every side that sees it, and the log.</summary>
+    private static int Seers(SpaceShip s) => s.SeenBy | Bit(s.Side) | TruthOnly;
+
+    /// <summary>A ship is still there and this side sees it; its own ships it always sees.</summary>
+    private static bool Seen(int side, SpaceShip x) => !x.Gone && (x.Side == side || (x.SeenBy >> side & 1) != 0);
+
+    private void Tell(SpaceEvent e, int who) => _events.Add((e, who));
+
+    private void CloseTick()
+    {
+        Log?.StepLine(this, _events.Where(e => (e.For & TruthOnly) != 0).Select(e => e.E));
+        if (_keepEvents) foreach (var e in _events) for (int k = 0; k < 3; k++) if ((e.For >> k & 1) != 0) _kept[k].Add(e);
+        _events.Clear();
+    }
+
+    /// <summary>What happened since the last call, as far as this side may know it; null = everything. Only in a battle created with events. rule: m7-space-battle §17.2</summary>
+    public IReadOnlyList<SpaceEvent> DrainEvents(int? side = null)
+    {
+        var list = _kept[side ?? 2];
+        var all = list.Select(e => e.E).ToArray();
+        list.Clear();
+        return all;
+    }
+
+    /// <summary>Both sides look round. rule: m7-space-battle §13, §Tick order 4</summary>
+    private void Look()
+    {
+        bool fog = Data.Params.Fog;
+        var eyes = new Eye[_ships.Length];
+        foreach (var s in _ships)
+        {
+            if (s.Gone) continue;
+            eyes[s.Id] = Sight.From(s.Class, s.M.Xmm, s.M.Ymm);
+            bool gas = eyes[s.Id].OwnClouds != 0;
+            if (gas != s.InGas && (Tick > 0 || gas)) Tell(new GasChanged(Tick, s.Id, gas), Seers(s));
+            s.InGas = gas;
+        }
+        for (int side = 0; side < 2; side++)
+        {
+            if (_marks[side].Length == 0) _marks[side] = new LastSeen[_ships.Length];
+            foreach (var x in _ships)
+            {
+                if (x.Gone) continue;
+                if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
+                bool plain = !fog, fire = false;
+                foreach (var s in _ships)
+                {
+                    if (plain) break;
+                    if (s.Gone || s.Side != side) continue;
+                    plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
+                    fire |= !plain && x.InGas && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
+                }
+                bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
+                x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
+                x.SeenBy = now ? x.SeenBy | Bit(side) : x.SeenBy & ~Bit(side);
+                if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
+                else if (before) _marks[side][x.Id].Shown = true;
+                if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
+            }
+            // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
+            for (int i = 0; i < _ships.Length; i++)
+                if (_marks[side][i].Shown && _ships.Any(s => !s.Gone && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
+        }
+    }
+
+    // ---- the end. rule: m7-space-battle §15
+
+    /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
+    private bool CanHurt(SpaceShip s, SpaceShip t)
+    {
+        foreach (var b in s.Class.Batteries)
+            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0) return true;
+        return false;
+    }
+
+    private void CheckEnd()
+    {
+        if (!Data.Params.Guns) return; // flights alone have no end
+        bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
+        if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
+        if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
+        if (_ships.Any(s => !s.Gone && _ships.Any(t => !t.Gone && t.Side != s.Side && CanHurt(s, t)))) _couldHurt = Tick;
+        if (Tick - _couldHurt >= Data.Params.NoFightTicks) Finish(-1, SpaceEndReason.NoFight);
+        else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
+    }
+
+    private void Finish(int winner, SpaceEndReason reason)
+    {
+        Result = new SpaceResult(winner, reason, Tick) { LongestSilence = _longestSilence };
+        Tell(new BattleEnded(Tick, winner, reason), AllSides);
+    }
+}
+
+/// <summary>How a battle ended. Winner 0 the Hand, 1 the Collective, -1 nobody. rule: m7-space-battle §15.3</summary>
+public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
+{
+    /// <summary>The longest time without a shot while somebody had an enemy in reach.</summary>
+    public int LongestSilence { get; init; }
+}
+
+/// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
+public sealed class SpaceTally
+{
+    public int Fired { get; internal set; }
+    public int Hit { get; internal set; }
+    public int Bounced { get; internal set; }
+    public int TakenByRock { get; internal set; }
+    public int OnWreck { get; internal set; }
+    public long ShieldDone { get; internal set; }
+    public long HullDone { get; internal set; }
+    public long ShieldTaken { get; internal set; }
+    public long HullTaken { get; internal set; }
+    public int Kills { get; internal set; }
+    public int GoneAt { get; internal set; } = -1;
+}

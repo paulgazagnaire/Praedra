@@ -1,0 +1,87 @@
+using System.Collections.Immutable;
+using Praedra.Core.Battle;
+using Praedra.Core.Data;
+using Praedra.Core.TacticalBattle;
+
+namespace Praedra.Core.SpaceBattle;
+
+public enum GunKind { Heavy, Pulse, Ciws }
+
+/// <summary>The four sides of a ship, in the order in which they fire. rule: m7-space-battle §11.1, §Tick order</summary>
+public enum GunArc { Bow, Port, Starboard, Stern }
+
+/// <summary>One turret of the model: its place from the ship's middle in millimetres, plus = to the bow and to starboard. rule: m7-space-battle §16.3</summary>
+public sealed record SpaceTurret(string Id, int AlongMm, int AcrossMm, string On);
+
+/// <summary>
+/// The guns of one kind on one side. <see cref="Turns"/> lists the shells of each turn, <see cref="Mounts"/> the turrets that take the turns one after
+/// another. rule: m7-space-battle §11.2
+/// </summary>
+public sealed record SpaceBattery(GunKind Gun, GunArc Arc, int ReachMm, int ReloadTicks, long ShotMilli, ImmutableArray<int> Turns, ImmutableArray<int> Mounts)
+{
+    public int Shells => Turns.Sum();
+}
+
+/// <summary>What a gun does to a shield, to a hull, and how often it hits, by the size of its target; thousandths. Today. rule: m7-space-battle §12.3, §12.6</summary>
+public sealed record SpaceWeapon(GunKind Gun, long VsShield, long VsHull, ImmutableArray<int> HitMilli)
+{
+    /// <summary>A draw below it hits.</summary>
+    public uint Threshold(SizeClass size) => HitMilli[(int)size] >= 1000 ? uint.MaxValue : (uint)((ulong)HitMilli[(int)size] * 4294967296UL / 1000UL);
+}
+
+/// <summary>Reads turrets, batteries and weapons. rule: m7-space-battle §11.2, §Numbers</summary>
+internal static class SpaceGuns
+{
+    public const string TurretsFile = "space-turrets.csv";
+    private static readonly string[] Sizes = { "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge" }; // in the order of SizeClass
+
+    public static ImmutableArray<SpaceWeapon> Weapons(CsvTable t)
+    {
+        t.Require("weapon", "vs_capital_shield", "vs_capital_hull", "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge");
+        var all = new List<SpaceWeapon>();
+        for (int r = 0; r < t.RowCount; r++)
+            if (Gun(t.Get(r, "weapon").Trim()) is GunKind g)
+                all.Add(new SpaceWeapon(g, Milli.Parse(t.Get(r, "vs_capital_shield"), t.Where(r)), Milli.Parse(t.Get(r, "vs_capital_hull"), t.Where(r)),
+                    Sizes.Select(c => (int)Milli.Parse(t.Get(r, c), t.Where(r))).ToImmutableArray()));
+        all.Sort((a, b) => a.Gun.CompareTo(b.Gun));
+        if (all.Count != 3) throw new DataLoadException($"{NewBattleData.TablesFile}: heavy, ion and laser guns must each have one row.");
+        return all.ToImmutableArray();
+    }
+
+    /// <summary>The guns by the names of the ship data; null for a torpedo. "Pulse" and "CIWS" are what the game calls the ion and the laser guns.</summary>
+    public static GunKind? Gun(string weapon) => weapon switch { "heavy_cannon" => GunKind.Heavy, "ion_cannon" => GunKind.Pulse, "laser_cannon" => GunKind.Ciws, _ => null };
+
+    private static GunArc ArcOf(string arc, string where) => arc switch
+    {
+        "fore" => GunArc.Bow, "port" => GunArc.Port, "starboard" => GunArc.Starboard, "aft" => GunArc.Stern, _ => throw new DataLoadException($"{where}: unknown arc '{arc}'."),
+    };
+
+    /// <summary>Range numbers of the ship data to reach. rule: m7-space-battle §Numbers (ReachPerRange)</summary>
+    public static int ReachMm(GunKind gun, int range, SpaceParams p) => gun == GunKind.Ciws ? range * p.ReachCiwsPerPointM * 1000 : range * 1_000_000 / p.ReachPointsPerKm;
+
+    /// <summary>The turrets of a class and its batteries in the order they fire: bow, port, starboard, stern, and as in weapons.csv.</summary>
+    public static (ImmutableArray<SpaceTurret> Turrets, ImmutableArray<SpaceBattery> Batteries) Of(string name, CsvTable turrets, CsvTable guns, SpaceParams p)
+    {
+        var at = new List<SpaceTurret>();
+        for (int r = 0; r < turrets.RowCount; r++)
+            if (turrets.Get(r, "name").Trim() == name && turrets.Get(r, "kind").Trim() == "turret")
+                at.Add(new SpaceTurret(turrets.Get(r, "id").Trim(), turrets.GetInt(r, "along_m") * 1000, turrets.GetInt(r, "across_m") * 1000, turrets.Get(r, "on").Trim()));
+        var all = new List<SpaceBattery>();
+        for (int g = 0; g < guns.RowCount; g++)
+        {
+            if (guns.Get(g, "name").Trim() != name || Gun(guns.Get(g, "weapon").Trim()) is not GunKind gun) continue;
+            var arc = ArcOf(guns.Get(g, "arc").Trim(), guns.Where(g));
+            int row = -1;
+            for (int r = 0; r < turrets.RowCount; r++)
+                if (turrets.Get(r, "name").Trim() == name && turrets.Get(r, "kind").Trim() == "battery" && turrets.Get(r, "gun").Trim() == gun.ToString().ToLowerInvariant()
+                    && turrets.Get(r, "arc").Trim() == arc.ToString().ToLowerInvariant()) row = r;
+            if (row < 0) throw new DataLoadException($"{TurretsFile}: no turns for the {gun} guns of '{name}' at the {arc}.");
+            var turns = turrets.Get(row, "turns").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToImmutableArray();
+            var mounts = turrets.Get(row, "mounts").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => at.FindIndex(t => t.Id == id)).ToImmutableArray();
+            if (mounts.IsEmpty || mounts.Contains(-1)) throw new DataLoadException($"{turrets.Where(row)}: a turret that is not there.");
+            if (turns.Sum() != guns.GetInt(g, "guns") || turns.Any(n => n < 1)) throw new DataLoadException($"{turrets.Where(row)}: the turns must add up to {guns.GetInt(g, "guns")} shells.");
+            all.Add(new SpaceBattery(gun, arc, ReachMm(gun, guns.GetInt(g, "range_dat"), p), guns.GetInt(g, "reload_s") * 10, Milli.Parse(guns.Get(g, "shot_damage"), guns.Where(g)), turns, mounts));
+        }
+        return (at.ToImmutableArray(), all.OrderBy(b => b.Arc).ToImmutableArray()); // a stable sort: the guns of one side stay as in weapons.csv
+    }
+}

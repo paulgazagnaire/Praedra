@@ -245,7 +245,7 @@ public class SpaceFlightTests
     public void DefaultsAreTheDataFile()
     {
         var code = new SpaceParams();
-        foreach (var p in SpaceParams.Props()) Assert.Equal(p.GetValue(code), p.GetValue(Sheet.Params));
+        foreach (var p in SpaceParams.Props()) Assert.Equal(p.GetValue(code), p.GetValue(SpaceData.Default.Params));
     }
 
     // m7-space-battle §2.2: a scene with other rocks has the circles of those rocks

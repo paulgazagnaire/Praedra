@@ -12,8 +12,12 @@ internal static class SpaceRuns
     public const int Deg = SpaceMath.Degree;
     public static readonly string[] Four = { "Mandate", "Writ", "Rake", "Wasp" };
 
-    public static readonly SpaceData Sheet = SpaceData.Default;
-    public static readonly SpaceScene First = SpaceScene.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "first");
+    private static readonly string Data = Path.Combine(TestData.RepoRoot, "data");
+    /// <summary>The sheet's numbers for tests of flight alone: nobody fires, everybody sees everybody.</summary>
+    public static readonly SpaceData Sheet = SpaceData.Load(Data, SpaceParams.Load(Path.Combine(Data, "design")) with { Fog = false, Guns = false });
+    /// <summary>The first scene; nobody has an order at the start.</summary>
+    public static readonly SpaceScene First = Free(SpaceScene.Load(Path.Combine(Data, "design"), "first"));
+    private static SpaceScene Free(SpaceScene s) => s with { Ships = s.Ships.Select(x => x with { Escorts = -1 }).ToImmutableArray() };
     public static readonly SpaceScene Open = new("open", First.RadiusMm, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceStart>.Empty);
 
     public static SB In(SpaceScene scene, params SpaceStart[] ships) => SB.Create(scene with { Ships = ships.ToImmutableArray() }, Sheet, 1, true);
@@ -52,12 +56,12 @@ internal static class SpaceRuns
     /// <summary>The runs of the ordinary test suite; the long job flies 500.</summary>
     public static Seen Some => _some.Value;
 
-    public static Seen Random(int from, int runs, SpaceData? data = null)
+    public static Seen Random(int from, int runs, SpaceData? data = null, bool crowd = false)
     {
         var all = new Seen { Runs = runs };
         Parallel.For(from, from + runs, r =>
         {
-            var one = OneRandom(r, data ?? Sheet);
+            var one = OneRandom(r, data ?? Sheet, crowd);
             lock (all)
             {
                 all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
@@ -72,7 +76,7 @@ internal static class SpaceRuns
 
     private const int OrdersUntil = 1800, FiveMinutes = 3000, GiveUp = 9000;
 
-    private static Seen OneRandom(int seed, SpaceData data)
+    private static Seen OneRandom(int seed, SpaceData data, bool crowd)
     {
         var o = new Seen { Runs = 1 };
         var rng = new GameRng((ulong)seed + 1000);
@@ -86,7 +90,9 @@ internal static class SpaceRuns
             {
                 int s = rng.NextInt(0, n - 1);
                 var to = RandomPlace(rng);
-                b.Submit(rng.NextInt(0, 9) == 0 ? SpaceOrder.Back(s, to.X, to.Y) : SpaceOrder.Move(s, to) with { Facing = rng.NextInt(0, 2) == 0 ? rng.NextInt(0, 359) * Deg : null });
+                if (crowd && rng.NextInt(0, 2) == 0) b.Submit(rng.NextInt(0, 2) == 0 ? SpaceOrder.Escort(s, s ^ 1, rng.NextInt(-180, 180) * Deg) : SpaceOrder.Attack(s, rng.NextInt(0, 1) + (s < 2 ? 2 : 0)));
+                else b.Submit(rng.NextInt(0, 9) == 0 ? SpaceOrder.Back(s, to.X, to.Y) : SpaceOrder.Move(s, to) with { Facing = rng.NextInt(0, 2) == 0 ? rng.NextInt(0, 359) * Deg : null });
+                if (crowd && rng.NextInt(0, 9) == 0) b.SetEngineHits(rng.NextInt(0, n - 1), rng.NextInt(1, 4));
             }
             var before = b.Ships.Select(s => s.Motion).ToArray();
             var plans = b.Ships.Select(s => s.CurrentPlan).ToArray();
@@ -96,7 +102,7 @@ internal static class SpaceRuns
                 var s = b.Ships[i]; var m = s.Motion;
                 if (s.HeldBy >= 0) held[i] = t;
                 // at its goal: on the ordered place, or the nearest that others and the rocks leave free. rule: m7-space-battle §7.5
-                if (plans[i] is { } done && s.CurrentPlan == null && t == done.Arrive && s.CurrentOrder is { } order)
+                if (plans[i] is { } done && s.CurrentPlan == null && t == done.Arrive && s.CurrentOrder is { Points.IsEmpty: false } order)
                 {
                     var (x, y) = order.Points[^1];
                     bool taken = First.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
@@ -128,12 +134,13 @@ internal static class SpaceRuns
                 if (before[i].Speed > s.Class.TopSpeed / 5 && m.Speed > s.Class.TopSpeed / 5 && Off(Way(before[i]), Way(m)) > 10 * Deg) { o.Corners++; o.Notes.Add($"run {seed} ship {i}: corner at {t}"); }
             }
             if (t < OrdersUntil) continue;
+            if (crowd) break; // attacks and escorts have no end
             if (t == GiveUp) { o.NotAtRest++; o.Notes.Add($"run {seed}: not at rest"); break; }
             if (!b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0)) continue;
             if (t > OrdersUntil + FiveMinutes) o.RestLate++;
             break;
         }
-        o.Held = b.Ships.Sum(s => s.TimesHeld); o.Plans = b.PlansByKind.Sum(); o.ByKind = b.PlansByKind;
+        o.Held = b.Ships.Sum(s => s.TimesHeld); o.Plans = b.PlansByKind.Sum(); o.ByKind = b.PlansByKind.ToArray();
         return o;
     }
 }

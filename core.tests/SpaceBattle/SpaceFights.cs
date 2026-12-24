@@ -1,0 +1,99 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Small fights with everybody nailed down, and whole battles written down tick by tick, for the tests of sight, guns and the end.</summary>
+internal static class SpaceFights
+{
+    private static readonly string Data = Path.Combine(TestData.RepoRoot, "data");
+    private static readonly SpaceParams Numbers = SpaceParams.Load(Path.Combine(Data, "design"));
+
+    public static SpaceScene Scene(string name) => SpaceScene.Load(Path.Combine(Data, "design"), name);
+    /// <summary>The numbers of the data file, some of them changed.</summary>
+    public static SpaceData With(Func<SpaceParams, SpaceParams> change) => SpaceData.Load(Data, change(Numbers));
+    /// <summary>Everybody sees everybody.</summary>
+    public static readonly SpaceData Clear = With(p => p with { Fog = false });
+    /// <summary>And no shell does damage.</summary>
+    public static readonly SpaceData Harmless = With(p => p with { Fog = false, DamagePercent = 0 });
+
+    public static SpaceStart At(string name, long xM, long yM, int heading) => new(name, xM * M, yM * M, SpaceMath.Wrap(heading * (long)Deg));
+    public static SB Fight(SpaceData data, ulong seed, SpaceScene scene, params SpaceStart[] ships) => SB.Create(scene with { Ships = ships.ToImmutableArray() }, data, seed, false, true);
+
+    /// <summary>Steps with every ship nailed to its place and heading; what happened in the ticks.</summary>
+    public static List<SpaceEvent> Nailed(SB b, int ticks, Action? each = null)
+    {
+        var at = b.Ships.Select(s => s.M).ToArray();
+        var all = new List<SpaceEvent>();
+        for (int k = 0; k < ticks && b.Result == null; k++)
+        {
+            b.Step();
+            foreach (var s in b.Ships) { s.M = at[s.Id]; }
+            all.AddRange(b.DrainEvents());
+            each?.Invoke();
+        }
+        return all;
+    }
+
+    public static void Put(SpaceShip s, long xM, long yM) { s.M.X = xM * M * 1000; s.M.Y = yM * M * 1000; }
+
+    /// <summary>What a tick of a battle left behind.</summary>
+    public sealed record Moment(Motion[] Where, long[] Hull, long[] Shield, int[] SeenBy, long[] SinceRoll, bool[] Gone);
+
+    /// <summary>A whole battle; Moments[t] is the state after tick t. Lines: what <see cref="SB.FireLines"/> said in the tick in which a turn was fired.</summary>
+    public sealed class Record
+    {
+        public required SB B;
+        public readonly List<SpaceEvent> All = new();
+        public readonly List<SpaceEvent>[] Side = { new(), new() };
+        public readonly List<Moment> Moments = new();
+        public readonly List<(TurnFired Fired, FireLine Line)> Lines = new();
+        public readonly List<string> Leaks = new();
+    }
+
+    public static Moment Now(SB b) => new(b.Ships.Select(s => s.Motion).ToArray(), b.Ships.Select(s => s.Hull).ToArray(), b.Ships.Select(s => s.Shield).ToArray(),
+        b.Ships.Select(s => s.SeenBy).ToArray(), b.Ships.Select(s => s.HullSinceRoll).ToArray(), b.Ships.Select(s => s.Gone).ToArray());
+
+    /// <summary>Both sides led by the script.</summary>
+    public static Record Battle(string scene, ulong seed, SpaceData data)
+    {
+        var o = new Record { B = SB.Create(Scene(scene), data, seed, false, true) };
+        var b = o.B;
+        var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+        o.Moments.Add(Now(b));
+        while (b.Result == null)
+        {
+            b.Step();
+            o.Moments.Add(Now(b));
+            var all = b.DrainEvents();
+            o.All.AddRange(all);
+            for (int side = 0; side < 2; side++)
+            {
+                o.Side[side].AddRange(b.DrainEvents(side));
+                var v = b.View(side);
+                foreach (var s in v.Ships)
+                    if (s.Side != side && ((s.SeenBy >> side & 1) == 0 || s.Order != null || s.Plan != null || s.Behaviour != null || s.Guns.Length > 0)) o.Leaks.Add($"tick {b.Tick}: side {side} knows too much of ship {s.Id}");
+                foreach (var order in led[side].Think(v)) b.Submit(order);
+            }
+            foreach (var f in all.OfType<TurnFired>())
+                if (!b.Ships[f.Ship].Gone && !b.Ships[f.Target].Gone)
+                {
+                    var s = b.Ships[f.Ship];
+                    o.Lines.Add((f, b.FireLines(s.Id, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H).Single(l => l.Enemy == f.Target)));
+                }
+        }
+        return o;
+    }
+
+    private static readonly Lazy<Record[]> _whole = new(() =>
+    {
+        var plans = new (string Scene, ulong Seed, bool Volley)[] { ("first", 1, false), ("first", 2, true), ("five-wasps", 1, false), ("two-rakes", 1, false) };
+        var all = new Record[plans.Length];
+        Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley })));
+        return all;
+    });
+    /// <summary>Four battles: the first scene in both rhythms, five Wasps, two Rakes.</summary>
+    public static Record[] Whole => _whole.Value;
+}

@@ -1,0 +1,49 @@
+using System.Collections.Immutable;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>The systems that take damage, in the order of today's roll. rule: m7-space-battle §12.8</summary>
+public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
+
+/// <summary>How a turn of shells ended. rule: m7-space-battle §12.5, §16.5</summary>
+public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone }
+
+public enum SpaceEndReason { Destroyed, Cap, NoFight }
+
+/// <summary>
+/// Something that happened in a tick. The log writes these, and a live battle hands them to the screen (<see cref="SpaceBattle.DrainEvents"/>), each side only
+/// what it may know. Places in millimetres. rule: m7-space-battle §16.5, §16.7, §17.2
+/// </summary>
+public abstract record SpaceEvent(int Tick);
+
+/// <summary>The unit took this order. CannotHurt: an attack on a target its guns do nothing to as long as the shield is up. rule: m7-space-battle §8</summary>
+public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : SpaceEvent(Tick);
+public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
+/// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again). rule: m7-space-battle §8, §10.5</summary>
+public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
+public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
+/// <summary>Nothing left to fly.</summary>
+public sealed record PlanDone(int Tick, int Ship, Motion At) : SpaceEvent(Tick);
+/// <summary>A turret begins to swing to this target. rule: m7-space-battle §11.5</summary>
+public sealed record TurretAims(int Tick, int Ship, string Mount, int Target) : SpaceEvent(Tick);
+
+/// <summary>One shell: it will strike the hull so many thousandths of the length ahead of the middle, or pass so many metres off the bow (plus) or the stern.</summary>
+public readonly record struct SpaceShot(bool Hit, int Along, int MissM);
+
+/// <summary>
+/// One turn of one turret. The shells leave (FromX, FromY) in FromTick and land in Land; (ToX, ToY) is where the gunner expects the target then. A side that
+/// does not see the shooter gets Ship -1, no mount, and the place and tick in which the shells come into its sight. rule: m7-space-battle §12.3, §16.5, §16.7
+/// </summary>
+public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Arc, string Mount, int Target, int FromTick, long FromX, long FromY, int Land, long ToX, long ToY,
+    ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick);
+
+/// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
+public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY) : SpaceEvent(Tick);
+public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
+public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits) : SpaceEvent(Tick);
+public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : SpaceEvent(Tick);
+public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
+/// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>
+public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick);
+/// <summary>Winner 0 the Hand, 1 the Collective, -1 nobody.</summary>
+public sealed record BattleEnded(int Tick, int Winner, SpaceEndReason Reason) : SpaceEvent(Tick);

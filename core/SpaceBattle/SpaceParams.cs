@@ -48,6 +48,9 @@ public sealed record SpaceParams
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
+    /// <summary>The work on plans in one tick, in ticks flown ahead, all ships together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
+    public int PlanStepsPerTick { get; init; } = 20000;
+
     /// <summary>Two plans this close in time are equal: the shorter way wins. DEFAULT. rule: m7-space-battle §7.4</summary>
     public int TieTicksPercent { get; init; } = 3;
     /// <summary>Stern first must be this much sooner. DEFAULT. rule: m7-space-battle §7.4</summary>
@@ -68,6 +71,9 @@ public sealed record SpaceParams
     /// <summary>Bow on: holds at this share of good range, backs off inside the second one. DEFAULT. rule: m7-space-battle §10.3</summary>
     public int HoldPercent { get; init; } = 90;
     public int BackOffPercent { get; init; } = 70;
+    /// <summary>Bow on: while the target is further than the second share of good range, the ship presses on at this share of top speed, nose on it. 0 = it holds its place. Admiral, Paul 2026-12-23. rule: m7-space-battle §10.3</summary>
+    public int PressPercent { get; init; } = 40;
+    public int PressToPercent { get; init; } = 75;
     /// <summary>Side on: passes the target at this share of good range. DEFAULT. rule: m7-space-battle §10.3</summary>
     public int PassPercent { get; init; } = 80;
     /// <summary>Side on: a way that passes nearer or further than this is not glided, the ship burns round. Admiral 2026-12-23. rule: m7-space-battle §10.3</summary>
@@ -79,6 +85,45 @@ public sealed record SpaceParams
     public int RoundBendPercent { get; init; } = 60;
     /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
     public int ThreatPercent { get; init; } = 125;
+    /// <summary>An attack on a target that was lost ends this long after the ship has reached the place where it was last seen. DEFAULT. rule: m7-space-battle §10.5</summary>
+    public int LostTargetTicks { get; init; } = 300;
+    /// <summary>An escort's place, from the friend's middle. DEFAULT. rule: m7-space-battle §8 (Escort)</summary>
+    public int EscortM { get; init; } = 1200;
+
+    /// <summary>Off: everybody sees everybody, for tests of flight alone. rule: m7-space-battle §13</summary>
+    public bool Fog { get; init; } = true;
+    /// <summary>A ship in gas sees this share of its range. Paul, brief (audit 10). rule: m7-space-battle §13.1</summary>
+    public int GasSightPercent { get; init; } = 25;
+    /// <summary>A ship that fires from gas, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10). rule: m7-space-battle §13.5, §6.5</summary>
+    public int RevealTicks { get; init; } = 100;
+
+    /// <summary>Off: nobody fires, for tests of flight alone. rule: m7-space-battle §11</summary>
+    public bool Guns { get; init; } = true;
+    /// <summary>All turns of a battery together, every reload, instead of one after another. Brief (G2). rule: m7-space-battle §11.8</summary>
+    public bool VolleyFire { get; init; }
+    /// <summary>A turret stays this long on its target before it fires. Brief (G1), screen lead. rule: m7-space-battle §11.5</summary>
+    public int AimTicks { get; init; } = 15;
+    public int AimTicksCiws { get; init; } = 5;
+    /// <summary>A battery keeps its target at least this long. Today. rule: m7-space-battle §11.7</summary>
+    public int KeepTargetTicks { get; init; } = 50;
+    /// <summary>The target score counts the damage of so many seconds. Today. rule: m7-space-battle §11.7</summary>
+    public int TargetHorizonS { get; init; } = 10;
+    /// <summary>Heavy shells only; the other guns land in the tick they fire. Brief (G4). rule: m7-space-battle §12.4</summary>
+    public int ShellSpeedMps { get; init; } = 1100;
+    /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
+    public int MissMinM { get; init; } = 50;
+    public int MissMaxM { get; init; } = 150;
+    /// <summary>All damage, after deflection. Review. rule: m7-space-battle §12.6</summary>
+    public int DamagePercent { get; init; } = 100;
+    /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
+    public int HullWeakensFirePercent { get; init; } = 100;
+    /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
+    public int ShieldPauseTicks { get; init; } = 50;
+    public int ShieldPauseVolleyTicks { get; init; } = 200;
+    /// <summary>One roll for a system each time this share of the full hull is lost. Review. rule: m7-space-battle §12.8</summary>
+    public int SystemRollHullPercent { get; init; } = 16;
+    /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
+    public int NoFightTicks { get; init; } = 300;
 
     /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
     public static SpaceParams Load(string designDir)
