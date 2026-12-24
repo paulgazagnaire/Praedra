@@ -16,50 +16,59 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
 {
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Path.Combine(TestData.RepoRoot, "data", "design")));
 
-    /// <summary>How many of the battles 1 to n the Hand wins; battle k has the dice k, and when asked for the start k as well.</summary>
-    private int Wins(string who, int n, bool varied, Func<ISpaceCommander?> hand, bool writ = true)
+    private int Wins(string who, int n, Func<ISpaceCommander?> hand, bool writ = true)
     {
-        var scene = Scene("five-wasps");
-        if (!writ)
-        {
-            Assert.Equal("Writ", scene.Ships[1].Class); // and nobody else escorts anybody
-            scene = scene with { Ships = scene.Ships.RemoveAt(1) };
-        }
-        int wins = 0;
-        Parallel.For(1, n + 1, k =>
-        {
-            var b = SB.Create(varied ? scene.Start((ulong)k, Real) : scene, Real, (ulong)k);
-            var led = new[] { hand(), new SimpleEnemy(1) };
-            while (b.Result == null)
-            {
-                b.Step(); b.DrainEvents();
-                for (int side = 0; side < 2; side++)
-                    if (led[side] is { } leader) foreach (var order in leader.Think(b.View(side))) b.Submit(order);
-            }
-            if (b.Result.Winner == 0) Interlocked.Increment(ref wins);
-        });
-        output.WriteLine($"{who}{(varied ? ", varied starts" : "")}: {wins} of {n}");
+        int wins = FirstFight.Wins(Scene(FirstFight.Scene), Real, 1, n, true, hand, writ);
+        output.WriteLine($"{who}, varied starts: {wins} of {n}");
         return wins;
     }
 
-    // m7-space-battle T136: from its exact start, 40 dice: what each player makes of the first fight
+    // m7-space-battle T136: from its exact start, 40 dice: what each player makes of the first fight. This start is a picked showcase: when T137 holds and this does not, the fight is
+    // as good as before, and `sim space pick` finds the next start
     [Fact, Trait("Category", "Play")]
     public void TheFirstFightFromItsOwnStart()
     {
-        int idle = Wins("nobody", 40, false, () => null), nearest = Wins("the nearest", 40, false, () => new NearestPlayer());
-        int big = Wins("the big one", 40, false, () => new BigPlayer()), alone = Wins("the big one, without the Writ", 40, false, () => new BigPlayer(), false);
-        int late10 = Wins("the big one, 10 s late", 40, false, () => new BigPlayer(100)), late20 = Wins("the big one, 20 s late", 40, false, () => new BigPlayer(200));
-        Assert.True(idle <= 8 && nearest is >= 10 and <= 22 && big >= 32 && alone <= big - 8 && late10 >= 32 && late20 >= 24,
-            $"nobody {idle}, nearest {nearest}, the big one {big}, without the Writ {alone}, 10 s late {late10}, 20 s late {late20}");
+        var fight = FirstFight.From(Scene(FirstFight.Scene), Real);
+        output.WriteLine($"{fight}");
+        Assert.True(fight.Room >= 0, $"{fight}");
     }
 
     // m7-space-battle T137: the same from varied starts, 200 each for the two whose mark is close, 100 for the others
     [Fact, Trait("Category", "Play")]
     public void TheFirstFightFromOtherStarts()
     {
-        int idle = Wins("nobody", 200, true, () => null), nearest = Wins("the nearest", 200, true, () => new NearestPlayer());
-        int big = Wins("the big one", 100, true, () => new BigPlayer()), alone = Wins("the big one, without the Writ", 100, true, () => new BigPlayer(), false);
+        int idle = Wins("nobody", 200, () => null), nearest = Wins("the nearest", 200, () => new NearestPlayer());
+        int big = Wins("the big one", 100, () => new BigPlayer()), alone = Wins("the big one, without the Writ", 100, () => new BigPlayer(), false);
         Assert.True(idle <= 40 && nearest is >= 70 and <= 110 && big >= 75 && alone <= big - 20, $"of 200: nobody {idle}, nearest {nearest}; of 100: the big one {big}, without the Writ {alone}");
+    }
+
+    // m7-space-battle T143: five Wasps round one Mandate keep moving: in 100 battles of the first fight, both sides by script and from varied starts, a small ship on an attack lies
+    // still for longer than 10 s at most 10 times, and never for longer than 25 s. At rest is below 2% of its top speed, as in T82; one whose engines are hit does not count
+    [Fact, Trait("Category", "Play")]
+    public void SeveralWaspsAtOneSternKeepMoving()
+    {
+        var scene = Scene("five-wasps");
+        int stands = 0, longest = 0;
+        Parallel.For(1, 101, k =>
+        {
+            var b = SB.Create(scene.Start((ulong)k, Real), Real, (ulong)k);
+            var still = new int[b.Ships.Count];
+            var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+            while (b.Result == null)
+            {
+                b.Step(); b.DrainEvents();
+                foreach (var side in led) foreach (var order in side.Think(b.View(led[0] == side ? 0 : 1))) b.Submit(order);
+                foreach (var s in b.Ships)
+                {
+                    bool lies = !s.Gone && s.Class.Small && s.EngineHits == 0 && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } && s.M.Speed * 50 < s.Class.TopSpeed;
+                    int n = still[s.Id] = lies ? still[s.Id] + 1 : 0;
+                    if (n == 101) Interlocked.Increment(ref stands);
+                    for (int l = longest; n > l && Interlocked.CompareExchange(ref longest, n, l) != l; l = longest) { }
+                }
+            }
+        });
+        output.WriteLine($"{stands} at rest for more than 10 s, the longest {longest / 10.0} s");
+        Assert.True(stands <= 10 && longest <= 250, $"{stands} at rest for more than 10 s, the longest {longest / 10.0} s");
     }
 
     // m7-space-battle T138: start 0 is the one in the data; every other number gives another start, always the same for the same number, each ship within 300 m and 10 degrees

@@ -107,7 +107,7 @@ internal sealed class AttackFlights
     public static bool Hounds(SpaceClass c, SpaceClass target) => c.Small && target.Armoured;
 
     /// <summary>Straight astern, well within the reach of its guns and clear of the target. rule: m7-space-battle §10.10</summary>
-    public Post Stern(SpaceClass c, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * SternSpread * SpaceMath.Degree, Math.Max(_p.ClearSpaceM * 1000L + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
+    public Post Stern(SpaceClass c, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Math.Max(SternSpread, Hounder.Apart(c, _p)) * SpaceMath.Degree, Math.Max(_p.ClearSpaceM * 1000L + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
 
     /// <summary>
     /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds.

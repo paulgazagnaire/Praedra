@@ -170,6 +170,55 @@ public class SpaceHuntTests
         Assert.Null(b.Result);
     }
 
+    // m7-space-battle T142: in the tick in which a side has nothing left that could hurt an enemy both sides are told, and the enemy's leader sends every ship that can still fly away
+    // from the nearest enemy to an edge of the field, at once. The 15 s and the ending stay as they are. When the side can hurt somebody again, that is told too
+    [Fact]
+    public void AHelplessSideLeaves()
+    {
+        var b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Wasp", 3500, 0, 270), At("Wasp", -3000, -3000, 0), At("Rake", 0, 7000, 0));
+        var enemy = new SimpleEnemy(1);
+        var all = new List<SpaceEvent>();
+        void Go(int ticks, Action? each = null) { for (int t = 0; t < ticks && b.Result == null; t++) { b.Step(); each?.Invoke(); all.AddRange(b.DrainEvents()); foreach (var o in enemy.Think(b.View(1))) b.Submit(o); } }
+        Go(55, () => b.Ships[0].Shield = b.Ships[0].Class.ShieldMilli);
+        Assert.Empty(all.OfType<SideHelpless>());
+        Assert.Null(b.View(0).Helpless);
+        Kill(b.Ships[4]);
+        int from = b.Tick + 1;
+        long[] before = Enumerable.Range(0, 5).Select(i => Away(b.Ships[i].M, b.Ships[0].M)).ToArray();
+        b.SetEngineHits(3, Flight.EnginesOut);
+        Go(1);
+        Assert.Equal((from, 1, true), all.OfType<SideHelpless>().Select(e => (e.Tick, e.Side, e.On)).Single());
+        Assert.Equal((1, 1), (b.View(0).Helpless, b.View(1).Helpless)); // both sides know
+        Go(2);
+        foreach (int i in new[] { 1, 2 })
+        {
+            var o = b.Ships[i].CurrentOrder!;
+            var p = Assert.Single(o.Points);
+            Assert.True(o.Kind == SpaceOrderKind.Move && SpaceMath.Length(p.X, p.Y) > b.Scene.RadiusMm * 8 / 10 && (p.X - b.Ships[i].M.Xmm) * b.Ships[i].M.Xmm + (p.Y - b.Ships[i].M.Ymm) * b.Ships[i].M.Ymm > 0, $"{i}: {o.Kind} to {p}");
+        }
+        Assert.True(b.Ships[3].CurrentOrder is not { Kind: SpaceOrderKind.Move }); // no engines
+        Go(1000);
+        Assert.Equal((from + 149, 0, SpaceEndReason.Helpless), all.OfType<BattleEnded>().Select(e => (e.Tick, e.Winner, e.Reason)).Single());
+        foreach (int i in new[] { 1, 2 })
+        {
+            Motion m = b.Ships[i].M, e = b.Ships[0].M;
+            long far = Away(m, e), off = ((m.Xmm - e.Xmm) * m.VX + (m.Ymm - e.Ymm) * m.VY) / far;
+            Assert.True(far > before[i] && off > 60 * 100_000, $"{i}: from {before[i] / M} to {far / M} m, {off / 100_000} m/s away");
+        }
+
+        // a thin friend of the winner whose shield goes down can be hurt: the side is not helpless any more, and its ships fight again
+        b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Writ", 5000, 5000, 0));
+        enemy = new SimpleEnemy(1); all.Clear();
+        Go(30);
+        Assert.Equal(SpaceOrderKind.Move, b.Ships[1].CurrentOrder!.Kind);
+        void Bare() { b.Ships[2].Shield = 0; b.Ships[2].LastHit = b.Tick; }
+        Go(5, Bare); // from after tick 31
+        Assert.Equal(new[] { (1, true), (32, false) }, all.OfType<SideHelpless>().Select(e => (e.Tick, e.On)));
+        Go(15, Bare);
+        Assert.True(b.Ships[1].CurrentOrder!.Kind == SpaceOrderKind.Attack, string.Join(" | ", all.Where(e => e is OrderTaken or OrderRefused or SideHelpless)) + b.Tick);
+        Assert.Null(b.Result);
+    }
+
     // m7-space-battle T120: a ship without engines drifts on and brakes for nobody. Who lies beside one, friend or enemy, gets a way that keeps clear of it all along: the safe
     // stop never takes that way from it, and it is off at once
     [Theory]

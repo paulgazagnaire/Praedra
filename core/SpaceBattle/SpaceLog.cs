@@ -99,6 +99,7 @@ public sealed class SpaceLog
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
         GasChanged e => $"\"gas\",\"id\":{e.Ship},\"in\":{(e.In ? 1 : 0)}}}",
         ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By}}}",
+        SideHelpless e => $"\"helpless\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",
         _ => throw new ArgumentException($"No line for {x.GetType().Name}."),

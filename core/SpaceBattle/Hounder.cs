@@ -27,6 +27,8 @@ internal struct Hounder
     private const long LoopSpareMm = 250_000;   // so far outside the clear space at the near end,
     private const int LoopLead = 15, LoopIn = 45; // with its nose so many degrees inside the circle, and so many more when it is outside
     private const int LoopReachPercent = 110;   // of its longest reach: a circle whose far end is further off is no use
+    private const int NarrowPercent = 50;       // of that circle and speed: where the whole circle has no room
+    private const int ApartPercent = 106;       // of the clear space: so far apart are the circles of several of them
     private const long KeepOffMm = 150_000;     // it flies toward the target only so fast that it could stop so far outside the clear space
     private const int EaseTicks = 90;           // the last of an error is taken out over nine seconds
     private const long RadianInverse = 57_296;  // thousandths of a degree: turn rate and distance to speed
@@ -35,16 +37,17 @@ internal struct Hounder
     private readonly SpaceParams _p;
     private readonly long _top, _push, _back;
     private readonly Post _post;
+    private readonly int _tick; // of the battle, in which this flight begins
     private int _way; // round the target: 1 = clockwise, -1 = the other way, 0 = not decided
     private int _spin; // the same for the circle behind its stern
     private readonly long _loop; // half of that circle
     public Burners B;
 
-    public Hounder(SpaceClass c, SpaceParams p, int engineHits, Post post, Burners b)
+    public Hounder(SpaceClass c, SpaceParams p, int engineHits, Post post, Burners b, int tick)
     {
-        _c = c; _p = p; B = b; _post = post;
+        _tick = tick; _c = c; _p = p; B = b; _post = post;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits); _back = _top * p.BackSpeedPercent / 100;
-        _loop = _top * LoopPercent / 100 * c.QuarterTicks / 1000 * 2 / 3 * LoopTurnPercent / 100; // a quarter turn of the nose on a quarter of the circle: two thirds of the speed times the time
+        _loop = HalfLoop(c, _top);
     }
 
     public void Steer(in Motion m, Mover target, Mover? threat, IReadOnlyList<Circle> near, int k, out Thrust thrust, out int nose)
@@ -53,7 +56,7 @@ internal struct Hounder
         if (B.JetTicks < 10_000) B.JetTicks++;
         thrust = Thrust.None;
         var t = target.At(k);
-        long px = m.Xmm - t.Xmm, py = m.Ymm - t.Ymm, r = Math.Max(1, SpaceMath.Length(px, py)), ux = px * 1000 / r, uy = py * 1000 / r; // away from the target
+        long px = m.Xmm - t.Xmm, py = m.Ymm - t.Ymm, r = Math.Max(1, SpaceMath.Length(px, py)), away = r, ux = px * 1000 / r, uy = py * 1000 / r; // away from the target
         int here = SpaceMath.Direction(px, py), middle = _post.Side(target, threat, k), off = SpaceMath.Delta(middle, here); // plus = clockwise of its place
         long wx, wy;
         if (Math.Abs(off) > RoundFrom * SpaceMath.Degree || r * 100 > _post.FarMm * FarPercent)
@@ -70,24 +73,33 @@ internal struct Hounder
         else
         {
             _way = 0;
+            long cx = 0, cy = 0, cvx = 0, cvy = 0, far = _post.FarMm;
+            if (_post.Kind == PostKind.Astern && !_post.Alone && Fits(_c, _p, HalfLoop(_c, _c.TopSpeed)))
+            {
+                // what keeps the place is the middle of its circle
+                far = _p.ClearSpaceM * 1000L + LoopSpareMm + HalfLoop(_c, _c.TopSpeed);
+                InStep(far * target.At(0).W / RadianInverse, k, out cx, out cy, out cvx, out cvy);
+                px -= cx; py -= cy; r = Math.Max(1, SpaceMath.Length(px, py)); ux = px * 1000 / r; uy = py * 1000 / r; off = SpaceMath.Delta(middle, SpaceMath.Direction(px, py));
+            }
             // its own way across the stern: on in the direction it goes already, until it has come to the end of its beat
             bool guards = _post.Kind == PostKind.Guard;
             int turn = guards ? t.W : target.At(0).W; // what a friend is going to do is known
-            long with = r * turn / RadianInverse, over = ((m.VX - t.VX) * uy - (m.VY - t.VY) * ux) / 1000 - with; // plus = clockwise
+            long with = r * turn / RadianInverse, over = ((m.VX - cvx - t.VX) * uy - (m.VY - cvy - t.VY) * ux) / 1000 - with; // plus = clockwise
             long pace = _top * PacePercent / 100, across;
             bool runs = Math.Abs(with) * 100 > _top * RunsPercent;
             if (runs) across = with - Math.Clamp(Close(r * (off + (guards ? 0 : Math.Sign(turn) * Trail * SpaceMath.Degree)) / (RadianInverse * 1000)), -pace, pace);
             else if (!_post.Alone) across = with - Close(r * off / (RadianInverse * 1000)); // beside others it keeps its place
             else across = with + (off > Swing * SpaceMath.Degree || off >= -Swing * SpaceMath.Degree && over < 0 ? -pace : pace);
-            if (Loops) { Loop(m, t, middle, out wx, out wy); Escorter.Past(_c, m, near, ref wx, ref wy); }
+            if (Loops && _post.Alone) { Loop(m, t, middle, out wx, out wy); Escorter.Past(_c, m, near, ref wx, ref wy); }
             else
             {
-                long close = -Close(r - _post.FarMm);
-                wx = t.VX + (uy * across + ux * close) / 1000; wy = t.VY + (-ux * across + uy * close) / 1000;
+                long close = -Close(r - far);
+                wx = t.VX + cvx + (uy * across + ux * close) / 1000; wy = t.VY + cvy + (-ux * across + uy * close) / 1000;
             }
+            ux = (px + cx) * 1000 / away; uy = (py + cy) * 1000 / away; // from the ship again, no longer from the middle of its circle
         }
         // never so fast toward the target that it could not stop outside its clear space
-        long inward = -((wx - t.VX) * ux + (wy - t.VY) * uy) / 1000, most = Stops(Math.Max(0, r - _p.ClearSpaceM * 1000L - KeepOffMm));
+        long inward = -((wx - t.VX) * ux + (wy - t.VY) * uy) / 1000, most = Stops(Math.Max(0, away - _p.ClearSpaceM * 1000L - KeepOffMm));
         if (inward > most) { wx += ux * (inward - most) / 1000; wy += uy * (inward - most) / 1000; }
         long w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; w = _top; }
@@ -141,8 +153,36 @@ internal struct Hounder
         wx = t.VX + gx * more / 1000; wy = t.VY + gy * more / 1000;
     }
 
-    /// <summary>It has the stern of an enemy for itself, and its circle is not too wide for the reach of its guns. rule: m7-space-battle §10.10</summary>
-    private readonly bool Loops => _p.SternLoopPercent > 0 && _post.Loops && _p.ClearSpaceM * 1000L + LoopSpareMm + 2 * _loop <= _c.LongReachMm * LoopReachPercent / 100;
+    /// <summary>A quarter turn of the nose on a quarter of the circle: two thirds of the speed times the time.</summary>
+    private static long HalfLoop(SpaceClass c, long top) => top * LoopPercent / 100 * c.QuarterTicks / 1000 * 2 / 3 * LoopTurnPercent / 100;
+
+    /// <summary>
+    /// Several of them behind one stern circle in step: at the same moment every one of them is at the same point of its circle, by the clock of the battle, so they never come nearer to
+    /// each other than the middles of their circles are. Where the stern runs, or comes to them, the circle is as much smaller as the way of the stern takes of their speed.
+    /// Where on its circle it is, and how fast it flies on there. rule: m7-space-battle §10.10
+    /// </summary>
+    private readonly void InStep(long with, int k, out long cx, out long cy, out long vx, out long vy)
+    {
+        long loop = HalfLoop(_c, _c.TopSpeed), v = _c.TopSpeed * LoopPercent / 100, round = loop * 2 * 3142 / v; // ticks: micrometres a tick, and thousandths of pi
+        int at = (int)((_tick + k) % round * SpaceMath.Turn / round), along = SpaceMath.Wrap((long)at + SpaceMath.QuarterTurn);
+        long mine = Math.Clamp(_top - Math.Abs(with), 0, v);
+        if (!_post.Loops) mine = mine * NarrowPercent / 100;
+        loop = loop * mine / v;
+        cx = SpaceMath.Scale(loop, SpaceMath.Sin(at)); cy = SpaceMath.Scale(loop, SpaceMath.Cos(at));
+        vx = SpaceMath.Scale(mine, SpaceMath.Sin(along)); vy = SpaceMath.Scale(mine, SpaceMath.Cos(along));
+    }
+
+    /// <summary>So many degrees apart several of them have the middles of their circles: their clear space, and a little more; 0 = their circles do not fit there. rule: m7-space-battle §10.10</summary>
+    public static int Apart(SpaceClass c, SpaceParams p)
+    {
+        long loop = HalfLoop(c, c.TopSpeed), far = p.ClearSpaceM * 1000L + LoopSpareMm + loop, clear = p.ClearSpaceM * 10L * ApartPercent;
+        if (!Fits(c, p, loop)) return 0;
+        for (int d = 1; ; d++) if (2 * SpaceMath.Scale(far, SpaceMath.Sin(d * SpaceMath.Degree / 2)) >= clear) return d;
+    }
+
+    /// <summary>A circle behind a stern is not too wide for the reach of its guns. rule: m7-space-battle §10.10</summary>
+    private static bool Fits(SpaceClass c, SpaceParams p, long loop) => p.SternLoopPercent > 0 && p.ClearSpaceM * 1000L + LoopSpareMm + 2 * loop <= c.LongReachMm * LoopReachPercent / 100;
+    private readonly bool Loops => _post.Loops && Fits(_c, _p, _loop);
 
     /// <summary>The place of a guard: near its friend, so that it keeps up with the stern when that one turns. rule: m7-space-battle §8 (Escort)</summary>
     public static Post Guard(SpaceClass c, int engineHits, SpaceClass friend, SpaceParams p) => new(0,

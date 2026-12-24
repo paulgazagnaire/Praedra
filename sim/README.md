@@ -48,6 +48,7 @@ garrison ruleset (default Classic).
 ```
 dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
 dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--seed 1] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
+dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
 dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
 dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
@@ -63,6 +64,11 @@ number `--seed` of `fights`: every ship starts a little beside its place and tur
 lost, laps, slowed attacks, how often a ship stood still, how much a big ship flew away from its own target or astern, how much a small ship drifted and
 how often an escort changed its place, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
 `--threads 1`).
+
+`pick` looks for a new exact start of the first fight a player gets. Every change to how ships fly or hurt can throw the old one out: then the test T136 fails, and as long as T137
+(the same fight from varied starts) passes, the fight is as good as before and only its showcase has to be picked again. It counts the start in the data and then `--battles` others
+round it, the first with the number `--seed`, and prints the best one as rows for `data/design/space-scenes.csv`. About 10 seconds for a start that is far off, two minutes for one
+that is not.
 
 `battle` writes one web page that plays battles of `fights` from above, one for each seed: shells, shields, damage, and what each side sees. `film` writes one with the movement
 alone: the duel of the first scene without guns, and a set of single manoeuvres folded away below it.
