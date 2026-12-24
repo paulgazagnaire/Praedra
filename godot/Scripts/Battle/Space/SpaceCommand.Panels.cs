@@ -181,11 +181,13 @@ public partial class SpaceCommand
     {
         string how = $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}."; bool attacks = _chosen.Count > 0 && !_chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe.Id);
         if (Goes(foe.Id) is { } going) return $"{how} It is leaving{(float.IsNaN(going.Seconds) ? "" : $", gone in {(going.Sure ? "" : "about ")}{(going.Sure ? Mathf.CeilToInt(going.Seconds) : Mathf.RoundToInt(going.Seconds / 5) * 5)} s")}.{(attacks ? How("attack", " Two-finger tap: attack it.") : "")}";
-        if (attacks && foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return how + " Armour. CIWS only bites the engines, from behind.";
+        if (attacks && foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return how + (StaysOut(foe.Id) ? " It waits out of reach until the shield is down." : " Armour. CIWS only bites the engines, from behind.");
         string tap = attacks ? How("attack", " Two-finger tap: attack it.") : "";
         if (foe.Class.Small) return how + " It cannot break a shield." + (tap != "" ? tap : " It kills small ships that have lost theirs."); // no more than two lines on the player's own screen, and how to attack comes first
         return $"{how} {(_view.Ships.Count(s => s.Side == foe.Side && !s.Class.Small) == 1 ? "The only one here that can break a shield." : $"Its {(foe.Class.Batteries.Any(b => b.Gun == Rules.GunKind.Heavy) ? "heavy" : "pulse")} guns break shields.")}{tap}";
     }
+    /// <summary>Whoever is chosen will not go in, or does not, while the shield of this one is up. The rules engine says so. rule: m7-space-battle §19.6</summary>
+    bool StaysOut(int foe) => _shown?.Ways.Any(w => w.Waits && w.Order.Target == foe) == true || _chosen.Any(c => _view.Ship(c) is { Waits: true } && OrderOf(c)?.Target == foe);
     /// <summary>A mark at the edge is a ship: one click brings the camera there, a tap with two fingers gives the order it would give on the ship itself.</summary>
     string OnMark() => _view.Ship(_edgeOver) == null ? How("edge", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "Click: go to the wreck." : $"Click: go to where the {_log.Ships[_edgeOver].Class} was seen last.") : (How("edge", $"Click: go to the {_log.Ships[_edgeOver].Class}. ") + (_chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? How("escort", "Two-finger tap: escort it.") : How("attack", "Two-finger tap: attack it."))).Trim();
     /// <summary>What lies under the pointer in the list or the panel, in one line: what it shows, what it does when it is pressed.</summary>
@@ -239,7 +241,7 @@ public partial class SpaceCommand
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
-            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
+            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
             _ => s.Motion.Speed == 0 ? "Holding its place" : "Stopping",
         };
     }

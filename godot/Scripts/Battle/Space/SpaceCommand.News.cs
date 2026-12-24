@@ -93,15 +93,16 @@ public partial class SpaceCommand
     void Lay()
     {
         var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(700, 0) }; box.AddThemeConstantOverride("separation", 0);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(CardWide, 0) }; box.AddThemeConstantOverride("separation", 0);
         var (title, ink1, left) = Ends(r); box.AddChild(Room(Look.Words(title, 48, ink1), 12, 0));
         string why = left ?? r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), Rules.SpaceEndReason.Left => "Everybody has left the field.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
-        box.AddChild(Room(Look.Words($"{why} It took {Long(r.Tick * SpaceLog.Tenth)}.", Letters, Look.Muted), 0, 12));
+        box.AddChild(Room(Look.Words($"{why} It took {Long(r.Tick * SpaceLog.Tenth)}.", Letters, Look.Muted), 0, WhyLost(r) == null ? 12 : 0));
+        if (WhyLost(r) is { } lost) { var l = Look.Words(lost, Letters, Look.Text); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.HorizontalAlignment = HorizontalAlignment.Center; l.CustomMinimumSize = new Vector2(CardWide - 40, 0); box.AddChild(Room(l, 6, 12)); }
         box.AddChild(Line(null, "", Look.Muted, "", Look.Muted, "Damage done", Look.Muted));
         foreach (var s in _log.Ships.OrderByDescending(s => s.Hand).ThenByDescending(s => s.Length))
         {
             var now = _view.Ship(s.Id); var dead = _log.Deaths.Where(d => d.Ship == s.Id).Select(d => (float?)d.At).FirstOrDefault(); string hull = now == null && !_log.Rows[s.Id].Any(q => q.There) ? null : $"hull {Math.Max(1, (int)(LastHull(s.Id) * 100))}%", how = dead is float at ? $"{(s.Hand ? "Lost" : "Destroyed")} after {Long(at)}" : _away.Contains(s.Id) ? "Got away" + (hull == null ? "" : ", " + hull) : now == null ? "Out of sight" : (now.State & 4) != 0 ? "Engines dead, " + hull : Capital(hull);
-            var row = Line(s.Hand ? Ui.You : Orange, s.Class, Look.Text, how, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text, (_dealt.GetValueOrDefault(s.Id) / 1000).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture), Look.Text);
+            var row = Line(s.Hand ? Ui.You : Orange, s.Class, Look.Text, how, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text, Done(s.Id), Look.Text);
             box.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(row);
         }
         var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys); foreach (var (text, does) in new (string, Action)[] { ("Again", () => Again?.Invoke()), ("Another start", () => Another?.Invoke()), ("Leave", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
@@ -110,9 +111,22 @@ public partial class SpaceCommand
         {
             var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 38) }; row.AddThemeConstantOverride("separation", 12); row.AddChild(new ColorRect { Color = side ?? Colors.Transparent, CustomMinimumSize = new Vector2(4, 0) });
             void Put(string text, Color c, float wide) { var l = Look.Words(text, Letters, c); if (wide > 0) { l.CustomMinimumSize = new Vector2(wide, 0); l.HorizontalAlignment = HorizontalAlignment.Right; } else l.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(l); }
-            Put(name, ink, 0); Put(how, howInk, 300); Put(done, doneInk, 150); row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) }); return row;
+            Put(name, ink, 0); Put(how, howInk, 300); Put(done, doneInk, 240); row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) }); return row;
         }
         static MarginContainer Room(Control c, int above, int below) { var m = new MarginContainer(); m.AddThemeConstantOverride("margin_left", 16); m.AddThemeConstantOverride("margin_right", 16); m.AddThemeConstantOverride("margin_top", above); m.AddThemeConstantOverride("margin_bottom", below); m.AddChild(c); return m; }
+    }
+    const int CardWide = 740; // of the card at the end, in the letters' own pixels
+    /// <summary>What a ship has done, for the card. Small ships that shoot the engines out of a big one do no damage to its hull, and are anything but harmless (68-camera-and-last-points, C1).</summary>
+    string Done(int ship)
+    {
+        long damage = _dealt.GetValueOrDefault(ship) / 1000; int engines = _lamed.GetValueOrDefault(ship); string hits = engines == 0 ? "" : $"{engines} engine {(engines == 1 ? "hit" : "hits")}", much = damage.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+        return engines == 0 ? much : damage == 0 ? hits : $"{much}, {hits}";
+    }
+    /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
+    string WhyLost(Rules.SpaceResult r)
+    {
+        if (r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string guns = w.Guns * 2 == w.Of ? "half its guns" : $"{w.Guns} of its {w.Of} guns";
+        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {_log.Ships[w.Ship].Class} for {Long(w.Ticks * SpaceLog.Tenth)}. {(w.Behind ? "Astern" : "To the side")} it has {guns}.";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
