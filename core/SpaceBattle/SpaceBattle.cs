@@ -573,7 +573,7 @@ public sealed partial class SpaceBattle
         foreach (var other in _ships)
         {
             var x = _instead[other.Id] ?? other;
-            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && MakesWay(x, s, o))) movers.Add(AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
+            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
         }
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
         int to = o == s.Order ? s.Leg : 0;
@@ -609,6 +609,13 @@ public sealed partial class SpaceBattle
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
     private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && !x.EnginesOut && x.Class.LengthMm < s.Class.LengthMm && x.BoxedUntil <= Tick;
 
+    /// <summary>
+    /// A small enemy that attacks or guards somebody turns all the time: nobody can tell where it will be in ten seconds, and it is the one that can get out of the way. So a big ship
+    /// that flies to a place flies on and leaves the rest to the safe stop, instead of laying out another way each time the small one turns. rule: m7-space-battle §7.5
+    /// </summary>
+    private static bool Slips(SpaceShip x, SpaceShip s, SpaceOrder told) => x.Side != s.Side && x.Class.Small && !s.Class.Small && !x.EnginesOut && (x.M.Speed > 0 || x.Plan != null)
+        && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } && told.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Back);
+
     private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.EnginesOut ? Mover.Drifting(x.Id, x.Class, x.M)
         : x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)
         : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null, Data.Params.PredictTicks);
@@ -625,7 +632,7 @@ public sealed partial class SpaceBattle
         int k = _done - p.Start;
         foreach (var x in _ships)
         {
-            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < _apart + NearMm) continue;
+            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < _apart + NearMm || Slips(x, s, s.Order!)) continue;
             var o = AsSeenBy(s, x);
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
                 if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < _apart) return true;

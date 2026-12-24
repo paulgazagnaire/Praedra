@@ -145,4 +145,40 @@ public class SpaceFriendTests
         Assert.Equal(2, leg);
         Assert.InRange(Away(b.Ships[0].Motion, 0, 3 * Km), 0, 25 * M);
     }
+
+    // m7-space-battle T153 (QA-183): Wasps that turn about a Mandate do not hold it up: told to get away in the first fight, it is there nearly as soon as alone
+    [Theory]
+    [InlineData(-3031, -1750)] [InlineData(-3500, 0)] [InlineData(-1750, 3031)]
+    public void SmallEnemiesDoNotHoldABigShipUp(long east, long north)
+    {
+        var scene = Scene("five-wasps");
+        int Flies(ulong seed, bool enemies)
+        {
+            var b = SB.Create(scene, SpaceData.Default, seed, false, true);
+            var foe = new SimpleEnemy(1);
+            var m = b.Ships[0];
+            (long X, long Y) to = default;
+            while (b.Result == null && b.Tick < 2000)
+            {
+                if (enemies) foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+                if (b.Tick == 150) b.Submit(SpaceOrder.Move(0, to = (m.Motion.Xmm + east * M, m.Motion.Ymm + north * M)));
+                b.Step(); b.DrainEvents();
+                if (b.Tick > 151 && SpaceMath.Length(m.Motion.Xmm - to.X, m.Motion.Ymm - to.Y) < 350 * M) return b.Tick - 150;
+            }
+            return int.MaxValue;
+        }
+        int alone = Flies(1, false);
+        for (ulong seed = 1; seed <= 3; seed++) Assert.InRange(Flies(seed, true), 0, alone * 3 / 2);
+    }
+
+    // m7-space-battle T153: one that lies still is gone round, as anything else that does
+    [Fact]
+    public void ASmallEnemyAtRestIsGoneRound()
+    {
+        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 3000, 90));
+        b.Submit(SpaceOrder.Move(0, (0, 7000 * M)));
+        for (int k = 0; k < 2000 && b.Ships[0].Motion.Ymm < 6900 * M; k++) { b.Step(); Assert.True(b.Tick < 20 || b.Ships[0].WaitsFor == null, $"held up at {b.Tick}"); }
+        Assert.True(b.Ships[0].Motion.Ymm >= 6900 * M);
+        Assert.Equal((0, 3000 * M), (b.Ships[1].Motion.Xmm, b.Ships[1].Motion.Ymm));
+    }
 }
