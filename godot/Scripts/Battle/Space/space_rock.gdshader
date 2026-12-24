@@ -10,8 +10,6 @@ uniform float stone_px = 1024.0;                                      // pixels 
 uniform vec3 middle;                                                  // of the rock, units
 uniform vec3 stone = vec3(0.115, 0.125, 0.118);
 uniform float sun_strength = 4.8;
-uniform vec3 sky_light = vec3(0.08, 0.108, 0.12);
-uniform vec3 gas_light = vec3(0.056, 0.136, 0.116);
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 uniform float fog_far = 0.0018;
@@ -56,13 +54,13 @@ void fragment() {
 #ifndef NO_FIRE_LIGHT
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif
-	float sunk = 1.0 - exp(-max(GAS_Y + 1.7 - v_world.y, 0.0) * 0.20);
-	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42));
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT;
-	vec3 dark, lit;
+	float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
+		vec3 eye = CAMERA_POSITION_WORLD / UNIT;
+	vec3 dark, lit; float cover;
 	vec3 d = normalize(v_world - eye);
-	gas_colour(eye, d, dark, lit);
-	v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((GAS_Y - eye.y) / d.y)).xz)); // the very gas that lies in front of this spot
+	gas_colour(eye, d, dark, lit, cover);
+	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42)) * cover; // where the sheet is open one sees its foot
+	v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz)); // the very gas that lies in front of this spot
 	ALBEDO = vec3(1.0);
 }
 
