@@ -181,4 +181,34 @@ public class SpaceLeaveTests(ITestOutputHelper output)
         output.WriteLine($"the last one is gone after {longest / 10} s");
         Assert.True(longest <= 1200, $"the last one is gone after {longest / 10} s");
     }
+
+    // m7-space-battle T152: the place at the edge is the one reached soonest: from 32 places among the rocks, against all 24 directions flown ahead, it takes at most 15% longer than
+    // the best of them, but in 4. An estimate picks it, and the rocks on a way cost time that no estimate sees
+    [Fact]
+    public void TheSoonestEdge()
+    {
+        long edge = Scene("first").RadiusMm;
+        var slow = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 32, k =>
+        {
+            var rng = new GameRng((ulong)k + 77);
+            string name = new[] { "Mandate", "Writ", "Rake", "Wasp" }[k % 4];
+            SB b;
+            while (true) try { b = Fight(Peace, 1, Scene("first"), At(name, rng.NextInt(-6000, 6000), rng.NextInt(-6000, 6000), rng.NextInt(0, 359))); break; } catch (ArgumentException) { }
+            SpacePreview Look(SpaceOrder o) { SpacePreview? p = null; for (int n = 0; n < 60 && (p == null || p.Searching); n++) p = b.Preview(o, p)!; return p!; }
+            int took = Look(SpaceOrder.Retreat(0)).LeavesAt - 150, best = int.MaxValue;
+            for (int i = 0; i < 24; i++)
+            {
+                int way = i * 15 * Deg;
+                long x = b.Ships[0].M.Xmm, y = b.Ships[0].M.Ymm, along = SpaceMath.Scale(x, SpaceMath.Sin(way)) + SpaceMath.Scale(y, SpaceMath.Cos(way));
+                long far = SpaceMath.Root(along * along + edge * edge - x * x - y * y) - along - 60 * M;
+                var plan = Look(SpaceOrder.Move(0, (x + SpaceMath.Scale(far, SpaceMath.Sin(way)), y + SpaceMath.Scale(far, SpaceMath.Cos(way))))).Ship.Plan;
+                int at = plan == null ? -1 : plan.Frames.ToList().FindIndex(f => SpaceMath.Length(f.M.Xmm, f.M.Ymm) >= edge - 300 * M);
+                if (at >= 0) best = Math.Min(best, plan!.Start + at + 1);
+            }
+            if (took * 100 > best * 115) slow.Add($"{k} {name}: {took / 10} s, the best {best / 10} s");
+        });
+        output.WriteLine(string.Join("\n", slow));
+        Assert.True(slow.Count <= 4, string.Join("\n", slow));
+    }
 }

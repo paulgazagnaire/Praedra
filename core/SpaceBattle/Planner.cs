@@ -473,7 +473,7 @@ internal sealed class Planner
         rooms.Select(c => c with { R = Math.Clamp(Math.Min(SpaceMath.Length(c.X - x, c.Y - y), goal.Min(g => SpaceMath.Length(c.X - g.X, c.Y - g.Y))), c.R, c.R + (Easy(c.R) - c.R) * share / 100) }).ToList();
 
     /// <summary>A place close behind the stern.</summary>
-    private static bool IsStepBack(in Motion m, (long X, long Y) p)
+    internal static bool IsStepBack(in Motion m, (long X, long Y) p)
     {
         long dx = p.X - m.Xmm, dy = p.Y - m.Ymm;
         return SpaceMath.Length(dx, dy) < StepBackMm && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn), SpaceMath.Direction(dx, dy))) <= StepBackDegrees * SpaceMath.Degree;

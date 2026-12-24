@@ -24,7 +24,7 @@ public sealed partial class SpaceBattle
         var by = o.Points.IsDefaultOrEmpty ? ImmutableArray<(long X, long Y)>.Empty : o.Points.Select(p => _planner.Reachable(s.Class, p, s.M)).ToImmutableArray();
         var from = by.IsEmpty ? s.M : new Motion { X = by[^1].X * 1000, Y = by[^1].Y * 1000 };
         int nose = by.IsEmpty ? s.M.H : by.Length > 1 ? SpaceMath.Direction(by[^1].X - by[^2].X, by[^1].Y - by[^2].Y) : SpaceMath.Direction(by[0].X - s.M.Xmm, by[0].Y - s.M.Ymm);
-        long room = _apart * EdgeRoomPercent / 100, top = Math.Max(1, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
+        long room = _apart * EdgeRoomPercent / 100, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
         var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm)).ToList(); // where friends lie or will lie
         (long X, long Y)? best = null;
         long least = long.MaxValue;
@@ -35,11 +35,20 @@ public sealed partial class SpaceBattle
             long far = Math.Max(0, SpaceMath.Root(Math.Max(0, along * along + radius * radius - x * x - y * y)) - along);
             (long X, long Y) p = (x + SpaceMath.Scale(far, SpaceMath.Sin(way)), y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
             if (rests.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < room) || _planner.WayLength(s.Class, from, p) is not { } length) continue;
-            long ticks = length * 1000 / top + s.Class.QuarterTicks * (long)Math.Abs(SpaceMath.Delta(nose, SpaceMath.Direction(p.X - x, p.Y - y))) / SpaceMath.QuarterTurn;
+            int turn = Math.Abs(SpaceMath.Delta(nose, SpaceMath.Direction(p.X - x, p.Y - y)));
+            long ticks = Takes(length, top, turn);
+            if (Planner.IsStepBack(new Motion { X = from.X, Y = from.Y, H = nose }, p)) ticks = Math.Min(ticks, Takes(length, top * Data.Params.BackSpeedPercent / 100, SpaceMath.HalfTurn - turn));
             if (ticks < least) (least, best) = (ticks, p);
         }
         // shut in on all sides, or friends all round: straight out, and the planner finds the nearest free place
         return o with { Points = by.Add(best ?? _planner.Reachable(s.Class, Outward(from, radius), from)) };
+
+        // to where the count begins: the turn, then from rest up to this speed, and on at it
+        long Takes(long length, long speed, int turn)
+        {
+            long flies = Math.Max(0, length - Data.Params.EdgeM * 1000L + EdgeRestMm) * 1000, gains = speed * s.Class.BurnTicks / 2;
+            return (flies < gains ? SpaceMath.Root(2 * flies / speed * s.Class.BurnTicks) : flies / speed + s.Class.BurnTicks / 2) + s.Class.QuarterTicks * (long)turn / SpaceMath.QuarterTurn;
+        }
     }
 
     private static (long X, long Y) Outward(in Motion m, long radius)
@@ -88,6 +97,8 @@ public sealed partial class SpaceBattle
             if (!leaves) continue;
             if (s.JumpAt < 0 && s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M) && CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
+            // a friend lay where it was going, and its way ended short of the edge: to the place that is the soonest now. rule: m7-space-battle §19.1
+            else if (s.JumpAt < 0 && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
         }
     }
 
