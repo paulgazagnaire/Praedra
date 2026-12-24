@@ -109,7 +109,7 @@ public sealed partial class SpaceBattle
         if (!Retreats(s)) return -1;
         if (s.JumpAt >= 0) return s.JumpAt;
         int cold = Scene.HotUntil(s.Side, Data.Params);
-        if (AtItsEnd(s)) return Math.Max(Tick, cold) + Data.Params.JumpTicks; // it waits there for its drive. rule: m7-pursuit §C4
+        if (AtItsEnd(s)) return Math.Max(Tick + 1, cold) + Data.Params.JumpTicks; // it waits there for its drive. rule: m7-pursuit §C4
         if (!HasWay(s) || s.PlannedTo < s.Order!.Points.Length - 1) return -1;
         var p = s.Plan!;
         // as the flight will go: the last waypoint is passed, then it comes to the edge
