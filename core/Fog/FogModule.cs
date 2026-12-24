@@ -914,6 +914,8 @@ public sealed class FogModule
             case OrderAccepted or OrderRejected: return order != null ? Bit(order.Side) : Both;
             case SystemCaptured c: return (c.From is Side f ? Bit(f) : 0) | (c.To is Side t ? Bit(t) : 0) | LiveMask(c.System);
             case BattleEnded: return Both; // a battle needs both sides there: both took part
+            case PursuitStarted or PursuitEnded: return Both; // rule: m7-pursuit §4 (the hunted know that they are hunted, and until when)
+            case PursuitOffered x: return Bit(x.Side);
         }
         var acc = Accessors.Get(e.GetType());
         int mask = 0;

@@ -72,6 +72,8 @@ public sealed partial class FleetModule
                 if (target == fleet) return RejectReason.SameFleet;
                 if (target.Ships.Count == 0) return RejectReason.SquadronFleet;
             }
+            string at = fleet.At!;
+            if (DrivesHot != null && ships.Any(s => DrivesHot(s.Id, at))) return RejectReason.DrivesHot; // rule: m7-pursuit §4
             var path = SendPath(fleet.At!, ships, o.Destination);
             if (!path.Ok) return RejectStatus(path.Status);
         }
@@ -346,6 +348,7 @@ public sealed partial class FleetModule
         PathStatus.AlreadyThere => RejectReason.AlreadyThere,
         PathStatus.UnknownSystem => RejectReason.UnknownSystem,
         PathStatus.InTransit => RejectReason.InTransit,
+        PathStatus.DrivesHot => RejectReason.DrivesHot,
         _ => RejectReason.Unreachable,
     };
 
@@ -367,20 +370,45 @@ public sealed partial class FleetModule
         }
         var path = PlanPath(fleet, o.Destination, o.Waypoints?.Items); // rule: m1-travel §Path rule (3), (5): the same function as the preview
         if (!path.Ok) return OrderResult.Reject(RejectStatus(path.Status));
-        fleet.JoinFleet = o.JoinFleet;
-
+        SetOut(ctx, fleet, path, o.JoinFleet);
         var names = path.Names(Galaxy).ToList();
-        fleet.Transit = new FleetTransit
-        {
-            Path = names, HopTicks = path.HopTicks.ToList(), HopIndex = 0,
-            DueDay = ctx.Day + path.HopTicks[0], // first hop is due on day K + hop ticks
-        };
-        fleet.Spare = false; // rule: m3-fleets §New ships: the spare fleet (cleared when a MoveFleet is accepted)
-        MoveAccepted?.Invoke(ctx, fleet);
         int arrival = ctx.Day + path.TotalTicks;
         int total = path.TotalTicks;
         int id = fleet.Id;
         return OrderResult.Accept((i, d) => new OrderAccepted(i, d, o.Sequence, id, new ValueList<string>(names), total, arrival));
+    }
+
+    /// <summary>A standing fleet takes a path in step 1, so it departs in step 2: an accepted MoveFleet, or a Pursue (m7-pursuit §2).</summary>
+    internal void SetOut(StepContext ctx, Fleet fleet, PathResult path, int joinFleet = 0)
+    {
+        fleet.JoinFleet = joinFleet;
+        fleet.Transit = new FleetTransit
+        {
+            Path = path.Names(Galaxy).ToList(), HopTicks = path.HopTicks.ToList(), HopIndex = 0,
+            DueDay = ctx.Day + path.HopTicks[0], // first hop is due on day K + hop ticks
+        };
+        fleet.Spare = false; // rule: m3-fleets §New ships: the spare fleet (cleared when a MoveFleet is accepted)
+        MoveAccepted?.Invoke(ctx, fleet);
+    }
+
+    /// <summary>
+    /// A flying fleet turns round where it is and goes back the way it came, to where its trip began: the days it has flown on this stretch, then the
+    /// stretches before it. Step 1. rule: m7-pursuit §6 (Turning back).
+    /// </summary>
+    internal void TurnBack(StepContext ctx, Fleet fleet)
+    {
+        if (fleet.Transit is not { } t) return;
+        fleet.JoinFleet = 0;
+        if (fleet.At != null) { fleet.Transit = null; return; } // ordered in this same Step: it has not left yet
+        int i = t.HopIndex, flown = t.HopTicks[i] - (t.DueDay - ctx.Day);
+        if (flown <= 0) { i--; flown = t.HopTicks[i]; } // it is just passing Path[i] (never the start: there a day has gone by), so it takes the stretch before it whole
+        fleet.Transit = new FleetTransit
+        {
+            // the first stretch keeps its whole length and is only due sooner, so the map shows the fleet turning where it is
+            Path = Enumerable.Range(0, i + 2).Reverse().Select(k => t.Path[k]).ToList(),
+            HopTicks = Enumerable.Range(0, i + 1).Reverse().Select(k => t.HopTicks[k]).ToList(),
+            HopIndex = 0, DueDay = ctx.Day + flown,
+        };
     }
 
     // ------------------------------------------------------------------ new ships and removed ships
@@ -420,7 +448,8 @@ public sealed partial class FleetModule
         if (o.Category == ObjectCategory.CapitalShip)
         {
             var fleet = FleetOfShip(o.Id);
-            string? place = fleet?.At ?? fleet?.Transit?.Path[fleet.Transit.HopIndex] ?? o.System;
+            // PreviousSystem and not Path[HopIndex]: a fleet that turned round is flying a stretch whose first system it never reached (m7-pursuit §6)
+            string? place = fleet?.At ?? (fleet?.Transit != null ? fleet.PreviousSystem : null) ?? fleet?.Transit?.Path[fleet.Transit.HopIndex] ?? o.System;
             var landed = new List<EconObject>();
             foreach (var u in E.Index.Aboard(o.Id).ToList()) // id order
             {
@@ -485,11 +514,13 @@ public sealed partial class FleetModule
     private void Arrivals(StepContext ctx)
     {
         int arrivalDay = ctx.Day + 1;
+        _arrivedNow.Clear();
         foreach (var f in State.Fleets.Values)
         {
             if (f.Transit is not { } t || f.At != null || t.DueDay != arrivalDay) continue;
             string sys = t.Path[t.HopIndex + 1];
             f.At = sys;
+            _arrivedNow.Add(f.Id);
             if (t.HopIndex + 1 == t.Path.Count - 1)
             {
                 f.Transit = null;

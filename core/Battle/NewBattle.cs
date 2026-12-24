@@ -62,6 +62,7 @@ public sealed class NewBattle
     private readonly bool[] _decided = new bool[2];      // retreat decided (once per side)
     private readonly List<BattleStep> _steps = new();
     private readonly List<BattleLogEntry>? _log;
+    private readonly int[] _hotUntil = new int[2];       // the second from which a hunted side can jump; 0 = from the start. rule: m7-pursuit §5
     private bool _refusalReported;
     private double _d;                                     // fleet distance
     private Combatant[] _cmb = Array.Empty<Combatant>();
@@ -108,6 +109,9 @@ public sealed class NewBattle
 
     /// <summary>Set the tactic of one side (DEFAULT: <see cref="BattleParams.Tactic"/> for both). rule: m4-battle-new §3.5.</summary>
     public void SetTactic(Side side, BattleTactic tactic) => _tactic[I(side)] = tactic;
+
+    /// <summary>A side with hunted ships cannot jump in the first <paramref name="seconds"/> seconds: its drives are hot. rule: m7-pursuit §5.</summary>
+    public void SetHotDrives(Side side, int seconds) => _hotUntil[I(side)] = seconds;
 
     /// <summary>The event log, or null when logging is off.</summary>
     public IReadOnlyList<BattleLogEntry>? Log => _log;
@@ -165,6 +169,7 @@ public sealed class NewBattle
                                 && (u.Capital || u.C.Hyperdrive > 0));
         if (!able) return RetreatRefusal.NoHyperdrive;
         if (!_hasDestination[I(side)]) return RetreatRefusal.NoDestination;
+        if (_t < _hotUntil[I(side)]) return RetreatRefusal.HotDrives; // last: it is the only reason that passes. rule: m7-pursuit §5
         return null;
     }
 
@@ -231,19 +236,8 @@ public sealed class NewBattle
         _d = longest + _np.StartDistanceMargin;
         StartDistance = _d;
 
-        // rule: m4-battle-classic §1.3 (alert), shared: a side set to Retreat leaves at second 0 if it can; when both are set, only the Collective goes
         _t = 0;
-        foreach (var side in Sides)
-        {
-            if (_alert[I(side)] != OnContactMode.Retreat || ShipsLive(side) == 0 || ShipsLive(Other(side)) == 0 || _decided[I(Other(side))]) continue;
-            if (CanRetreat(side) is { } r) Refuse(side, r); else ExecuteRetreat(side);
-        }
-        // rule: m4-battle-classic §1.3 (per fleet, Paul 2026-11-21): a fighting side's Elusive units leave at second 0 on their own if they can; the rest fights
-        foreach (var side in Sides)
-        {
-            if (_decided[I(side)] || !_u.Any(u => u.Side == side && u.B.Elusive && (u.State == St.Active || u.State == St.Hangar)) || ShipsLive(Other(side)) == 0) continue; // squadrons too, with no Elusive ship (QA round 201 note 2)
-            if (CanRetreat(side, elusiveOnly: true) is { } r) Refuse(side, r, elusiveOnly: true); else ExecuteRetreat(side, elusiveOnly: true);
-        }
+        LeaveAtAlert(Sides);
 
         var low = new double[] { double.PositiveInfinity, double.PositiveInfinity };
         var lowT = new int[2];
@@ -252,6 +246,8 @@ public sealed class NewBattle
         for (_t = 0; ; _t++)
         {
             int t = _t;
+            // rule: m7-pursuit §5: hunted fleets that wanted to leave at the alert try again the second their drives are cold
+            if (t > 0) LeaveAtAlert(Sides.Where(s => _hotUntil[I(s)] == t));
             RefreshCombatants();
             Movement(t);                // 1
             RefreshCombatants();
@@ -268,6 +264,22 @@ public sealed class NewBattle
         }
         FinishSquadrons();
         return Finish();
+    }
+
+    private void LeaveAtAlert(IEnumerable<Side> sides)
+    {
+        // rule: m4-battle-classic §1.3 (alert), shared: a side set to Retreat leaves at second 0 if it can; when both are set, only the Collective goes
+        foreach (var side in sides)
+        {
+            if (_alert[I(side)] != OnContactMode.Retreat || ShipsLive(side) == 0 || ShipsLive(Other(side)) == 0 || _decided[I(Other(side))]) continue;
+            if (CanRetreat(side) is { } r) Refuse(side, r); else ExecuteRetreat(side);
+        }
+        // rule: m4-battle-classic §1.3 (per fleet, Paul 2026-11-21): a fighting side's Elusive units leave at second 0 on their own if they can; the rest fights
+        foreach (var side in sides)
+        {
+            if (_decided[I(side)] || !_u.Any(u => u.Side == side && u.B.Elusive && (u.State == St.Active || u.State == St.Hangar)) || ShipsLive(Other(side)) == 0) continue; // squadrons too, with no Elusive ship (QA round 201 note 2)
+            if (CanRetreat(side, elusiveOnly: true) is { } r) Refuse(side, r, elusiveOnly: true); else ExecuteRetreat(side, elusiveOnly: true);
+        }
     }
 
     private void Refuse(Side side, RetreatRefusal reason, bool elusiveOnly = false)
