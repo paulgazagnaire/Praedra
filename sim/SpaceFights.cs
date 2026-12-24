@@ -12,11 +12,16 @@ internal static partial class SpaceCmd
     private const int BowDegrees = 45;           // half the arc of the bow
     private const int RestPercent = 10, RestTicks = 100; // below this share of its top speed for longer than this a ship "stands"
     private const int SlowPercent = 25;          // a side-on ship below this share of its top speed is "slowed"
+    private const int AwayPercent = 2;           // of its top speed: a ship that gets away from its target faster than this "flies away" from it
+    private const int AsternPercent = 5;         // of its top speed along its keel: it goes astern
+    private const int DriftPercent = 50;         // a small ship below this share of its top speed "drifts"
+    private const int JumpM = 1500, JumpTicks = 200; // an escort's new place this far from the old one is a jump; two of them within this time and it "changes its mind"
 
     /// <summary>What one battle came to. HalfLaps: how often a side-on ship went half way round its target. By ship. Attacks, Slowed: side-on attacks, and those that were ever slowed in reach.
     /// Rests: spells of a ship with working engines and an order other than Stop below 10% of its top speed for more than 10 s.
+    /// Courses: how each ship flew from the first shot on.
     /// Bow: for a bow-on ship and its target, the ticks with it in reach, and those with the nose within half the bow's arc of it.</summary>
-    private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, List<(string Ship, string Doing, int From, int Ticks)> Rests, double SlowestMs);
+    private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, List<(string Ship, string Doing, int From, int Ticks)> Rests, Course[] Courses, double SlowestMs);
 
     private static int Fights(string[] a)
     {
@@ -52,6 +57,18 @@ internal static partial class SpaceCmd
         Console.WriteLine($"  side-on attacks below {SlowPercent}% speed at least once: {all.Sum(x => x.Slowed)} of {all.Sum(x => x.Attacks)}, {100.0 * all.Sum(x => x.NearSlow) / Math.Max(1, all.Sum(x => x.Near)):F0}% of their time");
         var spells = all.SelectMany((x, k) => x.Rests.Select(r => (r.Ship, r.Doing, r.From, r.Ticks, Battle: k + 1))).OrderByDescending(r => r.Ticks).ToList();
         Console.WriteLine($"  stood still for more than {RestTicks / 10} s: {spells.Count} times{(spells.Count == 0 ? "" : " (" + string.Join(", ", spells.GroupBy(r => r.Ship + " " + r.Doing).Select(g => $"{g.Key} {g.Count()}, longest {g.Max(r => r.Ticks) / 10} s in battle {g.First().Battle} from {g.First().From / 10} s")) + ")")}");
+        foreach (var g in all[0].B.Ships.Where(s => !s.Class.SideOn && !s.Class.Small).GroupBy(s => s.Class.Name))
+        {
+            var c = all.SelectMany((x, k) => g.Select(s => (C: x.Courses[s.Id], Battle: k + 1))).ToList();
+            double at = Math.Max(1, c.Sum(q => q.C.Attacks));
+            var worst = c.MaxBy(q => q.C.LongestAway);
+            Console.WriteLine($"  {g.Key} flies away from a target that is far enough off {100 * c.Sum(q => q.C.Away) / at:F1}% of its attacks, longer than 3 s in one go in {c.Count(q => q.C.LongestAway > 30)} battles, longest {worst.C.LongestAway / 10} s in battle {worst.Battle} from {worst.C.LongestAwayFrom / 10} s; astern {100 * c.Sum(q => q.C.Astern) / at:F0}%");
+        }
+        foreach (var g in all[0].B.Ships.Where(s => s.Class.Small).GroupBy(s => s.Class.Name))
+        {
+            var c = all.SelectMany(x => g.Select(s => x.Courses[s.Id])).ToList();
+            Console.WriteLine($"  {g.Key} below {DriftPercent}% of its speed {100.0 * c.Sum(q => q.Drifts) / Math.Max(1, c.Sum(q => q.Ticks)):F0}% of the fight; new escort place more than {JumpM} m away {c.Sum(q => q.Jumps)} times, twice within {JumpTicks / 10} s {c.Sum(q => q.Turnabouts)} times");
+        }
         var bows = all.SelectMany(x => x.Bow).GroupBy(x => x.Key).OrderBy(g => g.Key, StringComparer.Ordinal);
         Console.WriteLine($"  nose within {BowDegrees} degrees of the target in reach: {string.Join(", ", bows.Select(g => $"{g.Key} {100.0 * g.Sum(x => x.Value.On) / g.Sum(x => x.Value.All):F0}%"))} of the time");
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
@@ -86,6 +103,7 @@ internal static partial class SpaceCmd
         var rests = new List<(string, string, int, int)>();
         var since = scene.Ships.Select(_ => -1).ToArray();
         var laps = scene.Ships.Select(_ => new Lap()).ToArray();
+        var courses = scene.Ships.Select(_ => new Course()).ToArray();
         long start = Stopwatch.GetTimestamp();
         var b = Fight(scene, data, seed, hand, false, b =>
         {
@@ -102,6 +120,7 @@ internal static partial class SpaceCmd
                     since[s.Id] = -1;
                 }
                 if (s.Gone) continue;
+                courses[s.Id].Watch(b, s, shot >= 0);
                 if (s.Class.SideOn) Watch(b, s, laps[s.Id]);
                 else if (Aim(b, s) is { } off)
                 {
@@ -114,7 +133,40 @@ internal static partial class SpaceCmd
         if (shot < 0 || b.Tick < shot + DamageTicks) damage = Done(b);
         int seen = Earliest(b.FirstSight);
         foreach (var l in laps) { l.Close(); attacks += l.Attacks; slowed += l.Slowed; near += l.Near; nearSlow += l.NearSlow; }
-        return new(b, shot < 0 ? 0 : shot - seen, shot < 0 ? 0 : b.Tick - shot, damage, laps.Select(l => l.Halves).ToArray(), attacks, slowed, near, nearSlow, bow, rests, slowest);
+        return new(b, shot < 0 ? 0 : shot - seen, shot < 0 ? 0 : b.Tick - shot, damage, laps.Select(l => l.Halves).ToArray(), attacks, slowed, near, nearSlow, bow, rests, courses, slowest);
+    }
+
+    /// <summary>How a ship flies from the first shot on: away from its own target although it is further off than it wants to be, astern, too slow for a small ship; and
+    /// how often an escort changes its mind about its place.</summary>
+    private sealed class Course
+    {
+        public int Ticks, Away, LongestAway, LongestAwayFrom, Astern, Attacks, Drifts, Jumps, Turnabouts;
+        private int _away, _jumpedAt = -JumpTicks - 1;
+        private (long X, long Y)? _place;
+
+        public void Watch(SpaceBattle b, SpaceShip s, bool shot)
+        {
+            var place = b.EscortPlace(s.Id);
+            if (place is { } p && _place is { } q && SpaceMath.Length(p.X - q.X, p.Y - q.Y) > JumpM * 1000L) { Jumps++; if (b.Tick - _jumpedAt <= JumpTicks) Turnabouts++; _jumpedAt = b.Tick; }
+            _place = place;
+            if (!shot || s.EnginesOut) return;
+            Ticks++;
+            var m = s.Motion;
+            long top = Flight.TopSpeed(s.Class, s.EngineHits);
+            if (s.CurrentOrder is { Kind: SpaceOrderKind.Attack } o && !b.Ships[o.Target].Gone && !s.Class.SideOn && !s.Class.Small)
+            {
+                Attacks++;
+                if (SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H)) < -top * AsternPercent / 100) Astern++;
+                var t = b.Ships[o.Target].Motion;
+                long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+                bool away = (b.Ships[o.Target].SeenBy >> s.Side & 1) != 0 && d * 100 > s.Class.GoodRangeMm * (long)b.Data.Params.PressToPercent && (dx * m.VX + dy * m.VY) / d > top * AwayPercent / 100;
+                _away = away ? _away + 1 : 0;
+                if (away) Away++;
+                if (_away > LongestAway) { LongestAway = _away; LongestAwayFrom = b.Tick - _away; }
+            }
+            else _away = 0;
+            if (s.Class.Small && m.Speed * 100 < top * DriftPercent) Drifts++;
+        }
     }
 
     private static int Earliest(IReadOnlyList<int> ticks) => ticks.Where(t => t >= 0).DefaultIfEmpty(-1).Min();

@@ -34,20 +34,20 @@ internal sealed class AttackFlights
     }
 
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
-    public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why)
+    public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why, bool onlyClear = false)
     {
         var t = q.Movers.First(m => m.Id == target);
-        var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t };
+        var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
         s.Work = Ways(s).GetEnumerator();
         return s;
     }
 
     /// <summary>An escort's next flight: beside the friend, and when that is blocked to its place, round whatever is in the way. rule: m7-space-battle §8 (Escort)</summary>
-    public Search Escort(PlanRequest q, SpaceOrder order, int threat, Post post, PlanReason why)
+    public Search Escort(PlanRequest q, SpaceOrder order, Post post, PlanReason why)
     {
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = q.Movers.First(m => m.Id == order.Target) };
-        s.Attack.Threat = q.Movers.FirstOrDefault(m => m.Id == threat);
+        s.Attack.Threat = q.Threat;
         s.Attack.Post = post;
         s.Work = Beside(s).GetEnumerator();
         return s;
@@ -78,8 +78,8 @@ internal sealed class AttackFlights
         return s.Attack.Approaching ? Hold(s, c.LongReachMm) : RoundOrHold(s);
     }
 
-    /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range.</summary>
-    public bool CanPress(SpaceClass c, in Motion m, in Motion t) => SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed))
+    /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range. A small ship does not slow down: it flies at its target from afar.</summary>
+    public bool CanPress(SpaceClass c, in Motion m, in Motion t) => (c.Small && _p.DartPercent > _p.WayPercent || SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed)))
         && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
     private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Hold(s, HoldMm(s.Q.Class));
@@ -90,6 +90,7 @@ internal sealed class AttackFlights
         foreach (var w in _planner.Press(s)) yield return w;
         if (s.Best != null) yield break;
         s.Attack.Pressing = false;
+        if (s.OnlyClear) yield break;
         foreach (var w in HoldOrBackOff(s)) yield return w;
     }
 

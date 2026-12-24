@@ -128,6 +128,12 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
     /// <summary>It may turn on the spot when there is no room to turn under way, and lie still to let another ship pass. rule: m7-space-battle §10.6</summary>
     public bool MaySpin { get; init; } = true;
+    /// <summary>It attacks: a bow-on ship that is far enough from its target flies no way that leads away from it. rule: m7-space-battle §10.3</summary>
+    public bool Attacks { get; init; }
+    /// <summary>The least share of its top speed it keeps under way; null: that of every ship. rule: m7-space-battle §10.6</summary>
+    public int? WayPercent { get; init; }
+    /// <summary>Escort: the enemy that decides on which side of the friend the place is, as far as its side knows. rule: m7-space-battle §8 (Escort)</summary>
+    public Mover? Threat { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
     public bool OnlyLastWay { get; init; }
 }

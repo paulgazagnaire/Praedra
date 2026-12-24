@@ -59,7 +59,8 @@ beside its place and turned a little. `--set` changes numbers and switches of `s
 `PressPercent=0,VolleyFire=true`.
 
 `fights` fights many battles, each from slightly different places, and prints who won, how long they took, the longest silence, the damage of each side, ships
-lost, laps, slowed attacks, how often a ship stood still, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
+lost, laps, slowed attacks, how often a ship stood still, how much a big ship flew away from its own target or astern, how much a small ship drifted and
+how often an escort changed its place, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
 `--threads 1`).
 
 `battle` writes one web page that plays battles of `fights` from above, one for each seed: shells, shields, damage, and what each side sees. `film` writes one with the movement

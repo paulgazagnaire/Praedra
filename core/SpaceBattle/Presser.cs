@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 /// The slow flights: a bow-on ship with room closes in and backs away; all others keep some way ahead or astern, or turn on the spot and go then.
 /// rule: m7-space-battle §10.3, §10.6
 /// </summary>
-internal enum SlowMode { Press, Ahead, Astern, TurnFirst }
+internal enum SlowMode { Press, Run, Ahead, Astern, TurnFirst }
 
 /// <summary>
 /// The hand on the helm of a slow fight in range. Bow on: the nose stays on the target, the ship presses on slowly while the target is far and backs away when
@@ -17,6 +17,8 @@ internal struct Presser
     private const int JetTime = 10;             // the jets take a wrong speed out in a second
     private const int BrakePercent = 90;        // it slows down in time for the near end of the press, with this share of its brakes
     private const int LitBelowPercent = 60;     // of the speed wanted: below it the engines light, and burn until it is reached
+    private const int DartLitBelowPercent = 95; // the same for a small ship, which must not fall below its least speed
+    private const int RunNearPercent = 50, RunFarPercent = 90; // of good range: a small ship breaks off its run at the target here, and turns in again there
     private const int LeastPercent = 10;        // of top speed: for less than this the engines stay dark
     private const int JetsOnPercent = 8, JetsOffPercent = 1; // of top speed
 
@@ -25,15 +27,17 @@ internal struct Presser
     private readonly long _top, _push, _press, _way;
     private readonly int _off;
     private readonly SlowMode _mode;
-    private bool _back;
+    private readonly int _lit;
+    private bool _back, _begun;
     public Burners B;
 
     /// <summary>Off: how far the nose is held from the direction of the target.</summary>
-    public Presser(SpaceClass c, SpaceParams p, int engineHits, int off, SlowMode mode, Burners b)
+    public Presser(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, int off, SlowMode mode, Burners b)
     {
-        _c = c; _p = p; B = b; _off = off; _mode = mode; _back = false;
+        _c = c; _p = p; B = b; _off = off; _mode = mode; _back = _begun = false;
+        _lit = wayPercent > p.WayPercent ? DartLitBelowPercent : LitBelowPercent;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits);
-        _press = _top * p.PressPercent / 100; _way = _top * p.WayPercent / 100;
+        _press = _top * p.PressPercent / 100; _way = _top * wayPercent / 100;
     }
 
     public void Steer(in Motion m, in Motion t, out Thrust thrust, out int nose)
@@ -42,14 +46,23 @@ internal struct Presser
         if (B.JetTicks < 10_000) B.JetTicks++;
         thrust = Thrust.None;
         long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), v = m.Speed, good = _c.GoodRangeMm, near = good * _p.PressToPercent / 100;
-        nose = SpaceMath.Wrap((long)SpaceMath.Direction(dx, dy) + _off);
+        if (_mode == SlowMode.Run)
+        {
+            // it flies at the target, breaks off to the side and comes in again. rule: m7-space-battle §10.7
+            if (!_begun) _back = d * 100 < good * RunFarPercent && dx / 1000 * m.VX + dy / 1000 * m.VY < 0;
+            if (d * 100 < good * RunNearPercent) _back = true; else if (d * 100 > good * RunFarPercent) _back = false;
+            _begun = true;
+        }
+        nose = SpaceMath.Wrap((long)SpaceMath.Direction(dx, dy) + (_mode == SlowMode.Run && !_back ? 0 : _off));
         bool aimed = Math.Abs(SpaceMath.Delta(m.H, nose)) <= _p.LightUpDegrees * SpaceMath.Degree;
         long wish = _mode == SlowMode.Astern ? -_way : _way;
         if (_mode == SlowMode.Press)
         {
-            if (d * 100 < good * _p.BackOffPercent) _back = true; else if (d > near) _back = false;
+            // it stops backing away in time to come to rest at the near end of the press
+            if (d * 100 < good * _p.BackOffPercent) _back = true; else if (d + (_back && !_c.Small ? Flight.Slide(_c, v) : 0) > near) _back = false;
             if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000)));
         }
+        if (_mode == SlowMode.Run && aimed) wish = _top;
         if (_mode == SlowMode.TurnFirst && !aimed) wish = 0;
         bool back = wish < 0;
         long nx = SpaceMath.Sin(m.H), ny = SpaceMath.Cos(m.H), along = SpaceMath.Scale(m.VX, nx) + SpaceMath.Scale(m.VY, ny);
@@ -72,7 +85,7 @@ internal struct Presser
         bool wrong = B.Main && B.Back != back;
         aimed = _mode == SlowMode.TurnFirst ? aimed : aimed || _way > 0 && Math.Abs(wish) == _way; // the way along its own nose does not wait for the turn
         if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (wrong || !aimed || lack * 100 < _top)) Pilot.Dark(ref B.Main, ref B.MainTicks); }
-        else if (aimed && Math.Abs(wish) * 100 > _top * LeastPercent && lack * 100 > Math.Abs(wish) * (100 - LitBelowPercent) && B.MainTicks >= _p.MinDarkTicks)
+        else if (aimed && Math.Abs(wish) * 100 > _top * LeastPercent && lack * 100 > Math.Abs(wish) * (100 - (Math.Abs(wish) == _way ? _lit : LitBelowPercent)) && B.MainTicks >= _p.MinDarkTicks)
         {
             Pilot.Light(ref B.Main, ref B.MainTicks);
             B.Back = back; wrong = false;

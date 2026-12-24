@@ -73,7 +73,7 @@ public sealed record SpaceParams
     public int RangeSharePercent { get; init; } = 90;
     /// <summary>Bow on: holds at this share of good range, backs off inside the second one. DEFAULT. rule: m7-space-battle §10.3</summary>
     public int HoldPercent { get; init; } = 90;
-    public int BackOffPercent { get; init; } = 70;
+    public int BackOffPercent { get; init; } = 55;
     /// <summary>Bow on: while the target is further than the second share of good range, the ship presses on at this share of top speed, nose on it. 0 = it holds its place. Admiral, Paul 2026-12-23. rule: m7-space-battle §10.3</summary>
     public int PressPercent { get; init; } = 40;
     public int PressToPercent { get; init; } = 75;
@@ -90,8 +90,12 @@ public sealed record SpaceParams
     public int ThreatPercent { get; init; } = 125;
     /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
     public int WayPercent { get; init; } = 30;
+    /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
+    public int DartPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
     public int LieStillTicks { get; init; } = 600;
+    /// <summary>A small ship that holds up a bigger friend clears its way for so long. Admiral (47). rule: m7-space-battle §10.7</summary>
+    public int YieldTicks { get; init; } = 300;
     /// <summary>An attack on a target that was lost ends this long after the ship has reached the place where it was last seen. DEFAULT. rule: m7-space-battle §10.5</summary>
     public int LostTargetTicks { get; init; } = 300;
     /// <summary>An escort's place, from the friend's middle. DEFAULT. rule: m7-space-battle §8 (Escort)</summary>
@@ -99,6 +103,8 @@ public sealed record SpaceParams
     /// <summary>With no enemy in sight an escort flies this far ahead of its friend's bow; several spread out to both sides, so many degrees apart. Admiral (42). rule: m7-space-battle §8 (Escort)</summary>
     public int EscortAheadM { get; init; } = 2000;
     public int EscortSpreadDegrees { get; init; } = 40;
+    /// <summary>It keeps its place for a fight until its side has seen no enemy for so long. Admiral (47). rule: m7-space-battle §8 (Escort)</summary>
+    public int EscortKeepTicks { get; init; } = 300;
 
     /// <summary>Off: everybody sees everybody, for tests of flight alone. rule: m7-space-battle §13</summary>
     public bool Fog { get; init; } = true;

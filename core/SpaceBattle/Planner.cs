@@ -48,7 +48,7 @@ internal sealed class Planner
         s.Q = q; s.Fresh = false;
         s.Rooms = Rooms(q.Class, q.Movers, q.From);
         if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
-        if (s.Attack.Threat is { } e) s.Attack.Threat = q.Movers.FirstOrDefault(m => m.Id == e.Id);
+        if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
     }
 
     /// <summary>Flies trials until this many ticks have been flown ahead, at least one trial. True when the search is over.</summary>
@@ -405,6 +405,8 @@ internal sealed class Planner
         int burns = 0;
         bool lit = burners.Main;
         var look = new Lookout(c, round is { } more ? new List<Circle>(s.Rooms) { more } : s.Rooms, Movers(s), q.From, _scene.RadiusMm, _p);
+        var holds = Holds(s);
+        int away = 0, turns = lead > 0 ? AwayTicks : StartsAwayTicks + Brakes(q);
         for (int k = 0; ; k++)
         {
             if (lead + k > limit) return true;
@@ -420,6 +422,8 @@ internal sealed class Planner
             if (pilot.B.Main && !lit) burns++;
             lit = pilot.B.Main;
             if (!look.Safe(m, lead + k + 1)) { s.InTheWay ??= look.Met; return true; }
+            away = holds != null && FliesAway(c, m, holds.At(lead + k + 1), top) ? away + 1 : 0;
+            if (away > (k == away - 1 ? turns : AwayTicks)) return true;
             _frames.Add(new Frame(m, thrust)); _burners.Add(pilot.B);
         }
         if (_frames.Count == 0 && lead == 0) { _frames.Add(new Frame(m, Thrust.None)); _burners.Add(pilot.B); }
@@ -483,12 +487,12 @@ internal sealed class Planner
         foreach (var (to, back, only) in crawls ? new[] { (side, 0, false), (-side, 0, false), (side, 1, true), (side, 2, true) } : new[] { (side, 0, false), (side, 1, true), (side, 2, true), (-side, 0, true) })
         {
             if (only && free) break;
-            foreach (int share in near) { free |= RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, to, share, back, s.Q.Burners), least); yield return true; }
+            foreach (int share in near) { free |= RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, back, s.Q.Burners), least); yield return true; }
         }
         // boxed in: any wide way round is better than a stop
         if (s.Best == null)
             foreach (int to in new[] { side, -side })
-                foreach (int share in Wide) { RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, to, share, 0, s.Q.Burners), least); yield return true; }
+                foreach (int share in Wide) { RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, 0, s.Q.Burners), least); yield return true; }
     }
 
     public static bool Crawls(in PlanRequest q) => q.From.Speed * 100 < Flight.TopSpeed(q.Class, q.EngineHits) * CrawlPercent;
@@ -548,6 +552,13 @@ internal sealed class Planner
     private const int GoesOnPercent = 5;       // of top speed along the keel: that way, ahead or astern, it is on
     private const int GoesOnWeight = 3, TurnsWeight = 2; // with no way free it goes on as it goes unless another is free for half as long again
     private const long FarAwayMm = 1_000_000_000; // a place so far off that the direction to it stays the same
+    private const int AwayTicks = 20, AwayPercent = 2; // a bow-on ship too far from its target gets away from it for so long at most, and faster than this share of top speed counts
+    private const int StartsAwayTicks = 5;     // the same for a ship that gets away when its flight begins, on top of the time it needs to brake
+    private const int RunLook = 300;           // a small ship turns fast: half a minute is enough for its run
+    private const int RunOffDegrees = 110;     // a small ship breaks off its run at the target this far to the side
+    /// <summary>A small ship in a fight: it flies fast. rule: m7-space-battle §10.7</summary>
+    private bool Darts(PlanRequest q) => WayOf(q) > _p.WayPercent;
+    private int WayOf(PlanRequest q) => q.WayPercent ?? _p.WayPercent;
     private const int ShortestPress = 40;      // blocked sooner than this it is no flight
     private static readonly int[] Asides = { 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 180 }; // degrees the way turns aside, the least that is free wins
 
@@ -563,7 +574,7 @@ internal sealed class Planner
             var t = s.Target!.At(0);
             lead = SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), s.Q.From.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn;
         }
-        return Slowly(s, s.Target, default, lead, s.Q.Class.SideOn ? SlowMode.Ahead : SlowMode.Press);
+        return Slowly(s, s.Target, default, lead, s.Q.Class.SideOn ? SlowMode.Ahead : Darts(s.Q) ? SlowMode.Run : SlowMode.Press);
     }
 
     /// <summary>
@@ -575,7 +586,7 @@ internal sealed class Planner
         if (_p.WayPercent == 0) return null;
         var from = s.Q.From;
         var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(from.H)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(from.H)) * 1000 };
-        var w = new Search { Q = s.Q, Rooms = s.Rooms };
+        var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target };
         foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
         return w.Best?.Plan;
     }
@@ -585,33 +596,44 @@ internal sealed class Planner
         var m = s.Q.From;
         long along = SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H)), on = s.Q.Class.TopSpeed * GoesOnPercent / 100;
         var ways = new List<(int Aside, SlowMode Mode)> { (0, first) };
+        if (first == SlowMode.Run)
+        {
+            // to the side it is turning to already, else to the other
+            var t = target!.At(0);
+            int side = SpaceMath.Delta(SpaceMath.Direction(t.Xmm - m.Xmm, t.Ymm - m.Ymm), m.H) >= 0 ? RunOffDegrees : -RunOffDegrees;
+            ways = new() { (side, first), (-side, first) };
+        }
         if (_p.WayPercent > 0)
         {
-            ways.Add((0, SlowMode.Astern));
+            bool darts = Darts(s.Q); // a small ship goes astern only when nothing else is free
+            if (!darts) ways.Add((0, SlowMode.Astern));
             foreach (int a in Asides) ways.Add((a, SlowMode.Ahead));
+            if (darts) ways.Add((0, SlowMode.Astern));
             foreach (int a in Asides) ways.Add((a, SlowMode.TurnFirst));
         }
         long best = 0;
+        bool atRock = false;
         foreach (var (aside, mode) in ways)
         {
-            if (mode == SlowMode.TurnFirst && s.Best != null) yield break; // on the spot only when nothing else is free at all
-            var (free, under) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, lead + aside * SpaceMath.Degree, mode, s.Q.Burners), target, place);
+            if (mode == SlowMode.TurnFirst && (s.Best != null && !atRock || s.OnlyClear)) yield break; // on the spot only when nothing else is free at all, or every other way soon ends at a rock
+            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), lead + aside * SpaceMath.Degree, mode, s.Q.Burners), target, place);
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
-            long score = under * (goesOn ? GoesOnWeight : TurnsWeight);
-            if (free >= ShortestPress && score > best)
+            long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
+            bool enough = mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
+            if (free >= ShortestPress && score > best && (enough || !s.OnlyClear))
             {
-                best = score;
+                best = score; atRock = rock && free < NoseOnLook;
                 int n = Math.Min(free, PressTicks);
                 s.Best = new Found(Flown(s, n, n - 1), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
                 s.Fresh = true;
             }
             yield return true;
-            if (mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (first == SlowMode.Press && aside == 0 ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook)) yield break;
+            if (enough) yield break;
         }
     }
 
     /// <summary>Flies one slow way ahead, by a target or by a place far away. How many ticks it is free, and how many of them it is under way.</summary>
-    private (int Free, int UnderWay) FlySlow(Search s, Presser helm, Mover? target, Motion place)
+    private (int Free, int UnderWay, bool Rock) FlySlow(Search s, Presser helm, Mover? target, Motion place)
     {
         Trials++;
         var q = s.Q;
@@ -619,19 +641,39 @@ internal sealed class Planner
         var m = q.From;
         var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
         _frames.Clear(); _burners.Clear();
-        int k = 0, under = 0;
+        int k = 0, under = 0, away = 0;
         long least = top * UnderWayPercent / 100;
+        var holds = Holds(s);
+        int turns = StartsAwayTicks + Brakes(q);
+        bool rock = false;
         for (; k < PressLook; k++)
         {
             Steps++;
             helm.Steer(m, target?.At(k) ?? place, out var thrust, out int nose);
             Flight.Move(ref m, thrust, thrust.Main < 0 ? topAstern : top);
             Flight.Swing(q.Class, ref m, nose);
-            if (!look.Safe(m, k + 1)) break;
+            if (!look.Safe(m, k + 1)) { rock = look.Met == null; break; }
+            away = holds != null && FliesAway(q.Class, m, holds.At(k + 1), top) ? away + 1 : 0;
+            if (away > (k == away - 1 ? turns : AwayTicks)) return (Math.Max(0, k - AwayTicks), Math.Max(0, under - AwayTicks), rock);
             if (m.Speed >= least) under++;
             _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
         }
-        return (k, under);
+        return (k, under, rock);
+    }
+
+    /// <summary>The target that a bow-on ship does not get away from. rule: m7-space-battle §10.3</summary>
+    private static Mover? Holds(Search s) => s.Q.Attacks && !s.Q.Class.SideOn && !s.Q.Class.Small ? s.Target : null;
+    /// <summary>So long it takes to brake: a ship that gets away when the flight begins has that time on top.</summary>
+    private static int Brakes(in PlanRequest q) => (int)(q.From.Speed / q.Class.Push);
+
+    /// <summary>The same for a big bow-on ship as it flies now.</summary>
+    public bool GoesAway(SpaceClass c, in Motion m, in Motion t) => !c.SideOn && !c.Small && FliesAway(c, m, t, c.TopSpeed);
+
+    /// <summary>A bow-on ship that is further from its target than it wants to be, and gets away from it. rule: m7-space-battle §10.3</summary>
+    private bool FliesAway(SpaceClass c, in Motion m, in Motion t, long top)
+    {
+        long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = SpaceMath.Length(dx, dy);
+        return d * 100 > (long)c.GoodRangeMm * _p.PressToPercent && (dx * m.VX + dy * m.VY) / d * 100 > top * AwayPercent;
     }
 
     /// <summary>The first <paramref name="fly"/> ticks of what was just flown ahead become the plan, when it is free for longer than the best so far, or as long and better placed. True when it is free all the way.</summary>
@@ -684,7 +726,7 @@ internal sealed class Planner
         var q = s.Q;
         Mover friend = s.Target!;
         Mover? threat = s.Attack.Threat;
-        var helm = new Escorter(q.Class, _p, q.EngineHits, post, q.Burners);
+        var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners);
         long top = Flight.TopSpeed(q.Class, q.EngineHits);
         var m = q.From;
         var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
