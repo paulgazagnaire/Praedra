@@ -87,7 +87,7 @@ public partial class SpaceScene : Node3D
     public void Build(IReadOnlyList<string> classes)
     {
         _sheet = true; foreach (string c in classes) SpaceShips.Get(c);
-        Build(Bake(SpacePlace.Field() with { Rocks = [], Cloud = [], Crowd = false }, null), classes.Select(c => (c, SpaceShips.Get(c).Hand, -20f, -130f, 24f, 2f)).ToArray()); _lines.Visible = _linesAll.Visible = false;
+        Build(Bake(SpacePlace.Field() with { Rocks = [], Cloud = [], Crowd = false }, null), classes.Select(c => (c, SpaceShips.Get(c).Hand, -46f, 17f, 24f, 2f)).ToArray()); _lines.Visible = _linesAll.Visible = false;
     }
     bool _sheet;
     public void Only(SpaceShip one) { foreach (var s in _all) s.Node.Visible = s == one; }
@@ -285,7 +285,7 @@ public partial class SpaceScene : Node3D
         float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
-        foreach (var s in Ships) { s.Pose(t, frozen ? 0 : 1); SpaceShips.TurnRing(s.Kind, s.Node, t * 0.3f); }
+        foreach (var s in Ships) { s.Pose(t, frozen ? 0 : 1); SpaceShips.TurnRing(s.Kind, s.Node, RingTurn(s, t)); }
         if (_war != null) War(t);
         if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target && !_sheet) TargetFire();
         foreach (var s in Ships) if (s.Node.Visible && s.Stands == null) { if (s.Flight != null) Fly(s, t); else Engines(s); }
@@ -464,10 +464,10 @@ public partial class SpaceScene : Node3D
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
 
-    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0.</summary>
-    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff)
+    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0; size: 1 for the guns of the first four ships.</summary>
+    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff, float size = 1)
     {
-        const float U = SpaceLook.Unit; var p = at + d * 0.35f * U;
+        float U = SpaceLook.Unit * size; var p = at + d * 0.35f * U;
         if (flash > 0)
         {
             Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);

@@ -24,6 +24,12 @@ uniform float engines_on = 1.0;
 uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
 uniform float fog_far = 0.0018;         // per unit of distance beyond fog_from
 uniform float fog_from = 160.0;
+// the hull's own relief (SpaceRelief): how high it is, how much sky a spot sees, and how high it rises in 24 directions around
+uniform sampler2D ground : repeat_disable, filter_linear;
+uniform sampler2DArray horizon : repeat_disable, filter_linear;
+uniform vec4 relief_at = vec4(0.0);     // the corner of the map (x, z in metres) and one over its size; 0 = this hull has none
+uniform float relief_step = 2.0;        // metres a spot of the map
+uniform float edge_shine = 4.4;         // what the edge of a plate sees more of sky and engine light than the plate
 #ifdef WAR
 uniform vec4 scars[16];                 // where shells tore it open (units, in the ship) and how wide
 uniform float scar_heat[16];            // 1 fresh, 0 cold and black
@@ -36,12 +42,16 @@ uniform float there = 1.0;              // 0 to 1: it fades into sight
 uniform float through = 1e6;            // out of the Deep: what lies behind this place along the ship (units) is not through the ring yet
 uniform float pale = 0.0;               // and how pale it still is
 uniform float burnt = 0.0;              // a wreck is black
+uniform vec4 coil = vec4(0.0);          // the ring of coils that makes a field nobody leaves: its middle and how wide it is (units); it lies round the ship's long axis, or flat (coil_flat)
+uniform float coil_flat = 0.0;
+uniform vec3 coil_glow = vec3(0.0);
 uniform float picked = 0.0;             // the pointer rests on it: it tints in its side's colour (check O5)
 #include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
 #endif
 #ifdef WRECK
-uniform float cut = 0.0;                // the hull is broken here (units along the ship)
-uniform float half_side = 1.0;          // +1 keeps the stern, -1 the bow
+uniform float cut = 0.0;                // the hull is broken here (units along the ship; cut_aside = 1: across it)
+uniform float cut_aside = 0.0;
+uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
 #endif
 
@@ -55,6 +65,22 @@ varying float v_fog;
 varying float v_shade;
 varying vec3 v_there; // sun and sky on this spot, for the lamps to be added to, and the same after the tone curve
 varying vec3 v_toned;
+varying vec3 v_edge;
+varying flat float v_edged;
+varying flat vec3 v_sun; // where the sun stands, in the ship's own axes
+
+vec4 quarter(float way) { return step(vec4(0.0, 6.0, 12.0, 18.0), vec4(way)) * step(vec4(way), vec4(5.5, 11.5, 17.5, 23.5)); } // which of the four numbers of a layer belongs to this direction
+// How much sun and how much sky the hull's own relief leaves a spot (metres, in the ship).
+vec2 relief(vec3 p, vec3 n) {
+	if (relief_at.z <= 0.0) return vec2(1.0);
+	float wall = 1.0 - smoothstep(0.3, 0.8, n.y); // a wall asks the ground in front of it
+	vec2 uv = (p.xz + n.xz * wall * relief_step * 1.6 - relief_at.xy) * relief_at.zw; vec2 here = texture(ground, uv).rg;
+	float up = p.y - here.r, under = smoothstep(1.5 + relief_step, 5.0 + 2.0 * relief_step, -up); // over the ground there; or below something
+	float way = fract(atan(v_sun.z, v_sun.x) / 6.2831853) * 24.0, a = floor(way), b = mod(a + 1.0, 24.0);
+	float rise = tan(mix(dot(texture(horizon, vec3(uv, mod(a, 6.0))), quarter(a)), dot(texture(horizon, vec3(uv, mod(b, 6.0))), quarter(b)), way - a) * 1.5707);
+	float lift = max(up, 0.0) * wall / 40.0, sun = v_sun.y / max(length(v_sun.xz), 0.01), soft = 0.05;
+	return vec2(mix(1.0 - smoothstep(sun - soft, sun + soft, rise - lift), 1.0, under), mix(mix(here.g, 1.0, clamp(lift * 2.0, 0.0, 1.0)), 0.35, under));
+}
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -63,7 +89,7 @@ float grazed(float nl) { return nl * mix(graze, 1.0, smoothstep(0.25, 0.70, nl))
 
 void vertex() {
 	v_p = VERTEX / UNIT;
-	v_n = NORMAL;
+	v_n = NORMAL; v_edge = CUSTOM0.xyz; v_edged = CUSTOM0.w; v_sun = transpose(mat3(MODEL_MATRIX)) * sun_dir;
 #ifdef WAR
 	swing(VERTEX, NORMAL, COLOR.a);
 #endif
@@ -75,7 +101,7 @@ void fragment() {
 	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there || p.z > through) discard;
 #endif
 #ifdef WRECK
-	float edge = (p.z - cut - (texture(steel, p.xy * 0.13).r - 0.5) * 2.4 - (texture(steel, p.xy * 0.6).g - 0.5) * 0.5) * half_side;
+	vec2 torn = mix(p.xy, p.zy, cut_aside); float edge = (mix(p.z, p.x, cut_aside) - cut - ((texture(steel, torn * 0.13).r - 0.5) * 2.4 + (texture(steel, torn * 0.6).g - 0.5) * 0.5) * (1.0 - 0.6 * cut_aside)) * half_side;
 	if (edge < 0.0) discard;
 #endif
 	// flat coordinates on the plate: along the ship, and up or across it
@@ -133,6 +159,10 @@ void fragment() {
 		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
 	}
 	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
+	if (coil_glow.r + coil_glow.g > 0.0) { // the copper between its segments glows first and most, then the segments themselves, in bands that run round it
+		vec3 o = p - coil.xyz; vec2 round = mix(o.xy, o.xz, coil_flat); float off = length(vec2(length(round) - coil.w, mix(o.z, o.y, coil_flat))) / (0.16 * coil.w), copper = smoothstep(1.5, 2.4, COLOR.r / max(COLOR.b, 0.002)) * smoothstep(0.02, 0.08, COLOR.r);
+		shine += coil_glow * smoothstep(1.7, 0.8, off) * (0.10 + 0.9 * copper + 0.35 * pow(0.5 + 0.5 * sin(atan(round.y, round.x) * 24.0), 6.0)) * (0.7 + 0.6 * B.r);
+	}
 	shine += grey_as * picked * (0.10 + 0.16 * max(n.y, 0.0));
 	c = mix(c, vec3(0.62, 0.72, 0.80), 0.85 * pale); shine += vec3(0.62, 0.86, 1.10) * (0.55 * pale + 3.0 * exp((p.z - through) * 1.6)) * (0.7 + 0.5 * B.r);
 #endif
@@ -144,9 +174,14 @@ void fragment() {
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
-	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside);
+	vec2 open = relief(p * UNIT, n); v_shade *= open.x;
+	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it
+	// the edge of a plate is round and sees all around it: a thin line of light where the plate itself is dark
+	float rim = min(v_edge.x, min(v_edge.y, v_edge.z)), fine = max(px * UNIT, 0.01), wide = max(0.28, fine), line = v_edged * (1.0 - smoothstep(wide - fine * 0.5, wide + fine * 0.5, rim)) * clamp(0.45 / fine, 0.0, 1.0) * mix(0.62, 1.0, smoothstep(0.12, 0.5, fine)); // close up a line is wide enough to need less light
+	line *= 0.35 + 1.3 * smoothstep(0.38, 0.66, A.g + 0.4 * (B.r - 0.5)); // worn bright here, dull there
+	v_sky += edge_shine * line * (vec3(dot(sky_light, vec3(0.36))) * vec3(1.04, 1.0, 0.95) + engine_light * engines_on * pow(clamp(1.0 - far / (engine_reach * 1.6), 0.0, 1.0), 2.0) * 0.35) * (1.0 - 0.7 * inside) * open.y;
 	v_there = v_albedo * (1.0 - v_metal) * (sun_colour * sun_strength * grazed(max(dot(wn, sun_dir), 0.0)) * v_shade + v_sky) + 0.004; v_toned = tone(v_there);
 	v_fog = clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	ALBEDO = vec3(1.0);

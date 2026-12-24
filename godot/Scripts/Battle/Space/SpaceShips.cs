@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Godot;
 
@@ -29,6 +30,8 @@ public static class SpaceShips
         public (Vector3 At, float Size)[] Jets = [];
         /// <summary>A ring that turns about the ship's long axis (the Subpoena), its far models too, and the middle it turns about.</summary>
         public ArrayMesh[] Ring; public Vector3 RingAt;
+        /// <summary>The lit hearts of the coils of a ship that lets nobody leave (Subpoena, Snare), in order round their ring; the ring's middle and how wide it is; whether it lies flat.</summary>
+        public Vector3[] Wells = []; public Vector4 Coil; public bool Flat;
         public SpaceGuns.Gun[] Turrets;
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
@@ -87,16 +90,14 @@ public static class SpaceShips
         byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(Turret).ToArray(), mid, out marks);
         else { k.Turrets = GuessTurrets(k); marks = new byte[parts.Count][]; }
         int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
-        for (int l = 0; l <= far; l++)
-        {
-            k.Meshes[l] = new ArrayMesh();
-            for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i]);
-        }
+        var faces = new Faces[(far + 1) * parts.Count]; System.Threading.Tasks.Parallel.For(0, faces.Length, j => { int l = j / parts.Count, i = j % parts.Count; faces[j] = Cut(parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i], l < 2); });
+        for (int l = 0; l <= far; l++) { k.Meshes[l] = new ArrayMesh(); for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], faces[l * parts.Count + i]); }
         if (ring.Count > 0)
         {
             k.RingAt = ring[0].Pivot - mid; k.Ring = new ArrayMesh[Math.Min(far, ring.Min(p => p.Lods.Length)) + 1];
-            for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null); }
+            for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], Cut(p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null, false)); }
         }
+        if (cls is "Subpoena" or "Snare") FindWells(k, cls == "Subpoena" ? ring : parts, mid);
         k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
         k.Hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull") }; k.Lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit") };
@@ -120,9 +121,11 @@ public static class SpaceShips
         k.Hull.SetShaderParameter("sun_strength", k.SunStrength); k.Hull.SetShaderParameter("paint", k.Paint); k.Hull.SetShaderParameter("hot", k.Hot);
         k.Hull.SetShaderParameter("dark_from", k.DarkFrom); k.Hull.SetShaderParameter("dark_to", k.DarkTo); k.Hull.SetShaderParameter("dark_n", dark);
         // the light the engines throw forward onto their own hull (scene.js "L": strength and reach of the four approved ships; the others by size)
-        var (shine, reach, back) = k.Name switch { "Mandate" => (9f, 18f, 1.2f), "Wasp" => (5f, 13.2f, 1.3f), "Writ" => (3f, 9.6f, 0.6f), "Rake" => (4f * 0.42f, 12f, 0.8f), _ => (k.Hand ? 7f : 3f, Math.Clamp(k.Length / SpaceLook.Unit * 0.75f, 8, 26), 1f) };
+        var (shine, reach, back) = k.Name switch { "Mandate" => (9f, 18f, 1.2f), "Wasp" => (5f, 13.2f, 1.3f), "Writ" => (3f, 9.6f, 0.6f), "Rake" => (4f * 0.42f, 12f, 0.8f), _ => (k.Hand ? 5.5f : 1.9f, Math.Clamp(k.Length / SpaceLook.Unit * 0.75f, 8, 26), 1f) };
         var middle = k.Engines.Length == 0 ? new Vector3(0, 0, 1e5f) : k.Engines.Aggregate(Vector3.Zero, (a, b) => a + b) / k.Engines.Length / SpaceLook.Unit + new Vector3(0, 0, back);
         k.Hull.SetShaderParameter("engine_at", middle); k.Hull.SetShaderParameter("engine_light", new Vector3(0.12f, 0.46f, 1.0f) * shine); k.Hull.SetShaderParameter("engine_reach", reach); k.Hull.SetShaderParameter("graze", k.Name == "Mandate" ? 0.25f : 0.6f); k.Hull.SetShaderParameter("lamp_part", k.Hand ? 1f : 0.24f);
+        var relief = SpaceRelief.Of(parts.Select((p, i) => (p.V, p.Idx, marks[i])).ToArray(), mid, k.Size);
+        k.Hull.SetShaderParameter("ground", relief.Ground); k.Hull.SetShaderParameter("horizon", relief.Horizon); k.Hull.SetShaderParameter("relief_at", relief.Frame); k.Hull.SetShaderParameter("relief_step", relief.Step); k.Hull.SetShaderParameter("coil", k.Coil); k.Hull.SetShaderParameter("coil_flat", k.Flat ? 1f : 0f);
         k.Lit.SetShaderParameter("mouth_from", k.Engines.Length == 0 ? 1e5f : k.Engines.Min(p => p.Z) / SpaceLook.Unit - 0.45f);
         float sky = k.Hand ? 2.1f : 0.62f; // the weak light from everywhere, by side as in the target pictures
         k.Hull.SetShaderParameter("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.SetShaderParameter("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
@@ -136,26 +139,48 @@ public static class SpaceShips
         _ => (Math.Clamp(k.Length * 0.17f, 60, 420) / SpaceLook.Unit, Math.Clamp(k.Size.X * 0.055f, 9, 46) / SpaceLook.Unit, 1.4f),
     };
 
-    /// <summary>One surface. Corners are split where faces meet at an angle, so every face stays flat.</summary>
-    static void Add(ArrayMesh target, ShipModels.Part p, int[] ix, Vector3 mid, byte[] marks)
+    /// <summary>The corners of one surface, ready for the graphics card.</summary>
+    sealed record Faces(string Name, Vector3[] V, Vector3[] N, Color[] C, byte[] Edges, int[] Ix);
+
+    /// <summary>Cuts a part into faces: corners are split where faces meet at an angle, so every face stays flat. lined: a triangle's corners also know how far the hull's edges are (SpaceRelief.Edges).</summary>
+    static Faces Cut(ShipModels.Part p, int[] ix, Vector3 mid, byte[] marks, bool lined)
     {
-        if (ix.Length == 0) return;
-        var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int), int>(ix.Length);
+        if (ix.Length == 0) return null; lined &= (p.Kind & 1) == 0; var far = lined ? SpaceRelief.Edges(p.V, ix) : null; var own = lined ? new List<Half>(ix.Length * 4) : null;
+        var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int, Vector3), int>(ix.Length);
         for (int t = 0; t < ix.Length; t += 3)
         {
             Vector3 a = p.V[ix[t]], b = p.V[ix[t + 1]], d = p.V[ix[t + 2]]; var nor = (b - a).Cross(d - a); float len = nor.Length(); nor = len > 1e-9f ? nor / len : Vector3.Up;
             int key = ((int)MathF.Round(nor.X * 200) + 256) * 1048576 + ((int)MathF.Round(nor.Y * 200) + 256) * 1024 + (int)MathF.Round(nor.Z * 200) + 256;
             for (int i = 0; i < 3; i++)
             {
-                int corner = ix[t + (i == 0 ? 0 : 3 - i)]; // Godot's front faces run clockwise
-                if (!at.TryGetValue((corner, key), out int k)) { at[(corner, key)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear() with { A = marks == null ? 1 : marks[corner] / 255f }); }
+                int o = t + (i == 0 ? 0 : 3 - i), corner = ix[o]; var edges = lined ? new Vector3(far[o * 3], far[o * 3 + 1], far[o * 3 + 2]) : default; // Godot's front faces run clockwise
+                if (!at.TryGetValue((corner, key, edges), out int k))
+                {
+                    at[(corner, key, edges)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear() with { A = marks == null ? 1 : marks[corner] / 255f });
+                    if (lined) { own.Add((Half)edges.X); own.Add((Half)edges.Y); own.Add((Half)edges.Z); own.Add(Half.One); }
+                }
                 idx[t + i] = k;
             }
         }
-        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.Color] = c.ToArray(); arrays[(int)Mesh.ArrayType.Index] = idx;
-        target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        target.SurfaceSetName(target.GetSurfaceCount() - 1, (p.Kind & 1) == 1 ? "lit" : "hull");
+        return new((p.Kind & 1) == 1 ? "lit" : "hull", v.ToArray(), n.ToArray(), c.ToArray(), lined ? MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(own)).ToArray() : null, idx);
+    }
+
+    static void Add(ArrayMesh target, Faces f)
+    {
+        if (f == null) return; var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = f.V; arrays[(int)Mesh.ArrayType.Normal] = f.N; arrays[(int)Mesh.ArrayType.Color] = f.C; arrays[(int)Mesh.ArrayType.Index] = f.Ix; if (f.Edges != null) arrays[(int)Mesh.ArrayType.Custom0] = f.Edges;
+        target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, f.Edges != null ? (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaHalf << (int)Mesh.ArrayFormat.FormatCustom0Shift) : 0);
+        target.SurfaceSetName(target.GetSurfaceCount() - 1, f.Name);
+    }
+
+    /// <summary>The hearts of the coils: the lit faces in the colour that their builder gave to nothing else on the ship.</summary>
+    static void FindWells(Kind k, List<ShipModels.Part> parts, Vector3 mid)
+    {
+        k.Flat = k.Ring == null; bool Heart(Color c) => k.Flat ? c.B > c.R * 1.15f && c.R > c.G * 1.02f && c.B > 0.7f : c.R > 0.9f && c.G is > 0.25f and < 0.45f && c.B < 0.3f; var found = new List<(Vector3 At, int N)>();
+        foreach (var p in parts.Where(p => (p.Kind & 1) == 1)) for (int i = 0; i < p.V.Length; i++) if (Heart(p.C[i]))
+            { var v = p.V[i] - mid; int f = found.FindIndex(q => (q.At / q.N - v).Length() < 45); if (f < 0) found.Add((v, 1)); else found[f] = (found[f].At + v, found[f].N + 1); }
+        if (found.Count < 2) return; var at = found.Select(f => f.At / f.N).ToArray(); var c = k.Flat ? at.Aggregate((a, b) => a + b) / at.Length : k.RingAt; float Angle(Vector3 v) => k.Flat ? MathF.Atan2(v.Z - c.Z, v.X - c.X) : MathF.Atan2(v.Y - c.Y, v.X - c.X);
+        k.Wells = at.OrderBy(Angle).ToArray(); c /= SpaceLook.Unit; k.Coil = new Vector4(c.X, c.Y, c.Z, at.Average(v => (v / SpaceLook.Unit - c).Length()));
     }
 
     /// <summary>The usual colour of the plates that look up (linear, by area): how light or dark a hull is.</summary>

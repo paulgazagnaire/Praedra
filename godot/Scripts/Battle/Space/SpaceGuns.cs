@@ -15,8 +15,8 @@ public static class SpaceGuns
     public const int Most = 20; // turrets a hull can have (the Edict has 18); the length of the lists in space_guns.gdshaderinc
 
     /// <summary>At: the middle of its box. Pivot: what it turns around, at the height of its barrels. Ahead: where the barrels point in the model. Long: from the pivot to the end of the barrels. Widest: how far it can turn from there (degrees).
-    /// Id: its name in data/design/space-turrets.csv, null for the first four. Rise: how much higher the end of its barrels lies than their middle. Apart: metres between two shells that leave together.</summary>
-    public readonly record struct Gun(string Kind, Vector3 At, Vector3 Pivot, Vector3 Ahead, float Long, float Widest, string Id = null, float Rise = 0, float Apart = 9)
+    /// Id: its name in data/design/space-turrets.csv, null for the first four. Rise: how much higher the end of its barrels lies than their middle. Apart: metres between two shells that leave together. Size: how big its shell, its flash and its trail are beside those of the first four ships (74-every-ship §C: an Edict's shell is not a Rake's).</summary>
+    public readonly record struct Gun(string Kind, Vector3 At, Vector3 Pivot, Vector3 Ahead, float Long, float Widest, string Id = null, float Rise = 0, float Apart = 9, float Size = 1)
     {
         /// <summary>How far it has to turn to point there (radians, to the left seen from above).</summary>
         public float Turn(Vector3 way) => Math.Clamp(MathF.Atan2(way.X * Ahead.Z - way.Z * Ahead.X, way.X * Ahead.X + way.Z * Ahead.Z), -Mathf.DegToRad(Widest), Mathf.DegToRad(Widest));
@@ -26,7 +26,7 @@ public static class SpaceGuns
     /// <summary>A turret as convert.js lists it: its box, and for the later models what it turns around, where it points (level, length 1) and whether it is built into the hull. Metres, in the ship's own axes from its middle.</summary>
     internal readonly record struct Box(string Id, string Kind, Vector3 Low, Vector3 High, Vector3? Pivot, Vector3? Ahead, bool Fixed, int Barrels);
 
-    const byte None = 255;
+    const byte None = 255; const float OfAMandate = 60; // metres: its forward turret, barrels and all
 
     /// <summary>Finds the turrets. marks: for every part, for every corner, 2 x turret, one more on a barrel, or 255.</summary>
     internal static Gun[] Find(List<ShipModels.Part> parts, Box[] boxes, Vector3 mid, out byte[][] marks)
@@ -62,7 +62,7 @@ public static class SpaceGuns
         }
         if (ends.Count == 0) { var far = (b.Low + b.High) / 2 - pivot; end = Math.Abs(ahead.X) * size.X * 0.5f + Math.Abs(ahead.Z) * size.Z * 0.5f + far.Dot(ahead); ends.Add(far); }
         var last = ends.Where(p => p.Dot(ahead) > end * 0.9f).ToList(); if (last.Count == 0) last = ends; float left = last.Min(p => p.Dot(side)), right = last.Max(p => p.Dot(side));
-        return new Gun(b.Kind, (b.Low + b.High) / 2, pivot + (b.Fixed ? side * ((left + right) / 2) : Vector3.Zero), ahead, end, b.Fixed ? 12 : 180, b.Id, last.Average(p => p.Y), b.Barrels > 1 ? Math.Clamp((right - left) / (b.Barrels - 0.6f), 5, 26) : 9);
+        return new Gun(b.Kind, (b.Low + b.High) / 2, pivot + (b.Fixed ? side * ((left + right) / 2) : Vector3.Zero), ahead, end, b.Fixed ? 12 : 180, b.Id, last.Average(p => p.Y), b.Barrels > 1 ? Math.Clamp((right - left) / (b.Barrels - 0.6f), 5, 26) : 9, b.Kind == "heavy" ? Math.Clamp(MathF.Pow(Math.Max(size.X, size.Z) / OfAMandate, 0.6f), 0.72f, 1.8f) : 1);
     }
 
     static bool Inside(Vector3 a, Vector3 b, Vector3 low, Vector3 high) => a.X >= low.X && a.Y >= low.Y && a.Z >= low.Z && b.X <= high.X && b.Y <= high.Y && b.Z <= high.Z;

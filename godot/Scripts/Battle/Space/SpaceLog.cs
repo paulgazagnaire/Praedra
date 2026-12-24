@@ -42,6 +42,10 @@ public sealed partial class SpaceLog
     public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
+    /// <summary>A Hold beam on its way to a ship, or holding it, or gone.</summary>
+    public enum Grip { Reaches, Holds, Lost }
+    /// <summary>When a ship switched the field on that lets nobody leave, or off; when a Hold beam reached for a ship, held it and lost it (77-ground-and-specials).</summary>
+    public readonly List<(float At, int Ship, bool On)> Fields = new(); public readonly List<(float At, int Ship, int Target, Grip State)> Beams = new();
     public int Last { get; private set; }
     public float Seconds => Last * Tick;
     /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
