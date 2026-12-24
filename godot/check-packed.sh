@@ -7,8 +7,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; godot=${GODOT:?set GODOT to the Godot 4.7.1 mono binary}; work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 pictures="$(realpath -m "${1:-$work/pictures}")"; mkdir -p "$pictures" "$work/home" "$work/game"
 template="${XDG_DATA_HOME:-$HOME/.local/share}/godot/export_templates/4.7.1.stable.mono/linux_release.x86_64"; [ -f "$template" ] || { echo "no Linux template at $template"; exit 1; }
+# both presets must pack the same files, or this check says nothing about the Mac build
+packs() { awk -v name="name=\"$1\"" '/^\[/{on=0} $0==name{on=1} on && /^(custom_features|export_filter|include_filter|exclude_filter)=/' "$here/export_presets.cfg"; }
+[ -n "$(packs macOS)" ] && diff <(packs macOS) <(packs Linux) || { echo "the macOS and the Linux preset in export_presets.cfg do not pack the same files"; exit 1; }
 cd "$here"; dotnet build -v q --nologo PraedraViewer.csproj -p:RestoreAdditionalProjectSources="${NUPKGS:-/tmp/godot/nupkgs}" > "$pictures/build.txt" 2>&1 || { grep error "$pictures/build.txt" | sort -u | head; exit 1; }
-"$godot" --headless --path . --import > /dev/null 2>&1 || true
+"$godot" --headless --path . --import > "$pictures/import.txt" 2>&1 || { tail -5 "$pictures/import.txt"; exit 1; }
 "$godot" --headless --path . --export-release Linux "$work/game/Praedra.x86_64" > "$pictures/pack.txt" 2>&1; [ -f "$work/game/Praedra.pck" ] || { tail -5 "$pictures/pack.txt"; exit 1; }
 # started from another folder and with an empty home, as on a machine that has never seen the project
 cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
