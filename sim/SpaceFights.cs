@@ -42,6 +42,16 @@ internal static partial class SpaceCmd
         return 0;
     }
 
+    /// <summary>What becomes of the raid, one line for each way to play the Hand; the test T161 counts the same way. rule: m7-space-battle §19.8</summary>
+    private static int Raid(string[] a)
+    {
+        var o = Options(a, "--battles", "--seed", "--row", "--set");
+        var data = Data(o.GetValueOrDefault("--set", ""));
+        int first = (int)Seed(o), last = first + Whole(o, "--battles", 100) - 1, only = Whole(o, "--row", 0);
+        for (int row = 0; row < Raids.Rows.Length; row++) if (only == 0 || only == row + 1) Console.WriteLine(Raids.Count(DesignDir, data, row, first, last));
+        return 0;
+    }
+
     /// <summary>
     /// Looks for an exact start of the first fight: the one in the data, then others round it, each counted as T136 does. Prints the one with the most room as rows for the data file.
     /// </summary>

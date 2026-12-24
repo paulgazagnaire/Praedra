@@ -5,7 +5,7 @@ namespace Praedra.Core.SpaceBattle;
 /// stern. Guard: at its stern, on the side of the small enemy that wants to go there. Closing: no place, a small ship flies at its target itself.
 /// rule: m7-space-battle §8 (Escort), §10.7, §10.10
 /// </summary>
-internal enum PostKind { Beside, Astern, Guard, Closing }
+internal enum PostKind { Beside, Astern, Guard, Closing, Waiting }
 
 /// <summary>
 /// The place of an escort beside its friend, or of a small ship behind its target: the direction from that ship, clockwise, and how far off.
@@ -28,7 +28,8 @@ internal readonly record struct Post(int Bearing, long FarMm, PostKind Kind = Po
     {
         var f = friend.At(k);
         long ahead = f.H;
-        if (Kind != PostKind.Beside)
+        if (Kind == PostKind.Waiting) ahead = 0; // the bearing is a direction on the field
+        else if (Kind != PostKind.Beside)
         {
             ahead += SpaceMath.HalfTurn;
             if (Kind == PostKind.Astern) ahead += (long)friend.At(0).W * Math.Min(k, TurnsOnTicks); // an enemy that turns goes on turning: it wants its nose on somebody

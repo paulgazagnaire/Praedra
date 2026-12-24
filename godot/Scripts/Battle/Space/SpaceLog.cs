@@ -16,7 +16,7 @@ public sealed partial class SpaceLog
 {
     public sealed record Circle(Vector2 At, float R);
     /// <summary>Turrets: where each stands, by its name in the events: how far ahead of the middle and how far to starboard, in metres, and whether it hangs under the hull.</summary>
-    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; /* until the ship data say it themselves: medium and bigger is armoured, small is thin (order 61, DEFAULT) */ public bool Armoured => Length > 350; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
+    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; public bool Armoured; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
     public enum Gun { Heavy, Pulse, Ciws }
     public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
     /// <summary>How a turn ended, by the word the rules use for it. A word this screen does not know yet is drawn as a hit: a new rule never stops the picture.</summary>
@@ -61,7 +61,7 @@ public sealed partial class SpaceLog
             foreach (var c in r.GetProperty("circles").EnumerateArray()) log.Rocks.Add((size, Round(c), null));
         }
         foreach (var g in h.GetProperty("gas").EnumerateArray()) log.Gas.Add(g.GetProperty("circles").EnumerateArray().Select(Round).ToArray());
-        log.Ships = h.GetProperty("ships").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "ship").Select(s => new Ship(s.GetProperty("id").GetInt32(), s.GetProperty("cls").GetString(), s.GetProperty("side").GetString() == "Hand", M(s.GetProperty("length")), M(s.GetProperty("width")), M(s.GetProperty("topSpeed"))) { Hull = s.TryGetProperty("hull", out var hp) ? M(hp) : 1, Shield = s.TryGetProperty("shield", out var sp) ? M(sp) : 0 }).ToArray();
+        log.Ships = h.GetProperty("ships").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "ship").Select(s => new Ship(s.GetProperty("id").GetInt32(), s.GetProperty("cls").GetString(), s.GetProperty("side").GetString() == "Hand", M(s.GetProperty("length")), M(s.GetProperty("width")), M(s.GetProperty("topSpeed"))) { Armoured = M(s.GetProperty("length")) > 350 /* the log does not say it; small ships are the ones without */, Hull = s.TryGetProperty("hull", out var hp) ? M(hp) : 1, Shield = s.TryGetProperty("shield", out var sp) ? M(sp) : 0 }).ToArray();
         // the columns by name: a log may have more of them than this screen knows
         var cols = h.GetProperty("cols").EnumerateArray().Select(c => c.GetString()).ToList(); int C(string n) { int i = cols.IndexOf(n); return i >= 0 ? i : throw new InvalidDataException("the battle log has no column " + n); }
         int id = C("id"), x = C("x"), y = C("y"), nose = C("h"), vx = C("vx"), vy = C("vy"), main = C("main"), jetDir = C("jetDir"), jet = C("jet"), turn = C("turn"), hull = cols.IndexOf("hull"), shield = cols.IndexOf("shield"), seen = cols.IndexOf("seenBy");
