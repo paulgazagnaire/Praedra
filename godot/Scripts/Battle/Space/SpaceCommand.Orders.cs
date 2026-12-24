@@ -212,10 +212,10 @@ public partial class SpaceCommand
         foreach (var m in _view.Marks) { var at = Place(m.Motion); _over.Line(SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)), Foe * 0.30f, 1.1f, true); }
         float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Taken().Append(_helpPlace).ToArray(); var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
         for (int i = 0; i < lines.Count; i++) for (int j = lines.Count - 1; j > i; j--) if (lines[i].Box.Intersects(lines[j].Box) || lines[i].Of.Any(a => lines[j].Of.Any(b => On(a).DistanceTo(On(b)) < alone))) { lines[i] = Of([.. lines[i].Of, .. lines[j].Of]); lines.RemoveAt(j); j = lines.Count; } // the longer line may touch the next one
-        var on = all.Where(m => On(m).DistanceTo(_mouse) < Math.Max(16 * k, m.Class.LengthMm / 2000f / Pixel())).MinBy(m => On(m).DistanceTo(_mouse)); if (on != null && !_overPanel && lines.FindIndex(l => l.Of.Length > 1 && l.Of.Contains(on)) is >= 0 and int shared) lines[shared] = Of([on]);
-        foreach (var (of, text, box) in lines) { Say(new Vector2(box.GetCenter().X, box.End.Y - 10 * k), text, Orange); _lost.Add((of.Select(m => m.Id).ToArray(), text, box)); }
+        var on = all.Where(m => On(m).DistanceTo(_mouse) < Math.Max(16 * k, m.Class.LengthMm / 2000f / Pixel())).MinBy(m => On(m).DistanceTo(_mouse)); if (on != null && !_overPanel && lines.FindIndex(l => l.Of.Length > 1 && l.Of.Contains(on)) is >= 0 and int shared) lines[shared] = Of([on], true);
+        foreach (var (of, text, box) in lines.Where(l => l.Box.HasArea())) { Say(new Vector2(box.GetCenter().X, box.End.Y - 10 * k), text, Orange); _lost.Add((of.Select(m => m.Id).ToArray(), text, box)); }
         Vector2 On(Rules.MarkView m) => Screen(Place(m.Motion));
-        (Rules.MarkView[] Of, string Text, Rect2 Box) Of(Rules.MarkView[] marks)
+        (Rules.MarkView[] Of, string Text, Rect2 Box) Of(Rules.MarkView[] marks, bool asked = false)
         {
             int last = marks.Max(m => m.Tick); string ago = _view.Tick - last < 10 ? "" : $" {Long((_view.Tick - last) / 10)} ago"; var names = marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).Select(m => m.Class.Name); string text = last > 0 ? $"{Counted(names)}, seen{(ago == "" ? " just now" : ago)}" : $"{Capital(Counted(names, true))} came out of the Deep here{ago}";
             // below the outlines; above them where a panel, seconds or the name of a gun lie below; never over the edge
@@ -223,7 +223,12 @@ public partial class SpaceCommand
             float above = at.Min(p => p.Y) - 14 * k - high, step = 26 * k, under = box.Position.Y; var rows = new[] { under, above, under + step, above - step, under + 2 * step, above - 2 * step, under + 3 * step, above - 3 * step }; var places = new[] { new[] { 0, -0.5f, 0.5f }, [-1, 1] /* in a corner between the list and the line of help */ }.SelectMany(aside => rows.SelectMany(y => aside.Select(x => new Rect2(Math.Clamp(box.Position.X + x * wide, 8, Math.Max(8, frame.Size.X - wide - 8)), y, wide, high)))).Where(b => b.Position.Y > 0 && b.End.Y <= frame.Size.Y && !blocks.Any(o => o.Intersects(b))).ToArray();
             // where it stood before as long as nothing lies there: it does not jump to and fro while a ship flies past
             string who = string.Join(",", marks.Select(m => m.Id).Order()); bool Free(Rect2 b) => !_nameBoxes.Any(o => o.Intersects(b)) && !said.Any(o => o.Intersects(b)); if (_noteAt.TryGetValue(who, out var last2) && new Rect2(box.Position + last2, box.Size) is var same && same.Position.Y > 0 && same.End.Y <= frame.Size.Y && !blocks.Any(o => o.Intersects(same)) && Free(same)) box = same;
-            else if (places.Length > 0) { var from = box.Position; int k1 = Array.FindIndex(places, Free); if (k1 < 0) k1 = Array.FindIndex(places, b => !_nameBoxes.Any(o => o.Intersects(b))); box = places[Math.Max(0, k1)]; _noteAt[who] = box.Position - from; } return (marks, text, box);
+            else
+            {
+                // no room at all: the outline alone says it, an old text gives way to a name (68-camera-and-last-points, C3); under the pointer it is written all the same
+                int k1 = Array.FindIndex(places, Free); if (k1 < 0) k1 = Array.FindIndex(places, b => !_nameBoxes.Any(o => o.Intersects(b))); if (k1 >= 0 || asked && places.Length > 0) { var from = box.Position; box = places[Math.Max(0, k1)]; _noteAt[who] = box.Position - from; } else if (!asked) box = default;
+            }
+            return (marks, text, box);
         }
     }
     readonly Dictionary<string, Vector2> _noteAt = new(StringComparer.Ordinal); // where the words of these marks stand, off their usual place
