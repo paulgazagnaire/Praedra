@@ -36,7 +36,7 @@ public partial class SpaceDoor
     void Draws(float dt)
     {
         if (_placing is { IsCompleted: true } done) { _placing = null; if (done.IsFaulted) { _stand = null; _why = "This battle can not be laid out."; GD.PushWarning(done.Exception.ToString()); } else if (done.Result.Asked == _asked) { _stand = done.Result.Scene; if (_stand == null) { _why = "There is no room for all of them here."; GD.Print($"     no room: {done.Result.Why}"); } } }
-        if (_real < _stale && _shown != null) return; float px = Points; int unit = Unit; var pixels = GetWindow().Size; bool wide = _show.You.Concat(_show.Foe).Any(s => _data[s.Class].Size == Praedra.Core.Battle.SizeClass.Huge); string size = $"{pixels.X}x{pixels.Y} {px:0.000}", key = $"{_show.Place} {wide} {size}";
+        if (_turn < 1) { _turn = Math.Min(1, _turn + dt / 0.35f); _backInk.SetShaderParameter("turn", _turn); } if (_real < _stale && _shown != null) return; float px = Points; int unit = Unit; var pixels = GetWindow().Size; bool wide = _show.You.Concat(_show.Foe).Any(s => _data[s.Class].Size == Praedra.Core.Battle.SizeClass.Huge); string size = $"{pixels.X}x{pixels.Y} {px:0.000}", key = $"{_show.Place} {wide} {size}";
         if (_smallKey != size && _small12 == null)
         {
             _smallKey = size; float r = MapSide / 2 * px / unit; int side = (int)MathF.Ceiling(r * 2); var all = Shown.Select(i => (i, Ground(i))).Where(g => g.Item2 != null).ToArray();
@@ -55,7 +55,7 @@ public partial class SpaceDoor
                 _painting = (key, Task.Run(() => SpaceChart.Paint(look, ground, im, mid, radius, dot, 1.5f, quiet)));
             }
         }
-        if (_turn < 1) { _turn = Math.Min(1, _turn + dt / 0.35f); _backInk.SetShaderParameter("turn", _turn); } if (_shown == key && _smallKey == size && _small12 == null) _stale = 1e9f; else _stale = Math.Min(_stale, _real);
+        if (_shown == key && _smallKey == size && _small12 == null) _stale = 1e9f; else _stale = Math.Min(_stale, _real);
     }
 
     /// <summary>On a small chart: from where the two sides come, the player's below in blue.</summary>
@@ -79,15 +79,15 @@ public partial class SpaceDoor
             float k = r / (s.RadiusMm / 1000f); int you = 0, foe = 0; if (s.Ground != null) foreach (int side in new[] { 0, 1 }) { var g = s.Ground.Sides[side]; Way(On(g.X, g.Y), g.Heading, side == 0 ? Ui.You : Ui.Enemy); }
             foreach (var ship in s.Ships)
             {
-                var c = _data[ship.Class]; bool mine = c.Side == _show.Side; int n = mine ? you++ : foe++; float size = c.LengthMm switch { < 350_000 => 5, < 800_000 => 7, < 2_000_000 => 9.5f, _ => 14 }; var at = On(ship.X, ship.Y); float a = Mathf.DegToRad(ship.Heading / 1e6f); var to = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var side = to.Orthogonal(); Vector2[] head = [at + to * size, at - to * size * 0.8f + side * size * 0.62f, at - to * size * 0.45f, at - to * size * 0.8f - side * size * 0.62f];
+                var c = _data[ship.Class]; bool mine = c.Side == _show.Side; int n = mine ? you++ : foe++; float size = c.LengthMm switch { < 350_000 => 6, < 800_000 => 8, < 2_000_000 => 11, _ => 16 }; var at = On(ship.X, ship.Y); float a = Mathf.DegToRad(ship.Heading / 1e6f); var to = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var side = to.Orthogonal(); Vector2[] head = [at + to * size, at - to * size * 0.8f + side * size * 0.62f, at - to * size * 0.45f, at - to * size * 0.8f - side * size * 0.62f];
                 bool over = _over == (mine ? "you" : "foe") && Same(n, mine, ship.Class); on.DrawColoredPolygon(head.Select(q => at + (q - at) * 1.0f + (q - at).Normalized() * 2.2f).ToArray(), new Color(0.02f, 0.025f, 0.05f, 0.85f)); on.DrawColoredPolygon(head, over ? Colors.White : mine ? Ui.You : Ui.Enemy); if (over) on.DrawArc(at, size + 7, 0, Mathf.Tau, 32, Colors.White, 1);
             }
-            string far = $"{s.RadiusMm / 500_000} km across"; var f = Ui.WinFace; var by = new Vector2(mid.X + r * 0.72f + 8, mid.Y + r * 0.72f); if (by.X + SpacePane.Wide(far) < ListX - 6) on.DrawString(f, by.Round(), far, HorizontalAlignment.Left, -1, 16, Look.Soft);
+            string far = $"{s.RadiusMm / 500_000} km across"; var f = Ui.WinFace; var by = new Vector2(mid.X + r * 0.72f + 8, mid.Y + r * 0.72f); if (by.X + SpacePane.Wide(far) < ListX - 6) { on.DrawStringOutline(f, by.Round(), far, HorizontalAlignment.Left, -1, 16, 6, new Color(0.02f, 0.025f, 0.05f, 0.9f)); on.DrawString(f, by.Round(), far, HorizontalAlignment.Left, -1, 16, Look.Muted); }
             Vector2 On(long x, long y) => mid + new Vector2(x / 1000f, -y / 1000f) * k;
         }
         void Way(Vector2 from, int heading, Color ink)
         {
-            float a = Mathf.DegToRad(heading / 1e6f), far = r * 0.42f; var to = new Vector2(MathF.Sin(a), -MathF.Cos(a)); for (float d = 26; d < far; d += 7) on.DrawRect(new Rect2((from + to * d - Vector2.One).Round(), Vector2.One * 2), new Color(ink, 0.75f)); var tip = from + to * (far + 10); var side = to.Orthogonal(); on.DrawColoredPolygon([tip, tip - to * 13 + side * 7, tip - to * 13 - side * 7], new Color(ink, 0.9f));
+            float a = Mathf.DegToRad(heading / 1e6f), far = r * 0.42f; var to = new Vector2(MathF.Sin(a), -MathF.Cos(a)); for (float d = 30; d < far; d += 7) on.DrawRect(new Rect2((from + to * d - Vector2.One).Round(), Vector2.One * 2), new Color(ink, 0.75f)); var tip = from + to * (far + 10); var side = to.Orthogonal(); on.DrawColoredPolygon([tip, tip - to * 13 + side * 7, tip - to * 13 - side * 7], new Color(ink, 0.9f));
         }
     }
     /// <summary>The ship of the row under the pointer is this one: the rows stand in the order of the fleet, as the scene does, unless the set-up has its own order.</summary>

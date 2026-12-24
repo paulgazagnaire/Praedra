@@ -30,12 +30,12 @@ public static class SpaceChart
                 float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = r * r - dx * dx - dy * dy; if (d <= 0) continue; float v = MathF.Sqrt(d) * Rise + 0.5f; int i = y * w + x; if (v > high[i]) high[i] = v;
             }
         }
-        var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); most = Math.Max(most, high[i]); }
+        Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); most = Math.Max(most, high[i]); }
         foreach (var gas in ground.Gas) foreach (var c in gas.Circles)
         {
             float r = c.R / 1000f * k, cx = mid.X + c.X / 1000f * k, cy = mid.Y - c.Y / 1000f * k; for (int y = Math.Max(0, (int)(cy - r)); y <= Math.Min(h - 1, (int)(cy + r + 1)); y++) for (int x = Math.Max(0, (int)(cx - r)); x <= Math.Min(w - 1, (int)(cx + r + 1)); x++)
             {
-                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, v = 1 - (dx * dx + dy * dy) / (r * r); int i = y * w + x; if (v > cloud[i]) cloud[i] = v;
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, v = 1 - (dx * dx + dy * dy) / (r * r); int i = y * w + x; if (v > 0) cloud[i] = 1 - (1 - cloud[i]) * (1 - v);
             }
         }
         float lump = 7.5f / radius; for (int i = 0; i < cloud.Length; i++) if (cloud[i] > 0) { float n = Fbm(i % w * lump + 31, i / w * lump + 17, 4); cloud[i] = Math.Clamp(cloud[i] * 1.5f, 0, 1) * (0.35f + 1.15f * n); }
@@ -45,12 +45,11 @@ public static class SpaceChart
         for (int cy = 0; cy * dot < h; cy++) for (int cx = 0; cx * dot < w; cx++)
         {
             float x = (cx + 0.5f) * dot, y = (cy + 0.5f) * dot, u = (x - mid.X) / radius, v = (y - mid.Y) / radius, r = MathF.Sqrt(u * u + v * v), sieve = (SpaceIcons.Sieve(cx, cy) + 0.5f) / 64; int ix = Math.Min(w - 1, (int)x), iy = Math.Min(h - 1, (int)y), at = iy * w + ix;
-            float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r); if (there <= 0.004f) { Put(cx, cy, Star(cx, cy, back)); continue; }
-            foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); there *= 0.16f + 0.84f * Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy)); }
-            var (tone, second) = Below(look.Id, u, v, r, cx, cy); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; var ink = Tone(second ? against : groundInk, tone, sieve, back); if (tone < 0.12f) ink = Star(cx, cy, ink);
+            float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r);             float calm = 1; foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); calm = Math.Min(calm, Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy))); } there *= 0.16f + 0.84f * calm;
+            var (tone, second) = Below(look.Id, u, v, r, cx, cy); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; var ink = Tone(second ? against : groundInk, tone, sieve, back); if (tone < 0.12f && calm > 0.8f) ink = Star(cx, cy, ink);
             float here = cloud[at]; if (here > 0.03f)
             {
-                float lit = here - cloud[Math.Clamp(iy + (int)(SunY * radius * 0.05f), 0, h - 1) * w + Math.Clamp(ix + (int)(SunX * radius * 0.05f), 0, w - 1)], body = Step(0.06f, 0.5f, here); if (body > sieve * 0.9f) ink = Tone(gasInk, Math.Clamp(0.32f + here * 0.34f + lit * 0.95f, 0.1f, 1) * (shadow ? 0.45f : 1), sieve, back);
+                float lit = here - cloud[Math.Clamp(iy + (int)(SunY * radius * 0.05f), 0, h - 1) * w + Math.Clamp(ix + (int)(SunX * radius * 0.05f), 0, w - 1)], body = Step(0.02f, 0.75f, here) * 0.93f; if (body > sieve) ink = Tone(gasInk, Math.Clamp(0.24f + here * 0.24f + lit * 0.9f, 0.08f, 0.92f) * (shadow ? 0.45f : 1), sieve, back);
             }
             Put(cx, cy, ink);
         }
@@ -58,7 +57,7 @@ public static class SpaceChart
         for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
         {
             int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
-            if (Dark(x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * 0.92f; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.82f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; Set(x, y, Tone(stone, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
+            if (Dark(x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * 0.92f; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; Set(x, y, Tone(stone, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
         }
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
@@ -76,7 +75,15 @@ public static class SpaceChart
     static float Step(float a, float b, float x) { float t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
     static float[] Smooth(float[] of, int w, int h, int r)
     {
-        var a = of; for (int turn = 0; turn < 2; turn++) { var b = new float[a.Length]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (of[i] <= 0) continue; float sum = 0; int n = 0; for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) { int qx = x + dx, qy = y + dy; if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue; sum += a[qy * w + qx]; n++; } b[i] = sum / n; } a = b; } return a;
+        var a = of; for (int turn = 0; turn < 2; turn++) { var b = new float[a.Length]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (of[i] <= 0) continue; float sum = 0; int n = 0; for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) { int qx = x + dx, qy = y + dy; if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue; float v = a[qy * w + qx]; if (v <= 0) continue; sum += v; n++; } b[i] = sum / n; } a = b; } return a;
+    }
+
+    /// <summary>A stone in the ground file is many circles: the notches between them, narrower than a small ship, belong to it.</summary>
+    static void Fill(float[] high, int w, int h, int r)
+    {
+        // how much of the box round each point is stone, and how high it is there: sums over rows and columns, so the size of the box costs nothing
+        var many = new int[(w + 1) * (h + 1)]; var sum = new double[(w + 1) * (h + 1)]; for (int y = 0; y < h; y++) for (int x = 0, n = 0; x < w; x++) { float v = high[y * w + x]; if (v > 0) n++; int i = (y + 1) * (w + 1) + x + 1; many[i] = many[i - w - 1] + n; sum[i] = sum[i - 1] + sum[i - w - 1] - sum[i - w - 2] + v; }
+        for (int y = r; y < h - r - 1; y++) for (int x = r; x < w - r - 1; x++) { if (high[y * w + x] > 0) continue; int a = (y - r) * (w + 1) + x - r, b = a + 2 * r + 1, c = (y + r + 1) * (w + 1) + x - r, d = c + 2 * r + 1, n = many[d] - many[b] - many[c] + many[a]; if (n * 100 > 52 * (2 * r + 1) * (2 * r + 1)) high[y * w + x] = (float)((sum[d] - sum[b] - sum[c] + sum[a]) / n) * 0.8f; }
     }
 
     // ---------------------------------------------------------------- noise
@@ -92,25 +99,25 @@ public static class SpaceChart
     /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
     static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy)
     {
-        switch (place)
+        float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
             case "rings": // fine bands round a giant far to the lower left, a gap, and its shadow across them
             {
                 float d = MathF.Sqrt((u + 3.1f) * (u + 3.1f) + (v - 2.5f) * (v - 2.5f)), band = Noise(d * 7, 3) * 0.45f + Noise(d * 24, 9) * 0.33f + Noise(d * 71, 5) * 0.22f, a = u * 0.62f - v * 0.78f; float t = 0.10f + 0.86f * MathF.Pow(band, 1.7f); if (d % 1.31f < 0.07f) t *= 0.12f;
-                float dark = Step(0.42f, 0.50f, a) * (1 - Step(0.86f, 0.90f, a)); return dark > 0.5f ? (t * 0.34f, true) : (t, false);
+                float dark = Step(0.42f, 0.50f, a) * (1 - Step(0.86f, 0.90f, a)); return dark > 0.5f + mix * 6 ? (t * 0.34f, true) : (t, false);
             }
-            case "ice": { float along = u * 0.88f - v * 0.47f, across = u * 0.47f + v * 0.88f; float stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); bool glint = Some(cx * 7, cy * 3) > 0.9965f; return glint ? (0.95f, true) : (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f); }
+            case "ice": { float along = u * 0.88f - v * 0.47f, across = u * 0.47f + v * 0.88f; float stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); bool glint = Some(cx * 7, cy * 3) > 0.9965f; return glint ? (0.95f, true) : (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix); }
             case "belt": { float along = u * 0.80f + v * 0.60f, across = v * 0.80f - u * 0.60f, lane = Fbm(along * 0.8f, across * 3.1f + 4, 5), shaft = MathF.Pow(Noise(MathF.Atan2(v + 2.4f, u - 2.2f) * 21, 2), 3.2f); bool dust = Some(cx, cy) > 0.985f; return (0.06f + 0.52f * Step(0.42f, 0.8f, lane) + 0.42f * shaft + (dust ? 0.25f : 0), false); }
-            case "moon": { float crack = MathF.Pow(Ridge(u * 2.1f + 5, v * 2.1f + 1, 4), 9), heat = MathF.Exp(-r * 1.35f), dust = Fbm(u * 1.7f + 9, v * 1.7f, 4); return crack * heat > 0.10f ? (0.35f + 1.6f * crack * heat, true) : (0.07f + 0.42f * Step(0.42f, 0.85f, dust) + 0.18f * heat, heat * dust > 0.27f); }
-            case "veil": { float a = Fbm(u * 1.15f + 2.3f + Fbm(u * 2, v * 2, 3) * 0.9f, v * 1.15f + 7.1f, 5), b = Fbm(u * 1.4f + 40, v * 1.4f + 3, 4); return b > 0.53f ? (0.06f + 1.5f * Math.Max(0, a - 0.33f), true) : (0.05f + 1.25f * Math.Max(0, a - 0.36f), false); }
-            case "storm": { float eu = u - 0.46f, ev = v + 0.30f, er = MathF.Sqrt(eu * eu + ev * ev), ea = MathF.Atan2(ev, eu), wave = Fbm(u * 1.8f, v * 1.8f + 5, 3), band = Noise(v * 6.5f + wave * 2.6f + 1.4f / (er + 0.35f) + ea * 0.5f * MathF.Exp(-er * 2.4f), 2); float eye = Step(0.05f, 0.20f, er); return (0.05f + (0.12f + 0.68f * band * (0.45f + 0.9f * wave)) * eye, band > 0.72f && eye > 0.8f); }
+            case "moon": { float crack = MathF.Pow(Ridge(u * 2.1f + 5, v * 2.1f + 1, 4), 9), heat = MathF.Exp(-r * 1.35f), dust = Fbm(u * 1.7f + 9, v * 1.7f, 4); float glow = crack * MathF.Exp(-r * 2.1f); return glow > 0.10f ? (0.18f + 1.5f * glow, true) : (0.07f + 0.46f * Step(0.40f, 0.85f, dust) + 0.10f * heat, heat * dust > 0.36f + mix); }
+            case "veil": { float a = Fbm(u * 1.15f + 2.3f + Fbm(u * 2, v * 2, 3) * 0.9f, v * 1.15f + 7.1f, 5), b = Fbm(u * 1.4f + 40, v * 1.4f + 3, 4); return b > 0.53f + mix ? (0.06f + 1.5f * Math.Max(0, a - 0.33f), true) : (0.05f + 1.25f * Math.Max(0, a - 0.36f), false); }
+            case "storm": { float eu = u - 0.46f, ev = v + 0.30f, er = MathF.Sqrt(eu * eu + ev * ev), ea = MathF.Atan2(ev, eu), wave = Fbm(u * 1.8f, v * 1.8f + 5, 3), band = Noise(v * 6.5f + wave * 2.6f + 1.4f / (er + 0.35f) + ea * 0.5f * MathF.Exp(-er * 2.4f), 2); float eye = Step(0.05f, 0.20f, er); bool pale = band > 0.70f + mix * 1.6f && eye > 0.8f; return ((0.05f + (0.12f + 0.68f * band * (0.45f + 0.9f * wave)) * eye) * (pale ? 0.52f : 1), pale); }
             case "drain": { float a = MathF.Atan2(v, u), arm = 0.5f + 0.5f * MathF.Sin(3 * a + 6.2f * MathF.Log(r + 0.04f)), rough = Fbm(u * 3 + 5, v * 3, 4), hole = Step(0.085f, 0.12f, r), fire = MathF.Exp(-(r - 0.13f) * (r - 0.13f) * 260); return fire > 0.45f ? (0.4f + 0.6f * fire, true) : (hole * (0.05f + 0.95f * MathF.Pow(arm, 1.8f) * rough * MathF.Exp(-r * 0.55f) + 0.35f * MathF.Exp(-r * 3.4f)), false); }
             case "night":
             {
-                float land = Fbm(u * 1.5f + 13, v * 1.5f + 6, 5), heart = Step(0.48f, 0.78f, land) * Step(0.35f, 0.75f, Noise(u * 5 + 3, v * 5 + 8)); if (Some(cx * 5 + 2, cy * 9 + 4) < heart * 0.34f) return (0.45f + 0.55f * Some(cx, cy + 77), true); // the cities
+                float land = Fbm(u * 1.5f + 13, v * 1.5f + 6, 5), heart = Step(0.44f, 0.72f, land) * Step(0.28f, 0.75f, Noise(u * 5 + 3, v * 5 + 8)); if (Some(cx * 5 + 2, cy * 9 + 4) < heart * 0.60f) return (0.45f + 0.55f * Some(cx, cy + 77), true); // the cities
                 float way = v + 0.62f - 0.22f * MathF.Sin(u * 2.3f + 0.8f), ray = 0.45f + 0.55f * Noise(u * 26 + way * 3, 4); return (0.05f + 0.10f * land + (way > 0 ? MathF.Exp(-way * 5.5f) : MathF.Exp(way * 26)) * 0.62f * ray, false); // the aurora
             }
-            case "graveyard": { float dust = Fbm(u * 1.2f + 21, v * 1.9f + 2, 5); bool shard = Some(cx * 3 + 1, cy * 7) > 0.988f; return shard ? (0.42f + 0.35f * Some(cx, cy), false) : (0.05f + 0.85f * Math.Max(0, dust - 0.40f) * 1.5f, dust > 0.60f); }
+            case "graveyard": { float dust = Fbm(u * 1.2f + 21, v * 1.9f + 2, 5); bool shard = Some(cx * 3 + 1, cy * 7) > 0.988f; return shard ? (0.42f + 0.35f * Some(cx, cy), false) : (0.05f + 0.85f * Math.Max(0, dust - 0.40f) * 1.5f, dust > 0.60f + mix); }
             case "yard":
             {
                 float gx = MathF.Abs((u * 7.5f + 50) % 1 - 0.5f), gy = MathF.Abs((v * 7.5f + 50) % 1 - 0.5f); bool line = Math.Min(gx, gy) < 0.028f; int bx = (int)MathF.Floor(u * 7.5f), by = (int)MathF.Floor(v * 7.5f); bool lamp = gx < 0.06f && gy < 0.06f && Some(bx * 3 + 5, by * 5 + 1) > 0.35f; float smog = Fbm(u * 1.4f + 3, v * 1.4f + 30, 4);

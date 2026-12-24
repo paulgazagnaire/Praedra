@@ -25,7 +25,7 @@ public partial class SpaceDoor
         float most = Wide.Y - CardHigh - 90 - 70, step = Math.Clamp((most - y) / Math.Max(1, _fights.Length), 22, 30); for (int i = 0; i < _fights.Length; i++)
         {
             var f = _fights[i]; bool on = f.Id == _c.Fight, over = _over == "fight" && _overOf == i; float y0 = y; if (on) p.Fill(x - 12, y - 1, 3, 20, Ui.You); p.Words(x, y, f.Name, on || over ? Bright : Look.Text); string where = DoorStandIns.Look(on ? _show.Place : f.Ground).Name; p.Words(x + ListWide, y, where, on && _c.Elsewhere != "" ? Amber : Look.Soft, right: true); y += step;
-            if (on) { y -= step - 20; foreach (string line in Broken(f.Line, ListWide - 90)) { p.Words(x, y, line, Look.Muted); y += 18; } bool hot = _over == "change"; float w = SpacePane.Wide("Change it"); p.Words(x + ListWide, y - 18, "Change it", hot ? Bright : Look.Muted, right: true); p.Fill(x + ListWide - w, y + 1, w, 1, hot ? Look.Muted : Line1); p.Spots.Add(new(new Rect2(x, y0 - 4, ListWide - w - 16, y - y0 + 8), "fight", i)); p.Spots.Add(new(new Rect2(x + ListWide - w - 8, y - 22, w + 16, 28), "change", 0)); y += 12; }
+            if (on) { y -= step - 20; foreach (string line in Broken(_c.Elsewhere == "" ? f.Line : "The same ships, but over there.", ListWide - 90)) { p.Words(x, y, line, Look.Muted); y += 18; } bool hot = _over == "change"; float w = SpacePane.Wide("Change it"); p.Words(x + ListWide, y - 18, "Change it", hot ? Bright : Look.Muted, right: true); p.Fill(x + ListWide - w, y + 1, w, 1, hot ? Look.Muted : Line1); p.Spots.Add(new(new Rect2(x, y0 - 4, ListWide - w - 16, y - y0 + 8), "fight", i)); p.Spots.Add(new(new Rect2(x + ListWide - w - 8, y - 22, w + 16, 28), "change", 0)); y += 12; }
             else p.Spots.Add(new(new Rect2(x - 8, y0 - 4, ListWide + 8, step), "fight", i));
         }
         Grades(p, x, y + 10);
@@ -44,7 +44,7 @@ public partial class SpaceDoor
 
     // ---------------------------------------------------------------- the player's own battle
 
-    const float NameHigh = 22;
+    float NameHigh => Wide.Y >= 880 ? 26 : 22; // of a line of the lists of classes
     void WriteOwn(SpacePane p, float x, float y)
     {
         int side = _show.Side; y = Roster(p, 1 - side, x, y, "enemy", $"Against you: {Named(1 - side)[..1].ToLowerInvariant()}{Named(1 - side)[1..]}"); Button1("Fair enemy", "fair", x, y + 6, 104); Pair2(y + 11); y += 52;

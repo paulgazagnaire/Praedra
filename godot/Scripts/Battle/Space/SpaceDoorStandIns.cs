@@ -35,7 +35,7 @@ public static class DoorStandIns
     /// <summary>A fleet worth as much for the other side, another one for another number. Goes: `SpaceFleet.Against(fleet, side, number, data)`.</summary>
     public static ImmutableArray<Rules.FleetShip> Against(ImmutableArray<Rules.FleetShip> fleet, int side, ulong number, Rules.SpaceData data, IReadOnlyList<string> classes)
     {
-        int worth = Worth(fleet, data); var some = classes.Where(c => data[c].Side == side).Select(c => data[c]).OrderByDescending(c => c.Cost).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray(); var rng = new GameRng(number); Rules.SpaceClass[] best = null; int off = int.MaxValue; if (some.Length == 0) return [];
+        int worth = Worth(fleet, data); var some = classes.Where(c => data[c].Side == side).Select(c => data[c]).OrderByDescending(c => c.Cost).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray(); var rng = new GameRng(number); Rules.SpaceClass[] best = null; long off = int.MaxValue; if (some.Length == 0) return [];
         for (int n = 0; n < 4000 && off * 20 > worth; n++)
         {
             var one = new List<Rules.SpaceClass>(); int left = worth; while (one.Count < Rules.SpaceFleet.MostShips) { var fits = some.Where(c => c.Cost <= left + worth / 20).ToArray(); if (fits.Length == 0) break; var c = fits[rng.NextInt(0, fits.Length - 1)]; one.Add(c); left -= c.Cost; }
@@ -76,9 +76,9 @@ public static class DoorStandIns
         new("rings", "The Rings", "A river of stones with two fords. Hold one.", new("c9a870"), new("a0372f"), new("efe0bd"), new("d9c79a")),
         new("ice", "The Ice Field", "Five floes, streets between them. Mind the corners.", new("2a7f8c"), new("e6f6fa"), new("d9ecf2"), new("a9dbe2")),
         new("belt", "The Belt", "Sixty rocks. There is always cover, never a far view.", new("d09a35"), new("f3cf7c"), new("8b8794"), new("d9b565")),
-        new("moon", "The Broken Moon", "A canyon between two halves: the short way, and a trap.", new("5c6480"), new("f0602c"), new("a7a9bd"), new("9a90c0")),
+        new("moon", "The Broken Moon", "A canyon between two halves: the short way, and a trap.", new("5c6480"), new("cf2f16"), new("a7a9bd"), new("9a90c0")),
         new("veil", "The Veil", "Six thick clouds. Whoever fires first is seen.", new("a03f78"), new("2c9a94"), new("7fb8b4"), new("e58bb4")),
-        new("storm", "The Storm", "Two walls of cloud. They hide you, they stop no shell.", new("6d56a8"), new("e9dcbc"), new("d8cfe6"), new("eee2c4")),
+        new("storm", "The Storm", "Two walls of cloud. They hide you, they stop no shell.", new("6d56a8"), new("e6cdb8"), new("d8cfe6"), new("eee2c4")),
         new("drain", "The Drain", "Three arms of rock wind to the middle. So do the fleets.", new("a82a22"), new("ffe2b0"), new("e0b9a4"), new("d86a4a")),
         new("night", "Night Side", "Open space over a sleeping world. Nowhere to hide.", new("1f9b86"), new("e8bd62"), new("d08d98"), new("7fc9b8")),
         new("graveyard", "The Graveyard", "Dead ships make walls and doors. Always one more corner.", new("5f7f9a"), new("a4542c"), new("a9c0d2"), new("8aa0b4")),

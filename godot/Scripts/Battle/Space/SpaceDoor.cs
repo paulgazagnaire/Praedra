@@ -41,7 +41,7 @@ public partial class SpaceDoor : Control
         _maps = DoorStandIns.Places.Select(_ => new TextureRect { MouseFilter = MouseFilterEnum.Ignore, TextureFilter = TextureFilterEnum.Nearest, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale }).ToArray(); foreach (var m in _maps) _all.AddChild(m);
         _all.AddChild(_marks = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = DrawMarks }); _marks.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         _panes = [_where = Pane(), _battle = Pane(), _list = Pane(), _ship = Pane(false), _go = Pane(), _small = Pane()]; foreach (var p in _panes) _all.AddChild(p); _all.AddChild(_tag = Pane(false));
-        Resized += Fit; Fit(); Changed(false); SpacePane Pane(bool holds = true) => new() { Holds = holds, Pressed = Press };
+        Resized += Fit; Fit(); Changed(false); if (GetViewportRect().HasPoint(GetViewport().GetMousePosition())) (_mouse, _sure) = (GetViewport().GetMousePosition(), true); SpacePane Pane(bool holds = true) => new() { Holds = holds, Pressed = Press };
     }
 
     // ---------------------------------------------------------------- how it is laid out
@@ -55,12 +55,13 @@ public partial class SpaceDoor : Control
 
     public override void _Process(double delta)
     {
-        float dt = Math.Min(0.1f, (float)delta); _real += dt; var at = _all.GetLocalMousePosition(); if (at != _was) (_was, _sure) = (at, true); _overOn = null; _over = ""; _overOf = 0; if (_page == null && _sure && GetViewportRect().HasPoint(GetGlobalMousePosition())) foreach (var p in _panes) if (p.Holds && p.On && p.Box.HasPoint(at) && p.At(at) is { } s) { _overOn = p; _over = s.Name; _overOf = s.Of; }
+        float dt = Math.Min(0.1f, (float)delta); _real += dt; _was = _mouse / _k; var at = _was; _overOn = null; _over = ""; _overOf = 0; if (_page == null && _sure && GetViewportRect().HasPoint(_mouse)) foreach (var p in _panes) if (p.Holds && p.On && p.Box.HasPoint(at) && p.At(at) is { } s) { _overOn = p; _over = s.Name; _overOf = s.Of; }
         foreach (var p in _panes) p.MouseDefaultCursorShape = _overOn == p ? CursorShape.PointingHand : CursorShape.Arrow;
         Draws(dt); bool on = _page == null; _where.Tell(on, dt, Points, WriteWhere); _battle.Tell(on, dt, Points, WriteBattle); _list.Tell(on, dt, Points, WriteList); _ship.Tell(on && CardOf() != null, dt, Points, WriteShip); _go.Tell(on, dt, Points, WriteGo); _small.Tell(on, dt, Points, WriteSmall);
         var tag = on ? AtPointer() : null; _tag.Tell(tag != null, 1, Points, p => WriteTag(p, tag.Value)); _marks.Visible = on; foreach (var (m, i) in _maps.Select((m, i) => (m, i))) m.Visible = on && m.Texture != null; _shine.Visible = on; _marks.QueueRedraw();
     }
-    Vector2 _was = new(-1, -1);
+    Vector2 _was = new(-1, -1), _mouse = new(-1, -1); // on the page, and on the window
+    public override void _Input(InputEvent e) { if (e is InputEventMouse m && (m.Position != _mouse || e is InputEventMouseButton)) (_mouse, _sure) = (m.Position, true); }
 
     // ---------------------------------------------------------------- what is chosen
 
@@ -89,7 +90,7 @@ public partial class SpaceDoor : Control
     /// <summary>Something has been chosen: it is kept, and everything that shows it is drawn anew.</summary>
     void Changed(bool save = true)
     {
-        _show = Now; if (save) _c.Save(); int asked = ++_asked; var now = _show; _why = now.You.IsEmpty ? "You have no ship yet. Click a class on the right." : now.Foe.IsEmpty ? "There is no enemy yet. Click a class on the right." : ""; if (_why != "") { _stand = null; return; }
+        _show = Now; _stale = 0; if (save) _c.Save(); int asked = ++_asked; var now = _show; _why = now.You.IsEmpty ? "You have no ship yet. Click a class on the right." : now.Foe.IsEmpty ? "There is no enemy yet. Click a class on the right." : ""; if (_why != "") { _stand = null; return; }
         _placing = Task.Run(() => { try { return (asked, now.Scene(_design, _data, now.Number), (string)null); } catch (ArgumentException e) { return (asked, null, e.Message); } }); // where each ship will stand; the rules say so
     }
     SpaceChosen _show; int _asked; Task<(int Asked, Rules.SpaceScene Scene, string Why)> _placing; Rules.SpaceScene _stand; string _why = "";
@@ -145,7 +146,7 @@ public partial class SpaceDoor : Control
     void WriteBattle(SpacePane p)
     {
         var look = DoorStandIns.Look(_show.Place); p.Box = new Rect2(Mid - RowWide / 2, 0, RowWide, Wide.Y - 112); p.Words(Mid, 16, look.Name, Bright, 32, middle: true); p.Words(Mid, 52, look.Line, Look.Muted, middle: true);
-        Row(p, false, 86); Row(p, true, Wide.Y - UnderField + 8); float top = OverField + 4, low = Wide.Y - UnderField - 24; bool mine = _c.Mine;
+        Row(p, false, 86); Row(p, true, Wide.Y - UnderField + 8); float top = OverField + 4, low = Wide.Y - UnderField - 38; bool mine = _c.Mine;
         SideLine(p, false, top); SideLine(p, true, low);
     }
     static string Named(int side) => side == 0 ? "The Hand" : "The Collective";
@@ -166,8 +167,8 @@ public partial class SpaceDoor : Control
 
     void WriteGo(SpacePane p)
     {
-        const float W = 300, H = 56; var box = new Rect2(Mid - W / 2, Wide.Y - 104, W, H); bool can = _why == "", over = _over == "go"; p.Box = box; _shine.Position = box.Position; _shine.Size = box.Size; _shineInk.SetShaderParameter("points", Points); _shineInk.SetShaderParameter("much", can ? over ? 1.5f : 1f : 0f);
-        p.Frame(box, can ? over ? Pulse1 : Ui.You : Line1); p.Words(Mid, box.Position.Y + 11, "To battle", can ? Colors.White : Look.Dim, 32, middle: true); if (can) p.Spots.Add(new(box, "go", 0)); else p.Words(Mid, box.Position.Y - 22, _why, Amber, middle: true);
+        const float W = 300, H = 56; var box = new Rect2(Mid - W / 2, Wide.Y - 104, W, H); bool can = _why == "", over = _over == "go"; p.Box = box; var halo = new Vector2(150, 7); _shine.Position = box.Position - halo; _shine.Size = box.Size + 2 * halo; _shineInk.SetShaderParameter("box", box.Size); _shineInk.SetShaderParameter("halo", halo); _shineInk.SetShaderParameter("points", Points); _shineInk.SetShaderParameter("much", can ? over ? 1.5f : 1f : 0f);
+        p.Frame(box, can ? over ? Pulse1 : Ui.You : Line1); p.Words(Mid, box.Position.Y + 11, "To battle", can ? Colors.White : Look.Dim, 32, middle: true); if (can) { p.Words(box.End.X - 8, box.End.Y - 24, "Enter", Pulse1, right: true); p.Spots.Add(new(box, "go", 0)); } else p.Words(Mid, box.Position.Y - 22, _why, Amber, middle: true);
     }
     static readonly Color Pulse1 = new("a9cfe5");
 
