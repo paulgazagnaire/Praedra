@@ -15,10 +15,14 @@ on:
         default: ''
 
 # A new push to a pull request stops the checks of the one before it: GitHub runs only so many jobs at once, and in a night of forty pull requests everybody waits for them.
-# Runs on main are never stopped: each one checks what its own merge changed.
+# On main one run goes at a time and is never stopped; of the merges that come meanwhile only the newest gets a run, and that one checks everything since the last green run (job scope).
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pull-{0}', github.event.number) || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request' && format('pull-{0}', github.event.number) || github.event_name == 'push' && 'main' || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   # What a change can break decides what runs (Dev lead 2026-12-24, for the night of forty pull requests):
@@ -41,12 +45,15 @@ jobs:
           fetch-depth: 0
       - id: want
         env:
-          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+          GH_TOKEN: ${{ github.token }}
           FULL: ${{ (github.event_name != 'pull_request' && github.event_name != 'push') || contains(github.event.pull_request.labels.*.name, 'play') }}
         run: |
           battle='^(core/SpaceBattle/|core\.tests/SpaceBattle/|sim/Space|data/design/space-)'
           places='^data/design/(space-maps/|space-fights\.csv$|space-screen\.csv$)'
           screen='^(godot/|tools/|docs/|sim/README\.md$|data/README\.md$|[^/]*\.md$)'
+          # on main: since the last run that was green
+          if [ "$GITHUB_EVENT_NAME" = push ]; then BASE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha') || FULL=true; echo "since $BASE"; fi
           files=$(git diff --name-only "$BASE...HEAD") || FULL=true
           echo "$files"
           all=false; rules=false
