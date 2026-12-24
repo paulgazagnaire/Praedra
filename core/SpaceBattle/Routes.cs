@@ -35,17 +35,16 @@ internal static class Routes
         for (int n = 0; n < PastSteps; n++)
         {
             long ux = wx * 1000 / w, uy = wy * 1000 / w, first = long.MaxValue, cx = 0, cy = 0, cr = 0;
-            int at = 0;
             for (int i = 0; i < rooms.Count; i++)
             {
                 var r = rooms[i];
                 long ox = r.X - x, oy = r.Y - y, along = (ox * ux + oy * uy) / 1000, off = (ox * uy - oy * ux) / 1000, wide = r.R + PastSpareMm;
                 if (along <= 0 || Math.Abs(off) >= wide || along - wide > ahead || along >= first) continue;
-                (first, cx, cy, cr, at) = (along, ox, oy, wide, i);
+                (first, cx, cy, cr) = (along, ox, oy, wide);
             }
             if (first == long.MaxValue) return;
             if (side == 0) side = cx * uy - cy * ux > 0 ? -1 : 1;
-            int to = last != 0 && at == rooms.Count - 1 ? last : side;
+            int to = last != 0 && cx + x == rooms[^1].X && cy + y == rooms[^1].Y ? last : side; // a ship at rest is among the rooms twice
             long d = Math.Max(1, SpaceMath.Length(cx, cy)), sin = Math.Min(1000, cr * 1000 / d), cos = SpaceMath.Root(1_000_000 - sin * sin);
             wx = (cx * cos + to * cy * sin) / d * w / 1000; wy = (cy * cos - to * cx * sin) / d * w / 1000;
         }

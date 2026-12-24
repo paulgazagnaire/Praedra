@@ -27,6 +27,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     private readonly Dictionary<int, (int Tick, int Id)> _mark = new(); // by ship: the mark it went to
     private (long X, long Y)? _start;
     private readonly Dictionary<int, HashSet<int>> _known = new(); // by big ship: the enemies it has chosen between
+    private readonly Dictionary<int, int> _target = new(); // by big ship: the enemy it was sent at
 
     public SimpleEnemy(int side = 1) => _side = side;
 
@@ -58,16 +59,17 @@ public sealed class SimpleEnemy : ISpaceCommander
     {
         if (!_known.TryGetValue(s.Id, out var known)) _known[s.Id] = known = new HashSet<int>();
         bool attacks = s.Order?.Kind == SpaceOrderKind.Attack;
-        if (attacks && enemies.All(e => known.Contains(e.Id))) return; // a lost target is looked for by the attack itself
+        if (attacks && _target.GetValueOrDefault(s.Id, -1) == s.Order!.Target && enemies.All(e => known.Contains(e.Id))) return; // a lost target is looked for by the attack itself
         if (enemies.Count > 0)
         {
             known.UnionWith(enemies.Select(e => e.Id));
             var own = v.Ships.Where(x => x.Side == _side).Select(x => x.Fighting).ToList();
             var arc = s.Class.SideOn ? GunArc.Port : GunArc.Bow;
             var t = enemies.OrderByDescending(e => SpaceDamage.Score(v.Data, SpaceDamage.Threat(v.Data, e.Fighting, own), SpaceDamage.PerSecond(v.Data, s.Fighting, arc, e.Fighting), e.Fighting)).ThenBy(e => e.Id).First();
+            _target[s.Id] = t.Id;
             if (!attacks || s.Order!.Target != t.Id) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
         }
-        else if (!Drifts(s)) Search(v, s, orders);
+        else if (!attacks && !Drifts(s)) Search(v, s, orders);
     }
 
     /// <summary>

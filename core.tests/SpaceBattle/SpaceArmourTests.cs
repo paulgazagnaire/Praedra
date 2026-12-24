@@ -175,14 +175,16 @@ public class SpaceArmourTests
         Assert.True(longest <= 50, $"still for {longest / 10.0} s");
     }
 
-    // m7-space-battle T109: a target that is faster than the ship: it tries, and the order says so, before it is given and after
+    // m7-space-battle T109: a target that is faster than the ship: it flies at it, and the order says that it only reaches it when it comes near, before it is given and after.
+    // A thin one that comes into reach by itself, and one that is slower, say nothing
     [Fact]
     public void TheOrderSaysThatItIsTooSlow()
     {
-        var b = Fight(Clear, 1, Open, At("Writ", 0, 0, 0), At("Rake", 0, 5000, 90), At("Mandate", -4000, 0, 0), At("Wasp", -4000, 5000, 180));
+        var b = Fight(Clear, 1, Open, At("Writ", 0, 0, 0), At("Rake", 0, 5000, 90), At("Mandate", -4000, 0, 0), At("Wasp", -4000, 5000, 180), At("Wasp", 4000, 0, 0));
         b.Step();
         Assert.True(b.Preview(SpaceOrder.Attack(0, 1))!.TooSlow);
-        Assert.False(b.Preview(SpaceOrder.Attack(0, 3))!.TooSlow); // a thin one: it goes round it as ever
+        Assert.True(b.Preview(SpaceOrder.Attack(0, 3))!.TooSlow); // 6.4 km off
+        Assert.False(b.Preview(SpaceOrder.Attack(0, 4))!.TooSlow); // 4 km off
         Assert.False(b.Preview(SpaceOrder.Attack(3, 2))!.TooSlow);
         b.Submit(SpaceOrder.Attack(0, 1)); b.Submit(SpaceOrder.Attack(3, 2));
         b.Step();
@@ -211,11 +213,11 @@ public class SpaceArmourTests
         }
     }
 
-    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108)
+    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108). When the Mandate flies off, both are behind it
     [Theory]
     [InlineData("idle", 75, 10)]
     [InlineData("attack", 75, 10)]
-    [InlineData("move", 50, 75)]
+    [InlineData("move", 50, 100)]
     public void TheEscortGuardsTheStern(string doing, int writAtLeast, int waspAtMost)
     {
         var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 2500, 4000, 180), At("Writ", 0, 1500, 0));

@@ -1,0 +1,157 @@
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>An attack order looks like an attack (sheet §10.7), a ship that has fought goes on fighting (§9), and a side that can hurt nobody has lost (§15.3).</summary>
+public class SpaceHuntTests
+{
+    private static readonly SpaceData Quiet = With(p => p with { DamagePercent = 0 });
+    private static readonly SpaceData Real = With(p => p with { Fog = false, HelplessTicks = SpaceData.Default.Params.HelplessTicks });
+
+    private static List<SpaceEvent> Run(SB b, int ticks, Action? each = null)
+    {
+        var all = new List<SpaceEvent>();
+        for (int k = 0; k < ticks && b.Result == null; k++) { b.Step(); all.AddRange(b.DrainEvents()); each?.Invoke(); }
+        return all;
+    }
+
+    private static void Kill(SpaceShip s) => s.HullLost = s.Hull;
+
+    // m7-space-battle T113: a Writ sent at a Rake that flies about: as long as its guns do not reach, it does not fly away from it for longer than 3 s in one go but in two
+    // orders of a hundred, counted from 20 s after the order, when one that had its stern to it has come about; and it comes into reach in most of them
+    [Fact]
+    public void AHunterFliesAtItsTarget()
+    {
+        int away = 0, reached = 0;
+        const int Orders = 60;
+        Parallel.For(0, Orders, k =>
+        {
+            var rng = new GameRng((ulong)k + 113);
+            var b = Fight(With(p => p with { Guns = false, Fog = false }), (ulong)k, Open, At("Writ", 0, -2500, rng.NextInt(0, 359)), At("Rake", rng.NextInt(-3000, 3000), 2500, rng.NextInt(0, 359)));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            b.Submit(SpaceOrder.Move(1, Enumerable.Range(0, 6).Select(_ => RandomPlace(rng, 3500)).ToArray()));
+            int run = 0, longest = 0; bool near = false;
+            for (int t = 0; t < 1200; t++)
+            {
+                b.Step();
+                Motion m = b.Ships[0].M, e = b.Ships[1].M;
+                long d = Away(m, e), toward = ((e.Xmm - m.Xmm) * m.VX + (e.Ymm - m.Ymm) * m.VY) / d;
+                bool far = d > b.Ships[0].Class.LongReachMm;
+                near |= !far;
+                run = far && t > 200 && toward * 100 < -b.Ships[0].Class.TopSpeed * 10L ? run + 1 : 0;
+                longest = Math.Max(longest, run);
+            }
+            if (longest > 30) Interlocked.Increment(ref away);
+            if (near) Interlocked.Increment(ref reached);
+        });
+        Assert.True(away * 100 <= 2 * Orders && reached * 100 >= 70 * Orders, $"{away} of {Orders} fly away, {reached} come into reach");
+    }
+
+    // m7-space-battle T114: a small ship that hunts clears the way of a big friend only when that one is stuck; one that escorts it clears it at once (T83)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHunterDoesNotClearTheWay(bool hunts)
+    {
+        var b = Fight(With(p => p with { Guns = false, Fog = false }), 1, Open, At("Mandate", 0, -5000, 0), At("Writ", 0, -3600, 0), At("Rake", 0, 5000, 90));
+        b.Submit(SpaceOrder.Move(0, (0, 3000 * M)));
+        b.Submit(hunts ? SpaceOrder.Attack(1, 2) : SpaceOrder.Stop(1));
+        bool clears = false;
+        Run(b, 200, () => clears |= b.Ships[1].YieldsTo == 0);
+        Assert.Equal(!hunts, clears);
+    }
+
+    // m7-space-battle T115: the target is dead: the ship goes for the nearest enemy that it can hurt, by itself, and for the next one after that. With nobody in sight it holds
+    // its place and takes the first that comes into sight. The same on both sides
+    [Theory]
+    [InlineData("Mandate", "Rake", "Wasp")]
+    [InlineData("Rake", "Mandate", "Writ")]
+    public void AShipThatHasFoughtGoesOn(string name, string big, string small)
+    {
+        var b = Fight(With(p => p with { DamagePercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0));
+        SpaceShip s = b.Ships[0];
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        var all = Run(b, 20);
+        Assert.Contains(all.OfType<OrderEnded>(), e => e.Order.Ship == 0 && e.Why == "gone");
+        Assert.True(Assert.Single(all.OfType<OrderTaken>()) is { OwnWill: true, Order: { Kind: SpaceOrderKind.Attack, Ship: 0, Target: 2 } });
+        Kill(b.Ships[2]);
+        var place = (s.M.Xmm, s.M.Ymm);
+        for (int k = 0; k < 300; k++) { Put(b.Ships[3], 0, 7400); b.Step(); }
+        Assert.Null(s.CurrentOrder);
+        long off = SpaceMath.Length(s.M.Xmm - place.Xmm, s.M.Ymm - place.Ymm);
+        Assert.True(off < 600 * M, $"it does not go looking for them: {off / M} m at {s.M.Speed / 100_000} m/s"); // the way it needs to stop
+        Put(b.Ships[3], 0, 2600);
+        Run(b, 20);
+        Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 3 });
+    }
+
+    // m7-space-battle T116: what ends that: Stop, Move, Back, Escort and passive. After a Move it holds its place. A ship that never had such an order never begins
+    [Fact]
+    public void WhatEndsTheFight()
+    {
+        foreach (string by in new[] { "nothing", "stop", "move", "back", "escort", "passive", "never" })
+        {
+            var b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 2500, 0), At("Rake", 1500, 2700, 90), At("Mandate", -4000, 0, 0));
+            Run(b, 5);
+            if (by != "never") b.Submit(SpaceOrder.Attack(0, 1));
+            Run(b, 20);
+            Kill(b.Ships[1]);
+            Run(b, 20);
+            Assert.Equal(by != "never", b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 2 });
+            var told = by switch
+            {
+                "stop" => SpaceOrder.Stop(0), "move" => SpaceOrder.Move(0, (0, 600 * M)), "back" => SpaceOrder.Back(0, 0, -600 * M), "escort" => SpaceOrder.Escort(0, 3),
+                "passive" => SpaceOrder.Behave(0, SpaceBehaviour.Passive), _ => null,
+            };
+            if (told != null) b.Submit(told);
+            Run(b, 600);
+            bool fights = b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack };
+            Assert.True(fights == (by == "nothing"), by);
+        }
+    }
+
+    // m7-space-battle T117: an escort whose friend is dead goes with the nearest other big friend, on the same side of it; without one it fights by itself
+    [Fact]
+    public void AnEscortFindsANewFriend()
+    {
+        var b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Writ", 1500, 0, 0), At("Mandate", 6000, 0, 0), At("Writ", 2500, -1500, 0), At("Mandate", -4000, 0, 0), At("Rake", 0, 5000, 90));
+        b.Submit(SpaceOrder.Escort(1, 0, 90 * Deg));
+        Run(b, 20);
+        Kill(b.Ships[0]);
+        Run(b, 20);
+        Assert.True(b.Ships[1].CurrentOrder is { Kind: SpaceOrderKind.Escort, Target: 2, Bearing: 90 * Deg });
+        Kill(b.Ships[2]); Kill(b.Ships[4]);
+        b.Ships[5].Shield = 0; b.SetEngineHits(5, 1);
+        Run(b, 20, () => b.Ships[5].Shield = 0);
+        Assert.True(b.Ships[1].CurrentOrder is null or { Kind: SpaceOrderKind.Attack });
+    }
+
+    // m7-space-battle T118: a side that for 15 s has had nothing left that could hurt an enemy has lost, and what is left of it got away; bare engines alone do not count. As
+    // long as one of its ships can hurt somebody the battle goes on
+    [Theory]
+    [InlineData("Writ", "Rake", 1)]
+    [InlineData("Rake", "Writ", 1)]
+    [InlineData("Mandate", "Wasp", 0)]
+    public void AHelplessSideHasLost(string one, string other, int winner)
+    {
+        var b = Fight(Real, 1, Open, At(one, 0, 0, 0), At(other, 0, 6500, 0));
+        int loser = b.Ships[0].Side == winner ? 1 : 0;
+        var all = Run(b, 1000, () => b.Ships[1 - loser].Shield = 0); // its engines are bare all the time
+        var end = Assert.Single(all.OfType<BattleEnded>());
+        Assert.Equal((150, winner, SpaceEndReason.Helpless), (end.Tick, end.Winner, end.Reason));
+        Assert.Equal(loser, Assert.Single(all.OfType<ShipGotAway>()).Ship);
+
+        // the same with a thin ship beside the winner, whose shield is down: that one can be hurt
+        string thin = winner == 0 ? "Writ" : "Wasp";
+        b = Fight(Real, 1, Open, At(one, 0, 0, 0), At(other, 0, 6500, 0), At(thin, 5000, 3000, 0));
+        Run(b, 400, () => b.Ships[2].Shield = 0);
+        Assert.Null(b.Result);
+    }
+}

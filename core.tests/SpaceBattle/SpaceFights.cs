@@ -12,8 +12,8 @@ internal static class SpaceFights
     private static readonly SpaceParams Numbers = SpaceParams.Load(Path.Combine(Data, "design"));
 
     public static SpaceScene Scene(string name) => SpaceScene.Load(Path.Combine(Data, "design"), name);
-    /// <summary>The numbers of the data file, some of them changed.</summary>
-    public static SpaceData With(Func<SpaceParams, SpaceParams> change) => SpaceData.Load(Data, change(Numbers));
+    /// <summary>The numbers of the data file, some of them changed. A side that can hurt nobody has not lost here (§15.3), so that one ship can be looked at for as long as it takes.</summary>
+    public static SpaceData With(Func<SpaceParams, SpaceParams> change) => SpaceData.Load(Data, change(Numbers with { HelplessTicks = 0 }));
     /// <summary>Everybody sees everybody.</summary>
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
     /// <summary>And no shell does damage.</summary>

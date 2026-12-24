@@ -146,6 +146,10 @@ public sealed record SpaceParams
     public int CiwsThinPercent { get; init; } = 100;
     /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int EngineBitePoints { get; init; } = 100;
+    /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
+    public int HelplessTicks { get; init; } = 150;
+    /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
+    public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 

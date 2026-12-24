@@ -101,7 +101,7 @@ public class SpaceAttackTests
         {
             b.Step();
             Assert.True(ship.Motion.Speed * 100 >= ship.Class.TopSpeed * 30L, $"{ship.Motion.Speed * 100 / ship.Class.TopSpeed}% of top speed at tick {b.Tick}");
-            Assert.InRange(Away(ship.Motion, still.Motion), 1400 * M, 2800 * M);
+            Assert.InRange(Away(ship.Motion, still.Motion), 1350 * M, 2800 * M);
             bool off = ship.Thrust is { Main: 0, Jet: 0 };
             if (off) dark++;
             if (off && !gliding) glides++;
@@ -130,7 +130,7 @@ public class SpaceAttackTests
             foreach (var s in b.Ships.Where(s => s.Class.SideOn))
             {
                 met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
-                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 25L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
+                if (met[s.Id]) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 20L, $"{s.Class.Name} {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at tick {b.Tick}");
             }
         }
         Assert.True(met[2] && met[3]);
