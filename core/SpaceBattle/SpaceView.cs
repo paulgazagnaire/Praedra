@@ -62,6 +62,8 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     /// <summary>Null: it defends its carrier. rule: m7-space-battle §14.5</summary>
     public SpaceOrder? Order { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
+    /// <summary>The enemy squadron it is after without an order for it; -1 = none, and for an enemy's.</summary>
+    public int Prey { get; init; } = -1;
 }
 
 /// <summary>

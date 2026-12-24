@@ -117,7 +117,7 @@ public class SpaceWingFightTests
         b.Submit(new[] { 2, 3 }, SpaceOrder.Escort(-1, 0));
         b.Submit(SpaceOrder.Move(4, (offM * M, 0)));
         bool after = false;
-        Steps(b, 400, () => after |= b.Fighters.Take(2).Any(f => f.Squadron!.Prey == 4));
+        Steps(b, 400, () => after |= b.View(0).Fighters.Any(f => f.Prey == 4));
         Assert.Equal(meets, after);
         Assert.All(b.Fighters.Take(2).Where(f => !f.Gone && f.Squadron!.Prey < 0), f => Assert.InRange(Away(f.Motion, 0, 0), 500 * M, 2600 * M));
     }
