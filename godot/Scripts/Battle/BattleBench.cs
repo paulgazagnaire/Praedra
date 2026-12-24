@@ -66,21 +66,22 @@ public partial class BattleBench : Control
     int _stage = -1; int _phase; float _clock; bool _light; bool _finished; float _camAngle;
     readonly RandomNumberGenerator _rng = new() { Seed = 7 }; // screens only, decoration: never the core's GameRng
     DisplayServer.VSyncMode _oldVsync;
-    string _renderer;
+    string _renderer; bool _second;
+    string OtherMode => _renderer == "gl_compatibility" ? "mobile" : "gl_compatibility";
     Button _again;
     PanelContainer _panel;
     // the last case (Admiral 2026-12-13): the real battle screen, 20 v 20, with a third of the ships drawn burning, so the numbers cover
     // the feel pass (hits, fires, smoke, wrecks, drives, backdrop). Settles at 4x so the fleets meet, then measures at 1x.
     TacticalScreen _feel; int _feelPhase; bool _feelDone; int _feelPuffPeak, _ringPeak, _wordPeak; string _feelBackdrop;
     const float FeelSettle = 12f;
-    const string ResultFile = "user://battle-drawing-test.txt", FirstPassFile = "user://battle-drawing-test-opengl.txt";
+    const string ResultFile = "user://battle-drawing-test.txt", FirstPassFile = "user://battle-drawing-test-first.txt";
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         _renderer = RenderingServer.GetCurrentRenderingMethod();
-        var args = OS.GetCmdlineUserArgs();
+        var args = OS.GetCmdlineUserArgs(); _second = args.Contains("--bench-second");
         if (args.Contains("--bench-fast")) { Settle = 0.5f; Measure = 1.5f; }
         // `--bench-shot FILE SECONDS`: a screenshot that many seconds in (checks and review)
         for (int at = 0; at + 2 < args.Length; at++)
@@ -117,11 +118,11 @@ public partial class BattleBench : Control
         var row = new HBoxContainer();
         box.AddChild(row);
         row.AddChild(Ui.Button("Back to the start screen", Back));
-        // the game draws with the Compatibility renderer (OpenGL); the same test with Godot's Mobile renderer (Metal on a Mac) shows
-        // whether switching renderers would buy speed. It needs a restart, so the game starts itself again and this window closes.
-        if (_renderer == "gl_compatibility")
+        // the game draws with Godot's Mobile renderer (Metal on a Mac), or with Compatibility (OpenGL) where that is missing; the same test in the
+        // other one shows what that buys. It needs a restart, so the game starts itself again and this window closes.
+        if (!_second)
         {
-            _again = Ui.Button("Run again with the Metal renderer", Relaunch);
+            _again = Ui.Button("Run again in the other drawing mode (" + (OtherMode == "mobile" ? "Mobile" : "Compatibility") + ")", Relaunch);
             _again.Visible = false;
             row.AddChild(_again);
         }
@@ -201,14 +202,13 @@ public partial class BattleBench : Control
         _finished = true;
         _status.Text = "Battle drawing test: done. Take a screenshot of this window and send it.";
         string text = Report();
-        // after a run with the Metal renderer, the OpenGL run it followed is shown above it
-        bool second = _renderer != "gl_compatibility" && OS.GetCmdlineUserArgs().Contains("--bench-second");
-        if (second && Godot.FileAccess.FileExists(FirstPassFile)) text = Godot.FileAccess.GetFileAsString(FirstPassFile) + "\n" + text;
+        // after a second run, the run it followed is shown above it
+        if (_second && Godot.FileAccess.FileExists(FirstPassFile)) text = Godot.FileAccess.GetFileAsString(FirstPassFile) + "\n" + text;
         _table.Text = text;
         try
         {
             using (var f = Godot.FileAccess.Open(ResultFile, Godot.FileAccess.ModeFlags.Write)) f?.StoreString(text);
-            if (_renderer == "gl_compatibility") using (var f = Godot.FileAccess.Open(FirstPassFile, Godot.FileAccess.ModeFlags.Write)) f?.StoreString(text);
+            if (!_second) using (var f = Godot.FileAccess.Open(FirstPassFile, Godot.FileAccess.ModeFlags.Write)) f?.StoreString(text);
             _table.Text += "\nSaved to " + ProjectSettings.GlobalizePath(ResultFile);
         }
         catch (Exception e) { _table.Text += "\nCould not save the file: " + e.Message; }
@@ -241,11 +241,11 @@ public partial class BattleBench : Control
 
     void Relaunch()
     {
-        var args = new List<string> { "--rendering-method", "mobile", "--", "--battle-bench", "--bench-second" };
+        var args = new List<string> { "--rendering-method", OtherMode, "--", "--battle-bench", "--bench-second" };
         args.AddRange(OS.GetCmdlineUserArgs().Where(a => a is "--bench-fast" or "--bench-quit"));
         int pid = OS.CreateInstance(args.ToArray());
         if (pid > 0) GetTree().Quit();
-        else _status.Text = "Could not start the game again with the Metal renderer. The results above are saved.";
+        else _status.Text = "Could not start the game again in the other drawing mode. The results above are saved.";
     }
 
     static string Verdict(Result r) => r.Low1 >= 50 ? "smooth" : r.Low1 >= 30 ? "playable" : "too slow";

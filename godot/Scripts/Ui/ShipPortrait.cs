@@ -189,6 +189,21 @@ public static class ShipPortrait
         return m;
     }
 
+    /// <summary>A picture in linear light turned into the screen's colours, 8 bits each.</summary>
+    static Image ToScreen(Image linear)
+    {
+        if (linear.GetFormat() != Image.Format.Rgbaf) linear.Convert(Image.Format.Rgbaf);
+        byte[] raw = linear.GetData(), o = new byte[raw.Length / 4];
+        var v = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(raw);
+        for (int i = 0; i < o.Length; i++)
+        {
+            float c = Math.Clamp(v[i], 0f, 1f);
+            if (i % 4 != 3) c = c <= 0.0031308f ? c * 12.92f : 1.055f * MathF.Pow(c, 1 / 2.4f) - 0.055f; // the fourth is how solid the dot is
+            o[i] = (byte)(c * 255f); // rounded down: closest to what Compatibility draws
+        }
+        return Image.CreateFromData(linear.GetWidth(), linear.GetHeight(), false, Image.Format.Rgba8, o);
+    }
+
     static async void Draw(SceneTree tree, string cls, int w, int h, ImageTexture into, float dot)
     {
         try { await DrawNow(tree, cls, w, h, into, dot); }
@@ -204,6 +219,9 @@ public static class ShipPortrait
             Size = new Vector2I(w, h), OwnWorld3D = true, TransparentBg = true, Msaa3D = Viewport.Msaa.Disabled, // hard edges: a dither has no half tones
             RenderTargetUpdateMode = SubViewport.UpdateMode.Always, HandleInputLocally = false, GuiDisableInput = true,
         };
+        // Mobile draws 3D in 10 bits of linear light, too coarse for a dark hull (its shadows came out up to 6 of 255 too light): ask for the finer
+        // buffer. The picture then comes back in linear light. Compatibility draws in the screen's own colours and needs none of this.
+        port.UseHdr2D = RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
         SubViewport space = null;
         try
         {
@@ -240,6 +258,7 @@ public static class ShipPortrait
                 var back = GodotObject.IsInstanceValid(space) ? space.GetTexture()?.GetImage() : null;
                 if (img != null && !img.IsEmpty() && img.GetWidth() == w && img.GetHeight() == h)
                 {
+                    if (port.UseHdr2D) img = ToScreen(img);
                     if (img.GetFormat() != Image.Format.Rgba8) img.Convert(Image.Format.Rgba8);
                     into.Update(Compose(img, back, w, h, d));
                 }

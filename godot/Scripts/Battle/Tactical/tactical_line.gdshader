@@ -1,7 +1,7 @@
 // Tactical battle lines and flat fills (grid, debris floor, zones): vertex colour with alpha, depth tested so hulls hide what is behind them.
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never;
-// The Compatibility renderer (the game's) blends in sRGB; Mobile and Forward+ blend in linear light, where a low alpha looks much stronger.
+// The Compatibility renderer blends in sRGB; Mobile and Forward+ blend in linear light, where a low alpha looks much stronger.
 // Turning the colour and the alpha into linear (alpha^2.2) makes a 5% line look like 5% in both.
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 vec3 to_lin(vec3 c) { return c; }
