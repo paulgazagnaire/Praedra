@@ -7,10 +7,11 @@ using Praedra.Core.SpaceBattle;
 internal static partial class SpaceCmd
 {
     public const string Usage = """
-          dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
+          dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>] [--record <file>]
           dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
+          dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
         it came into sight; escorts go on escorting) or script (as the enemy).
@@ -18,6 +19,7 @@ internal static partial class SpaceCmd
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
+        space replay fights a battle again from its record (--record of space run, or the file the game writes) and says whether it was the same one.
         space battle writes one self-contained web page that plays whole battles: shells, shields, and what each side sees.
         space film writes one self-contained web page that plays each ship's manoeuvres, the rocks, the crossing and the duel without guns.
         """;
@@ -32,9 +34,10 @@ internal static partial class SpaceCmd
     {
         if (a.Length > 0 && a[0] == "run") return RunOne(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "fights") return Fights(a.Skip(1).ToArray());
+        if (a.Length > 1 && a[0] == "replay") return Replay(a[1], a.Skip(2).ToArray());
         if (a.Length > 0 && a[0] == "battle") return Battles(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "film") return Film(a.Skip(1).ToArray());
-        throw new ArgumentException("space needs run, fights, battle or film.");
+        throw new ArgumentException("space needs run, fights, replay <record>, battle or film.");
     }
 
     private static Dictionary<string, string> Options(string[] a, params string[] known)
@@ -119,17 +122,43 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
         scene = Start(o, "fixed", scene, data, Seed(o));
         var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true);
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
-        Console.WriteLine($"{Outcome(b)} after {b.Tick / 10.0:F1} s ({b.Result!.Reason}), longest silence {b.Result.LongestSilence / 10.0:F1} s, hash {b.StateHash():X16}");
+        if (o.TryGetValue("--record", out var record)) { b.Record.Version = "sim space run"; b.Record.Write(record); }
+        Tell(b);
+        return 0;
+    }
+
+    /// <summary>A battle fought again from its record, with the whole log. rule: m7-space-battle §16.12</summary>
+    private static int Replay(string file, string[] a)
+    {
+        var o = Options(a, "--log", "--out");
+        var record = SpaceRecord.Read(file);
+        var b = record.Again(DesignDir, SpaceData.Default, true);
+        if (o.TryGetValue("--log", out var log)) File.WriteAllLines(log, b.Log!.Lines);
+        Console.WriteLine($"{record.Scene}, start {record.Start}, dice {record.Dice}{(record.Version == "" ? "" : $", written by {record.Version}")}");
+        Tell(b);
+        Console.WriteLine(record.PartsAt switch
+        {
+            null => "The same battle, to the millimetre.",
+            0 => $"NOT the same battle: the numbers of {SpaceParams.File} have changed since.",
+            int tick => $"NOT the same battle: it parts from the record between {Math.Max(0, tick - 100) / 10} and {tick / 10} s. The rules or the ships have changed since.",
+        });
+        if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, new List<string> { FilmRow("Replay", b) });
+        return record.PartsAt == null ? 0 : 1;
+    }
+
+    private static void Tell(SpaceBattle b)
+    {
+        string end = b.Result is { } r ? $"{Outcome(b)} after {b.Tick / 10.0:F1} s ({r.Reason}), longest silence {r.LongestSilence / 10.0:F1} s" : $"Not over after {b.Tick / 10.0:F1} s";
+        Console.WriteLine($"{end}, hash {b.StateHash():X16}");
         foreach (var s in b.Ships)
             Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"destroyed at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
                 + $"{s.Tally.Hit} on their way to hit, {s.Tally.TakenByRock} taken by a rock, {s.Tally.Bounced} bounced off; damage {s.Tally.ShieldDone / 1000} to shields, {s.Tally.HullDone / 1000} to hulls");
-        return 0;
     }
 
     private static string Outcome(SpaceBattle b) => b.Result!.Winner switch { 0 => "The Hand wins", 1 => "The Collective wins", _ => "Nobody wins" };
@@ -146,12 +175,14 @@ internal static partial class SpaceCmd
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
             var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true);
-            string story = Story(b);
-            Console.WriteLine($"Battle {n}: {story}");
-            return $"{{\"name\":\"Battle {n}\",\"note\":\"{story}\",\"contact\":{b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min()},{Lines(b)}}}";
+            Console.WriteLine($"Battle {n}: {Story(b)}");
+            return FilmRow($"Battle {n}", b);
         }).ToList();
         return Page("space-battle-film.html", o.GetValueOrDefault("--out", "space-battle-film.html"), js);
     }
+
+    private static string FilmRow(string name, SpaceBattle b) =>
+        $"{{\"name\":\"{name}\",\"note\":\"{Story(b)}\",\"contact\":{b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min()},{Lines(b)}}}";
 
     /// <summary>What happens in a battle, told from its log: first shot, shields that go down for the first time, ships lost, the end.</summary>
     private static string Story(SpaceBattle b)
