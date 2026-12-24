@@ -25,8 +25,17 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public bool CornerByCorner { get; init; }
     /// <summary>The share of top speed holds only for the bends: full speed up to where it must brake for the corner, and again behind it. rule: m7-space-battle §7.3</summary>
     public bool SlowBends { get; init; }
+    /// <summary>How slowly it takes each corner, three bits a corner: a step of <see cref="Pilot.BendSteps"/>. Only with <see cref="SlowBends"/>. rule: m7-space-battle §7.10</summary>
+    public ulong Corners { get; init; }
+    public Style With(int corner, int step) => this with { Corners = Corners & ~(7UL << 3 * corner) | (ulong)step << 3 * corner };
+    public const int MostCorners = 21;
+    public int Step(int corner) => corner is < 0 or >= MostCorners ? 0 : (int)(Corners >> 3 * corner & 7);
     /// <summary>It keeps some way along its nose while it turns, and never turns on the spot. rule: m7-space-battle §10.6</summary>
     public bool Rolls { get; init; }
+    /// <summary>It turns to this direction first, on the way it is on, and its route begins where that turn ends. rule: m7-space-battle §7.10</summary>
+    public int? TurnsTo { get; init; }
+    /// <summary>The bend speed of that first turn, percent of top speed: a ship that flies the wrong way slows down to it and glides on while its nose comes round. rule: m7-space-battle §7.10</summary>
+    public int TurnPercent { get; init; }
 }
 
 /// <summary>
@@ -47,6 +56,9 @@ internal struct Pilot
     private const int HopTicks = 22;                                    // a short hop burns this long at least
     private const int RollToPercent = 125;                              // of the way it keeps in a turn: a faster ship needs no engines for it,
     private const int RollBelowPercent = 60;                            // and one slower than this lights them
+    private const int StopAtPercent = 3, StopTurnDegrees = 3;           // it creeps up to a corner at which it stops, and goes on when the nose is on the way
+    private const long StopRoomMm = 10_000;
+    public static readonly int[] BendSteps = { 100, 75, 50, 35, 20, 0 }; // percent of top speed: how fast it takes a corner. The last: it stops there and turns
 
     private readonly SpaceClass _c;
     private readonly SpaceParams _p;
@@ -61,6 +73,8 @@ internal struct Pilot
     public Burners B;
     /// <summary>The last brake to rest has begun.</summary>
     public readonly bool Braking => _braking;
+    /// <summary>The corner it is on its way to.</summary>
+    public readonly int Next => _next;
     /// <summary>The player's waypoints it has passed.</summary>
     public int Passed { get; private set; }
 
@@ -90,7 +104,7 @@ internal struct Pilot
     /// </summary>
     private long Left(in Motion m, out long aimX, out long aimY, out long toCorner)
     {
-        long px = m.Xmm, py = m.Ymm, look = m.Speed * 2 * JetTime / 1000 + 50_000;
+        long px = m.Xmm, py = m.Ymm, look = m.Speed * 2 * JetTime / 1000 + (Stops(_next) ? 3_000 : 50_000);
         while (_next < _r.Last)
         {
             long dx = _r.X[_next] - px, dy = _r.Y[_next] - py, d = SpaceMath.Length(dx, dy);
@@ -181,7 +195,17 @@ internal struct Pilot
         if (bend) wish = Math.Min(wish, _top * _s.BendPercent / 100);
         long fast = SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * left * 1000);
         wish = Math.Min(wish, fast);
-        if (_s.SlowBends && _next < _r.Last) wish = Math.Min(wish, SpaceMath.Root(_cruise * _cruise + 2 * _c.Push * BrakePercent / 100 * Math.Max(0, toCorner - BendRoomMm) * 1000));
+        if (_s.SlowBends && _s.Corners != 0)
+        {
+            long to = toCorner;
+            for (int k = _next; k < _r.Last; k++)
+            {
+                if (_s.Step(k) > 0) wish = Math.Min(wish, Stops(k) ? SlowedFor(_top * StopAtPercent / 100, to, StopRoomMm) : SlowedFor(_top * BendSteps[_s.Step(k)] / 100, to));
+                to += SpaceMath.Length(_r.X[k + 1] - _r.X[k], _r.Y[k + 1] - _r.Y[k]);
+            }
+            if (_next > 0 && (Stops(_next - 1) ? Math.Abs(SpaceMath.Delta(m.H, nose)) > StopTurnDegrees * SpaceMath.Degree : along * 1000 < v * FreeLeanCos1000)) wish = Math.Min(wish, _top * BendSteps[_s.Step(_next - 1)] / 100);
+        }
+        else if (_s.SlowBends && _next < _r.Last) wish = Math.Min(wish, SlowedFor(_cruise, toCorner));
         else if (_s.SlowBends && along * 1000 < v * FreeLeanCos1000) wish = Math.Min(wish, _cruise);
         // what is missing, in the frame of the ship's own way: back (plus = too fast) and to the side
         long backV, sideV, wx = wish * dx / d, wy = wish * dy / d;
@@ -206,7 +230,7 @@ internal struct Pilot
             if (across > 0) lead = -lead; // plus = the nose is on the side the way must go
             long most = lead <= 0 ? 0 : SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(lead, SpaceMath.QuarterTurn)));
             sideV = Math.Clamp(sideV, -most, most);
-            if (bend && v <= _top * _s.BendPercent / 100) { backV = 0; if (!near && v <= _top * _p.SlideFloorPercent / 100) sideV = 0; }
+            if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100) { backV = 0; if (!near && v <= _top * _p.SlideFloorPercent / 100) sideV = 0; }
         }
         long jetNeed = Math.Max(backV, Math.Abs(sideV));
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && jetNeed * 1000 < _top * JetsOffPercent10) Dark(ref B.Jets, ref B.JetTicks); }
@@ -240,6 +264,32 @@ internal struct Pilot
             thrust = thrust with { Main = Signed(Math.Clamp(lack / MainTime, full * LowPushPercent / 100, full)) };
         }
         return true;
+    }
+
+    /// <summary>It has passed a corner and flies far off the way.</summary>
+    public readonly bool IsWide(in Motion m)
+    {
+        if (_next == 0) return false;
+        long dx = _r.X[_next] - m.Xmm, dy = _r.Y[_next] - m.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+        return (m.VX * dx + m.VY * dy) / d * 1000 < m.Speed * 600;
+    }
+
+    /// <summary>The most speed from which it is down to its bend speed at a corner so far away.</summary>
+    private readonly long SlowedFor(long bend, long toCorner, long room = BendRoomMm) => SpaceMath.Root(bend * bend + 2 * _c.Push * BrakePercent / 100 * Math.Max(0, toCorner - room) * 1000);
+    /// <summary>The step that makes it slower at a corner than it was there.</summary>
+    public static int Slower(SpaceClass c, Style s, int corner, long speed)
+    {
+        int step = Math.Min(s.Step(corner) + 2, BendSteps.Length - 1);
+        while (step < BendSteps.Length - 1 && c.TopSpeed * BendSteps[step] / 100 > speed * 9 / 10) step++;
+        return step;
+    }
+    private readonly bool Stops(int corner) => corner >= 0 && _s.Step(corner) == BendSteps.Length - 1;
+
+    /// <summary>The corner that a ship at this place has trouble with: the one behind it while it still turns, else the one ahead. -1 for none.</summary>
+    public readonly int Trouble(in Motion m)
+    {
+        long dx = _r.X[_next] - m.Xmm, dy = _r.Y[_next] - m.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+        return _next == _r.Last || _next > 0 && (m.VX * dx + m.VY * dy) / d * 1000 < m.Speed * FreeLeanCos1000 ? _next - 1 : _next;
     }
 
     private readonly long Signed(long push) => _s.Astern ? -push : push;

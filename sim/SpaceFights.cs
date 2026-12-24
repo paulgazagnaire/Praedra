@@ -10,22 +10,23 @@ internal static partial class SpaceCmd
     private const int WarmUpTicks = 100;         // the first ticks of a run are the compiler's, not the battle's
     private const int StartShiftM = 300, StartTurnDegrees = 10; // no two battles start from quite the same places
     private const int BowDegrees = 45;           // half the arc of the bow
-    private const int RestPercent = 10, RestTicks = 100; // below this share of its top speed for longer than this a ship "stands"
+    private const int RestPercent = 5, RestTicks = 100;  // below this share of its top speed for longer than this a ship "stands"
     private const int SlowPercent = 25;          // a side-on ship below this share of its top speed is "slowed"
     private const int AwayPercent = 2;           // of its top speed: a ship that gets away from its target faster than this "flies away" from it
+    private const int ComesDegrees = 30;         // a nose further off its target than this comes about
     private const int AsternPercent = 5;         // of its top speed along its keel: it goes astern
     private const int DriftPercent = 50;         // a small ship below this share of its top speed "drifts"
     private const int JumpM = 1500, JumpTicks = 200; // an escort's new place this far from the old one is a jump; two of them within this time and it "changes its mind"
 
     /// <summary>What one battle came to. HalfLaps: how often a side-on ship went half way round its target. By ship. Attacks, Slowed: side-on attacks, and those that were ever slowed in reach.
-    /// Rests: spells of a ship with working engines and an order other than Stop below 10% of its top speed for more than 10 s.
+    /// Rests: spells of a ship with working engines and an order other than Stop below 5% of the speed its engines give it for more than 10 s.
     /// Courses: how each ship flew from the first shot on.
     /// Bow: for a bow-on ship and its target, the ticks with it in reach, and those with the nose within half the bow's arc of it.</summary>
     private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, List<(string Ship, string Doing, int From, int Ticks)> Rests, Course[] Courses, double SlowestMs);
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--battles", "--seed", "--set", "--threads");
+        var o = Options(a, "--scene", "--hand", "--battles", "--seed", "--set", "--threads", "--list");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
@@ -36,12 +37,12 @@ internal static partial class SpaceCmd
             var scene = SpaceScene.Load(DesignDir, name);
             var all = new Outcome_[battles];
             Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Shifted(scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who)));
-            Report(name, who, all);
+            Report(name, who, all, o.ContainsKey("--list"));
         }
         return 0;
     }
 
-    private static void Report(string scene, string who, Outcome_[] all)
+    private static void Report(string scene, string who, Outcome_[] all, bool list)
     {
         int Wins(int side) => all.Count(x => x.B.Result!.Winner == side);
         string Seconds(IEnumerable<int> ticks) { var t = ticks.Order().ToList(); return t.Count == 0 ? "-" : $"{At(.1)}/{At(.5)}/{At(.9)} s"; string At(double q) => (t[Math.Min(t.Count - 1, (int)(t.Count * q))] / 10.0).ToString("F0"); }
@@ -57,6 +58,7 @@ internal static partial class SpaceCmd
         Console.WriteLine($"  side-on attacks below {SlowPercent}% speed at least once: {all.Sum(x => x.Slowed)} of {all.Sum(x => x.Attacks)}, {100.0 * all.Sum(x => x.NearSlow) / Math.Max(1, all.Sum(x => x.Near)):F0}% of their time");
         var spells = all.SelectMany((x, k) => x.Rests.Select(r => (r.Ship, r.Doing, r.From, r.Ticks, Battle: k + 1))).OrderByDescending(r => r.Ticks).ToList();
         Console.WriteLine($"  stood still for more than {RestTicks / 10} s: {spells.Count} times{(spells.Count == 0 ? "" : " (" + string.Join(", ", spells.GroupBy(r => r.Ship + " " + r.Doing).Select(g => $"{g.Key} {g.Count()}, longest {g.Max(r => r.Ticks) / 10} s in battle {g.First().Battle} from {g.First().From / 10} s")) + ")")}");
+        if (list) foreach (var r in spells) Console.WriteLine($"    battle {r.Battle} from tick {r.From} for {r.Ticks / 10.0:F0} s: {r.Ship} {r.Doing}");
         foreach (var g in all[0].B.Ships.Where(s => !s.Class.SideOn && !s.Class.Small).GroupBy(s => s.Class.Name))
         {
             var c = all.SelectMany((x, k) => g.Select(s => (C: x.Courses[s.Id], Battle: k + 1))).ToList();
@@ -112,7 +114,7 @@ internal static partial class SpaceCmd
             if (shot >= 0 && b.Tick == shot + DamageTicks) damage = Done(b);
             foreach (var s in b.Ships)
             {
-                bool rests_ = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 100 < s.Class.TopSpeed * RestPercent;
+                bool rests_ = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
                 if (rests_ && since[s.Id] < 0) since[s.Id] = b.Tick;
                 else if (since[s.Id] >= 0 && (!rests_ || b.Result != null))
                 {
@@ -159,7 +161,10 @@ internal static partial class SpaceCmd
                 if (SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H)) < -top * AsternPercent / 100) Astern++;
                 var t = b.Ships[o.Target].Motion;
                 long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
-                bool away = (b.Ships[o.Target].SeenBy >> s.Side & 1) != 0 && d * 100 > s.Class.GoodRangeMm * (long)b.Data.Params.PressToPercent && (dx * m.VX + dy * m.VY) / d > top * AwayPercent / 100;
+                // while its nose comes round to the target it may glide on, wherever that leads. rule: m7-space-battle §10.6
+                int off = SpaceMath.Delta(m.H, SpaceMath.Direction(-dx, -dy));
+                bool swings = Math.Abs(off) > ComesDegrees * SpaceMath.Degree && Math.Sign(off) == Math.Sign(m.W);
+                bool away = !swings && (b.Ships[o.Target].SeenBy >> s.Side & 1) != 0 && d * 100 > s.Class.GoodRangeMm * (long)b.Data.Params.PressToPercent && (dx * m.VX + dy * m.VY) / d > top * AwayPercent / 100;
                 _away = away ? _away + 1 : 0;
                 if (away) Away++;
                 if (_away > LongestAway) { LongestAway = _away; LongestAwayFrom = b.Tick - _away; }

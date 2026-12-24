@@ -23,7 +23,8 @@ public sealed class SimpleEnemy : ISpaceCommander
     private static readonly int[][] Places = { new[] { 180 }, new[] { 140, -140 }, new[] { 120, -120, 180 }, new[] { 150, -150, 90, -90 }, new[] { 120, -120, 180, 60, -60 } };
 
     private readonly int _side;
-    private int _seen = -1, _mark = -1, _leg;     // the last tick with an enemy in sight, the mark it went to, the leg of the search
+    private int _seen = -1, _leg;                 // the last tick with an enemy in sight, the leg of the search
+    private readonly Dictionary<int, (int Tick, int Id)> _mark = new(); // by ship: the mark it went to
     private (long X, long Y)? _start;
     private readonly Dictionary<int, HashSet<int>> _known = new(); // by big ship: the enemies it has chosen between
 
@@ -70,7 +71,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     }
 
     /// <summary>
-    /// To the last place an enemy was seen; then to the middle, to the side of the field across from its own start, and round the field. rule: m7-space-battle §18.1, §18.4
+    /// To the last place an enemy was seen, which at the start is where it came out of the Deep; then to the middle, to the side of the field across from its own start, and round the field. rule: m7-space-battle §18.1, §18.4
     /// </summary>
     private void Search(SpaceView v, ShipView s, List<SpaceOrder> orders)
     {
@@ -79,8 +80,11 @@ public sealed class SimpleEnemy : ISpaceCommander
         if (v.Marks.Length > 0)
         {
             var m = v.Marks.OrderByDescending(m => m.Tick).ThenBy(m => m.Id).First();
-            if (m.Tick != _mark) { _mark = m.Tick; Go(m.Motion.Xmm, m.Motion.Ymm); }
-            return;
+            var place = (m.Motion.Xmm, m.Motion.Ymm);
+            bool went = _mark.TryGetValue(s.Id, out var last) && last == (m.Tick, m.Id);
+            if (went && s.Order?.Kind == SpaceOrderKind.Move) return;
+            // it lies there and still cannot look into the place: then it searches as if there were no mark
+            if (!went || !Near(s, place)) { _mark[s.Id] = (m.Tick, m.Id); Go(place.Xmm, place.Ymm); return; }
         }
         if (s.Order?.Kind == SpaceOrderKind.Move && !Near(s, s.Order.Points[^1])) return;
         // the middle, across, then to the left and to the right of that line, and again

@@ -43,6 +43,8 @@ internal struct Escorter
     private const int WidePercent = 115;        // of the escort's distance: the ring it goes round on
     private const int PaceTicks = 10;           // how fast its place moves is measured over a second
     private const int LeadTicks = 600;          // an escort that is slower than its friend looks this far ahead
+    private const int BesidePercent = 120;      // of the clear space: so far beside the way of a friend that overtakes it,
+    private const int AsidePercent = 85;        // and it goes there with at most this share of its speed: the rest takes it along with the friend
     private const int SoonTicks = 100;          // a friend that is under way in ten seconds is not one that hardly moves
     private const int BrakePercent = 60;        // it closes in so that this share of its brakes would do
     private const int OnPercent = 12, OffPercent = 2; // of top speed: an error lights the engines, and they burn until it is this small
@@ -63,11 +65,13 @@ internal struct Escorter
     private readonly long _top, _push, _way, _circle;
     private readonly bool _darts;
     private readonly Post _post;
+    private readonly int _aside;
     public Burners B;
 
-    public Escorter(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, Post post, Burners b)
+    /// <param name="aside">1 or -1: the friend overtakes it, and it lets it pass on its left or on its right. rule: m7-space-battle §8 (Escort)</param>
+    public Escorter(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, Post post, Burners b, int aside = 0)
     {
-        _c = c; _p = p; B = b; _post = post;
+        _c = c; _p = p; B = b; _post = post; _aside = aside;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits); _way = _top * wayPercent / 100;
         _darts = wayPercent > p.WayPercent;
         // a quarter turn of the nose on a quarter of the circle: two thirds of the speed times the time
@@ -85,7 +89,8 @@ internal struct Escorter
         if (Math.Abs(round) > RoundStep * SpaceMath.Degree) { side = SpaceMath.Wrap((long)here + Math.Sign(round) * RoundStep * SpaceMath.Degree); far = far * WidePercent / 100; }
         long dx = friend.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(side)) - m.Xmm, dy = friend.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(side)) - m.Ymm, d = SpaceMath.Length(dx, dy);
         long wx, wy;
-        if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), far == _post.FarMm, dx, dy, d, out wx, out wy);
+        if (_aside != 0 && LetsPass(m, escorted, k, out wx, out wy)) { }
+        else if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), far == _post.FarMm, dx, dy, d, out wx, out wy);
         else if (friend.Speed * 2 < _way && far == _post.FarMm && d < 2 * CircleMm && escorted.At(k + SoonTicks).Speed * 2 < _way)
         {
             // clockwise round its place, and out or in to the circle
@@ -137,6 +142,25 @@ internal struct Escorter
         if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!aimed || lack * 100 < _top * OffPercent)) Pilot.Dark(ref B.Main, ref B.MainTicks); }
         else if (aimed && lack * 100 > _top * OnPercent && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
         if (B.Main) thrust = thrust with { Main = Math.Clamp(lack / 5, _push / 10, _push) };
+    }
+
+    /// <summary>
+    /// Out to the side of the friend's way, and along with it: so the friend overtakes it without a stop. False once it has passed.
+    /// rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private readonly bool LetsPass(in Motion m, Mover escorted, int k, out long wx, out long wy)
+    {
+        var (f, to) = (escorted.At(k), escorted.At(k + LeadTicks));
+        long ux = to.Xmm - f.Xmm, uy = to.Ymm - f.Ymm, u = SpaceMath.Length(ux, uy), beside = _p.ClearSpaceM * 10L * BesidePercent;
+        wx = wy = 0;
+        if (u < beside) return false;
+        ux = ux * 1000 / u; uy = uy * 1000 / u;
+        long dx = m.Xmm - f.Xmm, dy = m.Ymm - f.Ymm;
+        if ((dx * ux + dy * uy) / 1000 < -beside / 2) return false;
+        long off = beside - _aside * (dx * uy - dy * ux) / 1000; // plus = still too near to the way of the friend
+        long side = off <= 0 ? 0 : Math.Min(_top * AsidePercent / 100, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * off * 1000)), along = SpaceMath.Root(_top * _top - side * side);
+        wx = (ux * along + _aside * uy * side) / 1000; wy = (uy * along - _aside * ux * side) / 1000;
+        return true;
     }
 
     /// <summary>

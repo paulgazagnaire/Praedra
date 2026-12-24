@@ -26,6 +26,11 @@ public sealed class SpacePreview
 
     /// <summary>The best way so far; null when none is found yet. When the clock runs and something new stands in the way, the last one stays until there is another.</summary>
     public Plan? Plan => SpaceBattle.HasWay(Ship) ? Ship.Plan : Searching ? Last : null;
+    /// <summary>
+    /// While there is no way to show: the ship turns where it is to this heading, and its nose is there after so many ticks. So every order shows something at
+    /// once. rule: m7-space-battle §17.3
+    /// </summary>
+    public (int Heading, int Ticks) Turn { get; internal set; }
     /// <summary>The waypoints the plan does not reach yet.</summary>
     public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
@@ -48,21 +53,25 @@ public sealed partial class SpaceBattle
     public SpacePreview? Preview(SpaceOrder order, SpacePreview? before = null) => Preview(new[] { order }, new[] { before })[0];
 
     /// <summary>
-    /// The same for several ships that get their orders together, each at most one: each knows the new ways of those before it in the list. Submit them in the
-    /// same order, each with its preview. They share the work of one tick. rule: m7-space-battle §17.3
+    /// The same for several ships that get their orders together, each at most one. The bigger ones lay out their ways first, for the smaller ones clear them; of
+    /// the same size each knows the new ways of those before it in the list. Submit them in the same order, each with its preview. They share the work of one
+    /// tick. rule: m7-space-battle §17.3
     /// </summary>
     public IReadOnlyList<SpacePreview?> Preview(IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?>? before = null)
     {
         var shown = new SpacePreview?[orders.Count];
         var known = ImmutableArray<Plan?>.Empty;
         foreach (var o in orders) _told.Add(o.Ship);
-        for (int i = 0; i < shown.Length; i++)
+        try
         {
-            shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length);
-            if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
-            known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
+            foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
+            {
+                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length);
+                if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
+                known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
+            }
         }
-        _told.Clear(); Array.Clear(_instead);
+        finally { _told.Clear(); Array.Clear(_instead); } // the battle itself must never plan with them
         return shown;
     }
 
@@ -73,6 +82,8 @@ public sealed partial class SpaceBattle
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;
+        // the pointer has moved: the rocks are passed on the same sides as before. rule: m7-space-battle §7.10
+        if (p != before) s.Hint = before is not { } b || b.Ship.Id != s.Id ? null : HasWay(b.Ship) && !b.Ship.Plan!.Pieces.IsEmpty ? new Hint(b.Ship.Plan.Pieces[0].Route, real.M.Xmm, real.M.Ymm, b.Ship.Plan.Pieces[0].Style.Corners) : b.Ship.Hint;
         if (p.Tick != _done || !p.Known.SequenceEqual(known))
         {
             s.M = real.M; s.B = real.B;
@@ -89,6 +100,10 @@ public sealed partial class SpaceBattle
         if (s.Search == null && GoesOn(s)) LookOnward(s, false);
         if (s.Search != null) Work(s, s.Search, steps);
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
+        var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
+        int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
+        if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
+        p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         return p;
     }
 

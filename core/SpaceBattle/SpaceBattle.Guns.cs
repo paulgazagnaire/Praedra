@@ -30,13 +30,20 @@ public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunA
 {
     /// <summary>The enemy is out of sight: this is about its pale mark, where it was last seen, and about a ship of its class that is still whole.</summary>
     public bool LastSeen { get; init; }
-    public FireAnswer Out => Of(With, Hurts);
-    public FireAnswer Back => Of(BackWith, HurtsBack);
-    private static FireAnswer Of(GunArc? with, bool hurts) => with == null ? FireAnswer.OutOfReach : hurts ? FireAnswer.Hurts : FireAnswer.BouncesOff;
+    /// <summary>Where the shots of this ship end on a rock, millimetres on the field; only when the answer is Covered.</summary>
+    public (long X, long Y)? OutStop { get; init; }
+    /// <summary>The same for the shots of the enemy.</summary>
+    public (long X, long Y)? BackStop { get; init; }
+    public FireAnswer Out => Of(With, Hurts, OutStop);
+    public FireAnswer Back => Of(BackWith, HurtsBack, BackStop);
+    private static FireAnswer Of(GunArc? with, bool hurts, (long X, long Y)? stop) => with != null ? hurts ? FireAnswer.Hurts : FireAnswer.BouncesOff : stop != null ? FireAnswer.Covered : FireAnswer.OutOfReach;
 }
 
-/// <summary>What the shells of a ship do to another from there: they do not get there (too far, or a rock between), they reach it and do nothing to its shield, or they hurt it. rule: m7-space-battle §17.5</summary>
-public enum FireAnswer { OutOfReach, BouncesOff, Hurts }
+/// <summary>
+/// What the shells of a ship do to another from there: they do not get there (too far, or no gun on that side), they reach it and do nothing to its shield, they
+/// hurt it, or they are near enough and a rock stops them. rule: m7-space-battle §17.5
+/// </summary>
+public enum FireAnswer { OutOfReach, BouncesOff, Hurts, Covered }
 
 /// <summary>This part: guns, shells and damage. rule: m7-space-battle §11, §12</summary>
 public sealed partial class SpaceBattle
@@ -117,25 +124,31 @@ public sealed partial class SpaceBattle
             bool seen = Seen(s.Side, e);
             if (e.Side == s.Side || !seen && !(_marks[s.Side].Length > 0 && _marks[s.Side][e.Id].Shown)) continue;
             var t = seen ? e : Whole(e.Id, e.Class, _marks[s.Side][e.Id].M); // nothing is told of what has happened to it since
-            var (with, hurts) = FireLine(s, there, t, t.M);
-            var (back, hurtsBack) = FireLine(t, t.M, s, there);
-            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack) { LastSeen = !seen });
+            var (with, hurts, stop) = FireLine(s, there, t, t.M);
+            var (back, hurtsBack, backStop) = FireLine(t, t.M, s, there);
+            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack) { LastSeen = !seen, OutStop = stop, BackStop = backStop });
         }
         return lines;
     }
 
-    private (GunArc? With, bool Hurts) FireLine(SpaceShip s, in Motion m, SpaceShip t, in Motion at)
+    private (GunArc? With, bool Hurts, (long X, long Y)? Stop) FireLine(SpaceShip s, in Motion m, SpaceShip t, in Motion at)
     {
         var arc = ArcTo(s.Fighting, m, t.Fighting, at);
         long gap = Gap(s.Class, m, t.Class, at);
         bool any = false, hurts = false;
+        (long X, long Y)? stop = null;
         foreach (var b in s.Class.Batteries)
         {
             if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) == 0) continue;
+            if (stop == null && b.Arc == arc && gap <= b.ReachMm)
+            {
+                var (x, y) = Mount(s.Class.Turrets[b.Mounts[0]], m);
+                stop = Routes.Ends(x, y, at.Xmm, at.Ymm, Scene.RockCircles);
+            }
             foreach (int mount in b.Mounts)
                 if (Reaches(b, s.Class, m, arc, gap, t.Class, at, mount)) { any = true; hurts |= SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0; break; }
         }
-        return (any ? arc : null, hurts);
+        return (any ? arc : null, hurts, any ? null : stop);
     }
 
     // ---- turns. rule: m7-space-battle §11.3 to §11.8
@@ -445,11 +458,17 @@ public sealed partial class SpaceBattle
         s.Gone = true; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
     }
 
+    private int ShieldPause => Data.Params.VolleyFire ? Data.Params.ShieldPauseVolleyTicks : Data.Params.ShieldPauseTicks;
+
+    /// <summary>The tick in which a shield that is down begins to come back when nothing hits the ship before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7, §17.2</summary>
+    private int ShieldBackAt(SpaceShip s) => s.Gone || s.Shield > 0 || SpaceDamage.ShieldCap(s.Class, s.Hull) == 0 || SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)) == 0 ? -1
+        : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
+
     /// <summary>Every second a shield that nothing has hit for a while gains. rule: m7-space-battle §12.7, §Tick order 8</summary>
     private void RaiseShields()
     {
         if (Tick % SecondTicks != 0) return;
-        int pause = Data.Params.VolleyFire ? Data.Params.ShieldPauseVolleyTicks : Data.Params.ShieldPauseTicks;
+        int pause = ShieldPause;
         foreach (var s in _ships)
         {
             if (s.Gone || Tick - s.LastHit < pause) continue;
@@ -465,7 +484,7 @@ public sealed partial class SpaceBattle
     {
         h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Gone ? 1 : 0); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
         h.Add((int)s.Behaviour); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0)); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
-        s.Attack.Threat?.AddTo(ref h); h.Add(s.Threat); h.Add(s.ThreatSince);
+        s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)
         {
