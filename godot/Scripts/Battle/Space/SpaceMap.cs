@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// One place where a space battle can happen, for the eye (order 72 B). The rules read its ground from data/design/space-maps/ID.csv; this class says what it looks like. A new place is one file in Maps/ with one class:
+/// <see cref="All"/> finds it by itself. Everything is worked out in code, everything is in metres, x to the right, y up, z towards a camera at 0 degrees (so the ground file's y is -z); the ships fly at height 0.
+/// What stands at the height of the ships and is wider than 40 m belongs into <see cref="Bodies"/> and into the ground file (`--space-still x outlines=ID` writes it there); everything else lies at least 100 m below them.
+/// All but <see cref="More"/> is asked beside the window, while the battle loads.
+/// </summary>
+public abstract class SpaceMap
+{
+    /// <summary>The place a battle has when nobody says another.</summary>
+    public const string First = "shallows";
+    /// <summary>The ground's file name: "rings".</summary>
+    public abstract string Id { get; }
+    /// <summary>"The Rings".</summary>
+    public abstract string Title { get; }
+    /// <summary>One line for the player: what this place is good for.</summary>
+    public abstract string Words { get; }
+    /// <summary>Where the light comes from, how high, its colour and strength, and the weak light on the dark sides.</summary>
+    public virtual SunLook Sun => new();
+    /// <summary>The gas sheet and the veils under it; null: this place has none.</summary>
+    public virtual GasLook Gas => new();
+    /// <summary>Stars, far clouds, planets, moons, rings, suns.</summary>
+    public virtual void Sky(SpaceSky sky) { }
+    /// <summary>Everything solid at the height of the ships.</summary>
+    public virtual IEnumerable<SpaceBody> Bodies() { yield break; }
+    /// <summary>The thick clouds that hide ships, up to 8.</summary>
+    public virtual IEnumerable<CloudLook> Clouds() { yield break; }
+    /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
+    public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
+    /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
+    public virtual void More(Node3D root, SpaceSeen seen) { }
+    /// <summary>The worn stones of the target pictures, with their finished skins: only the first place has them.</summary>
+    public virtual IReadOnlyList<SpaceRocks.Rock> Rocks => [];
+
+    static readonly Lazy<SpaceMap[]> _all = new(() => typeof(SpaceMap).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(SpaceMap)) && !t.IsAbstract).Select(t => (SpaceMap)Activator.CreateInstance(t)).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray());
+    /// <summary>Every place there is, sorted by id.</summary>
+    public static IReadOnlyList<SpaceMap> All => _all.Value;
+    public static SpaceMap Of(string id) => All.FirstOrDefault(m => m.Id == (id ?? First)) ?? throw new ArgumentException($"there is no place \"{id}\": it needs a class in Scripts/Battle/Space/Maps. Known: {string.Join(", ", All.Select(m => m.Id))}");
+
+    /// <summary>In a wide field (22 km, for an Edict) the same place lies farther apart and its things are a little bigger (order 77 A).</summary>
+    public const float WidePlaces = 1.47f, WideSizes = 1.2f;
+}
+
+/// <summary>The one sun of a place. The defaults are the target pictures'.</summary>
+public sealed record SunLook
+{
+    /// <summary>The side it stands on, as on a compass: 0 is north (away from a camera at 0 degrees), 90 east.</summary>
+    public float From { get; init; } = 323.1301f;
+    /// <summary>Degrees above the field. Low light draws every shape: 12 to 35.</summary>
+    public float Up { get; init; } = 20;
+    /// <summary>As light (linear); near 1.</summary>
+    public Vector3 Colour { get; init; } = new(1.0f, 0.965f, 0.90f);
+    /// <summary>1: as in the first place.</summary>
+    public float Strength { get; init; } = 1;
+    /// <summary>The weak light on what the sun does not reach: from the open sky, and from the gas below.</summary>
+    public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
+    /// <summary>Towards the sun.</summary>
+    public Vector3 Way { get { float a = Mathf.DegToRad(From); return new Vector3(Mathf.Sin(a), Mathf.Tan(Mathf.DegToRad(Up)), -Mathf.Cos(a)).Normalized(); } }
+}
+
+/// <summary>The gas sheet of a place, 150 m below the ships, and the veils far below it. Colours are light (linear), as dark as space is: deep about 0.01, middle 0.04, bright 0.14.</summary>
+public sealed record GasLook
+{
+    public Vector3 Deep { get; init; } = new(0.0050f, 0.0148f, 0.0140f); public Vector3 Middle { get; init; } = new(0.0170f, 0.0440f, 0.0375f); public Vector3 Bright { get; init; } = new(0.080f, 0.142f, 0.108f);
+    /// <summary>How thick it lies where it lies: 1 as in the first place.</summary>
+    public float Amount { get; init; } = 1;
+    /// <summary>The share of the field where the sheet is open and one looks down past it, 0 to 1.</summary>
+    public float Open { get; init; } = 0.33f;
+    /// <summary>How big its banks and bays are: 1 is some 5 km from shore to shore.</summary>
+    public float Banks { get; init; } = 1;
+    /// <summary>How soft its shores are: 0.02 torn, 0.2 mist.</summary>
+    public float Shore { get; init; } = 0.07f;
+    /// <summary>How far below the ships it lies, in metres. It takes the shadows of the ships: 150 to 400.</summary>
+    public float Low { get; init; } = 150;
+    /// <summary>The sun on it, the haze towards the sun, and how fast it gets darker away from the sun (per 45 m).</summary>
+    public float Sunlight { get; init; } = 1.76f; public float Haze { get; init; } = 0.85f; public float Fade { get; init; } = 0.0038f;
+    /// <summary>Another number, other banks and folds.</summary>
+    public int Seed { get; init; }
+    /// <summary>How fast it drifts: 1 as in the first place.</summary>
+    public float Drift { get; init; } = 1;
+    /// <summary>The two thin veils far below (2.5 and 8 km): how much of them, and their colour (null: the gas's middle colour).</summary>
+    public float Veils { get; init; } = 0.6f; public Vector3? VeilColour { get; init; }
+}
+
+/// <summary>What a place's own pieces (<see cref="SpaceMap.More"/>) may look at while the battle runs.</summary>
+public sealed class SpaceSeen
+{
+    public Camera3D Cam { get; init; }
+    /// <summary>Seconds of the battle's clock: it stands still when the battle does.</summary>
+    public float Now { get; internal set; }
+    /// <summary>Metres across the picture in its middle, degrees round the field, the place it looks at.</summary>
+    public float Across { get; internal set; } public float Turn { get; internal set; } public Vector3 Look { get; internal set; }
+    public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
+    public float Radius { get; init; } public bool Wide { get; init; }
+    /// <summary>Before every picture.</summary>
+    public event Action<SpaceSeen> Each;
+    internal void Tell() => Each?.Invoke(this);
+    internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
+    /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
+    public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
+}

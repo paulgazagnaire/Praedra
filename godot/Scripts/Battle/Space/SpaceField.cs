@@ -9,14 +9,16 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceField : SubViewport
 {
     public const int Px = 1024;                 // pixels across one half
-    public const float Span = 20000f;           // metres across the picture
+    /// <summary>Metres across the picture.</summary>
+    public readonly float Span;
     const int Most = 512;
 
     readonly ArrayMesh _bands = new(); readonly List<Vector3> _bv = new(); readonly List<Vector2> _bu = new(); readonly List<Color> _bc = new(); readonly List<int> _bi = new();
     readonly MultiMesh _mm; readonly float[] _buf = new float[Most * 12]; int _n;
 
-    public SpaceField()
+    public SpaceField(float span)
     {
+        Span = span;
         Size = new Vector2I(Px * 2, Px); UseHdr2D = true; Disable3D = true; TransparentBg = false; RenderTargetClearMode = ClearMode.Always; RenderTargetUpdateMode = UpdateMode.Always;
         var back = new ColorRect { Color = Colors.Black, Size = new Vector2(Px * 2, Px) }; AddChild(back);
         _mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
@@ -33,15 +35,17 @@ public partial class SpaceField : SubViewport
         _buf[k + 8] = a; _buf[k + 9] = b; _buf[k + 10] = c; _buf[k + 11] = d;
     }
 
-    static Vector2 At(Vector3 p, bool dents) => new((p.X / Span + 0.5f + (dents ? 1 : 0)) * Px, (p.Z / Span + 0.5f) * Px);
+    Vector2 At(Vector3 p, bool dents) => new((p.X / Span + 0.5f + (dents ? 1 : 0)) * Px, (p.Z / Span + 0.5f) * Px);
 
     /// <summary>0 in the order view: fire that stands still lights nothing.</summary>
     public float Dim = 1;
+    /// <summary>The height of the gas (metres).</summary>
+    public float Low = -150;
     /// <summary>Light on the gas from a point: colour times strength, and how wide it reaches (metres).</summary>
     public void Light(Vector3 p, Vector3 colour, float reach)
     {
         colour *= Dim; if (Dim < 0.01f) return;
-        float up = (p.Y - SpaceLook.GasY) / reach, half = reach * 1.789f / Span * Px;
+        float up = (p.Y - Low) / reach, half = reach * 1.789f / Span * Px;
         Put(At(p, false), new Vector2(half, 0), new Vector2(0, half), colour.X, colour.Y, colour.Z, Math.Min(0.99f, up * up));
     }
 

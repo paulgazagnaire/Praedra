@@ -18,7 +18,10 @@ public partial class SpaceCloud : MeshInstance3D
     public Vector4 Over { get; }
 
     /// <summary>The finished block: how thick the cloud is at every spot and how much sun gets there; its middle and half its size (units), the height of the cloud's own middle.</summary>
-    public sealed record Block(ImageTexture3D Fog, Vector3 At, Vector3 Half, float Foot, float Hard, Vector4 Over);
+    public sealed record Block(ImageTexture3D Fog, Vector3 At, Vector3 Half, float Foot, float Hard, Vector4 Over, Vector3? Colour);
+
+    /// <summary>The cloud of a place, worked out.</summary>
+    public static Block Make(CloudLook l) { const float U = SpaceLook.Unit; float foot = SpaceLook.GasY / U + 0.6f; /* where its middle stands */ return Make(l.Rounds.Select(r => (new Vector3(r.X / U, foot, r.Z / U), new Vector3(r.R / U, l.High / U, r.R / U))).ToArray(), l.Coarse, l.Hard) with { Colour = l.Colour }; }
 
     /// <summary>balls: middles and radii in units, running into one another; they stand at the same height; coarse: 0.62 for the big one of the wide picture.</summary>
     public static Block Make((Vector3 at, Vector3 radii)[] balls, float coarse, float hard)
@@ -45,13 +48,13 @@ public partial class SpaceCloud : MeshInstance3D
             }
         });
         for (int z = 0; z < Nz; z++) slices.Add(Image.CreateFromData(Nx, Ny, false, Image.Format.Rg8, bytes[z]));
-        var fog = new ImageTexture3D(); fog.Create(Image.Format.Rg8, Nx, Ny, Nz, false, slices); return new Block(fog, at, q, foot, hard, over);
+        var fog = new ImageTexture3D(); fog.Create(Image.Format.Rg8, Nx, Ny, Nz, false, slices); return new Block(fog, at, q, foot, hard, over, null);
     }
 
-    /// <summary>The cloud of this battle; null: it has none.</summary>
+    /// <summary>One cloud of this battle.</summary>
     public SpaceCloud(Block b)
     {
-        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; SpaceLook.Common(_mat); if (b == null) return; Over = b.Over;
+        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; Over = b.Over; if (b.Colour is Vector3 own) _mat.SetShaderParameter("cloud_colour", own);
         _mat.SetShaderParameter("block", b.Fog); _mat.SetShaderParameter("noise", SpaceLook.Noise); _mat.SetShaderParameter("at", b.At); _mat.SetShaderParameter("half_size", b.Half); _mat.SetShaderParameter("foot", b.Foot); _mat.SetShaderParameter("hard", b.Hard);
         Mesh = new BoxMesh { Size = b.Half * 2 * SpaceLook.Unit, Material = _mat }; Position = b.At * SpaceLook.Unit; CastShadow = ShadowCastingSetting.Off;
     }

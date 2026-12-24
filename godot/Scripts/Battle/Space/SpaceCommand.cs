@@ -38,7 +38,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0;
         _make = () => Task.Run(() =>
         {
-            var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), Setup); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand);
+            var rules = Rules.SpaceData.Load(data); var scene = SpaceGroundFile.Scene(System.IO.Path.Combine(data, "design"), Setup); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand);
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); return (SpaceScene.BakeAway(log).Result, host, log);
         });

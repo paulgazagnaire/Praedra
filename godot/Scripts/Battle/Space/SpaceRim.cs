@@ -13,10 +13,11 @@ public partial class SpaceRim : MultiMeshInstance3D
     const int Most = 6144, Fewest = 96; const float Apart = 6, Near = 1000; // dots drawn at once and the fewest all round; points between two; metres from the edge at which it answers a ship
     readonly ShaderMaterial _mat = new() { Shader = SpaceLook.Shader("space_rim"), RenderPriority = 4 }; readonly Vector4[] _calls = new Vector4[8]; int _n; readonly List<Vector3> _leaving = new();
     /// <summary>Metres from the middle.</summary>
-    public float Radius = SpaceLook.FieldRadius;
+    public float Radius { get; }
 
-    public SpaceRim()
+    public SpaceRim(float radius)
     {
+        Radius = radius;
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new PlaneMesh { Size = Vector2.One }, InstanceCount = Most }; for (int i = 0; i < Most; i++) Multimesh.SetInstanceTransform(i, Transform3D.Identity);
         MaterialOverride = _mat; CastShadow = ShadowCastingSetting.Off; CustomAabb = new Aabb(new Vector3(-30000, -10, -30000), new Vector3(60000, 20, 60000));
     }

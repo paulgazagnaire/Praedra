@@ -34,7 +34,7 @@ public partial class SpaceFilm
     Vector2 Spot(int ship) => _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[ship].Node.Position);
     bool Clear(Vector2 p) => p.X > 30 && p.Y > 60 && p.X < Size.X - 30 && p.Y < Size.Y - 30 && !_c.Covered(p);
     /// <summary>Free ground in the picture: no ship near it, no panel over it, on the field.</summary>
-    Vector2 FreeSpot() { for (int i = 0; i < 4000; i++) { var p = new Vector2(Any(60, Size.X - 60), Any(80, Size.Y - 60)); if (Clear(p) && _c.FieldAt(p).Length() < SpaceLook.FieldRadius - 700 && _c.Nearest(p) < 0 && _c.Scene.Ships.All(s => !s.Node.Visible || Spot(s.Index).DistanceTo(p) > 60) && Open(_c.FieldAt(p))) return p; } return Size / 2; }
+    Vector2 FreeSpot() { for (int i = 0; i < 4000; i++) { var p = new Vector2(Any(60, Size.X - 60), Any(80, Size.Y - 60)); if (Clear(p) && _c.FieldAt(p).Length() < _c.Scene.Radius - 700 && _c.Nearest(p) < 0 && _c.Scene.Ships.All(s => !s.Node.Visible || Spot(s.Index).DistanceTo(p) > 60) && Open(_c.FieldAt(p))) return p; } return Size / 2; }
     /// <summary>Room to stand there: the rules move an end that lies in a rock or too near another ship, and the picture shows that; here it would only blur what is checked.</summary>
     bool Open(Vector3 at) => View.Scene.Rocks.All(r => r.Circles.All(c => SpaceLog.Place(c.X, c.Y).DistanceTo(at) > c.R / 1000f + 700)) && View.Ships.All(s => SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm).DistanceTo(at) > 1200 && (s.Order == null || s.Order.Points.All(q => SpaceLog.Place(q.X, q.Y).DistanceTo(at) > 1200)));
     static float Apart((long X, long Y) p, Vector3 at) => SpaceLog.Place(p.X, p.Y).DistanceTo(at with { Y = 0 });
@@ -302,7 +302,7 @@ public partial class SpaceFilm
         float[] far = [2000, 10000, 15000]; for (int n = (int)F("first", 0); n < (int)F("last", 100); n++)
         {
             bool arrow = n % 2 == 0; int ship = Own(n / 2 % 2); float across = far[n / 2 % 3]; string row = arrow ? "the arrow" : "the outline"; var home = _c.Scene.Ships[ship].Flight.Place(_c.Clock); Vector3 site = home;
-            for (int k = 0; k < 4000; k++) { site = home + new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)); if (site.Length() < SpaceLook.FieldRadius - 1000 && Open(site)) break; } Over(site, across, Any(-180, 180)); yield return 0; yield return 0;
+            for (int k = 0; k < 4000; k++) { site = home + new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)); if (site.Length() < _c.Scene.Radius - 1000 && Open(site)) break; } Over(site, across, Any(-180, 180)); yield return 0; yield return 0;
             foreach (int i in Choose(ship)) yield return i; foreach (int i in Go(() => Size / 2 + new Vector2(0, -20), 0.3f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; int second = 0;
             // the tap has been answered: from here on the hand is on its way to the arrow, or goes away and comes back to the outline
             if (!arrow) { foreach (int i in Go(() => Size / 2 + new Vector2(-330, 120), 0.4f)) yield return i; } var line = _c.OutlineOf(ship); var on = arrow ? default : line[_dice.RandiRange(0, line.Length - 1)].Lerp(_c.EndAt(ship), Any(0.15f, 1)); Vector2 To() => arrow ? _c.ChevronAt(ship) : on;
