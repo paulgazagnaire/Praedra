@@ -9,8 +9,9 @@
 //   node convert.js --src /path/to/logic.js          (another copy of the builders, e.g. the shared folder's)
 //   node convert.js --pull                           (copy the shared folder's current logic.js into source/ first, then convert)
 //   node convert.js --check                          (convert in memory and fail if the game's files differ: CI-style drift check)
-//   node convert.js --battle                         (the ships Paul approved for the new space battle only, 2026-12-23: from source/battle/logic.js
-//                                                     into godot/art/ships-battle/; the normal game never reads that folder. Works with --check too)
+//   node convert.js --battle                         (every ship and fighter for the new space battle only, from source/battle/logic.js into
+//                                                     godot/art/ships-battle/; the normal game never reads that folder. Works with --check too.
+//                                                     After it: node battle-guns.js, which gives the new classes their turrets in the rules' data)
 //
 // Output: godot/art/ships/<id>.pship (gzip) and godot/art/ships/index.json. File layout, version 2, little endian, gzip-wrapped:
 //   "PSHP", u16 version = 2, u16 partCount, f32 metresPerUnit
@@ -39,9 +40,10 @@ const TOLERANCE = 0.15;        // a model whose length is more than 15% off its 
 const LODS = [0.02, 0.08];
 
 const args = process.argv.slice(2), opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-// The new space battle has models of its own: the four ships Paul approved for it (card, 2026-12-23), from the frozen copy of the hull code his
-// target pictures were drawn with. The older models in godot/art/ships/ are what the normal game's windows show, so they stay untouched.
-const battle = args.includes('--battle'), BATTLE_SHIPS = ['mandate', 'writ', 'rake', 'wasp'];
+// The new space battle has models of its own, from the frozen copy of the hull code his target pictures were drawn with: first the four ships Paul
+// approved for it (card, 2026-12-23), since 2026-12-24 all the rebuilt ones ("Yes, all of them", in the battles only). The older models in
+// godot/art/ships/ are what the normal game's windows show, so they stay untouched. The four keep exactly the entries they were approved with.
+const battle = args.includes('--battle'), FIRST_FOUR = ['mandate', 'writ', 'rake', 'wasp'];
 const OUT = path.join(REPO, battle ? 'godot/art/ships-battle' : 'godot/art/ships');
 let src = opt('--src') || path.join(HERE, battle ? 'source/battle/logic.js' : 'source/logic.js');
 if (args.includes('--pull')) { fs.mkdirSync(path.join(HERE, 'source'), { recursive: true }); fs.copyFileSync(SHARED, path.join(HERE, 'source/logic.js')); src = path.join(HERE, 'source/logic.js'); }
@@ -49,7 +51,7 @@ const check = args.includes('--check');
 
 const classes = fs.readFileSync(path.join(HERE, 'classes.csv'), 'utf8').trim().split('\n').slice(1).map((l) => {
   const c = l.split(','); return { id: c[0], cls: c[1], side: c[2], kind: c[3], lore: c[4] ? parseFloat(c[4]) : null, loreSource: c.slice(5).join(',') };
-}).filter((c) => !battle || BATTLE_SHIPS.includes(c.id));
+}).filter((c) => !battle || c.id); // the harvester never enters a battle
 
 // ---- run the canvas's own code ----
 const code = fs.readFileSync(src, 'utf8');
@@ -80,26 +82,69 @@ function build(id) {
 
 // The canvas moves some hulls a little to stand in the middle of the picture. The corners in the file have moved with them; what the builders
 // wrote down (engines, dark places, guns) has not, so it is moved here. In metres.
-function stands() { const p = comp.ship.position; return [p.x, p.y, p.z].map((v) => v * CAPITAL_M_PER_UNIT); }
+function stands(M) { const p = comp.ship.position; return [p.x, p.y, p.z].map((v) => v * M); }
 
 // What the new battle's light needs to know about a hull and its builder already wrote down: where the engines burn, which places are dark
-// inside, how its paint takes the light. In metres, axes as in the file. The Mandate has no such list on the canvas (her builder is older):
-// her engine bells and her gap and launch tunnel are the numbers the canvas and the target pictures use for her.
-function light(id) {
-  const fx = comp.flx && comp.flx[id], M = CAPITAL_M_PER_UNIT, r = (v) => +v.toFixed(2), o = stands(), b2 = [o[0], o[0], o[1], o[1], o[2], o[2]];
-  if (id === 'mandate') return { engines: [[-10.62, 0, 0.735], [-10.62, 0, -0.735], [-10.62, 0, 2.2], [-10.62, 0, -2.2]].map((e) => e.map((v) => r(v * M))),
-    dark: [[-9.6, 12, -0.35, 0.35, -2.3, 2.3, 1], [6.1, 9.7, -0.6, 0.6, -1.06, 1.06, 1]].map((b) => b.map((v, i) => (i < 6 ? r(v * M) : v))), paint: null, hot: [-10.25, -10.95].map((v) => r(v * M)) };
-  const k = M / fx.sc; // the builder's own units, brought to the canvas's
-  return { engines: fx.lamps.filter((l) => l[3] === '#a9c8ff' || l[3] === '#cfe0ff').map((l) => l.slice(0, 3).map((v, i) => r(v * k + o[i]))),
-    dark: fx.boxes.slice(0, 8).map((b) => b.map((v, i) => (i < 6 ? r(v * k + b2[i]) : v))), paint: fx.pal, hot: fx.hot[0] < -1e3 ? null : fx.hot.map((v) => r(v * k + o[0])) };
+// inside, how its paint takes the light. In metres, axes as in the file. The builders from before the fleet night have no such list on the canvas:
+// their numbers are the ones the canvas's steel uses for them (logic.js "the Edict's dark places" and after it) and the bells they were built with.
+// engines of the later classes have a fourth number, how wide the bell is; jets are the soot spots round the side jets, with their size.
+const BY_HAND = { // canvas units, before the hull is moved; dark: from and to on each axis, then how dark
+  mandate: { engines: [[-10.62, 0, 0.735], [-10.62, 0, -0.735], [-10.62, 0, 2.2], [-10.62, 0, -2.2]], dark: [[-9.6, 12, -0.35, 0.35, -2.3, 2.3, 1], [6.1, 9.7, -0.6, 0.6, -1.06, 1.06, 1]], hot: [-10.25, -10.95] },
+  mandate2: { engines: [[-10.9, 0, 0, 1.3], [-10.62, 0, 2.21, 0.43], [-10.62, 0, -2.21, 0.43], [-10.62, 0, 2.955, 0.24], [-10.62, 0, -2.955, 0.24]],
+    dark: [[-9.6, 12, -0.35, 0.35, -2.3, 2.3, 1], [6.1, 9.7, -0.6, 0.6, -1.06, 1.06, 1]], hot: [-10.5, -11.5], jets: [[8.05, 0, 2.3, 0.6], [8.05, 0, -2.3, 0.6], [-6.7, 0, 2.3, 0.6], [-6.7, 0, -2.3, 0.6]] },
+  edict: { engines: [[-31.3, 0, 0, 1.38], [-31.3, 0, 2.94, 1.26], [-31.3, 0, -2.94, 1.26], [-31.3, 0, 5.46, 0.96], [-31.3, 0, -5.46, 0.96]],
+    dark: [[0, 6.55, -1.45, 1.45, -2.37, 2.37, 0.35], [6.9, 40, -0.6, 0.6, 2.9, 6.75, 0.8], [6.9, 40, -0.6, 0.6, -6.75, -2.9, 0.8], [-40, 40, -0.24, 0.24, 6.7, 7.62, 1], [-40, 40, -0.24, 0.24, -7.62, -6.7, 1],
+      [-5.52, -2.98, -1.3, 1.5, -6.35, 6.35, 0.6], [-17.85, -15.65, -1.3, 1.5, -6.35, 6.35, 0.6]], hot: [-30.9, -32.6], jets: [[28.2, 0, 7.4, 1.4], [28.2, 0, -7.4, 1.4], [-28.1, 0, 7.4, 1.4], [-28.1, 0, -7.4, 1.4]] },
+  ark: { engines: [[-14.6, -0.1, -2.55, 0.95], [-14.5, 1.4, 2.3, 0.72], [-14.5, -1.4, 2.3, 0.72]], dark: [[-3.87, -1.23, -1.87, 0.77, -0.75, 0.75, 0.6], [-13.6, 13.6, -2.36, 2.36, -0.5, 0.5, 0.75]],
+    hot: [-14.65, -15.55], jets: [[12.9, 1.74, 0.84, 0.4], [12.75, 1.9, -0.78, 0.4], [12.75, -1.1, -0.92, 0.4], [-12.9, 1.74, 1.1, 0.4], [-12.9, 1.74, -1.1, 0.4]] },
+  barricade: { engines: [[-14.9, 1.28, 1.86, 0.62], [-14.9, 1.28, 0, 0.62], [-14.9, 1.28, -1.86, 0.62], [-14.3, -1.28, 0, 0.5], [-14.3, -1.28, 1.52, 0.5]],
+    dark: [[8.8, 20, -0.8, 1.04, -1.26, 1.26, 0.55], [-3, 8.4, -0.62, 0.8, -2.29, 2.29, 0.45]], hot: [-14.7, -16.2], jets: [[13.9, 1.02, 1.62, 0.5], [13.9, 1.02, -1.62, 0.5], [13.9, -0.78, 1.62, 0.5], [13.9, -0.78, -1.62, 0.5]] },
+  jubilee: { engines: [[-4.75, 0, -1.07, 0.5], [-3.6, 0.16, 0.2, 0.52], [-3.85, -0.68, 0.5, 0.26]], dark: [[-4.6, -1.5, -1, 0.4, -0.43, 0.92, 0.45], [1.75, 2.75, -0.05, 0.15, 1.02, 3.3, 0.7]], hot: [-3.6, -4.3],
+    jets: [[-7.2, 0, 1.2, 0.24], [-3.86, 0, -1.06, 0.24], [2, 0, 0.5, 0.24], [-6.55, 0, 1.87, 0.24], [3.86, 0, 0.56, 0.24], [-3.27, 0, -1.73, 0.24], [3.3, 0, -1.05, 0.24]] },
+};
+// the colours the builders gave the light of an engine; the Grudge's lower left one is a stranger, the Ox burns warm
+const ENGINE_LIGHT = ['#a9c8ff', '#cfe0ff', '#cfe4ff', '#bfe9ff', '#bfe6ff', '#bfe0ff', '#ffd9b0', '#ffd2a0'];
+function light(id, M) {
+  const fx = comp.flx && comp.flx[id], r = (v) => +v.toFixed(2), o = stands(M), b2 = [o[0], o[0], o[1], o[1], o[2], o[2]], own = BY_HAND[id], first = FIRST_FOUR.includes(id);
+  const k = own ? M : M / fx.sc, move = (l) => l.map((v, i) => r(v * k + (i < 3 ? o[i] : 0))); // the builder's own units, brought to the canvas's
+  const lamps = own ? own.engines : fx.lamps.filter((l) => (first ? l[3] === '#a9c8ff' || l[3] === '#cfe0ff' : ENGINE_LIGHT.includes(l[3]) && l[0] / fx.sc < astern())).map((l) => [...l.slice(0, 3), ...(first ? [] : [l[4] * 0.8])]);
+  const dark = own ? own.dark : fx.boxes.slice(0, 8), hot = own ? own.hot : fx.hot, jets = own ? own.jets : fx.soot;
+  return { engines: lamps.map(move), dark: dark.map((b) => b.map((v, i) => (i < 6 ? r(v * k + b2[i]) : v))), paint: own ? null : fx.pal, hot: hot[0] < -1e3 ? null : hot.map((v) => r(v * k + o[0])),
+    ...(first ? {} : { jets: (jets || []).map(move) }) };
 }
+// main engines sit in the last part of a hull; the same colours further forward are cabin lights and lift jets (canvas units, before the hull is moved)
+function astern() { const b = new THREE.Box3().setFromObject(comp.ship); return b.min.x - comp.ship.position.x + (b.max.x - b.min.x) * 0.33; }
 
 // Where the turrets stand (metres, axes as in the file) and what they are: the canvas notes every gun it mounts.
-function turrets(id) {
-  const o = stands();
-  const k = CAPITAL_M_PER_UNIT / (((comp.flx && comp.flx[id]) || {}).sc || 1), KIND = { laser: 'ciws', pulse: 'pulse' };
-  return comp.mounts.map((m) => ({ kind: KIND[m.kind] || 'heavy', at: [0, 1, 2].map((i) => Math.round(((m.bb[2 * i] + m.bb[2 * i + 1]) / 2) * k + o[i]) || 0),
+// The later builders also note what a gun turns around, where its barrels point and how many it has; the game swings it by that. "fixed": a barrel in a wall, it only follows a little.
+const BARRELS = { twin: 2, wtwin: 2, triple: 3, quad: 4, pulse: 2, cheavy: 2, cpulse: 2 }, MOST_A_TURN = 4;
+function turrets(id, M) {
+  const o = stands(M), k = M / (((comp.flx && comp.flx[id]) || {}).sc || 1), KIND = { laser: 'ciws', pulse: 'pulse', cpulse: 'pulse' };
+  if (FIRST_FOUR.includes(id)) return comp.mounts.map((m) => ({ kind: KIND[m.kind] || 'heavy', at: [0, 1, 2].map((i) => Math.round(((m.bb[2 * i] + m.bb[2 * i + 1]) / 2) * k + o[i]) || 0),
     box: m.bb.map((v, i) => +(v * k + o[i >> 1]).toFixed(1) || 0) })); // box: from and to on each axis, so that the game can find a turret's faces in the hull and swing it
+  const count = {}, all = [], small = M < CAPITAL_M_PER_UNIT, r1 = (v) => +v.toFixed(small ? 2 : 1) || 0;
+  for (const m of comp.mounts) {
+    if (m.kind === 'bomb') continue; // it shells planets, it has no part in a battle
+    const kind = KIND[m.kind] || 'heavy', eye = m.eye && m.eye.map((v, i) => v * k + o[i]), casemate = m.eye && m.axis === null; let barrels = m.n || (casemate && !m.F ? 3 : BARRELS[m.kind]);
+    const box = m.bb[1] > m.bb[0] ? m.bb.map((v, i) => v * k + o[i >> 1]) : [-20, 0, -5, 5, -9, 9].map((v, i) => v + eye[i >> 1]); // the Indenture's bow guns are built into a plate and have no box of their own
+    let F = m.F || (casemate ? [1, 0, 0] : null); const flat = F && Math.hypot(F[0], F[2]);
+    // a row of many barrels in one wall is several guns to the rules: they fire one pair after another
+    const parts = barrels > MOST_A_TURN ? barrels / 2 : 1, ax = Math.abs(F ? F[0] : 0) > 0.7 ? 2 : 0; barrels /= parts;
+    for (let p = 0; p < parts; p++) {
+      const b = box.slice(), w = (box[2 * ax + 1] - box[2 * ax]) / parts, e = eye && eye.slice(); if (parts > 1) { b[2 * ax] = box[2 * ax] + p * w; b[2 * ax + 1] = b[2 * ax] + w; e[ax] = b[2 * ax] + w / 2; }
+      if (e && !m.axis) for (const i of [0, 2]) if (F && Math.abs(F[i]) > 0.7) e[i] = F[i] > 0 ? b[2 * i] : b[2 * i + 1]; // a fixed barrel hangs in its wall, the builder noted its mouth
+      const at = [0, 1, 2].map((i) => +((b[2 * i] + b[2 * i + 1]) / 2).toFixed(small ? 2 : 0) || 0), letter = kind[0]; count[letter] = (count[letter] || 0) + 1;
+      all.push({ id: letter + count[letter], kind, at, box: b.map(r1), barrels, ...(e ? { pivot: e.map(r1) } : {}), ...(F ? { ahead: [F[0] / flat, F[1] / flat, F[2] / flat].map((v) => +v.toFixed(3) || 0) } : {}),
+        ...(m.eye && !m.axis ? { fixed: true } : {}), on: on(m, at, F, id) });
+    }
+  }
+  return all;
+}
+// roof, belly, wall or bow, as the rules' data has it
+function on(m, at, F, id) {
+  const up = m.axis ? m.axis[1] : 0; if (up > 0.5) return 'roof'; if (up < -0.5) return 'belly'; if (m.axis) return 'wall'; if (m.eye) return F && F[0] > 0.7 ? 'bow' : 'wall';
+  if (m.kind === 'wtwin') return 'wall'; const b = new THREE.Box3().setFromObject(comp.ship), middle = (b.min.y + b.max.y) / 2 * CAPITAL_M_PER_UNIT, high = (b.max.y - b.min.y) * CAPITAL_M_PER_UNIT;
+  return at[1] > middle + high * 0.12 ? 'roof' : at[1] < middle - high * 0.12 ? 'belly' : Math.abs(at[0]) > b.max.x * CAPITAL_M_PER_UNIT * 0.8 ? 'bow' : 'wall';
 }
 
 const srgb = (c) => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); };
@@ -174,11 +219,11 @@ for (const c of classes) {
   index.classes.push({ class: c.cls, side: c.side, kind: c.kind, model: c.id + '.pship', standIn: false, triangles: r.tris, lodTriangles: r.lodTris, vertices: r.verts, bytes: r.gz.length,
     metresPerUnit: +mpu.toFixed(4), lengthM: +L.toFixed(1), widthM: +(r.size[2] * mpu).toFixed(1), heightM: +(r.size[1] * mpu).toFixed(1),
     loreLengthM: c.lore, lengthOffLore: +off.toFixed(3), flag: Math.abs(off) > TOLERANCE ? 'length off lore by more than 15%' : null, loreSource: c.loreSource,
-    turningRing: parts.some((p) => p.kind >= 2), ...(battle ? { light: light(c.id), turrets: turrets(c.id) } : {}) });
+    turningRing: parts.some((p) => p.kind >= 2), ...(battle ? { light: light(c.id, mpu), turrets: turrets(c.id, mpu) } : {}) });
   console.log(c.id.padEnd(11), String(r.tris).padStart(6), 'tris (far ' + r.lodTris.join(', ') + ')', String(r.verts).padStart(6), 'verts', String(r.gz.length).padStart(8), 'bytes',
     L.toFixed(0).padStart(5), 'm long (lore ' + c.lore + ')', Math.abs(off) > TOLERANCE ? '  <-- ' + (off * 100).toFixed(0) + '%' : '');
 }
-const json = JSON.stringify(index, null, 1) + '\n';
+let json = JSON.stringify(index, null, 1) + '\n'; if (battle) json = json.replace(/\[[-\d.,\s]+\]/g, (a) => a.replace(/\s+/g, ' ').replace('[ ', '[').replace(' ]', ']')); // a list of numbers on one line
 if (check) {
   const old = fs.existsSync(path.join(OUT, 'index.json')) ? fs.readFileSync(path.join(OUT, 'index.json'), 'utf8') : '';
   if (old !== json) { drift++; console.log('DIFFERS: index.json'); }

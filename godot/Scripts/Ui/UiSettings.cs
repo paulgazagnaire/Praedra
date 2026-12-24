@@ -24,6 +24,8 @@ public static class UiSettings
     public static bool PauseEnemyAtMine, PauseUprising, PauseSensors, PauseCompleted, PauseMission;
     /// <summary>Stop when Needs you starts showing "Your capital X is threatened" (Paul 2026-11-24 picked "Pause, on").</summary>
     public static bool PauseCapitalThreat = true;
+    /// <summary>Stop when an enemy fleet that attacked you runs, with the card to pursue it. Off: enemies that run are let go. rule: m7-pursuit.</summary>
+    public static bool PausePursuit = true;
 
     public static void Load()
     {
@@ -40,6 +42,7 @@ public static class UiSettings
         PauseCompleted = (bool)c.GetValue("pause", "completed", false);
         PauseMission = (bool)c.GetValue("pause", "mission", false);
         PauseCapitalThreat = (bool)c.GetValue("pause", "capital_threat", true);
+        PausePursuit = (bool)c.GetValue("pause", "pursuit", true);
         ShowDeliveries = (bool)c.GetValue("map", "deliveries", true);
     }
 
@@ -57,6 +60,7 @@ public static class UiSettings
         c.SetValue("pause", "completed", PauseCompleted);
         c.SetValue("pause", "mission", PauseMission);
         c.SetValue("pause", "capital_threat", PauseCapitalThreat);
+        c.SetValue("pause", "pursuit", PausePursuit);
         c.SetValue("map", "deliveries", ShowDeliveries);
         var err = c.Save(Path);
         if (err != Error.Ok) GD.PrintErr($"Could not save the settings: {err}");
