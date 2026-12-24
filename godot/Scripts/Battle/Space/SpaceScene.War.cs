@@ -154,6 +154,15 @@ public partial class SpaceScene
 
     readonly Vector4[] _scars = new Vector4[16], _ripples = new Vector4[4]; readonly float[] _scarHeat = new float[16], _lampsOn = new float[8]; readonly Vector2[] _rippleHow = new Vector2[4];
 
+    readonly Vector4[] _gunAt = new Vector4[SpaceGuns.Most]; readonly Vector2[] _gunKick = new Vector2[SpaceGuns.Most];
+    /// <summary>Its turrets point where they point, and the barrels that have just fired slide home (checks G1, G3).</summary>
+    void Guns(SpaceShip s, float t)
+    {
+        var guns = s.Kind.Turrets; int n = Math.Min(guns.Length, SpaceGuns.Most);
+        for (int g = 0; g < n; g++) { var (turn, kick) = _war.Stands(s.Index, g, t); var q = guns[g]; _gunAt[g] = new Vector4(q.Pivot.X, q.Pivot.Z, MathF.Cos(turn), MathF.Sin(turn)); _gunKick[g] = new Vector2(q.Ahead.X, q.Ahead.Z) * (q.Kind == "heavy" ? q.Long * 0.17f * kick : 0); }
+        var wreck = _wreckage.Find(w => w.S == s); foreach (var m in wreck == null ? [s.Hull, s.Lit] : new[] { s.Hull, s.Lit, wreck.Hull[0], wreck.Hull[1], wreck.Lit[0], wreck.Lit[1] }) { m.SetShaderParameter("gun_at", _gunAt); m.SetShaderParameter("gun_kick", _gunKick); m.SetShaderParameter("gun_n", n); }
+    }
+
     /// <summary>What the fight has done to a ship: scars, dark sections, smoke, fires, engines that stutter (checks H3, L14), the ripple over its shield and the flicker when that fails (H2), how much of it is in sight.</summary>
     void State(SpaceShip s, float t)
     {
@@ -182,6 +191,7 @@ public partial class SpaceScene
             float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = H(i + (int)(t * 11), k) < on ? 1 : 0.12f; _lampsOn[k] = on * (1 - pulse[k]);
         }
         var m = s.Hull; m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_heat", _scarHeat); m.SetShaderParameter("scar_n", n); m.SetShaderParameter("ripples", _ripples); m.SetShaderParameter("ripple_how", _rippleHow); m.SetShaderParameter("flicker", flick); m.SetShaderParameter("there", shown); m.SetShaderParameter("burnt", dying < 0 ? 0.55f * Soft(0.55f, 0.08f, hull) : 0.55f + 0.15f * Soft(0, die.Burn, dying));
+        Guns(s, die == null ? t : Math.Min(t, die.At));
         s.Lit.SetShaderParameter("lamps", _lampsOn); s.Lit.SetShaderParameter("there", shown);
         if (flick > 0.05f && Parts.FireLight) Field.Light(s.Node.Position, PaleShield * 5 * flick, len * 0.8f);
         // smoke that stays, from the moment it is hurt; two fires that keep burning, from the moment it is broken
@@ -276,9 +286,10 @@ public partial class SpaceScene
                 Bursts.Ball(mid + o * r * grow + drift, r * big * (0.55f + 0.45f * grow) * (1 + 0.06f * a), Soot.Lerp(Ash, Soft(1, 6, a)), left * Math.Min(1, 0.4f + a * 6), heat, H(seed, i + 150), Curve(a, [0, 0.5f, 2.5f, 8], [0, 0.10f, 0.30f, 0.85f]), a * 0.06f + i);
             }
         }
-        float white = Curve(age, [0, 0.10f, 0.5f, 1.0f], [1, 0.9f, 0.35f, 0]); if (white > 0) Fx.Glow(mid, r * 0.95f, new Vector3(1.5f, 1.25f, 0.85f) * white, 0.8f, r * 0.4f); if (age < 0.14f) Fx.Glow(mid, wide * 1.5f, new Vector3(3.2f, 2.8f, 2.1f) * (1 - age / 0.14f), 1.2f, r);
+        bool small = wide < 350; // a small ship: hardly any halo, or it hangs there like a lamp in fog; the gas under it takes the light instead
+        float white = Curve(age, [0, 0.10f, 0.5f, 1.0f], [1, 0.9f, 0.35f, 0]); if (white > 0) Fx.Glow(mid, r * 0.95f, new Vector3(1.5f, 1.25f, 0.85f) * white, 0.8f, r * 0.4f); if (age < 0.14f) Fx.Glow(mid, wide * (small ? 0.62f : 1.5f), new Vector3(3.2f, 2.8f, 2.1f) * (1 - age / 0.14f), 1.2f, r);
         float light = age < 0.06f ? 1 : MathF.Pow(Math.Max(0, 1 - age / 1.9f), 1.8f);
-        if (light > 0.003f) { Fx.Glow(mid, wide * 1.7f, new Vector3(1.0f, 0.74f, 0.38f) * light, 0.1f, r); if (Parts.FireLight) Field.Light(mid, FireLight * 44 * light, wide * 1.5f); Lamp(mid + Vector3.Up * r * 0.8f, FireLight, 60 * light, wide * 4); }
+        if (light > 0.003f) { if (!small) Fx.Glow(mid, wide * 1.7f, new Vector3(1.0f, 0.74f, 0.38f) * light, 0.1f, r); if (Parts.FireLight) Field.Light(mid, FireLight * (small ? 62 : 44) * light, small ? wide * 1.35f + 180 : wide * 1.5f); Lamp(mid + Vector3.Up * r * 0.8f, FireLight, 60 * light, wide * 4); }
         // the hole in the gas: torn open at once, with hardly a rim (a bright one is a ring that runs out of an explosion, which we do not want), and closed again after its own time
         float open = Curve(age, [0, 0.25f, closes * 0.45f, closes], [0.2f, 1, 0.8f, 0]); // of four holes that run into one another, so that no clean ring is drawn
         for (int i = 0; i < 4 && open > 0; i++) { float a = i * 1.7f + H(seed, 300) * 6, far = i == 0 ? 0 : wide * (0.20f + 0.18f * H(seed, i + 310)); Field.Hole(mid + (along * MathF.Cos(a) + side * MathF.Sin(a)) * far, wide * (i == 0 ? 0.70f : 0.34f + 0.26f * H(seed, i + 320)) * Curve(age, [0, 0.5f, closes], [0.3f, 1, 1.12f]), open * (i == 0 ? 0.9f : 0.6f), i == 0 ? 0 : Curve(age, [0, 0.4f, closes * 0.3f, closes * 0.8f], [0, 0.14f, 0.12f, 0])); }

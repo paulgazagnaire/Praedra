@@ -27,6 +27,9 @@ public sealed class SpaceWar
     public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
+    /// <summary>One swing of a turret: when it begins, how long it takes, the way it points then (on the field; zero = back to where it rests) and when it fires (check G1).</summary>
+    public readonly record struct Swing(float At, float Takes, Vector3 Way, float Fires);
+    readonly List<Swing>[][] _swings; readonly Dictionary<string, int>[] _guns;
     float _longest = 1;
 
     /// <summary>How a ship dies, by its size (the table under check L20): how long fires run along it, how many pods leave, how wide the burst is, in how many seconds the hole in the gas closes. Cut: where it breaks, metres astern of its middle.</summary>
@@ -37,7 +40,9 @@ public sealed class SpaceWar
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
         _f = flights; _k = kinds; int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
+        _guns = Enumerable.Range(0, n).Select(i => Guns(log.Ships[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots) Turns.Add(Make(log, s));
+        foreach (var turn in Turns) Swings(turn);
         for (int i = 0; i < n; i++) Judge(log, i);
     }
 
@@ -45,8 +50,8 @@ public sealed class SpaceWar
 
     Turn Make(SpaceLog log, SpaceLog.Shot s)
     {
-        var kind = _k[s.From]; var mount = Mount(log.Ships[s.From], kind, s.Mount); var at = _f[s.From].Pose(s.Fired); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
-        var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = mount + at.Basis.Transposed() * aim * (s.Gun == SpaceLog.Gun.Heavy ? 24 : 7);
+        var gun = Gun(s); var mount = gun.Pivot; var at = _f[s.From].Pose(s.Fired); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
+        var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim));
         Round[] rounds; float until;
         if (s.Gun == SpaceLog.Gun.Ciws) { rounds = Slugs(s, muzzle, seed); until = rounds.Max(r => r.Ends) + 0.5f; }
         else
@@ -83,11 +88,30 @@ public sealed class SpaceWar
         return all;
     }
 
-    /// <summary>Where a turret stands on the drawn hull: the one of the model nearest to the log's.</summary>
-    static Vector3 Mount(SpaceLog.Ship ship, SpaceShips.Kind k, string id)
+    /// <summary>Which turret of the model each turret of the log is: the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
+    static Dictionary<string, int> Guns(SpaceLog.Ship ship, SpaceShips.Kind k)
     {
-        if (!ship.Turrets.TryGetValue(id, out var t)) return new Vector3(0, k.Size.Y * 0.4f, 0);
-        return k.Turrets.Select(q => q.At).MinBy(p => new Vector2(p.X - t.Across, p.Z + t.Along).Length() + ((p.Y < 0) == t.Belly ? 0 : 20));
+        var map = new Dictionary<string, int>(StringComparer.Ordinal); if (ship.Turrets.Count == 0 || k.Turrets.Length == 0) return map; Vector2 a = default, b = default; foreach (var t in ship.Turrets.Values) a += new Vector2(t.Across, -t.Along) / ship.Turrets.Count; foreach (var g in k.Turrets) b += new Vector2(g.At.X, g.At.Z) / k.Turrets.Length; if (ship.Turrets.Count != k.Turrets.Length) b = a;
+        float middle = k.Turrets.Average(g => g.At.Y); foreach (var (id, t) in ship.Turrets.OrderBy(q => q.Key, StringComparer.Ordinal)) map[id] = Enumerable.Range(0, k.Turrets.Length).MinBy(i => (new Vector2(k.Turrets[i].At.X, k.Turrets[i].At.Z) - b - new Vector2(t.Across, -t.Along) + a).Length() + (k.Turrets[i].At.Y < middle == t.Belly ? 0 : 20) + (map.ContainsValue(i) ? 5 : 0));
+        return map;
+    }
+    SpaceGuns.Gun Gun(SpaceLog.Shot s) => _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? _k[s.From].Turrets[g] : new SpaceGuns.Gun("heavy", default, new Vector3(0, _k[s.From].Size.Y * 0.4f, 0), Vector3.Forward, 24, 180);
+
+    /// <summary>A turret begins to swing when the log says it aims, points at its target when it fires, stays there, and goes back to its rest when nothing follows for some seconds.</summary>
+    void Swings(Turn turn)
+    {
+        var s = turn.Shot; if (!_guns[s.From].TryGetValue(s.Mount ?? "", out int g)) return; var l = _swings[s.From][g]; bool ciws = s.Gun == SpaceLog.Gun.Ciws; float last = l.Count > 0 ? l[^1].Fires : -99, begins = s.Turned >= 0 && s.Turned < s.Fired ? s.Turned : s.Fired - (ciws ? 0.5f : 1.5f);
+        if (l.Count > 0) { if (begins - last > 8) l.Add(new Swing(last + 5, 2.5f, Vector3.Zero, last)); else begins = Math.Max(begins, last + (ciws ? 0.6f : 0.1f)); }
+        l.Add(new Swing(begins, Math.Clamp(s.Fired - begins - 0.1f, 0.15f, 1.35f), turn.Way, s.Fired));
+    }
+
+    /// <summary>How a turret stands at this moment: how far it has turned (radians) and how far its barrels have slid back (0 to 1).</summary>
+    public (float Turn, float Kick) Stands(int ship, int gun, float t)
+    {
+        var l = _swings[ship][gun]; int lo = 0, hi = l.Count; while (lo < hi) { int m = (lo + hi) / 2; if (l[m].At <= t) lo = m + 1; else hi = m; } if (lo == 0) return (0, 0);
+        var now = l[lo - 1]; var g = _k[ship].Turrets[gun]; var back = _f[ship].Pose(t).Basis.Transposed(); float Goal(Swing w) => w.Way == Vector3.Zero ? 0 : g.Turn(back * w.Way);
+        float from = lo > 1 ? Goal(l[lo - 2]) : 0, turn = from + Mathf.AngleDifference(from, Goal(now)) * Mathf.SmoothStep(0, 1, Math.Clamp((t - now.At) / now.Takes, 0, 1)), since = t - (t >= now.Fires ? now.Fires : lo > 1 ? l[lo - 2].Fires : -99);
+        return (turn, since < 0 || since > 0.8f ? 0 : since < 0.05f ? since / 0.05f : MathF.Pow(1 - (since - 0.05f) / 0.75f, 1.6f));
     }
 
     void Judge(SpaceLog log, int i)

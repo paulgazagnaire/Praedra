@@ -224,7 +224,7 @@ public partial class SpaceScene : Node3D
     public void Advance(float dt, bool frozen = false)
     {
         Now += dt; Place(); float t = Now;
-        float dot = Math.Max(2, MathF.Round(2 * Size().X / 1920f * Parts.Sharp)); foreach (var m in _gasSeen) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("drift", t); }
+        float dot = Math.Max(2, MathF.Round(2 * Wide / 1920f * Parts.Sharp)); foreach (var m in _gasSeen) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("drift", t); }
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
         foreach (var s in Ships) s.Pose(t, frozen ? 0 : 1);
@@ -233,9 +233,13 @@ public partial class SpaceScene : Node3D
         foreach (var s in Ships) if (s.Node.Visible) { if (s.Flight != null) Fly(s, t); else Engines(s); }
         Hang();
         Fx.End(); Bursts.End(); Field.End();
-        float scale = Size().X / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
+        float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
         _lines.Follow(Mathf.DegToRad(Turn), scale, metre, dt, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, dt, Ships, _lines);
     }
+
+    /// <summary>For stills that are only a cut from a bigger picture: how many pixels wide that one is, so that lines and dots are as thick as there (0: the picture is whole).</summary>
+    public float CutFrom;
+    float Wide => CutFrom > 0 ? CutFrom : Size().X;
 
     Vector2 Size() { var vp = GetViewport(); return vp is Window w ? w.Size : vp.GetVisibleRect().Size; }
 

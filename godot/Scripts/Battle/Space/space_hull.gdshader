@@ -33,6 +33,7 @@ uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse 
 uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
 uniform float there = 1.0;              // 0 to 1: it fades into sight
 uniform float burnt = 0.0;              // a wreck is black
+#include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
 #endif
 #ifdef WRECK
 uniform float cut = 0.0;                // the hull is broken here (units along the ship)
@@ -59,6 +60,9 @@ float grazed(float nl) { return nl * mix(graze, 1.0, smoothstep(0.25, 0.70, nl))
 void vertex() {
 	v_p = VERTEX / UNIT;
 	v_n = NORMAL;
+#ifdef WAR
+	swing(VERTEX, NORMAL, COLOR.a);
+#endif
 }
 
 void fragment() {

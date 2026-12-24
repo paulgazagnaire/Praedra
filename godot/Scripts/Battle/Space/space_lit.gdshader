@@ -9,9 +9,15 @@ uniform float engines_on = 1.0;
 uniform float lamps[8];           // how bright the lamps of each eighth of the ship are, from bow to stern
 uniform float long_half = 1.0;    // half its length (units)
 uniform float there = 1.0;
+#include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
 #endif
 varying vec3 v_p;
-void vertex() { v_p = VERTEX / UNIT; }
+void vertex() {
+	v_p = VERTEX / UNIT;
+#ifdef WAR
+	swing(VERTEX, NORMAL, COLOR.a);
+#endif
+}
 #ifdef WRECK
 uniform float cut = 0.0;
 uniform float half_side = 1.0;

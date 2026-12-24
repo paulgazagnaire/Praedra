@@ -78,22 +78,28 @@ function build(id) {
   return parts;
 }
 
+// The canvas moves some hulls a little to stand in the middle of the picture. The corners in the file have moved with them; what the builders
+// wrote down (engines, dark places, guns) has not, so it is moved here. In metres.
+function stands() { const p = comp.ship.position; return [p.x, p.y, p.z].map((v) => v * CAPITAL_M_PER_UNIT); }
+
 // What the new battle's light needs to know about a hull and its builder already wrote down: where the engines burn, which places are dark
 // inside, how its paint takes the light. In metres, axes as in the file. The Mandate has no such list on the canvas (her builder is older):
 // her engine bells and her gap and launch tunnel are the numbers the canvas and the target pictures use for her.
 function light(id) {
-  const fx = comp.flx && comp.flx[id], M = CAPITAL_M_PER_UNIT, r = (v) => +v.toFixed(2);
+  const fx = comp.flx && comp.flx[id], M = CAPITAL_M_PER_UNIT, r = (v) => +v.toFixed(2), o = stands(), b2 = [o[0], o[0], o[1], o[1], o[2], o[2]];
   if (id === 'mandate') return { engines: [[-10.62, 0, 0.735], [-10.62, 0, -0.735], [-10.62, 0, 2.2], [-10.62, 0, -2.2]].map((e) => e.map((v) => r(v * M))),
     dark: [[-9.6, 12, -0.35, 0.35, -2.3, 2.3, 1], [6.1, 9.7, -0.6, 0.6, -1.06, 1.06, 1]].map((b) => b.map((v, i) => (i < 6 ? r(v * M) : v))), paint: null, hot: [-10.25, -10.95].map((v) => r(v * M)) };
   const k = M / fx.sc; // the builder's own units, brought to the canvas's
-  return { engines: fx.lamps.filter((l) => l[3] === '#a9c8ff' || l[3] === '#cfe0ff').map((l) => l.slice(0, 3).map((v) => r(v * k))),
-    dark: fx.boxes.slice(0, 8).map((b) => b.map((v, i) => (i < 6 ? r(v * k) : v))), paint: fx.pal, hot: fx.hot[0] < -1e3 ? null : fx.hot.map((v) => r(v * k)) };
+  return { engines: fx.lamps.filter((l) => l[3] === '#a9c8ff' || l[3] === '#cfe0ff').map((l) => l.slice(0, 3).map((v, i) => r(v * k + o[i]))),
+    dark: fx.boxes.slice(0, 8).map((b) => b.map((v, i) => (i < 6 ? r(v * k + b2[i]) : v))), paint: fx.pal, hot: fx.hot[0] < -1e3 ? null : fx.hot.map((v) => r(v * k + o[0])) };
 }
 
 // Where the turrets stand (metres, axes as in the file) and what they are: the canvas notes every gun it mounts.
 function turrets(id) {
+  const o = stands();
   const k = CAPITAL_M_PER_UNIT / (((comp.flx && comp.flx[id]) || {}).sc || 1), KIND = { laser: 'ciws', pulse: 'pulse' };
-  return comp.mounts.map((m) => ({ kind: KIND[m.kind] || 'heavy', at: [0, 1, 2].map((i) => Math.round(((m.bb[2 * i] + m.bb[2 * i + 1]) / 2) * k) || 0) }));
+  return comp.mounts.map((m) => ({ kind: KIND[m.kind] || 'heavy', at: [0, 1, 2].map((i) => Math.round(((m.bb[2 * i] + m.bb[2 * i + 1]) / 2) * k + o[i]) || 0),
+    box: m.bb.map((v, i) => +(v * k + o[i >> 1]).toFixed(1) || 0) })); // box: from and to on each axis, so that the game can find a turret's faces in the hull and swing it
 }
 
 const srgb = (c) => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); };
