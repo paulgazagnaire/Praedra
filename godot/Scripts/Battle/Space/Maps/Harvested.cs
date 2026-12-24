@@ -12,39 +12,18 @@ public sealed class Harvested : SpaceMap
     public override string Title => "The Harvested World";
     public override string Words => "Ribs of a dead world make long lanes. You see along your own; every gap to the next lies under fire.";
 
-    public override SunLook Sun { get; } = new() { From = 62, Up = 23, Colour = new(1.0f, 0.94f, 0.88f), Strength = 1.16f, Above = new(0.070f, 0.074f, 0.084f), Below = new(0.088f, 0.050f, 0.044f) };
-    public override GasLook Gas { get; } = new() { Deep = new(0.0040f, 0.0038f, 0.0046f), Middle = new(0.0230f, 0.0212f, 0.0218f), Bright = new(0.105f, 0.098f, 0.095f), Amount = 0.7f, Open = 0.68f, Banks = 0.75f, Shore = 0.16f, Seed = 47, Veils = 0.6f, VeilColour = new(0.020f, 0.013f, 0.014f) };
+    /// <summary>Low, through sulphur dust.</summary>
+    public override SunLook Sun { get; } = new() { From = 62, Up = 20, Colour = new(1.0f, 0.90f, 0.62f), Strength = 1.25f, Above = new(0.060f, 0.058f, 0.050f), Below = new(0.105f, 0.082f, 0.034f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0060f, 0.0052f, 0.0034f), Middle = new(0.0300f, 0.0250f, 0.0105f), Bright = new(0.160f, 0.128f, 0.042f), Amount = 0.35f, Open = 0.84f, Banks = 0.75f, Shore = 0.18f, Seed = 47, Veils = 0 };
 
-    static readonly Vector3 Across = new Vector3(0.82f, 0.30f, -0.48f).Normalized(); // the machines went round the planet at right angles to this
-    /// <summary>What the machines have left: seven cuts side by side, half round the globe, with steps down to a floor that still glows.</summary>
-    static (Vector3, float) Cut(Vector3 q, Vector3 c, float high)
-    {
-        float wob = SpaceNoise.Cloud(q * 9, 4) - 0.5f, slow = SpaceNoise.Cloud(q * 2.2f + Vector3.One * 7, 3) - 0.5f; var ash = Ash(q, c); (Vector3, float)? best = null;
-        // eight long cuts, no two of one width, and three younger ones across them
-        for (int i = 0; i < Cuts.Length; i++)
-        {
-            var (way, at, half, from, to) = Cuts[i]; float s = q.Dot(way) - at + 0.012f * wob + 0.03f * slow; if (MathF.Abs(s) > half * 1.6f) continue; var along = way.Cross(Vector3.Up).Normalized(); float a = MathF.Atan2(q.Dot(along.Cross(way)), q.Dot(along)), end = Math.Min(a - from, to - a) * 5; if (end < -0.4f) continue;
-            float d = Math.Min((half - MathF.Abs(s)) / half, end); if (d <= 0) { ash *= 1 - 0.35f * SpaceNoise.Step(-0.4f, 0, d); high += 0.10f * SpaceNoise.Step(-0.4f, 0, d); continue; }
-            // steps down to a floor of broken rock, tracks along it, and here and there what still glows
-            float f = MathF.Pow(d, 0.8f) * Steps; int step = (int)f; float edge = f - step, track = 0.5f + 0.5f * MathF.Sin(s * 900), torn = SpaceNoise.Cloud(q * 40, 3), vein = SpaceNoise.Ridge(q * 21 + Vector3.One * i, 4), where = SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(q * 5 + Vector3.One * 3, 3));
-            var rock = new Vector3(0.070f, 0.058f, 0.055f) * (1.35f - 0.14f * step + 0.9f * (torn - 0.5f)) * (0.45f + 0.55f * SpaceNoise.Step(0, 0.3f, edge)); if (step >= Steps - 2) rock *= 0.72f + 0.3f * track; float glow = SpaceNoise.Step(0.66f, 0.86f, vein) * where * SpaceNoise.Step(0.60f, 0.95f, d);
-            best = (rock.Lerp(new Vector3(0.30f, 0.026f, 0.014f), glow), high - 0.60f * (step + SpaceNoise.Step(0, 0.3f, edge)) / Steps - 0.1f + 0.05f * torn);
-        }
-        return best ?? (ash, high);
-    }
-    const int Steps = 6;
-    static readonly (Vector3 Way, float At, float Half, float From, float To)[] Cuts = Many();
-    static (Vector3, float, float, float, float)[] Many()
-    {
-        var all = new List<(Vector3, float, float, float, float)>(); var r = SpaceLook.Rng(19); float R() => (float)r(); float at = -0.70f; for (int i = 0; i < 8; i++) { float half = 0.030f + 0.042f * R(); at += half; all.Add(((Across + new Vector3(0.05f, 0, 0.09f) * (R() - 0.5f)).Normalized(), at, half, 0.2f + 0.95f * R(), 1.85f + 1.1f * R())); at += half + 0.045f + 0.06f * R(); }
-        var other = new Vector3(0.35f, 0.55f, 0.76f).Normalized(); all.Add((other, 0.52f, 0.040f, 1.0f, 2.3f)); all.Add((other, 0.70f, 0.026f, 0.7f, 1.9f)); all.Add((other, 0.24f, 0.022f, 1.3f, 2.6f)); return all.ToArray();
-    }
-    static Vector3 Ash(Vector3 q, Vector3 c) => c.Lerp(new Vector3(0.125f, 0.119f, 0.117f) * (0.45f + 1.1f * SpaceNoise.Cloud(q * 12, 5)), 0.60f);
+    static readonly Vector3 World = new(-5000, -62000, -3000); const float Radius = 46000; static readonly Vector2 Across = new Vector2(0.86f, -0.51f).Normalized(); // on the world's map: from one cut to the next
+    /// <summary>The cuts: middle (kilometres across), half the width, from and to (kilometres along). They lie side by side, right under the battle; the last is where the machine still works.</summary>
+    static readonly Vector4[] Cuts = Many();
+    static Vector4[] Many() { var all = new List<Vector4>(); var r = SpaceLook.Rng(19); float R() => (float)r(); float at = -24; while (at < 22 && all.Count < 12) { float half = 1.25f + 0.85f * R(); at += half; all.Add(new Vector4(at, half, -34 + 12 * R() * R(), 34 - 26 * R() * R())); at += half + 0.7f + 1.1f * R(); } return all.ToArray(); }
 
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.016f, 0.015f, 0.018f), new Vector3(0.026f, 0.010f, 0.010f), 53, 0.8f); sky.Far = far; sky.StarsSeen = seen; sky.Stars = new StarsLook { Many = 9000, Bright = 0.8f };
-        sky.Add(new SpacePlanet { At = new Vector3(-5000, -53000, -14000), Radius = 39500, Kind = PlanetKind.Dry, Seed = 61, Scale = 1.8f, Mountains = 0.9f, Craters = 0.1f, Clouds = 0, Air = Ink.Of("#6b5a56"), AirWide = 1.5f, Dusk = Ink.Of("#5a2a26"), Bright = 1.15f, Colours = [Ink.Of("#26201d"), Ink.Of("#57493e"), Ink.Of("#83725f"), Ink.Of("#a3937c"), Ink.Of("#c2b59e")], Marked = Cut, Embers = 0.55f });
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.030f, 0.024f, 0.008f), new Vector3(0.022f, 0.012f, 0.007f), 53, 0.8f); sky.Far = far; sky.StarsSeen = seen; sky.Stars = new StarsLook { Many = 7000, Bright = 0.7f };
     }
 
     static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.09f, 0.062f, 0.050f), Dust = new(0.27f, 0.26f, 0.25f), Dusty = 0.8f, Fill = 0.1f, Sun = 4.6f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = SpaceBuilt.Crust;
@@ -64,8 +43,10 @@ public sealed class Harvested : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.255f, 0.245f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
-        var f = Shapes.Value; var haze = new Vector3(0.010f, 0.0085f, 0.0090f); float P = seen.Wide ? WidePlaces : 1;
+        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.SetShaderParameter("across", Across); world.SetShaderParameter("cuts", Cuts); world.SetShaderParameter("cut_n", Cuts.Length);
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.150f, 0.118f, 0.036f), 0.40f));
+        SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
+        var f = Shapes.Value; var haze = new Vector3(0.085f, 0.068f, 0.024f); float P = seen.Wide ? WidePlaces : 1;
         foreach (var (w, e, n, deep, size, h, roll) in new[] { (3, -7200f, 4600f, 2600f, 1.5f, 50f, 20f), (0, 7000f, -5600f, 2200f, 1.4f, 230f, -26f), (1, 6200f, 5200f, 3400f, 1.9f, 320f, 34f), (4, -4700f, -4800f, 1700f, 1.4f, 110f, 14f), (3, -2600f, 5200f, 4700f, 2.2f, 75f, -30f), (4, 900f, -5200f, 2400f, 1.8f, 200f, 30f), (2, 3000f, 3900f, 1900f, 1.3f, 15f, -34f), (0, -9500f, -1500f, 5200f, 2.4f, 5f, 38f) })
             SpaceBuilt.Below(root, seen, f[w * 2], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll));
     }

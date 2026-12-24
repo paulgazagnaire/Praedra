@@ -19,6 +19,9 @@ public sealed class SpaceKit
     }
 
     readonly List<Vector3> _v = new(), _n = new(); readonly List<Color> _c = new(); readonly List<Vector2> _uv = new(), _uv2 = new(); readonly List<byte> _x = new(); readonly List<int> _i = new();
+    readonly List<SpaceLit> _lit = new();
+    /// <summary>A welder at work: a flame that comes and goes (it is only seen where a place asks for the lamps of the thing, <see cref="SpaceGlow.Lamps"/>).</summary>
+    public void Weld(Vector3 at, float size = 7) => _lit.Add(new SpaceLit(At * at, new Vector3(1.5f, 1.65f, 1.9f), size, 2));
     readonly Func<double> _rng; int _part; readonly List<(Vector3 At, Vector3 To, Vector3 Colour, float Far, bool Fire)> _lights = new();
     /// <summary>Where the next parts go: the kit's own axes to the thing's.</summary>
     public Transform3D At = Transform3D.Identity;
@@ -114,7 +117,7 @@ public sealed class SpaceKit
     /// <summary>A work lamp: a small bright box in a dark frame. to: where it shines.</summary>
     public void Lamp(Vector3 at, Vector3 to, float size, Color colour, float strong = 1)
     {
-        to = to.Normalized(); var x = MathF.Abs(to.Y) < 0.9f ? Vector3.Up.Cross(to).Normalized() : Vector3.Right; var y = to.Cross(x); var dark = new Paint(0.02f, 0.02f, 0.022f, 0.1f);
+        to = to.Normalized(); bool signal = colour.G < 0.3f; _lit.Add(new SpaceLit(At * (at + to * size * 0.15f), new Vector3(colour.R, colour.G, colour.B) * strong, size, signal ? 0.05f + 0.9f * SpaceLook.Hash(_lit.Count, (int)at.X, (int)at.Z) : 0)); var x = MathF.Abs(to.Y) < 0.9f ? Vector3.Up.Cross(to).Normalized() : Vector3.Right; var y = to.Cross(x); var dark = new Paint(0.02f, 0.02f, 0.022f, 0.1f);
         Block(at - to * size * 0.3f, x, y, to, new Vector3(0.62f, 0.62f, 0.3f) * size, dark, 16); Block(at + to * size * 0.02f, x, y, to, new Vector3(0.5f, 0.5f, 0.08f) * size, new Paint(colour, 0, 0, strong, 0), 32);
     }
 
@@ -179,5 +182,5 @@ public sealed class SpaceKit
     }
 
     /// <summary>The finished thing as a shape a place can put down (<see cref="SpaceBody"/>).</summary>
-    public SpaceForm Form() => SpaceForm.Of(Finish(), _v.ToArray(), _i.ToArray());
+    public SpaceForm Form() => SpaceGlow.Remember(SpaceForm.Of(Finish(), _v.ToArray(), _i.ToArray()), _lit.ToArray());
 }

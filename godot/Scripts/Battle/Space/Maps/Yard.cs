@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using static PraedraViewer.Battle.Space.SpaceYardParts;
 
@@ -11,14 +13,30 @@ public sealed class Yard : SpaceMap
     public override string Title => "The Yard";
     public override string Words => "A dock covers a big ship on three sides, and is its grave when somebody stands in the door.";
 
-    public override SunLook Sun { get; } = new() { From = 328, Up = 19, Colour = new(1.0f, 0.90f, 0.76f), Strength = 1.25f, Above = new(0.052f, 0.060f, 0.074f), Below = new(0.074f, 0.052f, 0.042f) };
-    public override GasLook Gas { get; } = new() { Deep = new(0.0085f, 0.0070f, 0.0082f), Middle = new(0.0330f, 0.0235f, 0.0225f), Bright = new(0.185f, 0.135f, 0.082f), Amount = 0.62f, Open = 0.80f, Banks = 0.7f, Shore = 0.16f, Seed = 33, Low = 150, Fade = 0.0022f, Veils = 0.5f, VeilColour = new(0.034f, 0.020f, 0.022f) };
+    /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
+    public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.0f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0030f, 0.0048f, 0.0095f), Middle = new(0.0085f, 0.0135f, 0.0240f), Bright = new(0.050f, 0.070f, 0.105f), Amount = 0.40f, Open = 0.84f, Banks = 0.7f, Shore = 0.18f, Seed = 33, Low = 150, Fade = 0.0022f, Veils = 0 };
 
+    static readonly Vector3 World = new(6000, -64000, 4000); const float Radius = 47000, Reach = 42;
+    ImageTexture _world, _works;
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.026f, 0.017f, 0.016f), new Vector3(0.012f, 0.018f, 0.024f), 29); sky.Far = far; sky.StarsSeen = seen;
-        sky.Add(new SpacePlanet { At = new Vector3(7000, -52000, -13000), Radius = 38500, Kind = PlanetKind.Sea, Seed = 41, Scale = 2.2f, Sea = 0.42f, Mountains = 0.5f, Clouds = 0.52f, Towns = 6, Bright = 1.15f, Colours = [Ink.Of("#101a1b"), Ink.Of("#2d3634"), Ink.Of("#6a5647"), Ink.Of("#9a7c60"), Ink.Of("#c7ac86")], CloudColour = Ink.Of("#e0cb98"), Air = Ink.Of("#d99a84"), AirWide = 1.7f, Dusk = Ink.Of("#6e4a3e") });
-        sky.Add(new SpaceMoon { At = new Vector3(-52000, -46000, 9000), Radius = 5200, Seed = 14, Bright = 1.3f });
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.017f, 0.034f), new Vector3(0.016f, 0.011f, 0.020f), 29); sky.Far = far; sky.StarsSeen = seen;
+        _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024);
+    }
+    /// <summary>The world below: r how densely it is built, g land over sea, b smoke, alpha its great roads. Kilometres, x to the east, y to the south.</summary>
+    static ImageTexture Built(int n)
+    {
+        var r = SpaceLook.Rng(77); float R() => (float)r(); static float Noise(Vector2 p, float z, int l) => SpaceNoise.Cloud(new Vector3(p.X, p.Y, z), l);
+        float Land(Vector2 p) { var w = new Vector2(Noise(p * 0.05f, 3, 4), Noise(p * 0.05f, 9, 4)) - Vector2.One * 0.5f; return 0.5f + 5 * (Noise(p * 0.034f + w * 1.1f, 21, 6) - 0.445f); }
+        var works = new List<(Vector2 At, float Wide, float Much)>(); for (int i = 0; i < 4000 && works.Count < 90; i++) { var p = new Vector2(R() * 2 - 1, R() * 2 - 1) * Reach; if (Land(p) < 0.55f) continue; float wide = works.Count < 9 ? 5 + 5 * R() : 1.4f + 2.6f * R(); bool free = true; foreach (var q in works) if (q.At.DistanceTo(p) < 0.8f * (q.Wide + wide)) { free = false; break; } if (free) works.Add((p, wide, 0.55f + 0.45f * R())); }
+        var stacks = new List<(Vector2 At, float Long)>(); foreach (var w in works) for (int i = 0; i < (w.Wide > 4 ? 6 : 1); i++) stacks.Add((w.At + new Vector2(R() - 0.5f, R() - 0.5f) * w.Wide * 1.3f, 4 + 9 * R())); var wind = new Vector2(0.95f, 0.31f).Normalized(); var side = new Vector2(-wind.Y, wind.X);
+        return SpaceWorld.Paint(n, (u, v) =>
+        {
+            var p = new Vector2(u * 2 - 1, v * 2 - 1) * Reach; float land = Math.Clamp(Land(p), 0, 1), much = 0, warp = Noise(p * 0.22f, 5, 5) - 0.5f, smoke = 0; foreach (var (at, wide, m) in works) { float d = p.DistanceTo(at) / wide; if (d > 2.4f) continue; d += 1.5f * warp; much = Math.Max(much, m * SpaceNoise.Step(1.35f, 0.25f, d)); }
+            much = Math.Max(much, 0.42f * SpaceNoise.Step(0.50f, 0.62f, Noise(p * 0.09f, 31, 5))); foreach (var (at, far) in stacks) { var o = p - at; float x = o.Dot(wind); if (x < 0 || x > far) continue; float y = o.Dot(side) + 0.5f * (Noise(new Vector2(x * 0.5f, at.X), at.Y, 3) - 0.5f) * x * 0.5f, w = 0.10f + 0.11f * x; if (Math.Abs(y) > w * 2) continue; smoke = Math.Max(smoke, MathF.Exp(-y * y / (w * w)) * (1 - x / far) * Math.Min(1, x * 5)); }
+            float road = SpaceNoise.Step(0.955f, 0.985f, SpaceNoise.Ridge(new Vector3(p.X * 0.075f, p.Y * 0.075f, 50), 2)); return new Color(much, land, smoke, road);
+        });
     }
 
     static readonly BuiltLook Steel = new() { Mix = 0.95f, Dust = new(0.11f, 0.10f, 0.09f), Dusty = 0.25f, Fill = 0.12f, Sun = 5.2f }; static readonly System.Func<ShaderMaterial> Skin = Steel.Material;
@@ -61,8 +79,10 @@ public sealed class Yard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
+        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -13)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
+        SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen)))); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
-        MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); return n; }
+        MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
         int i = 0; foreach (var (w, e, n, h) in Docks)
         {
             var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P));
@@ -83,6 +103,15 @@ public sealed class Yard : SpaceMap
             foreach (var (node, at, from, to, pace) in runs) { float t = 0.5f - 0.5f * Mathf.Cos(s.Now * pace + from); node.Transform = at * new Transform3D(Basis.Identity, new Vector3(0, 0, Mathf.Lerp(from, to, t))); }
             for (int q = 0; q < arms.Count; q++) arms[q].Node.Transform = still[q] * new Transform3D(new Basis(Vector3.Up, arms[q].From + 0.9f * Mathf.Sin(s.Now * arms[q].Pace)), Vector3.Zero);
         };
+    }
+
+    /// <summary>The cones of light over the docks: from the towers beside the mouth and from the closed end.</summary>
+    static IEnumerable<SpaceCone> Floods(SpaceSeen seen)
+    {
+        float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var white = new Vector3(0.42f, 0.46f, 0.50f); foreach (var (w, e, n, h) in Docks)
+        {
+            var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P)); foreach (int s in new[] { -1, 1 }) { yield return new(at * new Vector3(s * 370, 300, -860), at.Basis * new Vector3(-s * 0.62f, -0.75f, 0.62f), 760 * S, 150 * S, white); yield return new(at * new Vector3(s * 290, 122, 750), at.Basis * new Vector3(-s * 0.35f, -0.62f, -1), 700 * S, 130 * S, white * 0.8f); for (int i = 0; i < 3; i++) yield return new(at * new Vector3(s * 344, 120, -480 + i * 420), at.Basis * new Vector3(-s * 0.55f, -1, 0.12f * (i - 1)), 400 * S, 105 * S, white * 0.8f); }
+        }
     }
 
     /// <summary>Which shape, east, north, how deep, how large, heading.</summary>

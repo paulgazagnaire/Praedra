@@ -13,19 +13,19 @@ public sealed class Graveyard : SpaceMap
     public override string Title => "The Graveyard";
     public override string Words => "Dead ships stand like walls and make rooms. Hold a door, or go round and take them from behind.";
 
-    public override SunLook Sun { get; } = new() { From = 305, Up = 24, Colour = new(0.90f, 0.97f, 1.0f), Strength = 1.25f, Above = new(0.062f, 0.080f, 0.092f), Below = new(0.070f, 0.074f, 0.052f) };
-    public override GasLook Gas { get; } = new() { Deep = new(0.0042f, 0.0074f, 0.0078f), Middle = new(0.0205f, 0.0320f, 0.0285f), Bright = new(0.235f, 0.218f, 0.155f), Amount = 0.92f, Open = 0.50f, Banks = 0.85f, Shore = 0.11f, Seed = 21, Sunlight = 2.1f, Veils = 0.7f, VeilColour = new(0.020f, 0.030f, 0.028f) };
+    public override SunLook Sun { get; } = new() { From = 305, Up = 21, Colour = new(0.86f, 0.95f, 1.0f), Strength = 1.35f, Above = new(0.058f, 0.084f, 0.110f), Below = new(0.046f, 0.064f, 0.082f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.60f, Open = 0.74f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.45f, VeilColour = new(0.014f, 0.024f, 0.034f) };
 
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.026f, 0.042f, 0.042f), new Vector3(0.075f, 0.040f, 0.022f), 17, 1.3f); sky.Far = far; sky.StarsSeen = seen;
-        sky.Add(new SpacePlanet { At = new Vector3(-30000, -66000, -46000), Radius = 30000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.9f, Mountains = 1, Craters = 0.8f, Clouds = 0, Air = Vector3.Zero, Bright = 0.8f, Colours = [Ink.Of("#1c1512"), Ink.Of("#3f2d22"), Ink.Of("#6b4c36"), Ink.Of("#8d6c4e"), Ink.Of("#b49a78")], Dusk = Ink.Of("#4a2f24") });
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.018f, 0.034f, 0.050f), new Vector3(0.050f, 0.026f, 0.015f), 17, 1.2f); sky.Far = far; sky.StarsSeen = seen;
+        sky.Add(new SpacePlanet { At = new Vector3(-24000, -62000, -30000), Radius = 31000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.9f, Mountains = 1, Craters = 0.8f, Clouds = 0, Air = Vector3.Zero, Bright = 0.8f, Colours = [Ink.Of("#1a1210"), Ink.Of("#42281d"), Ink.Of("#74452e"), Ink.Of("#96694a"), Ink.Of("#bba488")], Dusk = Ink.Of("#4a2f24") });
         sky.Add(new SpaceMoon { At = new Vector3(-46000, -64000, 36000), Radius = 11000, Seed = 9, Bright = 1.3f, Craters = 1, Colours = [Ink.Of("#23241f"), Ink.Of("#6e6a58"), Ink.Of("#b7ae93")] });
         sky.Add(new SpaceShine { Way = new Vector3(0.45f, -1, 0.62f), Size = 0.5f, Colour = new(1.5f, 1.65f, 1.7f), Reach = 26, Glow = 0.35f, Beams = 0.35f }); // the other sun, small and cold, behind the dust
     }
 
-    static readonly BuiltLook Old = new() { Mix = 0.42f }; static readonly System.Func<ShaderMaterial> Skin = Old.Material;
-    static readonly Paint Grey = new(0.105f, 0.112f, 0.115f, 0.55f), Dark = new(0.058f, 0.063f, 0.066f, 0.45f), Ribs = new(0.115f, 0.105f, 0.088f, 0.75f), Pale = new(0.27f, 0.255f, 0.215f, 0.45f), Ochre = new(0.24f, 0.165f, 0.075f, 0.55f);
+    static readonly BuiltLook Old = new() { Mix = 0.86f, RustA = new(0.10f, 0.15f, 0.15f), RustB = new(0.155f, 0.066f, 0.030f), Dust = new(0.40f, 0.49f, 0.56f), Dusty = 0.80f }; static readonly System.Func<ShaderMaterial> Skin = Old.Material;
+    static readonly Paint Grey = new(0.098f, 0.122f, 0.142f, 0.50f), Dark = new(0.050f, 0.062f, 0.074f, 0.42f), Ribs = new(0.110f, 0.100f, 0.090f, 0.80f), Pale = new(0.24f, 0.265f, 0.275f, 0.42f), Ochre = new(0.23f, 0.125f, 0.060f, 0.60f);
 
     /// <summary>The flagship: 2.7 km, broken in two. Both halves are the same hull.</summary>
     static SpaceHulk Flagship() => new()
@@ -58,9 +58,10 @@ public sealed class Graveyard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.30f, 0.29f, 0.22f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.050f, 0.072f, 0.092f), 0.55f)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
+        SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.26f, 0.31f, 0.35f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
         // the rest of both fleets, farther and farther down in the haze
-        var f = Shapes.Value; var haze = new Vector3(0.0135f, 0.0150f, 0.0118f); float P = seen.Wide ? WidePlaces : 1;
+        var f = Shapes.Value; var haze = new Vector3(0.0085f, 0.0135f, 0.0185f); float P = seen.Wide ? WidePlaces : 1;
         foreach (var (w, e, n, deep, size, h, roll, tip) in Lost) SpaceBuilt.Below(root, seen, f[w], Old.Material(), haze, 0.5f, 300, 6800, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll, tip));
     }
     /// <summary>Which shape, east, north, how deep, how large, heading, roll, tip.</summary>
@@ -70,7 +71,7 @@ public sealed class Graveyard : SpaceMap
         (4, 3300, 5200, 2300, 1.7f, 205, 110, -9), (5, -7300, 1500, 2600, 1.6f, 15, 40, 12), (6, 7200, -3600, 2200, 1.6f, 65, 80, 0), (3, -1300, 2300, 3400, 1.6f, 290, 60, 6), (2, 5200, -300, 4200, 1.8f, 130, 30, -7), (7, 1500, -7300, 2900, 1.9f, 20, 140, 10), (4, -8300, -2500, 3900, 2.1f, 95, 15, -6),
     ];
 
-    static readonly BodyLook Bits = new() { Dark = new(0.032f, 0.034f, 0.034f), Pale = new(0.17f, 0.17f, 0.155f), Dust = new(0.14f, 0.15f, 0.12f), Dusty = 0.3f, Edge = 0.9f, Bump = 0.6f, Shine = 0.5f };
+    static readonly BodyLook Bits = new() { Dark = new(0.030f, 0.036f, 0.042f), Pale = new(0.15f, 0.17f, 0.18f), Dust = new(0.30f, 0.37f, 0.42f), Dusty = 0.4f, Edge = 0.9f, Bump = 0.6f, Shine = 0.5f };
     public override IEnumerable<StrewnLook> Strewn()
     {
         for (int i = 0; i < 4; i++)
