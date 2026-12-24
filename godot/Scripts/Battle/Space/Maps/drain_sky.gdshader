@@ -34,7 +34,7 @@ vec4 disc(vec2 p, float r, vec3 o, vec3 e1, vec3 e2, out float bright) {
 	float cover = inner * mix(1.0, smoothstep(0.25, 0.85, arms * 0.75 + body * 0.55), gone);
 	vec3 way = vec3(-sin(th), cos(th), 0.0); vec3 at = e1 * p.x + e2 * p.y; vec3 v = (e1 * way.x + e2 * way.y) * sqrt(0.5 / max(r - 1.0, 0.6));
 	float dop = 1.0 / (1.0 - dot(v, normalize(o - at))); bright = dop * dop * dop;
-	float h = 1.22 * pow(3.4 / r, 0.80) * (0.45 + 0.75 * body + 0.35 * thread) * (0.55 + 1.0 * smoothstep(0.32, 0.62, ring)) * mix(0.45, 1.15, clamp((dop - 0.72) / 0.75, 0.0, 1.0)) + 0.07 * thread * gone;
+	float h = 1.12 * pow(3.4 / r, 0.80) * (0.45 + 0.75 * body + 0.35 * thread) * (0.55 + 1.0 * smoothstep(0.32, 0.62, ring)) * mix(0.45, 1.15, clamp((dop - 0.72) / 0.75, 0.0, 1.0)) + 0.07 * thread * gone;
 	return vec4(heat(h) * (0.20 + 0.9 * body + 0.8 * thread), cover);
 }
 
@@ -77,7 +77,11 @@ void fragment() {
 	{ // the star itself, pulled into a drop
 		vec3 at = (x_axis * cos(star_at.y) + y_axis * sin(star_at.y)) * star_at.x + up_disc * 0.2, to = at - o; float t = dot(to, d); vec3 off = o + d * t - at, pull = normalize(x_axis * cos(star_at.y + 2.25) + y_axis * sin(star_at.y + 2.25)); float along = dot(off, pull);
 		off -= pull * along * (along > 0.0 ? 0.52 : 0.0); float b2 = length(off) / 1.35, rim = sqrt(max(1.0 - b2 * b2, 0.0));
-		if (t > 0.0) { vec4 g = texture(gas_map, off.xz * 0.33 + now * 0.0008); c = mix(c, STAR * (0.02 + 0.50 * rim * rim) * (0.15 + 1.5 * g.y * g.x + 1.1 * g.z * g.z) + vec3(0.50, 0.62, 0.55) * pow(rim, 5.0) * g.x, smoothstep(1.06, 0.80, b2 + 0.25 * (g.x - 0.5))); c += STAR * (0.09 * exp(-(b2 - 1.0) * 3.5) + 0.012 / (0.3 + b2 * b2 * 0.25)) * step(1.0, b2) * smoothstep(14.0, 4.0, b2); }
+		if (t > 0.0) { // it boils; its rim is softer and redder than its middle, and it has no edge: it is gas
+			vec4 g = texture(gas_map, off.xz * 0.33 + now * 0.0008), g2 = texture(gas_map, off.xz * 0.95 - now * 0.0013); float boil = 0.55 + 1.1 * (g.x - 0.4) + 0.9 * g2.z * g2.w + 0.5 * (g2.x - 0.5), face = smoothstep(1.05, 0.62, b2 + 0.20 * (g.x - 0.5) + 0.10 * (g2.y - 0.5));
+			c = mix(c, mix(vec3(0.16, 0.24, 0.24), vec3(0.42, 0.95, 0.80), sqrt(rim)) * (0.22 + 0.62 * rim) * boil + vec3(0.62, 0.70, 0.60) * pow(rim, 3.0) * boil * boil * 0.8, face);
+			c += STAR * (0.10 * exp(-max(b2 - 0.9, 0.0) * 3.0) + 0.012 / (0.3 + b2 * b2 * 0.25)) * (1.0 - face) * smoothstep(14.0, 4.0, b2);
+		}
 	}
 	ALBEDO = sky_out(c, FRAGCOORD.xy);
 }

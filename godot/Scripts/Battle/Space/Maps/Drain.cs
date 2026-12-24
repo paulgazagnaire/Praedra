@@ -11,23 +11,41 @@ public sealed class Drain : SkyPlace
 {
     public override string Id => "drain";
     public override string Title => "The Drain";
+    public override bool Pebbles => false;
     public override string Words => "Three arms of torn rock lead into the middle. Nobody sees far, and everybody meets in the same place.";
-    public override SunLook Sun => new() { From = 346, Up = 22, Colour = new(1.0f, 0.86f, 0.80f), Above = new(0.055f, 0.060f, 0.085f), Below = new(0.160f, 0.045f, 0.045f) };
-    public override GasLook Gas => new() { Deep = new(0.0040f, 0.0030f, 0.0062f), Middle = new(0.0150f, 0.0105f, 0.0200f), Bright = new(0.085f, 0.055f, 0.080f), Open = 0.78f, Amount = 0.5f, Shore = 0.12f, Veils = 0, Seed = 2, Drift = 2 };
+    public override SunLook Sun => new() { From = 346, Up = 22, Colour = new(1.0f, 0.86f, 0.80f), Above = new(0.050f, 0.062f, 0.095f), Below = new(0.42f, 0.085f, 0.080f) };
+    public override GasLook Gas => new() { Deep = new(0.0040f, 0.0030f, 0.0062f), Middle = new(0.0060f, 0.0030f, 0.0046f), Bright = new(0.030f, 0.013f, 0.017f), Open = 0.85f, Amount = 0.14f, Shore = 0.12f, Veils = 0, Seed = 2, Drift = 2 };
 
     const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
     const float From = 36, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
 
-    SpaceBody[] _arms; public override IEnumerable<SpaceBody> Bodies() => _arms ??= Arms().ToArray();
-    static IEnumerable<SpaceBody> Arms()
+    // Each arm from its inner end to the rim: where (metres, y as in the ground file), from its middle to its end, how far it is turned off the pull (degrees), rolled round its length, and which shape.
+    static readonly (float X, float Y, float Size, float Off, float Roll, int Form)[] Arms =
+    [
+        (930, 360, 330, 8, 40, 1), (1480, 1270, 640, -6, 200, 0), (640, 2300, 290, 24, 90, 5), (850, 3640, 940, 14, 10, 2), (-760, 4560, 250, -20, 300, 5), (-1960, 4720, 480, 32, 150, 3), (-3720, 4560, 960, 12, 230, 4), (-5230, 4080, 350, -8, 20, 5),
+        (-1040, 640, 540, -14, 120, 3), (-2040, 1080, 200, 20, 0, 5), (-2820, -160, 720, -26, 330, 0), (-3560, -1250, 430, 6, 70, 1), (-3420, -2900, 1380, -18, 160, 2), (-3480, -4760, 240, 10, 250, 5), (-2320, -5130, 590, -36, 30, 0),
+        (-180, -560, 270, 30, 310, 5), (290, -1560, 510, -12, 20, 1), (980, -2620, 960, 4, 100, 4), (2560, -1880, 320, -32, 190, 5), (3480, -2300, 700, 17, 280, 0), (4660, -1250, 380, -6, 60, 3), (5560, -80, 1180, 8, 130, 2), (6010, 2150, 420, 27, 220, 1),
+    ];
+    static readonly BodyLook Torn = new() { Dark = new(0.026f, 0.022f, 0.026f), Pale = new(0.135f, 0.112f, 0.112f), Dust = new(0.105f, 0.078f, 0.076f), Dusty = 0.25f, Edge = 1.5f, Bump = 1.15f, Tile = 620, Glow = new(1.25f, 0.13f, 0.13f) }; // dark stone, red where it tears
+
+    SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= Rocks();
+    static SpaceBody[] Rocks()
     {
-        var forms = new[] { SpaceForms.Rock(11, 44, new(0.62f, 0.62f, 1.7f)), SpaceForms.Rock(23, 40, new(0.75f, 0.55f, 1.35f)), SpaceForms.Metal(37, 40, new(0.55f, 0.60f, 1.9f)), SpaceForms.Rock(81, 36, new(0.85f, 0.7f, 1.15f)), SpaceForms.Rubble(41, 34, new(0.8f, 0.6f, 1.3f)), SpaceForms.Metal(95, 36, new(0.7f, 0.5f, 1.5f)) };
-        var stuff = new[] { BodyStuff.Stone, BodyStuff.Stone, BodyStuff.Metal, BodyStuff.Stone, BodyStuff.Rubble, BodyStuff.Metal }; var r = SpaceLook.Rng(88); float R() => (float)r();
-        for (int arm = 0; arm < 3; arm++) for (int i = 0; i < 9; i++)
+        var made = new Func<SpaceForm>[] { () => DrainForms.Torn(3, 62, 0.37f, (-0.30f, 0), (0.42f, 0.04f)), () => DrainForms.Torn(8, 44, 0.42f, (0.10f, 0)), () => DrainForms.Torn(14, 78, 0.33f, (-0.55f, 0.08f), (0.12f, 0)), () => DrainForms.Torn(21, 52, 0.38f, (-0.35f, 0.09f)), () => DrainForms.Torn(29, 76, 0.36f, (-0.52f, 0), (0.30f, 0.05f)), () => DrainForms.Torn(35, 30, 0.45f) };
+        var forms = new SpaceForm[made.Length]; Parallel.For(0, made.Length, i => forms[i] = made[i]());
+        return Arms.Select(a => new SpaceBody(forms[a.Form], BodyStuff.Stone, new Vector3(a.X, -a.Size * 0.05f, -a.Y), a.Size, new Vector3(0, Mathf.DegToRad(-HoleFrom - a.Off), Mathf.DegToRad(a.Roll))) { Kind = a.Size > 450 ? "medium" : "small", Look = Torn }).ToArray();
+    }
+
+    /// <summary>What crumbles off the rocks: a trail from the thin end of each towards the hole, fine and mostly below the ships; and splinters far down, on their way in.</summary>
+    public override IEnumerable<StrewnLook> Strewn()
+    {
+        var chip = SpaceForms.Rock(52, 5, new(0.55f, 0.45f, 1.2f), 0.9f); var pull = Towards(HoleFrom, 0); var side = new Vector3(-pull.Z, 0, pull.X);
+        yield return new StrewnLook(chip, BodyStuff.Stone, StrewnLook.Strew(2600, 881, r =>
         {
-            float k = i / 8f, far = Mathf.Lerp(900, 6700, k) + (R() - 0.5f) * 260, a = Mathf.DegToRad(arm * 120 + 25 + 105 * k), size = (i % 3 == 1 ? 390 : i % 3 == 0 ? 210 : 125) * (0.7f + 0.6f * R()), off = (R() - 0.5f) * 480; float x = MathF.Cos(a) * far - MathF.Sin(a) * off, z = -MathF.Sin(a) * far - MathF.Cos(a) * off; int f = (arm * 5 + i * 7) % forms.Length;
-            yield return new SpaceBody(forms[f], stuff[f], new Vector3(x, -size * 0.12f, z), size, new Vector3(0.2f * (R() - 0.5f), Mathf.DegToRad(-HoleFrom + 44 * (R() - 0.5f)) + (R() < 0.5f ? 0 : MathF.PI), 6.28f * R())) { Kind = size > 260 ? "medium" : "small" };
-        }
+            var a = Arms[(int)(r() * Arms.Length * 0.999)]; float far = (float)Math.Pow(r(), 1.9), off = ((float)(r() + r() + r()) - 1.5f) * (0.10f + 0.34f * far), up = -(float)(r() * r()) * 420 * (0.15f + far) + 14; var from = new Vector3(a.X, 0, -a.Y) + Towards(HoleFrom + a.Off, 0) * a.Size * 0.72f;
+            return (from + pull * far * a.Size * 2.3f + side * off * a.Size + Vector3.Up * up, up > -45 ? 4 + 9 * (float)Math.Pow(r(), 3) : 5 + 20 * (float)Math.Pow(r(), 4));
+        })) { Look = Torn with { Glow = Vector3.Zero }, Drift = pull * 5 };
+        yield return new StrewnLook(chip, BodyStuff.Stone, StrewnLook.Strew(1500, 882, r => (new Vector3((float)(r() * 2 - 1) * 15000, -700 - 5200 * (float)Math.Pow(r(), 1.4), (float)(r() * 2 - 1) * 15000), 6 + 60 * (float)Math.Pow(r(), 6)))) { Look = Torn with { Glow = Vector3.Zero }, Drift = pull * 9, Haze = (400, 7000) };
     }
 
     /// <summary>How light bends round the hole: for every angle at which a line of sight passes beside it (across, closest together where it only just escapes), one over its distance from the hole after so much of the way round (down).
