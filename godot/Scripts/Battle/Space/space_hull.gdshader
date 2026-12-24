@@ -8,8 +8,6 @@ render_mode cull_disabled, ambient_light_disabled, specular_disabled, fog_disabl
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform sampler2D steel : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise: cloud, fine, grain, scratches
 uniform float sun_strength = 5.0;       // every class has its own (check L11)
-uniform vec3 sky_light = vec3(0.10, 0.135, 0.15);
-uniform vec3 gas_light = vec3(0.07, 0.17, 0.145);
 uniform vec4 paint = vec4(0.62, 0.7, 0.3, 0.0); // the builder's word: light castings, painted parts, bare chips, rust
 uniform vec4 dark_from[8];              // places that see no sky, in units: a hangar, the gap between two shells. w = how dark
 uniform vec4 dark_to[8];

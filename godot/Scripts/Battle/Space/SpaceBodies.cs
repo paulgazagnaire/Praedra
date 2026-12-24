@@ -47,7 +47,7 @@ public partial class SpaceBodies : Node3D
     ShaderMaterial Mat(BodyStuff stuff, BodyLook l, params string[] also)
     {
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m); SpaceLook.Common(m);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
         m.SetShaderParameter("grain", SpaceGrain.Of(stuff)); m.SetShaderParameter("tone_dark", l.Dark); m.SetShaderParameter("tone_pale", l.Pale); m.SetShaderParameter("tone_dust", l.Dust); m.SetShaderParameter("dusty", l.Dusty); m.SetShaderParameter("edge_light", l.Edge); m.SetShaderParameter("bump", l.Bump);
         m.SetShaderParameter("shine", l.Shine); m.SetShaderParameter("tile", l.Tile); m.SetShaderParameter("glow", l.Glow); m.SetShaderParameter("inside", l.Inside); m.SetShaderParameter("layers", l.Layers); return m;
     }
@@ -59,7 +59,7 @@ public partial class SpaceBodies : Node3D
     /// <summary>The shadows of all bodies: how much sun every spot of the gas gets, and up to what height over it (in SpaceBake.TopHigh) the shadow reaches.</summary>
     static SpaceBake.Shade Shade(SpaceBody[] bodies)
     {
-        var s = SpaceLook.Sun; const float Gas = SpaceLook.GasY / SpaceLook.Unit; float cell = SpaceBake.Span / Px; var top = new float[Px * Px];
+        var s = SpaceLook.Sun; float Gas = SpaceLook.GasY / SpaceLook.Unit; float cell = SpaceBake.Span / Px; var top = new float[Px * Px];
         var seen = new (Vector3[] Q, int[] Ix, int Low, int High)[bodies.Length]; // x, y: where on the gas its shadow falls (pixels); z: how high over it
         Parallel.For(0, bodies.Length, i =>
         {
