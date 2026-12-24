@@ -517,6 +517,7 @@ public sealed partial class GameSession
         RetreatRefusal.GravityWell => "an enemy interdictor ship blocks the jump",
         RetreatRefusal.NoHyperdrive => "no ship there has a working jump drive",
         RetreatRefusal.NoDestination => "there is no friendly system to jump to",
+        RetreatRefusal.HotDrives => "the jump drives were still hot from the flight", // rule: m7-pursuit §5
         _ => r.ToString(),
     };
 
