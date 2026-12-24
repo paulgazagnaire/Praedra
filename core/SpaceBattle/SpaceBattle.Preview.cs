@@ -117,9 +117,9 @@ public sealed partial class SpaceBattle
         }
         if (s.Search == null && GoesOn(s)) LookOnward(s, false);
         if (s.Search != null) Work(s, s.Search, steps);
-        // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown
-        if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
+        // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
+        else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
         var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
