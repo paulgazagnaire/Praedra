@@ -68,6 +68,6 @@ void fragment() {
 		soft = clamp((VERTEX.z - p.z / p.w) / v_d.w, 0.0, 1.0);
 	}
 	a *= soft;
-	ALBEDO = given_on(o * soft, 1.0 - a);
+	ALBEDO = given_on(o * soft * mix(1.0, 0.12, space_grey), 1.0 - a); // a flash that stands still in the order view would only cover the ship
 	ALPHA = a;
 }

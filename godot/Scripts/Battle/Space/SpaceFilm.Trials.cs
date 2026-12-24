@@ -14,8 +14,8 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
-        _now += Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "live" => Live(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        _now += Trial == "live" ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
     float Any(float a, float b) => _dice.RandfRange(a, b);
@@ -34,7 +34,7 @@ public partial class SpaceFilm
     void Over(Vector3 at, float across, float turn) => _c.Eye.Set(at, across, turn);
     Vector3 Middle() { var all = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); return all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; }
 
-    IEnumerable<int> Choose(int ship) { Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
+    IEnumerable<int> Choose(int ship) { Hit(Key.Escape); yield return 0; Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
     int Own(int n) => Mine().ElementAtOrDefault(n);
     IEnumerable<int> Press(string button) { foreach (int i in Go(() => _c.ButtonAt(button), 0.15f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; }
 
@@ -47,7 +47,8 @@ public partial class SpaceFilm
             string row = rows[n % rows.Length], name = (pad ? "trackpad, " : "mouse, ") + row; bool running = n / rows.Length % 2 == 1; if (_c.Paused == running) Hit(Key.Space); yield return 0;
             int ship = Own(n % 2), other = Own(1 - n % 2); if (Mine().Count() < 2) { Check(name, false, "a ship of the player is gone: take another seed"); yield break; }
             if (row == "attack" && !Foes().Any()) { Check(name, false, "no enemy in sight: take another moment"); continue; }
-            Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (pad) { foreach (int i in Pinch(Any(0.8f, 1.25f), 0.2f)) yield return i; foreach (int i in Pan(new Vector2(Any(-6, 6), Any(-6, 6)), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
+            int on = row == "attack" ? Foes().ElementAt(n % Foes().Count()) : row == "escort" ? other : -1; for (int k = 0; k < 30; k++) { Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (on < 0 || Clear(Spot(on)) && _c.Nearest(Spot(on)) == on) break; } // a ship under a panel or behind another one is no fair target
+            if (pad && on < 0) { foreach (int i in Pinch(Any(0.8f, 1.25f), 0.2f)) yield return i; foreach (int i in Pan(new Vector2(Any(-6, 6), Any(-6, 6)), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
             foreach (int i in Choose(ship)) yield return i; if (_c.Chosen.Count != 1 || _c.Chosen[0] != ship) { Check(name, false, "the ship was not chosen by its number"); continue; }
             Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour; int count = 0; string why = null; int foe = -1;
             if (row is "waypoint more" or "waypoint gone" or "facing" or "end dragged" or "waypoint dragged") // these need a way to work on
@@ -59,7 +60,7 @@ public partial class SpaceFilm
             switch (row)
             {
                 case "move": { var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; break; }
-                case "attack": foe = Foes().ElementAt(n % Foes().Count()); foreach (int i in Go(On(foe), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
+                case "attack": foe = on; foreach (int i in Go(On(foe), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
                 case "escort": foreach (int i in Go(On(other), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
                 case "waypoint more": { count = _c.PointsAt(ship).Length; Shift(true); var p = Free(); foreach (int i in Go(() => p, 0.3f)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; Shift(false); break; }
                 case "waypoint gone": count = _c.PointsAt(ship).Length; foreach (int i in Go(() => _c.PointsAt(ship)[0], 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
@@ -126,6 +127,31 @@ public partial class SpaceFilm
         }
         GD.Print($"{ticks} ticks, worst {worst:0.0} m beside the way in the picture; {again} times the ship had laid out another way and the next picture showed it; {orders} orders, {kept.Count} of them were flown differently later on, after {string.Join(" ", kept.Select(k => k.ToString("0.0")))} s");
     }
+
+    /// <summary>
+    /// The battle at its real speed on its own thread, 3 minutes with 20 orders, pointing, looking at enemies and pauses (review 53, point 1). The picture itself is not drawn here (this computer draws it by program, a second and more
+    /// each), so what is measured is everything else the player's screen does in a picture, and whether it ever has to wait for the battle.
+    /// </summary>
+    IEnumerable<int> Live()
+    {
+        Engine.MaxFps = 60; var pictures = new List<double>(); var way = new List<double>(); int orders = 0, first = View.Tick; float clock = _c.Clock; double worstJump = 0, ran = 0; var gc = GC.GetTotalPauseDuration(); int g2 = GC.CollectionCount(2), g0 = GC.CollectionCount(0); long made = GC.GetTotalAllocatedBytes(); float from = _now, until = _now + F("for", 180); ulong clicked = 0; int clickedShip = -1;
+        IEnumerator<int> hand = Hand().GetEnumerator(); while (_now < until)
+        {
+            if (!hand.MoveNext()) hand = Hand().GetEnumerator(); pictures.Add(_c.LastPicture); float dt = (float)GetProcessDeltaTime(), went = _c.Clock - clock; clock = _c.Clock; if (!_c.Paused && View.Result == null) ran += dt; if (!_c.Paused && _now - _toggled > 0.5f && View.Result == null) { worstJump = Math.Max(worstJump, Math.Abs(went - dt)); Check("the battle's moment never goes back", went >= 0, $"{went:0.000} s at {_now:0.0}"); }
+            if (clicked > 0 && _c.WayOf(clickedShip) != null) { way.Add((Time.GetTicksUsec() - clicked) / 1000.0); clicked = 0; } yield return 0;
+        }
+        pictures.Sort(); way.Sort(); var h = _c.Host; double At(List<double> l, double p) => l.Count == 0 ? 0 : l[Math.Min(l.Count - 1, (int)(l.Count * p))];
+        GD.Print($"{pictures.Count} pictures in {_now - from:0} s; what the screen does in one: middle {At(pictures, 0.5):0.00} ms, one in a hundred over {At(pictures, 0.99):0.00}, longest {pictures[^1]:0.00}"); GD.Print($"longest wait of a picture for the battle's thread {h.LongestWait:0.000} ms; longest step {h.LongestStep:0} ms, longest answer {h.LongestAnswer:0} ms");
+        GD.Print($"{View.Tick - first} ticks in {ran:0.0} s of running battle; the moment that is drawn was never more than {worstJump * 1000:0} ms off an even pace"); GD.Print($"{orders} orders; the way was on the screen after {At(way, 0.5):0} ms, longest {At(way, 1):0} ms; memory clean-ups stopped everything for {(GC.GetTotalPauseDuration() - gc).TotalMilliseconds:0} ms in all, {GC.CollectionCount(2) - g2} of them full ones; {GC.CollectionCount(0) - g0} in all, {(GC.GetTotalAllocatedBytes() - made) / 1048576.0 / (_now - from):0.0} MB made a second");
+        GD.Print("longest pictures (news scene pointer question lines lists): " + string.Join("; ", _c.Slowest.OrderByDescending(s => s.Took).Take(8).Select(s => $"{s.Took:0} ms at {s.At:0.0} s ({s.Of})"))); Check("no picture waits a millisecond for the battle", h.LongestWait < 1, $"{h.LongestWait:0.0} ms"); Check("the battle keeps its pace", Math.Abs((View.Tick - first) / 10.0 - ran) < 3 || View.Result != null, $"{(View.Tick - first) / 10.0:0.0} s of battle in {ran:0.0}");
+        IEnumerable<int> Hand()
+        {
+            if (!Mine().Any()) { yield return 0; yield break; } int n = orders; if (_c.Paused) { Hit(Key.Space); _toggled = _now; } foreach (int i in Wait(n % 4 == 0 ? 3 : 5)) yield return i; if (n % 3 == 0) { Hit(Key.Space); _toggled = _now; foreach (int i in Wait(0.5f)) yield return i; } if (!Mine().Any()) yield break;
+            int ship = Own(n % Mine().Count()); foreach (int i in Choose(ship)) yield return i; Over(Middle(), n % 2 == 0 ? 10000 : 6000, 0); if (Foes().FirstOrDefault(-1) is >= 0 and int foe) { foreach (int i in Go(On(foe), 0.6f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
+            var p = Free(); foreach (int i in Go(() => p, 0.7f)) yield return i; Mouse(MouseButton.Right, true); foreach (int i in Wait(0.4f)) yield return i; Mouse(MouseButton.Right, false); int rings = _c.Rings; yield return 0; orders++; clicked = Time.GetTicksUsec(); clickedShip = ship; Check("the ring is there in the picture of the click", _c.Rings > rings, $"order {orders}"); foreach (int i in Wait(0.8f)) yield return i; if (_c.Paused) { Hit(Key.Space); _toggled = _now; }
+        }
+    }
+    float _toggled = -9;
 
     /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting.</summary>
     IEnumerable<int> Unseen()

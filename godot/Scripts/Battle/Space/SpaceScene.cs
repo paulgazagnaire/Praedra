@@ -45,6 +45,8 @@ public partial class SpaceScene : Node3D
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
+    /// <summary>1 in the order view: fire that stands still glows less, it would only cover the ship.</summary>
+    public float Calm;
     /// <summary>How steep it looks down, in degrees: always the same in a battle, straight down only for measuring.</summary>
     public float Slant = SpaceLook.Slant;
     /// <summary>The place on the field the camera looks at (metres; the middle at first).</summary>
@@ -336,7 +338,7 @@ public partial class SpaceScene : Node3D
     void Hang()
     {
         _wanted.Sort((a, b) => b.Worth.CompareTo(a.Worth));
-        for (int i = 0; i < _lamps.Count; i++) { var l = _lamps[i]; l.Visible = i < _wanted.Count; if (!l.Visible) continue; var w = _wanted[i]; l.Position = w.At; l.LightColor = new Color(w.Colour.X, w.Colour.Y, w.Colour.Z); l.LightEnergy = w.Power; l.OmniRange = w.Range; }
+        for (int i = 0; i < _lamps.Count; i++) { var l = _lamps[i]; l.Visible = i < _wanted.Count; if (!l.Visible) continue; var w = _wanted[i]; l.Position = w.At; l.LightColor = new Color(w.Colour.X, w.Colour.Y, w.Colour.Z); l.LightEnergy = (1 - Calm) * w.Power; l.OmniRange = w.Range; }
     }
 
     // flame length, half width, brightness of the four ships as in the target pictures (units); a class that is not in here gets them from its size

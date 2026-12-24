@@ -39,7 +39,7 @@ public sealed class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _f = flights; _k = kinds; _ships = log.Ships; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; Sight = new List<(float, float)>[n];
+        _f = flights; _k = kinds; _ships = log.Ships; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Ships[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots) { Turns.Add(Make(s)); Tear(Turns[^1]); }
         foreach (var turn in Turns) Swings(turn);
@@ -65,7 +65,7 @@ public sealed class SpaceWar
         for (; _shots < log.Shots.Count; _shots++) { var s = log.Shots[_shots]; if (s.From >= 0 && _guns[s.From].TryGetValue(s.Mount ?? "", out int g)) Unaim(s.From, s.Mount, g); Turns.Add(Make(s)); _open.Add(_shots); Swings(Turns[^1]); }
         for (int i = _open.Count - 1; i >= 0; i--)
         {
-            int k = _open[i]; var turn = Turns[k] = Make(Turns[k].Shot); if (turn.Shot.End == SpaceLog.End.Flying || turn.Rounds.Any(r => r.Lands > now)) continue; _open.RemoveAt(i); Tear(turn);
+            int k = _open[i]; var turn = Turns[k] = Make(Turns[k].Shot, Turns[k].Rounds); if (turn.Shot.End == SpaceLog.End.Flying || turn.Rounds.Any(r => r.Lands > now)) continue; _open.RemoveAt(i); Tear(turn);
         }
         for (; _died < log.Deaths.Count; _died++) _f[log.Deaths[_died].Ship].Die(log.Deaths[_died].At);
         for (int i = 0; i < _f.Length; i++) Judge(log, i);
@@ -78,7 +78,8 @@ public sealed class SpaceWar
         for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length)));
     }
 
-    Turn Make(SpaceLog.Shot s)
+    /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
+    Turn Make(SpaceLog.Shot s, Round[] before = null)
     {
         bool seen = s.From >= 0; var gun = Gun(s); var mount = gun.Pivot; var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
         var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero;
@@ -91,7 +92,7 @@ public sealed class SpaceWar
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
-                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
+                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = _k[s.At].Length * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
             }
@@ -152,7 +153,7 @@ public sealed class SpaceWar
     void Judge(SpaceLog log, int i)
     {
         var f = _f[i]; var k = _k[i]; float below(float part, float found) { if (found is > 0 and < float.PositiveInfinity) return found; for (int t = _judged[i]; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
-        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Lost[i] = below(1 / 6f, Lost[i]); _judged[i] = log.Last;
+        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; var key = (Wounds[i].Count, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
         // it burns where it was hit: the smoke comes from the wound that took it below two thirds, the fires from that one and from another a good way off
         var by = Wounds[i].Where(w => w.At <= Math.Min(Hurt[i], 1e6f) + 0.05f).ToList(); var first = by.Count > 0 ? by[^1].Local : k.Strike(k.Length * 0.12f, Vector3.Right); var later = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f && Math.Abs(w.Local.Z - first.Z) > k.Length * 0.18f).ToList();
         var second = later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right);
@@ -164,8 +165,15 @@ public sealed class SpaceWar
             float l = k.Length; var (burn, pods, wide, closes) = l > 1500 ? (20f, 12, 1200f, 15f) : l > 600 ? (6f, 6, 700f, 10f) : l > 350 ? (3f, 4, l, 7f) : (1.5f, 2, l, 5f); // Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small
             Dies[i] = new Death(d.At, burn, pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
         }
-        var seen = Sight[i] = new List<(float, float)>(); if (log.Ships[i].Hand) { seen.Add((-10, float.PositiveInfinity)); return; }
-        for (int t = 0; t <= log.Last; t++)
+        Look(log, i, Sight[i] == null ? 0 : then + 1);
+    }
+    readonly (int, float, float, bool)[] _burnt;
+
+    /// <summary>When the Hand saw the ship, carried on from this tick.</summary>
+    void Look(SpaceLog log, int i, int from)
+    {
+        var f = _f[i]; var seen = Sight[i] ??= new List<(float, float)>(); if (log.Ships[i].Hand) { if (seen.Count == 0) seen.Add((-10, float.PositiveInfinity)); return; }
+        for (int t = from; t <= log.Last; t++)
         {
             float at = t * log.Tick; bool now = f.There(at) && f.Seen(at); if (at > f.Dead) break; bool was = seen.Count > 0 && float.IsPositiveInfinity(seen[^1].Item2);
             if (now && !was) seen.Add((t == 0 ? -10 : at, float.PositiveInfinity)); else if (!now && was) seen[^1] = (seen[^1].Item1, at);

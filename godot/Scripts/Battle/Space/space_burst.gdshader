@@ -63,6 +63,6 @@ void fragment() {
 		t += go;
 	}
 	float a = 1.0 - left; if (a < 0.004) discard;
-	ALBEDO = given_on(o, 1.0 - a);
+	ALBEDO = given_on(o * mix(1.0, 0.12, space_grey), 1.0 - a);
 	ALPHA = a;
 }

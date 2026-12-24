@@ -10,8 +10,8 @@ namespace PraedraViewer.Battle.Space;
 // In the look of the Fleet window: its fonts, its colours, square buttons.
 public partial class SpaceCommand
 {
-    const int Row = 44, ListWide = 268, PanelWide = 268;
-    Control _list, _panel; Label _help; readonly List<ShipRow> _rows = new(); Label _name, _state; readonly Dictionary<string, Button> _buttons = new(); SystemMarks _marks;
+    const int Row = 62, ListWide = 324, PanelWide = 348, Letters = 24; // at 810 high: nothing that is written is smaller than a sixtieth of the picture
+    Control _list, _panel; PanelContainer _strip; Label _help; readonly List<ShipRow> _rows = new(); Label _name, _state; readonly Dictionary<string, Button> _buttons = new(); SystemMarks _marks;
 
     /// <summary>One ship in the list: its number, its name, hull and shield, what it is doing.</summary>
     sealed partial class ShipRow : Control
@@ -22,8 +22,8 @@ public partial class SpaceCommand
         public override void _Draw()
         {
             DrawRect(new Rect2(Vector2.Zero, Size), Chosen ? Look.Band : Over ? Look.CellHover : Look.Bg); DrawRect(new Rect2(0, Size.Y - 1, Size.X, 1), Look.Line); if (Chosen) DrawRect(new Rect2(0, 0, 2, Size.Y - 1), Ui.You);
-            DrawString(Ui.WinFace, new Vector2(12, 18), Number, HorizontalAlignment.Left, -1, 16, Look.Soft); DrawString(Ui.WinFace, new Vector2(28, 18), Title, HorizontalAlignment.Left, -1, 16, Chosen ? Look.Text : Look.Muted); DrawString(Ui.WinFace, new Vector2(28, 36), Doing, HorizontalAlignment.Left, Size.X - 36, 16, Look.Soft);
-            float x = Size.X - 92; DrawRect(new Rect2(x, 9, 80, 4), Look.AccentDeep); DrawRect(new Rect2(x, 9, 80 * Hull, 4), Hull < 1 / 3f ? Ui.Danger : Hull < 2 / 3f ? Ui.Warn : Look.Accent); DrawRect(new Rect2(x, 16, 80, 2), Look.Line); DrawRect(new Rect2(x, 16, 80 * Shield, 2), Ui.You);
+            DrawString(Ui.WinFace, new Vector2(12, 26), Number, HorizontalAlignment.Left, -1, Letters, Look.Muted); DrawString(Ui.WinFace, new Vector2(34, 26), Title, HorizontalAlignment.Left, -1, Letters, Chosen ? Look.Text : Look.Muted); DrawString(Ui.WinFace, new Vector2(34, 51), Doing, HorizontalAlignment.Left, Size.X - 40, Letters, Look.Muted);
+            float x = Size.X - 122; DrawRect(new Rect2(x, 12, 110, 6), Look.AccentDeep); DrawRect(new Rect2(x, 12, 110 * Hull, 6), Hull < 1 / 3f ? Ui.Danger : Hull < 2 / 3f ? Ui.Warn : Look.Accent); DrawRect(new Rect2(x, 21, 110, 3), Look.Line); DrawRect(new Rect2(x, 21, 110 * Shield, 3), Ui.You);
         }
     }
 
@@ -32,7 +32,7 @@ public partial class SpaceCommand
     {
         public (string Name, int State)[] Parts = []; // 0 whole, 1 damaged, 2 gone
         public Vector2[] Hull = []; public (Rules.GunArc Arc, Rules.GunKind Gun, float Left, float Ready, bool Aims)[] Guns = [];
-        const float Long = 58, Bar = 44; static readonly Vector2 Mid = new(66, 52);
+        const float Long = 70, Bar = 54; static readonly Vector2 Mid = new(84, 60);
         public override void _Draw()
         {
             if (Hull.Length > 2) { DrawColoredPolygon(Hull.Select(p => Mid + p * Long).ToArray(), Look.Band); DrawPolyline(Hull.Append(Hull[0]).Select(p => Mid + p * Long).ToArray(), Look.Accent, 1, true); }
@@ -42,7 +42,20 @@ public partial class SpaceCommand
                 var mid = Mid + away * (from + 7 + n * 7); Line(1, Look.AccentDeep); if (left < 1) { var gone = left <= 0 ? Ui.Danger : Ui.Warn; Line(1, gone); Line(left, Look.AccentDeep); } Line(left * ready, aims ? Ui.You : Look.Accent);
                 void Line(float share, Color ink) { if (share > 0.01f) DrawLine(mid - along * (Bar / 2 * share), mid + along * (Bar / 2 * share), ink, wide); }
             }
-            float y = 8; foreach (var (name, state) in Parts) { DrawRect(new Rect2(140, y, 116, 24), Look.Band); DrawRect(new Rect2(140.5f, y + 0.5f, 115, 23), state == 0 ? Look.Line : state == 1 ? Ui.Warn : Ui.Danger, false, 1); DrawString(Ui.WinFace, new Vector2(150, y + 17), name, HorizontalAlignment.Left, -1, 16, state == 0 ? Look.Muted : state == 1 ? Ui.Warn : Ui.Danger); y += 30; }
+            float y = 4; foreach (var (name, state) in Parts) { DrawRect(new Rect2(184, y, 152, 32), Look.Band); DrawRect(new Rect2(184.5f, y + 0.5f, 151, 31), state == 0 ? Look.Line : state == 1 ? Ui.Warn : Ui.Danger, false, 1); DrawString(Ui.WinFace, new Vector2(194, y + 24), name, HorizontalAlignment.Left, -1, Letters, state == 0 ? Look.Muted : state == 1 ? Ui.Warn : Ui.Danger); y += 37; }
+        }
+    }
+
+    /// <summary>A switch in the game's look: a square with a thin line, a tick in it when it is on.</summary>
+    sealed partial class Tick : Control
+    {
+        public string Text; public Func<bool> On; public Action Press; bool _over;
+        public override void _Ready() { MouseDefaultCursorShape = CursorShape.PointingHand; MouseEntered += () => { _over = true; QueueRedraw(); }; MouseExited += () => { _over = false; QueueRedraw(); }; }
+        public override void _GuiInput(InputEvent e) { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true }) { Press(); QueueRedraw(); AcceptEvent(); } }
+        public override void _Draw()
+        {
+            if (_over) DrawRect(new Rect2(Vector2.Zero, Size), Look.CellHover); DrawRect(new Rect2(0, 0, Size.X, 1), Look.Line); var ink = On() ? Look.Text : Look.Muted; DrawRect(new Rect2(12.5f, 11.5f, 15, 15), Look.Muted, false, 1);
+            if (On()) DrawPolyline([new Vector2(15.5f, 19), new Vector2(19, 22.5f), new Vector2(25, 15)], new Color("bababa"), 2); DrawString(Ui.WinFace, new Vector2(36, 27), Text, HorizontalAlignment.Left, -1, Letters, ink);
         }
     }
 
@@ -59,27 +72,31 @@ public partial class SpaceCommand
         _list.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft); _list.OffsetLeft = 16; _list.OffsetRight = 16 + ListWide + 2; _list.OffsetTop = -16 - n * Row - 2; _list.OffsetBottom = -16;
 
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(PanelWide, 0) }; box.AddThemeConstantOverride("separation", 0); _panel = Framed(box); AddChild(_panel);
-        var head = new MarginContainer(); head.AddThemeConstantOverride("margin_left", 12); head.AddThemeConstantOverride("margin_top", 6); var words = new VBoxContainer(); words.AddThemeConstantOverride("separation", 0); words.AddChild(_name = Look.Words("", 24, Look.Text)); words.AddChild(_state = Look.Words("", 16, Look.Muted)); head.AddChild(words); box.AddChild(head);
-        box.AddChild(_marks = new SystemMarks { CustomMinimumSize = new Vector2(PanelWide, 104), MouseFilter = MouseFilterEnum.Ignore });
+        var head = new MarginContainer(); head.AddThemeConstantOverride("margin_left", 12); head.AddThemeConstantOverride("margin_top", 6); var words = new VBoxContainer(); words.AddThemeConstantOverride("separation", 0); words.AddChild(_name = Look.Words("", 32, Look.Text)); words.AddChild(_state = Look.Words("", Letters, Look.Muted)); head.AddChild(words); box.AddChild(head);
+        box.AddChild(_marks = new SystemMarks { CustomMinimumSize = new Vector2(PanelWide, 122), MouseFilter = MouseFilterEnum.Ignore });
         var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys);
         Order("Stop", Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", Key.B, () => _backing = !_backing); Order("Defensive", Key.V, Behave);
         var shows = new HBoxContainer(); shows.AddThemeConstantOverride("separation", 0); box.AddChild(shows); Switch("Sight", () => _sights = !_sights, () => _sights); Switch("Guns", () => _circles = !_circles, () => _circles); Switch("Ways", () => _ways = !_ways, () => _ways);
-        _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 250;
+        _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 306;
 
-        AddChild(_help = Look.Words("", 16, Look.Text)); _help.HorizontalAlignment = HorizontalAlignment.Center; _help.SetAnchorsAndOffsetsPreset(LayoutPreset.TopWide); _help.OffsetTop = 20; _help.OffsetBottom = 44;
+        AddChild(_strip = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore }); _strip.AddThemeStyleboxOverride("panel", Look.Box(new Color(Look.Bg, 0.88f), Look.Line, 1, 1, 1, 1)); var room = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; room.AddThemeConstantOverride("margin_left", 16); room.AddThemeConstantOverride("margin_right", 16); room.AddThemeConstantOverride("margin_top", 6); room.AddThemeConstantOverride("margin_bottom", 6); room.AddChild(_help = Look.Words("", Letters, Look.Text)); _strip.AddChild(room);
+        Resized += Fit; Fit();
 
         void Switch(string text, Action press, Func<bool> on)
         {
-            var b = new Button { Text = text, FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(PanelWide / 3f, 28), MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", 16); foreach (string state in new[] { "normal", "hover", "pressed" }) b.AddThemeStyleboxOverride(state, Look.Box(state == "hover" ? Look.CellHover : Look.Bg, Look.Line, 0, 1, 1, 0));
-            void Ink() { foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color" }) b.AddThemeColorOverride(c, on() ? Look.Text : Look.Soft); b.Text = (on() ? "[x] " : "[ ] ") + text; } b.Pressed += () => { press(); Ink(); }; Ink(); shows.AddChild(b);
+            shows.AddChild(new Tick { Text = text, On = on, Press = press, CustomMinimumSize = new Vector2(PanelWide / 3f, 38) });
         }
         void Order(string text, Key key, Action press)
         {
-            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(PanelWide / 3f, 46), MouseDefaultCursorShape = CursorShape.PointingHand, ToggleMode = false }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", 16);
-            foreach (var (state, bg, ink) in new[] { ("normal", Look.Bg, Look.Soft), ("hover", Look.CellHover, Look.Text), ("pressed", Look.Band, Look.Text), ("hover_pressed", Look.Band, Look.Text) }) { b.AddThemeStyleboxOverride(state, Look.Box(bg, Look.Line, 0, 1, 1, 0)); b.AddThemeColorOverride(state == "normal" ? "font_color" : "font_" + state + "_color", ink); } b.Pressed += press; keys.AddChild(b); _buttons[text] = b;
+            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(PanelWide / 3f, 64), MouseDefaultCursorShape = CursorShape.PointingHand, ToggleMode = false }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters);
+            foreach (var (state, bg, ink) in new[] { ("normal", Look.Bg, Look.Muted), ("hover", Look.CellHover, Look.Text), ("pressed", Look.Band, Look.Text), ("hover_pressed", Look.Band, Look.Text) }) { b.AddThemeStyleboxOverride(state, Look.Box(bg, Look.Line, 0, 1, 1, 0)); b.AddThemeColorOverride(state == "normal" ? "font_color" : "font_" + state + "_color", ink); } b.Pressed += press; keys.AddChild(b); _buttons[text] = b;
         }
         Control Framed(Control inside) { var p = new PanelContainer { MouseFilter = MouseFilterEnum.Stop }; p.AddThemeStyleboxOverride("panel", Look.Box(Look.Bg, Look.Line, 1, 1, 1, 1)); p.AddChild(inside); return p; }
     }
+
+    /// <summary>Everything written grows with the height of the picture, so that it stays as large as on 810 points.</summary>
+    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _list.Scale = _panel.Scale = _strip.Scale = Vector2.One * k; }
+    float Tall => Math.Max(0.5f, GetViewportRect().Size.Y / 810);
 
     void Lists()
     {
@@ -91,18 +108,19 @@ public partial class SpaceCommand
         var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  Shield {one.Shield / 1000}/{one.Class.ShieldMilli / 1000}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
-            string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; if (_backs != _backing) { _backs = _backing; _buttons["Back up"].AddThemeColorOverride("font_color", _backing ? Ui.You : Look.Soft); }
+            string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; if (_backs != _backing) { _backs = _backing; _buttons["Back up"].AddThemeColorOverride("font_color", _backing ? Ui.You : Look.Muted); }
         }
-        string help = Help(); if (_help.Text != help) _help.Text = help;
+        string help = Help(); if (_help.Text != help) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; _strip.Position = new Vector2((Size.X - _strip.Size.X * _strip.Scale.X) / 2, 16);
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
+    const string Tap = "Tap with two fingers (or right click)";
     string Help()
     {
-        if (_backing) return "Click where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
-        if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !Mine(_under)) return $"Right click: attack the {_log.Ships[_under].Class}."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. Right click: escort it.";
-        if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return "Drag: move this waypoint. Right click: take it away."; }
-        return !_begun ? $"Right click where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? "Right click: one more waypoint." : "Right click: go there. With Shift: one more waypoint. The space bar goes on.";
+        if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
+        if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !Mine(_under)) return $"{Tap}: attack the {_log.Ships[_under].Class}."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
+        if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
+        return !_begun ? $"{Tap} where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. With Shift: one more waypoint.";
     }
     bool _backs;
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
@@ -135,12 +153,12 @@ public partial class SpaceCommand
 
     void Write(Overlay on)
     {
-        foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle);
+        foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         if (_no.Text != null && _real < _no.Until) Words(_no.At + new Vector2(18, -8), _no.Text, Orange, false);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
-            var f = Ui.WinFace; if (middle) at.X -= f.GetStringSize(text, HorizontalAlignment.Left, -1, 16).X / 2; at = at.Round(); on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, 16, 4, new Color(0, 0.01f, 0.02f, 0.75f * ink.A)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, 16, ink);
+            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); if (middle) at.X -= f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X / 2; at = at.Round(); on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, 6, new Color(0, 0.01f, 0.02f, 0.85f * ink.A)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
         }
     }
 }
