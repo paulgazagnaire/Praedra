@@ -74,6 +74,7 @@ public sealed class GameHost
     public AssaultModule Assault { get; }
     /// <summary>The Classic battle, step 5 after the contacts and before slots 5.1 and 5.2. rule: m4-battle-classic.</summary>
     public Praedra.Core.Battle.BattleModule Battles { get; }
+    public Praedra.Core.Battle.PursuitModule Pursuits { get; }
     /// <summary>Strategic ship repair, slot 6.8. rule: m4-retreat-damage-repair §5.</summary>
     public Praedra.Core.Repair.RepairModule Repair { get; }
 
@@ -241,6 +242,7 @@ public sealed class GameHost
         Assault = AssaultModule.Attach(game, Economy, Fleets, Troops, Control, Defenses, Bombardment, settings.Assault);
         // Slot 5: registered after the fleet module's contact hook, so it runs after it, and (slot 5 precedes 5.1 and 5.2) before bombardment and assault.
         Battles = Praedra.Core.Battle.BattleModule.Attach(game, data.Galaxy, Fleets, Economy, settings.Battle, data.NewBattle);
+        Pursuits = Praedra.Core.Battle.PursuitModule.Attach(game, Fleets, Battles, settings.Pursuit, settings.PursuitNumbers); // slot 5, right after the battles
         Repair = Praedra.Core.Repair.RepairModule.Attach(game, Fleets, data.Repair); // slot 6.8
         Repair.YardSuspended = Construction.IsSuspendedAt; // a blockade or an uprising drops FastRepair. rule: m4-retreat-damage-repair §5
         Fog = Praedra.Core.Fog.FogModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, settings.Fog, settings.Hq); // after repair (shares 6.8)
@@ -510,6 +512,7 @@ public sealed class GameHost
         Harvester = s.Harvester ?? new Praedra.Core.Harvester.HarvesterParams(),
         Assault = s.Assault ?? new AssaultParams(),
         Battle = s.Battle ?? new Praedra.Core.Battle.BattleParams(),
+        PursuitNumbers = s.PursuitNumbers ?? new Praedra.Core.Battle.PursuitParams(),
         Research = s.Research ?? new Praedra.Core.Research.ResearchParams(),
         Characters = s.Characters ?? new Praedra.Core.Characters.CharacterParams(),
         Missions = s.Missions ?? new Praedra.Core.Missions.MissionParams(),
@@ -706,6 +709,7 @@ public sealed class GameHost
         // FastEconomyBuildings (Paul 2026-12-20, #657) has NO upgrade on purpose: a save from before it has no key, so it loads with the DEFAULT
         // (on) and running games get the faster mines, refineries and construction yards too (QA-161, logged by design). Do not add a loader
         // that pins old saves to false. rule: m2-construction §Faster economy buildings
+        // Pursuit (Paul 2026-12-24) has none either, for the same reason: running games get it. rule: m7-pursuit §Switch
         return json;
     }
 

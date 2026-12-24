@@ -442,6 +442,7 @@ public sealed partial class GameSession
         RejectReason.NotYours => "it is not yours",
         RejectReason.InTransit => "the fleet is travelling (wait until it arrives)",
         RejectReason.Immobile => "it cannot move (no working jump drive)",
+        RejectReason.DrivesHot => "its jump drives are still hot: the enemy is after it",
         RejectReason.AlreadyThere => "it is already there",
         RejectReason.UnknownSystem => "unknown system",
         RejectReason.Unreachable => "there is no route there",

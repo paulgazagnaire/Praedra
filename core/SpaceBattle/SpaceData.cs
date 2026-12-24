@@ -7,7 +7,7 @@ using Praedra.Core.TacticalBattle;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>What one class can do in flight, in the battle's own units (micrometres and ticks). rule: m7-space-battle §3</summary>
-public sealed class SpaceClass
+public sealed record SpaceClass
 {
     public required string Name { get; init; }
     /// <summary>0 the Hand, 1 the Collective.</summary>
@@ -47,6 +47,16 @@ public sealed class SpaceClass
     /// <summary>So many squadrons and regiments it has room for. Today. rule: m7-space-battle §20.3</summary>
     public int Hangar { get; init; }
     public int Troops { get; init; }
+    /// <summary>It can keep the other side in the battle. rule: m7-space-battle §21</summary>
+    public bool HasField { get; init; }
+    /// <summary>Its hold beam is strong enough to hold a ship. rule: m7-space-battle §22</summary>
+    public bool HasBeam { get; init; }
+    /// <summary>Middle to middle: how near it goes to its target, and from where it backs away, when the manner of its attack asks for something else than a share of good range; 0 = it does not. rule: m7-space-battle §22.6, §23</summary>
+    internal int PressToMm { get; init; }
+    internal int BackOffMm { get; init; }
+    /// <summary>The same two, a hundred times as big, as the helm compares them. rule: m7-space-battle §10.3</summary>
+    internal long PressTo100(SpaceParams p) => PressToMm > 0 ? PressToMm * 100L : (long)GoodRangeMm * p.PressToPercent;
+    internal long BackOff100(SpaceParams p) => BackOffMm > 0 ? BackOffMm * 100L : (long)GoodRangeMm * p.BackOffPercent;
     /// <summary>A small ship: none of its guns hurts a shield. rule: m7-space-battle §10.7</summary>
     public bool Small => Batteries.All(b => b.Gun == GunKind.Ciws);
 }
@@ -81,7 +91,7 @@ public sealed class SpaceData
         var stats = CsvTable.Load(Path.Combine(design, NewBattleData.StatsFile));
         var caps = CsvTable.Load(Path.Combine(dataDir, "classic", "capital-ships.csv"));
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
-        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "fighter_squadrons", "troop_capacity");
+        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "fighter_squadrons", "troop_capacity", "gravity_well", "Hold beam");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
@@ -114,7 +124,7 @@ public sealed class SpaceData
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
-                Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"),
+                Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
         }
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
@@ -282,7 +292,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
                 s.C.Add(new Circle(x, y, t.GetInt(r, "radius_m") * 1000L));
             }
         }
-        if (like != null) radius = like.RadiusMm;
+        if (like != null && radius == 0) radius = like.RadiusMm; // its own `field` row, else that of the other scene
         foreach (int id in looks.Keys) if (!rocks.ContainsKey(id)) throw new DataLoadException($"{File}: scene '{scene}' has a look for rock {id}, but no such rock.");
         if (radius <= 0) throw new DataLoadException($"{File}: scene '{scene}' has no field.");
         foreach (var (ship, friend) in escorts)

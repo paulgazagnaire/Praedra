@@ -1,0 +1,185 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using static Praedra.Core.Tests.SpaceBattle.SpaceSpecials;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The interdiction field of the Subpoena and the Snare. rule: m7-space-battle §21 (77-ground-and-specials part B)</summary>
+public class SpaceFieldTests
+{
+    private static readonly SpaceData Foggy = SpaceSpecials.With(p => p with { Guns = false });
+    private static readonly SpaceData Seen = SpaceSpecials.With(p => p with { Guns = false, Fog = false });
+
+    private static SB Of(SpaceData data, params SpaceStart[] ships) => Fight(data, 1, Empty, ships);
+    private static void Steps(SB b, int n) { for (int k = 0; k < n; k++) b.Step(); }
+    /// <summary>Steps until this ship's count runs.</summary>
+    private static void ToCount(SB b, int ship) { for (int k = 0; k < 600 && b.View(null).Ship(ship)!.JumpLeft < 0; k++) b.Step(); Assert.True(b.View(null).Ship(ship)!.JumpLeft > 0); }
+
+    // m7-space-battle T210: a Snare at the other end of the field: 5 s after it is switched on the count of a Writ at the edge stands still, and goes on where it was when the field is off again
+    [Fact]
+    public void TheCountStandsStill()
+    {
+        var b = Of(Foggy, At("Writ", 0, -7000, 180), At("Snare", 0, 7000, 180));
+        b.Submit(SpaceOrder.Retreat(0));
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off)); // a drive that counts down is seen from everywhere: by itself the field would go on now
+        ToCount(b, 0);
+        Steps(b, 20);
+        int left = b.View(0).Ship(0)!.JumpLeft;
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        Steps(b, Foggy.Params.FieldBuildTicks);
+        Assert.Equal((left - Foggy.Params.FieldBuildTicks + 1, JumpHold.Field, -1), (b.View(0).Ship(0)!.JumpLeft, b.View(0).Ship(0)!.JumpHeld, b.View(0).Ship(0)!.LeavesAt));
+        Assert.True(b.View(1).Ship(1)!.Field!.Holds);
+        Steps(b, 500);
+        Assert.Equal(left - Foggy.Params.FieldBuildTicks + 1, b.View(0).Ship(0)!.JumpLeft);
+        Assert.False(b.Ships[0].Gone);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        int at = b.Tick;
+        while (!b.Ships[0].Gone && b.Tick < at + 300) b.Step();
+        Assert.Equal((ShipFate.Left, at + left - Foggy.Params.FieldBuildTicks + 1), (b.Ships[0].Fate, b.Tick));
+        var all = b.DrainEvents();
+        Assert.Equal(new[] { JumpHold.Field, JumpHold.None }, all.OfType<JumpStopped>().Select(e => e.Why));
+        Assert.Equal(new[] { true, false }, all.OfType<FieldChanged>().Select(e => e.On));
+        Assert.Equal(new[] { true, false }, all.OfType<SideTrapped>().Select(e => e.On));
+    }
+
+    // m7-space-battle T211: no count begins while the field is there: the ship waits at the edge, in one place, and leaves 15 s after it has fallen. The Snare's own friends come and go
+    [Fact]
+    public void NoCountBegins()
+    {
+        var b = Of(Foggy, At("Writ", 0, -6000, 180), At("Snare", 0, 7000, 180), At("Wasp", 6000, 0, 90));
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        Steps(b, Foggy.Params.FieldBuildTicks);
+        b.Submit(SpaceOrder.Retreat(0)); b.Submit(SpaceOrder.Retreat(2));
+        Steps(b, 600);
+        Assert.Equal((ShipFate.OnField, ShipFate.Left), (b.Ships[0].Fate, b.Ships[2].Fate));
+        var v = b.View(0).Ship(0)!;
+        Assert.Equal((JumpHold.Field, Foggy.Params.JumpTicks, 0L), (v.JumpHeld, v.JumpLeft, v.Motion.Speed));
+        Assert.DoesNotContain(b.DrainEvents(), e => e is ShipJumps { Ship: 0 });
+        b.SetEngineHits(1, 0);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        int at = b.Tick;
+        while (!b.Ships[0].Gone && b.Tick < at + 300) b.Step();
+        Assert.Equal(at + 1 + Foggy.Params.JumpTicks, b.Tick);
+    }
+
+    // m7-space-battle T212: by itself it goes on when an enemy in sight is told to leave, and off 30 s after that one has changed its mind. Switched off it stays off; an enemy out of sight does nothing
+    [Theory]
+    [InlineData(FieldSwitch.Self, true, true)]
+    [InlineData(FieldSwitch.Off, true, false)]
+    [InlineData(FieldSwitch.Self, false, false)]
+    public void ByItself(FieldSwitch to, bool sees, bool on)
+    {
+        var b = Of(sees ? Seen : Foggy, At("Writ", 0, -4000, 180), At("Snare", 0, 6000, 180));
+        if (to != FieldSwitch.Self) b.Submit(SpaceOrder.Field(1, to));
+        Steps(b, 10);
+        Assert.Equal(0, b.View(1).Ship(1)!.Field!.Power);
+        b.Submit(SpaceOrder.Retreat(0));
+        Steps(b, 60);
+        Assert.Equal(on, b.View(1).Ship(1)!.Field!.Holds);
+        Assert.Equal(on, b.View(0).Trapped != null);
+        Assert.Equal(to, b.View(1).Ship(1)!.Field!.Switch);
+        b.Submit(SpaceOrder.Stop(0));
+        Steps(b, Seen.Params.FieldStaysTicks - 5);
+        Assert.Equal(on, b.View(1).Ship(1)!.Field!.Holds);
+        Steps(b, 10);
+        Assert.False(b.View(1).Ship(1)!.Field!.Holds);
+    }
+
+    // m7-space-battle T213: the side that is held learns one direction of eight and nothing else, and it is the right one; the number of the ship only while it sees it
+    [Fact]
+    public void WhereItComesFrom()
+    {
+        for (int k = 0; k < 8; k++)
+        {
+            int a = k * 45 * Deg;
+            var b = Of(Foggy, At("Writ", 0, 0, 0), new SpaceStart("Snare", SpaceMath.Scale(6000 * M, SpaceMath.Sin(a)), SpaceMath.Scale(6000 * M, SpaceMath.Cos(a)), 0));
+            Assert.Null(b.View(0).Trapped);
+            b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+            Steps(b, Foggy.Params.FieldBuildTicks);
+            Assert.Equal(new Trap(k, b.View(0).Ship(1) == null ? -1 : 1, 0, 0, b.Tick), b.View(0).Trapped);
+            Assert.Null(b.View(1).Trapped);
+        }
+    }
+
+    // m7-space-battle T214: with the field on the Snare is seen from half as far again as without; a Writ sees 5 km
+    [Theory]
+    [InlineData(4900, true, true)]
+    [InlineData(6900, false, true)]
+    [InlineData(8200, false, false)]
+    public void ItIsSeenFromFurtherOff(int metres, bool off, bool on)
+    {
+        var b = Of(Foggy, At("Writ", 0, -4000, 0), At("Snare", 0, -4000 + metres, 90));
+        Steps(b, 2);
+        Assert.Equal(off, b.View(0).Ship(1) != null);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        Steps(b, 3);
+        Assert.Equal(on, b.View(0).Ship(1) != null);
+        if (on) Assert.InRange(b.View(0).Ship(1)!.Field!.Power, 1, 999);
+        if (on) Assert.Null(b.View(0).Ship(1)!.Field!.Switch);
+    }
+
+    // m7-space-battle T215: the fourth hit on its gear ends the field, and so does its death; then the order is refused as broken. A ship without a generator: nofield
+    [Fact]
+    public void ItBreaks()
+    {
+        var hurt = At("Snare", 0, 6000, 180) with { Hits = ImmutableArray.Create(0, 0, 4, 0, 0) };
+        var b = Of(Foggy, At("Writ", 0, -4000, 0), hurt);
+        Assert.Equal(("broken", "nofield"), (b.WhyNot(SpaceOrder.Field(1, FieldSwitch.On)), b.WhyNot(SpaceOrder.Field(0, FieldSwitch.On))));
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        Steps(b, 100);
+        Assert.Null(b.View(0).Trapped);
+        Assert.Contains(b.DrainEvents(), e => e is OrderRefused { Why: "broken" });
+        // it runs, and breaks
+        b = Of(Foggy, At("Writ", 0, -4000, 0), hurt with { Hits = ImmutableArray.Create(0, 0, 3, 0, 0) });
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        Steps(b, 100);
+        Assert.NotNull(b.View(0).Trapped);
+        b.Ships[1].Systems[(int)SpaceSystem.HoldBeam]++;
+        b.Step();
+        Assert.Null(b.View(0).Trapped);
+    }
+
+    // m7-space-battle T216: a side that can hurt nobody any more does not get away while it is held; with the field off its 15 s run
+    [Fact]
+    public void NobodyGetsAwayFromIt()
+    {
+        var data = SpaceSpecials.With(p => p with { HelplessTicks = 150, NoFightTicks = 3000, Fog = false });
+        var b = Of(data, At("Writ", 0, -7000, 0), At("Snare", 0, 7000, 0) with { Hits = ImmutableArray.Create(0, 0, 0, 4, 0) });
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        b.Ships[0].Systems[(int)SpaceSystem.Weapons] = SpaceDamage.Broken;
+        Steps(b, 600);
+        Assert.Null(b.Result);
+        Assert.Equal(0, b.View(0).Helpless);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        Steps(b, 160);
+        Assert.Equal(SpaceEndReason.Helpless, b.Result?.Reason);
+    }
+
+    // m7-space-battle T217: the preview says when it will hold, whom, and what it costs; that of a retreat says that the ship will not get away. The record keeps the switch
+    [Fact]
+    public void WhatThePlayerIsTold()
+    {
+        var b = Of(Seen, At("Writ", 0, -4000, 180), At("Snare", 0, 6000, 180));
+        b.Submit(SpaceOrder.Retreat(0));
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        Steps(b, 5);
+        var p = b.Preview(SpaceOrder.Field(1, FieldSwitch.On))!.Field!;
+        Assert.Equal((b.Tick + Seen.Params.FieldBuildTicks, 150), (p.HoldsAt, p.SeenPercent));
+        Assert.Equal(new[] { 0 }, p.Leaving);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        while (b.Tick < p.HoldsAt - 1) b.Step();
+        Assert.Null(b.View(0).Trapped);
+        b.Step();
+        Assert.NotNull(b.View(0).Trapped);
+        Assert.Equal(-1, b.Preview(SpaceOrder.Field(1, FieldSwitch.Off))!.Field!.HoldsAt);
+        var way = b.Preview(SpaceOrder.Retreat(0));
+        for (int k = 0; k < 40 && way!.Searching; k++) way = b.Preview(SpaceOrder.Retreat(0), way);
+        Assert.Equal((-1, JumpHold.Field), (way!.LeavesAt, way.JumpHeld));
+        Assert.Equal(2, b.Record.Lines().Count(l => l.StartsWith("order") && l.Contains(" Field 1") && (l.EndsWith("+On") || l.EndsWith("+Off"))));
+        var read = SpaceRecord.Of(b.Record.Lines());
+        Assert.Equal(b.Record.Lines(), read.Lines());
+    }
+}

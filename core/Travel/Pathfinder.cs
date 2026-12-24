@@ -2,8 +2,9 @@ using Praedra.Core.Map;
 
 namespace Praedra.Core.Travel;
 
-/// <summary>InTransit: only from a fleet's move plan (the fleet already flies an order). rule: m1-travel §Orders in transit.</summary>
-public enum PathStatus { Ok, Unreachable, AlreadyThere, Immobile, UnknownSystem, InTransit }
+/// <summary>InTransit: only from a fleet's move plan (the fleet already flies an order). rule: m1-travel §Orders in transit.
+/// DrivesHot: likewise, the fleet is hunted. rule: m7-pursuit §4.</summary>
+public enum PathStatus { Ok, Unreachable, AlreadyThere, Immobile, UnknownSystem, InTransit, DrivesHot }
 
 /// <summary>Result of a path request: either a path or a rejection reason. rule: m1-travel §Path rule (6), §Defaults.</summary>
 public sealed class PathResult

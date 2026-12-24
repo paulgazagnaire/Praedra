@@ -79,12 +79,12 @@ public sealed partial class SpaceBattle
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = !fog, fire = false;
+                bool plain = !fog || InBeam(x), fire = false; // rule: m7-space-battle §22.4
                 foreach (var s in _ships)
                 {
                     if (plain) break;
                     if (s.Gone || s.Side != side) continue;
-                    plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
+                    plain = Sight.Sees(ToSee(x, eyes[s.Id]), x.Class, x.M);
                     fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
@@ -154,7 +154,9 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
-            if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
+            // whoever is kept here has not got away. rule: m7-space-battle §21.5
+            _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
+            if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
             foreach (var s in _ships) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(1 - side, SpaceEndReason.Helpless);
             return;

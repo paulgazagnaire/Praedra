@@ -32,7 +32,8 @@ public enum BattleTactic { StandOff = 0, Surround = 1 }
 public enum RetreatMode { LaneAdjacent = 0, Nearest = 1, NoRetreat = 2 }
 
 /// <summary>Why a retreat was refused. rule: m4-retreat-damage-repair §1.</summary>
-public enum RetreatRefusal { GravityWell, NoHyperdrive, NoDestination }
+/// <remarks>HotDrives: hunted ships in the first seconds of a battle. rule: m7-pursuit §5.</remarks>
+public enum RetreatRefusal { GravityWell, NoHyperdrive, NoDestination, HotDrives }
 
 /// <summary>Why a unit left the game in a battle. rule: m4-battle-classic §10, m4-retreat-damage-repair §Where it runs.</summary>
 /// <remarks>MissionDuel: a special force lost the escape duel of a mission check (B2d §5; Classic's DestroyedReason 9).</remarks>

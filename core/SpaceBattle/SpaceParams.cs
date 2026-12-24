@@ -171,6 +171,28 @@ public sealed record SpaceParams
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
     public int HotDriveTicks { get; init; } = 2100;
+    /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>
+    public int FieldBuildTicks { get; init; } = 50;
+    /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
+    public int FieldStaysTicks { get; init; } = 300;
+    /// <summary>A ship whose field runs is seen from this share of the distance. Admiral (77). rule: m7-space-battle §21.3</summary>
+    public int FieldSightPercent { get; init; } = 150;
+    /// <summary>So often the held side is told the direction anew. Today. rule: m7-space-battle §21.3</summary>
+    public int FieldHintTicks { get; init; } = 100;
+    /// <summary>A beam of this power or more holds a ship. Paul (2026-11-22). rule: m7-space-battle §22.1</summary>
+    public int BeamMinPower { get; init; } = 6;
+    /// <summary>From hull line to hull line, metres: so far it reaches; and one that holds lets go only beyond this share of that. Admiral (77), DEFAULT. rule: m7-space-battle §22.2, §22.5</summary>
+    public int BeamReachM { get; init; } = 3000;
+    public int BeamLetsGoPercent { get; init; } = 110;
+    /// <summary>So long it takes to take hold. Admiral (77). rule: m7-space-battle §22.2</summary>
+    public int BeamHoldTicks { get; init; } = 30;
+    /// <summary>It drags its target so fast, metres a second, until it is so near, metres from hull line to hull line. Admiral (77). rule: m7-space-battle §22.3</summary>
+    public int BeamDragMps { get; init; } = 30;
+    public int BeamDragToM { get; init; } = 1000;
+    /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
+    public int BehindTicks { get; init; } = 300;
+    /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>
+    public int BeamSizePercent { get; init; } = 200;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
     public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>

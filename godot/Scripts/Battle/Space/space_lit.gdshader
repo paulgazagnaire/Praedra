@@ -25,10 +25,11 @@ void vertex() {
 #ifdef WRECK
 uniform float cut = 0.0;
 uniform float half_side = 1.0;
+uniform float cut_aside = 0.0;
 #endif
 void fragment() {
 #ifdef WRECK
-	if ((v_p.z - cut) * half_side < 0.6) discard;
+	if ((mix(v_p.z, v_p.x, cut_aside) - cut) * half_side < 0.6 - 0.4 * cut_aside) discard;
 #endif
 	float on = v_p.z > mouth_from ? engines_on : 1.0;
 #ifdef WAR

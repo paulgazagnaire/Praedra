@@ -106,6 +106,10 @@ public partial class GameScreen : Control
         _fleets.NameOf = S.NameOf;   // a fleet renamed today shows its new name at once
         _fleets.Elusive = id => S.Game.State.Fleets.TryGetValue(id, out var ef) && ef.Side == Me && IsElusive(ef);
         _fleets.EnemyFleets = () => S.Fog.VisibleFleets(S.Player);
+        // pursuits: who is stuck and who is after whom. rule: m7-pursuit §2, §3
+        _fleets.Stuck = f => f.Side == Me ? S.HuntOf(f.Id)?.ArrivalDay : null;
+        _fleets.StuckThere = at => S.Host.Pursuits.Running.FirstOrDefault(p => p.Side == Me && p.To == at)?.ArrivalDay;
+        _fleets.Chasing = f => f.At == null && S.PursuitOf(f) is { } p ? "p" + S.PursuingWords(p)[1..] : null;   // after the name and a dot, so small
         _fleets.CharacterRoutes = CharacterRoutes;
         _fleets.Movers = Movers;
         _fleets.ShowDeliveries = UiSettings.ShowDeliveries;
@@ -119,6 +123,7 @@ public partial class GameScreen : Control
         S.Say($"You lead the {S.NameOf(S.Player)} from {home}. F1 explains how to play.", MsgKind.Info, home);   // not news: grey, so green keeps meaning good news (ui-inspo review 2026-11-14)
         foreach (var m in S.Messages) AddLogItem(m, false);
         if (S.Game.Day == 0) _pauseNote = StartNote;
+        if (ShowChase() && UiSettings.PausePursuit) _pauseNote = "Paused: the enemy ran";   // a game saved with the choice still open
         RefreshTop();
         if (_showHowToOnStart && GameBoot.HowToUnseen()) ShowHowTo();
     }
@@ -137,7 +142,7 @@ public partial class GameScreen : Control
 
     void TogglePlay()
     {
-        if (S.Winner != null || OverlayOpen) return;
+        if (S.Winner != null || OverlayOpen || ChaseHoldsClock()) return;
         _playing = !_playing;
         if (_playing) { _pauseNote = null; HideModal(_reportPanel); }
         RefreshTop();
@@ -158,13 +163,14 @@ public partial class GameScreen : Control
 
     public void StepOne()
     {
-        if (S.Winner != null || OverlayOpen) return;
+        if (S.Winner != null || OverlayOpen || ChaseHoldsClock()) return;
         RunDay();
     }
 
     /// <summary>One day. Returns false when something asked for a pause.</summary>
     bool RunDay()
     {
+        CloseChase();
         var oc = S.StepDay();
         _retreatPending.Clear();
         _pauseNote = null;
@@ -189,6 +195,13 @@ public partial class GameScreen : Control
             null => null,
             _ => "Paused",
         };
+        // the enemy ran: the card on the map is the news, and the battle's report waits behind its link (Paul 2026-12-24). rule: m7-pursuit §1
+        _chaseReport = oc.Popup;
+        if (ShowChase() && UiSettings.PausePursuit)
+        {
+            Pause("Paused: the enemy ran");
+            return false;
+        }
         if (why != null && oc.Popup != null) { ShowReport(oc.Popup); _reportNote = note; }
         note ??= ChosenPause(oc.New);
         if (note == null && capital != null) { note = capital; ShowTab(DrawerTab.Needs); }
@@ -223,6 +236,7 @@ public partial class GameScreen : Control
         TickLaneHover(delta);
         TickSectorView(delta);
         TickMgmt(delta);
+        PlaceChase();
 
         var pan = Vector2.Zero;
         if (!OverlayOpen && !SectorViewOpen && GetViewport().GuiGetFocusOwner() is not LineEdit)
@@ -300,6 +314,7 @@ public partial class GameScreen : Control
             case Key.Tab when _view.SelectedFleet >= 0: CycleFleetHere(k.ShiftPressed ? -1 : 1); break;
             case Key.Slash: FocusSearch(); break;
             case Key.Backspace when _moveFleet >= 0: DropWaypoint(); break;
+            case Key.Enter or Key.KpEnter when ChaseOpen && !InMoveMode: AcceptChase(); break;
             case Key.Enter or Key.KpEnter when _moveFleet >= 0 && _waypoints.Count > 0: SendToLastWaypoint(); break;
             case Key.Escape: Escape(); break;
             case Key.Left when SectorViewOpen: StepSector(-1); break;
@@ -325,6 +340,7 @@ public partial class GameScreen : Control
         if (CloseTopModal()) return;
         if (_searchResults.Visible) { CloseSearch(); return; }
         if (_layersCard.Visible) { ToggleLayers(); return; }
+        if (ChaseOpen && !InMoveMode) { DeclineChase(); return; }   // "Let them go", as the button says
         if (InMoveMode && !_mgLayer.Visible) { CancelMove(); return; }   // the windows stepped aside for a fleet's move: Esc cancels it, as its banner says
         if (_pickMission) { CancelMove(); PlanChanged(); return; }   // a mission's target pick: Esc cancels the pick, the Mission window stays
         if (ClearPicks()) return;   // Escape first lets picked units go, then closes windows
