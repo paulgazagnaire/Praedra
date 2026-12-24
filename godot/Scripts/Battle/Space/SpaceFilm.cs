@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "wing" => Wing(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
@@ -116,6 +116,12 @@ public partial class SpaceFilm : Control
             if (point.Length > 0 && t > point[0]) { var q = made.Squadrons[(int)point[1]]; if (_at.X < 0) _at = new Vector2(700, 400); _at = _at.Lerp(_c.Scene.Cam.UnprojectPosition(q.Way(_c.Clock)), 1 - MathF.Exp(-Dt * 40)); Send(new InputEventMouseMotion { Position = Window(_at), GlobalPosition = Window(_at) }); }
             yield return 0;
         }
+    }
+    /// <summary>Fighters against fighters beside the Mandate: yours=CLASSES, theirs=CLASSES, across=METRES; the camera stands still.</summary>
+    IEnumerable<int> Dogfight()
+    {
+        _at = new Vector2(-50, -50); Hit(Key.Escape); Hit(Key.Space); yield return 0; int big = Own(0); var made = SpaceMadeUpWing.Dogfight(_c.Scene, big, F("beside", 1900), _c.Clock, Opt("yours", "Sickle,Sickle,Sickle").Split(','), Opt("theirs", "Fang,Fang,Fang").Split(',')); var at = made.Middle.Lerp(_c.Scene.Ships[big].Flight.Place(_c.Clock), 0.35f) with { Y = 0 };
+        while (true) { _c.Eye.Set(at, F("across", 8000), F("turn", 0)); yield return 0; }
     }
     /// <summary>The question mark, and back to the battle.</summary>
     IEnumerable<int> Asks() { foreach (int i in Wait(0.4f)) yield return i; foreach (int i in Go(() => _c.Question, 0.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(2)) yield return i; }

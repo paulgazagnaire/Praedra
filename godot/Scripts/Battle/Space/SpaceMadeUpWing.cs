@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>A wing that nobody commands, to look at fighters in a real battle before the battle's rules have any (62-work-order-one-fighter, part A, points 5 and 7 to 9). It leaves its carrier through the bow, one after the other, swings out to where there is room, and makes runs at an enemy;
 /// what is made for torpedoes drops them from its second run on, and the enemy's close-in guns shoot at whoever is nearest. It takes no part in the battle: nothing it does hurts a ship. Films and checks only.</summary>
-public sealed class SpaceMadeUpWing
+public sealed partial class SpaceMadeUpWing
 {
     const float Dt = 1 / 30f, Apart = 212, GunsReach = 800, CiwsReach = 2500, Lives = 8, Reload = 1.1f; const int Dots = 6;
     enum Doing { Leaves, Gathers, Attacks, Turns }
@@ -42,7 +42,7 @@ public sealed class SpaceMadeUpWing
     public (Vector3 At, Vector3 Way) Bow(float t) { var p = _s.Ships[_carrier].Flight.Pose(t); return (p * new Vector3(0, 0, -_s.Ships[_carrier].Kind.Length * 0.5f), -p.Basis.Z.Normalized()); }
 
     /// <summary>The wing flies on to that moment.</summary>
-    void Fly(float t) { for (; _now <= t + 2 * Dt; _steps++) { foreach (var f in _all) Step(f, _now); Shoot(_now); } } // two steps ahead: a curve through its places needs the next ones
+    void Fly(float t) { for (; _now <= t + 2 * Dt; _steps++) { foreach (var f in _all) if (_prey.Count > 0) Hunt(f, _now); else Step(f, _now); if (_prey.Count == 0) Shoot(_now); } } // two steps ahead: a curve through its places needs the next ones
 
     static Vector3 Toward(float nose) => new(MathF.Sin(nose), 0, -MathF.Cos(nose)); static float Nose(Vector3 d) => MathF.Atan2(d.X, -d.Z);
 
@@ -63,14 +63,20 @@ public sealed class SpaceMadeUpWing
             case Doing.Turns: goal = there + Toward(Nose(f.At - there) + off * 0.35f) * 2600; if (f.At.DistanceTo(there) > 1750) Turn(Doing.Attacks); break;
         }
         if (f.Now == Doing.Attacks && !drops && f.Next < t + 8) { var past = (there - f.At).Normalized(); goal += new Vector3(-past.Z, 0, past.X) * (off * Math.Clamp((900 - f.At.DistanceTo(there)) * 0.5f, 0, 230)); } // with its guns it passes beside the hull; with torpedoes it goes straight in and over it
+        Steer(f, t, goal, top, quarter);
+        void Turn(Doing next) { f.Now = next; f.Began = t; }
+    }
+
+    /// <summary>One thirtieth of a second on, turning towards that place and around what stands in the way.</summary>
+    void Steer(Flier f, float t, Vector3 goal, float top, float quarter)
+    {
         float most = Mathf.Pi / 2 / quarter, wants = Nose(goal - f.At), best = 0, least = 1e9f; for (int k = -4; k <= 4; k++) // of nine ways to turn the one that comes nearest to where it wants to go and hits nothing within two seconds
         {
-            float rate = most * k / 4, n = f.Nose, cost = 0; var p = f.At; for (int j = 1; j <= 14; j++) { float left = Mathf.AngleDifference(n, wants), turn = Math.Clamp(left, -Math.Abs(rate) * 0.14f, Math.Abs(rate) * 0.14f); n += j < 6 ? rate * 0.14f : turn; p += Toward(n) * (f.Speed * 0.14f); foreach (var (at, r) in _rocks) { float d = new Vector2(p.X - at.X, p.Z - at.Z).Length(); if (d < r + 90) cost += 6 + (r + 90 - d) / 100; } if (j == 3) cost += Math.Abs(Mathf.AngleDifference(n, wants)); }
+            float rate = most * k / 4, n = f.Nose, cost = 0; var p = f.At; for (int j = 1; j <= 14; j++) { float left = Mathf.AngleDifference(n, wants), turn = Math.Clamp(left, -Math.Abs(rate) * 0.14f, Math.Abs(rate) * 0.14f); n += j < 6 ? rate * 0.14f : turn; p += Toward(n) * (f.Speed * 0.14f); foreach (var (at, r) in _rocks) { float d = new Vector2(p.X - at.X, p.Z - at.Z).Length(); if (d < r + 90) cost += 6 + (r + 90 - d) / 100; } if (j == 3) cost += Math.Abs(Mathf.AngleDifference(n, wants)); if (j < 6) cost += Crowds(f, p, j * 0.14f); }
             if (cost < least - 1e-4f) { least = cost; best = rate; }
         }
         float need = Mathf.AngleDifference(f.Nose, wants) / 0.12f; if (Math.Abs(need) < Math.Abs(best) && Math.Sign(need) == Math.Sign(best)) best = need; f.Rate += Math.Clamp(best - f.Rate, -most * Dt / 0.22f, most * Dt / 0.22f); f.Nose += f.Rate * Dt;
         f.Speed = Mathf.MoveToward(f.Speed, top, 420 * Dt); f.At += Toward(f.Nose) * (f.Speed * Dt); if (t > f.Q.Since + 0.45f) f.At.Y = Mathf.Lerp(f.At.Y, f.High, Dt * 0.9f); f.Was.Add(f.At);
-        void Turn(Doing next) { f.Now = next; f.Began = t; }
     }
 
     /// <summary>A place 1.8 km out from the enemy, from where the way in is free, and that is not behind it: there the wing gathers and turns in.</summary>

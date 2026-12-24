@@ -282,13 +282,13 @@ public partial class SpaceFilm
     {
         Hit(Key.Space); foreach (float across in new[] { 2000f, 10000, 15000 }) for (int n = 0; n < 50; n++)
         {
-            string row = $"{across / 1000:00} km"; var all = View.Ships.Select(s => s.Id).ToArray(); int ship = all[n % all.Length]; Over(_c.Scene.Ships[ship].Flight.Place(_c.Clock), across, Any(-180, 180)); yield return 0; yield return 0; Hit(Key.Escape); yield return 0; if (View.Ship(ship) == null) { n--; foreach (int i in Wait(1)) yield return i; continue; }
+            string row = $"{across / 1000:00} km"; var all = View.Ships.Select(s => s.Id).ToArray(); int ship = all[n % all.Length]; Over(_c.Scene.Ships[ship].Flight.Place(_c.Clock), across, Any(-180, 180)); yield return 0; yield return 0; if (_c.Chosen.Count > 0) Hit(Key.Escape); /* with nobody chosen it opens the page with the ways out */ yield return 0; if (View.Ship(ship) == null) { n--; foreach (int i in Wait(1)) yield return i; continue; }
             float side = n % 3 == 0 ? 0 : Any(4, 18); var way = Vector2.FromAngle(Any(0, Mathf.Tau)); Vector2 At() // a point on the hull, or so many pixels beside its outline
             {
                 var at = Spot(ship); if (side == 0) return at; var line = Outline(ship); float far = 0; while (far < 900 && SpaceOutline.Off(line, at + way * far) < side) far += 1; return at + way * far;
             }
             if (!Clear(At()) || _c.Scene.Ships.Any(s => s.Index != ship && s.Node.Visible && View.Ship(s.Index) != null && SpaceOutline.Off(Outline(s.Index), At()) < 24)) { way = -way; if (!Clear(At())) side = 0; }
-            foreach (int i in Go(At, 0.25f)) yield return i; var on = At(); bool mine = Mine().Contains(ship); if (mine) { foreach (int i in Click(MouseButton.Left)) yield return i; } else yield return 0; yield return 0;
+            foreach (int i in Go(At, 0.25f)) yield return i; var on = At(); bool mine = Mine().Contains(ship); if (mine) { foreach (int i in Click(MouseButton.Left)) yield return i; } else yield return 0; yield return 0; if (View.Ship(ship) == null) { n--; continue; } // it went out of sight on the way
             Check(row, mine ? _c.Chosen.Count == 1 && _c.Chosen[0] == ship : _c.Pointed == ship, $"{View.Ship(ship)?.Class.Name} {side:0} pixels beside it at {on}: chosen {string.Join(",", _c.Chosen)}, pointer on {_c.Pointed}");
         }
     }
