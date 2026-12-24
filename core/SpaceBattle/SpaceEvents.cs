@@ -27,7 +27,7 @@ public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : Spac
 /// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), and of a retreat "engines" and "jump" (broken). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
-/// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
+/// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. -2: it waits out of reach until its target's shield has fallen. rule: m7-space-battle §7.9, §19.6</summary>
 public sealed record ShipWaits(int Tick, int Ship, int For) : SpaceEvent(Tick);
 /// <summary>Nothing left to fly.</summary>
 public sealed record PlanDone(int Tick, int Ship, Motion At) : SpaceEvent(Tick);

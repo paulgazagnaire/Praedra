@@ -50,7 +50,7 @@ internal struct AttackState
     public int ExpectedFrom;
     public Mover? Threat;         // escort: the enemy that decides on which side of the friend the place is
     public Post Post;             // escort, and a small ship behind its target: the place the plan flies to
-    public readonly bool Fights => Threat != null || Post.Kind == PostKind.Astern; // the flight is laid out for a fight: not so far ahead
+    public readonly bool Fights => Threat != null || Post.Kind is PostKind.Astern or PostKind.Waiting; // the flight is laid out for a fight: not so far ahead
     public bool Lost;             // the target is out of sight: the ship goes to (LastX, LastY). rule: m7-space-battle §10.5
     public long LastX, LastY;
     public int UnseenSince;       // out of sight since this tick, 0 = in sight
@@ -65,6 +65,7 @@ public sealed class SpaceShip
     internal Plan? Plan;
     internal Plan? Waits;           // the slow flight it is on while it finds no way. rule: m7-space-battle §10.6
     internal SpaceOrder? Order;
+    internal bool Waiting;          // it is after an armoured ship whose shield is up, and waits out of reach until that has fallen. rule: m7-space-battle §19.6
     internal int Leg, PlannedTo;    // of the order's waypoints: the next one to pass, and the one its plan flies to, -1 = its plan is not of this order yet. rule: m7-space-battle §7.7
     internal int? WaitsFor;         // it cannot move at all: the ship in its way, -1 = a rock or the edge. rule: m7-space-battle §7.9
     internal int RetryAt = -1;
@@ -171,6 +172,7 @@ public sealed partial class SpaceBattle
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
     private const int PressedTicks = 150;  // an attacker that a rock beside it holds back waits only so long until it turns on the spot. rule: m7-space-battle §10.6
+    private const int ForShield = -2;           // what a small ship waits for that waits out of reach. rule: m7-space-battle §19.6
     private const int EscortOnTicks = 150;      // an escort's flight is laid out on when no more than this is left of it
     private const long EscortOffMm = 500_000;   // or when its place is this far from where it was expected. rule: m7-space-battle §8 (Escort)
     private const int ThreatTicks = 250, ThreatNearerPercent = 70; // an escort looks to another enemy after so long at the earliest, and when it is this much nearer. rule: m7-space-battle §8 (Escort)
@@ -431,11 +433,11 @@ public sealed partial class SpaceBattle
 
     private static void Begins(SpaceShip s, SpaceOrder order)
     {
-        s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Told = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
+        s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = false; s.Told = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
     }
 
     /// <summary>No order and nothing to fly: the ship brakes.</summary>
-    private static void DropOrder(SpaceShip s) { s.WaitsFor = null; s.Plan = null; s.Search = null; s.Order = null; s.OwnWill = false; s.Told = false; s.JumpAt = s.RetryAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1; }
+    private static void DropOrder(SpaceShip s) { s.WaitsFor = null; s.Waiting = false; s.Plan = null; s.Search = null; s.Order = null; s.OwnWill = false; s.Told = false; s.JumpAt = s.RetryAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1; }
 
     /// <summary>It had no order, lay in a bigger friend's way, and goes back to its place on its own. rule: m7-space-battle §7.10</summary>
     private static bool GoesHome(SpaceShip s) => s.OwnWill && s.Order?.Kind == SpaceOrderKind.Move;
@@ -603,7 +605,7 @@ public sealed partial class SpaceBattle
             Facing = FacingAt(o, to), Astern = SternFirst(s, o), Movers = movers,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
-            Stern = o.Kind != SpaceOrderKind.Attack ? default : chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target]),
+            Stern = o.Kind != SpaceOrderKind.Attack ? default : WaitsForShield(s, _ships[o.Target], o == s.Order && s.Waiting) ? WaitOf(s, _ships[o.Target]) : chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target]),
         };
     }
 
@@ -923,6 +925,9 @@ public sealed partial class SpaceBattle
         if (s.Attack.Lost || s.Attack.UnseenSince > 0) return;
         s.LookAt = Tick + (s.Attack.Holding ? HoldThinkTicks : ThinkTicks);
         var t = _ships[s.Order!.Target];
+        bool waits = WaitsForShield(s, t, s.Waiting);
+        if (waits != s.Waiting) { s.Waiting = waits; if (waits) Tell(new ShipWaits(Tick, s.Id, ForShield), Own(s)); MakePlan(s, PlanReason.Target); return; }
+        if (waits) { s.LookAt = Tick + ThinkTicks; KeepPost(s, t, WaitOf(s, t), null); return; }
         bool closes = Closes(s, t);
         if (closes || AttackFlights.Hounds(s.Class, t.Class))
         {
@@ -1120,8 +1125,32 @@ public sealed partial class SpaceBattle
         return Apart(s.M, t.M) * 100 > s.Class.LongReachMm * (closes ? faster ? ClosedInPercent : 100L : faster ? 100L : FarOffPercent);
     }
 
+    /// <summary>
+    /// A ship that has only CIWS can do nothing to an armoured one whose shield is up: until that has fallen it waits out of reach of its guns, and goes back there when the shield is
+    /// back. rule: m7-space-battle §19.6
+    /// </summary>
+    private bool WaitsForShield(SpaceShip s, SpaceShip t, bool waits) => Data.Params.GoInShieldPercent < 100 && AttackFlights.Hounds(s.Class, t.Class)
+        && (waits ? t.Shield * 100 > t.Class.ShieldMilli * Data.Params.GoInShieldPercent : t.Shield * 100 >= t.Class.ShieldMilli * Data.Params.WaitShieldPercent);
+
+    /// <summary>Where it waits, several beside each other, by id. rule: m7-space-battle §19.6</summary>
+    private Post WaitOf(SpaceShip s, SpaceShip t)
+    {
+        var friend = Data.Params.WaitPlace != 0 ? null
+            : _ships.Where(f => f.Side == s.Side && !f.Gone && !f.Class.Small && f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == t.Id).OrderByDescending(f => f.Class.LengthMm).ThenBy(f => f.Id).FirstOrDefault();
+        var (from, to) = friend != null ? (friend.M, t.M) : (t.M, s.M);
+        int side = Data.Params.WaitPlace == 1 || friend == null && Data.Params.WaitPlace == 0 ? SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn) : SpaceMath.Direction(to.Xmm - from.Xmm, to.Ymm - from.Ymm);
+        return Hounder.Wait(s.Class, Data.Params, t.Class, side, Data.Params.WaitPlace == 2 ? 0 : Hounds(s, t).Nth);
+    }
+
     /// <summary>The place behind an armoured target; several small ships of a side that are after the same one spread out, by id. rule: m7-space-battle §10.10</summary>
     private Post SternOf(SpaceShip s, SpaceShip t)
+    {
+        var (nth, of) = Hounds(s, t);
+        return _attacks.Stern(s.Class, nth, of);
+    }
+
+    /// <summary>The how manieth of how many small ships of its side it is that are after the same target.</summary>
+    private (int Nth, int Of) Hounds(SpaceShip s, SpaceShip t)
     {
         int nth = 0, of = 1;
         foreach (var f in _ships)
@@ -1130,7 +1159,7 @@ public sealed partial class SpaceBattle
             of++;
             if (f.Id < s.Id) nth++;
         }
-        return _attacks.Stern(s.Class, nth, of);
+        return (nth, of);
     }
 
     /// <summary>All side-on ships of a side go round the same target the same way round, so that they do not meet head on: the first of them decides. rule: m7-space-battle §10.3</summary>

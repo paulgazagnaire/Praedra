@@ -1,0 +1,83 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// The raid: a second head for the enemy, beside <see cref="SimpleEnemy"/>. It is not after the battle but after the engines of the biggest armoured ship: its big ships shoot the shield
+/// down, the small ones wait for that and go for the engines, the big ones get out of the fire meanwhile, and when the engines are dead, or it goes badly, everybody leaves. It knows
+/// only what its side sees and gives no order that a player could not give. Until it sees such a ship it does what the simple enemy does. rule: m7-space-battle §19.7
+/// </summary>
+public sealed class RaidEnemy(int side = 1) : ISpaceCommander
+{
+    private const int ThinkTicks = 10;            // no order more often than once a second. rule: m7-space-battle §18
+    private const int CrippledHits = 4, NearlyHits = 3; // engine hits: dead; and so many that it is not given up any more
+    private const int BehindDegrees = 45;         // off straight astern, and
+    private const long BehindMm = 2_500_000;      // so near: a small ship is behind it
+    private const int BehindShips = 2;            // so many of them keep the shield down without the big ones
+    private const long PlaceOffMm = 500_000;      // the target has moved so far: another place to run out to
+
+    private readonly SimpleEnemy _first = new(side);
+    private readonly HashSet<int> _alone = new();  // small ships that go home by themselves
+    private int _target = -1;
+    private bool _seen, _hadBig, _out, _over;
+
+    public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+    {
+        if (v.Helpless == side) return _first.Think(v);
+        var orders = new List<SpaceOrder>();
+        if (v.Tick % ThinkTicks != 0) return orders;
+        var own = v.Ships.Where(s => s.Side == side).ToList();
+        if (!_over) _over = Over(v, own);
+        if (!_over && _target < 0) return _first.Think(v);
+        foreach (var s in own)
+        {
+            var p = v.Data.Params;
+            if (s.Class.Small && s.Shield == 0 && s.Hull * 100 < s.Class.HullMilli * p.RaidLoneHullPercent) _alone.Add(s.Id);
+            if (_over || _alone.Contains(s.Id)) { if (!SimpleEnemy.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.CannotLeave == null || s.Order?.Kind != SpaceOrderKind.Move)) orders.Add(SimpleEnemy.Away(v, s)); }
+            else if (v.Ship(_target) is { } t) Raid(p, own, s, t, orders);
+            else if (s.Order?.Kind != SpaceOrderKind.Attack && s.Order?.Kind != SpaceOrderKind.Move && v.Marks.FirstOrDefault(m => m.Id == _target) is { } mark && !SimpleEnemy.Drifts(s)) orders.Add(SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm)));
+        }
+        return orders;
+    }
+
+    /// <summary>Chooses its target; the engines are dead, the target is gone, or it goes badly: that was the raid. rule: m7-space-battle §19.7 (c, d)</summary>
+    private bool Over(SpaceView v, List<ShipView> own)
+    {
+        var biggest = v.Ships.Where(e => e.Side != side && e.Class.Armoured).Select(e => (e.Id, e.Class.LengthMm)).Concat(v.Marks.Where(m => m.Class.Armoured).Select(m => (m.Id, m.Class.LengthMm)))
+            .OrderByDescending(e => e.LengthMm).ThenBy(e => e.Id).Select(e => (int?)e.Id).FirstOrDefault();
+        bool gone = _seen && v.Ship(_target) == null && v.Marks.All(m => m.Id != _target); // it was in sight and is not any more, and nobody knows where it is: it is destroyed or has left
+        if (gone) return true;
+        if (_target < 0 || biggest is int b && v.Data[v.Scene.Ships[b].Class].LengthMm > v.Data[v.Scene.Ships[_target].Class].LengthMm) _target = biggest ?? -1;
+        var t = v.Ship(_target);
+        _seen = t != null;
+        if (_target < 0) return false;
+        int hits = t?.Systems[(int)SpaceSystem.Engines] ?? 0;
+        var big = own.Where(s => !s.Class.Small).ToList();
+        bool hadBig = _hadBig |= big.Count > 0;
+        return hits >= CrippledHits || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1
+            || t != null && hits < NearlyHits && big.Any(s => s.Hull * 100 < s.Class.HullMilli * v.Data.Params.RaidGiveUpPercent);
+    }
+
+    /// <summary>Break the shield, and out of the fire while the small ones are at the engines. rule: m7-space-battle §19.7 (a, b)</summary>
+    private void Raid(SpaceParams p, List<ShipView> own, ShipView s, ShipView t, List<SpaceOrder> orders)
+    {
+        if (!s.Class.Small)
+        {
+            int behind = own.Count(x => x.Class.Small && Far(x, t) < BehindMm
+                && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)t.Motion.H + SpaceMath.HalfTurn), Way(t, x))) < BehindDegrees * SpaceMath.Degree);
+            _out = _out ? t.Shield * 100 < t.Class.ShieldMilli * p.RaidBackPercent : behind >= BehindShips && t.Shield == 0;
+            if (_out && !SimpleEnemy.Drifts(s))
+            {
+                int way = Way(t, s);
+                long away = p.RaidOutM * 1000L;
+                (long X, long Y) place = (t.Motion.Xmm + SpaceMath.Scale(away, SpaceMath.Sin(way)), t.Motion.Ymm + SpaceMath.Scale(away, SpaceMath.Cos(way)));
+                // on in the direction in which it goes already, until the target has moved
+                if (s.Order is { Kind: SpaceOrderKind.Move } o && Math.Abs(SpaceMath.Length(o.Points[^1].X - t.Motion.Xmm, o.Points[^1].Y - t.Motion.Ymm) - away) < PlaceOffMm) return;
+                orders.Add(SpaceOrder.Move(s.Id, place));
+                return;
+            }
+        }
+        if (s.Order is not { Kind: SpaceOrderKind.Attack } a || a.Target != t.Id) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
+    }
+
+    private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
+    private static int Way(ShipView from, ShipView to) => SpaceMath.Direction(to.Motion.Xmm - from.Motion.Xmm, to.Motion.Ymm - from.Motion.Ymm);
+}
