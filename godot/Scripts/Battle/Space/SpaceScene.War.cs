@@ -165,7 +165,7 @@ public partial class SpaceScene
     }
 
     /// <summary>What a slug strikes out of a hull: a flash, sparks that fly back the way it came, and soot.</summary>
-    void Sparks(Vector3 q, Vector3 d, float age, int seed, Vector3 c, int many, float soot)
+    internal void Sparks(Vector3 q, Vector3 d, float age, int seed, Vector3 c, int many, float soot)
     {
         if (age > 0.45f) return; float left = 1 - age / 0.45f; if (age < 0.12f) Fx.Glow(q, 24, c * 0.7f * (1 - age / 0.12f), 1.4f, 8); if (soot > 0) Fx.Puff(q, 6 + 16 * age, Soot, 0.5f * soot * left, H(seed, 5), 1.1f * left, seed % 7, 8);
         for (int k = 0; k < many; k++) { var o = (-d * 0.8f + HV(seed, k + 50) * 1.6f + Vector3.Up * 0.3f).Normalized(); float v = 60 + 110 * H(seed, k + 60), run = v * (1 - MathF.Exp(-age * 4)) / 4; Fx.Streak(q + o * run, q + o * (run + 9 * left + 2), 0.5f, 1.0f, c, left); }

@@ -44,6 +44,8 @@ public partial class SpaceScene : Node3D
     public float HitAge = 0.30f; public Vector3 HitAt { get; private set; }
     public SpaceField Field { get; private set; }
     public SpaceFight Fight { get; private set; }
+    /// <summary>The fighters of a battle.</summary>
+    public SpaceWing Wing { get; } = new();
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
@@ -127,7 +129,7 @@ public partial class SpaceScene : Node3D
         };
         AddChild(new WorldEnvironment { Environment = _env });
         _sun = new DirectionalLight3D { LightEnergy = 1, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, ShadowBias = 0.06f, ShadowNormalBias = 0.8f, ShadowBlur = 4f, DirectionalShadowFadeStart = 1, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly };
-        AddChild(_sun); _sun.LookAtFromPosition(Vector3.Zero, -SpaceLook.Sun, Vector3.Up);
+        AddChild(Wing); AddChild(_sun); _sun.LookAtFromPosition(Vector3.Zero, -SpaceLook.Sun, Vector3.Up);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftMedium); RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
         AddChild(Field = new SpaceField());
 
@@ -269,7 +271,7 @@ public partial class SpaceScene : Node3D
         if (_war != null) War(t);
         if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target) TargetFire();
         foreach (var s in Ships) if (s.Node.Visible && s.Stands == null) { if (s.Flight != null) Fly(s, t); else Engines(s); }
-        Hang();
+        Wing.Draw(this, t); Hang();
         Fx.End(); Bursts.End(); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
         _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
@@ -322,6 +324,9 @@ public partial class SpaceScene : Node3D
         }
         return hi;
     }
+
+    /// <summary>Middle and widest radius of every rock at the height of the ships, in metres.</summary>
+    public IEnumerable<(Vector3 At, float R)> Rocks() => _place.Rocks.Select(r => (new Vector3(r.At.X, 0, r.At.Z) * SpaceLook.Unit, SpaceRocks.Outline(r).Max()));
 
     /// <summary>The outline of every rock where it cuts the height of the ships, 32 points each, as a table: metres from the middle of the field, x to the right, y away from a camera at 0 degrees.</summary>
     public string Outlines()

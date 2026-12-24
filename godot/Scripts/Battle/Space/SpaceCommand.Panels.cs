@@ -154,11 +154,11 @@ public partial class SpaceCommand
         if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && InPicture(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
         if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 || _chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == _under) ? "" : _log.Ships[_under].Armoured && _chosen.All(c => _view.Ship(c) is { } own && own.Class.Batteries.All(b => b.Gun == Rules.GunKind.Ciws)) ? " Armour. CIWS only bites the engines, from behind." : How("attack", $" {Tap}: attack it."))}";
         if (_real < _leftUntil && !_eye.Follows) return $"{TacticalLook.KeyLabel(Key.F)}: the camera follows the {Named()}.";
-        if (!_host.Paused) return _real < _hintUntil && !_right ? How("hold", "Press with two fingers and hold to see the way first.") : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : "";
+        if (!_host.Paused) return _real < _hintUntil && !_right ? How("hold", "Press with two fingers and hold to see the way first.") : !_ordered && _clock > Quiet ? (_chosen.Count == 0 ? "Click one of your ships, then tap with two fingers (or right click) where it should go." : $"{Tap}: the {Named()} {(_chosen.Count == 1 ? "goes there, or attacks" : "go there, or attack")} that enemy.") + " The space bar stops the battle." : "";
         if (_grip is Grip.End or Grip.Point && _drawn) return How("end", "Let go where it should be."); if (_right && _drawn || _grip == Grip.Look && _drawn) return How("look", "Let go: it will look this way.");
         if (_real < _contactUntil) return "The battle waits for your orders. The space bar goes on."; if (_chosen.Count == 0) return How("choose", "Click one of your ships."); if (_under >= 0 && !_chosen.Contains(_under)) return (How("choose", $"Click: choose the {_log.Ships[_under].Class}. ") + How("escort", $"{Tap}: escort it.")).Trim();
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return How("end", "Drag: change where it goes."); case Grip.Look: return How("look", "Drag: which way it looks when it is there."); case Grip.Point: return How("point", $"Drag: move this waypoint. {Tap}: take it away."); }
-        if (Ground(_mouse).Length() > SpaceLook.FieldRadius) return $"The field ends here. The {Named()} goes as far as its edge."; if (!_begun) return (How("move", $"Tap with two fingers (or right click) where the {Named()} should go. ") + How("start", "The space bar starts the battle.")).Trim();
+        if (Ground(_mouse).Length() > SpaceLook.FieldRadius) return $"The field ends here. The {Named()} {(_chosen.Count == 1 ? "goes" : "go")} as far as its edge."; if (!_begun) return (How("move", $"Tap with two fingers (or right click) where the {Named()} should go. ") + How("start", "The space bar starts the battle.")).Trim();
         return Input.IsKeyPressed(Key.Shift) ? How("more", $"{Tap}: one more waypoint.") : (How("move", $"{Tap}: go there. ") + How("more", "Shift: one more waypoint.")).Trim();
     }
     /// <summary>A mark at the edge is a ship: one click brings the camera there, a tap with two fingers gives the order it would give on the ship itself.</summary>
@@ -217,7 +217,7 @@ public partial class SpaceCommand
 
     void Write(Overlay on)
     {
-        if (!_ready) return; if (!Over && _page == null) DrawHurt(on);
+        if (!_ready) return; if (!Over && _page == null) { DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         if (_no.Text != null && _real < _no.Until) Words(_no.At + new Vector2(18, -8), _no.Text, Orange, false);

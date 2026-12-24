@@ -195,10 +195,12 @@ public partial class SpaceCommand
         }
         if (!Opening) LastSeen();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
-        _ink.End(); _over.End();
+        DrawFighterRing(); _ink.End(); _over.End();
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
-    public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost;
+    public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost; /// <summary>The same for everything else that is written on the field: seconds, names of guns.</summary>
+    public IEnumerable<(string Text, Rect2 Box)> Others => _texts.Where(t => !_lost.Any(l => l.Text == t.Text)).Select(t => (t.Text, Covers(t.At, t.Text, t.Middle)));
+    Rect2 Covers(Vector2 at, string text, bool middle) { float k = Tall, wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X; return new Rect2(at.X - (middle ? wide / 2 : 0), at.Y - 19 * k, wide, 24 * k); }
     /// <summary>
     /// The outline of every enemy that is out of sight where it was seen last, and in words when that was. Words that would touch become one line for all of them, with the time of the newest; the pointer on one of the outlines brings up its own
     /// (64-played-a-third-time, points 1 and 2). They come when the ship has faded away.
@@ -206,7 +208,7 @@ public partial class SpaceCommand
     void LastSeen()
     {
         foreach (var m in _view.Marks) { var at = Place(m.Motion); _over.Line(SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)), Foe * 0.30f, 1.1f, true); }
-        float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Written().ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
+        float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Written().ToArray(); var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
         for (int i = 0; i < lines.Count; i++) for (int j = lines.Count - 1; j > i; j--) if (lines[i].Box.Intersects(lines[j].Box) || lines[i].Of.Any(a => lines[j].Of.Any(b => On(a).DistanceTo(On(b)) < alone))) { lines[i] = Of([.. lines[i].Of, .. lines[j].Of]); lines.RemoveAt(j); j = lines.Count; } // the longer line may touch the next one
         var on = all.Where(m => On(m).DistanceTo(_mouse) < Math.Max(16 * k, m.Class.LengthMm / 2000f / Pixel())).MinBy(m => On(m).DistanceTo(_mouse)); if (on != null && !_overPanel && lines.FindIndex(l => l.Of.Length > 1 && l.Of.Contains(on)) is >= 0 and int shared) lines[shared] = Of([on]);
         foreach (var (of, text, box) in lines) { Say(new Vector2(box.GetCenter().X, box.End.Y - 10 * k), text, Orange); _lost.Add((of.Select(m => m.Id).ToArray(), text, box)); }
@@ -214,9 +216,10 @@ public partial class SpaceCommand
         (Rules.MarkView[] Of, string Text, Rect2 Box) Of(Rules.MarkView[] marks)
         {
             int last = marks.Max(m => m.Tick); string ago = _view.Tick - last < 10 ? "" : $" {Long((_view.Tick - last) / 10)} ago"; var names = marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).Select(m => m.Class.Name); string text = last > 0 ? $"{Counted(names)}, seen{(ago == "" ? " just now" : ago)}" : $"{Capital(Counted(names, true))} came out of the Deep here{ago}";
-            // below the outlines; above them where a panel lies below; never over the edge
+            // below the outlines; above them where a panel, seconds or the name of a gun lie below; never over the edge
             float wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X + 12 * k, high = 28 * k; var at = marks.Select(On).ToArray(); var box = new Rect2(Math.Clamp(at.Average(p => p.X) - wide / 2, 8, Math.Max(8, frame.Size.X - wide - 8)), at.Max(p => p.Y) + 14 * k, wide, high);
-            if (box.End.Y > frame.Size.Y || blocks.Any(b => b.Intersects(box))) { var above = box with { Position = new Vector2(box.Position.X, at.Min(p => p.Y) - 14 * k - high) }; if (above.Position.Y > 0 && !blocks.Any(b => b.Intersects(above))) box = above; } return (marks, text, box);
+            float above = at.Min(p => p.Y) - 14 * k - high, step = 26 * k; var places = new[] { box.Position.Y, above, box.Position.Y + step, above - step, box.Position.Y + 2 * step, above - 2 * step }.Select(y => box with { Position = new Vector2(box.Position.X, y) }).Where(b => b.Position.Y > 0 && b.End.Y <= frame.Size.Y && !blocks.Any(o => o.Intersects(b))).ToArray();
+            if (places.Length > 0) box = places.FirstOrDefault(b => !said.Any(o => o.Intersects(b)), places[0]); return (marks, text, box);
         }
     }
     static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
@@ -317,7 +320,7 @@ public partial class SpaceCommand
         void Shot(Rules.FireAnswer how, (long X, long Y)? stop, Vector3 from, Vector3 to, Vector3 colour)
         {
             if (stop is var (x, y)) { var way = (to - from).Normalized(); var end = from + way * Math.Max(0, (SpaceLog.Place(x, y) - from).Dot(way)); var bar = new Vector3(-way.Z, 0, way.X) * (8 * Pixel()); _over.Line(from, end, colour * 0.55f, 1.6f); _over.Line(end - bar, end + bar, colour, 2.4f); return; } // a rock stops it there
-            if (how == Rules.FireAnswer.Hurts) _over.Line(from, to, colour, 2.4f); else if (how == Rules.FireAnswer.BouncesOff) _over.Dashes(from, to, colour * 0.8f, 2.4f, 3, 8);
+            if (how == Rules.FireAnswer.Hurts) _over.Line(from, to, colour, 2.4f); else if (how is not (Rules.FireAnswer.OutOfReach or Rules.FireAnswer.Covered)) /* it gets there and does nothing: a shield, or armour */ _over.Dashes(from, to, colour * 0.8f, 2.4f, 3, 8);
         }
     }
 

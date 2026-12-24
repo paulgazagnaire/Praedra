@@ -32,7 +32,7 @@ public sealed partial class SpaceWar
     /// <summary>Armour stops everything but a burst into the engines: fired from within 45 degrees of straight astern, with the shield down. rule: 61-work-order-armour §The rule 3</summary>
     Ending Ends(SpaceLog.Shot s)
     {
-        if (!s.Shells[0].Hit || s.End is SpaceLog.End.Gone or SpaceLog.End.Missed) return Ending.Past; if (s.End == SpaceLog.End.Shield) return Ending.Shield; if (!_ships[s.At].Armoured) return Ending.Bite; if (s.End is SpaceLog.End.Armour or SpaceLog.End.Bounced) return Ending.Glance;
+        if (!s.Shells[0].Hit || s.End is SpaceLog.End.Gone or SpaceLog.End.Missed) return Ending.Past; if (s.End is SpaceLog.End.Shield or SpaceLog.End.Bounced) return Ending.Shield; if (s.End == SpaceLog.End.Engines) return Ending.Engines; if (!_ships[s.At].Armoured) return Ending.Bite; if (s.End == SpaceLog.End.Armour) return Ending.Glance; // what follows is for rules that do not say it themselves yet
         var foe = _f[s.At]; var to = (s.From >= 0 ? _f[s.From].Place(s.Fired) : s.Out) - foe.Place(s.Fired); return to.Rotated(Vector3.Up, Mathf.DegToRad(foe.Nose(s.Fired))).AngleTo(Vector3.Back) < Mathf.Pi / 4 ? Ending.Engines : Ending.Glance;
     }
 

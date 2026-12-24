@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "wing" => Wing(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
@@ -100,6 +100,22 @@ public partial class SpaceFilm : Control
     IEnumerable<int> Duel()
     {
         var pair = Opt("pair", "1,3").Split(',').Select(int.Parse).ToArray(); _at = new Vector2(-50, -50); Hit(Key.Escape); Hit(Key.Space); for (; ; ) { var p = pair.Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).ToArray(); _c.Eye.Set((p[0] + p[^1]) / 2, F("across", 10000), F("turn", 0)); yield return 0; }
+    }
+    /// <summary>A made-up wing of six leaves the Mandate and makes runs at the Rake (62-work-order-one-fighter): the camera at the bow first, then as wide as wing and enemy need (or across=METRES: steady between the two, on=enemy: on the enemy), other=Wasp: those without torpedoes go for that one, with after=SECONDS,ACROSS,FIGHTER close to one of them from then on; point=SECONDS,FIGHTER: the pointer on it from then on.</summary>
+    IEnumerable<int> Wing()
+    {
+        _at = new Vector2(-50, -50); Hit(Key.Escape); Hit(Key.Space); yield return 0; int big = Own(0), foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == Opt("foe", "Rake")); float began = _c.Clock, wide = F("across", 0); var made = new SpaceMadeUpWing(_c.Scene, big, foe, Opt("other", "") is { Length: > 0 } other ? Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == other) : -1, began + F("wait", 0.7f), Opt("wing", "Sickle,Sickle,Thresher,Thresher,Winnower,Thresher").Split(','));
+        float[] Of(string k) => Opt(k, "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); var after = Of("after"); var point = Of("point"); Vector3 at = made.Bow(began).At + made.Bow(began).Way * 700; float across = wide > 0 ? wide : 3200; bool on = Opt("on", "") == "enemy"; /* on=enemy: the camera stays with the ship they attack */ float turn = F("turn", 0);
+        while (true)
+        {
+            float t = _c.Clock - began; var fly = made.Squadrons.Where(q => q.Flies(_c.Clock)).Select(q => q.Way(_c.Clock)).ToArray(); var enemy = _c.Scene.Ships[foe].Flight.Place(_c.Clock); Vector3 to = made.Bow(_c.Clock).At + made.Bow(_c.Clock).Way * 700; float goal = 3200;
+            if (t > 4.5f && fly.Length > 0) { var box = fly.Append(enemy).ToArray(); var least = box.Aggregate((a, b) => a.Min(b)); var most = box.Aggregate((a, b) => a.Max(b)); to = (least + most) / 2; goal = wide > 0 ? wide : Math.Clamp(Math.Max(most.X - least.X, (most.Z - least.Z) * 1.5f) + 2600, 4800, 10000); }
+            if (wide > 0) { goal = wide; to = on ? enemy : (_c.Scene.Ships[big].Flight.Place(_c.Clock) + enemy) / 2; }
+            if (after.Length > 0 && t > after[0]) { to = made.Squadrons[(int)after[2]].Way(_c.Clock); goal = after[1]; }
+            float soft = 1 - MathF.Exp(-Dt * (after.Length > 0 && t > after[0] + 1 ? 3 : 1.3f)); at = at.Lerp(to with { Y = 0 }, t < 0.05f ? 1 : soft); across = MathF.Exp(Mathf.Lerp(MathF.Log(across), MathF.Log(goal), 1 - MathF.Exp(-Dt * 1.1f))); _c.Eye.Set(at, across, turn);
+            if (point.Length > 0 && t > point[0]) { var q = made.Squadrons[(int)point[1]]; if (_at.X < 0) _at = new Vector2(700, 400); _at = _at.Lerp(_c.Scene.Cam.UnprojectPosition(q.Way(_c.Clock)), 1 - MathF.Exp(-Dt * 40)); Send(new InputEventMouseMotion { Position = Window(_at), GlobalPosition = Window(_at) }); }
+            yield return 0;
+        }
     }
     /// <summary>The question mark, and back to the battle.</summary>
     IEnumerable<int> Asks() { foreach (int i in Wait(0.4f)) yield return i; foreach (int i in Go(() => _c.Question, 0.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(2)) yield return i; }

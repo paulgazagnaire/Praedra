@@ -27,7 +27,7 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : $"engines hit, {s.Hits} of 4"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (!InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
+            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
         }
         void Say(int ship, string what, bool lost = false)
         {

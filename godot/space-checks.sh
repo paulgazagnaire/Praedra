@@ -27,6 +27,7 @@ for r in $(seq $runs); do
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
   beside "quick-$r" quick "seed=$r" "dice=$r"
+  beside "wing-$r" wing from=94 "dice=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }
@@ -37,8 +38,8 @@ wait
 # what is measured in real time runs alone
 for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
 bad=0; for f in "$work"/*.log; do
-  name=$(basename "$f" .log); if grep -q "left with 0" "$f"; then said="passed"; else said="FAILED"; bad=1; fi
-  printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no ' "$f" | head -3 | cut -c1-240
+  name=$(basename "$f" .log); if grep -q "left with 0" "$f" && ! grep -q "Exception:" "$f"; then said="passed"; else said="FAILED"; bad=1; fi
+  printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no \|Exception:' "$f" | head -3 | cut -c1-240
   grep -E '^longest wait|what the screen does' "$f" | cut -c1-200
 done
 echo "logs and stills: $work"; exit $bad

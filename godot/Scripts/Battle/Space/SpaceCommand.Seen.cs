@@ -122,9 +122,14 @@ public partial class SpaceCommand
         _hurt.Clear(); float k = Tall, wide = 62 * k; foreach (var (ship, spots, half, lit) in _s.Names())
         {
             if (!Hurt(ship) || _edge.Any(e => e.Ship == ship)) continue; var s = _view.Ship(ship); var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
-            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); float hull = s.Hull / (float)s.Class.HullMilli, shield = s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), new Color(Look.AccentDeep, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), new Color(hull < 1 / 3f ? Ui.Danger : hull < 2 / 3f ? Ui.Warn : Look.Accent, lit)); // they come and go with the name
-            on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color(Orange, lit));
+            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false); // they come and go with the name
         }
         static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }
+    }
+    /// <summary>The two bars: hull or health, and below it, thinner, the shield in the colour of the side.</summary>
+    void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you)
+    {
+        float k = Tall; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), new Color(Look.AccentDeep, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), new Color(hull < 1 / 3f ? Ui.Danger : hull < 2 / 3f ? Ui.Warn : Look.Accent, lit));
+        on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color(you ? Ui.You : Orange, lit));
     }
 }

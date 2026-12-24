@@ -18,7 +18,9 @@ public sealed partial class SpaceLog
     /// <summary>Turrets: where each stands, by its name in the events: how far ahead of the middle and how far to starboard, in metres, and whether it hangs under the hull.</summary>
     public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; /* until the ship data say it themselves: medium and bigger is armoured, small is thin (order 61, DEFAULT) */ public bool Armoured => Length > 350; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
     public enum Gun { Heavy, Pulse, Ciws }
-    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour }
+    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
+    /// <summary>How a turn ended, by the word the rules use for it. A word this screen does not know yet is drawn as a hit: a new rule never stops the picture.</summary>
+    static End Ended(string word) => Enum.TryParse<End>(word, true, out var end) ? end : End.Hull;
     /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).</summary>
     public readonly record struct Shell(bool Hit, float Along, float Miss);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
@@ -100,7 +102,7 @@ public sealed partial class SpaceLog
                 s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32())).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; Shots.Add(s); break;
             case "land":
-                if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Enum.Parse<End>(e.GetProperty("end").GetString(), true); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
+                if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;

@@ -18,7 +18,7 @@ public sealed class SpaceFight
     sealed class Guns { public SpaceShip S; public Vector3[] Heavy, Ciws, Pulse; public int Turns, Slugs, Pulses; public List<SpaceShip> Foes; }
     sealed class Squad { public string Cls; public bool You; public SpaceShip Carrier, Target; public float Phase, R, Speed; public int Place; public Squad Leads; public Vector3 Mid; }
 
-    readonly SpaceScene _s; readonly List<Guns> _guns = new(); readonly List<Squad> _squads = new(); readonly Dictionary<string, (MultiMesh mm, List<Squad> list, float[] buf)> _craft = new(StringComparer.Ordinal);
+    readonly SpaceScene _s; readonly List<Guns> _guns = new(); readonly List<Squad> _squads = new(); readonly SpaceWing _wing = new();
     readonly List<Wreck> _wrecks = new();
     sealed class Wreck { public SpaceShip S; public Node3D Bow, Stern; public ShaderMaterial[] Mats; public float Burst; }
 
@@ -41,11 +41,9 @@ public sealed class SpaceFight
                 _squads.Add(new Squad { Cls = f[q % f.Length], You = ship.You, Carrier = ship, Target = foes[n * 5 % foes.Count], Phase = n * 2.4f, R = 1400 + n * 97 % 900, Speed = 420 + n * 53 % 240, Place = q % Group }); if (q % Group == 0) lead = _squads[^1]; _squads[^1].Leads = lead;
             }
         }
-        foreach (var g in _squads.GroupBy(q => q.Cls).OrderBy(g => g.Key, StringComparer.Ordinal))
+        root.AddChild(_wing); for (int i = 0; i < _squads.Count; i++) // every third drags smoke, every sixth burns: the picture that is measured has everything in it that a fighter can show
         {
-            var k = SpaceShips.Get(g.Key); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = k.Meshes[0], InstanceCount = g.Count() };
-            root.AddChild(new MultiMeshInstance3D { Multimesh = mm, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a fighter is too small to throw one (check L5: from the Wasp up)
-            _craft[g.Key] = (mm, g.ToList(), new float[g.Count() * 12]);
+            var q = _squads[i]; float left = i % 6 == 5 ? 0.2f : i % 3 == 2 ? 0.4f : 1; _wing.All.Add(new SpaceSquadron(q.Cls, q.You, i) { Way = at => Path(q, at), Health = _ => left, Fired = t => [new(t - Mathf.PosMod(t + q.Phase, BurstEvery), 6, 800, false)] });
         }
         // every pair that can die: the two of the measured cases are big ships whose burst is 700 m wide (table "How a ship dies")
         foreach (string cls in new[] { "Mandate II", "Homeward", "Decree", "Jubilee", "Warrant", "Nest" })
@@ -121,21 +119,8 @@ public sealed class SpaceFight
         return l.Target.Node.Position + new Vector3(Mathf.Cos(a) * l.R, 60 + 110 * Mathf.Sin(a * 0.7f) + q.Place * 14, Mathf.Sin(a) * l.R) + new Vector3(ahead.Z, 0, -ahead.X) * (side * row * Apart) - ahead * (row * Apart);
     }
 
-    void Squads(float t)
-    {
-        foreach (var (cls, (mm, list, buf)) in _craft)
-        {
-            int k = 0; float life = SpaceShips.Get(cls).Length, drawn = SpaceFighter.Drawn(life); foreach (var q in list)
-            {
-                var p = q.Mid = Path(q, t); var dir = (Path(q, t + 0.05f) - Path(q, t - 0.05f)).Normalized(); var b = Basis.LookingAt(dir, Vector3.Up) * new Basis(Vector3.Back, -0.6f); var scaled = b.Scaled(Vector3.One * (drawn / life));
-                buf[k++] = scaled.X.X; buf[k++] = scaled.Y.X; buf[k++] = scaled.Z.X; buf[k++] = p.X; buf[k++] = scaled.X.Y; buf[k++] = scaled.Y.Y; buf[k++] = scaled.Z.Y; buf[k++] = p.Y; buf[k++] = scaled.X.Z; buf[k++] = scaled.Y.Z; buf[k++] = scaled.Z.Z; buf[k++] = p.Z;
-                SpaceFighter.Behind(_s.Fx, at => Path(q, at), t, drawn, q.You, H((int)(q.Phase * 7), 2), _s.Metre);
-                // one string of dots a burst, out of its nose (check S1)
-                float burst = Mathf.PosMod(t * 0.8f + q.Phase, 1); if (burst < 0.35f) { var nose = p + dir * drawn * 0.5f; for (int s = 0; s < 6; s++) { float at = (burst * 1.25f - s * 0.03f) * 1500; if (at > 0) _s.Fx.Streak(nose + dir * at, nose + dir * (at + 18), 1, 2.2f, new(3.2f, 3.2f, 2.8f)); } }
-            }
-            mm.Buffer = buf;
-        }
-    }
+    const float BurstEvery = 1.25f;
+    void Squads(float t) { foreach (var q in _squads) q.Mid = Path(q, t); _wing.Draw(_s, t); }
 
     // ---------------------------------------------------------------- two ships die
 

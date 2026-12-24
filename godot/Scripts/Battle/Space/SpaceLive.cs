@@ -86,7 +86,7 @@ public sealed partial class SpaceLog
                 for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == s.From && Aims[i].Mount == s.Mount && Aims[i].Target == s.At) { s.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
                 _open[s.N] = s; Shots.Add(s); break;
             case Rules.TurnLanded e:
-                if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Enum.Parse<End>(e.End.ToString(), true); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
+                if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
             case Rules.ShieldChanged e: Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e: Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: Deaths.Add((t, e.Ship)); break;

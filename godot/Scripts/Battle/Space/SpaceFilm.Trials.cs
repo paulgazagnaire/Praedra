@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "fell" => Fallen(), "last" => Lasts(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -133,6 +133,7 @@ public partial class SpaceFilm
     IEnumerable<int> Seen()
     {
         Hit(Key.H); foreach (int i in Wait(1.5f)) yield return i; Lost(); Check("before the start the marks say what they are", _c.LostWords.Any() && _c.LostWords.All(l => l.Text.EndsWith("came out of the Deep here")), string.Join(" / ", _c.LostWords.Select(l => l.Text))); // (64-played-a-third-time, point 1)
+        foreach (var m in View.Marks) { foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm)), 0.4f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; Check("the way to a mark shows its seconds", _c.Others.Any(o => o.Text.EndsWith(" s")), string.Join(" / ", _c.Others.Select(o => o.Text))); Lost(); }
         Hit(Key.Space); yield return 0; for (int n = 0; n < 60; n++)
         {
             foreach (int i in Wait(Any(0.2f, 1.2f))) yield return i; if (View.Result != null || Mine().Count() < 2) break; Over(Middle() + new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(2000, 14000), Any(-180, 180)); foreach (int i in Wait(0.4f)) yield return i;
@@ -215,8 +216,31 @@ public partial class SpaceFilm
     /// <summary>Every enemy out of sight has words of its own or shares them, no words lie on others, and its name is gone.</summary>
     void Lost()
     {
-        var words = _c.LostWords.ToArray(); Check("words for the lost ones do not touch", words.All(a => words.All(b => ReferenceEquals(a.Ships, b.Ships) || !a.Box.Intersects(b.Box))), string.Join(" / ", words.Select(w => $"{w.Text} {w.Box}"))); bool alone = words.Length > 0 && words.Any(w => w.Ships.Length == 1 && _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(View.Marks.First(m => m.Id == w.Ships[0]).Motion.Xmm, View.Marks.First(m => m.Id == w.Ships[0]).Motion.Ymm)).DistanceTo(_at) < 400);
+        var words = _c.LostWords.ToArray(); Check("words for the lost ones do not touch", words.All(a => words.All(b => ReferenceEquals(a.Ships, b.Ships) || !a.Box.Intersects(b.Box))), string.Join(" / ", words.Select(w => $"{w.Text} {w.Box}"))); Check("words for the lost ones keep off seconds and names of guns", !words.Any(w => _c.Others.Any(o => o.Box.Intersects(w.Box))), string.Join(" / ", words.Select(w => $"{w.Text} {w.Box}")) + " and " + string.Join(" / ", _c.Others.Select(o => $"{o.Text} {o.Box}"))); bool alone = words.Length > 0 && words.Any(w => w.Ships.Length == 1 && _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(View.Marks.First(m => m.Id == w.Ships[0]).Motion.Xmm, View.Marks.First(m => m.Id == w.Ships[0]).Motion.Ymm)).DistanceTo(_at) < 400);
         foreach (var m in View.Marks) { Check("a lost ship has no name", !_c.NamesSeen.Contains(m.Id), $"{m.Class.Name} {m.Id}"); var on = _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm)); if (!_c.Scene.Ships[m.Id].Node.Visible && !alone && Rim(on) > 1) Check("words for every lost one", words.Count(w => w.Ships.Contains(m.Id)) == 1, $"{m.Class.Name} {m.Id}: {string.Join(" / ", words.Select(w => w.Text))}"); } // with the pointer on one of them only that one's own words stand there
+    }
+    /// <summary>A made-up wing in the middle of a fight (62-work-order-one-fighter, points 5, 8 and 9): it comes out one after the other through the bow; every fighter answers 14 points around it from 3 to 15 km across and from all sides, and not farther out; a ship under the pointer goes first;
+    /// a burst is 5 to 7 dots, and torpedoes go in pairs, one right after the other.</summary>
+    IEnumerable<int> Winged()
+    {
+        Hit(Key.Escape); Hit(Key.Space); yield return 0; float began = _c.Clock; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake"); var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
+        for (int n = 0; n < 130; n++)
+        {
+            if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(n < 12 ? 0.3f : 0.2f)) { yield return i; Bow(); } if (n < 12) continue; Hit(Key.Space); yield return 0; yield return 0; yield return 0; var here = all.Where(q => q.Flies(_c.Clock)).ToArray(); if (here.Length == 0) break;
+            var q = here[n % here.Length]; bool onto = n % 5 == 4; if (onto && here.MinBy(o => On(o).DistanceTo(Spot(foe))) is { } near) q = near; Over(q.Way(_c.Clock) with { Y = 0 } + new Vector3(Any(-0.25f, 0.25f), 0, Any(-0.12f, 0.12f)) * 8000, new[] { 3000, 5500, 8000, 15000 }[n / 3 % 4], Any(-180, 180)); foreach (int i in Wait(0.1f)) yield return i;
+            foreach (bool inside in new[] { true, false }) for (int k = 0; k < 4; k++)
+            {
+                float half = q.Drawn / 2 * Size.X / _c.Eye.Across, points = Size.X / 1280, room = Math.Max(14 * points, half); var p = On(q) + Vector2.FromAngle(Any(0, Mathf.Tau)) * (inside ? Any(0, 14 * points - 0.5f) : Any(room * 1.12f + 2, room * 1.6f + 4)); if (!Clear(p)) continue; foreach (int i in Go(() => p, 0.05f)) yield return i; yield return 0; int ship = _c.Nearest(p); var under = here.MinBy(o => On(o).DistanceTo(p)); string where = $"{p.DistanceTo(On(q)) / points:0.0} points from a {q.Kind.Name}, {_c.Eye.Across:0} m across: {_c.Fighter?.Kind.Name ?? "nobody"}, ship {ship}";
+                if (_c.NewsLines.Any(l => l.Ship >= 0 && l.Box.HasPoint(p)) || _c.EdgeMarks.Any(e => e.Box.Grow(6 * Size.Y / 810).HasPoint(p))) Check("a mark or a line of news over it goes first", _c.Fighter == null, where); else if (ship >= 0) { ships++; Check("a ship under the pointer goes first", _c.Fighter == null, where); } else if (inside) Check("it answers 14 points around it", _c.Fighter == under, where); else if (under == q) Check("and not farther out", _c.Fighter == null, where);
+            }
+        }
+        Check("a ship and a fighter lay under the pointer together", ships > 3, $"{ships} times"); for (int i = 0; i < all.Count; i++) { if (i > 0) Check("one comes out after the other", Math.Abs(all[i].Since - all[i - 1].Since - 0.5f) < 0.01f, $"{all[i].Since - all[i - 1].Since:0.00} s"); var t = all[i].Torpedoes.GroupBy(o => o.At).OrderBy(g => g.Key).ToArray(); if (t.Length > 0) Check("torpedoes in pairs, one right after the other", t.All(g => g.Count() == 2 && g.Sum(o => o.Side) == 0) && t.Zip(t.Skip(1)).All(g => g.Second.Key - g.First.Key < 0.3f), string.Join(" ", t.Select(g => $"{g.Key:0.00}x{g.Count()}"))); }
+        Check("torpedoes were dropped", all.Any(q => q.Torpedoes.Count > 0), "none");
+        Vector2 On(SpaceSquadron q) => _c.Scene.Cam.UnprojectPosition(q.Way(_c.Clock));
+        void Bow()
+        {
+            foreach (var q in all) foreach (var b in q.Fired(_c.Clock)) Check("a burst is 5 to 7 dots", b.Dots is >= 5 and <= 7, $"{b.Dots}"); for (; first < all.Count && _c.Clock >= all[first].Since + 0.3f; first++) { var q = all[first]; float t = q.Since + 0.3f; var (bow, way) = made.Bow(t); var from = q.Way(t); Check("through the bow", (from - bow).Cross(way).Length() < 25 && Math.Abs((from - bow).Dot(way)) < 150 && q.Nose(t).Dot(way) > 0.98f, $"{q.Kind.Name}: {(from - bow).Cross(way).Length():0} m beside its middle, {(from - bow).Dot(way):0} m ahead of it"); }
+        }
     }
     IEnumerable<Vector2> Ringed(int ship) { var at = _c.Scene.Ships[ship].Flight.Place(_c.Clock); float r = _c.Scene.Ships[ship].Kind.Length * 0.6f; return Enumerable.Range(0, 72).SelectMany(i => new[] { 1, 0.5f, 0 }.Select(f => _c.Scene.Cam.UnprojectPosition(at + new Vector3(MathF.Cos(i * Mathf.Tau / 72), 0, MathF.Sin(i * Mathf.Tau / 72)) * (r * f)))); }
     float Rim(Vector2 p) => Math.Min(Math.Min(p.X, p.Y), Math.Min(Size.X - p.X, Size.Y - p.Y));
