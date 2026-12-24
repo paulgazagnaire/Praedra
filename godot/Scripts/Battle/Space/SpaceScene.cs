@@ -351,6 +351,8 @@ public partial class SpaceScene : Node3D
         return $"{names.Length} shown, {over} over a hull or a name";
     }
 
+    /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
+    public void Readable(float least, Func<Vector3, bool> open) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; }
     /// <summary>The names in this picture: whose, and where they lie on the field (x, z), with half their height.</summary>
     public IEnumerable<(int Ship, Vector2[] Spots, float Half)> Names() { foreach (var (node, spots, half) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half); }
 

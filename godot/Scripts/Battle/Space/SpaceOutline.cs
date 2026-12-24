@@ -43,6 +43,16 @@ public static class SpaceOutline
         return line;
     }
 
+    /// <summary>How far it is from a place inside a closed line to the line itself, in this direction (metres on the field).</summary>
+    public static float Reach(ReadOnlySpan<Vector3> line, Vector3 from, Vector3 way)
+    {
+        float far = 0; for (int i = 0, j = line.Length - 1; i < line.Length; j = i++)
+        {
+            Vector3 a = line[j] - from, d = line[i] - line[j]; float cross = way.X * d.Z - way.Z * d.X; if (Math.Abs(cross) < 1e-6f) continue; float t = (a.X * d.Z - a.Z * d.X) / cross, u = (a.X * way.Z - a.Z * way.X) / cross; if (u is >= 0 and <= 1 && t > far) far = t;
+        }
+        return far;
+    }
+
     /// <summary>How far a point is from a closed line, in the line's own measure; 0 inside.</summary>
     public static float Off(ReadOnlySpan<Vector2> line, Vector2 p)
     {

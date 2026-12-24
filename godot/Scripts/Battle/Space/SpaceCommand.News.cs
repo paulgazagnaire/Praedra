@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const float NewsStays = 6, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds until the same line about the same ship may come again, seconds, lines
-    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Control _card;
+    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Control _card; bool _told;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
@@ -21,6 +21,8 @@ public partial class SpaceCommand
     {
         switch (e)
         {
+            case Rules.ShieldChanged { Up: false } s when _view.Ship(s.Ship) is { } hurt && hurt.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken: Say(s.Ship, "shield gone for good"); break;
+            case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : "engines hit"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
@@ -29,13 +31,17 @@ public partial class SpaceCommand
         void Say(int ship, string what, bool lost = false)
         {
             if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost) _news.RemoveAll(n => n.Ship == ship);
-            _news.Add((ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", _clock, lost)); if (_news.Count > NewsMost) { int k = _news.FindIndex(n => !n.Lost); _news.RemoveAt(Math.Max(0, k)); } // the oldest goes, a lost ship last
+            Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
+        }
+        void Put(int ship, string text, bool lost)
+        {
+            _news.Add((ship, text, _clock, lost)); if (_news.Count > NewsMost) { int k = _news.FindIndex(n => !n.Lost); _news.RemoveAt(Math.Max(0, k)); } // the oldest goes, a lost ship last
         }
     }
 
     void WriteNews(Overlay on)
     {
-        _news.RemoveAll(n => _clock - n.At > NewsStays); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = _strip.Visible ? _strip.Position.Y + _strip.Size.Y * _strip.Scale.Y + 8 * Tall : 16;
+        _news.RemoveAll(n => _clock - n.At > NewsStays); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16;
         foreach (var n in _news)
         {
             float left = Math.Clamp((NewsStays - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2((Size.X - wide) / 2, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;

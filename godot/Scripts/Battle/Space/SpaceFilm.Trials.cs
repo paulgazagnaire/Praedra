@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "live" => Live(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "live" => Live(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Trial == "live" ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -117,6 +117,41 @@ public partial class SpaceFilm
             Check(row, mine ? _c.Chosen.Count == 1 && _c.Chosen[0] == ship : _c.Pointed == ship, $"{View.Ship(ship)?.Class.Name} {side:0} pixels beside it at {on}: chosen {string.Join(",", _c.Chosen)}, pointer on {_c.Pointed}");
         }
     }
+
+    /// <summary>
+    /// Fifty times the arrow at the end of a given way is taken hold of, and fifty times the outline there (review 56, point 1), at 2, 10 and 15 km, with a hand that moves in small steps. From the tap on, no picture may show a second
+    /// outline while the pointer is on the first one, on its arrow or between the two.
+    /// </summary>
+    IEnumerable<int> Grabs()
+    {
+        float[] far = [2000, 10000, 15000]; for (int n = (int)F("first", 0); n < (int)F("last", 100); n++)
+        {
+            bool arrow = n % 2 == 0; int ship = Own(n / 2 % 2); float across = far[n / 2 % 3]; string row = arrow ? "the arrow" : "the outline"; var home = _c.Scene.Ships[ship].Flight.Place(_c.Clock); Vector3 site = home;
+            for (int k = 0; k < 4000; k++) { site = home + new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)); if (site.Length() < SpaceLook.FieldRadius - 1000 && Open(site)) break; } Over(site, across, Any(-180, 180)); yield return 0; yield return 0;
+            foreach (int i in Choose(ship)) yield return i; foreach (int i in Go(() => Size / 2 + new Vector2(0, -20), 0.3f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; int second = 0;
+            // the tap has been answered: from here on the hand is on its way to the arrow, or goes away and comes back to the outline
+            if (!arrow) { foreach (int i in Go(() => Size / 2 + new Vector2(-330, 120), 0.4f)) yield return i; } var line = _c.OutlineOf(ship); var on = arrow ? default : line[_dice.RandiRange(0, line.Length - 1)].Lerp(_c.EndAt(ship), Any(0.15f, 1)); Vector2 To() => arrow ? _c.ChevronAt(ship) : on;
+            foreach (int i in Go(To, 0.6f)) { yield return i; if (arrow && _c.Ghosts > 0) second++; } for (int i = 0; i < 10; i++) { yield return 0; if (i > 0 && _c.Ghosts > 0) second++; }
+            var end = _c.EndAt(ship); float turned = _c.WayOf(ship) is { } w ? w.Rest.H / 1e6f : 0; var from = _at; Vector2 by = default; for (int k = 0; k < 60; k++) { by = Vector2.FromAngle(Any(0, Mathf.Tau)) * 120; if (Open(_c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end))) break; } Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => from + by, 0.4f)) yield return i; var goal = _c.FieldAt(from + by); var moved = _c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end); Mouse(MouseButton.Left, false); foreach (int i in Wait(0.3f)) yield return i;
+            Hit(Key.Space); foreach (int i in Wait(0.25f)) yield return i; Hit(Key.Space); yield return 0; var o = View.Ship(ship).Order; bool good = o?.Kind == Rules.SpaceOrderKind.Move && (arrow ? o.Facing is int f && Math.Abs(Mathf.Wrap(f / 1e6f - Mathf.RadToDeg(Mathf.Atan2(goal.X - _c.FieldAt(end).X, -(goal.Z - _c.FieldAt(end).Z))), -180, 180)) < 4 : Apart(o.Points[^1], moved) < 12 * _c.Metres);
+            Check(row, good, $"{across:0} m across, ship {ship}: from {from} by {by}: got {(o == null ? "nothing" : $"{o.Kind} to {string.Join(" ", o.Points.Select(p => $"({p.X / 1000},{p.Y / 1000})"))} facing {o.Facing / 1e6f}")}, wanted ({moved.X:0},{-moved.Z:0})"); Check("no second outline", second == 0, $"{row}, {across:0} m across, ship {ship}: {second} pictures with a second outline");
+        }
+    }
+
+    /// <summary>A hand that looks for a place in the order view: once a way is on the screen, it is not gone again before half a second without an answer has passed, and nothing but a way from the rules engine turns the outline.</summary>
+    IEnumerable<int> Blinks()
+    {
+        Rules.SpaceView v = View; float until = _now + F("for", 60), shown = -9, was = 0, before = 0; int gone = 0, turns = 0, pictures = 0, flips = 0; int ship = Own(0); string kind = ""; foreach (int i in Choose(ship)) yield return i; Over(Middle(), 10000, 0); yield return 0;
+        while (_now < until)
+        {
+            var p = Free(); foreach (int i in Go(() => p, Any(0.3f, 1.2f)).Concat(Wait(Any(0.1f, 0.6f))))
+            {
+                yield return i; if (_c.Ghosts == 0 || kind != _c.Placing) { kind = _c.Placing; shown = -9; was = before = 0; if (_c.Ghosts == 0) continue; } pictures++; bool way = _c.WayShown; if (way) shown = _now; else if (_now - shown < 0.45f && _c.AnswerAge < 0.5f) { gone++; GD.Print($"gone at {_now:0.00}, last way {shown:0.00}: {_c.WhyGone}"); }
+                float nose = _c.GhostNose; if (Math.Abs(Mathf.Wrap(nose - was, -180, 180)) > 1 && was != 0) { if (!way) { turns++; GD.Print($"turned at {_now:0.00} from {was:0} to {nose:0}: {_c.WhyGone}"); } if (Math.Abs(Mathf.Wrap(nose - before, -180, 180)) < 5) flips++; } before = was; was = nose;
+            }
+        }
+        Check("the way does not blink", gone == 0, $"{gone} pictures without it"); Check("only a way turns the outline", turns == 0, $"{turns} times"); GD.Print($"{pictures} pictures with an outline under the pointer; {flips} times the ways themselves turned it there and back");
+    }
     Vector2[] Outline(int ship) { var s = _c.Scene.Ships[ship]; var pose = s.Node.Transform; return SpaceOutline.Of(s.Kind, pose, _c.Scene.Cam.Position - pose.Origin).Select(p => _c.Scene.Cam.UnprojectPosition(p)).ToArray(); }
 
     /// <summary>The way that was on the screen, against the way that is flown: in every tick the ship is where the picture before it said (10 m at most), or the picture after it shows another way that starts where the ship is.</summary>
@@ -143,7 +178,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Live()
     {
-        Engine.MaxFps = 60; var pictures = new List<double>(); var way = new List<double>(); int orders = 0, first = View.Tick; float clock = _c.Clock; double worstJump = 0, ran = 0; var gc = GC.GetTotalPauseDuration(); int g2 = GC.CollectionCount(2), g0 = GC.CollectionCount(0); long made = GC.GetTotalAllocatedBytes(); float from = _now, until = _now + F("for", 180); ulong clicked = 0; int clickedShip = -1;
+        if (Opt("bare", "0") == "1") _c.Bare(); Engine.MaxFps = 60; var pictures = new List<double>(); var way = new List<double>(); int orders = 0, first = View.Tick; float clock = _c.Clock; double worstJump = 0, ran = 0; var gc = GC.GetTotalPauseDuration(); int g2 = GC.CollectionCount(2), g0 = GC.CollectionCount(0); long made = GC.GetTotalAllocatedBytes(); float from = _now, until = _now + F("for", 180); ulong clicked = 0; int clickedShip = -1;
         IEnumerator<int> hand = Hand().GetEnumerator(); while (_now < until)
         {
             if (!hand.MoveNext()) hand = Hand().GetEnumerator(); pictures.Add(_c.LastPicture); float dt = (float)GetProcessDeltaTime(), went = _c.Clock - clock; clock = _c.Clock; if (!_c.Paused && View.Result == null) ran += dt; if (!_c.Paused && _now - _toggled > 0.5f && View.Result == null) { worstJump = Math.Max(worstJump, Math.Abs(went - dt)); Check("the battle's moment never goes back", went >= 0, $"{went:0.000} s at {_now:0.0}"); }

@@ -13,7 +13,7 @@ public partial class SpaceLines : Node3D
     readonly Dictionary<Node3D, float> _shown = new(); // ships of a battle: how much of them is in sight
 
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
-    sealed class Name { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    sealed class Name { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
 
@@ -105,9 +105,10 @@ public partial class SpaceLines : Node3D
         foreach (var w in _words)
         {
             float seen = _shown.TryGetValue(w.Ship, out float some) ? some : 1; if (!w.Ship.Visible || seen <= 0) { w.Node.Visible = false; w.At = float.NaN; continue; }
-            w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(17 * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
+            w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(Least * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
             if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
-            else if (w.Next == w.At) { if (w.At == Nowhere || !Free(w, w.At, cameraYaw, 20, out _)) { float p = Pick(w, cameraYaw); if (p != w.At) { w.Next = p; if (w.At == Nowhere) { w.At = p; w.Fade = 0; } } } }
+            else if (w.Next == w.At && Open != null && Math.Abs(w.At - w.Best) > 0.3f && (w.Aside += dt) > 1.5f) { w.Aside = 0; float p = Pick(w, cameraYaw); if (p != Nowhere && Math.Abs(p - w.Best) < Math.Abs(w.At - w.Best) - 0.25f) w.Next = p; } // it had to step aside and could lie better again
+            else if (w.Next == w.At) { if (w.At == Nowhere || !Free(w, w.At, cameraYaw, 20, out _) || Hidden(w)) { float p = Pick(w, cameraYaw); if (p != w.At) { w.Next = p; if (w.At == Nowhere) { w.At = p; w.Fade = 0; } } } }
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
             bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
             w.Node.Position = w.Ship.Position with { Y = 0 }; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
@@ -126,10 +127,16 @@ public partial class SpaceLines : Node3D
         for (int side = 0; side < 2; side++) foreach (float d in Slides)
         {
             float at = side == 0 ? w.Best + d : Mathf.Pi - w.Best + d; if (at > Mathf.Pi) at -= Mathf.Tau; if (Math.Abs(Math.Abs(at) - Mathf.Pi / 2) < 0.30f) continue;
-            float cost = Math.Abs(d) + side * 1.3f; if (cost >= least || !Free(w, at, yaw, 55, out float crowded)) continue; cost += crowded; if (cost < least) { least = cost; best = at; }
+            float cost = Math.Abs(d) + side * 1.3f; if (cost >= least || !Free(w, at, yaw, 55, out float crowded)) continue; cost += crowded; if (Open != null && Math.Abs(d) > 0.6f) cost += 1; if (Hidden(w)) cost += 9; if (cost < least) { least = cost; best = at; }
         }
         return best;
     }
+
+    /// <summary>The height of a name's line at least, in pixels of a picture 1,920 wide: the letters are not quite half of it. On the player's screen no letter is smaller than a sixtieth of the picture (review 53).</summary>
+    public float Least = 17;
+    /// <summary>Whether that place on the field can be seen: in the picture and not under a panel. Nothing: every place can.</summary>
+    public Func<Vector3, bool> Open;
+    bool Hidden(Name w) { if (Open == null || !Open(w.Ship.Position)) return false; foreach (var q in w.Spots) if (!Open(new Vector3(q.X, 0, q.Y))) return true; return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
 
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
     bool Free(Name w, float at, float yaw, float room, out float crowded)
