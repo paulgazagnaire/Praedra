@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The camera during the fight (68-camera-and-last-points, part A): `-- --space-trial close setup=five-wasps [part=battle|hand|kill] [seeds=FIRST,LAST] [shots=DIR]`.
+// The camera during the fight (68-camera-and-last-points, part A): `-- --space-trial close setup=five-wasps [part=battle|hand|kill|apart] [seeds=FIRST,LAST] [shots=DIR]`.
 public partial class SpaceFilm
 {
     IEnumerable<int> Keep(string name) { if (Opt("shots", "") is not { Length: > 0 } dir) yield break; GetViewport().Disable3D = false; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GetViewport().Disable3D = true; }
@@ -16,7 +16,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Closely()
     {
-        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i;
     }
 
     /// <summary>
@@ -85,6 +85,22 @@ public partial class SpaceFilm
         IEnumerable<int> Key1(Key k) { Hit(k); yield return 0; } IEnumerable<int> Wheel() { Mouse(MouseButton.WheelUp, true); yield return 0; Mouse(MouseButton.WheelUp, false); yield return 0; }
         IEnumerable<int> Held() { Send(new InputEventKey { PhysicalKeycode = Key.W, Keycode = Key.W, Pressed = true }); foreach (int i in Wait(0.3f)) yield return i; Send(new InputEventKey { PhysicalKeycode = Key.W, Keycode = Key.W, Pressed = false }); yield return 0; }
         IEnumerable<int> Ordered() { var p = FreeSpot(); foreach (int i in Go(() => p, 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; }
+    }
+
+    /// <summary>The player sends the small ship far away: the picture stays with the fight round the one that is chosen, or round the biggest when nobody is.</summary>
+    IEnumerable<int> Parted()
+    {
+        string setup = _c.Setup; for (int n = 0; n < 2; n++)
+        {
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Fought = F("from", 1), Seed = (ulong)(F("seed", 1) + n) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            int big = Own(0), small = Own(1); Hit(Key.H); foreach (int i in Wait(2)) yield return i; foreach (var (ship, far) in new[] { (big, new Vector3(n == 0 ? 7300 : -7300, 0, 0)), (small, new Vector3(n == 0 ? -7300 : 7300, 0, 0)) }) // to both sides, where no enemy is
+            {
+                foreach (int i in Choose(ship)) yield return i; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(far), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
+            }
+            Check("both are sent away", _c.Given == 2, $"seed {n}"); if (n == 0) foreach (int i in Choose(big)) yield return i; else Hit(Key.Escape); foreach (int i in Go(() => Size * new Vector2(0.7f, 0.96f), 0.3f)) yield return i; Hit(Key.Space); yield return 0; Lend(true);
+            int pictures = 0, whole = 0, foes = 0, seen = 0; for (int i = 0; i < 200 / Dt && View.Result == null && Mine().Count() == 2; i++) { yield return 0; if (Spread() < 10500) continue; pictures++; if (_c.Whole(big)) whole++; foreach (int f in Foes().Where(f => _c.Scene.Ships[f].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[big].Flight.Place(_c.Clock)) < 2500)) { foes++; if (_c.Whole(f)) seen++; } if (pictures == 200) foreach (int k in Keep($"apart-{n}")) yield return k; }
+            GD.Print($"     apart {n}: {pictures} pictures, {whole} with the big one, {seen} of {foes} enemies near it; {_c.Eye.Across:0} m across"); if (pictures < 150) { Check("they come far enough apart", false, $"seed {n}: {pictures} pictures, {Spread():0} m at {_c.Clock:0} s, {Mine().Count()} ships, {View.Result?.Reason}, {View.Ship(small)?.Order}, at {_c.Scene.Ships[small].Flight.Place(_c.Clock)}, sent to {(View.Ship(small)?.Order is { Points.IsEmpty: false } o ? SpaceLog.Place(o.Points[0].X, o.Points[0].Y) : default)}"); continue; } Check("the one that fights stays in the picture", whole >= pictures * 0.9f, $"seed {n}: {whole} of {pictures}"); Check("and the enemies near it", foes == 0 || seen >= foes * 0.9f, $"seed {n}: {seen} of {foes}");
+        }
     }
 
     /// <summary>The kill that decides, and what brings back the picture from before: one battle for each way, half of them with the camera in the player's hands. Battles are fought without a screen first and looked at from 4 s before the end of the last ship that could hurt anybody. `seed=` the first one that is tried, `ways=0,5` only some ways</summary>
