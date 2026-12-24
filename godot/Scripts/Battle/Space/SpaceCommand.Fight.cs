@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// The camera during the fight (68-camera-and-last-points, part A). From the stop at the first contact on the game keeps it as near to the fight as all of it allows, until the player's hand takes it; and the kill that decides the battle is seen, whoever has the camera.
+public partial class SpaceCommand
+{
+    // ---------------------------------------------------------------- whose camera it is
+
+    bool _ours; // the game has the camera
+    float _touchedAt = -99, _movedAt = -99, _gaveAt = -99; // when a hand was last on the camera, the pointer last moved, the last order was given
+    float _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
+    /// <summary>For the checks: the game keeps the fight in the picture, and the wreck it shows (-1: none).</summary>
+    public bool Keeps => _ours; public int Wreck => _wreck;
+
+    /// <summary>Fingers, wheel or keys want to move the picture; share: by how much of its width. Whether they may. A tap with two fingers often slides a little: while the game has the camera that is no hand on it, and the picture stays. A hand on the picture of a wreck brings back the one from before.</summary>
+    bool Touches(float share = 1)
+    {
+        if (_real < _backUntil) return false; if (_real - _slidesAt > OneGesture) _slides = 0; _slidesAt = _real; _slides += share; if (_slides * 100 < _screen.TouchPercent) return !_ours && _wreck < 0;
+        _touchedAt = _real; if (_wreck >= 0) { Restores(false); return false; } _ours = false; return true;
+    }
+    /// <summary>The player sends the camera somewhere: from the picture of a wreck too it goes straight there, as wide as it was before.</summary>
+    void Sends() { _touchedAt = _real; _ours = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
+
+    // ---------------------------------------------------------------- as near to the fight as all of it allows
+
+    (Vector3 Look, float Across)? _goal; float _soughtAt = -99, _width; int[] _fighters = []; bool _fits;
+    const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, StaysNear = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
+
+    /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
+    void KeepClose(float dt)
+    {
+        if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+    }
+    const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
+
+    void Seek()
+    {
+        if (_width <= 0)
+        {
+            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; bool alone = _fighters.All(i => _log.Ships[i].Hand); _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _screen.CameraWidest); // nobody near: no nearer than it is
+        }
+        _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); var blocks = Blocks(); float room = LeastRoom * Tall;
+        if (!_fits) { _fits = _fighters.All(Mine) || Best(all, blocks, _screen.CameraWidest, room) != null; if (!_fits) _fighters = [.. _fighters.Where(i => i != Farthest())]; return; }
+        if (Best(all, blocks, _width, room) is { } look) { if (_goal is not { } g || g.Across > _width * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room) _goal = (look, _width); _width = 0; }
+        else if (_width >= _screen.CameraWidest) _width = 0; else _width = Math.Min(_screen.CameraWidest, _width * Step);
+    }
+    int[] _fitted = [], _attacked = []; const float Roomy = 0.9f; // whoever had to be in the picture last time, and which of them are under attack; one that comes in must fit into so much of the widest picture, so that it does not come and go
+    /// <summary>All ships of the player, every enemy that is near one of them, and the ones they are attacking, however far away, as long as the widest picture holds them. Nobody of those: nobody, as long as all of the player's own are in the free part of the picture. When the player's ships are too far apart for one picture, the fight is where the chosen one is, or else the biggest.</summary>
+    int[] Fighters()
+    {
+        var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return []; int first = _chosen.FirstOrDefault(Mine, own.MaxBy(i => _log.Ships[i].Length)); own = [.. own.OrderBy(i => Apart(i, first))]; while (own.Length > 1 && !Holds(own)) own = own[..^1];
+        var foes = _view.Ships.Where(s => s.Side != Side && Off(s.Id) < _screen.CameraReach * (_fighters.Contains(s.Id) ? StaysNear : 1)).Select(s => s.Id).ToArray();
+        var attacked = own.Select(OrderOf).Where(o => o?.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(o.Target) != null).Select(o => o.Target).Distinct().OrderBy(Off).ToArray(); while (attacked.Except(foes).Any() && !Holds([.. own, .. attacked])) attacked = attacked[..^1];
+        _fitted = [.. own, .. attacked]; _attacked = attacked; foes = [.. foes.Union(attacked)]; return foes.Length > 0 || !own.All(Whole) ? [.. own, .. foes] : [];
+        float Off(int foe) => own.Min(i => Apart(i, foe)); bool Holds(int[] all) => Best(Circles(all), Blocks(), _screen.CameraWidest * (all.All(_fitted.Contains) ? 1 : Roomy), LeastRoom * Tall) != null;
+    }
+    float Apart(int a, int b) => _s.Ships[a].Flight.Place(_clock).DistanceTo(_s.Ships[b].Flight.Place(_clock));
+    /// <summary>Which enemy is left out when not all of them can be in one picture: the farthest one, and one that is being attacked last.</summary>
+    int Farthest() { var own = _fighters.Where(Mine).ToArray(); return _fighters.Where(i => !Mine(i)).OrderBy(i => _attacked.Contains(i)).ThenByDescending(i => own.Select(o => Apart(o, i)).DefaultIfEmpty(0).Min()).First(); }
+
+    // ---------------------------------------------------------------- the kill that decides the battle
+
+    int _wreck = -1; (int Ship, float Since) _decides = (-1, 0); (Vector3 Look, float Across, bool Follows, bool Ours) _before; // the ship that is shown while it breaks up, the one that is to be shown, the picture before that
+
+    /// <summary>The enemy has nothing left that can hurt the player: the biggest of its ships that has just fallen was the one that counted.</summary>
+    void Decided() { var dead = _log.Deaths.Where(d => !_log.Ships[d.Ship].Hand && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
+
+    /// <summary>In every picture: the camera goes there as soon as the player's hand has rested for a moment. If it does not rest, the player has something better to look at.</summary>
+    void ShowKill()
+    {
+        if (_decides.Ship < 0) return; if (Over || _clock - _decides.Since > _screen.KillWaitsMs / 1000f) { _decides = (-1, 0); return; } if (_left || _right || _real - Math.Max(_touchedAt, _gaveAt) < _screen.HandRestsMs / 1000f) return;
+        _before = (_eye.Look, _eye.Wanted, _eye.Follows, _ours); _wreck = _decides.Ship; _decides = (-1, 0); ToWreck(_wreck);
+    }
+    /// <summary>The picture of before comes back, and the camera belongs to whoever had it, or to the hand that asked for it.</summary>
+    void Restores(bool same)
+    {
+        if (_wreck < 0) return; _wreck = -1; _ours = same && _before.Ours; _backUntil = _real + SpaceEye.Takes; if (_before.Follows && Middle() != null) _eye.Go(across: _before.Across, follow: Followed); else _eye.Go(look: _before.Look, across: _before.Across);
+    }
+
+    /// <summary>The camera glides to a ship that breaks up and stays with it. While it bursts it has the whole picture; just before the card comes the picture moves on until the wreck stands in the middle of what the card leaves free.</summary>
+    void ToWreck(int ship)
+    {
+        float l = _s.Ships[ship].Kind.Length, across = Math.Clamp(_eye.Across, l / MostWide, l / LeastWide);
+        _eye.Go(across: across, takes: Glides, near: true, follow: () => _s.Ships[ship].Flight.Pose(_clock).Origin with { Y = 0 } - From(across, _eye.Turn).On(GetViewportRect().Size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(GetViewportRect().Size.Y * Bursts, _card == null ? 0 : CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1)))); // the card is made when the battle ends
+    }
+}
