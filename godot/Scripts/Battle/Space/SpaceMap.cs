@@ -46,7 +46,7 @@ public abstract class SpaceMap
     public static SpaceMap Of(string id) => All.FirstOrDefault(m => m.Id == (id ?? First)) ?? throw new ArgumentException($"there is no place \"{id}\": it needs a class in Scripts/Battle/Space/Maps. Known: {string.Join(", ", All.Select(m => m.Id))}");
 
     /// <summary>In a wide field (22 km, for an Edict) the same place lies farther apart and its things are a little bigger (order 77 A).</summary>
-    public const float WidePlaces = 1.47f, WideSizes = 1.2f;
+    public const float WidePlaces = 22f / 15, WideSizes = 1.2f; // the rules' own numbers (SpaceGround)
 }
 
 /// <summary>The one sun of a place. The defaults are the target pictures'.</summary>

@@ -53,11 +53,11 @@ internal sealed record FirstFight(int? Nobody, int? Nearest, int? Big, int? Late
         return wins;
     }
 
-    /// <summary>One battle to its end against the simple enemy; tick by tick for whoever wants to look.</summary>
-    public static SpaceBattle Play(SpaceScene start, SpaceData data, ulong seed, ISpaceCommander? hand, Action<SpaceBattle>? each = null)
+    /// <summary>One battle to its end, against the simple enemy when nobody else is named; tick by tick for whoever wants to look.</summary>
+    public static SpaceBattle Play(SpaceScene start, SpaceData data, ulong seed, ISpaceCommander? hand, Action<SpaceBattle>? each = null, ISpaceCommander? foe = null)
     {
         var b = SpaceBattle.Create(start, data, seed);
-        var led = new[] { hand, new SimpleEnemy(1) };
+        var led = new[] { hand, foe ?? new SimpleEnemy(1) };
         while (b.Result == null)
         {
             b.Step(); b.DrainEvents();

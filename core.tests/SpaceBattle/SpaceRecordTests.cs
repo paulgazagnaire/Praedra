@@ -75,6 +75,7 @@ public class SpaceRecordTests
                         5 => SpaceOrder.Move(s, (goal.X + s * 900 * M, goal.Y), (goal.Y, goal.X + s * 900 * M), (-goal.X, s * 900 * M), (0, -goal.Y)),
                         6 => SpaceOrder.Back(s, goal.X, goal.Y + s * 900 * M),
                         7 when s == 1 => SpaceOrder.Escort(1, 0, rng.NextInt(0, 1) * 180 * Deg),
+                        8 => SpaceOrder.Retreat(s, (goal.X / 2, goal.Y / 2)), // it changes its mind before the ship is gone, or it is gone
                         _ when enemies.Count > 0 => SpaceOrder.Attack(s, enemies[(int)((ulong)(goal.X & 0xffff) % (ulong)enemies.Count)].Id),
                         _ => SpaceOrder.Move(s, goal),
                     });
