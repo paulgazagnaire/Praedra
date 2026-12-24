@@ -25,10 +25,11 @@ public static class SpaceRocks
             One(211, -86, -9, -62, 34, new(1.2f, 0.8f, 0.95f), 0.3f, 0.7f, 0.1f, Size.Large), One(223, 62, -10, 128, 31, new(1.15f, 0.8f, 1), 0.5f, 1.9f, 0.2f, Size.Large),
             One(11, 54, -2.5f, 31, 11.5f, new(1.15f, 0.92f, 0.95f), 0.9f, 2.1f, 0.4f, Size.Medium), One(23, 6, -2.4f, -66, 9.5f, new(1.25f, 0.85f, 0.9f), 0.8f, 0.2f, 0.4f, Size.Medium),
         };
-        float[][] small = { new float[] { 37, -14, -2.0f, -34, 3.6f }, new float[] { 41, 62, -2.4f, -52, 4.0f }, new float[] { 53, 86, -2.2f, -12, 3.4f }, new float[] { 67, -70, -2.0f, 4, 3.3f }, new float[] { 71, -4, -2.4f, 46, 3.2f },
-            new float[] { 73, 96, -2.6f, 14, 3.8f }, new float[] { 79, 28, -2.2f, -44, 2.9f }, new float[] { 37, 60, -2, -130, 3.4f }, new float[] { 41, -24, -2.2f, -142, 3.6f }, new float[] { 53, -30, -2, 104, 3.3f }, new float[] { 67, -138, -2.2f, 66, 3.7f }, new float[] { 71, 150, -2.4f, -22, 3.4f } };
+        // the small and the medium ones lie so high that the ships' height cuts them near their widest: a ship is stopped where it seems to be
+        float[][] small = { new float[] { 37, -14, -0.7f, -34, 3.6f }, new float[] { 41, 62, -0.7f, -52, 4.0f }, new float[] { 53, 86, -0.7f, -12, 3.4f }, new float[] { 67, -70, -0.7f, 4, 3.3f }, new float[] { 71, -4, -0.7f, 46, 3.2f },
+            new float[] { 73, 96, -0.7f, 14, 3.8f }, new float[] { 79, 28, -0.7f, -44, 2.9f }, new float[] { 37, 60, -0.7f, -130, 3.4f }, new float[] { 41, -24, -0.7f, -142, 3.6f }, new float[] { 53, -30, -0.7f, 104, 3.3f }, new float[] { 67, -138, -0.7f, 66, 3.7f }, new float[] { 71, 150, -0.7f, -22, 3.4f } };
         for (int i = 0; i < small.Length; i++) { var q = small[i]; l.Add(One((int)q[0], q[1], q[2], q[3], q[4], new(1.2f, 0.85f, 1), i * 0.9f, i * 1.7f, i * 0.5f, Size.Small)); }
-        float[][] med = { new float[] { 81, -32, -9.5f, -78, 9 }, new float[] { 183, 104, -11, -74, 10 }, new float[] { 191, -128, -7, -14, 9 }, new float[] { 95, 124, -7, 40, 9 }, new float[] { 183, -112, -6, 118, 10 } };
+        float[][] med = { new float[] { 81, -32, -3, -78, 9 }, new float[] { 183, 104, -3.4f, -74, 10 }, new float[] { 191, -128, -3, -14, 9 }, new float[] { 95, 124, -3, 40, 9 }, new float[] { 183, -112, -3.4f, 118, 10 } };
         for (int i = 0; i < med.Length; i++) { var q = med[i]; l.Add(One((int)q[0], q[1], q[2], q[3], q[4], new(1.15f, 0.85f, 0.95f), i * 0.7f, i * 1.3f, i * 0.4f, Size.Medium)); }
         return l;
     }
@@ -54,12 +55,34 @@ public static class SpaceRocks
     public static ArrayMesh Mesh(int shape, Vector3 stretch, int detail, bool flat = false)
     {
         var key = (shape, stretch, detail, flat);
-        if (_made.TryGetValue(key, out var m)) return m;
+        ArrayMesh m; lock (_made) if (_made.TryGetValue(key, out m)) return m;
         var (v, n, ix) = Build(shape, detail, stretch, flat);
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max);
         arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = n; if (ix != null) arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
         m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
-        return _made[key] = m;
+        lock (_made) return _made[key] = m;
+    }
+
+    /// <summary>How far a rock of radius 1 really reaches to the side, turned as it lies.</summary>
+    public static float Wide(Rock r) { var b = Basis.FromEuler(r.Turn, EulerOrder.Xyz); return ((Vector3[])Mesh(r).SurfaceGetArrays(0)[(int)Godot.Mesh.ArrayType.Vertex]).Max(v => { var p = b * v; return MathF.Sqrt(p.X * p.X + p.Z * p.Z); }); }
+
+    /// <summary>Where a rock cuts the height at which the ships fly (or another one, metres): its reach from its middle in metres, all round in equal steps, starting to the right and going on away from the camera.
+    /// 0: it does not reach that height there.</summary>
+    public static float[] Outline(Rock r, int points = 32, float height = 0)
+    {
+        var place = Place(r); var arrays = Mesh(r).SurfaceGetArrays(0); var v = ((Vector3[])arrays[(int)Godot.Mesh.ArrayType.Vertex]).Select(p => place * p).ToArray(); var ix = (int[])arrays[(int)Godot.Mesh.ArrayType.Index]; var far = new float[points];
+        Span<Vector2> cut = stackalloc Vector2[3];
+        for (int t = 0; t < ix.Length; t += 3)
+        {
+            int n = 0; for (int i = 0; i < 3; i++) { Vector3 a = v[ix[t + i]], b = v[ix[t + (i + 1) % 3]]; if (a.Y > height != b.Y > height) { var p = a.Lerp(b, (height - a.Y) / (b.Y - a.Y)); cut[n++] = new Vector2(p.X - place.Origin.X, place.Origin.Z - p.Z); } }
+            if (n < 2) continue;
+            for (int k = 0; k < points; k++)
+            {
+                var d = Vector2.FromAngle(k * Mathf.Tau / points); var e = cut[1] - cut[0]; float across = d.Cross(e); if (Math.Abs(across) < 1e-9f) continue;
+                float along = cut[0].Cross(e) / across, on = cut[0].Cross(d) / across; if (along > 0 && on >= -1e-4f && on <= 1 + 1e-4f) far[k] = Math.Max(far[k], along);
+            }
+        }
+        return far;
     }
 
     public static ArrayMesh Mesh(Rock r) => Mesh(r.Shape, r.Stretch, Detail(r.Size));
@@ -126,11 +149,10 @@ public static class SpaceRocks
     /// <summary>Builds every shape a list of rocks needs at once, on all cores.</summary>
     public static void Prepare(IEnumerable<Rock> rocks)
     {
-        var need = rocks.Select(r => (r.Shape, r.Stretch, Detail(r.Size))).Distinct().Where(k => !_made.ContainsKey((k.Shape, k.Stretch, k.Item3, false))).ToList();
-        foreach (var k in need) Mesh(k.Shape, k.Stretch, k.Item3);
+        foreach (var k in rocks.Select(r => (r.Shape, r.Stretch, Detail(r.Size))).Distinct()) Mesh(k.Shape, k.Stretch, k.Item3);
     }
 
-    /// <summary>Specks and pebbles, 8 to 65 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
+    /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
     public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
     {
@@ -146,7 +168,7 @@ public static class SpaceRocks
                 p = new Vector3((float)(d * Math.Cos(a)), SpaceLook.GasY / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
                 if (!taken(p * SpaceLook.Unit)) break;
             }
-            double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.8 + 0.7 * r()) * scale;
+            double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules
             var b = Basis.FromEuler(new Vector3((float)(r() * 6), (float)(r() * 6), (float)(r() * 6))).Scaled(Vector3.One * size * SpaceLook.Unit);
             sets[i % 3 * 2 + (q < 0.88 ? 0 : 1)].list.Add(new Transform3D(b, p * SpaceLook.Unit));
         }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
@@ -11,6 +12,7 @@ public partial class SpaceField : SubViewport
     public const float Span = 20000f;           // metres across the picture
     const int Most = 512;
 
+    readonly ArrayMesh _bands = new(); readonly List<Vector3> _bv = new(); readonly List<Vector2> _bu = new(); readonly List<Color> _bc = new(); readonly List<int> _bi = new();
     readonly MultiMesh _mm; readonly float[] _buf = new float[Most * 12]; int _n;
 
     public SpaceField()
@@ -19,9 +21,10 @@ public partial class SpaceField : SubViewport
         var back = new ColorRect { Color = Colors.Black, Size = new Vector2(Px * 2, Px) }; AddChild(back);
         _mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
         AddChild(new MultiMeshInstance2D { Multimesh = _mm, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_field") } });
+        AddChild(new MeshInstance2D { Mesh = _bands, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_wake") } });
     }
 
-    public void Begin() => _n = 0;
+    public void Begin() { _n = 0; _bv.Clear(); _bu.Clear(); _bc.Clear(); _bi.Clear(); }
 
     void Put(Vector2 mid, Vector2 x, Vector2 y, float a, float b, float c, float d)
     {
@@ -53,5 +56,22 @@ public partial class SpaceField : SubViewport
         Put(from + back * len / 2, back * len / 2, new Vector2(-back.Y, back.X) * half, strength, 0, 0, 3.5f);
     }
 
-    public void End() { _mm.Buffer = _buf; _mm.VisibleInstanceCount = _n; }
+    /// <summary>A wake along the way a ship came, newest place first: where, which way it moved there, how old that is (in widths of the wake), how strong. half: metres to each side.</summary>
+    public void Band(ReadOnlySpan<(Vector3 at, Vector3 way, float x, float strong)> band, float half)
+    {
+        int from = _bv.Count;
+        for (int i = 0; i < band.Length; i++)
+        {
+            var (at, way, x, strong) = band[i]; var mid = At(at, true); var side = new Vector2(-way.Z, way.X) * (half / Span * Px); var c = new Color(strong, 0, 0);
+            foreach (int s in new[] { -1, 1 }) { var p = mid + side * s; _bv.Add(new Vector3(p.X, p.Y, 0)); _bu.Add(new Vector2(x, s)); _bc.Add(c); }
+            if (i > 0) { int k = from + i * 2; _bi.AddRange([k - 2, k - 1, k + 1, k - 2, k + 1, k]); }
+        }
+    }
+
+    public void End()
+    {
+        _mm.Buffer = _buf; _mm.VisibleInstanceCount = _n; _bands.ClearSurfaces(); if (_bi.Count == 0) return;
+        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = _bv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = _bu.ToArray(); arrays[(int)Mesh.ArrayType.Color] = _bc.ToArray(); arrays[(int)Mesh.ArrayType.Index] = _bi.ToArray(); _bands.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+    }
 }

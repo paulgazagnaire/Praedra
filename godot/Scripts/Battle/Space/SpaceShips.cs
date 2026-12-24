@@ -28,6 +28,8 @@ public static class SpaceShips
         public float SunStrength; public Color Mean; public int Triangles;
         public Vector4[] DarkFrom, DarkTo; public Vector2 Hot; public Vector4 Paint;
         public float Length => Size.Z;
+        /// <summary>How wide its wake is on the gas (units).</summary>
+        public float Wake => Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(Size.X / SpaceLook.Unit * 0.4f, 1.4f, 7) };
     }
 
     static readonly Dictionary<string, Kind> _kinds = new(StringComparer.Ordinal);
@@ -37,8 +39,7 @@ public static class SpaceShips
 
     public static Kind Get(string cls)
     {
-        if (_kinds.TryGetValue(cls, out var k)) return k;
-        return _kinds[cls] = Load(cls);
+        lock (_kinds) return _kinds.TryGetValue(cls, out var k) ? k : _kinds[cls] = Load(cls);
     }
 
     static JsonDocument _index;
@@ -92,6 +93,7 @@ public static class SpaceShips
         var (shine, reach, back) = k.Name switch { "Mandate" => (9f, 18f, 1.2f), "Wasp" => (5f, 13.2f, 1.3f), "Writ" => (3f, 9.6f, 0.6f), "Rake" => (4f * 0.42f, 12f, 0.8f), _ => (k.Hand ? 7f : 3f, Math.Clamp(k.Length / SpaceLook.Unit * 0.75f, 8, 26), 1f) };
         var middle = k.Engines.Length == 0 ? new Vector3(0, 0, 1e5f) : k.Engines.Aggregate(Vector3.Zero, (a, b) => a + b) / k.Engines.Length / SpaceLook.Unit + new Vector3(0, 0, back);
         k.Hull.SetShaderParameter("engine_at", middle); k.Hull.SetShaderParameter("engine_light", new Vector3(0.12f, 0.46f, 1.0f) * shine); k.Hull.SetShaderParameter("engine_reach", reach); k.Hull.SetShaderParameter("graze", k.Name == "Mandate" ? 0.25f : 0.6f); k.Hull.SetShaderParameter("lamp_part", k.Hand ? 1f : 0.24f);
+        k.Lit.SetShaderParameter("mouth_from", k.Engines.Length == 0 ? 1e5f : k.Engines.Min(p => p.Z) / SpaceLook.Unit - 0.45f);
         float sky = k.Hand ? 2.1f : 0.62f; // the weak light from everywhere, by side as in the target pictures
         k.Hull.SetShaderParameter("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.SetShaderParameter("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
         return k;

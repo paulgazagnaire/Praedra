@@ -217,26 +217,24 @@ public static class SpaceBake
     // ---------------------------------------------------------------- the planet
 
     public const float PlanetRoom = 1.02f; // the picture reaches this many radii out
-    static ImageTexture _planet;
-    /// <summary>The planet far below, seen from above: red how bright the land and its clouds are in this sun, green how light their colour is (scene.js "far below: the planet").</summary>
-    public static ImageTexture Planet
+    static readonly Lazy<ImageTexture> _planet = new(MakePlanet);
+    /// <summary>The planet far below, seen from above: red how bright the land and its clouds are in this sun, green how light their colour is (scene.js "far below: the planet"). Worked out once and kept until the game closes (8 MB).</summary>
+    public static ImageTexture Planet => _planet.Value;
+    static ImageTexture MakePlanet()
     {
-        get
+        const int N = 2048; var d = new byte[N * N * 2];
+        static float Fb(float x, float y, int n) { float a = 0.5f, s = 0, w = 0; for (int i = 0; i < n; i++) { s += a * Noise(x, y, i * 7, false, out _, out _, out _); w += a; (x, y) = ((0.8f * x + 0.6f * y) * 2.03f + 17.3f, (-0.6f * x + 0.8f * y) * 2.03f + 17.3f); a *= 0.52f; } return s / w; }
+        static float Step(float a, float b, float v) { v = Math.Clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
+        Parallel.For(0, N, y =>
         {
-            if (_planet != null) return _planet; const int N = 2048; var d = new byte[N * N * 2];
-            static float Fb(float x, float y, int n) { float a = 0.5f, s = 0, w = 0; for (int i = 0; i < n; i++) { s += a * Noise(x, y, i * 7, false, out _, out _, out _); w += a; (x, y) = ((0.8f * x + 0.6f * y) * 2.03f + 17.3f, (-0.6f * x + 0.8f * y) * 2.03f + 17.3f); a *= 0.52f; } return s / w; }
-            static float Step(float a, float b, float v) { v = Math.Clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); }
-            Parallel.For(0, N, y =>
+            for (int x = 0; x < N; x++)
             {
-                for (int x = 0; x < N; x++)
-                {
-                    float ex = ((x + 0.5f) / N * 2 - 1) * PlanetRoom, ez = ((y + 0.5f) / N * 2 - 1) * PlanetRoom, r2 = ex * ex + ez * ez; if (r2 > PlanetRoom * PlanetRoom) continue;
-                    float day = Math.Clamp(new Vector3(ex, MathF.Sqrt(Math.Max(1 - r2, 0)), ez).Dot(S) * 1.5f - 0.10f, 0, 1), bx = ex * 5, by = ez * 5;
-                    float q = 1.6f * Fb(bx * 1.7f, by * 1.7f, 4), band = Fb(bx * 0.9f + by * 0.35f + q, by * 3.4f + q, 6); q = 2.2f * Fb(bx * 2 + 3, by * 2 + 3, 4); float cloud = Fb(bx * 3.1f + q, by * 3.1f + q, 6);
-                    int i = (y * N + x) * 2; d[i] = (byte)Math.Clamp((0.30f + 1.5f * Step(0.40f, 0.72f, cloud)) * day / 1.8f * 255, 0, 255); d[i + 1] = (byte)Math.Clamp(band * 255, 0, 255);
-                }
-            });
-            return _planet = Finish(N, Image.Format.Rg8, d);
-        }
+                float ex = ((x + 0.5f) / N * 2 - 1) * PlanetRoom, ez = ((y + 0.5f) / N * 2 - 1) * PlanetRoom, r2 = ex * ex + ez * ez; if (r2 > PlanetRoom * PlanetRoom) continue;
+                float day = Math.Clamp(new Vector3(ex, MathF.Sqrt(Math.Max(1 - r2, 0)), ez).Dot(S) * 1.5f - 0.10f, 0, 1), bx = ex * 5, by = ez * 5;
+                float q = 1.6f * Fb(bx * 1.7f, by * 1.7f, 4), band = Fb(bx * 0.9f + by * 0.35f + q, by * 3.4f + q, 6); q = 2.2f * Fb(bx * 2 + 3, by * 2 + 3, 4); float cloud = Fb(bx * 3.1f + q, by * 3.1f + q, 6);
+                int i = (y * N + x) * 2; d[i] = (byte)Math.Clamp((0.30f + 1.5f * Step(0.40f, 0.72f, cloud)) * day / 1.8f * 255, 0, 255); d[i + 1] = (byte)Math.Clamp(band * 255, 0, 255);
+            }
+        });
+        return Finish(N, Image.Format.Rg8, d);
     }
 }

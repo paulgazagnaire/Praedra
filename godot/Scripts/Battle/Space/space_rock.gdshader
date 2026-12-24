@@ -52,7 +52,7 @@ void fragment() {
 	vec3 wn = normalize(n - (slope - dot(slope, n) * n));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	v_albedo = stone * st.a * 2.5;
-	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
+	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * clamp(1.0 + 1.6 * dot(wn - n, sun_dir), 0.4, 2.2); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
 	v_sky += field_light(v_world.xz + wn.xz * 4.0).rgb * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif

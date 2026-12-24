@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -10,18 +11,27 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceCloud : MeshInstance3D
 {
-    const int Nx = 160, Ny = 60, Nz = 120; const float Room = 1.5f; // the block reaches this many radii out
+    const int Nx = 160, Ny = 54, Nz = 120;
     readonly ShaderMaterial _mat;
 
-    /// <summary>at and radii in units (scene.js: a soft ball around at, three radii); coarse: 0.62 for the big one of the wide picture.</summary>
-    public SpaceCloud(Vector3 at, Vector3 radii, float coarse, float hard)
+    /// <summary>What it covers: x, z and the two radii (units).</summary>
+    public Vector4 Over { get; }
+
+    /// <summary>The finished block: how thick the cloud is at every spot and how much sun gets there; its middle and half its size (units), the height of the cloud's own middle.</summary>
+    public sealed record Block(ImageTexture3D Fog, Vector3 At, Vector3 Half, float Foot, float Hard, Vector4 Over);
+
+    /// <summary>balls: middles and radii in units, running into one another; they stand at the same height; coarse: 0.62 for the big one of the wide picture.</summary>
+    public static Block Make((Vector3 at, Vector3 radii)[] balls, float coarse, float hard)
     {
-        var den = new float[Nx * Ny * Nz]; var q = radii * Room;
-        Parallel.For(0, Nz, z => { for (int y = 0; y < Ny; y++) for (int x = 0; x < Nx; x++) den[(z * Ny + y) * Nx + x] = Thick(at + new Vector3((x + 0.5f) / Nx * 2 - 1, (y + 0.5f) / Ny * 2 - 1, (z + 0.5f) / Nz * 2 - 1) * q, at, radii, coarse); });
+        Vector3 low = balls[0].at - balls[0].radii, high = balls[0].at + balls[0].radii; foreach (var (a, r) in balls) { low = low.Min(a - r); high = high.Max(a + r); }
+        const float Room = 7, Under = 6.5f; float foot = balls[0].at.Y; // it reaches this far out round its circles and down into the gas; what lies deeper is never seen
+        var over = new Vector4((low.X + high.X) / 2, (low.Z + high.Z) / 2, (high.X - low.X) / 2, (high.Z - low.Z) / 2); low = new Vector3(low.X - Room, foot - Under, low.Z - Room); high = new Vector3(high.X + Room, high.Y + Room * 0.6f, high.Z + Room);
+        Vector3 at = (low + high) / 2, q = (high - low) / 2; var den = new float[Nx * Ny * Nz];
+        Parallel.For(0, Nz, z => { for (int y = 0; y < Ny; y++) for (int x = 0; x < Nx; x++) den[(z * Ny + y) * Nx + x] = Thick(at + new Vector3((x + 0.5f) / Nx * 2 - 1, (y + 0.5f) / Ny * 2 - 1, (z + 0.5f) / Nz * 2 - 1) * q, balls, coarse); });
         float Read(Vector3 p)
         {
             var u = ((p - at) / q + Vector3.One) * 0.5f; int x = (int)(u.X * Nx), y = (int)(u.Y * Ny), z = (int)(u.Z * Nz);
-            return x < 0 || y < 0 || z < 0 || x >= Nx || y >= Ny || z >= Nz ? 0 : Math.Clamp(den[(z * Ny + y) * Nx + x] * hard, 0, 1);
+            return u.X < 0 || u.Y < 0 || u.Z < 0 || x >= Nx || y >= Ny || z >= Nz ? 0 : Math.Clamp(den[(z * Ny + y) * Nx + x] * hard, 0, 1);
         }
         var slices = new Godot.Collections.Array<Image>(); var bytes = new byte[Nz][];
         Parallel.For(0, Nz, z =>
@@ -35,10 +45,14 @@ public partial class SpaceCloud : MeshInstance3D
             }
         });
         for (int z = 0; z < Nz; z++) slices.Add(Image.CreateFromData(Nx, Ny, false, Image.Format.Rg8, bytes[z]));
-        var block = new ImageTexture3D(); block.Create(Image.Format.Rg8, Nx, Ny, Nz, false, slices);
-        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; SpaceLook.Common(_mat);
-        _mat.SetShaderParameter("block", block); _mat.SetShaderParameter("noise", SpaceLook.Noise); _mat.SetShaderParameter("at", at); _mat.SetShaderParameter("half_size", q); _mat.SetShaderParameter("hard", hard);
-        Mesh = new BoxMesh { Size = q * 2 * SpaceLook.Unit, Material = _mat }; Position = at * SpaceLook.Unit; CastShadow = ShadowCastingSetting.Off;
+        var fog = new ImageTexture3D(); fog.Create(Image.Format.Rg8, Nx, Ny, Nz, false, slices); return new Block(fog, at, q, foot, hard, over);
+    }
+
+    public SpaceCloud(Block b)
+    {
+        Over = b.Over; _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; SpaceLook.Common(_mat);
+        _mat.SetShaderParameter("block", b.Fog); _mat.SetShaderParameter("noise", SpaceLook.Noise); _mat.SetShaderParameter("at", b.At); _mat.SetShaderParameter("half_size", b.Half); _mat.SetShaderParameter("foot", b.Foot); _mat.SetShaderParameter("hard", b.Hard);
+        Mesh = new BoxMesh { Size = b.Half * 2 * SpaceLook.Unit, Material = _mat }; Position = b.At * SpaceLook.Unit; CastShadow = ShadowCastingSetting.Off;
     }
 
     public ShaderMaterial Mat => _mat;
@@ -52,12 +66,20 @@ public partial class SpaceCloud : MeshInstance3D
     }
     static float Puffs(Vector3 p) => Math.Min(MathF.Abs(2 * N3(p) - 1) * 1.75f, 1);
 
-    /// <summary>How thick the cloud is at a place, before it is cut off at 0: a flattened ball with cauliflower bulges on it.</summary>
-    static float Thick(Vector3 p, Vector3 at, Vector3 radii, float coarse)
+    /// <summary>Every layer of the noise lies at an angle of its own. On one lattice the bulges line up in rows, and from above the cloud looks like a box.</summary>
+    static readonly Basis[] Turned = Enumerable.Range(0, 7).Select(i => new Basis(new Vector3(SpaceLook.Hash(i, 1, 640) - 0.5f, 0.8f, SpaceLook.Hash(i, 2, 640) - 0.5f).Normalized(), 0.4f + i * 2.4f) * new Basis(Vector3.Right, 0.5f + i * 1.3f)).ToArray();
+
+    const float Rim = 4.9f; // how wide the cloud's rounded edge is; its bulges reach a third of that over its circles and as far into them (units)
+
+    /// <summary>How thick the cloud is at a place, before it is cut off at 0: a body as wide as its circles, flat below and domed above, with cauliflower bulges on it. The bulges move its edge by no more than about 100 m, so that a player sees whether a ship is hidden.</summary>
+    static float Thick(Vector3 p, (Vector3 at, Vector3 radii)[] balls, float coarse)
     {
-        var q = (p - at) / radii; float r = new Vector3(q.X, q.Y > 0 ? q.Y : q.Y * 0.6f, q.Z).Length(); if (r > 1.6f) return -1.2f;
-        p *= coarse; var w = p * 0.15f + 0.5f * new Vector3(N3(p * 0.21f), N3(p * 0.21f + Vector3.One * 3), N3(p * 0.21f + Vector3.One * 7));
-        float n = N3(w * 0.8f + Vector3.One * 11) * 0.34f + Puffs(w * 1.35f) * 0.30f + Puffs(w * 2.9f + Vector3.One * 4) * 0.19f + Puffs(w * 6 + Vector3.One * 9) * 0.10f + Puffs(w * 12.3f + Vector3.One * 2) * 0.05f;
-        return 0.92f - r + (n - 0.50f) * 1.75f;
+        float sum = 0, mid = 9; foreach (var (at, radii) in balls) { float u = new Vector2((p.X - at.X) / radii.X, (p.Z - at.Z) / radii.Z).Length(); mid = Math.Min(mid, u); sum += MathF.Exp((1 - u) * Math.Min(radii.X, radii.Z)); }
+        float outside = -MathF.Log(sum + 1e-30f), edge = Math.Max(0, 1 + outside / Rim), y = (p.Y - balls[0].at.Y) / balls[0].radii.Y; if (y < 0) y *= 0.6f;
+        float r = MathF.Sqrt(edge * edge + 0.12f * mid * mid + y * y); if (r > 1.9f) return -1.2f;
+        p *= coarse * 0.15f; Vector3 T(int i) => Turned[i] * p; var w = 0.5f * new Vector3(N3(T(0) * 1.4f), N3(T(1) * 1.4f + Vector3.One * 3), N3(T(2) * 1.4f + Vector3.One * 7)); p += w;
+        float k = Math.Min(edge, 1); float W(float inside, float rim) => inside + (rim - inside) * k; // large round domes on the body, smaller bulges round its edge: the same bulges on the body would stand up like fingers
+        float n = N3(T(0) * 0.8f + Vector3.One * 11) * W(0.34f, 0.18f) + Puffs(T(3) * 1.5f) * W(0.30f, 0.24f) + Puffs(T(4) * 3.4f + Vector3.One * 4) * W(0.13f, 0.34f) + Puffs(T(5) * 7 + Vector3.One * 9) * W(0.06f, 0.18f) + Puffs(T(6) * 12.3f + Vector3.One * 2) * W(0.03f, 0.05f) + W(0.06f, 0);
+        float bulge = (n - 0.50f) * 1.75f; return 1.14f - r + W(bulge, Math.Clamp(bulge, -0.34f, 0.42f));
     }
 }
