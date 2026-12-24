@@ -73,7 +73,7 @@ void fragment() {
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
 #endif
 	float rim = 1.0 - h; // 0 in the middle of the disc, 1 at its edge
-	c = mix(c, c * (dusk * 3.0 + 0.25), exp(-pow((nl - 0.06) / 0.10, 2.0)) * 0.85); // the last light is red
+	c = mix(c, c * (dusk * 2.4 + 0.35), exp(-pow((nl - 0.05) / 0.08, 2.0)) * 0.7); // the last light is red
 #ifdef AIR
 	float seen = smoothstep(-0.18, 0.30, nl);
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;

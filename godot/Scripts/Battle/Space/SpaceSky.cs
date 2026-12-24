@@ -71,7 +71,7 @@ public sealed record SpaceMoon
 public sealed record SpaceShine { public Vector3 Way { get; init; } = new(0.3f, -1, -0.8f); public float Size { get; init; } = 1.2f; public Vector3 Colour { get; init; } = new(1.4f, 1.25f, 1.0f); /* the glow reaches so many of its own widths, and how strong it is */ public float Reach { get; init; } = 12; public float Glow { get; init; } = 0.5f; /* thin beams of light, 0 to 1 */ public float Beams { get; init; } }
 
 /// <summary>The stars: how many in the part of the sky a camera can ever see (a picture shows about a fifth of them), how bright, and the band most of them lie in.</summary>
-public sealed record StarsLook { public int Many { get; init; } = 15000; public float Bright { get; init; } = 1; /* the band's pole: the band runs across it; and how much of them lies in it */ public Vector3 Pole { get; init; } = new(0.55f, 0.62f, 0.30f); public float Band { get; init; } = 0.55f; public int Seed { get; init; } = 7; }
+public sealed record StarsLook { public int Many { get; init; } = 36000; public float Bright { get; init; } = 1; /* the band's pole: the band runs across it; and how much of them lies in it */ public Vector3 Pole { get; init; } = new(0.55f, 0.62f, 0.30f); public float Band { get; init; } = 0.55f; public int Seed { get; init; } = 7; }
 
 /// <summary>
 /// The sky of a place: what lies behind everything. The camera always looks down (37 to 67 degrees), so the sky one sees is the lower half: a direction's y is never above 0. It only turns with the camera, it never slides.

@@ -24,7 +24,7 @@ public sealed partial class SpaceBackdrop : Node3D
     /// <summary>Beside the window, under the bake's lock.</summary>
     public static Prepared Prepare(SpaceSky sky)
     {
-        var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
+        var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3, 0.8f); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
         return new Prepared(FarSky(far), StarField(sky.Stars, through), sky.Planets.Select(p => Ball(p, sky.Sun.Way)).ToArray(), sky.Shines.ToArray());
     }
 
@@ -46,7 +46,7 @@ public sealed partial class SpaceBackdrop : Node3D
         {
             float y = -(float)(0.42 + 0.56 * r()), a = (float)(r() * Math.Tau), s = MathF.Sqrt(1 - y * y); var d = new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); float off = d.Dot(pole) + 0.10f * (SpaceNoise.Cloud(d * 3 + Vector3.One * 40, 3) - 0.5f), band = MathF.Exp(-off * off / 0.045f), chance = (1 - look.Band) * 0.35f + look.Band * band; double dice = r(), big = r(), warm = r(), lit = r();
             if (dice > chance || through != null && lit > through(d)) continue;
-            float light = 0.085f / MathF.Pow((float)big + 0.0009f, 0.72f); int size = light > 2.2f ? 3 : light > 0.8f ? 2 : 1; light = Math.Min(light, 3.2f) * look.Bright; // the light of many small ones and few big ones, as it is
+            float light = 0.11f / MathF.Pow((float)big + 0.0009f, 0.68f); int size = light > 2.2f ? 3 : light > 0.8f ? 2 : 1; light = Math.Min(light, 3.2f) * look.Bright; // the light of many small ones and few big ones, as it is
             var tint = warm < 0.34 ? new Vector3(1.0f, 0.90f, 0.76f) : warm < 0.72 ? new Vector3(1, 0.97f, 0.93f) : new Vector3(0.80f, 0.90f, 1.0f); var ink = new Color(tint.X * light, tint.Y * light, tint.Z * light, size);
             for (int q = 0; q < 4; q++) { v[k * 4 + q] = d; uv[k * 4 + q] = new Vector2(q & 1, q >> 1); c[k * 4 + q] = ink; } int o = k * 4; ix[k * 6] = o; ix[k * 6 + 1] = o + 1; ix[k * 6 + 2] = o + 2; ix[k * 6 + 3] = o + 1; ix[k * 6 + 4] = o + 3; ix[k * 6 + 5] = o + 2; k++;
         }
