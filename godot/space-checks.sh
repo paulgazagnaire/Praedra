@@ -21,7 +21,10 @@ for r in $(seq $runs); do
   beside "way-$r" way "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"
-  beside "contact-$r" contact "seed=$r"
+  beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"
+  beside "open-$r" open "dice=$r" "seed=$r"
+  beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"
+  beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
   beside "quick-$r" quick "seed=$r" "dice=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across

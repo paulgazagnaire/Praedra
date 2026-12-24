@@ -62,7 +62,7 @@ public partial class SpaceCommand
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
     {
-        if (_chosen.Count == 0) return; _with = _chosen.ToArray(); _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (_chosen.Count == 0) return; Did("follow"); _with = _chosen.ToArray(); _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
     }
     /// <summary>For the check: whom the camera follows, and the place it wants to look at for that.</summary>
     public (int[] Ships, Vector3? At) Following => _eye.Follows ? (_with, Followed()) : ([], null);
@@ -83,6 +83,13 @@ public partial class SpaceCommand
     void Lean(float dt)
     {
         if (!_eye.Follows || Over || dt <= 0) return; var goal = Duel() ?? _leanHome; for (float left = dt; left > 0; left -= 0.02f) { float step = Math.Min(left, 0.02f); _leanSpeed += ((goal - _lean) * LeanQuick * LeanQuick - _leanSpeed * 2 * LeanQuick) * step; _lean += _leanSpeed * step; }
+    }
+
+    float _leftFor, _leftUntil = -9; bool _leftTold;
+    /// <summary>The first time one of the player's ships leaves the picture, the help line says once how the camera stays with it (point 5); whoever has used the key knows it.</summary>
+    void Leaves(float dt)
+    {
+        if (_leftTold || Over || Opening || _chosen.Count == 0 || _eye.Follows || _done.ContainsKey("follow") || !_edge.Any(e => Mine(e.Ship))) { _leftFor = 0; return; } if ((_leftFor += dt) > 0.7f) { _leftTold = true; _leftUntil = _real + 8; }
     }
 
     // ---------------------------------------------------------------- the first contact

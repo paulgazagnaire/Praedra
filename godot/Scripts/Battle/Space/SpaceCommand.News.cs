@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const float NewsStays = 6, LostStays = 12, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds for a ship that is gone, seconds until the same line about the same ship may come again, seconds, lines
-    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; Control _card; bool _told, _aim;
+    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; readonly List<(int Ship, Rect2 Box)> _newsRows = new(); Control _card; bool _told, _aim;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
@@ -27,7 +27,7 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : $"engines hit, {s.Hits} of 4"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
+            case Rules.ShipDestroyed d: if (!Shown(OnScreen(_s.Ships[d.Ship].Flight.Place(_clock)))) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
         }
         void Say(int ship, string what, bool lost = false)
         {
@@ -42,11 +42,11 @@ public partial class SpaceCommand
 
     void WriteNews(Overlay on)
     {
-        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((Own().First().Id, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > Stays(n)); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > Stays(n)); _newsRows.Clear(); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
         foreach (var n in _news)
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;
-            on.DrawRect(new Rect2(at, new Vector2(wide, high)), new Color(Look.Bg, 0.88f * left)); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall; most = Math.Max(most, wide);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = n.Ship < 0 || _log.Ships[n.Ship].Hand ? Ui.You : Orange; bool over = n.Ship >= 0 && n.Ship == _edgeOver; var row = new Rect2(at, new Vector2(wide, high)); _newsRows.Add((n.Ship, row));
+            on.DrawRect(row, new Color(Look.Bg, 0.88f * left)); if (over) on.DrawRect(row, new Color(whose, left), false, 1); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(over ? Colors.White : n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall; most = Math.Max(most, wide);
         }
         _newsBox = new Rect2(16, 16, most, y - 16); static float Stays((int, string, float, bool Lost) n) => n.Lost ? LostStays : NewsStays;
     }
@@ -87,12 +87,12 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the question mark
 
-    bool _ranOn; Control _page; public Vector2 Question => _question.GetGlobalRect().GetCenter();
+    bool _ranOn; Control _page; public bool Reading => _page != null; public Vector2 Question => _question.GetGlobalRect().GetCenter();
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; return; } // it goes on if it was running when he opened the page
-        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
+        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
     }
 }

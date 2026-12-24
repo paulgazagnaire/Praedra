@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of the player's screen (order 38, part 2), with real events on a running battle: `-- --space-trial orders|choose|way|unseen [seed=N] [from=SECONDS]`. Every line says what was tried and what came of it.
+// The checks of the player's screen (order 38, part 2), with real events on a running battle: `-- --space-trial orders|choose|way|unseen|open|contact|last [seed=N] [from=SECONDS]`. Every line says what was tried and what came of it.
 public partial class SpaceFilm
 {
     int _tried, _good; readonly SortedDictionary<string, (int Good, int Of)> _rows = new(StringComparer.Ordinal); RandomNumberGenerator _dice; bool _over;
@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "last" => Lasts(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "last" => Lasts(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -140,7 +140,7 @@ public partial class SpaceFilm
                 var at = _c.Scene.Ships[s].Flight.Place(_c.Clock); int here = marks.Count(m => m.Ship == s); var p = Spot(s); bool far = p.X < -30 || p.Y < -30 || p.X > Size.X + 30 || p.Y > Size.Y + 30, near = _c.Shows(at); if (far && Spots(s).Any(q => q.X > 0 && q.Y > 0 && q.X < Size.X && q.Y < Size.Y)) continue; /* a part of it is in the picture: with or without a mark */ if (far || near) Check("marks at the edge", here == (far ? 1 : 0), $"{View.Ship(s).Class.Name} at {p}: {here} marks");
             }
             foreach (var m in marks) Check("nothing lies on a mark", !_c.Panelled.Any(r => r.Intersects(m.Box)) && marks.All(o => o.Ship == m.Ship || !o.Box.Intersects(m.Box)) && new Rect2(Vector2.Zero, Size).Encloses(m.Box), $"{m.Box}");
-            foreach (int s in Foes().Where(_c.NamesSeen.Contains)) { var v = View.Ship(s); bool hurt = v.Hull < v.Class.HullMilli || v.Shield < v.Class.ShieldMilli; Check("bars of a hurt enemy", _c.Barred.Contains(s) == hurt, $"{v.Class.Name}, hull {v.Hull} of {v.Class.HullMilli}, shield {v.Shield}: bars {_c.Barred.Contains(s)}"); }
+            foreach (int s in Foes().Where(_c.NamesSeen.Contains)) { var v = View.Ship(s); bool hurt = v.Hull < v.Class.HullMilli || v.Shield < v.Class.ShieldMilli; bool marked = _c.EdgeMarks.Any(e => e.Ship == s); Check(marked ? "a marked enemy has its mark and nothing else" : "bars of a hurt enemy", _c.Barred.Contains(s) == (hurt && !marked), $"{v.Class.Name}, hull {v.Hull} of {v.Class.HullMilli}, shield {v.Shield}: bars {_c.Barred.Contains(s)}"); }
             // a two-finger tap on it is a tap on the ship, not on the field behind it (59-played-again, point 4)
             if (marks.Length > 0 && Own(n / 3 % 2) is var own && View.Ship(own) != null) { var m = marks.FirstOrDefault(q => q.Ship != own, (-1, default, default)); if (m.Ship >= 0) { foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.EdgeMarks.Any(e => e.Ship == m.Ship) ? _c.EdgeMarks.First(e => e.Ship == m.Ship).At : m.At, 0.2f)) yield return i; if (_c.EdgeMarks.Any(e => e.Ship == m.Ship)) { foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.3f)) yield return i; var o = View.Ship(own)?.Order; bool enemy = View.Scene != null && _c.Scene.Ships[m.Ship].You == false; if (View.Ship(m.Ship) != null && View.Ship(own) != null) Check("a two-finger tap on it means the ship", o != null && o.Target == m.Ship && o.Kind == (enemy ? Rules.SpaceOrderKind.Attack : Rules.SpaceOrderKind.Escort), $"ship {own} on the mark of {m.Ship}: {o?.Kind} {o?.Target}"); } marks = _c.EdgeMarks.ToArray(); } }
             if (marks.Length > 0 && n % 2 == 0) { var m = marks[n / 2 % marks.Length]; var was = _c.Eye.Look; foreach (int i in Go(() => _c.EdgeMarks.Any(e => e.Ship == m.Ship) ? _c.EdgeMarks.First(e => e.Ship == m.Ship).At : m.At, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(1.4f)) yield return i; if (View.Ship(m.Ship) != null) Check("a click on it goes there", _c.Shows(_c.Scene.Ships[m.Ship].Flight.Place(_c.Clock)), $"ship {m.Ship} at {Spot(m.Ship)}; mark at {m.At} box {m.Box}, pointer {_at}, the camera looks at {_c.Eye.Look} {_c.Eye.Across:0}, ship at {_c.Scene.Ships[m.Ship].Flight.Place(_c.Clock)}, it was at {was}"); }
@@ -205,6 +205,21 @@ public partial class SpaceFilm
             GD.Print($"     seed {seed}, camera {how}: {all.Length} ships, {_c.Eye.Across:0} m across, turned {_c.Eye.Turn:0}: {string.Join(", ", all.Select(s => $"{_c.Scene.Ships[s].Kind.Name} {Spot(s)}"))}"); Check("no farther than 13 km", _c.Eye.Across <= 13010, $"{_c.Eye.Across:0}");
             if (Opt("shots", "") is { Length: > 0 } shots) { GetViewport().Disable3D = false; yield return 0; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{shots}/contact-{seed:00}.png"); GetViewport().Disable3D = true; }
             Check("the news says it", _c.News.Any(n => n.Contains("in sight")), string.Join(" / ", _c.News)); Hit(Key.Space); bool again = false, follows = true; int gone = 0; foreach (int i in Wait(40)) { yield return i; if (++gone > 5) { again |= _c.Paused; if (View.Ship(with) != null) follows &= _c.Eye.Follows && _c.Shows(_c.Scene.Ships[with].Flight.Place(_c.Clock)); } } Check("only once", !again, $"seed {seed}: it stopped again"); if (seed % 3 == 0) Check("it goes on following", follows, $"seed {seed}: follows {_c.Eye.Follows}");
+        }
+    }
+
+    /// <summary>The way in: once nobody touches anything, then a key, a click, a tap and both gestures at any moment of it. The camera ends where a battle without it begins, and what skipped it has done nothing else.</summary>
+    IEnumerable<int> Opened()
+    {
+        IEnumerable<int> New(bool opens) { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = opens, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Ready) yield return 0; yield return 0; }
+        foreach (int i in New(false)) yield return i; var (look, across) = (_c.Eye.Look, _c.Eye.Across); var chosen = _c.Chosen.ToArray(); foreach (string how in new[] { "nobody touches it", "space bar", "Escape", "a letter", "a number", "click", "two-finger tap", "slide", "pinch" }) for (int n = 0; n < (how[0] == 'n' ? 1 : 4); n++)
+        {
+            foreach (int i in New(true)) yield return i; float at = Any(0.05f, 6.4f), took = 0, most = 0; bool there = false; Check("it begins", _c.Opening, how); if (how[0] != 'n') { foreach (int i in Wait(at)) yield return i; } var p = new Vector2(Any(40, Size.X - 40), Any(90, Size.Y - 90)); foreach (int i in Go(() => p, 0.01f)) yield return i;
+            switch (how) { case "space bar": Hit(Key.Space); break; case "Escape": Hit(Key.Escape); break; case "a letter": Hit(Key.H); break; case "a number": Hit(Key.Key2); break; case "click": foreach (int i in Click(MouseButton.Left)) yield return i; break; case "two-finger tap": foreach (int i in Click(MouseButton.Right)) yield return i; break; case "slide": foreach (int i in Pan(new Vector2(12, 8), 0.2f)) yield return i; break; case "pinch": foreach (int i in Pinch(1.4f, 0.2f)) yield return i; break; }
+            while (_c.Opening && took < 9) { yield return 0; took += Dt; if (how[0] == 'n' && took is > 1.2f and < 3.2f) there |= _c.Scene.Ships.Where(s => !Mine().Contains(s.Index)).All(s => s.Node.Visible && s.Shown > 0.99f && _c.Shows(s.Node.Position)); most = Math.Max(most, took); }
+            if (how[0] == 'n') { Check("both enemies stand in the picture, whole", there, "they do not"); Check("it takes 5.5 to 7 seconds", took is > 5.5f and < 7, $"{took:0.0} s"); } else Check($"{how}: over in 0.8 s", took < 0.8f, $"{took:0.00} s, {at:0.0} s after the start");
+            yield return 0; yield return 0; Check("the camera is where a battle begins", _c.Eye.Look.DistanceTo(look) < 1 && Math.Abs(_c.Eye.Across - across) < 1, $"{how}: {_c.Eye.Look}, {_c.Eye.Across:0} m across instead of {look}, {across:0}"); Check("nothing else has happened", _c.Paused && View.Tick == 0 && _c.Given == 0 && !_c.Reading && _c.Chosen.SequenceEqual(chosen), $"{how}: tick {View.Tick}, {_c.Given} orders, chosen {string.Join(",", _c.Chosen)}, page {_c.Reading}");
+            Check("no enemy is left standing there", _c.Scene.Ships.Where(s => !Mine().Contains(s.Index)).All(s => !s.Node.Visible) && View.Marks.Length == _c.Scene.Ships.Count - Mine().Count(), how); Check("the news says it", _c.News.Any(l => l.Contains("out of the Deep")), string.Join(" / ", _c.News));
         }
     }
 

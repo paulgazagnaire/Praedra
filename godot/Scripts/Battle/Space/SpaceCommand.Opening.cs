@@ -15,6 +15,8 @@ public partial class SpaceCommand
     float _open = -1, _leaves; (Vector3 Look, float Across) _home; bool _homewards; Rules.MarkView[] _comes = []; string _cameOut;
     /// <summary>It is going on: neither lists nor orders yet.</summary>
     public bool Opening => _open >= 0;
+    float _opened = -9; const float Lately = 0.35f; /// <summary>It has only just ended: a key or a click that was meant to skip it does nothing.</summary>
+    bool TooLate => _real - _opened < Lately;
 
     void OpenUp()
     {
@@ -30,7 +32,7 @@ public partial class SpaceCommand
         if (!Opening) return; float was = _open; _open += dt; if (was < First + 0.9f && _open >= First + 0.9f) Say();
         for (int i = 0; i < _comes.Length; i++) { var s = _s.Ships[_comes[i].Id]; s.Comes = _open - First - i * Staggers; s.Goes = 1 - Mathf.SmoothStep(_leaves + 0.6f, _leaves + 1.6f, _open); }
         if (!_homewards && _open >= _leaves) Homewards(Home); if (_homewards && _open >= _leaves + Home) Stop();
-        void Stop() { _open = -1; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
+        void Stop() { _open = -1; _opened = _real; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
     }
     void Say() { if (_cameOut == null) return; Put(_comes[0].Id, _cameOut, false); _cameOut = null; }
     void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _eye.Go(look: _home.Look, across: _home.Across, takes: takes, arc: takes >= Home ? 0.5f : 0); }

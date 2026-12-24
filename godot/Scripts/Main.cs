@@ -40,7 +40,7 @@ public partial class Main : Control
         // the new space battle (Scripts/Battle/Space/): one still of its scene for review
         if (_args.Contains("--light-test") || _args.Contains("--light-test-child")) { ShowLightTest(); return; }
         if (_args.Contains("--light-test-click")) { ShowBattleSetup(); Battle.Space.LightTestClick.Start(this); return; }
-        if (_args.Contains("--space-battle")) { Swap(new Battle.Space.SpaceCommand { Setup = Arg("--space-battle") is string setup && !setup.StartsWith("--") ? setup : "first", Seed = (ulong)(NewGameSeed() ?? 1) }); return; }
+        if (_args.Contains("--space-battle")) { ShowSpaceBattle(Arg("--space-battle") is string setup && !setup.StartsWith("--") ? setup : "first", (ulong)(NewGameSeed() ?? 1)); return; }
         if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
         if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
         if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }

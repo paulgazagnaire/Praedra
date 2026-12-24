@@ -153,6 +153,7 @@ public partial class SpaceCommand
         if (Over || _page != null) return ""; if (Opening) return "Any key or click: to your ships."; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. Its bow stays where it looks."); if (_overPanel) return OnPanel();
         if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
         if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : _log.Ships[_under].Armoured && _chosen.All(c => _view.Ship(c) is { } own && own.Class.Batteries.All(b => b.Gun == Rules.GunKind.Ciws)) ? " Armour. CIWS only bites the engines, from behind." : How("attack", $" {Tap}: attack it."))}";
+        if (_real < _leftUntil) return $"{TacticalLook.KeyLabel(Key.F)}: the camera follows the {Named()}.";
         if (!_host.Paused) return _real < _hintUntil && !_right ? How("hold", "Press with two fingers and hold to see the way first.") : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : "";
         if (_grip is Grip.End or Grip.Point && _drawn) return How("end", "Let go where it should be."); if (_right && _drawn || _grip == Grip.Look && _drawn) return How("look", "Let go: it will look this way.");
         if (_real < _contactUntil) return "The battle waits for your orders. The space bar goes on."; if (_chosen.Count == 0) return How("choose", "Click one of your ships."); if (_under >= 0 && !_chosen.Contains(_under)) return (How("choose", $"Click: choose the {_log.Ships[_under].Class}. ") + How("escort", $"{Tap}: escort it.")).Trim();
@@ -161,7 +162,7 @@ public partial class SpaceCommand
         return Input.IsKeyPressed(Key.Shift) ? How("more", $"{Tap}: one more waypoint.") : (How("move", $"{Tap}: go there. ") + How("more", "Shift: one more waypoint.")).Trim();
     }
     /// <summary>A mark at the edge is a ship: one click brings the camera there, a tap with two fingers gives the order it would give on the ship itself.</summary>
-    string OnMark() => (How("edge", $"Click: go to the {_log.Ships[_edgeOver].Class}. ") + (_chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? How("escort", "Two-finger tap: escort it.") : How("attack", "Two-finger tap: attack it."))).Trim();
+    string OnMark() => _view.Ship(_edgeOver) == null ? How("edge", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "Click: go to the wreck." : $"Click: go to where the {_log.Ships[_edgeOver].Class} was seen last.") : (How("edge", $"Click: go to the {_log.Ships[_edgeOver].Class}. ") + (_chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? How("escort", "Two-finger tap: escort it.") : How("attack", "Two-finger tap: attack it."))).Trim();
     /// <summary>What lies under the pointer in the list or the panel, in one line: what it shows, what it does when it is pressed.</summary>
     string OnPanel()
     {
@@ -185,9 +186,7 @@ public partial class SpaceCommand
 
     int _marked = -1;
     /// <summary>The shield in the panel: how much there is, or in how many seconds it comes back if nothing hits the ship until then. That is what a rock is good for (review 56).</summary>
-    string ShieldWords(Rules.ShipView s) => s.Shield > 0 || s.Class.ShieldMilli == 0 ? $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}" : s.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken ? "Shield gone" : BackAt(s.Id) is int t ? $"Shield back in {Math.Max(1, (t - _view.Tick + 9) / 10)} s" : "Shield down";
-    /// <summary>Until ShipView says it: the tick in which a shield begins to come back, from the last hit that was seen. rule: m7-space-battle §12.7</summary>
-    int? BackAt(int ship) { if (!_hit.TryGetValue(ship, out int t)) return null; t = Math.Max(t + Pause, _view.Tick + 1); return (t + 9) / 10 * 10; }
+    string ShieldWords(Rules.ShipView s) => s.Shield > 0 || s.Class.ShieldMilli == 0 ? $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}" : s.ShieldBackAt < 0 ? "Shield gone" : _hit.TryGetValue(s.Id, out int t) && _view.Tick - t <= 10 ? "Shield down" : $"Shield back in {Math.Max(1, (s.ShieldBackAt - _view.Tick + 9) / 10)} s"; // while hits keep coming nobody can say when
     int Pause => _view.Data.Params is { VolleyFire: true } p ? p.ShieldPauseVolleyTicks : _view.Data.Params.ShieldPauseTicks; // ticks without a hit until a shield starts again
     readonly Dictionary<int, int> _hit = new();
     static (string, int)[] Systems(Rules.ShipView s)
@@ -206,7 +205,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing, in one line.</summary>
     string Doing(Rules.ShipView s)
     {
-        if ((s.State & 4) != 0) return "Engines shot out"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if (s.WaitsFor is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
+        if ((s.State & 4) != 0) return "Engines shot out"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
