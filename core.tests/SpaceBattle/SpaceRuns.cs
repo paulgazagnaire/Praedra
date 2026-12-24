@@ -45,9 +45,11 @@ internal static class SpaceRuns
 
     public sealed class Seen
     {
-        /// <summary>WrongPlace: a plan ended beside the ordered place though nobody lay there.</summary>
-        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, Corners, NotAlongNose, RestLate;
+        /// <summary>WrongPlace: a plan ended beside the ordered place though nobody lay there. LeftOff: when the run is over a ship lies neither on its place nor where its plan came to rest.</summary>
+        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate;
         public long Held, Plans;
+        /// <summary>Two friends near each other that both want to go somewhere and both hardly move: the longest it lasted, in ticks, and how often longer than 15 seconds.</summary>
+        public int Jammed, Jams;
         public int[] ByKind = new int[Enum.GetValues<PlanKind>().Length];
         public List<string> Notes = new();
     }
@@ -65,14 +67,21 @@ internal static class SpaceRuns
             lock (all)
             {
                 all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
-                all.CutBySafeStop += one.CutBySafeStop; all.ShortDark += one.ShortDark; all.NotAtRest += one.NotAtRest; all.WrongPlace += one.WrongPlace;
-                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Held += one.Held; all.Plans += one.Plans;
+                all.CutBySafeStop += one.CutBySafeStop; all.ShortDark += one.ShortDark; all.NotAtRest += one.NotAtRest; all.WrongPlace += one.WrongPlace; all.LeftOff += one.LeftOff;
+                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Jams += one.Jams; all.Jammed = Math.Max(all.Jammed, one.Jammed); all.Held += one.Held; all.Plans += one.Plans;
                 for (int k = 0; k < all.ByKind.Length; k++) all.ByKind[k] += one.ByKind[k];
                 all.Notes.AddRange(one.Notes);
             }
         });
         return all;
     }
+
+    /// <summary>Rocks, or other ships there or on their way there: the place next to it will do. rule: m7-space-battle §7.5</summary>
+    private static bool Taken(SB b, SpaceShip s, long x, long y) => b.Scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M)
+        || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
+
+    /// <summary>It is not where it was sent to, and hardly moves.</summary>
+    private static bool Crawls(SpaceShip s) => (s.Plan != null || s.Search != null || s.RetryAt >= 0) && s.Motion.Speed * 20 < s.Class.TopSpeed;
 
     private const int OrdersUntil = 1800, FiveMinutes = 3000, GiveUp = 9000;
 
@@ -83,13 +92,15 @@ internal static class SpaceRuns
         var b = SB.Create(scene, data, (ulong)seed);
         int n = b.Ships.Count;
         var lit = new int[n]; var dark = new int[n]; var held = new int[n]; var told = new int[n];
+        var came = new Motion?[n]; // where its plan for this order came to rest
+        var jam = new int[n * n];
         Array.Fill(dark, 1000); Array.Fill(held, -100);
         for (int t = 1; ; t++)
         {
             if (t <= OrdersUntil && t % 50 == 1)
             {
                 int s = rng.NextInt(0, n - 1);
-                told[s] = t;
+                told[s] = t; came[s] = null;
                 var to = RandomPlace(rng);
                 if (crowd && rng.NextInt(0, 2) == 0) b.Submit(rng.NextInt(0, 2) == 0 ? SpaceOrder.Escort(s, s ^ 1, rng.NextInt(-180, 180) * Deg) : SpaceOrder.Attack(s, rng.NextInt(0, 1) + (s < 2 ? 2 : 0)));
                 else b.Submit(rng.NextInt(0, 9) == 0 ? SpaceOrder.Back(s, to.X, to.Y) : SpaceOrder.Move(s, to) with { Facing = rng.NextInt(0, 2) == 0 ? rng.NextInt(0, 359) * Deg : null });
@@ -103,11 +114,11 @@ internal static class SpaceRuns
                 var s = b.Ships[i]; var m = s.Motion;
                 if (s.HeldBy >= 0) held[i] = t;
                 // at its goal: on the ordered place, or the nearest that others and the rocks leave free. rule: m7-space-battle §7.5
-                if (plans[i] is { OnlyStops: false } done && s.CurrentPlan == null && t == done.Arrive && done.Start >= told[i] - 1 && s.CurrentOrder is { Points.IsEmpty: false } order)
+                if (plans[i] is { OnlyStops: false } done && s.YieldsTo < 0 && s.CurrentPlan == null && t == done.Arrive && done.Start >= told[i] - 1 && s.CurrentOrder is { Points.IsEmpty: false } order)
                 {
+                    came[i] = m;
                     var (x, y) = order.Points[^1];
-                    bool taken = scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
-                    if (Away(m, done.GoalX, done.GoalY) > Sheet.Params.ArriveM * M || !taken && Away(m, x, y) > 130 * M) { o.WrongPlace++; o.Notes.Add($"run {seed} ship {i}: {Away(m, x, y) / M} m off at {t}"); }
+                    if (Away(m, done.GoalX, done.GoalY) > Sheet.Params.ArriveM * M || !Taken(b, s, x, y) && Away(m, x, y) > 130 * M) { o.WrongPlace++; o.Notes.Add($"run {seed} ship {i}: {Away(m, x, y) / M} m off at {t}"); }
                 }
                 foreach (var c in scene.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
                 if (SpaceMath.Length(m.Xmm, m.Ymm) > scene.RadiusMm) o.OffField++;
@@ -134,11 +145,26 @@ internal static class SpaceRuns
                 // rule: m7-space-battle §7.3
                 if (before[i].Speed > s.Class.TopSpeed / 5 && m.Speed > s.Class.TopSpeed / 5 && Off(Way(before[i]), Way(m)) > 10 * Deg) { o.Corners++; o.Notes.Add($"run {seed} ship {i}: corner at {t}"); }
             }
+            // rule: m7-space-battle §10.8
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < i; j++)
+                {
+                    var (x, y) = (b.Ships[i], b.Ships[j]);
+                    if (x.Side != y.Side || !Crawls(x) || !Crawls(y) || Away(x.Motion, y.Motion) > 1500 * M) { jam[i * n + j] = 0; continue; }
+                    o.Jammed = Math.Max(o.Jammed, ++jam[i * n + j]);
+                    if (jam[i * n + j] == 151) { o.Jams++; o.Notes.Add($"run {seed}: ships {j} and {i} hold each other up at {t}"); }
+                }
             if (t < OrdersUntil) continue;
             if (crowd) break; // attacks and escorts have no end
             if (t == GiveUp) { o.NotAtRest++; o.Notes.Add($"run {seed}: not at rest"); break; }
-            if (!b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0)) continue;
-            if (t > OrdersUntil + FiveMinutes) o.RestLate++;
+            // a ship that was held or still looks for a way lies as still as one that has arrived: it is not over yet
+            if (!b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0 && s.Search == null && s.RetryAt < 0 && s.YieldsTo < 0)) continue;
+            foreach (var s in b.Ships)
+                if (s.CurrentOrder is { Points.IsEmpty: false } last && last.Points[^1] is var (x, y) && Away(s.Motion, x, y) > 130 * M && !Taken(b, s, x, y) && !(came[s.Id] is { } c && Away(s.Motion, c) < 130 * M))
+                {
+                    o.LeftOff++; o.Notes.Add($"run {seed} ship {s.Id}: lies {Away(s.Motion, x, y) / M} m off its place in the end");
+                }
+            if (t > OrdersUntil + FiveMinutes) { o.RestLate++; o.Notes.Add($"run {seed}: at rest at {t}, {string.Join(" ", b.Ships.Select(s => s.Class.Name + " " + s.CurrentOrder?.Kind))}"); }
             break;
         }
         o.Held = b.Ships.Sum(s => s.TimesHeld); o.Plans = b.PlansByKind.Sum(); o.ByKind = b.PlansByKind.ToArray();

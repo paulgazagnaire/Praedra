@@ -9,14 +9,14 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>How a fight looks: nobody runs from its own target, small ships fly fast, an escort knows where it belongs. rule: m7-space-battle §8 (Escort), §10.3, §10.6</summary>
 public class SpaceWayTests
 {
-    /// <summary>Eight battles of the scene for pictures, from other starts.</summary>
+    /// <summary>24 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
     private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat)> At)[]> _fights = new(() =>
     {
-        var all = new (SB, List<(Motion[], int[])>)[8];
+        var all = new (SB, List<(Motion[], int[])>)[24];
         Parallel.For(0, all.Length, k =>
         {
             var scene = Scene("first");
-            scene = scene with { Ships = scene.Ships.Select((s, n) => s with { X = s.X + (k * 5 + n * 3) % 8 * 200 * M - 700 * M, Heading = SpaceMath.Wrap(s.Heading + ((k * 3 + n) % 7 - 3) * 10L * Deg) }).ToImmutableArray() };
+            scene = scene with { Ships = scene.Ships.Select((s, n) => s with { X = s.X + (k * 5 + n * 3) % 8 * 75 * M - 262 * M, Heading = SpaceMath.Wrap(s.Heading + ((k * 3 + n) % 7 - 3) * 3L * Deg) }).ToImmutableArray() };
             var b = SB.Create(scene, With(p => p), (ulong)k + 1);
             var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
             var at = new List<(Motion[], int[])>();
@@ -82,6 +82,7 @@ public class SpaceWayTests
     public void SmallShipsDart()
     {
         int slow = 0, all = 0, longest = 0;
+        string who = "";
         foreach (var (b, at) in _fights.Value)
             foreach (var s in b.Ships.Where(s => s.Class.Small))
             {
@@ -90,10 +91,11 @@ public class SpaceWayTests
                 {
                     long v = at[t].Where[s.Id].Speed;
                     all++; if (v * 2 < s.Class.TopSpeed) slow++;
-                    k = v * 50 < s.Class.TopSpeed ? k + 1 : 0; longest = Math.Max(longest, k);
+                    k = v * 50 < s.Class.TopSpeed ? k + 1 : 0;
+                    if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {b.Seed} at {t}");
                 }
             }
-        Assert.True(all > 10_000 && slow * 100 <= 15 * all && longest <= 100, $"{slow} of {all} ticks below half speed, longest at rest {longest}");
+        Assert.True(all > 10_000 && slow * 100 <= 10 * all && longest <= 100, $"{slow} of {all} ticks below half speed, longest at rest {longest}: {who}");
     }
 
     // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way

@@ -61,6 +61,8 @@ internal struct Pilot
     public Burners B;
     /// <summary>The last brake to rest has begun.</summary>
     public readonly bool Braking => _braking;
+    /// <summary>The player's waypoints it has passed.</summary>
+    public int Passed { get; private set; }
 
     public Pilot(SpaceClass c, SpaceParams p, int engineHits, Route r, Style s, in Motion m, Burners b)
     {
@@ -99,7 +101,7 @@ internal struct Pilot
                 long ex = _r.X[_next + 1] - _r.X[_next], ey = _r.Y[_next + 1] - _r.Y[_next];
                 if (_next == 0 || (px - _r.X[_next]) / 1000 * (ex / 1000) + (py - _r.Y[_next]) / 1000 * (ey / 1000) <= 0) break;
             }
-            _next++;
+            Pass();
         }
         aimX = _r.X[_next]; aimY = _r.Y[_next];
         toCorner = SpaceMath.Length(aimX - px, aimY - py);
@@ -281,10 +283,11 @@ internal struct Pilot
             if (d <= _p.ArriveM * 1000L / 2)
             {
                 if (_next == _r.Last) return thrust.Main != 0;
-                _next++;
+                Pass();
                 return true;
             }
             nose = SpaceMath.Direction(dx, dy);
+            if (_s.Astern) nose = SpaceMath.Wrap((long)nose + SpaceMath.HalfTurn);
             if (m.H == nose && m.W == 0 && B.MainTicks >= _p.MinDarkTicks) { _straight = true; _braking = false; SetHop(m); }
             else return true;
         }
@@ -311,6 +314,8 @@ internal struct Pilot
         }
         return true;
     }
+
+    private void Pass() { if (_r.Hard[_next]) Passed++; _next++; }
 
     public static void Light(ref bool on, ref int ticks) { if (!on) { on = true; ticks = 0; } }
     public static void Dark(ref bool on, ref int ticks) { if (on) { on = false; ticks = 0; } }

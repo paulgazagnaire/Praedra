@@ -1,0 +1,147 @@
+using System.Collections.Immutable;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// The plan an order would give if it were given now. As long as the order stays the same, ask again with this preview: the search goes on where it was, and
+/// with the clock running the same way is flown again from where the ship is by then. Give it with the order (<see cref="SpaceOrder.Shown"/>) and what it shows
+/// is what the ship flies. rule: m7-space-battle §17.3
+/// </summary>
+public sealed class SpacePreview
+{
+    internal SpacePreview(SpaceOrder told, SpaceShip ship) { Told = told; Ship = ship; }
+    /// <summary>The order as it was given, before its places were moved off the rocks.</summary>
+    internal SpaceOrder Told { get; }
+    /// <summary>A ship that is not in the battle: it stands where the real one does and works the order out.</summary>
+    internal SpaceShip Ship { get; }
+    /// <summary>The tick after which it was brought up to date.</summary>
+    internal int Tick { get; set; } = -1;
+    /// <summary>The ways of the ships that get their orders before it, as they were then.</summary>
+    internal ImmutableArray<Plan?> Known { get; set; } = ImmutableArray<Plan?>.Empty;
+    /// <summary>An order took its search over: it is not worked on here any more.</summary>
+    internal bool Given { get; set; }
+
+    /// <summary>The way it showed before, while it looks for another one because something stands in that one now.</summary>
+    internal Plan? Last { get; set; }
+
+    /// <summary>The best way so far; null when none is found yet. When the clock runs and something new stands in the way, the last one stays until there is another.</summary>
+    public Plan? Plan => SpaceBattle.HasWay(Ship) ? Ship.Plan : Searching ? Last : null;
+    /// <summary>The waypoints the plan does not reach yet.</summary>
+    public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
+    /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
+    public bool Searching => Ship.Search != null;
+
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing
+        && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
+}
+
+public sealed partial class SpaceBattle
+{
+    private readonly HashSet<int> _told = new();  // ships that get their orders together with the one that is being worked out; only ever asked "is it in there"
+    private readonly SpaceShip?[] _instead;       // in a preview of several orders: the ships that have their new way already
+
+    /// <summary>
+    /// What an order would give now: null when the ship cannot take it, and for Stop. With <paramref name="before"/>, the last preview of the same order, it
+    /// goes on from there. One call does the work of one tick at most, plus one flight of the way shown. Changes nothing in the battle, but uses its planner
+    /// and reads the ships as they are: call it between two steps, on the thread that calls <see cref="Step"/>. rule: m7-space-battle §17.3
+    /// </summary>
+    public SpacePreview? Preview(SpaceOrder order, SpacePreview? before = null) => Preview(new[] { order }, new[] { before })[0];
+
+    /// <summary>
+    /// The same for several ships that get their orders together, each at most one: each knows the new ways of those before it in the list. Submit them in the
+    /// same order, each with its preview. They share the work of one tick. rule: m7-space-battle §17.3
+    /// </summary>
+    public IReadOnlyList<SpacePreview?> Preview(IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?>? before = null)
+    {
+        var shown = new SpacePreview?[orders.Count];
+        var known = ImmutableArray<Plan?>.Empty;
+        foreach (var o in orders) _told.Add(o.Ship);
+        for (int i = 0; i < shown.Length; i++)
+        {
+            shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length);
+            if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
+            known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
+        }
+        _told.Clear(); Array.Clear(_instead);
+        return shown;
+    }
+
+    private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps)
+    {
+        var o = OnField(order);
+        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour || _ships[o.Ship].EnginesOut) return null;
+        var real = _ships[o.Ship];
+        var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
+        var s = p.Ship;
+        if (p.Tick != _done || !p.Known.SequenceEqual(known))
+        {
+            s.M = real.M; s.B = real.B;
+            // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
+            if (p != before || !(HasWay(s) ? o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            {
+                p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
+                s.Plan = null;
+                Begins(s, o);
+                MakePlan(s, PlanReason.Order);
+            }
+            p.Tick = _done; p.Known = known;
+        }
+        if (s.Search == null && GoesOn(s)) LookOnward(s, false);
+        if (s.Search != null) Work(s, s.Search, steps);
+        if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
+        return p;
+    }
+
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend" or "unseen". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
+
+    /// <summary>
+    /// The way that was on the screen when the order was given is the way flown. When the search for it was not over yet it goes on in the battle; so it does
+    /// when nothing was found yet. False: something new stands in the way, or it is an attack or an escort whose preview is older than this tick.
+    /// </summary>
+    private bool TakesOver(SpaceShip s, SpacePreview shown)
+    {
+        var p = shown.Ship;
+        bool now = shown.Tick == _done;
+        if (!HasWay(p) || !(now || p.Order!.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back)) return false;
+        var old = s.Plan;
+        s.Search = p.Search;
+        if (p.Plan!.Pieces.IsEmpty || p.Order!.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort)
+        {
+            s.Plan = p.Plan; s.PlannedTo = p.PlannedTo; s.Attack = p.Attack; s.Threat = p.Threat; s.ThreatSince = p.ThreatSince; s.LookAt = Math.Max(p.LookAt, Tick + ThinkTicks);
+        }
+        else if (!FliesAgain(s, p.Plan.Pieces)) { s.Plan = old; s.Search = null; return false; }
+        shown.Given = true;
+        Tell(new PlanMade(Tick, s.Id, PlanReason.Order, s.Plan!), Own(s));
+        return true;
+    }
+
+    /// <summary>
+    /// Flies the pieces of a plan again from where the ship is now. False when the first of them is not free any more; from a later one on the way is looked for
+    /// anew. A search that is still running goes on with the new plan.
+    /// </summary>
+    private bool FliesAgain(SpaceShip s, ImmutableArray<Piece> pieces)
+    {
+        var o = s.Order!;
+        Plan? plan = null;
+        Found? last = null;
+        int done = 0;
+        foreach (var p in pieces)
+        {
+            if (plan != null) s.Plan = plan;
+            var q = plan == null ? Request(s, o) with { Points = o.Points.AsSpan()[p.From..(p.To + 1)].ToArray(), PlansTo = p.To, Facing = FacingAt(o, p.To) } : Onward(s, p.To, p.Rests);
+            if (_planner.Again(q, p) is not { } found) break;
+            plan = plan == null ? found.Plan : plan.And(found.Plan, _done, p.Rests);
+            last = found;
+            s.PlannedTo = p.To;
+            done++;
+        }
+        if (plan == null) return false;
+        s.Plan = plan;
+        if (s.Search is not { } w) return true;
+        if (done < pieces.Length || w.On == null && pieces.Length > 1) { s.Search = null; return true; }
+        if (w.On != null) w.On = plan;
+        if (w.On == null || w.Best != null) w.Best = last;
+        return true;
+    }
+}

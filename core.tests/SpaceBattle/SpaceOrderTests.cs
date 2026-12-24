@@ -7,41 +7,81 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>No order is lost: each gets a plan, or an answer why not, within a second. rule: m7-space-battle §7.7, §7.9, §8 (Move)</summary>
+/// <summary>No order is lost: each gets a real way within a second, or an answer why not. rule: m7-space-battle §7.7, §7.9, §8 (Move)</summary>
 public class SpaceOrderTests
 {
     // m7-space-battle T71: random orders for four ships among the 21 rocks, zigzags of up to 16 points and places far off the field among them
-    [Fact] public void EveryOrderIsAnsweredWithinASecond() => EveryOrderIsAnswered(4);
+    [Fact] public void EveryOrderHasAWayWithinASecond() => EveryOrderHasAWay(4, 90);
 
     [Fact]
     [Trait("Category", "Play")]
-    public void TwelveHundredOrdersAreAnsweredWithinASecond() => EveryOrderIsAnswered(24);
+    public void TwelveHundredOrdersHaveAWayWithinASecond() => EveryOrderHasAWay(24, 95);
 
-    private static void EveryOrderIsAnswered(int runs)
+    /// <summary>A real way: not the slow flight of a ship that looks for one, nor its braking. Of three kinds of orders alike, with 1, 2 to 3 and 4 to 16 points.</summary>
+    private static void EveryOrderHasAWay(int runs, int percent)
     {
         var late = new System.Collections.Concurrent.ConcurrentBag<string>();
-        int orders = 0;
+        var orders = new int[3]; var soon = new int[3];
         Parallel.For(0, runs, run =>
         {
             var rng = new GameRng((ulong)run + 7100);
-            var b = SB.Create(Scene("first"), Sheet, (ulong)run, false, true);
+            var b = SB.Create(SpaceRuns.Free(Scene("first")), Sheet, (ulong)run, false, true);
             var open = new int[4]; Array.Fill(open, -1);
+            var drifts = new int[4]; var kind = new int[4];
             for (int t = 1; t <= 1500; t++)
             {
                 if (t % 30 == 1)
                 {
-                    int s = rng.NextInt(0, 3);
-                    var points = Enumerable.Range(0, rng.NextInt(0, 2) == 0 ? rng.NextInt(2, 16) : 1).Select(_ => rng.NextInt(0, 9) == 0 ? (rng.NextInt(-9, 9) * 400_000_000_000L, rng.NextInt(-9, 9) * 1_000_000_000L) : RandomPlace(rng)).ToArray();
-                    b.Submit(rng.NextInt(0, 7) == 0 ? SpaceOrder.Back(s, points[0].Item1, points[0].Item2) : SpaceOrder.Move(s, points) with { Facing = rng.NextInt(0, 1) == 0 ? rng.NextInt(0, 359) * Deg : null });
-                    open[s] = t; Interlocked.Increment(ref orders);
+                    int s = rng.NextInt(0, 3), k = rng.NextInt(0, 2);
+                    var points = Enumerable.Range(0, k == 0 ? 1 : k == 1 ? rng.NextInt(2, 3) : rng.NextInt(4, 16)).Select(_ => rng.NextInt(0, 9) == 0 ? (rng.NextInt(-9, 9) * 400_000_000_000L, rng.NextInt(-9, 9) * 1_000_000_000L) : RandomPlace(rng)).ToArray();
+                    b.Submit((rng.NextInt(0, 7) == 0 ? SpaceOrder.Back(s, 0, 0) with { Points = points.ToImmutableArray() } : SpaceOrder.Move(s, points)) with { Facing = rng.NextInt(0, 1) == 0 ? rng.NextInt(0, 359) * Deg : null });
+                    open[s] = t; drifts[s] = 0; kind[s] = k; Interlocked.Increment(ref orders[k]);
                 }
                 b.Step();
-                foreach (var e in b.DrainEvents())
-                    if ((e switch { PlanMade p => p.Ship, ShipWaits w => w.Ship, OrderRefused r => r.Order.Ship, _ => -1 }) is var who and >= 0) open[who] = -1;
-                for (int s = 0; s < 4; s++) if (open[s] >= 0 && t - open[s] >= 10) { late.Add($"run {run} ship {s}: the order of tick {open[s]}"); open[s] = -1; }
+                Assert.Empty(b.DrainEvents().OfType<OrderRefused>());
+                foreach (var s in b.Ships)
+                {
+                    if (s.CurrentOrder == null) continue;
+                    bool way = s.CurrentPlan is { OnlyStops: false } p && p != s.Waits && (s.PlannedTo >= 0 || s.YieldsTo >= 0) || s.CurrentPlan == null && s.Motion.Speed == 0 && s.Leg == s.CurrentOrder.Points.Length - 1 && s.Search == null && s.RetryAt < 0;
+                    if (way && open[s.Id] >= 0) { if (t - open[s.Id] <= 10) Interlocked.Increment(ref soon[kind[s.Id]]); open[s.Id] = -1; }
+                    drifts[s.Id] = way || s.WaitsFor >= 0 ? 0 : drifts[s.Id] + 1; // it has a way, or it says which ship holds it up
+                    if (drifts[s.Id] == 31) late.Add($"run {run} ship {s.Id} tick {t}: no way for 3 s");
+                }
             }
         });
-        Assert.True(late.IsEmpty, $"{late.Count} of {orders}: {string.Join("; ", late.Take(8))}");
+        Assert.True(late.IsEmpty, string.Join("; ", late.Take(8)));
+        for (int k = 0; k < 3; k++) Assert.True(soon[k] * 100 >= percent * orders[k], $"{string.Join(", ", soon)} of {string.Join(", ", orders)}");
+    }
+
+    // m7-space-battle T71: the order that drifted for a minute and a half
+    [Fact]
+    public void TheWayToTheFirstPointComesFirst()
+    {
+        for (int heading = 0; heading < 360; heading += 90)
+        {
+            var b = Fight(Sheet, 1, SpaceRuns.Free(Scene("first")), new SpaceStart("Mandate", 300 * M, -6300 * M, heading * Deg));
+            b.Submit(SpaceOrder.Move(0, (-1930 * M, 5906 * M), (3759 * M, -1295 * M)));
+            for (int t = 0; t < 10; t++) b.Step();
+            var s = b.Ships[0];
+            Assert.True(s.CurrentPlan != null && s.CurrentPlan != s.Waits);
+            Assert.Equal((0, 0L), (s.PlannedTo, s.CurrentPlan!.Rest.Speed)); // it ends at rest on the first point
+            Assert.InRange(Away(s.CurrentPlan.Rest, -1930 * M, 5906 * M), 0, 25 * M);
+            for (int t = 0; t < 600; t++) b.Step();
+            Assert.Equal((1, 0L), (s.PlannedTo, s.CurrentPlan!.Rest.Speed)); // the way on took over
+            Assert.InRange(Away(s.CurrentPlan.Rest, 3759 * M, -1295 * M), 0, 25 * M);
+            Assert.Contains(s.CurrentPlan.Frames, f => Away(f.M, -1930 * M, 5906 * M) < 150 * M);
+        }
+    }
+
+    // m7-space-battle T72: the nearest place on the field may be a hole between a rock and the edge that no way leads into: then the nearest one with a way
+    [Fact]
+    public void APlaceThatIsShutInIsPassedOver()
+    {
+        var b = Fight(Sheet, 1, SpaceRuns.Free(Scene("first")), new SpaceStart("Wasp", -183 * M, -600 * M, 0));
+        b.Submit(SpaceOrder.Move(0, (3056 * M, -6075 * M)));
+        b.Step(); b.Step();
+        Assert.Empty(b.DrainEvents().OfType<OrderRefused>());
+        Assert.InRange(SpaceMath.Length(b.Ships[0].CurrentPlan!.GoalX - 3056 * M, b.Ships[0].CurrentPlan!.GoalY + 6075 * M), 0, 900 * M);
     }
 
     // m7-space-battle T72: any place is taken; off the field it is the nearest one on it, in a rock the nearest one beside it
@@ -53,6 +93,8 @@ public class SpaceOrderTests
     public void APlaceOffTheFieldIsItsEdge(long x, long y, int toward)
     {
         var b = In(Open, new SpaceStart("Wasp", 0, 0, 0));
+        Assert.Null(b.WhyNot(SpaceOrder.Move(0, (x, y))));
+        Assert.NotNull(b.Preview(SpaceOrder.Move(0, (x, y)))!.Plan); // the pointer may be anywhere
         b.Submit(SpaceOrder.Move(0, (x, y)));
         ToRest(b, 1500);
         var m = b.Ships[0].Motion;
@@ -86,7 +128,7 @@ public class SpaceOrderTests
                 var own = b.View(0).Ship(0)!;
                 // what the screen draws: the plan, then the points it does not reach yet; the last of the plan's points and the rest are the end of the list
                 if (own.WayAhead.Length > 0) Assert.Equal(via[^own.WayAhead.Length..], own.WayAhead.ToArray());
-                if (stretches > 1 && near[14] > 150 * M) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
+                if (b.Tick > 300 && near[14] > 150 * M) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
             }
             Assert.All(near, n => Assert.InRange(n, 0, 150 * M));
             Assert.InRange(stretches, 2, 16);

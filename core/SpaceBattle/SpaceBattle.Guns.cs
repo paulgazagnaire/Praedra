@@ -28,6 +28,8 @@ internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long F
 /// <summary>An enemy and what lies between: can this ship fire at it from there, with which side, and do its guns hurt it now; and the same back. rule: m7-space-battle §17.5</summary>
 public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunArc? BackWith, bool HurtsBack)
 {
+    /// <summary>The enemy is out of sight: this is about its pale mark, where it was last seen, and about a ship of its class that is still whole.</summary>
+    public bool LastSeen { get; init; }
     public FireAnswer Out => Of(With, Hurts);
     public FireAnswer Back => Of(BackWith, HurtsBack);
     private static FireAnswer Of(GunArc? with, bool hurts) => with == null ? FireAnswer.OutOfReach : hurts ? FireAnswer.Hurts : FireAnswer.BouncesOff;
@@ -102,7 +104,7 @@ public sealed partial class SpaceBattle
         && Reaches(b, s.Class, s.M, ArcTo(s.Fighting, s.M, t.Fighting, t.M), Gap(s.Class, s.M, t.Class, t.M), t.Class, t.M, mount);
 
     /// <summary>
-    /// For every enemy this ship's side sees now: could the ship fire at it from this place with this heading, and could that enemy fire at it there if it stays
+    /// For every enemy this ship's side sees now, and every one that has a mark where it was last seen: could the ship fire at it from this place with this heading, and could that enemy fire at it there if it stays
     /// where it is. The same sides, reach and clear line as in the fight; it changes nothing. rule: m7-space-battle §17.5
     /// </summary>
     public IReadOnlyList<FireLine> FireLines(int ship, long x, long y, int heading)
@@ -112,10 +114,12 @@ public sealed partial class SpaceBattle
         var lines = new List<FireLine>();
         foreach (var e in _ships)
         {
-            if (e.Side == s.Side || !Seen(s.Side, e)) continue;
-            var (with, hurts) = FireLine(s, there, e, e.M);
-            var (back, hurtsBack) = FireLine(e, e.M, s, there);
-            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack));
+            bool seen = Seen(s.Side, e);
+            if (e.Side == s.Side || !seen && !(_marks[s.Side].Length > 0 && _marks[s.Side][e.Id].Shown)) continue;
+            var t = seen ? e : Whole(e.Id, e.Class, _marks[s.Side][e.Id].M); // nothing is told of what has happened to it since
+            var (with, hurts) = FireLine(s, there, t, t.M);
+            var (back, hurtsBack) = FireLine(t, t.M, s, there);
+            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack) { LastSeen = !seen });
         }
         return lines;
     }
