@@ -128,11 +128,11 @@ internal static partial class SpaceCmd
             if (shot >= 0 && b.Tick == shot + DamageTicks) damage = Done(b);
             foreach (var s in b.Ships)
             {
-                bool rests_ = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
+                bool rests_ = !s.Gone && !s.EnginesOut && (s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } || FirstFight.Idle(b, s)) && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
                 if (rests_ && since[s.Id] < 0) since[s.Id] = b.Tick;
                 else if (since[s.Id] >= 0 && (!rests_ || b.Result != null))
                 {
-                    if (b.Tick - since[s.Id] > RestTicks) rests.Add(($"{s.Class.Name}", $"{s.CurrentOrder?.Kind}", since[s.Id], b.Tick - since[s.Id]));
+                    if (b.Tick - since[s.Id] > RestTicks) rests.Add(($"{s.Class.Name}", s.CurrentOrder?.Kind.ToString() ?? "without an order", since[s.Id], b.Tick - since[s.Id]));
                     since[s.Id] = -1;
                 }
                 if (s.Gone) continue;

@@ -56,7 +56,7 @@ dotnet run --project sim -- space film   [--out space-film.html] [--only <part o
 `run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`) to its end and writes
 its log (§16). The Collective is led by the simple enemy (§18). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy
 with every ship, `big` sends what can break a shield at the biggest enemy as soon as that one is in sight (or `--late` seconds after) and leaves the escorts to escort,
-`script` is the simple enemy on the Hand's side. `five-wasps` is the first fight a player gets; its marks are the tests T136 and T137. With `--starts moved` it is battle
+`once` gives every ship one attack order at first contact and nothing after it, `script` is the simple enemy on the Hand's side. `five-wasps` is the first fight a player gets; its marks are the tests T136 and T137. With `--starts moved` it is battle
 number `--seed` of `fights`: every ship starts a little beside its place and turned a little (`SpaceScene.Start`, the game's "Another start"). `--set` changes numbers and switches of `space-battle.csv` for this run, for example
 `PressPercent=0,VolleyFire=true`.
 

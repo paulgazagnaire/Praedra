@@ -35,6 +35,19 @@ internal sealed class NearestPlayer : ISpaceCommander
     }
 }
 
+/// <summary>Every ship gets one order, to attack the nearest enemy it sees first, and nothing after it. rule: 63-attack-orders §4</summary>
+internal sealed class OncePlayer : ISpaceCommander
+{
+    private readonly HashSet<int> _told = new();
+
+    public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+    {
+        var orders = new List<SpaceOrder>();
+        foreach (var s in v.Ships.Where(s => s.Side == 0)) if (NearestPlayer.Nearest(v, s) is { } t && _told.Add(s.Id)) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
+        return orders;
+    }
+}
+
 /// <summary>
 /// Goes for the big one: every ship that can break a shield attacks the longest enemy ship its side knows of, as soon as that one is in sight, and stays on it; a shorter one that
 /// is in sight before it is left alone. The other ships go on with what they do: an escort escorts. Late: it gives the order this many ticks after it could have, as a person does.

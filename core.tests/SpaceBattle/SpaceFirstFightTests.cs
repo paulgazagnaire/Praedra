@@ -42,33 +42,36 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
         Assert.True(idle <= 40 && nearest is >= 70 and <= 110 && big >= 75 && alone <= big - 20, $"of 200: nobody {idle}, nearest {nearest}; of 100: the big one {big}, without the Writ {alone}");
     }
 
-    // m7-space-battle T143: five Wasps round one Mandate keep moving: in 100 battles of the first fight, both sides by script and from varied starts, a small ship on an attack lies
-    // still for longer than 10 s at most 10 times, and never for longer than 25 s. At rest is below 2% of its top speed, as in T82; one whose engines are hit does not count
-    [Fact, Trait("Category", "Play")]
-    public void SeveralWaspsAtOneSternKeepMoving()
+    // m7-space-battle T143: nobody lies still in the first fight. 100 battles from varied starts for every way to play: a small ship on an attack, and any ship that has fought and sees
+    // an enemy, lies still for longer than 10 s at most 10 times, and never for longer than 25 s. At rest is below 2% of its top speed, as in T82; one whose engines are hit does not count
+    [Theory, Trait("Category", "Play")]
+    [InlineData("script")]
+    [InlineData("big")]
+    [InlineData("alone")]
+    [InlineData("nearest")]
+    [InlineData("once")]
+    public void NobodyLiesStill(string hand)
     {
-        var scene = Scene("five-wasps");
+        var scene = Scene(FirstFight.Scene);
+        if (hand == "alone") scene = scene with { Ships = scene.Ships.RemoveAt(1) }; // without the Writ
         int stands = 0, longest = 0;
         Parallel.For(1, 101, k =>
         {
-            var b = SB.Create(scene.Start((ulong)k, Real), Real, (ulong)k);
-            var still = new int[b.Ships.Count];
-            var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
-            while (b.Result == null)
+            var still = new int[scene.Ships.Length];
+            ISpaceCommander led = hand switch { "script" => new SimpleEnemy(0), "nearest" => new NearestPlayer(), "once" => new OncePlayer(), _ => new BigPlayer() };
+            FirstFight.Play(scene.Start((ulong)k, Real), Real, (ulong)k, led, b =>
             {
-                b.Step(); b.DrainEvents();
-                foreach (var side in led) foreach (var order in side.Think(b.View(led[0] == side ? 0 : 1))) b.Submit(order);
                 foreach (var s in b.Ships)
                 {
-                    bool lies = !s.Gone && s.Class.Small && s.EngineHits == 0 && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } && s.M.Speed * 50 < s.Class.TopSpeed;
+                    bool lies = !s.Gone && s.EngineHits == 0 && s.M.Speed * 50 < s.Class.TopSpeed && (s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } || FirstFight.Idle(b, s));
                     int n = still[s.Id] = lies ? still[s.Id] + 1 : 0;
                     if (n == 101) Interlocked.Increment(ref stands);
                     for (int l = longest; n > l && Interlocked.CompareExchange(ref longest, n, l) != l; l = longest) { }
                 }
-            }
+            });
         });
-        output.WriteLine($"{stands} at rest for more than 10 s, the longest {longest / 10.0} s");
-        Assert.True(stands <= 10 && longest <= 250, $"{stands} at rest for more than 10 s, the longest {longest / 10.0} s");
+        output.WriteLine($"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
+        Assert.True(stands <= 10 && longest <= 250, $"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
     }
 
     // m7-space-battle T138: start 0 is the one in the data; every other number gives another start, always the same for the same number, each ship within 300 m and 10 degrees

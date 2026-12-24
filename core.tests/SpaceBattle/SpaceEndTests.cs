@@ -76,6 +76,27 @@ public class SpaceEndTests
         }
     }
 
+    // m7-space-battle T145: two ships without engines out of each other's reach end the battle after 30 s, the side that lost less wins. Not when one of them can still fly, when they
+    // have each other in reach or drift to where they will. A Wasp that can hurt nobody does not hold it up either
+    [Theory]
+    [InlineData(9000, 0, false, false, true)]
+    [InlineData(9000, 30, false, false, true)]    // apart
+    [InlineData(9000, -30, false, false, false)]  // towards each other
+    [InlineData(3000, 0, false, false, false)]
+    [InlineData(9000, 0, true, false, false)]
+    [InlineData(9000, 0, false, true, true)]
+    public void NobodyCanGetToAnybody(int apart, int speed, bool flies, bool wasp, bool ends)
+    {
+        var ships = new List<SpaceStart> { At("Mandate", 0, -apart / 2, 0), At("Rake", 0, apart / 2, 0) };
+        if (wasp) ships.Add(At("Wasp", 2000, apart / 2, 0));
+        var b = Fight(Quiet, 1, Open, ships.ToArray());
+        if (!flies) b.SetEngineHits(0, Flight.EnginesOut);
+        b.SetEngineHits(1, Flight.EnginesOut);
+        b.Ships[1].M = b.Ships[1].M with { VY = speed * 100_000L };
+        Run(b, 320);
+        Assert.Equal(ends ? (SpaceEndReason.Losses, 300) : null, b.Result is { } r ? (r.Reason, r.Tick) : ((SpaceEndReason, int)?)null);
+    }
+
     // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides
     [Fact]
     public void AWholeBattleComesOutTheSame()
@@ -85,7 +106,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 15301394414590638402;
+    private const ulong BattleHash = 5192252441155893670;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way

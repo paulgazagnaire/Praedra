@@ -48,16 +48,26 @@ internal sealed record FirstFight(int? Nobody, int? Nearest, int? Big, int? Late
         int wins = 0;
         Parallel.For(first, last + 1, k =>
         {
-            var b = SpaceBattle.Create(varied ? scene.Start((ulong)k, data) : scene, data, (ulong)k);
-            var led = new[] { hand(), new SimpleEnemy(1) };
-            while (b.Result == null)
-            {
-                b.Step(); b.DrainEvents();
-                for (int side = 0; side < 2; side++)
-                    if (led[side] is { } leader) foreach (var order in leader.Think(b.View(side))) b.Submit(order);
-            }
-            if (b.Result.Winner == 0) Interlocked.Increment(ref wins);
+            if (Play(varied ? scene.Start((ulong)k, data) : scene, data, (ulong)k, hand()).Result!.Winner == 0) Interlocked.Increment(ref wins);
         });
         return wins;
     }
+
+    /// <summary>One battle to its end against the simple enemy; tick by tick for whoever wants to look.</summary>
+    public static SpaceBattle Play(SpaceScene start, SpaceData data, ulong seed, ISpaceCommander? hand, Action<SpaceBattle>? each = null)
+    {
+        var b = SpaceBattle.Create(start, data, seed);
+        var led = new[] { hand, new SimpleEnemy(1) };
+        while (b.Result == null)
+        {
+            b.Step(); b.DrainEvents();
+            for (int side = 0; side < 2; side++)
+                if (led[side] is { } leader) foreach (var order in leader.Think(b.View(side))) b.Submit(order);
+            each?.Invoke(b);
+        }
+        return b;
+    }
+
+    /// <summary>It has fought, sees an enemy and has nothing to do. Nobody told it to lie there. rule: m7-space-battle §9</summary>
+    public static bool Idle(SpaceBattle b, SpaceShip s) => s is { FightsOn: true, CurrentOrder: null } && b.Ships.Any(e => e.Side != s.Side && !e.Gone && (e.SeenBy >> s.Side & 1) != 0);
 }

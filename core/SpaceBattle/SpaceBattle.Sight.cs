@@ -28,7 +28,8 @@ public sealed partial class SpaceBattle
     private readonly List<(SpaceEvent E, int For)> _events = new(); // of the tick that is running
     private readonly List<(SpaceEvent E, int For)>[] _kept = { new(), new(), new() };
     private bool _keepEvents;
-    private readonly int[] _couldHurt = new int[2]; // by side: the last tick in which it could hurt an enemy
+    private readonly int[] _couldHurt = new int[2]; // by side: the last tick in which it could hurt an enemy, wherever the two were
+    private int _couldMeet;                         // the last tick in which somebody could hurt an enemy that it had in reach or could still get to
 
     private static int Bit(int side) => 1 << side;
     /// <summary>Its own side, and the log.</summary>
@@ -109,6 +110,16 @@ public sealed partial class SpaceBattle
         return false;
     }
 
+    /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
+    private static bool Meets(SpaceShip s, SpaceShip t)
+    {
+        long x = t.M.Xmm - s.M.Xmm, y = t.M.Ymm - s.M.Ymm, reach = s.Class.LongReachMm;
+        if (!s.EnginesOut || SpaceMath.Length(x, y) <= reach) return true;
+        if (!t.EnginesOut) return false;
+        long vx = t.M.VX - s.M.VX, vy = t.M.VY - s.M.VY, v = SpaceMath.Length(vx, vy);
+        return v > 0 && x * vx + y * vy < 0 && Math.Abs(x * vy - y * vx) / v <= reach;
+    }
+
     /// <summary>The side that has nothing left that could hurt an enemy, wherever they stand, while the other side has. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; private set; }
 
@@ -119,7 +130,9 @@ public sealed partial class SpaceBattle
         if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
-        for (int side = 0; side < 2; side++) if (_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)))) _couldHurt[side] = Tick;
+        foreach (var s in _ships)
+            foreach (var t in _ships)
+                if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
         if (helpless != Helpless)
         {
@@ -134,7 +147,7 @@ public sealed partial class SpaceBattle
             Finish(1 - side, SpaceEndReason.Helpless);
             return;
         }
-        if (Tick - _couldHurt.Max() >= Data.Params.NoFightTicks)
+        if (Tick - _couldMeet >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
             int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);

@@ -525,7 +525,7 @@ public sealed partial class SpaceBattle
         foreach (var t in s.Turrets) { h.Add(t.Target); h.Add(t.Since); h.Add(t.For); h.Add(t.FiredAt); }
         for (int side = 0; side < 2; side++) { var m = _marks[side][s.Id]; h.Add(m.M); h.Add(m.Tick); h.Add((m.Shown ? 1 : 0) + (m.Known ? 2 : 0)); }
         if (s.Id > 0) return; // once for the whole battle
-        h.Add(_couldHurt[0]); h.Add(_couldHurt[1]); h.Add(_salvos); h.Add(_inAir.Count);
+        h.Add(_couldHurt[0]); h.Add(_couldHurt[1]); h.Add(_couldMeet); h.Add(_salvos); h.Add(_inAir.Count);
         foreach (var v in _inAir)
         {
             h.Add(v.N); h.Add(v.Shooter); h.Add(v.Target); h.Add(v.FromX); h.Add(v.FromY); h.Add(v.Land); h.Add(v.Damage);

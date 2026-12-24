@@ -15,7 +15,8 @@ internal static partial class SpaceCmd
           dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
-        it came into sight; escorts go on escorting) or script (as the enemy).
+        it came into sight; escorts go on escorting), once (every ship attacks the first
+        enemy it sees and gets no other order) or script (as the enemy).
         --starts: fixed is the start in the data, moved another one for every seed (the game's "Another start"). --without leaves out the ships of a class.
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
@@ -88,6 +89,7 @@ internal static partial class SpaceCmd
         "idle" => null,
         "nearest" => new NearestPlayer(),
         "big" => new BigPlayer(late),
+        "once" => new OncePlayer(),
         "script" => new SimpleEnemy(0),
         _ => throw new ArgumentException($"Unknown leader '{who}'."),
     };
