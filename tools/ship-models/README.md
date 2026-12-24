@@ -43,11 +43,25 @@ node convert.js --battle           # from source/battle/logic.js into godot/art/
 node convert.js --battle --check   # fail if godot/art/ships-battle differs from what that source makes now
 ```
 
-The new space battle (`godot/Scripts/Battle/Space/`) draws the newer Mandate, Writ, Rake and Wasp that Paul approved in the target pictures of
-2026-12-23. The normal game keeps its models, so these four have a source and a folder of their own and never touch `godot/art/ships/`.
+The new space battle (`godot/Scripts/Battle/Space/`) draws the Ship Designer's rebuilt ships: the Mandate, Writ, Rake and Wasp of the target pictures
+(approved by Paul 2026-12-23) and since 2026-12-24 the other 33 (his card: "Yes, all of them"). In these battles only: the map, the windows and the normal game keep
+their models, so these have a source and a folder of their own and never touch `godot/art/ships/`. The harvester is never in a battle and is not converted.
 `source/battle/logic.js` is the frozen copy from `specs/space-combat/tactical/first-scene-source/approved-ships-2026-12-23/`; do not
-refresh it with `--pull`. `index.json` there also says, for each ship, where its engines burn, which places see no sky (hangars, gaps), how its
-steel is painted, and where every turret stands, all read from the same code.
+refresh it with `--pull`, and show Paul a changed Mandate, Writ, Rake or Wasp before it goes in.
+
+`index.json` there also says, for each ship, read from the same code: `light` = where its engines burn and how big each bell is, the nozzles that turn it (`jets`), which
+places see no sky (hangars, gaps) and how its steel is painted; `turrets` = every gun with its box, its barrels, what it turns around (`pivot`), where it points (`ahead`)
+and whether it is built into the hull (`fixed`). `SpaceGuns.cs` finds the pieces of each gun in the model by its box and swings them.
+
+```
+node battle-guns.js            # which gun fires when: writes the turrets of every class but the first four into data/design/space-turrets.csv
+node battle-guns.js --check    # compares each side's shells with data/design/weapons.csv and lists every class
+```
+
+It gives each side of a ship the guns of its model that can fire that way past the ship's own hull, and shares out the shells of `weapons.csv` over their barrels, so that
+the sum is exactly the data's. The first four classes were done by hand and stay as they are.
+
+A sheet of all of them in the battle's light: `-- --space-still /tmp/s.png sheet=all` (one picture each; `swing=60` turns every turret).
 
 ## Sizes
 

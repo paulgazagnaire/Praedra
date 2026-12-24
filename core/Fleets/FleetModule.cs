@@ -44,6 +44,11 @@ public sealed partial class FleetModule
     /// (Classic). The character module sets it for the New-rule Navigator. rule: m5-characters-and-talent §Navigator; m1-travel §Rule (New).
     /// </summary>
     public Func<Fleet, int, int>? SpeedAdjust { get; set; }
+    /// <summary>Is this ship hunted at this system, so that its fleet cannot leave? Null = nobody ever is (Classic, the switch off). The pursuit module sets it. rule: m7-pursuit §4.</summary>
+    public Func<int, string, bool>? DrivesHot { get; set; }
+    private readonly HashSet<int> _arrivedNow = new(); // the fleets step 3 of this Step placed; membership only, never saved
+    /// <summary>Did step 3 of the running Step bring this fleet to where it is (else it stood there before)? rule: m7-pursuit §1.</summary>
+    internal bool ArrivedThisStep(int fleet) => _arrivedNow.Contains(fleet);
     /// <summary>A MoveFleet was accepted (step 1, after the transit is set). The character module listens (OfficersRideFleet). rule: m5-characters-and-talent §Riding.</summary>
     public event Action<StepContext, Fleet>? MoveAccepted;
     /// <summary>
@@ -281,10 +286,12 @@ public sealed partial class FleetModule
     public PathResult PlanPath(Fleet fleet, string destination, IReadOnlyList<string>? waypoints = null)
     {
         if (fleet.Transit != null || fleet.At == null) return PathResult.Rejected(PathStatus.InTransit);
-        int speed = SpeedOf(fleet);
-        if (SpeedAdjust != null) speed = SpeedAdjust(fleet, speed); // rule: m5-characters-and-talent §Navigator (fixed when the order is accepted)
-        return FindVia(fleet.At, waypoints, destination, speed);
+        if (DrivesHot != null && fleet.At is { } place && fleet.Ships.Any(s => DrivesHot(s, place))) return PathResult.Rejected(PathStatus.DrivesHot); // rule: m7-pursuit §4
+        return FindVia(fleet.At, waypoints, destination, OrderSpeed(fleet));
     }
+
+    /// <summary>The speed rating an order given now would fly with: the slowest ship's, the navigator included. rule: m5-characters-and-talent §Navigator (fixed when the order is accepted).</summary>
+    internal int OrderSpeed(Fleet fleet) => SpeedAdjust != null ? SpeedAdjust(fleet, SpeedOf(fleet)) : SpeedOf(fleet);
 
     /// <summary>
     /// Fastest path through stops in order. A waypoint equal to where the path already is (the start, or the stop before it) is skipped;
