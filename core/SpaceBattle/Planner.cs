@@ -469,7 +469,7 @@ internal sealed class Planner
         rooms.Select(c => c with { R = Math.Clamp(Math.Min(SpaceMath.Length(c.X - x, c.Y - y), goal.Min(g => SpaceMath.Length(c.X - g.X, c.Y - g.Y))), c.R, c.R + (Easy(c.R) - c.R) * share / 100) }).ToList();
 
     /// <summary>A place close behind the stern.</summary>
-    private static bool IsStepBack(in Motion m, (long X, long Y) p)
+    internal static bool IsStepBack(in Motion m, (long X, long Y) p)
     {
         long dx = p.X - m.Xmm, dy = p.Y - m.Ymm;
         return SpaceMath.Length(dx, dy) < StepBackMm && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn), SpaceMath.Direction(dx, dy))) <= StepBackDegrees * SpaceMath.Degree;
@@ -734,6 +734,15 @@ internal sealed class Planner
         }
         Steps += lines / LinesPerStep;
         return way;
+    }
+
+    /// <summary>The corners of the shortest way round the rocks to a place, with that place; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public Route? ShortestWay(SpaceClass c, in Motion from, (long X, long Y) to)
+    {
+        long lines = 0, x = from.Xmm, y = from.Ymm;
+        var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
+        Steps += lines / LinesPerStep;
+        return found.Count == 0 ? null : found[0];
     }
 
     /// <summary>

@@ -14,7 +14,7 @@ internal static class SpaceRuns
 
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data");
     /// <summary>The sheet's numbers for tests of flight alone: nobody fires, everybody sees everybody.</summary>
-    public static readonly SpaceData Sheet = SpaceData.Load(Data, SpaceParams.Load(Path.Combine(Data, "design")) with { Fog = false, Guns = false });
+    public static readonly SpaceData Sheet = SpaceData.Load(Data, SpaceParams.Load(Path.Combine(Data, "design")) with { Fog = false, Guns = false, GoInShieldPercent = 100 }); // no shield falls: no small ship waits for that
     /// <summary>The first scene; nobody has an order at the start.</summary>
     public static readonly SpaceScene First = Free(SpaceScene.Load(Path.Combine(Data, "design"), "three-rocks"));
     public static SpaceScene Free(SpaceScene s) => s with { Ships = s.Ships.Select(x => x with { Escorts = -1 }).ToImmutableArray() };

@@ -29,9 +29,9 @@ public sealed partial class SpaceLog
     public static (long X, long Y) Mm(Vector3 at) => ((long)MathF.Round(at.X * 1000), (long)MathF.Round(-at.Z * 1000));
 
     /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
-    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first)
+    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen)
     {
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = data.Params.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
         foreach (var r in scene.Rocks)
         {
             if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
@@ -40,7 +40,7 @@ public sealed partial class SpaceLog
         foreach (var g in scene.Gas) log.Gas.Add(g.Circles.Select(Round).ToArray());
         log.Ships = scene.Ships.Select((s, i) =>
         {
-            var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
+            var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Armoured = c.Armoured, Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
             foreach (var t in c.Turrets) ship.Turrets[t.Id] = (t.AlongMm / 1000f, t.AcrossMm / 1000f, t.On.ToString().Equals("belly", StringComparison.OrdinalIgnoreCase)); return ship;
         }).ToArray();
         log.Rows = log.Ships.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Ships.Length]; log.Add(first, []); return log;

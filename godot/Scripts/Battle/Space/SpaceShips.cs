@@ -167,13 +167,22 @@ public static class SpaceShips
     /// <summary>Where on its hull a shell strikes: z metres astern of the middle, coming from there (a direction in the ship's own axes). rough: near enough for one slug of a burst (to a fiftieth of the length).</summary>
     public static Vector3 Strike(this Kind k, float z, Vector3 from, bool rough = false)
     {
+        if (rough) return Near(k, Mathf.PosMod((int)MathF.Round(Mathf.Atan2(from.X, from.Z) / Mathf.Tau * Ways), Ways), (int)MathF.Round(z / k.Length * Spots));
         from = new Vector3(from.X, Math.Max(from.Y, 0) + 0.42f * new Vector2(from.X, from.Z).Length(), from.Z).Normalized(); // it comes in a little from above, so that what it does can be seen
-        if (rough)
-        {
-            int a = Mathf.PosMod((int)MathF.Round(Mathf.Atan2(from.X, from.Z) / Mathf.Tau * 24), 24), b = (int)MathF.Round(z / k.Length * 50); float w = a * Mathf.Tau / 24, flat = new Vector2(from.X, from.Z).Length();
-            lock (_struck) { if (_struck.TryGetValue((k.Name, a, b), out var known)) return known; var p = Cast(k, b * k.Length / 50, new Vector3(Mathf.Sin(w) * flat, from.Y, Mathf.Cos(w) * flat).Normalized()); return _struck[(k.Name, a, b)] = p; }
-        }
         return Cast(k, z, from);
+    }
+
+    const int Ways = 24, Spots = 50; // directions all round, places along the hull
+    /// <summary>The answer for one of 24 directions and one of 50 places: worked out once. It comes in from above, at 48 degrees.</summary>
+    static Vector3 Near(Kind k, int way, int spot)
+    {
+        lock (_struck) if (_struck.TryGetValue((k.Name, way, spot), out var known)) return known;
+        float w = way * Mathf.Tau / Ways; var p = Cast(k, spot * k.Length / Spots, new Vector3(Mathf.Sin(w), 1.12f, Mathf.Cos(w)).Normalized()); lock (_struck) return _struck[(k.Name, way, spot)] = p;
+    }
+    /// <summary>All these answers beforehand, on a thread that only takes the time nobody else needs: asked for in the middle of a fight they cost a millisecond each, forty of them in one picture.</summary>
+    public static void Prepare(IEnumerable<Kind> kinds)
+    {
+        var all = kinds.DistinctBy(k => k.Name).ToArray(); new System.Threading.Thread(() => { foreach (var k in all) for (int spot = -Spots / 2; spot <= Spots / 2; spot++) for (int way = 0; way < Ways; way++) Near(k, way, spot); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "where shells strike" }.Start();
     }
 
     static Vector3 Cast(Kind k, float z, Vector3 from)
