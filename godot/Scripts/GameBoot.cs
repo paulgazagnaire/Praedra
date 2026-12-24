@@ -43,10 +43,11 @@ public static class GameBoot
     {
         if (_data != null) return _data;
         string root = ProjectSettings.GlobalizePath("user://gamedata");
-        foreach (var sub in new[] { "design", "design/day-one", "classic" })
+        foreach (var sub in new[] { "design", "design/day-one", "design/space-maps", "classic" })
         {
             string dir = Path.Combine(root, "data", sub);
             Directory.CreateDirectory(dir);
+            if (sub == "design/space-maps") foreach (var old in Directory.GetFiles(dir, "*.csv")) File.Delete(old); // every file there is a place: one that an older version of the game had must not stay
             foreach (var file in DirAccess.GetFilesAt("res://data/" + sub))
             {
                 if (!file.EndsWith(".txt", StringComparison.Ordinal)) continue;

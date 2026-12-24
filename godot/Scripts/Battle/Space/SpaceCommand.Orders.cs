@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- what a ship has been told
 
-    Rules.SpaceOrder OrderOf(int ship) => _newest.TryGetValue(ship, out var o) ? o.Kind == Rules.SpaceOrderKind.Stop ? null : o : _view.Tick == 0 && _view.Scene.Ships[ship].Escorts is >= 0 and int friend ? Rules.SpaceOrder.Escort(ship, friend) : _view.Ship(ship)?.Order; // before the first tick: what the set-up tells it, the battle takes it with the start
+    Rules.SpaceOrder OrderOf(int ship) => _newest.TryGetValue(ship, out var o) ? o.Kind == Rules.SpaceOrderKind.Stop ? null : o : _view.Tick == 0 && _view.Scene.Ships[ship].Escorts is >= 0 and int friend ? Rules.SpaceOrder.Escort(ship, friend, _view.Scene.Ships[ship].Bearing) : _view.Ship(ship)?.Order; // before the first tick: what the set-up tells it, the battle takes it with the start
     Rules.Plan PlanOf(int ship) => _held.TryGetValue(ship, out var w) ? w.Plan : _newest.ContainsKey(ship) || _awaits.Contains(ship) ? null : _view.Ship(ship)?.Plan;
     readonly HashSet<int> _awaits = new(); // ships whose order has been taken and whose way to it is not laid out yet
     /// <summary>The waypoints that are left, the last one is where it ends.</summary>
