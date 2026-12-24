@@ -10,14 +10,14 @@ namespace PraedraViewer.Battle.Space;
 // A ship that is gone stays as a dim icon; one the player has never seen is not there. A click brings the camera, two fingers give the order they would give on the ship itself.
 public partial class SpaceCommand
 {
-    const float Step1 = 38, From1 = 32; Rect2 _clockBox; // points: from icon to icon, from the middle to the first one
+    const float Step1 = 38, From1 = 32; Rect2 _clockBox; string _stopFor = ""; /* why the battle has stopped by itself */ // points: from icon to icon, from the middle to the first one
 
     /// <summary>The player knows that this ship is here.</summary>
     bool Met(int ship) => _log.Ships[ship].Hand || _view.Ship(ship) != null || _view.Marks.Any(m => m.Id == ship) || _lastSeen.ContainsKey(ship) || _away.Contains(ship) || _log.Deaths.Any(d => d.Ship == ship);
 
     void WriteBalance(SpacePane p)
     {
-        float mid = MathF.Round(Wide.X / 2); bool stands = _host.Paused && !Over; int at = Math.Max(0, (int)_clock); p.Words(mid, 12, $"{at / 60}:{at % 60:00}", stands ? Amber : Bright, middle: true); _waitsFor = !stands ? "" : _begun ? "Space goes on" : "Space starts"; if (stands) p.Words(mid, 46, _waitsFor, Amber, middle: true); _clockBox = new Rect2(mid - 30, 6, 60, stands ? 62 : 30); p.Spots.Add(new(_clockBox, "clock", 0)); var ask = new Rect2(Wide.X - 34, 6, 30, 30); if (!Over) { p.Words(ask.GetCenter().X, 12, "?", ask.HasPoint(Pointer) ? Bright : Look.Muted, middle: true); p.Spots.Add(new(ask, "help", 0)); }
+        float mid = MathF.Round(Wide.X / 2); bool stands = _host.Paused && !Over; int at = Math.Max(0, (int)_clock); p.Words(mid, 12, $"{at / 60}:{at % 60:00}", stands ? Amber : Bright, middle: true); if (!stands) _stopFor = ""; _waitsFor = !stands ? "" : _stopFor + (_begun ? "Space goes on" : "Space starts"); if (stands) p.Words(mid, 46, _waitsFor, Amber, middle: true); _clockBox = new Rect2(mid - 30, 6, 60, stands ? 62 : 30); p.Spots.Add(new(_clockBox, "clock", 0)); var ask = new Rect2(Wide.X - 34, 6, 30, 30); if (!Over) { p.Words(ask.GetCenter().X, 12, "?", ask.HasPoint(Pointer) ? Bright : Look.Muted, middle: true); p.Spots.Add(new(ask, "help", 0)); }
         float most = 0; foreach (bool own in new[] { true, false })
         {
             var ships = _log.Ships.Where(s => s.Hand == own && Met(s.Id)).OrderByDescending(s => s.Length).ThenBy(s => s.Id).ToArray(); if (ships.Length == 0) continue; float step = Math.Min(Step1, 330f / ships.Length), wide = step * ships.Length, whole = 0, left = 0; most = Math.Max(most, wide);

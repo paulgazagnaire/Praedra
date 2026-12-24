@@ -16,7 +16,7 @@ public partial class SpaceCommand
         int Target(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
     }
     public Rect2 FoeBox => _foe.Box; /// <summary>What stands in the pane of the enemy: his class, his line, what is happening to him.</summary>
-    public string FoeSays { get; private set; } = "";
+    public string FoeSays { get; private set; } = ""; public string AboutClass(string name) => _screen.ClassWords.GetValueOrDefault(name, "?");
 
     void WriteFoe(SpacePane p)
     {

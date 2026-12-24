@@ -90,7 +90,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; bool _contact; float _contactUntil = -9;
+    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; bool _contact;
     /// <summary>The battle stops once by itself when the first enemy comes into sight. The checks and the films that know what comes switch it off.</summary>
     public bool StopsAtContact = true;
 
@@ -100,20 +100,20 @@ public partial class SpaceCommand
         if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return;
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
         Put(ship, _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)), false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
-        else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _contactWords = $"The {_log.Ships[ship].Class} is in sight. The battle waits for your orders."; } _breaker |= breaks;
+        else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } _breaker |= breaks;
     }
     /// <summary>"Enemy Rake in sight", "2 enemy Wasps in sight", "Enemy Rake and 2 Wasps in sight": one alone comes first.</summary>
     static string InSight(IEnumerable<string> names) { string all = Counted(names.GroupBy(n => n).OrderBy(g => g.Count() > 1).SelectMany(g => g)); int gap = all.IndexOf(' '); return (char.IsDigit(all[0]) ? $"{all[..gap]} enemy{all[gap..]}" : "Enemy " + all) + " in sight"; }
 
-    const float Appears = 0.9f, Waits = 6, WaitsFirst = 2.5f; int _meets = -1; float _meetsAt; bool _breaker; const string WaitsForYou = "The battle waits for your orders. The space bar goes on."; string _contactWords = WaitsForYou; // seconds: the enemy has faded in when the battle stops, the line about it stays, it stays whatever lies under the pointer; whether an enemy has been met that can break a shield
+    const float Appears = 0.9f; int _meets = -1; float _meetsAt; bool _breaker, _again; // seconds: the enemy has faded in when the battle stops; whether an enemy has been met that can break a shield
     /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
     void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
     /// <summary>In every picture until that enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
     void Meet()
     {
-        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _contactWords != WaitsForYou; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
-        if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + Waits; }
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
+        if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is in sight. "; }
         ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
