@@ -36,7 +36,7 @@ public partial class SpaceCommand
     /// <summary>In the picture and not under a panel.</summary>
     bool Open(Vector3 at)
     {
-        var size = GetViewportRect().Size; var p = Screen(at); var on = p * Size / size; return p.X > 8 && p.Y > 8 && p.X < size.X - 8 && p.Y < size.Y - 8 && !_list.GetGlobalRect().HasPoint(on) && !(_panel.Visible && _panel.GetGlobalRect().HasPoint(on)) && !(_strip.Visible && _strip.GetGlobalRect().HasPoint(on));
+        var size = GetViewportRect().Size; var p = Screen(at); var on = p * Size / size; return p.X > 20 && p.Y > 20 && p.X < size.X - 20 && p.Y < size.Y - 20 && !_list.GetGlobalRect().HasPoint(on) && !(_panel.Visible && _panel.GetGlobalRect().HasPoint(on)) && !(_strip.Visible && _strip.GetGlobalRect().HasPoint(on));
     }
     Vector3 Towards(Vector3 at) => _s.Cam.Position - at;
     /// <summary>A ship can be touched while the player's side sees it, and not longer: a fading picture of a lost enemy is no ship.</summary>

@@ -274,7 +274,7 @@ public partial class SpaceCommand
         foreach (var (gun, name) in Kinds)
         {
             var guns = c.Batteries.Where(b => b.Gun == gun).ToArray(); if (guns.Length == 0) continue; float reach = guns.Max(b => b.ReachMm) / 1000f; Around(0, Mathf.Tau, colour, 1.5f, reach);
-            var way = -Up(1); float seen = Mathf.Atan2(way.Dot(right), way.Dot(bow)), aside = Asides.FirstOrDefault(d => Free(On(seen + d, reach))); Say(Screen(On(seen + aside, reach)) + new Vector2(0, -5), name, new Color(colour.Z > colour.X ? Blue : Orange, colour.Z > colour.X ? 0.6f : 0.95f));
+            var way = -Up(1); float seen = Mathf.Atan2(way.Dot(right), way.Dot(bow)), aside = Asides.Append(9).First(d => d == 9 || Free(On(seen + d, reach))); if (aside < 9) Say(Screen(On(seen + aside, reach)) + new Vector2(0, -5), name, new Color(colour.Z > colour.X ? Blue : Orange, colour.Z > colour.X ? 0.6f : 0.95f));
             if (gun == Rules.GunKind.Ciws && thick) continue; foreach (var arc in fire) if (guns.Any(b => b.Arc == arc)) { float mid = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => Mathf.Pi / 2, Rules.GunArc.Stern => Mathf.Pi, _ => -Mathf.Pi / 2 }; Around(mid - Mathf.Pi / 4, mid + Mathf.Pi / 4, colour * 1.3f, 5, reach); thick = true; }
         }
         // the word lies on its circle where it covers no ship and no name

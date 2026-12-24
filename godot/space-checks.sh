@@ -28,7 +28,7 @@ shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-be
 shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
 # what is measured in real time runs alone
-for r in $(seq $runs); do trial "live-$r" live "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
+for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
 bad=0; for f in "$work"/*.log; do
   name=$(basename "$f" .log); if grep -q "left with 0" "$f"; then said="passed"; else said="FAILED"; bad=1; fi
   printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no ' "$f" | head -3 | cut -c1-240

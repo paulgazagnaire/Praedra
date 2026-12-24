@@ -87,7 +87,7 @@ public partial class SpaceCommand
 
         void Switch(string text, Action press, Func<bool> on)
         {
-            shows.AddChild(new Tick { Text = text, On = on, Press = press, CustomMinimumSize = new Vector2(PanelWide / 3f, 38) });
+            var t = new Tick { Text = text, On = on, Press = press, CustomMinimumSize = new Vector2(PanelWide / 3f, 38) }; shows.AddChild(t); _ticks.Add(t);
         }
         void Order(string text, Key key, Action press)
         {
@@ -133,12 +133,26 @@ public partial class SpaceCommand
     bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
     string Help()
     {
-        if (Over || _page != null) return ""; if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (_overPanel) return ""; if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : $" {Tap}: attack it.")}";
+        if (Over || _page != null) return ""; if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (_overPanel) return OnPanel(); if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field."; if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : $" {Tap}: attack it.")}";
         if (!_host.Paused) return _real < _hintUntil && !_right ? "Press with two fingers and hold to see the way first." : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
         if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
-        return !_begun ? $"Tap with two fingers (or right click) where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. Shift: one more waypoint.";
+        if (Ground(_mouse).Length() > SpaceLook.FieldRadius) return $"The field ends here. The {Named()} goes as far as its edge."; return !_begun ? $"Tap with two fingers (or right click) where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. Shift: one more waypoint.";
     }
+    /// <summary>What lies under the pointer in the list or the panel, in one line: what it shows, what it does when it is pressed.</summary>
+    string OnPanel()
+    {
+        foreach (var r in _rows) if (Over(r)) return $"Click: choose the {r.Title}. Double click: go there and follow it."; if (!_panel.Visible) return ""; foreach (var (name, b) in _buttons) if (Over(b)) return name switch
+        {
+            "Stop" => "It brakes and then holds its place.", "Back up" => "Press, then tap where it should go: it flies there backwards, with its bow where it looks now.",
+            _ => $"{(_view.Ship(_chosen[0])?.Behaviour switch { Rules.SpaceBehaviour.Aggressive => "Aggressive: it attacks the nearest enemy it sees and follows it", Rules.SpaceBehaviour.Passive => "Passive: it holds all fire", _ => "Defensive: it keeps its place or its way, turns its best side to the enemy and fires at all in reach" })}. Press to change.",
+        };
+        foreach (var t in _ticks) if (Over(t)) return t.Text switch { "Sight" => "The thin grey line: how far it sees. Behind rocks and in gas it sees nothing.", "Guns" => $"The circles: how far each of its guns reaches.{(_view.Ship(_chosen[0]) is { } s && s.Class.Batteries.Any(b => b.Gun == Rules.GunKind.Ciws) ? " CIWS cannot hurt a ship while its shield is up." : "")}", _ => "The lines: where your ships are going." };
+        return Over(_marks) ? "The bars are its guns: they fill while they load, blue has a target. Amber or red is damaged." : "";
+        bool Over(Control c) => c.GetGlobalRect().HasPoint(Pointer);
+    }
+    readonly List<Tick> _ticks = new();
+    bool Seen(int ship) { var size = GetViewportRect().Size; return new Rect2(Vector2.Zero, size).HasPoint(Screen(_s.Ships[ship].Flight.Place(_clock))); }
     bool _backs;
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
 
