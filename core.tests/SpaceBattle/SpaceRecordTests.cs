@@ -71,7 +71,8 @@ public class SpaceRecordTests
                     orders.Add(kind switch
                     {
                         <= 4 => SpaceOrder.Move(s, (goal.X + s * 900 * M, goal.Y)),
-                        5 => SpaceOrder.Move(s, (goal.X + s * 900 * M, goal.Y), (goal.Y, goal.X + s * 900 * M)) with { Facing = 90 * Deg },
+                        5 when seed % 2 == 0 => SpaceOrder.Move(s, (goal.X + s * 900 * M, goal.Y), (goal.Y, goal.X + s * 900 * M)) with { Facing = 90 * Deg },
+                        5 => SpaceOrder.Move(s, (goal.X + s * 900 * M, goal.Y), (goal.Y, goal.X + s * 900 * M), (-goal.X, s * 900 * M), (0, -goal.Y)),
                         6 => SpaceOrder.Back(s, goal.X, goal.Y + s * 900 * M),
                         7 when s == 1 => SpaceOrder.Escort(1, 0, rng.NextInt(0, 1) * 180 * Deg),
                         _ when enemies.Count > 0 => SpaceOrder.Attack(s, enemies[(int)((ulong)(goal.X & 0xffff) % (ulong)enemies.Count)].Id),
@@ -94,6 +95,34 @@ public class SpaceRecordTests
         Same(b, Real);
 
         void Step() { b.Step(); foreach (var o in foe.Think(b.View(1))) b.Submit(o); }
+    }
+
+    // m7-space-battle T140: two battles side by side, in one of them a pointer that asks for a way in every tick and never clicks, while the Mandate flies lists of four points. Not one
+    // state number differs. (The search for the way on from a point goes on over several ticks and lost what it had worked out for its turn when a look came between: QA-186)
+    [Theory]
+    [InlineData("two-rakes", 1)] [InlineData("two-rakes", 12)] [InlineData("five-wasps", 2)] [InlineData("five-wasps", 3)]
+    public void ALookChangesNothing(string scene, int seed)
+    {
+        SB[] two = Enumerable.Range(0, 2).Select(_ => SB.Create(Scene(scene), Real, (ulong)seed)).ToArray();
+        var foes = two.Select(_ => new SimpleEnemy(1)).ToArray();
+        GameRng goals = new((ulong)seed), hand = new((ulong)seed + 100);
+        var points = new (long, long)[4];
+        long x = 0, y = 0;
+        while (two[0].Result == null && two[0].Tick < 600)
+        {
+            int at = two[0].Tick % 80;
+            if (at == 40) for (int i = 0; i < points.Length; i++) points[i] = (goals.NextInt(-5000, 5000) * M, goals.NextInt(-5000, 5000) * M);
+            for (int k = 0; k < 2; k++)
+            {
+                two[k].Step();
+                foreach (var o in foes[k].Think(two[k].View(1))) two[k].Submit(o);
+                if (at == 40) two[k].Submit(SpaceOrder.Move(0, points));
+            }
+            if (two[1].Tick % 20 == 0) (x, y) = (hand.NextInt(-5000, 5000) * M, hand.NextInt(-5000, 5000) * M);
+            x += hand.NextInt(-60, 60) * M;
+            two[1].Preview(SpaceOrder.Move(hand.NextInt(0, 1), (x, y)));
+            Assert.True(two[0].StateHash() == two[1].StateHash(), $"a look changed the battle at tick {two[0].Tick}");
+        }
     }
 
     // m7-space-battle T141: an order a tenth of a second late, or other rules: it says where it parts. A file goes there and back
@@ -125,6 +154,12 @@ public class SpaceRecordTests
         var other = SpaceRecord.Of(b.Record.Lines());
         other.Again(Design, With(p => p with { CiwsThinPercent = p.CiwsThinPercent + 1 }));
         Assert.Equal(0, other.PartsAt);
+
+        // cut off in the middle: the same battle as far as it goes, and it says that the end is missing
+        var half = SpaceRecord.Of(b.Record.Lines().SkipLast(3).ToList());
+        half.Again(Design, Real);
+        Assert.Null(half.PartsAt);
+        Assert.True(b.Record.Whole && SpaceRecord.Of(b.Record.Lines()).Whole && !half.Whole);
 
         Assert.Throws<FormatException>(() => SpaceRecord.Of(new[] { "nothing" }));
         lines[at] = "order 12 -1 Attack zero";
