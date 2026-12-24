@@ -41,13 +41,13 @@ public partial class SpaceCommand
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
     bool Hides(Vector2 p) => _list.Visible && _list.GetGlobalRect().HasPoint(p) || _panel.Visible && _panel.GetGlobalRect().HasPoint(p);
-    string MarkWords(int ship) => _log.Ships[ship].Class + (_view.Ship(ship) != null ? "" : _log.Ships[ship].Hand ? " lost" : " destroyed");
+    string MarkWords(int ship) => _log.Ships[ship].Class + (_view.Ship(ship) != null ? Goes(ship) is { } going ? $", {char.ToLowerInvariant(going.Words[0])}{going.Words[1..]}" : "" : _log.Ships[ship].Hand ? " lost" : " destroyed");
 
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, and for a while every one that died there, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
         _edge.Clear(); if (Over || _page != null || Opening) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Written().ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
-        foreach (int id in _view.Ships.Select(s => s.Id).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null).Select(g => g.Key)))
+        foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null).Select(g => g.Key)))
         {
             var place = _s.Ships[id].Flight.Place(_clock); var on = OnScreen(place); if (InPicture(id)) continue;
             // along the line from the middle of the picture to the ship, as far out as the edge
@@ -66,10 +66,12 @@ public partial class SpaceCommand
         Rect2 Box(Vector2 p, float text) { float h = Head * k; bool left = p.X < size.X * 0.5f; return new Rect2(left ? p.X - h : p.X + h - text - 3 * h, p.Y - h * 1.1f, text + 3 * h, 2.2f * h); }
     }
 
+    /// <summary>In front of the camera: only of such a place the lens can say where it shows.</summary>
+    bool InFront(Vector3 at) { var local = _s.Cam.GlobalTransform.AffineInverse() * at; return local.Z < local.Length() * -0.2f; }
     /// <summary>Where a place of the field lies on the screen, also far outside and behind the camera, where the lens gives no answer.</summary>
     Vector2 OnScreen(Vector3 at)
     {
-        var local = _s.Cam.GlobalTransform.AffineInverse() * at; if (local.Z < local.Length() * -0.2f) return Screen(at); var size = GetViewportRect().Size; var d = at - _eye.Look; float turn = Mathf.DegToRad(_eye.Turn); return size / 2 + new Vector2(d.X * Mathf.Cos(turn) - d.Z * Mathf.Sin(turn), d.Z * Mathf.Cos(turn) + d.X * Mathf.Sin(turn)).Normalized() * size.Length() * 2;
+        if (InFront(at)) return Screen(at); var size = GetViewportRect().Size; var d = at - _eye.Look; float turn = Mathf.DegToRad(_eye.Turn); return size / 2 + new Vector2(d.X * Mathf.Cos(turn) - d.Z * Mathf.Sin(turn), d.Z * Mathf.Cos(turn) + d.X * Mathf.Sin(turn)).Normalized() * size.Length() * 2;
     }
 
     /// <summary>The mark or the line of news under the pointer; a click on it brings the camera to its ship. The end of a way, its arrow and its waypoints go first: a hand that reaches for them means them.</summary>

@@ -24,7 +24,7 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s when _view.Ship(s.Ship) is { } hurt && hurt.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken: Say(s.Ship, "shield gone for good"); break;
             case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
-            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : $"engines hit, {s.Hits} of 4"); break;
+            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
@@ -32,6 +32,7 @@ public partial class SpaceCommand
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.On) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
+            case Rules.ShipLeft l: HasLeft(l.Ship); break;
         }
         void Say(int ship, string what, bool lost = false)
         {
@@ -39,7 +40,7 @@ public partial class SpaceCommand
             Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
     }
-    string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
+    string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
     void GoesOn(int ship, int target)
@@ -86,13 +87,13 @@ public partial class SpaceCommand
     {
         var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(700, 0) }; box.AddThemeConstantOverride("separation", 0);
-        box.AddChild(Room(Look.Words(won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", 48, won ? Ui.You : r.Winner < 0 ? Look.Text : Orange), 12, 0));
-        string why = r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
+        var (title, ink1, left) = Ends(r); box.AddChild(Room(Look.Words(title, 48, ink1), 12, 0));
+        string why = left ?? r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), Rules.SpaceEndReason.Left => "Everybody has left the field.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
         box.AddChild(Room(Look.Words($"{why} It took {Long(r.Tick * SpaceLog.Tenth)}.", Letters, Look.Muted), 0, 12));
         box.AddChild(Line(null, "", Look.Muted, "", Look.Muted, "Damage done", Look.Muted));
         foreach (var s in _log.Ships.OrderByDescending(s => s.Hand).ThenByDescending(s => s.Length))
         {
-            var now = _view.Ship(s.Id); var dead = _log.Deaths.Where(d => d.Ship == s.Id).Select(d => (float?)d.At).FirstOrDefault(); string how = dead is float at ? $"{(s.Hand ? "Lost" : "Destroyed")} after {Long(at)}" : (_away.Contains(s.Id) ? "Got away" + (now == null ? "" : ", hull ") : now == null ? "Out of sight" : "Hull ") + (now == null ? "" : $"{Math.Max(1, now.Hull * 100 / now.Class.HullMilli)}%");
+            var now = _view.Ship(s.Id); var dead = _log.Deaths.Where(d => d.Ship == s.Id).Select(d => (float?)d.At).FirstOrDefault(); string hull = now == null && !_log.Rows[s.Id].Any(q => q.There) ? null : $"hull {Math.Max(1, (int)(LastHull(s.Id) * 100))}%", how = dead is float at ? $"{(s.Hand ? "Lost" : "Destroyed")} after {Long(at)}" : _away.Contains(s.Id) ? "Got away" + (hull == null ? "" : ", " + hull) : now == null ? "Out of sight" : (now.State & 4) != 0 ? "Engines dead, " + hull : Capital(hull);
             var row = Line(s.Hand ? Ui.You : Orange, s.Class, Look.Text, how, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text, (_dealt.GetValueOrDefault(s.Id) / 1000).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture), Look.Text);
             box.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(row);
         }

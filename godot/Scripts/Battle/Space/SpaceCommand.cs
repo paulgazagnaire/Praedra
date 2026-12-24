@@ -21,7 +21,8 @@ public partial class SpaceCommand : Control
     public float Fought;
     /// <summary>With ByHand: the script goes on leading the player's side after that. For films and checks of a battle that nobody plays.</summary>
     public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
-    public bool Idle; Rules.SimpleEnemy _lead; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } foreach (var o in (_lead ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); }
+    public bool Idle; /// <summary>Who leads the enemy; null: the script of the rules engine. For checks and films.</summary>
+    public Rules.ISpaceCommander Against; Rules.SimpleEnemy _lead; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } foreach (var o in (_lead ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
@@ -38,7 +39,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
         });
@@ -134,7 +135,7 @@ public partial class SpaceCommand : Control
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) Tell(e);
+        foreach (var e in events) Tell(e); Leavers(); Behind();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 

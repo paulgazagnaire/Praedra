@@ -16,7 +16,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
     public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At);
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
-    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } public string Why { get; init; } /* waypoints the way does not reach yet */ public int Ahead { get; init; } }
+    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } public string Why { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now);
 
@@ -128,8 +128,8 @@ public sealed class SpaceHost : IDisposable
 
     Way Of(SpaceOrder o, SpacePreview p, Way before)
     {
-        if (p.Plan is not { } plan) return new Way(o, null, [], [], _b.Tick) { Searching = p.Searching, Ahead = o.Points.Length }; if (before != null && ReferenceEquals(before.Plan, plan) && before.Tick == _b.Tick) return before with { Searching = p.Searching };
-        var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick) { Searching = p.Searching, TooSlow = p.TooSlow, Ahead = p.WayAhead.Length };
+        if (p.Plan is not { } plan) return new Way(o, null, [], [], _b.Tick) { Searching = p.Searching, Ahead = o.Points.Length + (o.Kind == SpaceOrderKind.Retreat ? 1 : 0) }; if (before != null && ReferenceEquals(before.Plan, plan) && before.Tick == _b.Tick) return before with { Searching = p.Searching };
+        var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick) { Searching = p.Searching, TooSlow = p.TooSlow, Ahead = p.WayAhead.Length, LeavesAt = p.LeavesAt };
     }
     public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Points.SequenceEqual(b.Points);
 

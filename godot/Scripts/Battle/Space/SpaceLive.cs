@@ -56,11 +56,11 @@ public sealed partial class SpaceLog
         {
             var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
             if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy)); _gone[i] = 0; } // seen, or it would not be here
-            else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
+            else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
         Last = Rows[0].Count - 1; foreach (var e in events) Happened(e);
-        for (int i = 0; i < Ships.Length; i++) if (_gone[i] == 1 && Deaths.Any(d => d.Ship == i)) Rows[i][^1] = default;
+        for (int i = 0; i < Ships.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Lefts.Any(l => l.Ship == i))) Rows[i][^1] = default;
     }
     Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
 
@@ -90,6 +90,9 @@ public sealed partial class SpaceLog
             case Rules.ShieldChanged e: Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e: Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: Deaths.Add((t, e.Ship)); break;
+            case Rules.ShipLeaving { On: false } e: Jumps.Remove(e.Ship); break;
+            case Rules.ShipJumps e: Jumps[e.Ship] = e.At * Tick; break;
+            case Rules.ShipLeft e: Lefts.Add((t, e.Ship)); break;
         }
     }
 }

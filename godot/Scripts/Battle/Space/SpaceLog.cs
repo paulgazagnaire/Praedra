@@ -39,7 +39,8 @@ public sealed partial class SpaceLog
     /// <summary>By ship, then by tick.</summary>
     public List<Row>[] Rows { get; private set; }
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
-    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new();
+    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
+    public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
     public int Last { get; private set; }
@@ -107,6 +108,9 @@ public sealed partial class SpaceLog
             case "shield": if (Who("id") is >= 0 and int up) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
             case "destroyed": if (Who("id") is >= 0 and int dead) Deaths.Add((t, dead)); break;
+            case "leaving": if (Who("id") is >= 0 and int stays && e.GetProperty("on").GetInt32() == 0) Jumps.Remove(stays); break;
+            case "jump": if (Who("id") is >= 0 and int counts) Jumps[counts] = e.GetProperty("at").GetInt32() * Tick; break;
+            case "left": if (Who("id") is >= 0 and int left) Lefts.Add((t, left)); break;
         }
     }
 }

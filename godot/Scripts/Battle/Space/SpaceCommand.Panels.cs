@@ -78,8 +78,8 @@ public partial class SpaceCommand
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(PanelWide, 0) }; box.AddThemeConstantOverride("separation", 0); _panel = Framed(box); AddChild(_panel);
         var head = new MarginContainer(); foreach (string side in new[] { "left", "right" }) head.AddThemeConstantOverride("margin_" + side, 12); head.AddThemeConstantOverride("margin_top", 6); var words = new VBoxContainer(); words.AddThemeConstantOverride("separation", 0); var first = new HBoxContainer(); first.AddChild(_name = Look.Words("", 32, Look.Text)); _name.SizeFlagsHorizontal = SizeFlags.ExpandFill; first.AddChild(_health = Look.Words("", Letters, Look.Muted)); words.AddChild(first); words.AddChild(_state = Look.Words("", Letters, Look.Muted)); head.AddChild(words); box.AddChild(head);
         box.AddChild(_marks = new SystemMarks { CustomMinimumSize = new Vector2(PanelWide, 122), MouseFilter = MouseFilterEnum.Ignore });
-        var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 8); var room2 = new MarginContainer(); foreach (string side in new[] { "left", "right", "bottom" }) room2.AddThemeConstantOverride("margin_" + side, 12); room2.AddChild(keys); box.AddChild(room2);
-        Order("Stop", 96, Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", 100, Key.B, () => _backing = !_backing); Order("Defensive", 112, Key.V, Behave);
+        var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 4); var room2 = new MarginContainer(); foreach (string side in new[] { "left", "right", "bottom" }) room2.AddThemeConstantOverride("margin_" + side, 8); room2.AddChild(keys); box.AddChild(room2);
+        Order("Stop", 54, Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", 78, Key.B, () => _backing = !_backing); Order("Defensive", 110, Key.V, Behave); Order("Retreat", 78, Key.R, () => Retreat(Input.IsKeyPressed(Key.Shift)));
         var shows = new HBoxContainer(); shows.AddThemeConstantOverride("separation", 0); box.AddChild(shows); Switch("Sight", () => _sights = !_sights, () => _sights); Switch("Guns", () => _circles = !_circles, () => _circles); Switch("Ways", () => _ways = !_ways, () => _ways);
         _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 306;
 
@@ -113,13 +113,13 @@ public partial class SpaceCommand
     {
         foreach (var r in _rows)
         {
-            var s = _view.Ship(r.Ship); float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; string doing = s == null ? "Lost" : Doing(s); bool chosen = _chosen.Contains(r.Ship);
+            var s = _view.Ship(r.Ship); float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; string doing = s != null ? Doing(s) : _away.Contains(r.Ship) ? "Got away" : "Lost"; if (s == null && _away.Contains(r.Ship)) (hull, shield) = (r.Hull, r.Shield); bool chosen = _chosen.Contains(r.Ship);
             if (r.Hull != hull || r.Shield != shield || r.Doing != doing || r.Chosen != chosen) { r.Hull = hull; r.Shield = shield; r.Doing = doing; r.Chosen = chosen; r.QueueRedraw(); }
         }
         var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over && _page == null && !Opening; _list.Visible = !Over && _page == null && !Opening; _question.Visible = !Over && !Opening; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_health, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}" : ""); Set(_state, _chosen.Count == 1 ? ShieldWords(one) : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up * 1e5f).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
-            string how = $"{BehaviourOf(one)}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs);
+            string how = $"{BehaviourOf(one)}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs); bool leaves = Retreats(one.Id), can = _chosen.Any(i => _view.Ship(i) is { CannotLeave: null }); if (_leavesNow != (leaves, can)) { _leavesNow = (leaves, can); Lit(_buttons["Retreat"], leaves); _buttons["Retreat"].Modulate = new Color(1, 1, 1, can ? 1 : 0.45f); }
         }
         string help = Help(); bool fresh = _help.Text != help; if (fresh) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; Under();
         // between the list and the panel; when there is no room for one line, it takes two
@@ -178,6 +178,7 @@ public partial class SpaceCommand
     string OnEnemy(Rules.ShipView foe)
     {
         string how = $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}."; bool attacks = _chosen.Count > 0 && !_chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe.Id);
+        if (Goes(foe.Id) is { } going) return $"{how} It is leaving{(float.IsNaN(going.Seconds) ? "" : $", gone in {(going.Sure ? "" : "about ")}{(going.Sure ? Mathf.CeilToInt(going.Seconds) : Mathf.RoundToInt(going.Seconds / 5) * 5)} s")}.{(attacks ? How("attack", " Two-finger tap: attack it.") : "")}";
         if (attacks && foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return how + " Armour. CIWS only bites the engines, from behind.";
         string tap = attacks ? How("attack", " Two-finger tap: attack it.") : "";
         if (foe.Class.Small) return how + " It cannot break a shield." + (tap != "" ? tap : " It kills small ships that have lost theirs."); // no more than two lines on the player's own screen, and how to attack comes first
@@ -190,7 +191,7 @@ public partial class SpaceCommand
     {
         foreach (var r in _rows) if (Over(r)) return $"Click: choose the {r.Title}. Double click: go there and follow it."; if (!_panel.Visible) return ""; foreach (var (name, b) in _buttons) if (Over(b)) return name switch
         {
-            "Stop" => "Stop: it brakes and then holds its place.", "Back up" => "Back up: press, then tap where it should go. It flies there stern first. For a place behind it the bow stays where it looks now.",
+            "Stop" => "Stop: it brakes and then holds its place.", "Retreat" => OnLeave(), "Back up" => "Back up: press, then tap where it should go. It flies there stern first. For a place behind it the bow stays where it looks now.",
             _ => $"{(BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive: attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive: holds its fire.", _ => "Defensive: keeps its place and fires at everything in reach." })} Press to change.",
         };
         foreach (var t in _ticks) if (Over(t)) return t.Text switch { "Sight" => "The thin grey line: how far it sees. Behind rocks and in gas it sees nothing.", "Guns" => $"The circles: how far each of its guns reaches.{(_view.Ship(_chosen[0]) is { } s && s.Class.Batteries.Any(b => b.Gun == Rules.GunKind.Ciws) ? " CIWS cannot hurt a ship while its shield is up." : "")}", _ => "The lines: where your ships are going." };
@@ -202,7 +203,7 @@ public partial class SpaceCommand
         bool Over(Control c) => c.GetGlobalRect().HasPoint(Pointer);
     }
     readonly List<Tick> _ticks = new();
-    bool _backs;
+    bool _backs; (bool, bool) _leavesNow = (false, true);
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
 
     int _marked = -1;
@@ -232,7 +233,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing, in one line.</summary>
     string Doing(Rules.ShipView s)
     {
-        if ((s.State & 4) != 0) return "Engines shot out"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
+        if ((s.State & 4) != 0) return "Engines shot out"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one

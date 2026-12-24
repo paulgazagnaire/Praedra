@@ -120,6 +120,7 @@ public partial class SpaceCommand
     {
         foreach (int s in _chosen)
         {
+            if (Retreats(s)) { if (PointAt(p) is var (by, set) && by == s) return (Grip.Point, s, set); continue; } // the rules choose where a retreat ends: that end cannot be moved
             if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
             if (Under(p) is int on && (on < 0 || on == s) && OnEnd(s, end, p)) return (Grip.End, s, -1); // anywhere on the outline
         }
@@ -168,6 +169,7 @@ public partial class SpaceCommand
             case Key.X: Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); return true;
             case Key.B: _backing = !_backing && _chosen.Count > 0; return true;
             case Key.V: Behave(); return true;
+            case Key.R: Retreat(shift); return true;
             case Key.Escape: if (_page != null || !_backing && _chosen.Count == 0) ToggleControls(); else if (_backing) _backing = false; else Choose([]); return true;
             case >= Key.Key1 and <= Key.Key9: { var own = Own(); int n = (int)(k - Key.Key1); if (n >= own.Count) return false; if (_chosen.Count == 1 && _chosen[0] == own[n].Id && !shift) Follow(); else Choose([own[n].Id], shift); return true; }
         }
