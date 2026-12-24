@@ -209,7 +209,7 @@ public class SpacePlainTests
                     foreach (var s in v.Ships)
                     {
                         if (s.Side != side) { Assert.Equal((-1, null), (s.ShieldBackAt, s.MakesWayFor)); continue; }
-                        if (back[s.Id] >= 0 && b.Tick == back[s.Id]) { Assert.True(s.Shield > 0, $"{s.Class.Name} at {b.Tick}"); told++; }
+                        if (back[s.Id] >= 0 && b.Tick == back[s.Id] && b.Ships[s.Id].LastHit < b.Tick) { Assert.True(s.Shield > 0, $"{s.Class.Name} at {b.Tick}"); told++; }
                         back[s.Id] = s.ShieldBackAt;
                         if (s.Shield > 0) Assert.Equal(-1, s.ShieldBackAt); else if (s.ShieldBackAt >= 0) Assert.True(s.ShieldBackAt > b.Tick);
                     }

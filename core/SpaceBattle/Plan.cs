@@ -213,6 +213,8 @@ internal sealed class Search
     /// <summary>From where the next trial starts; new in every tick.</summary>
     public required PlanRequest Q { get; set; }
     public required List<Circle> Rooms { get; set; }
+    /// <summary>An attack: the clouds in which neither the ship nor its target is count among the rooms. rule: m7-space-battle §10.9</summary>
+    public bool RoundGas { get; set; }
     /// <summary>The trials still to fly; each step flies one at most.</summary>
     public IEnumerator<bool> Work { get; set; } = null!;
     public PlanReason Why { get; init; }

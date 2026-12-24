@@ -16,6 +16,7 @@ internal static partial class SpaceCmd
     private const int ComesDegrees = 30;         // a nose further off its target than this comes about
     private const int AsternPercent = 5;         // of its top speed along its keel: it goes astern
     private const int DriftPercent = 50;         // a small ship below this share of its top speed "drifts"
+    private const int BlindTicks = 100;          // in the gas with no enemy in its side's sight for longer than this: it "sits blind"
     private const int JumpM = 1500, JumpTicks = 200; // an escort's new place this far from the old one is a jump; two of them within this time and it "changes its mind"
 
     /// <summary>What one battle came to. HalfLaps: how often a side-on ship went half way round its target. By ship. Attacks, Slowed: side-on attacks, and those that were ever slowed in reach.
@@ -73,6 +74,9 @@ internal static partial class SpaceCmd
         }
         var bows = all.SelectMany(x => x.Bow).GroupBy(x => x.Key).OrderBy(g => g.Key, StringComparer.Ordinal);
         Console.WriteLine($"  nose within {BowDegrees} degrees of the target in reach: {string.Join(", ", bows.Select(g => $"{g.Key} {100.0 * g.Sum(x => x.Value.On) / g.Sum(x => x.Value.All):F0}%"))} of the time");
+        var blind = all.SelectMany((x, k) => x.B.Ships.Select(s => (x.Courses[s.Id].LongestBlind, x.Courses[s.Id].BlindFrom, s.Class.Name, x.Courses[s.Id].BlindDoing, Battle: k + 1))).Where(q => q.LongestBlind > BlindTicks).OrderByDescending(q => q.LongestBlind).ToList();
+        Console.WriteLine($"  blind in the gas for more than {BlindTicks / 10} s: in {blind.Select(q => q.Battle).Distinct().Count()} battles{(blind.Count == 0 ? "" : $", longest {blind[0].LongestBlind / 10} s, {string.Join(", ", blind.GroupBy(q => q.Name + " " + q.BlindDoing).Select(g => $"{g.Key} {g.Count()}"))}")}");
+        if (list) foreach (var q in blind) Console.WriteLine($"    battle {q.Battle} from tick {q.BlindFrom} for {q.LongestBlind / 10} s blind in the gas: {q.Name} {q.BlindDoing}");
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
     }
 
@@ -143,7 +147,10 @@ internal static partial class SpaceCmd
     private sealed class Course
     {
         public int Ticks, Away, LongestAway, LongestAwayFrom, Astern, Attacks, Drifts, Jumps, Turnabouts;
-        private int _away, _jumpedAt = -JumpTicks - 1;
+        /// <summary>In the gas while its side sees no enemy, after the first sight: the longest time in one go, and what the ship was doing.</summary>
+        public int LongestBlind, BlindFrom;
+        public string BlindDoing = "";
+        private int _blind, _away, _jumpedAt = -JumpTicks - 1;
         private (long X, long Y)? _place;
 
         public void Watch(SpaceBattle b, SpaceShip s, bool shot)
@@ -151,6 +158,8 @@ internal static partial class SpaceCmd
             var place = b.EscortPlace(s.Id);
             if (place is { } p && _place is { } q && SpaceMath.Length(p.X - q.X, p.Y - q.Y) > JumpM * 1000L) { Jumps++; if (b.Tick - _jumpedAt <= JumpTicks) Turnabouts++; _jumpedAt = b.Tick; }
             _place = place;
+            _blind = s.InGas && !s.EnginesOut && b.FirstSight[s.Side] >= 0 && !b.Ships.Any(e => e.Side != s.Side && !e.Gone && (e.SeenBy >> s.Side & 1) != 0) ? _blind + 1 : 0;
+            if (_blind > LongestBlind) (LongestBlind, BlindFrom, BlindDoing) = (_blind, b.Tick - _blind, $"{s.CurrentOrder?.Kind}");
             if (!shot || s.EnginesOut) return;
             Ticks++;
             var m = s.Motion;

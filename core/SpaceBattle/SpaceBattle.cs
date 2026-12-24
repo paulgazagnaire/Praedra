@@ -972,6 +972,7 @@ public sealed partial class SpaceBattle
     private Search Begin(SpaceShip s, SpaceOrder order, int side, PlanReason why) => s.YieldsTo >= 0 && order == s.Order ? BeginYield(s, order, why) : order.Kind switch
     {
         SpaceOrderKind.Attack when order != s.Order || !s.Attack.Lost => _attacks.Begin(Request(s, order), order.Target, side, Flow(s, order.Target), why),
+        SpaceOrderKind.Attack => _planner.Look(Request(s, order), why),
         SpaceOrderKind.Escort => BeginEscort(s, order, why),
         _ => _planner.Begin(Request(s, order), why),
     };
@@ -998,7 +999,10 @@ public sealed partial class SpaceBattle
         if (s.Order is { Kind: SpaceOrderKind.Attack } o && !s.Attack.Lost && !Seen(s.Side, _ships[o.Target]))
         {
             var last = _marks[s.Side][o.Target].M;
-            s.Attack = new AttackState { PassSide = s.Attack.PassSide, Lost = true, LastX = (last.X + LostAheadTicks * last.VX) / 1000, LastY = (last.Y + LostAheadTicks * last.VY) / 1000 };
+            var (x, y) = ((last.X + LostAheadTicks * last.VX) / 1000, (last.Y + LostAheadTicks * last.VY) / 1000);
+            // it does not wait in the gas, where it sees nothing: it stops outside, where it saw the target last. rule: m7-space-battle §10.9
+            if (Data.Params.Fog && Sight.CloudsAt(x, y) != 0) (x, y) = _planner.OutOfGas(s.Class, last.Xmm, last.Ymm);
+            s.Attack = new AttackState { PassSide = s.Attack.PassSide, Lost = true, LastX = x, LastY = y };
         }
         s.RetryAt = -1;
         s.Search = s.Order == null || s.EnginesOut ? null : Begin(s, s.Order, s.Attack.PassSide, why);
