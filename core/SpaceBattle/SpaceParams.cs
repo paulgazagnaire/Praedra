@@ -96,6 +96,23 @@ public sealed record SpaceParams
     /// across the stern, bow first one way and stern first the other. Admiral (63). rule: m7-space-battle §10.10
     /// </summary>
     public int SternLoopPercent { get; init; } = 100;
+    /// <summary>
+    /// A ship that has only CIWS, sent at an armoured one, goes in when that one's shield is at or below this percent, and waits out of reach of its guns again from
+    /// <see cref="WaitShieldPercent"/> on. 100: it never waits. rule: m7-space-battle §19.6
+    /// </summary>
+    public int GoInShieldPercent { get; init; } = 0;
+    /// <summary>See <see cref="GoInShieldPercent"/>. Today: what the simple enemy's small ships do. rule: m7-space-battle §19.6</summary>
+    public int WaitShieldPercent { get; init; } = 50;
+    /// <summary>So far outside the longest reach of the target's guns it waits. rule: m7-space-battle §19.6</summary>
+    public int WaitSpareM { get; init; } = 200;
+    /// <summary>The raid: so far from its target a big ship runs out while the small ones are at the engines. rule: m7-space-battle §19.7</summary>
+    public int RaidOutM { get; init; } = 4600;
+    /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
+    public int RaidBackPercent { get; init; } = 33;
+    /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
+    public int RaidGiveUpPercent { get; init; } = 30;
+    /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
+    public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
     public int LieStillTicks { get; init; } = 600;
     /// <summary>A small ship that holds up a bigger friend clears its way for so long. Admiral (47). rule: m7-space-battle §10.8</summary>
@@ -148,6 +165,10 @@ public sealed record SpaceParams
     public int EngineBitePoints { get; init; } = 100;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
+    /// <summary>So near to the edge of the field, metres, a ship that retreats begins to count down. Admiral (67). rule: m7-space-battle §19.2</summary>
+    public int EdgeM { get; init; } = 300;
+    /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
+    public int JumpTicks { get; init; } = 150;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
     public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>

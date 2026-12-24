@@ -20,12 +20,20 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public ImmutableArray<(long X, long Y)> WayAhead { get; init; } = ImmutableArray<(long X, long Y)>.Empty;
     /// <summary>It cannot move at all because of this ship; -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
     public int? WaitsFor { get; init; }
+    /// <summary>It is after an armoured ship whose shield is up, can do nothing to it with its guns, and waits out of its reach until the shield has fallen. rule: m7-space-battle §19.6</summary>
+    public bool Waits { get; init; }
     /// <summary>It leaves its order or its place for a while to clear the way of this friend. rule: m7-space-battle §7.10, §10.8</summary>
     public int? MakesWayFor { get; init; }
     /// <summary>It is to get behind a ship that is faster than it is: it tries. rule: m7-space-battle §10.10</summary>
     public bool TooSlow { get; init; }
     /// <summary>The tick in which its shield, which is down, begins to come back when nothing hits it before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7</summary>
     public int ShieldBackAt { get; init; } = -1;
+    /// <summary>It has the order to leave the field; an enemy in sight shows it too. rule: m7-space-battle §19.4</summary>
+    public bool Leaving { get; init; }
+    /// <summary>The tick in which it will be gone: of an own ship as soon as its way to the edge is laid out, of an enemy when its count runs; -1 = not known. rule: m7-space-battle §19.4</summary>
+    public int LeavesAt { get; init; } = -1;
+    /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
+    public string? CannotLeave { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
     public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
@@ -49,15 +57,15 @@ public sealed partial class SpaceBattle
     {
         var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
         {
-            var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray());
+            var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) { Leaving = s.Leaving, LeavesAt = s.JumpAt };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless };
     }
 
-    internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1
+    internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Goes: true } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1
         ? o.Points[(s.PlannedTo + 1)..] : ImmutableArray<(long X, long Y)>.Empty;
 
     private GunView GunOf(SpaceShip s, int i, GunState g)

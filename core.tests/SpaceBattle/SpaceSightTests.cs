@@ -146,9 +146,10 @@ public class SpaceSightTests
     // elsewhere. The script gives the same orders, and its ships fly and fire the same, until it sees something different
     [Theory]
     [InlineData("three-rocks", 0)] [InlineData("three-rocks", 300)] [InlineData("five-wasps", 0)] [InlineData("five-wasps", 100)] [InlineData("two-rakes", 0)] [InlineData("two-rakes", 350)]
+    [InlineData("raid", 0)] [InlineData("raid", 100)]
     public void TheScriptDoesNotCheat(string scene, int at)
     {
-        (SB B, SimpleEnemy Foe, SimpleEnemy Hand) New() => (SB.Create(Scene(scene), Real, 5, false, true), new SimpleEnemy(1), new SimpleEnemy(0));
+        (SB B, ISpaceCommander Foe, SimpleEnemy Hand) New() => (SB.Create(Scene(scene), Real, 5, false, true), RaidEnemy.Leads(Scene(scene)), new SimpleEnemy(0));
         var (a, foeA, handA) = New(); var (c, foeC, handC) = New();
         int same = 0, orders = 0;
         bool moved = false;
@@ -220,7 +221,7 @@ public class SpaceSightTests
                     bool ok = e switch
                     {
                         OrderTaken x => own[x.Order.Ship], OrderRefused x => own[x.Order.Ship], OrderEnded x => own[x.Order.Ship], PlanMade x => own[x.Ship], PlanDone x => own[x.Ship], ShipWaits x => own[x.Ship] && (x.For < 0 || Seen(x.For, e.Tick)),
-                        TurretAims x => Seen(x.Ship, e.Tick), ShieldChanged x => Seen(x.Ship, e.Tick), SystemHit x => Seen(x.Ship, e.Tick), GasChanged x => Seen(x.Ship, e.Tick),
+                        TurretAims x => Seen(x.Ship, e.Tick), ShieldChanged x => Seen(x.Ship, e.Tick), SystemHit x => Seen(x.Ship, e.Tick) && (x.By < 0 || Seen(x.By, e.Tick)), GasChanged x => Seen(x.Ship, e.Tick),
                         TurnFired x => x.Ship >= 0 ? Seen(x.Ship, e.Tick) : x.Mount == "" && own[x.Target],
                         TurnLanded x => own[x.Target] || shots.Contains(x.N),
                         SightChanged x => x.Side == side, BattleEnded or ShipGotAway => true,
