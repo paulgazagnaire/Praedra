@@ -84,9 +84,9 @@ internal sealed class Planner
     private static long PoorTicks(SpaceClass c, (long X, long Y) from, Route r) => Routes.Length(from.X, from.Y, r) * 1000 / c.TopSpeed * PoorPercent / 100 + 2 * (c.BurnTicks + c.QuarterTicks);
 
     /// <summary>A search for a way out of a friend's way: to the first of these places that has one, clear of everybody. rule: m7-space-battle §10.8</summary>
-    public Search Yield(PlanRequest q, PlanReason why, params (long X, long Y)[] places)
+    public Search Yield(PlanRequest q, PlanReason why, bool onlyClear, params (long X, long Y)[] places)
     {
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Yields = true };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Yields = true, OnlyClear = onlyClear };
         s.Work = ToOneOf(s, places).GetEnumerator();
         return s;
     }
@@ -1089,7 +1089,8 @@ internal sealed class Planner
                 foreach (int share in Wide) { RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, 0, s.Q.Burners), least); yield return true; }
     }
 
-    public static bool Crawls(in PlanRequest q) => q.From.Speed * 100 < Flight.TopSpeed(q.Class, q.EngineHits) * CrawlPercent;
+    public static bool Crawls(in PlanRequest q) => Crawls(q.Class, q.EngineHits, q.From);
+    public static bool Crawls(SpaceClass c, int engineHits, in Motion m) => m.Speed * 100 < Flight.TopSpeed(c, engineHits) * CrawlPercent;
 
     /// <summary>
     /// Flies one way round and keeps it when it is the best so far. What counts: the ticks with the flank on the target, in good range, in clear sight and
@@ -1221,7 +1222,7 @@ internal sealed class Planner
             bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
             if (free >= ShortestPress && score > best && (enough || !s.OnlyClear))
             {
-                best = score; atRock = rock && free < RockLook;
+                best = score; atRock = rock && free < RockLook; s.Hemmed = rock && under < RockLook;
                 int n = Math.Min(free, PressTicks);
                 s.Best = new Found(Flown(s, n, n - 1), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
                 s.Fresh = true;
@@ -1283,11 +1284,11 @@ internal sealed class Planner
     }
 
     /// <summary>The first <paramref name="fly"/> ticks of what was just flown ahead become the plan, when it is free for longer than the best so far, or as long and better placed. True when it is free all the way.</summary>
-    private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0)
+    private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0, int rests = 0, int enough = int.MaxValue)
     {
-        int score = free * (MostOffM + 1) + nearness;
-        if (free < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
-        int n = Math.Min(free, fly);
+        int score = Math.Min(free, enough) * (MostOffM + 1) + nearness;
+        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
+        int n = Math.Min(free + rests, fly);
         s.Best = new Found(Flown(s, n, lastBurn), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = score };
         s.Fresh = true;
         return free == all;
@@ -1313,6 +1314,7 @@ internal sealed class Planner
     private const int LoopTicks = 180;         // a flight behind a stern that is free for so long is flown: it is laid out on in good time
     private const int AsideTicks = 150;        // a helm flies round the place where another ship is so much later at most
     private const int OvertakePercent = 115;   // of the clear space: that near is too near
+    private const int RestPercent = 5, RestTicks = 50; // of top speed: slower than this it lies still, and five seconds of that are too long behind an armoured ship
     private const int MostOffM = 9_999;        // metres off its place count up to here
     private static readonly int[][] Places = { new[] { 0 }, new[] { 30, -30 }, new[] { 60, -60 }, new[] { 90, -90 }, new[] { 135, -135 }, new[] { 180 } }; // degrees round the friend from its place
 
@@ -1407,7 +1409,9 @@ internal sealed class Planner
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);
-        return Keep(s, k, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off);
+        // a small ship behind an armoured one never lies still: the time that it rests is no flight
+        int rests = hounds ? _frames.Count(f => f.M.Speed * 100 < top * RestPercent) : 0;
+        return Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests, hounds ? LoopTicks : all) || k == all && rests <= RestTicks;
     }
 
     public static int SwingTicks(SpaceClass c, Motion m, int to)
