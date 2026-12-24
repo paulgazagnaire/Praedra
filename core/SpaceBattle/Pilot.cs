@@ -23,6 +23,10 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
 {
     /// <summary>Stop at every corner, turn on the spot, fly straight along the nose: the last way. rule: m7-space-battle §7.4</summary>
     public bool CornerByCorner { get; init; }
+    /// <summary>The share of top speed holds only for the bends: full speed up to where it must brake for the corner, and again behind it. rule: m7-space-battle §7.3</summary>
+    public bool SlowBends { get; init; }
+    /// <summary>It keeps some way along its nose while it turns, and never turns on the spot. rule: m7-space-battle §10.6</summary>
+    public bool Rolls { get; init; }
 }
 
 /// <summary>
@@ -39,14 +43,17 @@ internal struct Pilot
     private const int LowPushPercent = 10;                              // the least push of a lit engine
     private const int BrakePercent = 93;                                // brakes are laid out for this share of their strength
     private const int FreeLeanCos1000 = 990;                            // within 8 degrees of the way to go the jets correct freely
+    private const long BendRoomMm = 150_000;                            // it has its bend speed this far before the corner
     private const int HopTicks = 22;                                    // a short hop burns this long at least
+    private const int RollToPercent = 125;                              // of the way it keeps in a turn: a faster ship needs no engines for it,
+    private const int RollBelowPercent = 60;                            // and one slower than this lights them
 
     private readonly SpaceClass _c;
     private readonly SpaceParams _p;
     private readonly Route _r;
     private readonly Style _s;
     private readonly int _hits;
-    private readonly long _top, _push, _cruise;
+    private readonly long _top, _push, _cruise, _way;
     private long _hopPush;
     private int _next;      // the corner the ship is on its way to
     private bool _braking;  // the last brake to rest
@@ -62,6 +69,7 @@ internal struct Pilot
         _push = Flight.MainPush(c, engineHits);
         if (s.Astern) { _top = _top * p.BackSpeedPercent / 100; _push = c.Push; }
         _cruise = _top * s.SpeedPercent / 100;
+        _way = s.Rolls ? _top * p.WayPercent / 100 : 0;
         _next = 0; _braking = false; _straight = false;
         _hopPush = long.MaxValue;
         if (m.Speed == 0) SetHop(m);
@@ -138,7 +146,7 @@ internal struct Pilot
         if (B.MainTicks < 10_000) B.MainTicks++;
         if (B.JetTicks < 10_000) B.JetTicks++;
         if (_s.CornerByCorner) return SteerCorners(m, out thrust, out nose);
-        long left = Left(m, out long ax, out long ay, out _), v = m.Speed;
+        long left = Left(m, out long ax, out long ay, out long toCorner), v = m.Speed;
         nose = -1; thrust = Thrust.None;
         if (v == 0)
         {
@@ -165,12 +173,14 @@ internal struct Pilot
         int way = SpaceMath.Direction(dx, dy);
         nose = _s.Astern ? SpaceMath.Wrap((long)way + SpaceMath.HalfTurn) : way;
         // damaged engines: a ship that is faster than they could make it keeps its speed. rule: m7-space-battle §4.7, §4.8
-        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _cruise;
+        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _s.SlowBends ? _top : _cruise;
         // a tight bend: ask for less speed while the way is far off. rule: m7-space-battle §7.3
         bool bend = v > _top / 50 && along * 1000 < v * 866;
         if (bend) wish = Math.Min(wish, _top * _s.BendPercent / 100);
         long fast = SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * left * 1000);
         wish = Math.Min(wish, fast);
+        if (_s.SlowBends && _next < _r.Last) wish = Math.Min(wish, SpaceMath.Root(_cruise * _cruise + 2 * _c.Push * BrakePercent / 100 * Math.Max(0, toCorner - BendRoomMm) * 1000));
+        else if (_s.SlowBends && along * 1000 < v * FreeLeanCos1000) wish = Math.Min(wish, _cruise);
         // what is missing, in the frame of the ship's own way: back (plus = too fast) and to the side
         long backV, sideV, wx = wish * dx / d, wy = wish * dy / d;
         if (v > 0)
@@ -211,7 +221,16 @@ internal struct Pilot
         if (_s.Astern) { nx = -nx; ny = -ny; }
         long lack = SpaceMath.Scale(wx - m.VX, nx) + SpaceMath.Scale(wy - m.VY, ny);
         // in a bend the engines stay lit: they give back what the leaning jets take
-        if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!near || lack * 1000 < _top * MainOffPercent10 && (bend || !B.Jets))) Dark(ref B.Main, ref B.MainTicks); }
+        // slow and with the nose not there yet: it keeps some way along its nose while it turns. rule: m7-space-battle §10.6
+        bool rolls = !near && wish >= _way && v < _way * RollToPercent / 100;
+        long roll = rolls ? _way - SpaceMath.Scale(m.VX, nx) - SpaceMath.Scale(m.VY, ny) : 0;
+        if (rolls)
+        {
+            if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && roll * 1000 < _top * MainOffPercent10) Dark(ref B.Main, ref B.MainTicks); }
+            else if (roll * 100 > _way * (100 - RollBelowPercent) && v < _way && B.MainTicks >= _p.MinDarkTicks) Light(ref B.Main, ref B.MainTicks);
+            lack = roll;
+        }
+        else if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!near || lack * 1000 < _top * MainOffPercent10 && (bend || !B.Jets))) Dark(ref B.Main, ref B.MainTicks); }
         else if (lack * 100 > _top * MainOnPercent && near && B.MainTicks >= _p.MinDarkTicks) Light(ref B.Main, ref B.MainTicks);
         if (B.Main)
         {

@@ -46,19 +46,21 @@ garrison ruleset (default Classic).
 ## `space`: the space battle in free flight
 
 ```
-dotnet run --project sim -- space run    [--scene first] [--seed 1] [--hand script] [--set <Name>=<value>,...] [--log <file>]
+dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts moved] [--hand script] [--set <Name>=<value>,...] [--log <file>]
 dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--battles 100] [--seed 1] [--set <Name>=<value>,...] [--threads <n>]
-dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
+dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
 dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
 
 `run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`) to its end and writes
 its log (§16). The Collective is led by the simple enemy (§18). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy
-with every ship, `script` is the simple enemy on the Hand's side. `--set` changes numbers and switches of `space-battle.csv` for this run, for example
+with every ship, `script` is the simple enemy on the Hand's side. With `--starts moved` it is battle number `--seed` of `fights`: every ship starts a little
+beside its place and turned a little. `--set` changes numbers and switches of `space-battle.csv` for this run, for example
 `PressPercent=0,VolleyFire=true`.
 
 `fights` fights many battles, each from slightly different places, and prints who won, how long they took, the longest silence, the damage of each side, ships
-lost, laps, slowed attacks, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with `--threads 1`).
+lost, laps, slowed attacks, how often a ship stood still, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
+`--threads 1`).
 
-`battle` writes one web page that plays whole battles from above: shells, shields, damage, and what each side sees. `film` writes one with the movement
+`battle` writes one web page that plays battles of `fights` from above, one for each seed: shells, shields, damage, and what each side sees. `film` writes one with the movement
 alone: the duel of the first scene without guns, and a set of single manoeuvres folded away below it.

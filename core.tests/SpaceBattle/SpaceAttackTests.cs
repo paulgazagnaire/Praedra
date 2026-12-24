@@ -17,14 +17,17 @@ public class SpaceAttackTests
         var b = In(Open, new SpaceStart("Mandate", 0, -3 * Km, 40 * Deg), new SpaceStart("Rake", 0, 3 * Km, 90 * Deg));
         SpaceShip hand = b.Ships[0], enemy = b.Ships[1];
         b.Submit(SpaceOrder.Attack(0, 1));
+        int off = 0, slow = 0, longest = 0;
+        long near = long.MaxValue;
         for (int t = 1; t <= 1500; t++)
         {
             b.Step();
-            // on the way in, engines dark, the nose comes round to the target before the guns reach it
-            if (Away(hand.Motion, enemy.Motion) < hand.Class.LongReachMm) { Assert.Equal(0, hand.Thrust.Main); Assert.InRange(NoseOff(hand, enemy), 0, 3); }
+            // on the way in the nose comes round to the target before the guns reach it; from there on it never comes to rest (T79), first inwards, then to and fro
+            if (Away(hand.Motion, enemy.Motion) < hand.Class.LongReachMm) { off = Math.Max(off, NoseOff(hand, enemy)); slow = hand.Motion.Speed * 10 < hand.Class.TopSpeed ? slow + 1 : 0; longest = Math.Max(longest, slow); near = Math.Min(near, Away(hand.Motion, enemy.Motion)); }
         }
-        Assert.Equal(0, hand.Motion.Speed);
-        Assert.InRange(Away(hand.Motion, enemy.Motion), 1634 * M, 1750 * M); // pressed on to 75% of good range, not nearer than 70%
+        Assert.InRange(off, 0, 3);
+        Assert.InRange(longest, 0, 100);
+        Assert.InRange(near, 1550 * M, 1750 * M); // pressed on to about 70% of good range
 
         // T47: the Rake comes to 1.5 km; the Mandate backs away with its bow on it
         b.Submit(SpaceOrder.Move(1, (0, hand.Motion.Ymm + 1500 * M)));

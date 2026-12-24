@@ -25,6 +25,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     private readonly int _side;
     private int _seen = -1, _mark = -1, _leg;     // the last tick with an enemy in sight, the mark it went to, the leg of the search
     private (long X, long Y)? _start;
+    private readonly Dictionary<int, HashSet<int>> _known = new(); // by big ship: the enemies it has chosen between
 
     public SimpleEnemy(int side = 1) => _side = side;
 
@@ -48,16 +49,22 @@ public sealed class SimpleEnemy : ISpaceCommander
     /// <summary>It has guns that hurt a shield.</summary>
     private static bool Heavy(SpaceClass c) => c.Batteries.Any(b => b.Gun != GunKind.Ciws);
 
-    /// <summary>A big ship attacks the seen enemy with the best score, and changes only when that one is gone. rule: m7-space-battle §18.2, §18.4</summary>
+    /// <summary>
+    /// A big ship attacks the seen enemy with the best score. It chooses again when that one is gone, and when an enemy comes into sight that it has not chosen
+    /// between yet. rule: m7-space-battle §18.2, §18.4
+    /// </summary>
     private void Lead(SpaceView v, ShipView s, List<ShipView> enemies, List<SpaceOrder> orders)
     {
-        if (s.Order?.Kind == SpaceOrderKind.Attack) return; // a lost target is looked for by the attack itself
+        if (!_known.TryGetValue(s.Id, out var known)) _known[s.Id] = known = new HashSet<int>();
+        bool attacks = s.Order?.Kind == SpaceOrderKind.Attack;
+        if (attacks && enemies.All(e => known.Contains(e.Id))) return; // a lost target is looked for by the attack itself
         if (enemies.Count > 0)
         {
+            known.UnionWith(enemies.Select(e => e.Id));
             var own = v.Ships.Where(x => x.Side == _side).Select(x => x.Fighting).ToList();
             var arc = s.Class.SideOn ? GunArc.Port : GunArc.Bow;
             var t = enemies.OrderByDescending(e => SpaceDamage.Score(v.Data, SpaceDamage.Threat(v.Data, e.Fighting, own), SpaceDamage.PerSecond(v.Data, s.Fighting, arc, e.Fighting), e.Fighting)).ThenBy(e => e.Id).First();
-            orders.Add(SpaceOrder.Attack(s.Id, t.Id));
+            if (!attacks || s.Order!.Target != t.Id) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
         }
         else if (!Drifts(s)) Search(v, s, orders);
     }

@@ -150,7 +150,11 @@ public sealed class SpaceData
 public readonly record struct Circle(long X, long Y, long R);
 
 /// <summary>A rock or a gas cloud: all its circles together. rule: m7-space-battle §2.2</summary>
-public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles);
+public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles)
+{
+    /// <summary>How the screen draws this rock, as it stands in the data; no rule reads it. rule: m7-space-battle §16.3</summary>
+    public string? Look { get; init; }
+}
 
 /// <summary>Where a ship starts: millimetres, heading in millionths of a degree; at full speed along its nose when asked for (tests and film).</summary>
 public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool FullSpeed = false)
@@ -185,6 +189,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         long radius = 0;
         var rocks = new SortedDictionary<int, (string Size, List<Circle> C)>();
         var gas = new SortedDictionary<int, (string Size, List<Circle> C)>();
+        var looks = new SortedDictionary<int, string>();
         var ships = new SortedDictionary<int, SpaceStart>();
         var escorts = new List<(int Ship, int Friend)>();
         SpaceScene? like = null;
@@ -195,6 +200,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             int id = t.GetInt(r, "id");
             if (kind == "like") { like = Load(t, name); continue; } // the field, the rocks and the gas of that scene
             if (kind == "escort") { escorts.Add((id, t.GetInt(r, "name"))); continue; }
+            if (kind == "look") { looks[id] = name; continue; }
             long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
             switch (kind)
             {
@@ -211,6 +217,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             }
         }
         if (like != null) radius = like.RadiusMm;
+        foreach (int id in looks.Keys) if (!rocks.ContainsKey(id)) throw new DataLoadException($"{File}: scene '{scene}' has a look for rock {id}, but no such rock.");
         if (radius <= 0) throw new DataLoadException($"{File}: scene '{scene}' has no field.");
         foreach (var (ship, friend) in escorts)
         {
@@ -218,6 +225,6 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             ships[ship] = ships[ship] with { Escorts = friend };
         }
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray());
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray());
     }
 }

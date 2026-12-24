@@ -81,7 +81,7 @@ public sealed partial class SpaceBattle
                     if (plain) break;
                     if (s.Gone || s.Side != side) continue;
                     plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
-                    fire |= !plain && x.InGas && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
+                    fire |= !plain && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
@@ -113,7 +113,12 @@ public sealed partial class SpaceBattle
         if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
         if (_ships.Any(s => !s.Gone && _ships.Any(t => !t.Gone && t.Side != s.Side && CanHurt(s, t)))) _couldHurt = Tick;
-        if (Tick - _couldHurt >= Data.Params.NoFightTicks) Finish(-1, SpaceEndReason.NoFight);
+        if (Tick - _couldHurt >= Data.Params.NoFightTicks)
+        {
+            // who lost less has won. rule: m7-space-battle §15.2
+            int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);
+            Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
+        }
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
     }
 

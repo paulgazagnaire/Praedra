@@ -113,10 +113,39 @@ public class SpaceSightTests
         Assert.Equal(0, b.Ships[1].SeenBy & 1);
     }
 
+    // m7-space-battle T77: who fires is seen for 100 ticks after its last shot from anywhere on the field, but not through a rock
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FiringShowsTheShipHoweverFar(bool rock)
+    {
+        var b = Fight(Quiet, 1, rock ? Open with { Rocks = One(0, 0, 500) } : Open, At("Mandate", 0, -6000, 0), At("Rake", 0, 6000, 180));
+        Nailed(b, 1);
+        Assert.Equal(0, b.Ships[1].SeenBy & 1);
+        b.Ships[1].FiredUntil = b.Tick + b.Data.Params.RevealTicks; // it has just fired, at whomever
+        for (int k = 1; k <= 120; k++)
+        {
+            Nailed(b, 1);
+            Assert.Equal(!rock && k <= b.Data.Params.RevealTicks, (b.Ships[1].SeenBy & 1) != 0);
+            Assert.Equal((b.Ships[1].SeenBy & 1) != 0, b.Ships[1].ShownByFire);
+        }
+        // and in whole battles every shot shows the ship to all that have a free line to it
+        foreach (var o in Whole)
+            foreach (var f in o.All.OfType<TurnFired>().Where(f => f.Ship >= 0 && f.Tick + 1 < o.Moments.Count))
+            {
+                var m = o.Moments[f.Tick + 1]; // sight comes before the guns in a tick
+                int side = o.B.Ships[f.Ship].Side;
+                if ((m.SeenBy[f.Ship] >> (1 - side) & 1) != 0 || m.Gone[f.Ship]) continue;
+                for (int e = 0; e < o.B.Ships.Count; e++)
+                    if (o.B.Ships[e].Side != side && !m.Gone[e])
+                        Assert.False(Routes.Clear(m.Where[e].Xmm, m.Where[e].Ymm, m.Where[f.Ship].Xmm, m.Where[f.Ship].Ymm, o.B.Scene.RockCircles), $"ship {f.Ship} fires unseen at tick {f.Tick}");
+            }
+    }
+
     // m7-space-battle T54, T50: no cheating. Two battles with the same seed; in the second every Hand ship that the Collective does not see is moved
     // elsewhere. The script gives the same orders, and its ships fly and fire the same, until it sees something different
     [Theory]
-    [InlineData("first", 0)] [InlineData("first", 300)] [InlineData("five-wasps", 0)] [InlineData("five-wasps", 200)] [InlineData("two-rakes", 0)] [InlineData("two-rakes", 350)]
+    [InlineData("three-rocks", 0)] [InlineData("three-rocks", 300)] [InlineData("five-wasps", 0)] [InlineData("five-wasps", 200)] [InlineData("two-rakes", 0)] [InlineData("two-rakes", 350)]
     public void TheScriptDoesNotCheat(string scene, int at)
     {
         (SB B, SimpleEnemy Foe, SimpleEnemy Hand) New() => (SB.Create(Scene(scene), Real, 5, false, true), new SimpleEnemy(1), new SimpleEnemy(0));
@@ -127,7 +156,7 @@ public class SpaceSightTests
         {
             if (a.Tick == at)
                 foreach (var s in c.Ships)
-                    if (s.Side == 0 && (s.SeenBy & 2) == 0) { s.M.X = -s.M.X + 2_500_000_000; s.M.Y = -7_200_000_000 - s.M.Y; moved |= SpaceMath.Length(s.M.Xmm, s.M.Ymm) < First.RadiusMm - Km; }
+                    if (s.Side == 0 && (s.SeenBy & 2) == 0) { s.M.X = 2_500_000_000 - s.M.X; moved |= SpaceMath.Length(s.M.Xmm, s.M.Ymm) < First.RadiusMm - Km; }
             a.Step(); c.Step();
             SpaceView va = a.View(1), vc = c.View(1);
             if (!Same(va, vc)) break;
@@ -155,7 +184,7 @@ public class SpaceSightTests
     [Fact]
     public void ALostTargetIsLookedForAtItsLastPlace()
     {
-        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -4000, 0), At("Rake", 0, -1500, 90));
+        var b = Fight(With(p => p with { DamagePercent = 0, RevealTicks = 0 }), 1, Open, At("Mandate", 0, -4000, 0), At("Rake", 0, -1500, 90)); // its shots do not show it (T77)
         b.Submit(SpaceOrder.Attack(0, 1));
         for (int k = 0; k < 20; k++) b.Step();
         long x = b.Ships[1].Motion.Xmm, y = b.Ships[1].Motion.Ymm;
@@ -190,7 +219,7 @@ public class SpaceSightTests
                 {
                     bool ok = e switch
                     {
-                        OrderTaken x => own[x.Order.Ship], OrderRefused x => own[x.Order.Ship], OrderEnded x => own[x.Order.Ship], PlanMade x => own[x.Ship], PlanDone x => own[x.Ship],
+                        OrderTaken x => own[x.Order.Ship], OrderRefused x => own[x.Order.Ship], OrderEnded x => own[x.Order.Ship], PlanMade x => own[x.Ship], PlanDone x => own[x.Ship], ShipWaits x => own[x.Ship] && (x.For < 0 || Seen(x.For, e.Tick)),
                         TurretAims x => Seen(x.Ship, e.Tick), ShieldChanged x => Seen(x.Ship, e.Tick), SystemHit x => Seen(x.Ship, e.Tick), GasChanged x => Seen(x.Ship, e.Tick),
                         TurnFired x => x.Ship >= 0 ? Seen(x.Ship, e.Tick) : x.Mount == "" && own[x.Target],
                         TurnLanded x => own[x.Target] || shots.Contains(x.N),

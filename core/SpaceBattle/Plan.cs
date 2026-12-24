@@ -45,6 +45,9 @@ public sealed class Plan
 /// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
 internal sealed class Mover
 {
+    // rule: m7-space-battle §Numbers (in the code)
+    private const int GoesOnTicks = 100; // where a flight goes on after the end of its plan: straight on for so long, at most
+
     private readonly Motion _now;
     private readonly Plan? _plan;
     private readonly int _tick;
@@ -63,8 +66,8 @@ internal sealed class Mover
         if (guess != null) _guess = guess;
     }
 
-    /// <summary>A friend: its plan is known, and without one it lies still or brakes.</summary>
-    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, true, plan == null ? Braking(c, now) : null);
+    /// <summary>A friend: its plan is known, and without one it lies still or brakes. A plan that does not end at rest will go on.</summary>
+    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, plan == null || plan.Rest.Speed == 0, plan == null ? Braking(c, now) : null);
 
     /// <summary>A seen enemy: it flies straight on for a while, then stands; one that brakes will stop.</summary>
     public static Mover Seen(int id, SpaceClass c, in Motion now, bool brakes, int straightTicks)
@@ -99,8 +102,12 @@ internal sealed class Mover
         if (k <= 0) return _now;
         if (_plan != null)
         {
-            int i = Math.Min(_tick + k - _plan.Start - 1, _plan.Frames.Length - 1);
-            return i < 0 ? _now : _plan.Frames[i].M;
+            int i = _tick + k - _plan.Start - 1, last = _plan.Frames.Length - 1;
+            if (i <= last) return i < 0 ? _now : _plan.Frames[i].M;
+            var m = _plan.Frames[last].M;
+            int on = Math.Min(i - last, GoesOnTicks);
+            m.X += on * m.VX; m.Y += on * m.VY;
+            return m;
         }
         return _guess.Length == 0 ? _now : _guess[Math.Min(k, _guess.Length) - 1];
     }
@@ -112,9 +119,13 @@ internal sealed class Mover
 internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From, Burners Burners, int Tick, IReadOnlyList<(long X, long Y)> Points)
 {
     public int? Facing { get; init; }
+    /// <summary>Which of the order's waypoints the last of these is. rule: m7-space-battle §7.7</summary>
+    public int PlansTo { get; init; }
     /// <summary>Null: whichever arrives sooner. rule: m7-space-battle §7.4, §8 (Back)</summary>
     public bool? Astern { get; init; }
     public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
+    /// <summary>It may turn on the spot when there is no room to turn under way, and lie still to let another ship pass. rule: m7-space-battle §10.6</summary>
+    public bool MaySpin { get; init; } = true;
     /// <summary>Only the last way, for the test of its own (T60).</summary>
     public bool OnlyLastWay { get; init; }
 }
@@ -144,11 +155,15 @@ internal sealed class Search
     public int Trials { get; set; }
 
     // of the search that is running
+    /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>
+    public Dictionary<(long, long, long, long, int, ulong), List<Route>> Legs { get; } = new();
     public long Poor { get; set; } = long.MaxValue;     // a flight that takes longer than this is a poor one
     public (long X, long Y)? InTheWay { get; set; }     // where a trial met another ship
     public bool Bold { get; set; }                      // the moving ships are left to the safe stop
     /// <summary>Stern first whatever the request says, for backing away from a target.</summary>
     public bool Astern { get; set; }
+    /// <summary>The trials keep some way in a turn. rule: m7-space-battle §10.6</summary>
+    public bool Rolls { get; set; }
 
     public bool? SternFirst => Astern ? true : Q.Astern;
 }

@@ -26,7 +26,15 @@ internal struct TurretState
 internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long FromX, long FromY, int Land, long Damage, ImmutableArray<SpaceShot> Shots);
 
 /// <summary>An enemy and what lies between: can this ship fire at it from there, with which side, and do its guns hurt it now; and the same back. rule: m7-space-battle §17.5</summary>
-public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunArc? BackWith, bool HurtsBack);
+public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunArc? BackWith, bool HurtsBack)
+{
+    public FireAnswer Out => Of(With, Hurts);
+    public FireAnswer Back => Of(BackWith, HurtsBack);
+    private static FireAnswer Of(GunArc? with, bool hurts) => with == null ? FireAnswer.OutOfReach : hurts ? FireAnswer.Hurts : FireAnswer.BouncesOff;
+}
+
+/// <summary>What the shells of a ship do to another from there: they do not get there (too far, or a rock between), they reach it and do nothing to its shield, or they hurt it. rule: m7-space-battle §17.5</summary>
+public enum FireAnswer { OutOfReach, BouncesOff, Hurts }
 
 /// <summary>This part: guns, shells and damage. rule: m7-space-battle §11, §12</summary>
 public sealed partial class SpaceBattle
@@ -258,7 +266,7 @@ public sealed partial class SpaceBattle
         var p = Data.Params;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         int clear = ClearPoints(x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
-        uint hits = Data.Weapon(b.Gun).Threshold(t.Class.Size);
+        uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(t.Class.Size); // no place on its hull in the clear: every shell goes wide
         var shots = ImmutableArray.CreateBuilder<SpaceShot>(shells);
         for (int k = 0; k < shells; k++)
         {
@@ -292,7 +300,7 @@ public sealed partial class SpaceBattle
         (ticks > 0 ? _inAir : _atOnce).Add(salvo);
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
-        if (s.InGas) s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
+        s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
         var e = new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots);
         int seers = Seers(s), other = Bit(1 - s.Side);
         Tell(e, seers);

@@ -43,6 +43,7 @@ public sealed class SpaceLog
                 if (i > 0) s.Append(',');
                 s.Append("{\"id\":").Append(shapes[i].Id);
                 if (size) s.Append(",\"size\":\"").Append(shapes[i].Size).Append('"');
+                if (shapes[i].Look is { } look) s.Append(",\"look\":").Append(look);
                 s.Append(",\"circles\":[").AppendJoin(',', shapes[i].Circles.Select(c => $"[{c.X},{c.Y},{c.R}]")).Append("]}");
             }
             s.Append(']');
@@ -87,6 +88,7 @@ public sealed class SpaceLog
         OrderRefused e => $"\"refused\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         OrderEnded e => $"\"orderend\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         PlanMade e => $"\"plan\",\"id\":{e.Ship},\"why\":\"{Low(e.Why)}\",\"back\":{(e.Plan.Astern ? "true" : "false")},\"rest\":[{e.Plan.Rest.Xmm},{e.Plan.Rest.Ymm},{Angle(e.Plan.Rest.H)}],\"arrive\":{e.Plan.Arrive},\"way\":[{Way(e.Plan)}]}}",
+        ShipWaits e => $"\"waits\",\"id\":{e.Ship},\"for\":{e.For}}}",
         PlanDone e => $"\"plan\",\"id\":{e.Ship},\"why\":\"done\",\"back\":false,\"rest\":[{e.At.Xmm},{e.At.Ymm},{Angle(e.At.H)}],\"arrive\":{e.Tick},\"way\":[]}}",
         TurretAims e => $"\"aim\",\"id\":{e.Ship},\"mount\":\"{e.Mount}\",\"target\":{e.Target}}}",
         TurnFired e => $"\"fire\",\"n\":{e.N},\"id\":{e.Ship},\"gun\":\"{Low(e.Gun)}\",\"arc\":\"{Low(e.Arc)}\",\"mount\":\"{e.Mount}\",\"target\":{e.Target},\"land\":{e.Land},\"to\":[{e.ToX},{e.ToY}],"

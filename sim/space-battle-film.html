@@ -69,9 +69,8 @@ for (const r of runs) {
 const mix = (a, b, f) => a + (b - a) * f, turn = (a, b, f) => a + (((b - a) % 360000 + 540000) % 360000 - 180000) * f;
 
 function pick(i) {
-  const pair = runs[i].pair;
-  shown = runs.filter((r, k) => pair ? r.pair === pair : k === i);
-  $("films").innerHTML = shown.map((r, k) => '<div class="film"><b>' + r.name + '</b><canvas width="' + (pair ? 680 : 900) + '" height="' + (pair ? 680 : 900) + '"></canvas><table></table></div>').join("");
+  shown = [runs[i]];
+  $("films").innerHTML = shown.map((r, k) => '<div class="film"><b>' + r.name + '</b><canvas width="900" height="900"></canvas><table></table></div>').join("");
   shown.forEach((r, k) => { r.cv = $("films").children[k].querySelector("canvas"); r.table = $("films").children[k].querySelector("table"); });
   $("note").textContent = runs[i].note; $("bar").max = Math.max(...shown.map(r => r.end));
   time = 0; playing = true;
@@ -201,6 +200,7 @@ function draw(run) {
   g.strokeStyle = "#fff"; g.fillStyle = "#fff"; g.beginPath(); g.moveTo(15, W - 15); g.lineTo(15 + 1e6 * z, W - 15); g.stroke(); g.font = "13px sans-serif"; g.fillText("1 km", 15, W - 21);
   const s = Math.floor(T / 10); g.font = "22px sans-serif"; g.fillText(Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), 15, 30);
   if (T >= run.end && run.over) g.fillText(run.over.winner === "none" ? "Nobody wins" : run.over.winner === "Hand" ? "You win" : "The enemy wins", 90, 30);
+  if (T >= run.end && run.over && run.over.reason === "losses") { g.font = "15px sans-serif"; g.fillText("nobody can hurt anybody any more: the smaller loss wins", 90, 52); }
 
   let rows = "<tr><th>ship</th><th>shield</th><th>hull</th><th>speed</th><th>order</th><th>nose off target</th><th>broken (of 4)</th></tr>";
   run.head.ships.forEach((s, id) => {
@@ -240,8 +240,7 @@ $("contact").onclick = () => { time = Math.max(0, Math.min(...shown.map(r => r.c
 for (const s of [1, 2, 4]) $("s" + s).onclick = () => { speed = s; labels(); };
 for (const v of [0, 1, 2]) $("v" + v).onclick = () => { view = v; labels(); };
 $("bar").oninput = () => { time = +$("bar").value; };
-const pairs = new Set();
-$("picks").innerHTML = runs.map((r, i) => r.pair ? (pairs.has(r.pair) ? "" : (pairs.add(r.pair), '<button data-i="' + i + '">' + r.pair + "</button>")) : '<button data-i="' + i + '">' + r.name + "</button>").join(" ");
+$("picks").innerHTML = runs.map((r, i) => '<button data-i="' + i + '">' + r.name + "</button>").join(" ");
 document.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => pick(+b.dataset.i));
 window.film = { pick, view: v => { view = v; labels(); }, at: t => { playing = false; time = t; labels(); drawAll(); } };
 pick(0); requestAnimationFrame(ms => { last = ms; frame(ms); });
