@@ -152,7 +152,7 @@ public partial class SpaceCommand
     static string How(string what, string line) => _done.GetValueOrDefault(what) < Knows ? line : "";
     string Help()
     {
-        if (Over || _page != null) return ""; if (Opening) return "Any key or click: to your ships."; if (_real < _contactUntil - Waits + WaitsFirst && _host.Paused) return _contactWords; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. Its bow stays where it looks."); if (_overPanel) return OnPanel();
+        if (Over || _page != null) return ""; if (Opening) return "Any key or click: to your ships."; if (_real < _contactUntil - Waits + WaitsFirst && _host.Paused) return _contactWords; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. It flies there stern first."); if (_overPanel) return OnPanel();
         if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && InPicture(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
         if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return OnEnemy(foe);
         if (Faster() is { } line) return line; if (_real < _leftUntil && !_eye.Follows) return $"{TacticalLook.KeyLabel(Key.F)}: the camera follows the {Named()}.";
