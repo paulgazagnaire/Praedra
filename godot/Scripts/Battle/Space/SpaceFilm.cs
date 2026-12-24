@@ -23,7 +23,7 @@ public partial class SpaceFilm : Control
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") == "lines" || Trial == "contact", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") == "lines" || Trial == "contact", Led = Opt("led", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 

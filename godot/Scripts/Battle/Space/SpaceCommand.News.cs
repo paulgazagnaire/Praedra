@@ -14,7 +14,7 @@ public partial class SpaceCommand
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
-    public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card != null;
+    public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card is { Visible: true };
 
     /// <summary>Called for every event of a tick: which of them is news.</summary>
     void Tell(Rules.SpaceEvent e)
@@ -53,10 +53,15 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the end
 
-    /// <summary>Four seconds after the last ship of a side is gone: who won, how long it took, what it cost. The field stays behind it and goes on.</summary>
-    void End()
+    /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
+    void End() { if (!Over) return; if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) _card.Visible = true; }
+
+    PanelContainer _cardFrame; /// <summary>The upper edge of the card, also before it can be seen.</summary>
+    float CardFrom => GetViewportRect().Size.Y - 16 - _cardFrame.GetCombinedMinimumSize().Y * Tall;
+    /// <summary>The card, laid out but not shown: who won, how long it took, what it cost. The field stays behind it and goes on.</summary>
+    void Lay()
     {
-        if (!Over || _card != null || _clock < _view.Result.Tick * SpaceLog.Tenth + EndWaits) return; var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
+        var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
         var box = new VBoxContainer { CustomMinimumSize = new Vector2(700, 0) }; box.AddThemeConstantOverride("separation", 0);
         box.AddChild(Room(Look.Words(won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", 48, won ? Ui.You : r.Winner < 0 ? Look.Text : Orange), 12, 0));
         string why = r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
@@ -69,7 +74,7 @@ public partial class SpaceCommand
             box.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(row);
         }
         var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys); foreach (var (text, does) in new (string, Action)[] { ("Again", () => Again?.Invoke()), ("Another fight", () => Another?.Invoke()), ("Leave", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
-        AddChild(_card = SpaceHelp.Middle(box, () => Tall));
+        _card = SpaceHelp.Middle(box, () => Tall, true); _cardFrame = _card.GetChild<PanelContainer>(0); _card.Visible = false; AddChild(_card);
         static HBoxContainer Line(Color? side, string name, Color ink, string how, Color howInk, string done, Color doneInk)
         {
             var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 38) }; row.AddThemeConstantOverride("separation", 12); row.AddChild(new ColorRect { Color = side ?? Colors.Transparent, CustomMinimumSize = new Vector2(4, 0) });

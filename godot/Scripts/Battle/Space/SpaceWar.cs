@@ -130,6 +130,9 @@ public sealed partial class SpaceWar
         return (turn, since < 0 || since > 0.8f ? 0 : since < 0.05f ? since / 0.05f : MathF.Pow(1 - (since - 0.05f) / 0.75f, 1.6f));
     }
 
+    /// <summary>Seconds a dying ship burns before it breaks: Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small.</summary>
+    public static float Burns(float length) => length > 1500 ? 20 : length > 600 ? 6 : length > 350 ? 3 : 1.5f;
+
     void Judge(SpaceLog log, int i)
     {
         var f = _f[i]; var k = _k[i]; float below(float part, float found) { if (found is > 0 and < float.PositiveInfinity) return found; for (int t = _judged[i]; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
@@ -142,8 +145,8 @@ public sealed partial class SpaceWar
         Fires[i] = [first, second, k.Strike(free[0], first.X > 0 ? Vector3.Left : Vector3.Right), k.Strike(free[1], first.X > 0 ? Vector3.Right : Vector3.Left)];
         if (Dies[i] == null) foreach (var d in log.Deaths) if (d.Ship == i)
         {
-            float l = k.Length; var (burn, pods, wide, closes) = l > 1500 ? (20f, 12, 1200f, 15f) : l > 600 ? (6f, 6, 700f, 10f) : l > 350 ? (3f, 4, l, 7f) : (1.5f, 2, l, 5f); // Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small
-            Dies[i] = new Death(d.At, burn, pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
+            float l = k.Length; var (pods, wide, closes) = l > 1500 ? (12, 1200f, 15f) : l > 600 ? (6, 700f, 10f) : l > 350 ? (4, l, 7f) : (2, l, 5f);
+            Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
         }
         Look(log, i, Sight[i] == null ? 0 : then + 1);
     }

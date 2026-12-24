@@ -116,25 +116,31 @@ public partial class SpaceCommand
             var s = _view.Ship(r.Ship); float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; string doing = s == null ? "Lost" : Doing(s); bool chosen = _chosen.Contains(r.Ship);
             if (r.Hull != hull || r.Shield != shield || r.Doing != doing || r.Chosen != chosen) { r.Hull = hull; r.Shield = shield; r.Doing = doing; r.Chosen = chosen; r.QueueRedraw(); }
         }
-        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over && _page == null; _list.Visible = !Ended && _page == null; _question.Visible = !Ended; if (one != null)
+        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over && _page == null; _list.Visible = !Over && _page == null; _question.Visible = !Over; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  {ShieldWords(one)}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up * 1e5f).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
             string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs);
         }
-        string help = Help(); if (_help.Text != help) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; Under();
+        string help = Help(); bool fresh = _help.Text != help; if (fresh) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; Under();
         // between the list and the panel; when there is no room for one line, it takes two
         void Under()
         {
             float k = Tall, from = 16 + (ListWide + 2) * k + 12, to = Size.X - 16 - (PanelWide + 2) * k - 12, most = (to - from) / k - 34, wide = Ui.WinFace.GetStringSize(help, HorizontalAlignment.Left, -1, Letters).X; var mode = wide > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+            // above the marks that stand at the lower edge; it comes down again when no mark is near, or with the next line
+            float Step()
+            {
+                float up = 0, high = _strip.Size.Y * k, wide1 = _strip.Size.X * k; Rect2 At(float by) => new((from + to - wide1) / 2, Size.Y - 16 - high - by, wide1, high); for (int i = 0; i < 6; i++) { var place = At(up).Grow(6 * k); float top = _edge.Where(e => e.Box.Intersects(place)).Select(e => e.Box.Position.Y).DefaultIfEmpty(-1).Min(); if (top < 0) break; up = Size.Y - 16 - top + 6.5f * k; }
+                if (up < _lift && !fresh && _edge.Any(e => e.Box.Intersects(At(0).Grow(40 * k)))) up = _lift; return _lift = fresh ? up : Mathf.MoveToward(_lift, up, (float)GetProcessDeltaTime() * 300 * k);
+            }
             if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; int lines = wide > most ? (int)Math.Ceiling(wide / _help.CustomMinimumSize.X) : 1; bool same = lines == _lines; _lines = lines; // a label knows only in the next picture how high its new line makes it
-            var place = _strip.GetGlobalRect(); bool covers = _s.Ships.Any(q => q.Node.Visible && Ring(q) is var (mid, r) && mid.DistanceTo(mid.Clamp(place.Position, place.End)) < r); _stripLit = Mathf.MoveToward(_stripLit, covers ? 1 / 3f : 1, (float)GetProcessDeltaTime() * 4); _strip.Modulate = new Color(1, 1, 1, same ? _stripLit : 0); _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
+            var place = _strip.GetGlobalRect(); bool covers = _s.Ships.Any(q => q.Node.Visible && Ring(q) is var (mid, r) && mid.DistanceTo(mid.Clamp(place.Position, place.End)) < r); _stripLit = Mathf.MoveToward(_stripLit, covers ? 1 / 3f : 1, (float)GetProcessDeltaTime() * 4); _strip.Modulate = new Color(1, 1, 1, same ? _stripLit : 0); _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k - Step()).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
         }
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
     const string Tap = "Two-finger tap (or right click)";
-    /// <summary>Where the help line can stand. Marks at the edge keep out of it for good: else the line that a mark brings up would push the mark from under the pointer.</summary>
-    Rect2 _helpPlace; int _lines = 1; float _stripLit = 1;
+    /// <summary>Where the help line stands as a rule: the camera keeps the ships it shows out of it.</summary>
+    Rect2 _helpPlace; int _lines = 1; float _stripLit = 1, _lift; // _lift: how far the line has stepped up
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
     (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * 0.6f / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
     bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
@@ -144,7 +150,7 @@ public partial class SpaceCommand
     static string How(string what, string line) => _done.GetValueOrDefault(what) < Knows ? line : "";
     string Help()
     {
-        if (Over || _page != null) return ""; if (_backing) return How("back", "Tap where it should back up to. Its bow stays where it looks."); if (_overPanel) return OnPanel(); if (_edgeOver >= 0) return How("edge", $"Click: go to the {_log.Ships[_edgeOver].Class}.");
+        if (Over || _page != null) return ""; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. Its bow stays where it looks."); if (_overPanel) return OnPanel();
         if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
         if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : _log.Ships[_under].Armoured && _chosen.All(c => _view.Ship(c) is { } own && own.Class.Batteries.All(b => b.Gun == Rules.GunKind.Ciws)) ? " Armour. CIWS only bites the engines, from behind." : How("attack", $" {Tap}: attack it."))}";
         if (!_host.Paused) return _real < _hintUntil && !_right ? How("hold", "Press with two fingers and hold to see the way first.") : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : "";
@@ -154,6 +160,8 @@ public partial class SpaceCommand
         if (Ground(_mouse).Length() > SpaceLook.FieldRadius) return $"The field ends here. The {Named()} goes as far as its edge."; if (!_begun) return (How("move", $"Tap with two fingers (or right click) where the {Named()} should go. ") + How("start", "The space bar starts the battle.")).Trim();
         return Input.IsKeyPressed(Key.Shift) ? How("more", $"{Tap}: one more waypoint.") : (How("move", $"{Tap}: go there. ") + How("more", "Shift: one more waypoint.")).Trim();
     }
+    /// <summary>A mark at the edge is a ship: one click brings the camera there, a tap with two fingers gives the order it would give on the ship itself.</summary>
+    string OnMark() => (How("edge", $"Click: go to the {_log.Ships[_edgeOver].Class}. ") + (_chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? How("escort", "Two-finger tap: escort it.") : How("attack", "Two-finger tap: attack it."))).Trim();
     /// <summary>What lies under the pointer in the list or the panel, in one line: what it shows, what it does when it is pressed.</summary>
     string OnPanel()
     {

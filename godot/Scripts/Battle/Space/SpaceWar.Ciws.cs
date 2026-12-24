@@ -42,10 +42,10 @@ public sealed partial class SpaceWar
         if (at >= b.Ends) return; b.Ends = Math.Max(at, b.At); if (b.Turn < Turns.Count) Turns[b.Turn] = Turns[b.Turn] with { Rounds = Turns[b.Turn].Rounds.Where(r => r.Leaves < b.Ends).ToArray() };
     }
 
-    /// <summary>Where the gun aims at a target: a spot on the side it sees, wandering slowly along the hull; over: so high above it that nothing touches; stern: along its stern, where the engines are.</summary>
-    Vector3 Aimed(int target, int id, Vector3 from, float t, float over, float stern)
+    /// <summary>Where the gun aims at a target: a spot on the side it sees, wandering slowly along the hull; over: so high above it that nothing touches; bare: it has armour and no shield, so whoever comes round behind it aims more and more at the stern, where the engines are.</summary>
+    Vector3 Aimed(int target, int id, Vector3 from, float t, float over, float bare)
     {
-        var size = _k[target].Size; float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = _k[target].Length; var place = Drifts(target, t); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized();
+        var size = _k[target].Size; float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = _k[target].Length; var place = Drifts(target, t); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized(); float stern = bare * (1 - Mathf.SmoothStep(Mathf.Pi / 4, Mathf.Pi * 0.45f, side.AngleTo(Vector3.Back)));
         return place + new Vector3(Mathf.Lerp(side.X * 0.3f, sway, stern) * size.X, size.Y * 0.2f * (1 - stern) + over * (size.Y * 0.4f + 14), Mathf.Lerp(sway, 0.49f, stern) * length).Rotated(Vector3.Up, nose);
     }
     Vector3 Drifts(int ship, float t) => t > _f[ship].Dead ? _f[ship].Pose(t).Origin : _f[ship].Place(t);
@@ -53,8 +53,8 @@ public sealed partial class SpaceWar
     /// <summary>The muzzle and the way it points at that moment.</summary>
     (Vector3 From, Vector3 Way) Points(SpaceLog.Shot s, SpaceGuns.Gun gun, Burst b, float t)
     {
-        bool seen = s.From >= 0; var ship = seen ? _f[s.From].Pose(t) : new Transform3D(Basis.Identity, s.Out); var from = ship * gun.Pivot; float Now(Ending e) => Mathf.Lerp(b.Was == e ? 1 : 0, b.End == e ? 1 : 0, Mathf.SmoothStep(0, 0.6f, t - b.At)); float over = Now(Ending.Past), stern = Now(Ending.Engines), lands = t; Vector3 aim = default;
-        for (int i = 0; i < 3; i++) { aim = Aimed(s.At, b.Id, from, lands, over, stern); lands = t + from.DistanceTo(aim) / Speed(s, from.DistanceTo(aim)); }
+        bool seen = s.From >= 0; var ship = seen ? _f[s.From].Pose(t) : new Transform3D(Basis.Identity, s.Out); var from = ship * gun.Pivot; float Now(Ending e) => Mathf.Lerp(b.Was == e ? 1 : 0, b.End == e ? 1 : 0, Mathf.SmoothStep(0, 0.6f, t - b.At)); float over = Now(Ending.Past), bare = _ships[s.At].Armoured ? 1 - Now(Ending.Shield) : 0, lands = t; Vector3 aim = default;
+        for (int i = 0; i < 3; i++) { aim = Aimed(s.At, b.Id, from, lands, over, bare); lands = t + from.DistanceTo(aim) / Speed(s, from.DistanceTo(aim)); }
         float left = 1 - (t - b.Began) / WalksFor, off = left > 0 ? Mathf.DegToRad(WalksFrom) * left * left * (H(s.From * 9 + s.At, (int)(b.Began / 10)) < 0.5f ? -1 : 1) : 0; // a new stream comes in from ahead or from behind, those of one ship from the same side
         if (seen) from = ship * gun.Muzzle(gun.Turn(ship.Basis.Transposed() * (aim - from).Rotated(Vector3.Up, off))); return (from, (aim - from).Normalized().Rotated(Vector3.Up, off));
     }

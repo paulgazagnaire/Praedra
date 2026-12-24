@@ -9,13 +9,13 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed class SpaceEye
 {
-    public const float Nearest = 2000, Fighting = 10000, Takes = 1.1f; // metres across, seconds
+    public const float Nearest = 2000, Closest = 600, Fighting = 10000, Takes = 1.1f; // metres across, seconds
     const float Soft = 0.2f; // seconds until the picture has caught up with the fingers
     /// <summary>What the picture shows now: the place in its middle, metres across it there, degrees round the field.</summary>
     public Vector3 Look { get; private set; } public float Across { get; private set; } = Fighting; public float Turn { get; private set; }
     /// <summary>The view of the whole field; it depends on the shape of the window.</summary>
     public (Vector3 Look, float Across) Whole = (Vector3.Zero, 26000);
-    Vector3 _look, _fromLook; float _across = Fighting, _turn, _fromAcross, _fromTurn, _t = 1; Func<Vector3?> _follow;
+    Vector3 _look, _fromLook; float _across = Fighting, _turn, _fromAcross, _fromTurn, _t = 1, _takes = Takes; Func<Vector3?> _follow;
 
     public bool Follows => _follow != null;
     /// <summary>How wide the picture will be when the camera has arrived: three quick presses of + are three steps, not one.</summary>
@@ -30,22 +30,25 @@ public sealed class SpaceEye
     /// <summary>Slides the view: metres to the right and away, as the picture lies. The player has taken over: it follows nobody any more.</summary>
     public void Slide(float right, float away) { Take(); _follow = null; _look += Right * right + Ahead * away; Keep(); }
     /// <summary>Closer (under 1) or farther. The place under the fingers stays under them.</summary>
-    public void Zoom(float factor, Vector3? under) { Take(); float before = _across; _across = Math.Clamp(_across * factor, Nearest, Whole.Across); if (_follow == null && under is Vector3 u) _look = u + (_look - u) * (_across / before); Keep(); }
-    public void Spin(float degrees) { Take(); _turn += degrees; }
+    public void Zoom(float factor, Vector3? under) { Grab(); float before = _across; _across = Math.Clamp(_across * factor, Math.Min(Nearest, before), Whole.Across); if (_follow == null && under is Vector3 u) _look = u + (_look - u) * (_across / before); Keep(); }
+    public void Spin(float degrees) { Grab(); _turn += degrees; }
 
-    /// <summary>A move by key, button or double click. follow: it ends at a place that itself moves, and stays with it.</summary>
-    public void Go(Vector3? look = null, float? across = null, float turn = 0, Func<Vector3?> follow = null)
+    /// <summary>A move by key, button or double click. follow: it ends at a place that itself moves, and stays with it. near: the end of a battle may be looked at from nearer than a hand can go.</summary>
+    public void Go(Vector3? look = null, float? across = null, float turn = 0, Func<Vector3?> follow = null, float takes = Takes, bool near = false)
     {
-        _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, Nearest, Whole.Across); _turn += turn; if (follow == null) Keep();
+        _takes = takes;         _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
     }
     public void ShowWhole() => Go(Whole.Look, Whole.Across);
 
+    /// <summary>Fingers during a move: they take the picture as it is. On the way to a ship that is followed they change only the end of the way, else the picture would jump there.</summary>
+    void Grab() { if (_follow == null) Take(); }
     void Take() { if (_t < 1) { _t = 1; _look = Look; _across = Across; _turn = Turn; } }
 
     /// <summary>It never leaves the field: the wider the picture, the nearer its middle stays to the middle of the field.</summary>
-    void Keep()
+    void Keep() => _look = Within(_look, _across);
+    public Vector3 Within(Vector3 look, float across)
     {
-        float wide = Math.Clamp((_across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = SpaceLook.FieldRadius * (1 - wide); var middle = Whole.Look * wide; var off = _look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; _look = middle + off;
+        float wide = Math.Clamp((across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = SpaceLook.FieldRadius * (1 - wide); var middle = Whole.Look * wide; var off = look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; return middle + off;
     }
 
     public void Step(float dt)
@@ -53,7 +56,7 @@ public sealed class SpaceEye
         if (_follow != null) { if (_follow() is Vector3 at) _look = at with { Y = 0 }; else _follow = null; }
         if (_t < 1)
         {
-            _t = Math.Min(1, _t + dt / Takes); float x = SpaceDirector.Soft(_t); Look = _fromLook.Lerp(_look, x); Across = MathF.Exp(Mathf.Lerp(MathF.Log(_fromAcross), MathF.Log(_across), x)); Turn = Mathf.Lerp(_fromTurn, _turn, x); return;
+            _t = Math.Min(1, _t + dt / _takes); float x = SpaceDirector.Soft(_t); Look = _fromLook.Lerp(_look, x); Across = MathF.Exp(Mathf.Lerp(MathF.Log(_fromAcross), MathF.Log(_across), x)); Turn = Mathf.Lerp(_fromTurn, _turn, x); return;
         }
         float k = 1 - MathF.Exp(-dt * 4 / Soft); Look = _follow != null ? _look : Look.Lerp(_look, k); Across = Mathf.Lerp(Across, _across, k); Turn = Mathf.Lerp(Turn, _turn, k);
         if (Look.DistanceTo(_look) < Across * 2e-5f) Look = _look; if (Math.Abs(Across - _across) < _across * 2e-5f) Across = _across; if (Math.Abs(Turn - _turn) < 0.002f) Turn = _turn; // then it stands dead still

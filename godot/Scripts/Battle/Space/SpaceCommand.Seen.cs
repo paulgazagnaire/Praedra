@@ -14,17 +14,21 @@ public partial class SpaceCommand
     readonly List<(int Ship, Vector2 At, Vector2 Way, Rect2 Box)> _edge = new(); int _edgeOver = -1; const float Inset = 26, Head = 13; // at 810 high
     /// <summary>For the checks and whoever plays: the marks that stand at the edge now.</summary>
     public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public Vector2 RowAt(int ship) => _rows.First(r => r.Ship == ship).GetGlobalRect().GetCenter(); public bool Shows(Vector3 at) => Open(at);
+    /// <summary>For the checks: the ship's circle is in the picture and under nothing that is written.</summary>
+    public bool Whole(int ship) { var (mid, r) = Ring(_s.Ships[ship]); float w = r / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var box = new Rect2(mid - new Vector2(w, r), new Vector2(2 * w, 2 * r)); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
 
     /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
-    IEnumerable<Rect2> Taken()
+    IEnumerable<Rect2> Taken() => _strip.Visible ? Written().Append(_strip.GetGlobalRect()) : Written();
+    /// <summary>The same without the line of help: that one makes way for a mark, else the line a mark brings up would push the mark from under the pointer.</summary>
+    IEnumerable<Rect2> Written()
     {
-        if (_list.Visible) yield return _list.GetGlobalRect(); if (_panel.Visible) yield return _panel.GetGlobalRect(); if (_strip.Visible) yield return _strip.GetGlobalRect(); if (_question.Visible) yield return _question.GetGlobalRect(); if (_newsBox.Size.Y > 0) yield return _newsBox;
+        if (_list.Visible) yield return _list.GetGlobalRect(); if (_panel.Visible) yield return _panel.GetGlobalRect(); if (_question.Visible) yield return _question.GetGlobalRect(); if (_newsBox.Size.Y > 0) yield return _newsBox;
     }
 
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
-        _edge.Clear(); if (Over || _page != null) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Append(_helpPlace).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
+        _edge.Clear(); if (Over || _page != null) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Written().ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
         foreach (var s in _view.Ships)
         {
             var place = _s.Ships[s.Id].Flight.Place(_clock); var on = OnScreen(place); if (new Rect2(Vector2.Zero, size).HasPoint(on) && !Hides(on) || PartOf(s.Id, place)) continue;
@@ -61,7 +65,8 @@ public partial class SpaceCommand
         float k = Tall; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
             bool you = _log.Ships[ship].Hand, over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
-            on.DrawColoredPolygon([at + way * h, at - way * h * 0.7f + side * h * 0.8f, at - way * h * 0.7f - side * h * 0.8f], ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), _view.Ship(ship)?.Class.Name ?? "", HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
+            bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), _view.Ship(ship)?.Class.Name ?? "", HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
         }
     }
 
@@ -82,12 +87,11 @@ public partial class SpaceCommand
     const float Appears = 0.9f; int _meets = -1; float _meetsAt; // seconds: the enemy has faded in when the battle stops
     void Contact(int ship) { _contact = true; if (StopsAtContact && _view.Data.Params.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
-    /// <summary>In every picture until the first enemy stands there: then the battle stops, and the camera shows him and the player's nearest ship.</summary>
+    /// <summary>In every picture until the first enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
     void Meet()
     {
         if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = false; return; } if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + 6; }
-        var foe = _s.Ships[ship].Flight.Place(_clock); var near = Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).OrderBy(p => p.DistanceTo(foe)).First();
-        if (!Open(foe) || !Open(near)) _eye.Go(look: (foe + near) / 2, across: Math.Max(_eye.Across, foe.DistanceTo(near) * 2.4f)); // the lists take a part of the picture, and it is lower than wide
+        ShowAll(ship);
     }
 
     // ---------------------------------------------------------------- how badly it is hurt

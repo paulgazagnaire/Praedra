@@ -19,6 +19,9 @@ public partial class SpaceCommand : Control
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
     public float Fought;
+    /// <summary>With ByHand: the script goes on leading the player's side after that. For films and checks of a battle that nobody plays.</summary>
+    public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
+    public bool Idle; Rules.SimpleEnemy _lead; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } foreach (var o in (_lead ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
@@ -48,7 +51,7 @@ public partial class SpaceCommand : Control
         (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
         AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
-        if (ByHand > 0 && Fought > 0) { var lead = new Rules.SimpleEnemy(Side); _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { foreach (var o in lead.Think(_view)) _host.Give(o); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
+        if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
         _s.Turn = 0; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
         // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)
@@ -74,7 +77,7 @@ public partial class SpaceCommand : Control
         if (!_ready) { Load((float)delta); if (!_ready) return; }
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; Appear(dt); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; Run(dt); Lean(_clock - was); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; Appear(dt); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
         Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
@@ -97,7 +100,7 @@ public partial class SpaceCommand : Control
     {
         if (ByHand > 0)
         {
-            for (int i = 0; i < 3 && (i == 0 || _host.More); i++) _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } else _clock = Math.Max(_clock, Math.Min(_clock + dt, _view.Tick * SpaceLog.Tenth)); Take(); return; // a battle that stands is drawn as it stands: an enemy of this very tick too
+            for (int i = 0; i < 3 && (i == 0 || _host.More); i++) _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { if (Led) Script(); _host.Work(true); Take(); } } else _clock = Math.Max(_clock, Math.Min(_clock + dt, _view.Tick * SpaceLog.Tenth)); Take(); return; // a battle that stands is drawn as it stands: an enemy of this very tick too
         }
         Take(); float edge = _view.Tick * SpaceLog.Tenth, goal = edge + Math.Clamp((float)(_host.Ran - _beat) * _host.Speed - 0.03f, 0, Slack); // a tick that comes late: the ships go on along their ways for a moment, then the picture waits for the battle
         if (_host.Paused) { _clock = _clock > edge ? _clock : Math.Min(edge, _clock + dt * _host.Speed); return; }
