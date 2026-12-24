@@ -29,7 +29,7 @@ public partial class SpaceCommand
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most) => Frame(ships, most, 32) ?? Frame(ships, most, 10);
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
-        var all = ships.Select(i => (At: _s.Ships[i].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[i].Kind.Length * 0.6f)).ToArray(); var size = GetViewportRect().Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var picture = new Rect2(Vector2.Zero, size); var blocks = Taken().Append(_helpPlace).ToArray();
+        var all = ships.Select(i => (At: _s.Ships[i].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[i].Kind.Length * RingWide)).ToArray(); var size = GetViewportRect().Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var picture = new Rect2(Vector2.Zero, size); var blocks = Taken().Append(_helpPlace).ToArray();
         if (all.Length == 0) return null; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60;
         if (Room(From(_eye.Across, _eye.Turn), _eye.Look, _eye.Across) >= enough * k) return (_eye.Look, _eye.Across);
         for (float across = Math.Min(_eye.Across, most); ; across = Math.Min(most, across * 1.06f))

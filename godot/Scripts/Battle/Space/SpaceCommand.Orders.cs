@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- what a ship has been told
 
-    Rules.SpaceOrder OrderOf(int ship) => _newest.TryGetValue(ship, out var o) ? o.Kind == Rules.SpaceOrderKind.Stop ? null : o : _view.Ship(ship)?.Order;
+    Rules.SpaceOrder OrderOf(int ship) => _newest.TryGetValue(ship, out var o) ? o.Kind == Rules.SpaceOrderKind.Stop ? null : o : _view.Tick == 0 && _view.Scene.Ships[ship].Escorts is >= 0 and int friend ? Rules.SpaceOrder.Escort(ship, friend) : _view.Ship(ship)?.Order; // before the first tick: what the set-up tells it, the battle takes it with the start
     Rules.Plan PlanOf(int ship) => _held.TryGetValue(ship, out var w) ? w.Plan : _newest.ContainsKey(ship) || _awaits.Contains(ship) ? null : _view.Ship(ship)?.Plan;
     readonly HashSet<int> _awaits = new(); // ships whose order has been taken and whose way to it is not laid out yet
     /// <summary>The waypoints that are left, the last one is where it ends.</summary>
@@ -193,12 +193,37 @@ public partial class SpaceCommand
         {
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));
         }
-        if (!Opening) foreach (var m in _view.Marks) // an enemy that went out of sight: where it was then
-        {
-            var at = Place(m.Motion); var line = SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)); _over.Line(line, Foe * 0.30f, 1.1f, true); Say(Screen(at) + new Vector2(0, 32), $"{m.Class.Name}, seen {Math.Max(0, (_view.Tick - m.Tick) / 10)} s ago", Orange);
-        }
+        if (!Opening) LastSeen();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
         _ink.End(); _over.End();
+    }
+    readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
+    public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost;
+    /// <summary>
+    /// The outline of every enemy that is out of sight where it was seen last, and in words when that was. Words that would touch become one line for all of them, with the time of the newest; the pointer on one of the outlines brings up its own
+    /// (64-played-a-third-time, points 1 and 2). They come when the ship has faded away.
+    /// </summary>
+    void LastSeen()
+    {
+        foreach (var m in _view.Marks) { var at = Place(m.Motion); _over.Line(SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)), Foe * 0.30f, 1.1f, true); }
+        float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Written().ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
+        for (int i = 0; i < lines.Count; i++) for (int j = lines.Count - 1; j > i; j--) if (lines[i].Box.Intersects(lines[j].Box) || lines[i].Of.Any(a => lines[j].Of.Any(b => On(a).DistanceTo(On(b)) < alone))) { lines[i] = Of([.. lines[i].Of, .. lines[j].Of]); lines.RemoveAt(j); j = lines.Count; } // the longer line may touch the next one
+        var on = all.Where(m => On(m).DistanceTo(_mouse) < Math.Max(16 * k, m.Class.LengthMm / 2000f / Pixel())).MinBy(m => On(m).DistanceTo(_mouse)); if (on != null && !_overPanel && lines.FindIndex(l => l.Of.Length > 1 && l.Of.Contains(on)) is >= 0 and int shared) lines[shared] = Of([on]);
+        foreach (var (of, text, box) in lines) { Say(new Vector2(box.GetCenter().X, box.End.Y - 10 * k), text, Orange); _lost.Add((of.Select(m => m.Id).ToArray(), text, box)); }
+        Vector2 On(Rules.MarkView m) => Screen(Place(m.Motion));
+        (Rules.MarkView[] Of, string Text, Rect2 Box) Of(Rules.MarkView[] marks)
+        {
+            int last = marks.Max(m => m.Tick); string ago = _view.Tick - last < 10 ? "" : $" {Long((_view.Tick - last) / 10)} ago"; var names = marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).Select(m => m.Class.Name); string text = last > 0 ? $"{Counted(names)}, seen{(ago == "" ? " just now" : ago)}" : $"{Capital(Counted(names, true))} came out of the Deep here{ago}";
+            // below the outlines; above them where a panel lies below; never over the edge
+            float wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X + 12 * k, high = 28 * k; var at = marks.Select(On).ToArray(); var box = new Rect2(Math.Clamp(at.Average(p => p.X) - wide / 2, 8, Math.Max(8, frame.Size.X - wide - 8)), at.Max(p => p.Y) + 14 * k, wide, high);
+            if (box.End.Y > frame.Size.Y || blocks.Any(b => b.Intersects(box))) { var above = box with { Position = new Vector2(box.Position.X, at.Min(p => p.Y) - 14 * k - high) }; if (above.Position.Y > 0 && !blocks.Any(b => b.Intersects(above))) box = above; } return (marks, text, box);
+        }
+    }
+    static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
+    /// <summary>"Rake and 5 Wasps", in the order they are named in; article: "a Rake and 5 Wasps".</summary>
+    static string Counted(IEnumerable<string> names, bool article = false)
+    {
+        var kinds = names.GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : !article ? g.Key : (g.Key[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an " : "a ") + g.Key).ToArray(); return kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1];
     }
     Vector2 Beside(int ship, Vector3 at) => Screen(at) + new Vector2(_s.Ships[ship].Kind.Length * 0.5f / Pixel() + 22, 0);
     readonly List<Vector2> _turning = new(); // where the small turning marks stand in this picture
@@ -218,7 +243,7 @@ public partial class SpaceCommand
         if (order.Kind == Rules.SpaceOrderKind.Escort && _view.Ship(order.Target) != null) _over.Dashes(here, _s.Ships[order.Target].Flight.Place(_clock), WayDim * strong, 1.3f, 5, 9);
     }
     /// <summary>A name stands above its ship when there is no room below: then the marks of the attackers go below.</summary>
-    bool NamedAbove(int ship) { float mid = Screen(_s.Ships[ship].Flight.Place(_clock)).Y; foreach (var (who, spots, _) in _s.Names()) if (who == ship) return Screen(new Vector3(spots[spots.Length / 2].X, 0, spots[spots.Length / 2].Y)).Y < mid; return false; }
+    bool NamedAbove(int ship) { float mid = Screen(_s.Ships[ship].Flight.Place(_clock)).Y; foreach (var (who, spots, _, _) in _s.Names()) if (who == ship) return Screen(new Vector3(spots[spots.Length / 2].X, 0, spots[spots.Length / 2].Y)).Y < mid; return false; }
     string Number(int ship) => (Own().FindIndex(s => s.Id == ship) + 1).ToString();
     /// <summary>So many metres up in the picture, on the field.</summary>
     Vector3 Up(float metres) { float a = Mathf.DegToRad(_eye.Turn); return new Vector3(-Mathf.Sin(a), 0, -Mathf.Cos(a)) * metres; }
@@ -311,7 +336,7 @@ public partial class SpaceCommand
             if (gun == Rules.GunKind.Ciws && thick) continue; foreach (var arc in fire) if (guns.Any(b => b.Arc == arc)) { float mid = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => Mathf.Pi / 2, Rules.GunArc.Stern => Mathf.Pi, _ => -Mathf.Pi / 2 }; Around(mid - Mathf.Pi / 4, mid + Mathf.Pi / 4, colour * 1.3f, 5, reach); thick = true; }
         }
         // the word lies on its circle where it covers no ship and no name
-        bool Free(Vector3 p) { if (!Open(p)) return false; var on = Screen(p); foreach (var s in _s.Ships) if (Here(s) && s.Flight.Place(_clock).DistanceTo(p) < s.Kind.Length * 0.57f + 70 + 34 * Pixel()) return false; foreach (var (_, spots, _) in _s.Names()) foreach (var q in spots) if (Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(on) < 40) return false; return true; }
+        bool Free(Vector3 p) { if (!Open(p)) return false; var on = Screen(p); foreach (var s in _s.Ships) if (Here(s) && s.Flight.Place(_clock).DistanceTo(p) < s.Kind.Length * 0.57f + 70 + 34 * Pixel()) return false; foreach (var (_, spots, _, _) in _s.Names()) foreach (var q in spots) if (Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(on) < 40) return false; return true; }
         void Around(float from, float to, Vector3 ink, float wide, float reach) { int n = Math.Clamp((int)(reach / Pixel() * (to - from) / 9), 12, 200); var p = new Vector3[n + 1]; for (int i = 0; i <= n; i++) p[i] = On(Mathf.Lerp(from, to, i / (float)n), reach); _ink.Line(p, ink, wide); }
     }
 }

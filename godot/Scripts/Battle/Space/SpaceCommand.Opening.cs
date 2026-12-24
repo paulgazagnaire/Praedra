@@ -15,15 +15,15 @@ public partial class SpaceCommand
     float _open = -1, _leaves; (Vector3 Look, float Across) _home; bool _homewards; Rules.MarkView[] _comes = []; string _cameOut;
     /// <summary>It is going on: neither lists nor orders yet.</summary>
     public bool Opening => _open >= 0;
-    float _opened = -9; const float Lately = 0.35f; /// <summary>It has only just ended: a key or a click that was meant to skip it does nothing.</summary>
-    bool TooLate => _real - _opened < Lately;
+    float _opened = -9; const float Lately = 0.35f; /// <summary>It has only just ended: a key, a click or two fingers that were meant to skip it do nothing.</summary>
+    bool TooLate => _real - _opened < Lately; float _slid = -9; // when the slide that began too soon was last felt: the rest of it does nothing either
 
     void OpenUp()
     {
         if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _home = (_eye.Look, _eye.Across); _leaves = First + Looks + Staggers * (_comes.Length - 1) / 2;
         foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
         var all = _comes.Select(m => Place(m.Motion)).ToArray(); var mid = all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; float wide = all.Max(p => p.DistanceTo(mid)) * 2; _eye.Set(mid, Math.Clamp(wide * 1.9f + 2200, 4200, SpaceEye.Fighting), 0); _s.Look = _eye.Look; _s.Across = _eye.Across;
-        var kinds = _comes.GroupBy(m => m.Class.Name).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : (g.Key[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an " : "a ") + g.Key).ToArray(); string who = kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1]; _cameOut = $"{char.ToUpperInvariant(who[0])}{who[1..]} {(_comes.Length == 1 ? "has" : "have")} come out of the Deep.";
+        string who = Counted(_comes.Select(m => m.Class.Name), true); _cameOut = $"{Capital(who)} {(_comes.Length == 1 ? "has" : "have")} come out of the Deep.";
     }
 
     /// <summary>In every picture until the camera is with the player's ships.</summary>

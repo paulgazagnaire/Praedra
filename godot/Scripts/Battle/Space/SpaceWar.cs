@@ -169,6 +169,9 @@ public sealed partial class SpaceWar
         float best = 0; foreach (var (from, to) in Sight[ship]) { if (from > t) break; best = Math.Max(Math.Min(1, t - from), 0) * (t < to ? 1 : 0) + (t >= to ? Math.Clamp(1 - (t - to), 0, 1) * Math.Min(1, to - from) : 0); } return best;
     }
 
+    /// <summary>The Hand sees it now; one that has just gone out of sight still fades away.</summary>
+    public bool InSight(int ship, float t) => Sight[ship].Any(s => s.From <= t && t < s.To);
+
     /// <summary>Every turn of a turret of which something can still be seen at this moment.</summary>
     public IEnumerable<Turn> Now(float t)
     {

@@ -225,7 +225,7 @@ public partial class SpaceScene
     {
         if (s.Stands != null) { Arrives(s); return; }
         const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = Math.Max(s.Least, _war.Shown(i, Math.Min(t, fl.Dead - 0.01f))), dying = die == null ? -1 : t - die.At;
-        s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
+        s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.InSight = _war.InSight(i, t); s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         // scars: the newest sixteen
         int n = 0; var wounds = _war.Wounds[i]; for (int k = wounds.Count - 1; k >= 0 && n < 16; k--) { var w = wounds[k]; if (w.At > t) continue; float age = t - w.At; _scars[n] = new Vector4(w.Local.X / U, w.Local.Y / U, w.Local.Z / U, w.Wide * 0.20f / U * Soft(0, 0.3f, age)); _scarHeat[n++] = MathF.Exp(-age / 2.6f); }
         // ripples and pulses: what hit its shield or its lamps in the last moments

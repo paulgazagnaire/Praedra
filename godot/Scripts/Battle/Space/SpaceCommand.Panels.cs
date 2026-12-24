@@ -106,7 +106,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>Everything written grows with the height of the picture, so that it stays as large as on 810 points.</summary>
-    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _question.PivotOffset = new Vector2(_question.Size.X, 0); _list.Scale = _panel.Scale = _strip.Scale = _question.Scale = Vector2.One * k; var w = GetWindow().Size; _s.Readable(73f * w.Y / w.X, Open); } // 73: letters are 0.44 of a name's line, a sixtieth of the picture's height at least
+    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _question.PivotOffset = new Vector2(_question.Size.X, 0); _list.Scale = _panel.Scale = _strip.Scale = _question.Scale = Vector2.One * k; var w = GetWindow().Size; _s.Readable(73f * w.Y / w.X, Open, BarRoom); } // 73: letters are 0.44 of a name's line, a sixtieth of the picture's height at least
     float Tall => Math.Max(0.5f, GetViewportRect().Size.Y / 810);
 
     void Lists()
@@ -130,7 +130,7 @@ public partial class SpaceCommand
             float Step()
             {
                 float up = 0, high = _strip.Size.Y * k, wide1 = _strip.Size.X * k; Rect2 At(float by) => new((from + to - wide1) / 2, Size.Y - 16 - high - by, wide1, high); for (int i = 0; i < 6; i++) { var place = At(up).Grow(6 * k); float top = _edge.Where(e => e.Box.Intersects(place)).Select(e => e.Box.Position.Y).DefaultIfEmpty(-1).Min(); if (top < 0) break; up = Size.Y - 16 - top + 6.5f * k; }
-                if (up < _lift && !fresh && _edge.Any(e => e.Box.Intersects(At(0).Grow(40 * k)))) up = _lift; return _lift = fresh ? up : Mathf.MoveToward(_lift, up, (float)GetProcessDeltaTime() * 300 * k);
+                if (up < _lift && !fresh && _edge.Any(e => e.Box.Intersects(At(0).Grow(40 * k)))) up = _lift; return _lift = fresh || up > _lift ? up : Mathf.MoveToward(_lift, up, (float)GetProcessDeltaTime() * 300 * k);
             }
             if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; int lines = wide > most ? (int)Math.Ceiling(wide / _help.CustomMinimumSize.X) : 1; bool same = lines == _lines; _lines = lines; // a label knows only in the next picture how high its new line makes it
             var place = _strip.GetGlobalRect(); bool covers = _s.Ships.Any(q => q.Node.Visible && Ring(q) is var (mid, r) && mid.DistanceTo(mid.Clamp(place.Position, place.End)) < r); _stripLit = Mathf.MoveToward(_stripLit, covers ? 1 / 3f : 1, (float)GetProcessDeltaTime() * 4); _strip.Modulate = new Color(1, 1, 1, same ? _stripLit : 0); _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k - Step()).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
@@ -140,9 +140,9 @@ public partial class SpaceCommand
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
     const string Tap = "Two-finger tap (or right click)";
     /// <summary>Where the help line stands as a rule: the camera keeps the ships it shows out of it.</summary>
-    Rect2 _helpPlace; int _lines = 1; float _stripLit = 1, _lift; // _lift: how far the line has stepped up
+    public string Helps => _strip.Visible ? _help.Text : ""; Rect2 _helpPlace; int _lines = 1; float _stripLit = 1, _lift; // _lift: how far the line has stepped up
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
-    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * 0.6f / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
     bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
     /// <summary>What the player has done himself, over all battles since the game was started. A line that tells him how goes for good once he has done it three times (57-played-by-hand, point 8); what a line says about the battle stays.</summary>
     static readonly Dictionary<string, int> _done = new(StringComparer.Ordinal); const int Knows = 3;
@@ -151,8 +151,8 @@ public partial class SpaceCommand
     string Help()
     {
         if (Over || _page != null) return ""; if (Opening) return "Any key or click: to your ships."; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. Its bow stays where it looks."); if (_overPanel) return OnPanel();
-        if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
-        if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : _log.Ships[_under].Armoured && _chosen.All(c => _view.Ship(c) is { } own && own.Class.Batteries.All(b => b.Gun == Rules.GunKind.Ciws)) ? " Armour. CIWS only bites the engines, from behind." : How("attack", $" {Tap}: attack it."))}";
+        if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && InPicture(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
+        if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 || _chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == _under) ? "" : _log.Ships[_under].Armoured && _chosen.All(c => _view.Ship(c) is { } own && own.Class.Batteries.All(b => b.Gun == Rules.GunKind.Ciws)) ? " Armour. CIWS only bites the engines, from behind." : How("attack", $" {Tap}: attack it."))}";
         if (_real < _leftUntil && !_eye.Follows) return $"{TacticalLook.KeyLabel(Key.F)}: the camera follows the {Named()}.";
         if (!_host.Paused) return _real < _hintUntil && !_right ? How("hold", "Press with two fingers and hold to see the way first.") : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : "";
         if (_grip is Grip.End or Grip.Point && _drawn) return How("end", "Let go where it should be."); if (_right && _drawn || _grip == Grip.Look && _drawn) return How("look", "Let go: it will look this way.");
@@ -180,7 +180,6 @@ public partial class SpaceCommand
         bool Over(Control c) => c.GetGlobalRect().HasPoint(Pointer);
     }
     readonly List<Tick> _ticks = new();
-    bool Seen(int ship) { var size = GetViewportRect().Size; return new Rect2(Vector2.Zero, size).HasPoint(Screen(_s.Ships[ship].Flight.Place(_clock))); }
     bool _backs;
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
 
@@ -209,7 +208,7 @@ public partial class SpaceCommand
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
-            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
+            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
             _ => s.Motion.Speed == 0 ? "Holding its place" : "Stopping",
         };
     }

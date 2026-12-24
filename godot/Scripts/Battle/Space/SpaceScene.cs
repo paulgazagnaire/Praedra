@@ -12,7 +12,7 @@ public sealed class SpaceShip
     /// <summary>Its own way out of a battle log; null: it lies at Home and sways.</summary>
     public SpaceFlight Flight; public ShaderMaterial Hull, Lit;
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
-    public int Index = -1; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
+    public int Index = -1; public bool InSight = true; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
     public Transform3D? Stands; public float Comes, Goes = 1;
     public Vector3 Forward => -Node.Basis.Z.Normalized();
@@ -364,9 +364,9 @@ public partial class SpaceScene : Node3D
     }
 
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
-    public void Readable(float least, Func<Vector3, bool> open) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; }
-    /// <summary>The names in this picture: whose, and where they lie on the field (x, z), with half their height.</summary>
-    public IEnumerable<(int Ship, Vector2[] Spots, float Half)> Names() { foreach (var (node, spots, half) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half); }
+    public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
+    /// <summary>The names in this picture: whose, where they lie on the field (x, z), with half their height, and how far they have faded in (0 to 1).</summary>
+    public IEnumerable<(int Ship, Vector2[] Spots, float Half, float Lit)> Names() { foreach (var (node, spots, half, lit) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half, lit); }
 
     readonly List<(float Worth, Vector3 At, Vector3 Colour, float Power, float Range)> _wanted = new();
     /// <summary>Real light on the hulls near a fire. The eight most important ones of the moment get one; the gas hears of all of them (SpaceField).</summary>

@@ -50,7 +50,7 @@ public partial class SpaceCommand
             if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Kind.Length / Pixel()) continue;
             float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Kind.Length < size && off <= Near) { least = off; size = s.Kind.Length; best = s.Index; }
         }
-        if (best >= 0) return best; foreach (var (ship, spots, half) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
+        if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
     }
 
     /// <summary>Metres on the field in a point of the window, in the middle of the picture.</summary>
@@ -70,7 +70,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture or InputEventKey { Pressed: true, Echo: false }) Skip(); AcceptEvent(); return; } if (TooLate && e is (InputEventMouseButton or InputEventKey)) { AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
+        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture or InputEventKey { Pressed: true, Echo: false }) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton or InputEventKey)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
@@ -90,6 +90,7 @@ public partial class SpaceCommand
 
     void Button(InputEventMouseButton b)
     {
+        if (b is { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } && JustGone(b.Position)) return; // it was meant for a line of news that is no longer there
         if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) return; // the battle is decided: only the camera is left to move
         switch (b.ButtonIndex)
         {

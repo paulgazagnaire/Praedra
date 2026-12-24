@@ -27,28 +27,32 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : $"engines hit, {s.Hits} of 4"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (!Shown(OnScreen(_s.Ships[d.Ship].Flight.Place(_clock)))) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
+            case Rules.ShipDestroyed d: if (!InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
         }
         void Say(int ship, string what, bool lost = false)
         {
-            if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost) _news.RemoveAll(n => n.Ship == ship);
+            if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost && Reads < 0) _news.RemoveAll(n => n.Ship == ship);
             Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
     }
     void Put(int ship, string text, bool lost)
     {
-        _news.Add((ship, text, _clock, lost)); if (_news.Count > NewsMost) { int k = _news.FindIndex(n => !n.Lost); _news.RemoveAt(Math.Max(0, k)); } // the oldest goes, a lost ship last
+        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes, a lost ship last; but none from there up to where the pointer is
     }
+    /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
+    int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
+    /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
+    bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) ? 0.35f : 1); }
 
     void WriteNews(Overlay on)
     {
-        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > Stays(n)); _newsRows.Clear(); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
         foreach (var n in _news)
         {
             float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = n.Ship < 0 || _log.Ships[n.Ship].Hand ? Ui.You : Orange; bool over = n.Ship >= 0 && n.Ship == _edgeOver; var row = new Rect2(at, new Vector2(wide, high)); _newsRows.Add((n.Ship, row));
             on.DrawRect(row, new Color(Look.Bg, 0.88f * left)); if (over) on.DrawRect(row, new Color(whose, left), false, 1); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(over ? Colors.White : n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall; most = Math.Max(most, wide);
         }
-        _newsBox = new Rect2(16, 16, most, y - 16); static float Stays((int, string, float, bool Lost) n) => n.Lost ? LostStays : NewsStays;
+        _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = new Rect2(16, 16, most, y - 16); static float Stays((int, string, float, bool Lost) n) => n.Lost ? LostStays : NewsStays;
     }
 
     // ---------------------------------------------------------------- the end
