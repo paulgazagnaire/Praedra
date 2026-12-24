@@ -28,7 +28,7 @@ internal sealed class AttackFlights
     public bool Near(SpaceClass c, long d) => d < c.LongReachMm + 2 * Flight.Slide(c, c.TopSpeed) + NearMm;
 
     public long HoldMm(SpaceClass c) => c.GoodRangeMm * _p.HoldPercent / 100;
-    public long BackOffMm(SpaceClass c) => c.GoodRangeMm * _p.BackOffPercent / 100;
+    public long BackOffMm(SpaceClass c) => c.BackOff100(_p) / 100;
     public long PassMm(SpaceClass c) => c.GoodRangeMm * _p.PassPercent / 100;
 
     /// <summary>Where the target is likely to be once this ship has flown <paramref name="far"/> millimetres less than their distance: straight on, but not into a rock.</summary>

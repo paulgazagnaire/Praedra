@@ -79,7 +79,7 @@ public sealed partial class SpaceBattle
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = !fog, fire = false;
+                bool plain = !fog || InBeam(x), fire = false; // rule: m7-space-battle §22.4
                 foreach (var s in _ships)
                 {
                     if (plain) break;

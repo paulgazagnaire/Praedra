@@ -131,7 +131,7 @@ public sealed partial class SpaceBattle
             if (s.JumpAt < 0 && s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M) && CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
             // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
-            else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
+            else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0 && !s.Caught) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
         }
     }
 

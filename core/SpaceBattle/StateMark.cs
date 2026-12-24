@@ -22,6 +22,7 @@ internal struct StateMark
         Add(o.Ship); Add((int)o.Kind); Add(o.Target); Add(o.Facing ?? -1);
         if (o.Shown is { } p) { Add(p.Plan?.Mark ?? 0); Add(p.Ship.Search?.Trials ?? -1); }
         if (o.Kind == SpaceOrderKind.Escort) Add(o.Bearing); else if (o.Kind == SpaceOrderKind.Behaviour) Add((int)o.Behaviour); else if (o.Kind == SpaceOrderKind.Field) Add((int)o.Switch);
+        if (o.Manner != default) Add((int)o.Manner);
         if (o.Points.IsDefault) return;
         Add(o.Points.Length);
         foreach (var (x, y) in o.Points) { Add(x); Add(y); }

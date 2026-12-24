@@ -46,7 +46,7 @@ internal struct Presser
         if (B.MainTicks < 10_000) B.MainTicks++;
         if (B.JetTicks < 10_000) B.JetTicks++;
         thrust = Thrust.None;
-        long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), v = m.Speed, good = _c.GoodRangeMm, near = good * _p.PressToPercent / 100;
+        long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), v = m.Speed, good = _c.GoodRangeMm, near = _c.PressTo100(_p) / 100;
         if (_mode == SlowMode.Run)
         {
             // it flies at the target, breaks off to the side and comes in again. rule: m7-space-battle §10.7
@@ -60,7 +60,7 @@ internal struct Presser
         if (_mode == SlowMode.Press)
         {
             // it stops backing away in time to come to rest at the near end of the press
-            if (d * 100 < good * _p.BackOffPercent) _back = true; else if (d + (_back && !_c.Small ? Flight.Slide(_c, v) : 0) > near) _back = false;
+            if (d * 100 < _c.BackOff100(_p)) _back = true; else if (d + (_back && !_c.Small ? Flight.Slide(_c, v) : 0) > near) _back = false;
             if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000)));
         }
         if (_mode == SlowMode.Run && aimed) wish = _top;

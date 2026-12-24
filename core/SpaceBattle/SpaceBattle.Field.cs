@@ -80,9 +80,9 @@ public sealed partial class SpaceBattle
     private FieldView? FieldOf(SpaceShip s, bool own) => !s.Class.HasField || !own && s.FieldTicks == 0 ? null : new FieldView(own ? s.FieldSwitch : null, s.FieldTicks * FullPower / Data.Params.FieldBuildTicks);
 
     /// <summary>What would hold the count of this ship at the edge now. rule: m7-space-battle §21.1</summary>
-    private JumpHold Holder(SpaceShip s) => _trapped[s.Side].By >= 0 ? JumpHold.Field : JumpHold.None;
+    private JumpHold Holder(SpaceShip s) => _ships[s.Id].Caught ? JumpHold.Beam : _trapped[s.Side].By >= 0 ? JumpHold.Field : JumpHold.None;
 
-    private bool IsKept(int side) => _trapped[side].By >= 0;
+    private bool IsKept(int side) => _trapped[side].By >= 0 || _ships.Any(s => s.Side == side && !s.Gone && s.Caught);
 
     /// <summary>A count that is held stands still, and goes on where it was when nothing holds it any more. rule: m7-space-battle §21.1</summary>
     private void HoldCount(SpaceShip s)
@@ -106,6 +106,7 @@ public sealed partial class SpaceBattle
     private void AddSpecials(ref StateMark h)
     {
         foreach (var s in _ships) if (s.Class.HasField) { h.Add((int)s.FieldSwitch); h.Add(s.FieldTicks); h.Add(s.FieldFor); }
+        foreach (var s in _ships) if (s.BeamTicks > 0) { h.Add(s.BeamTarget); h.Add(s.BeamTicks); }
         foreach (var t in _trapped) if (t.By >= 0) { h.Add(t.By); h.Add(t.Told); }
         for (int side = 0; side < 2; side++) if (_helplessHeld[side] > 0) h.Add(_helplessHeld[side]);
     }

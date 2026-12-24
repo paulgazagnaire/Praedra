@@ -45,6 +45,10 @@ public sealed class SpacePreview
     public int LeavesAt { get; internal set; } = -1;
     /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
     public JumpHold JumpHeld { get; internal set; }
+    /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
+    public bool Caught { get; internal set; }
+    /// <summary>Hold: from when on it would hold its target. rule: m7-space-battle §22.7</summary>
+    public HoldPreview? Holds { get; internal set; }
     /// <summary>Field: what it would do. rule: m7-space-battle §21.4</summary>
     public FieldPreview? Field { get; internal set; }
     /// <summary>The waypoints the plan does not reach yet.</summary>
@@ -52,7 +56,7 @@ public sealed class SpacePreview
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
     public bool Searching => Ship.Search != null;
 
-    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner
         && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
 }
 
@@ -135,6 +139,8 @@ public sealed partial class SpaceBattle
         p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
         p.LeavesAt = LeavesAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
+        p.Caught = real.Caught;
+        p.Holds = o.Manner == AttackManner.Hold ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
     }
 
@@ -148,7 +154,7 @@ public sealed partial class SpaceBattle
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
-    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen", "jump", "nofield" or "broken". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen", "jump", "nofield", "nobeam", "size" or "broken". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
 
     /// <summary>
