@@ -32,10 +32,6 @@ internal sealed class Planner
     private readonly SpaceParams _p;
     private readonly List<Frame> _frames = new();
     private readonly List<Burners> _burners = new();
-    private (Frame[] F, Burners[] B) _halt; // the way to a stop from where the ship is now, for the trials that stop first
-    private (Search? S, int Tick, int Wait) _haltOf;
-    private (Frame[] F, Burners[] B) _turn; // the same for those that turn first. rule: m7-space-battle §7.10
-    private (Search? S, int Tick, Style Style) _turnOf;
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
 
@@ -422,7 +418,7 @@ internal sealed class Planner
     {
         var q = s.Q;
         int to = style.TurnsTo!.Value;
-        if (_turnOf == (s, q.Tick, style)) return _turn;
+        if (s.TurnOf == (q.Tick, style)) return s.Turn;
         var m = q.From;
         var far = new Route(new[] { m.Xmm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Sin(to)) }, new[] { m.Ymm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Cos(to)) }, new[] { true });
         long top = Flight.TopSpeed(q.Class, q.EngineHits);
@@ -439,8 +435,8 @@ internal sealed class Planner
             f.Add(new Frame(m, thrust)); b.Add(pilot.B);
         }
         Steps += f.Count;
-        _turnOf = (s, q.Tick, style);
-        return _turn = (f.ToArray(), b.ToArray());
+        s.TurnOf = (q.Tick, style);
+        return s.Turn = (f.ToArray(), b.ToArray());
     }
 
     /// <summary>The nose, or the stern of a ship that comes stern first, points along the last stretch of its way: its last leg, or its last kilometre when that is a bend.</summary>
@@ -864,7 +860,7 @@ internal sealed class Planner
 
     private (Frame[] F, Burners[] B) Halt(Search s, int wait)
     {
-        if (_haltOf == (s, s.Q.Tick, wait)) return _halt;
+        if (s.HaltOf == (s.Q.Tick, wait)) return s.Halt;
         var q = s.Q;
         var f = new List<Frame>();
         var b = new List<Burners>();
@@ -885,8 +881,8 @@ internal sealed class Planner
         burn.Jets = false; burn.JetTicks = 0;
         for (int k = 0; k < wait; k++) { burn.MainTicks++; burn.JetTicks++; f.Add(new Frame(m, Thrust.None)); b.Add(burn); }
         Steps += f.Count;
-        _haltOf = (s, s.Q.Tick, wait);
-        return _halt = (f.ToArray(), b.ToArray());
+        s.HaltOf = (s.Q.Tick, wait);
+        return s.Halt = (f.ToArray(), b.ToArray());
     }
 
     /// <summary>Only the braking to a stop, for a ship that has no way yet.</summary>
