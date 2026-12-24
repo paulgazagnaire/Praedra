@@ -46,10 +46,19 @@ garrison ruleset (default Classic).
 ## `space`: the space battle in free flight
 
 ```
-dotnet run --project sim -- space run [--scene first] [--seed 1] [--ticks 1800] [--log <file>]
-dotnet run --project sim -- space film [--out space-film.html] [--only <part of a run's name>]
+dotnet run --project sim -- space run    [--scene first] [--seed 1] [--hand script] [--set <Name>=<value>,...] [--log <file>]
+dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--battles 100] [--seed 1] [--set <Name>=<value>,...] [--threads <n>]
+dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
+dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
 
-`run` flies one scene of `data/design/space-scenes.csv` (m7-space-battle) with both sides on attack and writes its log (§16). No guns yet. `film` flies the
-duel of the first scene and a set of single manoeuvres and writes one web page that plays them from above, at true speed or four times as fast. It opens with
-the duel; the single runs are folded away below it.
+`run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`) to its end and writes
+its log (§16). The Collective is led by the simple enemy (§18). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy
+with every ship, `script` is the simple enemy on the Hand's side. `--set` changes numbers and switches of `space-battle.csv` for this run, for example
+`PressPercent=0,VolleyFire=true`.
+
+`fights` fights many battles, each from slightly different places, and prints who won, how long they took, the longest silence, the damage of each side, ships
+lost, laps, slowed attacks, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with `--threads 1`).
+
+`battle` writes one web page that plays whole battles from above: shells, shields, damage, and what each side sees. `film` writes one with the movement
+alone: the duel of the first scene without guns, and a set of single manoeuvres folded away below it.

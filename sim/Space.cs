@@ -4,12 +4,19 @@ using Praedra.Core.SpaceBattle;
 
 // `sim space`: the free-flight space battle (m7-space-battle) headless. `run` writes the log of one battle, `film` one web page that plays a set of
 // runs from above. Both only give orders and read what the core writes. rule: m7-space-battle §16, §17.5
-internal static class SpaceCmd
+internal static partial class SpaceCmd
 {
     public const string Usage = """
-          dotnet run --project sim -- space run  [--scene first] [--seed 1] [--ticks 1800] [--log <file>]
-          dotnet run --project sim -- space film [--out space-film.html] [--only <part of a run's name>]
-        space run fights the scene with every ship on attack (no guns yet: flight only) and writes the log (JSON lines, m7-space-battle §16).
+          dotnet run --project sim -- space run    [--scene first] [--seed 1] [--hand script] [--set <Name>=<value>,...] [--log <file>]
+          dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--battles 100] [--set <Name>=<value>,...] [--threads <n>]
+          dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
+          dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
+        space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
+        idle (no orders), nearest (every ship attacks the nearest enemy) or script (as the enemy).
+        --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
+        space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
+        (true only with --threads 1).
+        space battle writes one self-contained web page that plays whole battles: shells, shields, and what each side sees.
         space film writes one self-contained web page that plays each ship's manoeuvres, the rocks, the crossing and the duel without guns.
         """;
 
@@ -22,8 +29,10 @@ internal static class SpaceCmd
     public static int Run(string[] a)
     {
         if (a.Length > 0 && a[0] == "run") return RunOne(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "fights") return Fights(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "battle") return Battles(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "film") return Film(a.Skip(1).ToArray());
-        throw new ArgumentException("space needs run or film.");
+        throw new ArgumentException("space needs run, fights, battle or film.");
     }
 
     private static Dictionary<string, string> Options(string[] a, params string[] known)
@@ -40,35 +49,113 @@ internal static class SpaceCmd
 
     private static string DesignDir => Path.Combine(Praedra.Core.Setup.GameData.FindRepoRoot(), "data", "design");
 
+    private static int Whole(Dictionary<string, string> o, string name, int otherwise) =>
+        !o.TryGetValue(name, out var text) ? otherwise : int.TryParse(text, out int n) && n > 0 ? n : throw new ArgumentException($"{name} needs a whole number above 0, not '{text}'.");
+    private static ulong Seed(Dictionary<string, string> o) =>
+        ulong.TryParse(o.GetValueOrDefault("--seed", "1"), out ulong seed) ? seed : throw new ArgumentException($"--seed needs a whole number, not '{o["--seed"]}'.");
+
+    /// <summary>The numbers of the data file, some of them changed: Name=value, with the names of <see cref="SpaceParams"/>.</summary>
+    private static SpaceData Data(string changes)
+    {
+        if (changes == "") return SpaceData.Default;
+        var p = SpaceData.Default.Params with { };
+        foreach (string change in changes.Split(','))
+        {
+            int cut = change.IndexOf('=');
+            var number = cut < 0 ? null : typeof(SpaceParams).GetProperty(change[..cut]);
+            if (number == null) throw new ArgumentException($"--set needs <Name>=<value> with a name of {SpaceParams.File}, not '{change}'.");
+            string value = change[(cut + 1)..];
+            if (number.PropertyType == typeof(bool) && bool.TryParse(value, out bool on)) number.SetValue(p, on);
+            else if (number.PropertyType == typeof(int) && int.TryParse(value, out int n)) number.SetValue(p, n);
+            else throw new ArgumentException($"'{value}' is no value for {number.Name}.");
+        }
+        return SpaceData.Load(Path.GetDirectoryName(DesignDir)!, p);
+    }
+
+    /// <summary>Who leads the Hand. Idle: nobody gives an order, the ships do what they do by themselves.</summary>
+    private static ISpaceCommander? Hand(string who) => who switch
+    {
+        "idle" => null,
+        "nearest" => new NearestPlayer(),
+        "script" => new SimpleEnemy(0),
+        _ => throw new ArgumentException($"Unknown leader '{who}'."),
+    };
+
+    /// <summary>One battle to its end; the Collective is always led by the script. rule: m7-space-battle §18</summary>
+    private static SpaceBattle Fight(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, bool log, Action<SpaceBattle>? stepped = null, Action? before = null)
+    {
+        var b = SpaceBattle.Create(scene, data, seed, log);
+        var leaders = new[] { hand, new SimpleEnemy(1) };
+        while (b.Result == null)
+        {
+            before?.Invoke();
+            b.Step();
+            stepped?.Invoke(b);
+            for (int side = 0; side < 2; side++)
+                if (leaders[side] is { } leader) foreach (var order in leader.Think(b.View(side))) b.Submit(order);
+        }
+        return b;
+    }
+
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--ticks", "--log");
-        var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
-        ulong seed = ulong.Parse(o.GetValueOrDefault("--seed", "1"));
-        var b = Duel(scene, seed, int.Parse(o.GetValueOrDefault("--ticks", "1800")), out _);
+        var o = Options(a, "--scene", "--seed", "--hand", "--set", "--log");
+        var b = Fight(SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first")), Data(o.GetValueOrDefault("--set", "")), Seed(o), Hand(o.GetValueOrDefault("--hand", "script")), true);
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
-        Console.WriteLine($"{b.Tick} ticks, plans {string.Join(" ", Enum.GetValues<PlanKind>().Select(k => $"{k} {b.PlansByKind[(int)k]}"))}, hash {b.StateHash():X16}");
-        foreach (var s in b.Ships) Console.WriteLine($"  {s.Class.Name}: at {s.Motion.Xmm / 1000}, {s.Motion.Ymm / 1000} m, {s.Motion.Speed / 100_000} m/s, held back {s.TimesHeld} times");
+        Console.WriteLine($"{Outcome(b)} after {b.Tick / 10.0:F1} s ({b.Result!.Reason}), longest silence {b.Result.LongestSilence / 10.0:F1} s, hash {b.StateHash():X16}");
+        foreach (var s in b.Ships)
+            Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"destroyed at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
+                + $"{s.Tally.Hit} on their way to hit, {s.Tally.TakenByRock} taken by a rock, {s.Tally.Bounced} bounced off; damage {s.Tally.ShieldDone / 1000} to shields, {s.Tally.HullDone / 1000} to hulls");
         return 0;
     }
 
-    // ---- the film
+    private static string Outcome(SpaceBattle b) => b.Result!.Winner switch { 0 => "The Hand wins", 1 => "The Collective wins", _ => "Nobody wins" };
+
+    // ---- the films
+
+    /// <summary>One battle of the film of battles. Pair: battles with the same name here are played side by side.</summary>
+    private sealed record Battle_(string Pair, string Name, string Note, string Scene, string Set);
+
+    private static int Battles(string[] a)
+    {
+        var o = Options(a, "--out", "--seed");
+        ulong seed = Seed(o);
+        const string press = "Without and with pressing forward";
+        var battles = new Battle_[]
+        {
+            new("", "Our scene", "Mandate and Writ against Rake and Wasp. The same simple script leads both sides. The Writ stays with the Mandate, the Wasp with the Rake, until a shield is down.", "first", ""),
+            new(press, "The Mandate holds its place (PressPercent 0)", "The same battle twice, only the Mandate differs. Look at 'nose off target' in the table.", "first", "PressPercent=0"),
+            new(press, "The Mandate presses forward (PressPercent 40)", "", "first", "PressPercent=40"),
+            new("", "Rake and three Wasps", "The same Mandate and Writ against a Rake with three Wasps.", "three-wasps", ""),
+        };
+        var js = battles.Select(r =>
+        {
+            var b = Fight(SpaceScene.Load(DesignDir, r.Scene), Data(r.Set), seed, new SimpleEnemy(0), true);
+            Console.WriteLine($"{r.Name}: {Outcome(b)} after {b.Tick / 10.0:F1} s");
+            int contact = b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min();
+            return $"{{\"pair\":\"{r.Pair}\",\"name\":\"{r.Name}\",\"note\":\"{r.Note}\",\"contact\":{contact},{Lines(b)}}}";
+        }).ToList();
+        return Page("space-battle-film.html", o.GetValueOrDefault("--out", "space-battle-film.html"), js);
+    }
 
     private static int Film(string[] a)
     {
         var o = Options(a, "--out", "--only");
-        string only = o.GetValueOrDefault("--only", ""), file = o.GetValueOrDefault("--out", "space-film.html");
-        var runs = Runs(only).ToList();
-        var js = new StringBuilder("[");
-        foreach (var r in runs)
+        var js = Runs(o.GetValueOrDefault("--only", "")).Select(r =>
         {
-            if (js.Length > 1) js.Append(",\n");
-            js.Append($"{{\"group\":\"{r.Group}\",\"row\":\"{r.Row}\",\"name\":\"{r.Name}\",\"note\":\"{r.Note}\",\"contact\":{r.Contact},\"log\":[").AppendJoin(",\n", r.Battle.Log!.Lines).Append("]}");
             Console.WriteLine($"{r.Group} | {r.Row} | {r.Name}: {r.Battle.Tick / 10.0:F1} s");
-        }
-        js.Append(']');
-        using var s = typeof(SpaceCmd).Assembly.GetManifestResourceStream("space-film.html")!;
-        string page = new StreamReader(s).ReadToEnd().Replace("/*RUNS*/[]", js.ToString());
+            return $"{{\"group\":\"{r.Group}\",\"row\":\"{r.Row}\",\"name\":\"{r.Name}\",\"note\":\"{r.Note}\",\"contact\":{r.Contact},{Lines(r.Battle)}}}";
+        }).ToList();
+        return Page("space-film.html", o.GetValueOrDefault("--out", "space-film.html"), js);
+    }
+
+    private static string Lines(SpaceBattle b) => "\"log\":[" + string.Join(",\n", b.Log!.Lines) + "]";
+
+    /// <summary>The page with these runs written into it.</summary>
+    private static int Page(string name, string file, List<string> runs)
+    {
+        using var s = typeof(SpaceCmd).Assembly.GetManifestResourceStream(name)!;
+        string page = new StreamReader(s).ReadToEnd().Replace("/*RUNS*/[]", "[" + string.Join(",\n", runs) + "]");
         File.WriteAllText(file, page);
         Console.WriteLine($"{runs.Count} runs, {page.Length / 1024} KB: {file}");
         return 0;
@@ -76,14 +163,14 @@ internal static class SpaceCmd
 
     private static IEnumerable<Run_> Runs(string only)
     {
-        var data = SpaceData.Default;
+        var data = Data("Guns=false,Fog=false"); // flight only: everybody is seen, nobody fires
         var first = SpaceScene.Load(DesignDir, "first");
         var open = new SpaceScene("open", first.RadiusMm, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceStart>.Empty);
         bool Wanted(string name) => name.Contains(only, StringComparison.OrdinalIgnoreCase);
         const string duel = "The duel without guns", alone = "Each ship alone", rocks = "Rocks and each other";
         if (Wanted("duel"))
         {
-            var b = Duel(first, 1, DuelTicks, out int contact);
+            var b = Duel(first, data, out int contact);
             yield return new(duel, "All four", "The duel", "Mandate against Rake, Writ against Wasp. Everybody attacks, everybody is seen, nobody fires yet.", b, contact);
         }
         foreach (string ship in first.Ships.Select(s => s.Class))
@@ -136,24 +223,24 @@ internal static class SpaceCmd
     {
         do b.Step(); while (b.Tick < LongestTicks && b.Ships.Any(s => s.CurrentPlan != null || s.Motion.Speed > 0));
         for (int k = 0; k < SettleTicks; k++) b.Step();
-        b.Log!.End(b, "none", "cap");
+        b.Log!.End(b);
         return b;
     }
 
     /// <summary>Every ship attacks the enemy that stands against it in the scene: first against first.</summary>
-    private static SpaceBattle Duel(SpaceScene scene, ulong seed, int ticks, out int contact)
+    private static SpaceBattle Duel(SpaceScene scene, SpaceData data, out int contact)
     {
-        var b = SpaceBattle.Create(scene, SpaceData.Default, seed, true);
+        var b = SpaceBattle.Create(scene, data, 1, true);
         var sides = b.Ships.GroupBy(s => s.Side).OrderBy(g => g.Key).Select(g => g.ToList()).ToList();
         for (int side = 0; side < sides.Count && sides.Count == 2; side++)
             for (int k = 0; k < sides[side].Count; k++) b.Submit(SpaceOrder.Attack(sides[side][k].Id, sides[1 - side][k % sides[1 - side].Count].Id));
         contact = -1;
-        while (b.Tick < ticks)
+        while (b.Tick < DuelTicks)
         {
             b.Step();
             if (contact < 0 && b.Ships.Any(s => s.CurrentOrder is { Target: >= 0 } o && SpaceMath.Length(b.Ships[o.Target].Motion.Xmm - s.Motion.Xmm, b.Ships[o.Target].Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm)) contact = b.Tick;
         }
-        b.Log!.End(b, "none", "cap");
+        b.Log!.End(b);
         return b;
     }
 }

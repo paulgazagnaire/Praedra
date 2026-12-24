@@ -32,6 +32,7 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
 internal struct Pilot
 {
     // The feel of the helm, in ticks and percent. DEFAULT, tuned in step 2. rule: m7-space-battle §7.2
+    // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const int JetTime = 10, MainTime = 5;                       // an error is taken out over this many ticks
     private const int MainOnPercent = 10, JetsOnPercent10 = 25;         // lit above this share of top speed (jets in tenths of a percent)
     private const int MainOffPercent10 = 5, JetsOffPercent10 = 3;       // dark below this, tenths of a percent
@@ -149,7 +150,7 @@ internal struct Pilot
         long along = (m.VX * dx + m.VY * dy) / d, across = (m.VX * dy - m.VY * dx) / d;
         long brakeFrom = left * 1000 - v; // where the ship will be after this tick
         // the last brake: just the strength that ends on the point. rule: m7-space-battle §7.2
-        long need = brakeFrom <= 0 ? _c.Push : (long)((Int128)v * v / (2 * brakeFrom));
+        long need = brakeFrom <= 0 ? _c.Push : v * v / (2 * brakeFrom);
         if (!_braking && v > 0 && need >= _c.Push * BrakePercent / 100) _braking = true;
         if (_braking)
         {
@@ -168,7 +169,7 @@ internal struct Pilot
         // a tight bend: ask for less speed while the way is far off. rule: m7-space-battle §7.3
         bool bend = v > _top / 50 && along * 1000 < v * 866;
         if (bend) wish = Math.Min(wish, _top * _s.BendPercent / 100);
-        long fast = SpaceMath.Root((long)((Int128)2 * _c.Push * BrakePercent / 100 * left * 1000));
+        long fast = SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * left * 1000);
         wish = Math.Min(wish, fast);
         // what is missing, in the frame of the ship's own way: back (plus = too fast) and to the side
         long backV, sideV, wx = wish * dx / d, wy = wish * dy / d;
@@ -270,7 +271,7 @@ internal struct Pilot
         }
         nose = m.H;
         long along = d == 0 ? -1 : (m.VX * (dx / 100) + m.VY * (dy / 100)) / Math.Max(1, d / 100), rest = d * 1000 - v;
-        long need = along < 0 || rest <= 0 ? _c.Push : (long)((Int128)v * v / (2 * rest));
+        long need = along < 0 || rest <= 0 ? _c.Push : v * v / (2 * rest);
         if (v > 0 && need >= _c.Push * BrakePercent / 100) _braking = true;
         if (_braking)
         {
@@ -281,7 +282,7 @@ internal struct Pilot
             if (v <= Math.Max(b, _c.Push / 20)) _straight = false;
             return true;
         }
-        long lack = Math.Min(_cruise, SpaceMath.Root((long)((Int128)2 * _c.Push * BrakePercent / 100 * d * 1000))) - v;
+        long lack = Math.Min(_cruise, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * d * 1000)) - v;
         if (!B.Main && v == 0) Light(ref B.Main, ref B.MainTicks);
         if (B.Main && B.MainTicks >= _p.MinBurnTicks && lack * 1000 < _top * MainOffPercent10) Dark(ref B.Main, ref B.MainTicks);
         if (B.Main)

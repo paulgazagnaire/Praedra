@@ -6,9 +6,11 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 internal struct Rounder
 {
+    // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const int SlackPercent = 10;       // of good range: the burn ends when the way ahead passes this near to the wanted distance
     private const int FastPercent = 85;        // of top speed: below it the burn goes on,
     private const int FastEnoughPercent = 60;  // unless the ship is near and its way ahead passes nearer than wanted
+    private const int SlowPercent = 50;        // slower than this it does not glide, however well the way ahead fits: it would hang there
     private const int FlankPercent = 135;      // of good range: inside it the flank is on the target, outside the nose leads the way
     private const int LightDegrees = 60;       // the main engines light when the nose is within this angle of the wanted way
     private const int TurnBackDegrees = 100;   // a wanted way further round than this is a turn back
@@ -46,12 +48,12 @@ internal struct Rounder
         long rx = m.VX - t.VX, ry = m.VY - t.VY, r = SpaceMath.Length(rx, ry), good = _c.GoodRangeMm;
         int bearing = SpaceMath.Direction(dx, dy);
         // how far it would pass the target on the wanted side if both flew straight on
-        long miss = r == 0 ? 0 : (long)(((Int128)dx * ry - (Int128)dy * rx) / r) * Side;
-        bool ahead = (Int128)dx * rx + (Int128)dy * ry > 0;
+        long miss = r == 0 ? 0 : (dx * ry - dy * rx) / r * Side;
+        bool ahead = dx * rx + dy * ry > 0;
         bool fits = ahead && miss * 100 >= good * _p.PassNearPercent && miss * 100 <= good * _p.PassFarPercent;
         bool done = (!B.Main || B.MainTicks >= _p.MinBurnTicks) && (!B.Jets || B.JetTicks >= _p.MinBurnTicks);
         bool rested = (B.Main || B.MainTicks >= _p.MinDarkTicks) && (B.Jets || B.JetTicks >= _p.MinDarkTicks);
-        if (Gliding && !fits && rested && (ahead || d * 100 > good * _p.PassFarPercent))
+        if (Gliding && rested && (v * 100 < _top * SlowPercent || !fits && (ahead || d * 100 > good * _p.PassFarPercent)))
         {
             Gliding = false;
             if (!ahead && ++_burns == _changeAt) Side = -Side;

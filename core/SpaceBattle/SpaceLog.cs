@@ -11,7 +11,6 @@ public sealed class SpaceLog
     private const int WayEvery = 5; // rule: m7-space-battle §16.5 (plan)
 
     private readonly List<string> _lines = new();
-    private readonly List<string> _events = new(); // of the tick that is running
 
     public IReadOnlyList<string> Lines => _lines;
 
@@ -30,7 +29,9 @@ public sealed class SpaceLog
             s.Append("{\"id\":").Append(x.Id).Append(",\"cls\":\"").Append(c.Name).Append("\",\"side\":\"").Append(c.Side == 0 ? "Hand" : "Collective")
                 .Append("\",\"kind\":\"ship\",\"length\":").Append(c.LengthMm).Append(",\"width\":").Append(c.WidthMm).Append(",\"topSpeed\":").Append(Speed(c.TopSpeed))
                 .Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
-                .Append(",\"shield\":").Append(c.ShieldMilli).Append(",\"turrets\":[],\"batteries\":[]}"); // guns come in step 3
+                .Append(",\"shield\":").Append(c.ShieldMilli).Append(",\"turrets\":[").AppendJoin(',', c.Turrets.Select(t => $"{{\"id\":\"{t.Id}\",\"at\":[{t.AlongMm},{t.AcrossMm}],\"on\":\"{t.On}\"}}"))
+                .Append("],\"batteries\":[").AppendJoin(',', c.Batteries.Select(g => $"{{\"gun\":\"{Low(g.Gun)}\",\"arc\":\"{Low(g.Arc)}\",\"reach\":{g.ReachMm},\"reload\":{g.ReloadTicks},"
+                    + $"\"turns\":[{string.Join(',', g.Turns)}],\"mounts\":[{string.Join(',', g.Mounts.Select(m => $"\"{c.Turrets[m].Id}\""))}]}}")).Append("]}");
         }
         _lines.Add(s.Append("]}").ToString());
 
@@ -52,50 +53,71 @@ public sealed class SpaceLog
     private static long Speed(long v) => v / 100;
     private static int Angle(int a) => a / 1000;
 
-    internal void StepLine(SpaceBattle b)
+    private static string Low<T>(T name) where T : struct, Enum => name.ToString().ToLowerInvariant();
+
+    /// <summary>One row for each unit that is still there, then the events of this tick in the order they happened. rule: m7-space-battle §16.4</summary>
+    internal void StepLine(SpaceBattle b, IEnumerable<SpaceEvent> events)
     {
         var s = new StringBuilder();
         s.Append("{\"t\":").Append(b.Tick).Append(",\"s\":[");
+        bool first = true;
         foreach (var x in b.Ships)
         {
+            if (x.Gone) continue;
             var m = x.Motion;
             long jet = x.Thrust.Jet;
-            if (x.Id > 0) s.Append(',');
+            if (!first) s.Append(',');
+            first = false;
             s.Append('[').Append(x.Id).Append(',').Append(m.Xmm).Append(',').Append(m.Ymm).Append(',').Append(Angle(m.H)).Append(',').Append(Speed(m.VX)).Append(',')
                 .Append(Speed(m.VY)).Append(',').Append(x.Thrust.Main * 1000 / x.Class.Push).Append(',')
                 .Append(jet == 0 ? 0 : Angle(SpaceMath.Direction(x.Thrust.JetX, x.Thrust.JetY))).Append(',').Append(Math.Min(1000, jet * 1000 / x.Class.Push)).Append(',')
-                .Append(m.W / 100).Append(',').Append(x.Class.HullMilli).Append(',').Append(x.Class.ShieldMilli).Append(",3,").Append(x.EnginesOut ? 4 : 0).Append(']');
+                .Append(m.W / 100).Append(',').Append(x.Hull).Append(',').Append(x.Shield).Append(',').Append(x.SeenBy).Append(',').Append(x.State).Append(']');
         }
         _lines.Add(s.Append("]}").ToString());
-        _lines.AddRange(_events);
-        _events.Clear();
+        foreach (var e in events) _lines.Add(Line(e));
     }
 
     private static string Places(IEnumerable<(long X, long Y)> p) => "[" + string.Join(",", p.Select(q => $"[{q.X},{q.Y}]")) + "]";
+    private static string Side(int side) => side switch { 0 => "Hand", 1 => "Collective", _ => "none" };
 
-    internal void Ordered(SpaceBattle b, SpaceOrder o)
+    /// <summary>One event as a line. rule: m7-space-battle §16.5</summary>
+    private static string Line(SpaceEvent x) => $"{{\"t\":{x.Tick},\"e\":" + x switch
+    {
+        OrderTaken e => $"\"order\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\"{Details(e.Order)}{(e.CannotHurt ? ",\"note\":\"shield\"" : "")}}}",
+        OrderRefused e => $"\"refused\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
+        OrderEnded e => $"\"orderend\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
+        PlanMade e => $"\"plan\",\"id\":{e.Ship},\"why\":\"{Low(e.Why)}\",\"back\":{(e.Plan.Astern ? "true" : "false")},\"rest\":[{e.Plan.Rest.Xmm},{e.Plan.Rest.Ymm},{Angle(e.Plan.Rest.H)}],\"arrive\":{e.Plan.Arrive},\"way\":[{Way(e.Plan)}]}}",
+        PlanDone e => $"\"plan\",\"id\":{e.Ship},\"why\":\"done\",\"back\":false,\"rest\":[{e.At.Xmm},{e.At.Ymm},{Angle(e.At.H)}],\"arrive\":{e.Tick},\"way\":[]}}",
+        TurretAims e => $"\"aim\",\"id\":{e.Ship},\"mount\":\"{e.Mount}\",\"target\":{e.Target}}}",
+        TurnFired e => $"\"fire\",\"n\":{e.N},\"id\":{e.Ship},\"gun\":\"{Low(e.Gun)}\",\"arc\":\"{Low(e.Arc)}\",\"mount\":\"{e.Mount}\",\"target\":{e.Target},\"land\":{e.Land},\"to\":[{e.ToX},{e.ToY}],"
+            + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}]"))}]}}",
+        TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
+        ShieldChanged e => $"\"shield\",\"id\":{e.Ship},\"up\":{(e.Up ? 1 : 0)}}}",
+        SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits}}}",
+        SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
+        GasChanged e => $"\"gas\",\"id\":{e.Ship},\"in\":{(e.In ? 1 : 0)}}}",
+        ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By}}}",
+        BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",
+        _ => throw new ArgumentException($"No line for {x.GetType().Name}."),
+    };
+
+    private static string Details(SpaceOrder o)
     {
         string more = o.Points.IsDefaultOrEmpty ? "" : ",\"to\":" + Places(o.Points);
         if (o.Target >= 0) more += $",\"target\":{o.Target}";
         if (o.Facing is int f) more += $",\"face\":{Angle(f)}";
-        _events.Add($"{{\"t\":{b.Tick},\"e\":\"order\",\"id\":{o.Ship},\"order\":\"{o.Kind.ToString().ToLowerInvariant()}\"{more}}}");
+        if (o.Kind == SpaceOrderKind.Behaviour) more += $",\"behaviour\":\"{Low(o.Behaviour)}\"";
+        return more;
     }
 
-    internal void Refused(SpaceBattle b, SpaceOrder o, string why) =>
-        _events.Add($"{{\"t\":{b.Tick},\"e\":\"refused\",\"id\":{o.Ship},\"order\":\"{o.Kind.ToString().ToLowerInvariant()}\",\"why\":\"{why}\"}}");
-
-    internal void Planned(SpaceBattle b, SpaceShip x, Plan p, PlanReason why)
+    private static string Way(Plan p)
     {
         var way = new List<string>();
         for (int k = 0; k < p.Frames.Length; k++)
             if (k % WayEvery == 0 || k == p.Frames.Length - 1) way.Add($"[{p.Start + k + 1},{p.Frames[k].M.Xmm},{p.Frames[k].M.Ymm},{Angle(p.Frames[k].M.H)}]");
-        var r = p.Rest;
-        _events.Add($"{{\"t\":{b.Tick},\"e\":\"plan\",\"id\":{x.Id},\"why\":\"{why.ToString().ToLowerInvariant()}\",\"back\":{(p.Astern ? "true" : "false")},\"rest\":[{r.Xmm},{r.Ymm},{Angle(r.H)}],\"arrive\":{p.Arrive},\"way\":[{string.Join(",", way)}]}}");
+        return string.Join(",", way);
     }
 
-    internal void PlanDone(SpaceBattle b, SpaceShip x) =>
-        _events.Add($"{{\"t\":{b.Tick},\"e\":\"plan\",\"id\":{x.Id},\"why\":\"done\",\"back\":false,\"rest\":[{x.Motion.Xmm},{x.Motion.Ymm},{Angle(x.Motion.H)}],\"arrive\":{b.Tick},\"way\":[]}}");
-
-    /// <summary>The last line. rule: m7-space-battle §16.1</summary>
-    public void End(SpaceBattle b, string winner, string reason) => _lines.Add($"{{\"t\":{b.Tick},\"e\":\"end\",\"winner\":\"{winner}\",\"reason\":\"{reason}\"}}");
+    /// <summary>The last line of a log that is cut before the battle is over. rule: m7-space-battle §16.1</summary>
+    public void End(SpaceBattle b) { if (b.Result == null) _lines.Add(Line(new BattleEnded(b.Tick, -1, SpaceEndReason.Cap))); }
 }

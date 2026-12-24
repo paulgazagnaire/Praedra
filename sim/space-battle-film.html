@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle film: shells, shields and sight from above</title>
+<style>
+body { font: 14px sans-serif; margin: 12px; background: #fff; color: #000; }
+#films { display: flex; gap: 10px; flex-wrap: wrap; }
+.film canvas { border: 1px solid #888; background: #10141e; display: block; max-width: 100%; }
+button { font: inherit; margin: 1px; }
+button.on { font-weight: bold; outline: 2px solid #06c; }
+td, th { text-align: left; padding: 1px 8px 1px 0; vertical-align: top; }
+#bar { width: 100%; }
+p { max-width: 900px; margin: 6px 0; }
+</style>
+</head>
+<body>
+<div id="picks"></div>
+<p id="note"></p>
+<div><button id="play">Pause</button> <button id="again">From the start</button> <button id="contact">From first sight</button>
+<button id="s1">1x</button> <button id="s2">2x</button> <button id="s4">4x</button> &nbsp;
+<button id="v2">Show everything</button> <button id="v0">What you see</button> <button id="v1">What the enemy sees</button>
+<label><input type="checkbox" id="field"> whole field</label> <b id="clock"></b></div>
+<input type="range" id="bar" min="0" value="0">
+<div id="films"></div>
+<p>Blue = yours, orange = the enemy. The light area is what that side sees; a ship outside it is not drawn when you show one side, a hollow outline is where it was last seen.
+Yellow and red streaks = heavy shells, they fly 1.1 km a second. Thin lines = pulse guns and CIWS. Blue flash = shield, orange flash = hull, grey = bounced off. The two bars at a ship are shield (blue) and hull (green).
+White dot = nose, white-blue flame = main engines, dashed line = the way it plans to fly. Grey = rock, green haze = gas. The faint dots are 1 km apart.</p>
+<script>
+"use strict";
+const runs = /*RUNS*/[];
+const $ = id => document.getElementById(id);
+const colour = { Mandate: "#5aa9ff", Writ: "#9fd0ff", Rake: "#ff9a3c", Wasp: "#ffd08a" };
+let shown = [], time = 0, speed = 2, playing = true, last = 0, view = 2;
+
+// a ship at this tick, or as it was last
+const row = (run, id, t) => { for (let k = Math.min(t, run.end); k >= 0; k--) if (run.steps[k][id]) return run.steps[k][id]; };
+
+for (const r of runs) {
+  r.head = r.log[0]; r.steps = []; r.fire = []; r.plans = []; r.gone = {}; r.orders = []; r.marks = [];
+  const fires = {};
+  for (let i = 1; i < r.log.length; i++) {
+    const e = r.log[i];
+    if (e.s) { const all = []; for (const u of e.s) all[u[0]] = u; r.steps.push(all); }
+    else if (e.e === "fire") { r.fire.push(e); fires[e.n] = e; }
+    else if (e.e === "land") { if (fires[e.n]) fires[e.n].down = e; }
+    else if (e.e === "plan") r.plans.push(e);
+    else if (e.e === "destroyed") r.gone[e.id] = e.t;
+    else if (e.e === "order" || e.e === "orderend") r.orders.push(e);
+    else if (e.e === "system") r.marks.push(e);
+    else if (e.e === "end") r.over = e;
+  }
+  r.log = null;
+  r.end = r.steps.length - 1;
+  // where each turret stood when it fired
+  for (const e of r.fire) {
+    const s = row(r, e.id, e.t), m = r.head.ships[e.id].turrets.find(t => t.id === e.mount), a = s[3] / 1000 * Math.PI / 180;
+    e.from = [s[1] + m.at[0] * Math.sin(a) + m.at[1] * Math.cos(a), s[2] + m.at[0] * Math.cos(a) - m.at[1] * Math.sin(a)];
+  }
+  // a calm camera: what holds all ships, averaged over a few seconds
+  const raw = [];
+  for (let k = 0; k <= r.end; k += 10) {
+    const u = r.steps[k].filter(Boolean), x = u.map(q => q[1]), y = u.map(q => q[2]);
+    raw.push([(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2, Math.max(2600e3, Math.max(Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)) / 2 + 900e3)]);
+  }
+  r.box = raw.map((_, i) => { const w = raw.slice(Math.max(0, i - 6), i + 7); return [0, 1, 2].map(k => w.reduce((s, q) => s + q[k], 0) / w.length); });
+}
+
+const mix = (a, b, f) => a + (b - a) * f, turn = (a, b, f) => a + (((b - a) % 360000 + 540000) % 360000 - 180000) * f;
+
+function pick(i) {
+  const pair = runs[i].pair;
+  shown = runs.filter((r, k) => pair ? r.pair === pair : k === i);
+  $("films").innerHTML = shown.map((r, k) => '<div class="film"><b>' + r.name + '</b><canvas width="' + (pair ? 680 : 900) + '" height="' + (pair ? 680 : 900) + '"></canvas><table></table></div>').join("");
+  shown.forEach((r, k) => { r.cv = $("films").children[k].querySelector("canvas"); r.table = $("films").children[k].querySelector("table"); });
+  $("note").textContent = runs[i].note; $("bar").max = Math.max(...shown.map(r => r.end));
+  time = 0; playing = true;
+  document.querySelectorAll("button[data-i]").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
+  labels();
+}
+function labels() {
+  $("play").textContent = playing ? "Pause" : "Play";
+  for (const s of [1, 2, 4]) $("s" + s).classList.toggle("on", speed === s);
+  for (const v of [0, 1, 2]) $("v" + v).classList.toggle("on", view === v);
+}
+
+// what a ship sees: the same rays as the rule (a ray every 2 degrees and three at each edge of a rock or a cloud)
+function outline(head, u, s) {
+  const inGas = head.gas.filter(q => q.circles.some(c => Math.hypot(c[0] - u.x, c[1] - u.y) < c[2]));
+  const range = inGas.length ? s.sight / 4 : s.sight, circles = head.rocks.concat(head.gas.filter(q => !inGas.includes(q))).flatMap(q => q.circles);
+  const near = circles.map(c => ({ dx: c[0] - u.x, dy: c[1] - u.y, r: c[2] })).filter(c => { c.d = Math.hypot(c.dx, c.dy); return c.d > c.r && c.d - c.r < range; });
+  const rays = [];
+  for (let a = 0; a < 360; a += 2) rays.push(a);
+  for (const c of near) { const m = Math.atan2(c.dx, c.dy) * 180 / Math.PI, h = Math.asin(c.r / c.d) * 180 / Math.PI; for (const q of [-1, 1]) for (const e of [-.01, 0, .01]) rays.push((m + q * h + e + 360) % 360); }
+  rays.sort((a, b) => a - b);
+  return rays.map(a => {
+    const ux = Math.sin(a * Math.PI / 180), uy = Math.cos(a * Math.PI / 180);
+    let far = range;
+    for (const c of near) { const ahead = c.dx * ux + c.dy * uy, beside = Math.abs(c.dx * uy - c.dy * ux); if (ahead > 0 && beside < c.r) far = Math.min(far, Math.max(0, ahead - Math.sqrt(c.r * c.r - beside * beside))); }
+    return [u.x + far * ux, u.y + far * uy];
+  });
+}
+
+function draw(run) {
+  const cv = run.cv, g = cv.getContext("2d"), T = Math.min(time, run.end), k = Math.floor(T), f = T - k, A = run.steps[k], B = run.steps[Math.min(k + 1, run.end)];
+  const W = cv.width, R = run.head.field.radius, i = Math.min(Math.floor(k / 10), run.box.length - 1), j = Math.min(i + 1, run.box.length - 1), q = (T - i * 10) / 10;
+  const box = $("field").checked ? [0, 0, R * 1.02] : run.box[i].map((v, n) => mix(v, run.box[j][n], Math.min(q, 1))), z = W / 2 / box[2];
+  const X = x => W / 2 + (x - box[0]) * z, Y = y => W / 2 - (y - box[1]) * z;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, W); g.lineWidth = 1; g.setLineDash([]); g.globalAlpha = 1;
+  const now = []; // the ships that are still there
+  A.forEach((u, id) => { const v = B[id] || u; now[id] = { id, x: mix(u[1], v[1], f), y: mix(u[2], v[2], f), h: turn(u[3], v[3], f) / 1000, vx: v[4], vy: v[5], main: v[6], jd: v[7], jet: v[8], hull: u[10], shield: u[11], seen: u[12], state: u[13], s: run.head.ships[id] }; });
+
+  // sight
+  let area = null;
+  for (const side of view === 2 ? [0, 1] : [view]) {
+    const p = new Path2D();
+    for (const u of now) if (u && (u.s.side === "Hand" ? 0 : 1) === side) outline(run.head, u, u.s).forEach((q, n) => n ? p.lineTo(X(q[0]), Y(q[1])) : p.moveTo(X(q[0]), Y(q[1])));
+    g.fillStyle = view === 2 ? (side ? "rgba(255,154,60,.07)" : "rgba(90,169,255,.09)") : "rgba(150,180,230,.16)"; g.fill(p);
+    area = p;
+  }
+  g.fillStyle = "#3a4665";
+  for (let a = -8e6; a <= 8e6; a += 1e6) for (let b = -8e6; b <= 8e6; b += 1e6) if (Math.hypot(a, b) < R) g.fillRect(X(a) - 1, Y(b) - 1, 2, 2);
+  g.strokeStyle = "#54638a"; g.beginPath(); g.arc(X(0), Y(0), R * z, 0, 7); g.stroke();
+  const blob = (list, fill) => { g.fillStyle = fill; for (const s of list) for (const c of s.circles) { g.beginPath(); g.arc(X(c[0]), Y(c[1]), c[2] * z, 0, 7); g.fill(); } };
+  blob(run.head.gas, "rgba(70,170,120,.16)"); blob(run.head.rocks, "#6d6f76");
+
+  const sideOf = s => s.side === "Hand" ? 0 : 1, visible = u => view === 2 || sideOf(u.s) === view || (u.seen >> view & 1);
+  const plans = {}, orders = {};
+  for (const e of run.plans) { if (e.t > k) break; plans[e.id] = e; }
+  for (const e of run.orders) { if (e.t > k) break; orders[e.id] = e.e === "order" ? (e.order === "stop" || e.order === "behaviour" ? orders[e.id] : e) : null; }
+
+  // where an enemy was last seen, until that place is seen empty
+  if (view < 2) run.head.ships.forEach((s, id) => {
+    const u = now[id];
+    if (sideOf(s) === view || u && visible(u) || run.gone[id] <= k) return;
+    let t = k; while (t >= 0 && !(run.steps[t][id][12] >> view & 1)) t--;
+    if (t < 0) return;
+    const o = run.steps[t][id];
+    if (g.isPointInPath(area, X(o[1]), Y(o[2]))) return;
+    g.globalAlpha = .5; hull(g, X(o[1]), Y(o[2]), o[3] / 1000, s, z, colour[s.cls], true); g.globalAlpha = 1;
+  });
+
+  for (const u of now) {
+    if (!u || !visible(u)) continue;
+    const c = colour[u.s.cls] || "#fff";
+    g.strokeStyle = c; g.globalAlpha = .3; g.beginPath();
+    const from = Math.max(0, k - 450);
+    for (let q = from; q <= k; q += 3) { const p = run.steps[q][u.id]; q > from ? g.lineTo(X(p[1]), Y(p[2])) : g.moveTo(X(p[1]), Y(p[2])); }
+    g.lineTo(X(u.x), Y(u.y)); g.stroke(); g.globalAlpha = .7;
+    const p = plans[u.id];
+    if (p && p.way.length && (view === 2 || sideOf(u.s) === view)) { g.setLineDash([5, 6]); g.beginPath(); g.moveTo(X(u.x), Y(u.y)); for (const w of p.way) if (w[0] > k && w[0] < k + 600) g.lineTo(X(w[1]), Y(w[2])); g.stroke(); g.setLineDash([]); }
+    g.globalAlpha = 1;
+    const L = u.s.length / 2, w = u.s.width / 2;
+    g.save(); g.translate(X(u.x), Y(u.y)); g.scale(z, z); g.rotate(u.h * Math.PI / 180);
+    if (u.main) {
+      const n = (L * .8 + 150e3) * (.3 + .7 * Math.abs(u.main) / 1000), s = u.main > 0 ? 1 : -1;
+      for (const [wide, long, fill] of [[.7, 1, "#8fc4ff"], [.35, .6, "#f2f8ff"]]) { g.fillStyle = fill; g.beginPath(); g.moveTo(-w * wide, s * L * .95); g.lineTo(0, s * (L + n * long)); g.lineTo(w * wide, s * L * .95); g.fill(); }
+    }
+    g.restore();
+    hull(g, X(u.x), Y(u.y), u.h, u.s, z, c, false);
+    const off = 14 + L * z * .4, bx = X(u.x) + off, by = Y(u.y) - off;
+    g.fillStyle = "#fff"; g.font = "13px sans-serif"; g.fillText(u.s.cls + (u.state & 4 ? " (drifts)" : ""), bx, by);
+    g.fillStyle = "#26314d"; g.fillRect(bx, by + 4, 44, 3); g.fillRect(bx, by + 9, 44, 3);
+    g.fillStyle = "#6db4ff"; g.fillRect(bx, by + 4, 44 * u.shield / u.s.shield, 3); g.fillStyle = u.hull * 3 < u.s.hull ? "#ff6a4a" : "#7ddc7a"; g.fillRect(bx, by + 9, 44 * u.hull / u.s.hull, 3);
+  }
+
+  // shells
+  for (const e of run.fire) {
+    if (e.t > T) break;
+    if (T > e.land + 8) continue;
+    const t = row(run, e.target, e.land), s = run.head.ships[e.target], a = t[3] / 1000 * Math.PI / 180, heavy = e.gun === "heavy", mine = sideOf(run.head.ships[e.id]);
+    const p = heavy ? Math.min(1, (T - e.t) / (e.land - e.t)) : 1, D = e.down;
+    for (const q of e.shots) {
+      const along = q[0] ? s.length * q[1] / 1000 : (q[2] > 0 ? s.length / 2 : -s.length / 2) + q[2] * 1000;
+      let x = t[1] + along * Math.sin(a), y = t[2] + along * Math.cos(a);
+      if (q[0] && D && D.rock !== undefined) { x = D.at[0]; y = D.at[1]; }
+      const over = q[0] ? 1 : 1.25, hx = mix(e.from[0], x, p * over), hy = mix(e.from[1], y, p * over);
+      if (view < 2 && mine !== view && !g.isPointInPath(area, X(hx), Y(hy))) continue;
+      if (heavy && p < 1) {
+        const tail = Math.max(0, p - .06);
+        g.strokeStyle = mine ? "#ff7a4a" : "#ffe27a"; g.lineWidth = 2; g.beginPath(); g.moveTo(X(mix(e.from[0], x, tail * over)), Y(mix(e.from[1], y, tail * over))); g.lineTo(X(hx), Y(hy)); g.stroke(); g.lineWidth = 1;
+      } else if (!heavy && T < e.t + 2.5) {
+        g.strokeStyle = e.gun === "pulse" ? (mine ? "rgba(255,150,220,.8)" : "rgba(150,240,255,.8)") : (mine ? "rgba(255,190,120,.45)" : "rgba(190,215,255,.45)");
+        g.beginPath(); g.moveTo(X(e.from[0]), Y(e.from[1])); g.lineTo(X(hx), Y(hy)); g.stroke();
+      }
+      const since = T - e.land;
+      if (q[0] && D && since >= 0 && since < 6) {
+        g.globalAlpha = 1 - since / 6; g.fillStyle = D.end === "shield" ? "#7fc0ff" : D.end === "hull" ? "#ff9d3a" : "#9aa0ad";
+        g.beginPath(); g.arc(X(x), Y(y), (heavy ? 4 : 2) + since * (heavy ? .9 : .3), 0, 7); g.fill(); g.globalAlpha = 1;
+      }
+    }
+  }
+  for (const id in run.gone) {
+    const since = T - run.gone[id];
+    if (since < 0 || since > 40) continue;
+    const o = row(run, id, run.gone[id]);
+    if (view < 2 && sideOf(run.head.ships[id]) !== view && !(o[12] >> view & 1)) continue;
+    g.globalAlpha = 1 - since / 40; g.fillStyle = "#ffd9a0"; g.beginPath(); g.arc(X(o[1]), Y(o[2]), run.head.ships[id].length * z * (.4 + since / 25), 0, 7); g.fill(); g.globalAlpha = 1;
+  }
+
+  g.strokeStyle = "#fff"; g.fillStyle = "#fff"; g.beginPath(); g.moveTo(15, W - 15); g.lineTo(15 + 1e6 * z, W - 15); g.stroke(); g.font = "13px sans-serif"; g.fillText("1 km", 15, W - 21);
+  const s = Math.floor(T / 10); g.font = "22px sans-serif"; g.fillText(Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"), 15, 30);
+  if (T >= run.end && run.over) g.fillText(run.over.winner === "none" ? "Nobody wins" : run.over.winner === "Hand" ? "You win" : "The enemy wins", 90, 30);
+
+  let rows = "<tr><th>ship</th><th>shield</th><th>hull</th><th>speed</th><th>order</th><th>nose off target</th><th>broken (of 4)</th></tr>";
+  run.head.ships.forEach((s, id) => {
+    const u = now[id], hits = {};
+    for (const e of run.marks) { if (e.t > k) break; if (e.id === id) hits[e.what] = e.hits; }
+    if (!u) { rows += "<tr><td>" + s.cls + "</td><td colspan=6>destroyed at " + (run.gone[id] / 10).toFixed(0) + " s</td></tr>"; return; }
+    if (!visible(u)) { rows += "<tr><td>" + s.cls + "</td><td colspan=6>not in sight</td></tr>"; return; }
+    const o = view === 2 || sideOf(s) === view ? orders[id] : null; let what = o ? o.order : "-", off = "";
+    if (o && o.target !== undefined) {
+      const t = now[o.target]; what += " " + run.head.ships[o.target].cls;
+      if (t && o.order === "attack") { const b = Math.atan2(t.x - u.x, t.y - u.y) * 180 / Math.PI; what += ", " + (Math.hypot(t.x - u.x, t.y - u.y) / 1e6).toFixed(1) + " km"; off = Math.abs(((b - u.h) % 360 + 540) % 360 - 180).toFixed(0) + "\u00b0"; }
+    }
+    rows += "<tr><td>" + s.cls + "</td><td>" + Math.round(u.shield / 1000) + "</td><td>" + Math.round(u.hull / 1000) + "</td><td>" + Math.round(Math.hypot(u.vx, u.vy) / 1000) + " m/s</td><td>" + what + "</td><td>" + off + "</td><td>" + Object.keys(hits).map(h => h + " " + hits[h]).join(", ") + "</td></tr>";
+  });
+  if (run.rows !== rows) run.table.innerHTML = run.rows = rows;
+}
+function hull(g, x, y, h, s, z, c, hollow) {
+  const L = s.length / 2, w = s.width / 2;
+  g.save(); g.translate(x, y); g.scale(z, z); g.rotate(h * Math.PI / 180);
+  g.beginPath(); g.moveTo(0, -L); g.lineTo(w, -L * .45); g.lineTo(w, L); g.lineTo(-w, L); g.lineTo(-w, -L * .45); g.closePath();
+  if (hollow) { g.lineWidth = 1.5 / z; g.strokeStyle = c; g.stroke(); }
+  else { g.fillStyle = c; g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(0, -L, Math.max(w * .35, 2 / z), 0, 7); g.fill(); }
+  g.restore();
+}
+
+function drawAll() {
+  shown.forEach(draw);
+  $("clock").textContent = (time / 10).toFixed(1) + " s of " + ($("bar").max / 10).toFixed(1) + " s"; $("bar").value = time;
+}
+function frame(ms) {
+  if (playing) time = Math.min(+$("bar").max, time + (ms - last) / 100 * speed);
+  last = ms; drawAll(); requestAnimationFrame(frame);
+}
+$("play").onclick = () => { playing = !playing; if (playing && time >= +$("bar").max) time = 0; labels(); };
+$("again").onclick = () => { time = 0; playing = true; labels(); };
+$("contact").onclick = () => { time = Math.max(0, Math.min(...shown.map(r => r.contact)) - 30); playing = true; labels(); };
+for (const s of [1, 2, 4]) $("s" + s).onclick = () => { speed = s; labels(); };
+for (const v of [0, 1, 2]) $("v" + v).onclick = () => { view = v; labels(); };
+$("bar").oninput = () => { time = +$("bar").value; };
+const pairs = new Set();
+$("picks").innerHTML = runs.map((r, i) => r.pair ? (pairs.has(r.pair) ? "" : (pairs.add(r.pair), '<button data-i="' + i + '">' + r.pair + "</button>")) : '<button data-i="' + i + '">' + r.name + "</button>").join(" ");
+document.querySelectorAll("button[data-i]").forEach(b => b.onclick = () => pick(+b.dataset.i));
+window.film = { pick, view: v => { view = v; labels(); }, at: t => { playing = false; time = t; labels(); drawAll(); } };
+pick(0); requestAnimationFrame(ms => { last = ms; frame(ms); });
+</script>
+</body>
+</html>
