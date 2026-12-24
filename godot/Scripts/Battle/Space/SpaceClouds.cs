@@ -226,6 +226,17 @@ public partial class SpaceClouds : Node3D
         var c = l.Rounds[(int)(Roll(n, 20, 900 + cloud) * 0.999f * l.Rounds.Length)]; float w = Roll(n, 21, 900 + cloud) * Mathf.Tau, r = 0.6f * MathF.Sqrt(Roll(n, 22, 900 + cloud)) * c.R; return (Place(c.X + r * MathF.Cos(w), c.Z + r * MathF.Sin(w), (Roll(n, 23, 900 + cloud) - 0.3f) * l.High * 0.7f), bright);
     }
 
+    readonly Vector4[] _ships = new Vector4[24];
+    /// <summary>The ships the player sees, his own and the enemy's (metres, and how far round each): a cloud thins out over them so that their hulls can be read. Never told about one he does not see: the hole would give it away.</summary>
+    public void Uncover(IEnumerable<(Vector3 At, float Round)> ships)
+    {
+        var all = ships.ToArray(); foreach (var (b, m) in _clouds) // each cloud hears only of the ships in it or close by
+        {
+            int n = 0; foreach (var (at, round) in all) if (n < _ships.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + 20 && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + 20) _ships[n++] = new Vector4(at.X, at.Y, at.Z, round) / U;
+            m.SetShaderParameter("ships", _ships); m.SetShaderParameter("ship_count", n);
+        }
+    }
+
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
     public void Show(float t, Action<Vector3, Vector3, float> light = null)
     {

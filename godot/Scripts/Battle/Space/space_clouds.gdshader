@@ -21,6 +21,8 @@ uniform vec3 bolt = vec3(0.85, 0.80, 1.0);
 uniform vec4 flash = vec4(0.0); // where and how bright
 uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
 uniform float thick = 1.35;     // how much a unit of it hides
+uniform vec4 ships[24];         // every ship the player sees: where (units), and how far from its middle the cloud is thin
+uniform int ship_count = 0;
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 varying vec3 v_world;
@@ -47,7 +49,7 @@ void fragment() {
 	t1 = min(t1, length(p4.xyz / p4.w) / UNIT);
 	if (t1 <= t0) discard;
 	float jitter = fract(52.9829189 * fract(dot(floor(FRAGCOORD.xy), vec2(0.06711056, 0.00583715))));
-	const float ds = 0.62;
+	float ds = clamp(0.0045 * length(at - eye), 0.62, 1.5); // far away a longer step is as good
 	float t = t0 + ds * jitter, through = 1.0;
 	float toward = pow(max(dot(d, sun_dir), 0.0), 3.0); // thin edges shine when one looks towards the sun
 	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
@@ -76,10 +78,12 @@ void fragment() {
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;
 		through *= 1.0 - al;
-		if (through < 0.015) break;
+		if (through < 0.03) { through = 0.0; break; }
 	}
 	float k = 1.0 - through;
 	if (k < 0.004) discard;
+	float clear = 0.0; // over a ship one sees it thins out softly, so that its hull can be read
+	for (int i = 0; i < ship_count; i++) { vec3 e = ships[i].xyz - eye; float r = length(cross(e, d)) / ships[i].w; clear = max(clear, 1.0 - smoothstep(0.45, 1.25, r)); }
 	c /= k;
 #ifndef NO_DOTS
 	c = dots(c, FRAGCOORD.xy, dot_size, dot_levels);
@@ -88,5 +92,5 @@ void fragment() {
 	c = vec3(100.0); // for measuring: how much it hides and nothing else
 #endif
 	ALBEDO = given(c);
-	ALPHA = k;
+	ALPHA = k * (1.0 - 0.66 * clear);
 }
