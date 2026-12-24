@@ -263,6 +263,14 @@ internal sealed class Search
     // of the search that is running
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>
     public Dictionary<(long, long, long, long, int, ulong), List<Route>> Legs { get; } = new();
+    // The search's own and not the planner's: a search goes on over several ticks, and what another one leaves behind, one for a preview even, must not change what this one has to
+    // work out again and so how far it gets in a tick. rule: m7-space-battle §17.3 (a look changes nothing)
+    /// <summary>The way to a stop from where the ship is now, for the trials that stop first, and for which tick and wait it was worked out.</summary>
+    public (Frame[] F, Burners[] B) Halt { get; set; }
+    public (int Tick, int Wait)? HaltOf { get; set; }
+    /// <summary>The same for those that turn first. rule: m7-space-battle §7.10</summary>
+    public (Frame[] F, Burners[] B) Turn { get; set; }
+    public (int Tick, Style Style)? TurnOf { get; set; }
     public long Poor { get; set; } = long.MaxValue;     // a flight that takes longer than this is a poor one
     public (long X, long Y)? InTheWay { get; set; }     // where a trial met another ship
     public bool Bold { get; set; }                      // the moving ships are left to the safe stop
