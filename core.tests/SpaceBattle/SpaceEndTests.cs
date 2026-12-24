@@ -23,7 +23,7 @@ public class SpaceEndTests
     [InlineData(SpaceBehaviour.Defensive)] [InlineData(SpaceBehaviour.Aggressive)] [InlineData(SpaceBehaviour.Passive)]
     public void ThreeBehaviours(SpaceBehaviour how)
     {
-        SB New() => Fight(Quiet, 1, Open, At("Mandate", 0, 0, 90), At("Rake", 0, 2900, 90));
+        SB New() => Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100 }), 1, Open, At("Mandate", 0, 0, 90), At("Rake", 0, 2900, 90));
         var b = New();
         b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(0, how));
         var all = Run(b, 1200);
