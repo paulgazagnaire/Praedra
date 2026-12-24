@@ -35,6 +35,11 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     public string? CannotLeave { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
+    /// <summary>Its field generator; null when its class has none, and for an enemy whose field is off. rule: m7-space-battle §21.2</summary>
+    public FieldView? Field { get; init; }
+    /// <summary>It is at the edge and wants to leave, and this holds its count; so many ticks are left of that, -1 when it is not there. rule: m7-space-battle §21.1</summary>
+    public JumpHold JumpHeld { get; init; }
+    public int JumpLeft { get; init; } = -1;
     public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
 }
@@ -47,6 +52,8 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
 {
     /// <summary>The side that has nothing left that could hurt an enemy, while the other side has: it is about to have lost. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; init; }
+    /// <summary>An enemy field keeps this side in the battle; null = none does. rule: m7-space-battle §21.3</summary>
+    public Trap? Trapped { get; init; }
     public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
 }
 
@@ -57,12 +64,13 @@ public sealed partial class SpaceBattle
     {
         var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
         {
-            var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) { Leaving = s.Leaving, LeavesAt = s.JumpAt };
+            var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
+                { Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side) };
             return side == null || s.Side == side
                 ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
-        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless };
+        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless, Trapped = side is int kept ? TrapOf(kept) : null };
     }
 
     internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Goes: true } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1

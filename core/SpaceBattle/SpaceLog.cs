@@ -103,6 +103,9 @@ public sealed class SpaceLog
         SideHelpless e => $"\"helpless\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)}}}",
         ShipLeaving e => $"\"leaving\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
         ShipJumps e => $"\"jump\",\"id\":{e.Ship},\"at\":{e.At}}}",
+        FieldChanged e => $"\"field\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
+        SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}}}",
+        JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",
@@ -115,6 +118,7 @@ public sealed class SpaceLog
         if (o.Target >= 0) more += $",\"target\":{o.Target}";
         if (o.Facing is int f) more += $",\"face\":{Angle(f)}";
         if (o.Kind == SpaceOrderKind.Behaviour) more += $",\"behaviour\":\"{Low(o.Behaviour)}\"";
+        if (o.Kind == SpaceOrderKind.Field) more += $",\"switch\":\"{Low(o.Switch)}\"";
         return more;
     }
 

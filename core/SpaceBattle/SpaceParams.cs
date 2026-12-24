@@ -168,6 +168,10 @@ public sealed record SpaceParams
     /// <summary>So near to the edge of the field, metres, a ship that retreats begins to count down. Admiral (67). rule: m7-space-battle §19.2</summary>
     public int EdgeM { get; init; } = 300;
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
+    public int FieldBuildTicks { get; init; } = 50;
+    public int FieldStaysTicks { get; init; } = 300;
+    public int FieldSightPercent { get; init; } = 150;
+    public int FieldHintTicks { get; init; } = 100;
     public int JumpTicks { get; init; } = 150;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
     public bool FightsOn { get; init; } = true;

@@ -47,6 +47,8 @@ public sealed class SpaceClass
     /// <summary>So many squadrons and regiments it has room for. Today. rule: m7-space-battle §20.3</summary>
     public int Hangar { get; init; }
     public int Troops { get; init; }
+    /// <summary>It can keep the other side in the battle. rule: m7-space-battle §21</summary>
+    public bool HasField { get; init; }
     /// <summary>A small ship: none of its guns hurts a shield. rule: m7-space-battle §10.7</summary>
     public bool Small => Batteries.All(b => b.Gun == GunKind.Ciws);
 }
@@ -81,7 +83,7 @@ public sealed class SpaceData
         var stats = CsvTable.Load(Path.Combine(design, NewBattleData.StatsFile));
         var caps = CsvTable.Load(Path.Combine(dataDir, "classic", "capital-ships.csv"));
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
-        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "fighter_squadrons", "troop_capacity");
+        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "fighter_squadrons", "troop_capacity", "gravity_well");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
@@ -114,7 +116,7 @@ public sealed class SpaceData
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
-                Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"),
+                Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0,
             });
         }
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);

@@ -3,7 +3,7 @@ using Praedra.Core.Clock;
 
 namespace Praedra.Core.SpaceBattle;
 
-public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat }
+public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Field }
 
 /// <summary>What a ship does by itself. rule: m7-space-battle §9</summary>
 public enum SpaceBehaviour { Defensive, Aggressive, Passive }
@@ -21,6 +21,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     /// </summary>
     public int Bearing { get; init; }
     public SpaceBehaviour Behaviour { get; init; }
+    /// <summary>Field: how the generator is to be set. rule: m7-space-battle §21.2</summary>
+    public FieldSwitch Switch { get; init; }
     /// <summary>It leads to places: Move, Back and Retreat.</summary>
     internal bool Goes => Kind is SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat;
     /// <summary>The preview of this order that was on the screen: the ship flies what it shows. rule: m7-space-battle §17.3</summary>
@@ -33,6 +35,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public static SpaceOrder Escort(int ship, int friend, int bearing = 0) => new(ship, SpaceOrderKind.Escort) { Target = friend, Bearing = bearing };
     /// <summary>Through these places, or straight on, to the edge of the field, and off it 15 s later. rule: m7-space-battle §19.1</summary>
     public static SpaceOrder Retreat(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Retreat) { Points = points.ToImmutableArray() };
+    /// <summary>Sets the field generator; the ship keeps the order it has. rule: m7-space-battle §21.2</summary>
+    public static SpaceOrder Field(int ship, FieldSwitch to) => new(ship, SpaceOrderKind.Field) { Switch = to };
     public static SpaceOrder Behave(int ship, SpaceBehaviour how) => new(ship, SpaceOrderKind.Behaviour) { Behaviour = how };
 }
 
@@ -58,7 +62,7 @@ internal struct AttackState
 }
 
 /// <summary>One ship in the battle, for reading.</summary>
-public sealed class SpaceShip
+public sealed partial class SpaceShip
 {
     internal Motion M;
     internal Burners B = Burners.Dark;
@@ -328,6 +332,7 @@ public sealed partial class SpaceBattle
             }
         Look();
         if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
+        Fields();
         Jumps();
         CheckEnd();
         _done = Tick;
@@ -427,6 +432,7 @@ public sealed partial class SpaceBattle
             if (passive) s.Returned = false;
             return;
         }
+        if (order.Kind == SpaceOrderKind.Field) { s.FieldSwitch = order.Switch; return; }
         s.Guarded = null;
         if (!ownWill) s.FightsOn = s.Returned = false;
         if (order.Kind == SpaceOrderKind.Stop) { DropOrder(s); s.Told = true; Landfall(s); return; }
@@ -499,6 +505,7 @@ public sealed partial class SpaceBattle
         if (o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone) return "gone";
         if (o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) return null;
         var s = _ships[o.Ship];
+        if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
         if (o.Goes) return o.Points.IsDefaultOrEmpty ? "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
@@ -1456,6 +1463,7 @@ public sealed partial class SpaceBattle
             if (s.Search is { } w) { h.Add(w.Since); h.Add(w.Trials); h.Add((int)w.Why); h.Add(w.Best?.Plan.Mark ?? 0); }
             if (Data.Params.Fog || Data.Params.Guns) AddFight(ref h, s);
         }
+        AddSpecials(ref h);
         foreach (var order in _inbox) { h.Add(order); h.Add(order.Ship); h.Add(0); }
         return h.Value;
     }
