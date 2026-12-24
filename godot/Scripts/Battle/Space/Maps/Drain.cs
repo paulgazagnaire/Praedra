@@ -13,7 +13,7 @@ public sealed class Drain : SkyPlace
     public override string Title => "The Drain";
     public override bool Pebbles => false;
     public override string Words => "Three arms of torn rock lead into the middle. Nobody sees far, and everybody meets in the same place.";
-    public override SunLook Sun => new() { From = 346, Up = 22, Colour = new(1.0f, 0.86f, 0.80f), Above = new(0.050f, 0.062f, 0.095f), Below = new(0.42f, 0.085f, 0.080f) };
+    public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.20f, 0.034f, 0.040f) };
     public override GasLook Gas => new() { Deep = new(0.0040f, 0.0030f, 0.0062f), Middle = new(0.0060f, 0.0030f, 0.0046f), Bright = new(0.030f, 0.013f, 0.017f), Open = 0.85f, Amount = 0.14f, Shore = 0.12f, Veils = 0, Seed = 2, Drift = 2 };
 
     const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
@@ -24,9 +24,9 @@ public sealed class Drain : SkyPlace
     [
         (930, 360, 330, 8, 40, 1), (1480, 1270, 640, -6, 200, 0), (640, 2300, 290, 24, 90, 5), (850, 3640, 940, 14, 10, 2), (-760, 4560, 250, -20, 300, 5), (-1960, 4720, 480, 32, 150, 3), (-3720, 4560, 960, 12, 230, 4), (-5230, 4080, 350, -8, 20, 5),
         (-1040, 640, 540, -14, 120, 3), (-2040, 1080, 200, 20, 0, 5), (-2820, -160, 720, -26, 330, 0), (-3560, -1250, 430, 6, 70, 1), (-3420, -2900, 1380, -18, 160, 2), (-3480, -4760, 240, 10, 250, 5), (-2320, -5130, 590, -36, 30, 0),
-        (-180, -560, 270, 30, 310, 5), (290, -1560, 510, -12, 20, 1), (980, -2620, 960, 4, 100, 4), (2560, -1880, 320, -32, 190, 5), (3480, -2300, 700, 17, 280, 0), (4660, -1250, 380, -6, 60, 3), (5560, -80, 1180, 8, 130, 2), (6010, 2150, 420, 27, 220, 1),
+        (-180, -560, 270, 30, 310, 5), (290, -1560, 510, -12, 20, 1), (720, -2730, 960, 4, 100, 4), (3250, -1750, 320, -32, 190, 5), (3740, -2460, 700, 17, 280, 0), (4660, -1250, 380, -6, 60, 3), (5560, -80, 1180, 8, 130, 2), (6010, 2150, 420, 27, 220, 1),
     ];
-    static readonly BodyLook Torn = new() { Dark = new(0.026f, 0.022f, 0.026f), Pale = new(0.135f, 0.112f, 0.112f), Dust = new(0.105f, 0.078f, 0.076f), Dusty = 0.25f, Edge = 1.5f, Bump = 1.15f, Tile = 620, Glow = new(1.25f, 0.13f, 0.13f) }; // dark stone, red where it tears
+    static readonly BodyLook Torn = new() { Dark = new(0.026f, 0.022f, 0.026f), Pale = new(0.20f, 0.172f, 0.168f), Dust = new(0.105f, 0.078f, 0.076f), Dusty = 0.25f, Edge = 1.5f, Bump = 1.15f, Tile = 620, Glow = new(0.62f, 0.060f, 0.066f) }; // dark stone, red where it tears
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= Rocks();
     static SpaceBody[] Rocks()
