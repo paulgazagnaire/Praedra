@@ -61,10 +61,10 @@ public sealed partial class SpaceBattle
     private void Look()
     {
         bool fog = Data.Params.Fog;
-        var eyes = new Eye[_ships.Length];
-        foreach (var s in _ships)
+        var eyes = new Eye[_units.Length];
+        foreach (var s in _units)
         {
-            if (s.Gone) continue;
+            if (!s.Out) { s.InGas = false; continue; }
             eyes[s.Id] = Sight.From(s.Class, s.M.Xmm, s.M.Ymm);
             bool gas = eyes[s.Id].OwnClouds != 0;
             if (gas != s.InGas && (Tick > 0 || gas)) Tell(new GasChanged(Tick, s.Id, gas), Seers(s));
@@ -73,16 +73,16 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++)
         {
             // everybody has seen where the others came out of the Deep. rule: m7-space-battle §13.6
-            if (_marks[side].Length == 0) _marks[side] = _ships.Select(x => x.Side == side ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
-            foreach (var x in _ships)
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            foreach (var x in _units)
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = !fog, fire = false;
-                foreach (var s in _ships)
+                bool plain = !fog && x.Out, fire = false;
+                foreach (var s in _units)
                 {
-                    if (plain) break;
-                    if (s.Gone || s.Side != side) continue;
+                    if (plain || !x.Out) break;
+                    if (!s.Out || s.Side != side) continue;
                     plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
                     fire |= !plain && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
                 }
@@ -90,12 +90,12 @@ public sealed partial class SpaceBattle
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
                 x.SeenBy = now ? x.SeenBy | Bit(side) : x.SeenBy & ~Bit(side);
                 if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
-                else if (before) _marks[side][x.Id].Shown = true;
+                else if (before) _marks[side][x.Id].Shown = x.Squadron == null; // a squadron is long somewhere else: it leaves no mark. rule: m7-space-battle §14.12
                 if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
             }
             // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
             for (int i = 0; i < _ships.Length; i++)
-                if (_marks[side][i].Shown && _ships.Any(s => !s.Gone && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
+                if (_marks[side][i].Shown && _units.Any(s => s.Out && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
         }
     }
 

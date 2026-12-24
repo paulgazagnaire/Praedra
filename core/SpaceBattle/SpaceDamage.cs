@@ -29,11 +29,16 @@ public static class SpaceDamage
     /// </summary>
     public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp, bool atEngines = false)
     {
-        if (!shieldUp) return w.Gun == GunKind.Ciws && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
-        if (w.Gun == GunKind.Ciws) return 0;
+        if (target.Fighter != null) return shotMilli * w.VsFighter / Milli.One;
+        if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
+        if (w.Light) return 0;
         long x = shotMilli * w.VsShield / Milli.One;
         return x <= target.DeflectionMilli ? 0 : x;
     }
+
+    /// <summary>What one shell does to a squadron, shield or hull alike; one that turns better than the shooter takes less of it. Today. rule: m7-space-battle §14.8, §14.9</summary>
+    public static long AtFighter(SpaceWeapon w, long shotMilli, int maneuver, SpaceClass target) =>
+        shotMilli * w.VsFighter / Milli.One * (w.ManeuverCounts && target.Maneuver > maneuver ? maneuver : Math.Max(1, target.Maneuver)) / Math.Max(1, target.Maneuver);
 
     /// <summary>One shell lands: what the shield loses, what the hull loses, or it bounces. What CIWS does to an armoured hull is for its engines, if anything. rule: m7-space-battle §12.6, §12.10</summary>
     public static (long Shield, long Hull, bool Bounced) Strike(SpaceWeapon w, long damage, int percent, SpaceClass target, long shield)
@@ -41,7 +46,7 @@ public static class SpaceDamage
         long hull = damage * w.Vs(target) / Milli.One * percent / 100;
         if (shield <= 0) return (0, hull, false);
         long x = damage * w.VsShield / Milli.One;
-        if (w.Gun == GunKind.Ciws || x <= target.DeflectionMilli) return (0, 0, true);
+        if (w.Light || x <= target.DeflectionMilli) return (0, 0, true);
         x = x * percent / 100;
         // the share of the shell that the shield no longer holds goes on into the hull
         return x <= shield ? (x, 0, false) : (shield, hull * (x - shield) / x, false);

@@ -50,6 +50,11 @@ public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tic
 public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits) : SpaceEvent(Tick);
 public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : SpaceEvent(Tick);
 public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
+/// <summary>
+/// A squadron came aboard, began to rearm, left its carrier, was clear of it, or came in to dock. ReadyAt: the tick in which it has its torpedoes again, -1 = it is ready.
+/// rule: m7-space-battle §14.3, §14.12
+/// </summary>
+public sealed record WingChanged(int Tick, int Unit, FighterState State, int ReadyAt, int Torpedoes) : SpaceEvent(Tick);
 /// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>
 public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>

@@ -427,10 +427,11 @@ public sealed partial class SpaceBattle
     private void CountDamage()
     {
         var b = Rolls;
-        foreach (var s in _ships)
+        foreach (var s in _units)
         {
             if (s.Gone || s.ShieldLost == 0 && s.HullLost == 0) continue;
             s.Hull -= s.HullLost;
+            if (s.Squadron != null) { s.ShieldLost = s.HullLost = 0; continue; } // nothing breaks in a squadron. rule: m7-space-battle §14.1
             if (s.ShieldLost > 0)
             {
                 // today's roll for the shield generator: the damage in percent of the full shield, 1 at least
@@ -447,7 +448,7 @@ public sealed partial class SpaceBattle
             }
             s.ShieldLost = s.HullLost = 0;
         }
-        foreach (var s in _ships) if (!s.Gone && s.Hull <= 0) Die(s);
+        foreach (var s in _units) if (!s.Gone && s.Hull <= 0) Die(s);
     }
 
     /// <summary>Today's roll, from the older battle's own numbers.</summary>
@@ -485,6 +486,7 @@ public sealed partial class SpaceBattle
         }
         DropOrder(s);
         s.Gone = true; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
+        if (s.Squadron == null) LoseHangar(s);
     }
 
     private int ShieldPause => Data.Params.VolleyFire ? Data.Params.ShieldPauseVolleyTicks : Data.Params.ShieldPauseTicks;
@@ -498,7 +500,7 @@ public sealed partial class SpaceBattle
     {
         if (Tick % SecondTicks != 0) return;
         int pause = ShieldPause;
-        foreach (var s in _ships)
+        foreach (var s in _units)
         {
             if (s.Gone || Tick - s.LastHit < pause) continue;
             long cap = SpaceDamage.ShieldCap(s.Class, s.Hull), was = s.Shield;

@@ -5,7 +5,8 @@ using Praedra.Core.TacticalBattle;
 
 namespace Praedra.Core.SpaceBattle;
 
-public enum GunKind { Heavy, Pulse, Ciws }
+/// <summary>Cannon and Torpedo are the weapons of squadrons, who have pulse guns too. rule: m7-space-battle §11.2, §14.7, §14.8</summary>
+public enum GunKind { Heavy, Pulse, Ciws, Cannon, Torpedo }
 
 /// <summary>The four sides of a ship, in the order in which they fire. rule: m7-space-battle §11.1, §Tick order</summary>
 public enum GunArc { Bow, Port, Starboard, Stern }
@@ -27,6 +28,11 @@ public sealed record SpaceWeapon(GunKind Gun, long VsShield, long VsHull, Immuta
 {
     /// <summary>What it does to a thin hull: CIWS its full damage. rule: m7-space-battle §12.10</summary>
     public long VsThin { get; init; } = VsHull;
+    /// <summary>CIWS and the autocannons of a squadron, the same weapon: they bounce off a shield and glance off armour. rule: m7-space-battle §12.10, §14.7</summary>
+    public bool Light => Gun is GunKind.Ciws or GunKind.Cannon;
+    /// <summary>What it does to a squadron, and whether a squadron that turns better than the shooter takes less of it. Today. rule: m7-space-battle §14.8, §14.9</summary>
+    public long VsFighter { get; init; }
+    public bool ManeuverCounts { get; init; }
     public long Vs(SpaceClass target) => target.Armoured ? VsHull : VsThin;
     /// <summary>A draw below it hits.</summary>
     public uint Threshold(SizeClass size) => HitMilli[(int)size] >= 1000 ? uint.MaxValue : (uint)((ulong)HitMilli[(int)size] * 4294967296UL / 1000UL);
@@ -40,20 +46,52 @@ internal static class SpaceGuns
 
     public static ImmutableArray<SpaceWeapon> Weapons(CsvTable t, SpaceParams p)
     {
-        t.Require("weapon", "vs_capital_shield", "vs_capital_hull", "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge");
+        t.Require("weapon", "vs_capital_shield", "vs_capital_hull", "vs_fighter", "fighter_uses_maneuver_ratio", "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge");
         var all = new List<SpaceWeapon>();
         for (int r = 0; r < t.RowCount; r++)
-            if (Gun(t.Get(r, "weapon").Trim()) is GunKind g)
-                all.Add(new SpaceWeapon(g, Milli.Parse(t.Get(r, "vs_capital_shield"), t.Where(r)), Milli.Parse(t.Get(r, "vs_capital_hull"), t.Where(r)),
-                    Sizes.Select(c => (int)Milli.Parse(t.Get(r, c), t.Where(r))).ToImmutableArray()));
+        {
+            string weapon = t.Get(r, "weapon").Trim();
+            if ((weapon == "torpedo" ? GunKind.Torpedo : Gun(weapon)) is not GunKind g) continue;
+            var w = new SpaceWeapon(g, Milli.Parse(t.Get(r, "vs_capital_shield"), t.Where(r)), Milli.Parse(t.Get(r, "vs_capital_hull"), t.Where(r)), Sizes.Select(c => (int)Milli.Parse(t.Get(r, c), t.Where(r))).ToImmutableArray())
+            {
+                VsFighter = Milli.Parse(t.Get(r, "vs_fighter"), t.Where(r)), ManeuverCounts = t.GetInt(r, "fighter_uses_maneuver_ratio") != 0,
+            };
+            all.Add(w);
+            // the autocannons of a squadron are the same weapon as CIWS, but keep today's share on a thin hull. rule: m7-space-battle §14.7
+            if (g == GunKind.Ciws) all.Add(w with { Gun = GunKind.Cannon });
+        }
         all.Sort((a, b) => a.Gun.CompareTo(b.Gun));
         all = all.Select(w => w.Gun == GunKind.Ciws ? w with { VsThin = p.CiwsThinPercent * Milli.One / 100 } : w).ToList();
-        if (all.Count != 3) throw new DataLoadException($"{NewBattleData.TablesFile}: heavy, ion and laser guns must each have one row.");
+        if (all.Count != 5) throw new DataLoadException($"{NewBattleData.TablesFile}: heavy, ion and laser guns and torpedoes must each have one row.");
         return all.ToImmutableArray();
     }
 
     /// <summary>The guns by the names of the ship data; null for a torpedo. "Pulse" and "CIWS" are what the game calls the ion and the laser guns.</summary>
     public static GunKind? Gun(string weapon) => weapon switch { "heavy_cannon" => GunKind.Heavy, "ion_cannon" => GunKind.Pulse, "laser_cannon" => GunKind.Ciws, _ => null };
+
+    /// <summary>
+    /// The guns of a squadron, all out of its nose: today's damage of the whole squadron in a second goes out as one burst of <see cref="Burst"/> shells. And how many
+    /// torpedoes it carries, and what one does. rule: m7-space-battle §14.7, §14.8
+    /// </summary>
+    public static (ImmutableArray<SpaceBattery> Guns, int Torpedoes, long TorpedoMilli) OfFighter(string name, CsvTable guns, SpaceParams p)
+    {
+        var all = ImmutableArray.CreateBuilder<SpaceBattery>();
+        int torpedoes = 0;
+        long strike = 0;
+        for (int g = 0; g < guns.RowCount; g++)
+        {
+            if (guns.Get(g, "name").Trim() != name) continue;
+            string weapon = guns.Get(g, "weapon").Trim();
+            long shot = Milli.Parse(guns.Get(g, "shot_damage"), guns.Where(g));
+            if (weapon == "torpedo") { torpedoes = guns.GetInt(g, "guns"); strike = shot; continue; }
+            var gun = weapon switch { "laser_cannon" => GunKind.Cannon, "ion_cannon" => GunKind.Pulse, _ => throw new DataLoadException($"{guns.Where(g)}: a squadron has no {weapon}.") };
+            all.Add(new SpaceBattery(gun, GunArc.Bow, ReachMm(gun, guns.GetInt(g, "range_dat"), p), guns.GetInt(g, "reload_s") * 10, shot * guns.GetInt(g, "guns") / Burst, ImmutableArray.Create(Burst), ImmutableArray.Create(0)));
+        }
+        return (all.ToImmutable(), torpedoes, strike);
+    }
+
+    /// <summary>The shells of a burst. Admiral (S1: 5 to 7 dots). rule: m7-space-battle §14.8</summary>
+    public const int Burst = 6;
 
     private static GunArc ArcOf(string arc, string where) => arc switch
     {

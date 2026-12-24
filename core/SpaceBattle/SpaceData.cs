@@ -43,6 +43,12 @@ public sealed class SpaceClass
     public required ImmutableArray<SpaceTurret> Turrets { get; init; }
     /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
     public required ImmutableArray<SpaceBattery> Batteries { get; init; }
+    /// <summary>The number of the ship data that decides who turns inside whom. Today. rule: m7-space-battle §14.8</summary>
+    public required int Maneuver { get; init; }
+    /// <summary>So many squadrons it carries. Today. rule: m7-space-battle §14.3</summary>
+    public int Hangar { get; init; }
+    /// <summary>What only a squadron has; null for a ship. rule: m7-space-battle §14.1</summary>
+    public FighterKind? Fighter { get; init; }
     /// <summary>A small ship: none of its guns hurts a shield. rule: m7-space-battle §10.7</summary>
     public bool Small => Batteries.All(b => b.Gun == GunKind.Ciws);
 }
@@ -51,6 +57,7 @@ public sealed class SpaceClass
 public sealed class SpaceData
 {
     public const string ShipsFile = "space-ships.csv";
+    public const string FightersFile = "space-fighters.csv";
 
     private static readonly Lazy<SpaceData> _default = new(() => Load(Path.Combine(Setup.GameData.FindRepoRoot(), "data")));
     /// <summary>The repository's data with the numbers of the data file, loaded once.</summary>
@@ -77,7 +84,7 @@ public sealed class SpaceData
         var stats = CsvTable.Load(Path.Combine(design, NewBattleData.StatsFile));
         var caps = CsvTable.Load(Path.Combine(dataDir, "classic", "capital-ships.csv"));
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
-        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight");
+        stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "maneuver", "fighter_squadrons");
         caps.Require("name", "detection");
         ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
@@ -110,9 +117,40 @@ public sealed class SpaceData
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
+                Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"),
             });
         }
+        Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName);
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
+    }
+
+    /// <summary>
+    /// The squadrons: speed, turning and sight as in Ship specs, the rest from the ship data. They turn at once and fly no slower than a share of their top
+    /// speed, so the push is what takes them from there to the top. rule: m7-space-battle §14.1, §14.2
+    /// </summary>
+    private static void Fighters(CsvTable t, CsvTable stats, Dictionary<string, int> statRow, CsvTable guns, SpaceParams p, SortedDictionary<string, SpaceClass> byName)
+    {
+        t.Require("name", "top_speed_mps", "quarter_turn_ticks", "sight_m", "length_m", "source");
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string name = t.Get(r, "name").Trim();
+            if (!statRow.TryGetValue(name, out int s) || stats.Get(s, "size_class").Trim() != "fighter") throw new DataLoadException($"{t.Where(r)}: '{name}' is not a squadron.");
+            int quarter = t.GetInt(r, "quarter_turn_ticks"), length = t.GetInt(r, "length_m") * 1000;
+            long top = t.GetInt(r, "top_speed_mps") * 100_000L;
+            if (quarter < 1 || length < 1 || top < 1) throw new DataLoadException($"{t.Where(r)}: numbers must be above 0.");
+            var (batteries, torpedoes, strike) = SpaceGuns.OfFighter(name, guns, p);
+            int reach = batteries.Select(b => b.ReachMm).DefaultIfEmpty(0).Max(), rate = SpaceMath.QuarterTurn / quarter;
+            byName.Add(name, new SpaceClass
+            {
+                Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Armoured = false,
+                TopSpeed = top, Push = top * (100 - p.FighterLeastPercent) / 100 / p.FighterBurnTicks, BurnTicks = p.FighterBurnTicks, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate,
+                LengthMm = length, WidthMm = length, SightMm = t.GetInt(r, "sight_m") * 1000, RockRoomMm = p.FighterRoomM * 1000, SideOn = false, GoodRangeMm = reach, LongReachMm = reach,
+                HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
+                RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
+                Turrets = ImmutableArray.Create(new SpaceTurret("nose", length / 2, 0, "hull")), Batteries = batteries,
+                Maneuver = stats.GetInt(s, "maneuver"), Fighter = new FighterKind(torpedoes, strike),
+            });
+        }
     }
 
     /// <summary>
@@ -168,10 +206,24 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
     public int Escorts { get; init; } = -1;
 }
 
+/// <summary>
+/// A squadron at the start: aboard its carrier (the ship's number), or, with carrier -1, outside at this place: it came out of the Deep by itself. rule: m7-space-battle §14.1, §14.10
+/// </summary>
+public sealed record SquadronStart(string Class, int Carrier, long X = 0, long Y = 0, int Heading = 0);
+
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>
 public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<SpaceShape> Rocks, ImmutableArray<SpaceShape> Gas, ImmutableArray<SpaceStart> Ships)
 {
     public const string File = "space-scenes.csv";
+
+    private readonly ImmutableArray<SquadronStart> _squadrons = ImmutableArray<SquadronStart>.Empty;
+
+    /// <summary>In the order of their numbers: by carrier, those without one last. rule: m7-space-battle §14.1</summary>
+    public ImmutableArray<SquadronStart> Squadrons
+    {
+        get => _squadrons;
+        init => _squadrons = value.OrderBy(q => q.Carrier < 0 ? int.MaxValue : q.Carrier).ToImmutableArray(); // a stable sort
+    }
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 
@@ -197,6 +249,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         var looks = new SortedDictionary<int, string>();
         var ships = new SortedDictionary<int, SpaceStart>();
         var escorts = new List<(int Ship, int Friend)>();
+        var squadrons = new List<SquadronStart>();
         SpaceScene? like = null;
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -206,6 +259,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             if (kind == "like") { like = Load(t, name); continue; } // the field, the rocks and the gas of that scene
             if (kind == "escort") { escorts.Add((id, t.GetInt(r, "name"))); continue; }
             if (kind == "look") { looks[id] = name; continue; }
+            if (kind == "squadron" && id >= 0) { squadrons.Add(new SquadronStart(name, id)); continue; }
             long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
             switch (kind)
             {
@@ -213,6 +267,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
                 case "rock": Add(rocks); break;
                 case "gas": Add(gas); break;
                 case "ship": if (!ships.TryAdd(id, new SpaceStart(name, x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree)))) throw new DataLoadException($"{t.Where(r)}: ship {id} twice."); break;
+                case "squadron": squadrons.Add(new SquadronStart(name, -1, x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree))); break; // it came by itself
                 default: throw new DataLoadException($"{t.Where(r)}: unknown kind '{kind}'.");
             }
             void Add(SortedDictionary<int, (string Size, List<Circle> C)> d)
@@ -229,7 +284,8 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             if (!ships.ContainsKey(ship) || !ships.ContainsKey(friend)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {ship} or {friend}.");
             ships[ship] = ships[ship] with { Escorts = friend };
         }
+        foreach (var q in squadrons) if (q.Carrier >= 0 && !ships.ContainsKey(q.Carrier)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {q.Carrier}, the carrier of a {q.Class}.");
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray());
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { Squadrons = squadrons.ToImmutableArray() };
     }
 }

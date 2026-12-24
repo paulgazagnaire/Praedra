@@ -153,6 +153,23 @@ public sealed record SpaceParams
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 
+    /// <summary>A squadron flies between this share of its top speed and all of it, and goes from the one to the other in so many ticks. Admiral (62 B3), DEFAULT. rule: m7-space-battle §14.2</summary>
+    public int FighterLeastPercent { get; init; } = 50;
+    public int FighterBurnTicks { get; init; } = 20;
+    /// <summary>What a squadron keeps free to rocks, to hull lines and to the edge. DEFAULT. rule: m7-space-battle §14.2</summary>
+    public int FighterRoomM { get; init; } = 100;
+    /// <summary>They leave their carrier one after the other, so many ticks apart. Admiral (62 B4). rule: m7-space-battle §14.3</summary>
+    public int LaunchGapTicks { get; init; } = 5;
+    /// <summary>The hull a squadron gets back in a second aboard. Today. rule: m7-space-battle §14.3</summary>
+    public int DockRepairPerSecond { get; init; } = 1;
+    /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
+    public bool DockRearms { get; init; } = true;
+    public int RearmTicks { get; init; } = 300;
+    /// <summary>The ring it flies round a place. DEFAULT. rule: m7-space-battle §14.5</summary>
+    public int FighterRingM { get; init; } = 600;
+    /// <summary>The ring it flies round a friend. Admiral (62 B10). rule: m7-space-battle §14.6</summary>
+    public int DefendRingM { get; init; } = 1000;
+
     /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
     public static SpaceParams Load(string designDir)
     {

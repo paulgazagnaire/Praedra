@@ -80,7 +80,8 @@ public sealed partial class SpaceBattle
     private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps)
     {
         var o = OnField(order);
-        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour || _ships[o.Ship].EnginesOut) return null;
+        // a squadron is steered, not planned: there is no way to show. rule: m7-space-battle §14.2
+        if (Refusal(o) != null || Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour or SpaceOrderKind.Launch or SpaceOrderKind.Recall || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;

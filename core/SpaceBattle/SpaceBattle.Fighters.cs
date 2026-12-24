@@ -1,0 +1,406 @@
+using System.Collections.Immutable;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>Where a squadron is. Aboard and Rearming: in its carrier; the others: on the field. rule: m7-space-battle §14.3</summary>
+public enum FighterState { Aboard, Rearming, Launching, Flying, Docking }
+
+/// <summary>What only a squadron remembers. rule: m7-space-battle §14</summary>
+internal sealed class SquadronState
+{
+    public int Carrier;         // the ship it belongs to, -1 = none
+    public FighterState State;
+    public int Torpedoes;
+    public int ReadyAt = -1;    // rearming: the tick in which it has its torpedoes again
+    public bool Leaves;         // it comes out as soon as it is ready and the bay is free
+    public int Side = 1;        // to which side it can turn away. rule: §14.2
+    public int Round;           // on which side it passes what stands in its way, 0 = nothing does
+    public int Leg;             // of the places of a Move: the next one
+    public bool Lined;          // on its way home: it has been ahead of the bow and flies in now
+    public bool Home => State is FighterState.Aboard or FighterState.Rearming;
+}
+
+/// <summary>This part: squadrons. Orders, launch and landing, and where each one flies. rule: m7-space-battle §14</summary>
+public sealed partial class SpaceBattle
+{
+    private const long ClearOfBowMm = 1_000_000;    // it is out of its carrier when it is so far from the bow. rule: m7-space-battle §14.3
+    private const long InboundMm = 1_500_000;       // it turns in so far ahead of the bow. rule: m7-space-battle §14.3
+    private const long LinedUpMm = 300_000;         // or this much nearer; and so near it passes a place on its way
+    private const long DockingMm = 600_000;         // the last stretch. rule: m7-space-battle §14.3
+    private const long BesideLineMm = 250_000;      // from so far beside the line it goes round once more
+    private const long LeadMm = 400_000;            // it flies to a point so far before it on the line, and on a ring at least
+    private const long BigHullMm = 1_000_000, BigRingMm = 1_600_000; // the ring round a hull longer than this. rule: m7-space-battle §14.6
+    private const long NextRingMm = 600_000;        // those who find no room fly so much further out. rule: m7-space-battle §14.6
+    private const int RingSeats = 4, BigRingSeats = 12; // room for defenders. Brief. rule: m7-space-battle §14.6
+    private const int CruisePercent = 75;           // of the slowest one's top speed: how they circle
+    private const long PlaceStepMm = 100_000, PlaceFarMm = 4_000_000; // where a ring round a place would touch a rock, the nearest place where it does not
+
+    private readonly FighterHelm _helm;
+    private readonly bool[] _alerted = new bool[2]; // by side: it has seen an enemy, and its squadrons have been sent out. rule: m7-space-battle §14.3
+
+    private SpaceShip? Fighter(int unit) => unit >= _ships.Length && unit < _units.Length ? _units[unit] : null;
+    private IEnumerable<SpaceShip> Of(SpaceShip carrier) => _fighters.Where(f => !f.Gone && f.Squadron!.Carrier == carrier.Id);
+
+    private static SpaceShip[] Muster(SpaceScene scene, SpaceData data)
+    {
+        var all = new SpaceShip[scene.Squadrons.Length];
+        for (int i = 0; i < all.Length; i++)
+        {
+            var q = scene.Squadrons[i];
+            var c = data[q.Class];
+            if (c.Fighter is not { } kind) throw new ArgumentException($"{q.Class} is not a squadron.");
+            bool aboard = q.Carrier >= 0;
+            if (aboard)
+            {
+                var ship = q.Carrier < scene.Ships.Length ? data[scene.Ships[q.Carrier].Class] : throw new ArgumentException($"There is no ship {q.Carrier}, the carrier of a {q.Class}.");
+                if (ship.Side != c.Side || scene.Squadrons.Count(x => x.Carrier == q.Carrier) > ship.Hangar) throw new ArgumentException($"A {ship.Name} has no room for the {q.Class}.");
+            }
+            var m = new Motion { X = q.X * 1000, Y = q.Y * 1000, H = q.Heading };
+            long v = c.TopSpeed * data.Params.FighterLeastPercent / 100;
+            if (!aboard) { m.VX = SpaceMath.Scale(v, SpaceMath.Sin(m.H)); m.VY = SpaceMath.Scale(v, SpaceMath.Cos(m.H)); }
+            all[i] = Whole(scene.Ships.Length + i, c, m);
+            all[i].Squadron = new SquadronState { Carrier = q.Carrier, State = aboard ? FighterState.Aboard : FighterState.Flying, Torpedoes = kind.Torpedoes };
+        }
+        return all;
+    }
+
+    // ---- orders. rule: m7-space-battle §14.5
+
+    /// <summary>Takes or refuses an order to a squadron, or one about the squadrons of a carrier; false for any other order.</summary>
+    private bool FighterOrder(SpaceOrder o)
+    {
+        var f = Fighter(o.Ship);
+        if (f == null && o.Kind is not (SpaceOrderKind.Launch or SpaceOrderKind.Recall)) return false;
+        if (FighterRefusal(o) is string why) { Tell(new OrderRefused(Tick, o, why), o.Ship < 0 || o.Ship >= _units.Length ? AllSides : Own(_units[o.Ship])); return true; }
+        Tell(new OrderTaken(Tick, o, false), Own(_units[o.Ship]));
+        if (f != null) { TakeFighter(f, o); return true; }
+        var all = Of(_ships[o.Ship]).ToList();
+        // those that are ready; when none is, all of them as soon as they are. rule: m7-space-battle §14.3
+        bool ready = all.Any(x => x.Squadron!.State == FighterState.Aboard);
+        foreach (var x in all)
+            if (o.Kind == SpaceOrderKind.Recall ? x.Out || x.Squadron!.Leaves : !x.Out && (!ready || x.Squadron!.State == FighterState.Aboard)) TakeFighter(x, o with { Ship = x.Id });
+        return true;
+    }
+
+    private string? FighterRefusal(SpaceOrder o)
+    {
+        if (o.Ship < 0 || o.Ship >= _units.Length || _units[o.Ship].Gone) return "gone";
+        var f = Fighter(o.Ship);
+        if (f == null)
+        {
+            var all = Of(_ships[o.Ship]).ToList();
+            return all.Count == 0 ? "none" : o.Kind == SpaceOrderKind.Launch ? all.All(x => x.Out) ? "out" : null : all.All(x => !x.Out && !x.Squadron!.Leaves) ? "aboard" : null;
+        }
+        switch (o.Kind)
+        {
+            case SpaceOrderKind.Launch: return f.Out ? "out" : null;
+            case SpaceOrderKind.Recall: return !f.Out ? f.Squadron!.Leaves ? null : "aboard" : Haven(f) == null ? "nocarrier" : null;
+            case SpaceOrderKind.Move or SpaceOrderKind.Back: return o.Points.IsDefaultOrEmpty ? "nowhere" : null;
+            case SpaceOrderKind.Attack or SpaceOrderKind.Escort: break;
+            default: return null;
+        }
+        if (o.Target < 0 || o.Target >= _units.Length) return "gone";
+        var t = _units[o.Target];
+        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != f.Side ? "enemy" : t.Id == f.Id ? "self" : t.Squadron != null ? "squadron" : null;
+        return t.Side == f.Side ? "friend" : !Seen(f.Side, t) ? "unseen" : null;
+    }
+
+    private void TakeFighter(SpaceShip f, SpaceOrder o)
+    {
+        var w = f.Squadron!;
+        if (o.Kind == SpaceOrderKind.Behaviour) { f.Behaviour = o.Behaviour; return; }
+        if (o.Kind == SpaceOrderKind.Recall && !f.Out) { w.Leaves = false; f.Order = null; return; }
+        if (o.Kind == SpaceOrderKind.Stop && !f.Out) { w.Leaves = false; f.Order = null; return; } // it stays where it is: aboard
+        if (!f.Out) w.Leaves = true; // one that rearms comes out when it is ready. rule: m7-space-battle §14.5
+        w.Leg = 0; w.Lined = false;
+        f.Order = o.Kind switch
+        {
+            SpaceOrderKind.Launch => null,
+            SpaceOrderKind.Stop => o with { Points = ImmutableArray.Create(RoomToCircle(f.M.Xmm, f.M.Ymm)) },
+            SpaceOrderKind.Move or SpaceOrderKind.Back => o with { Points = o.Points.Select(p => RoomToCircle(p.X, p.Y)).ToImmutableArray() },
+            _ => o,
+        };
+    }
+
+    /// <summary>The nearest place round which a squadron can fly its ring without a rock or the edge in the way. rule: m7-space-battle §14.5</summary>
+    private (long X, long Y) RoomToCircle(long x, long y)
+    {
+        long ring = Data.Params.FighterRingM * 1000L, room = Data.Params.FighterRoomM * 1000L, most = Scene.RadiusMm - ring - room, out2 = SpaceMath.Length(x, y);
+        if (out2 > most) { x = x * most / out2; y = y * most / out2; }
+        bool Free(long px, long py) => SpaceMath.Length(px, py) <= most + 1
+            && Scene.RockCircles.All(r => SpaceMath.Length(r.X - px, r.Y - py) is var d && (d + r.R + room <= ring || d - r.R - room >= ring) );
+        if (Free(x, y)) return (x, y);
+        for (long far = PlaceStepMm; far <= PlaceFarMm; far += PlaceStepMm)
+            for (int a = 0; a < SpaceMath.Turn; a += 15 * SpaceMath.Degree)
+                if ((X: x + SpaceMath.Scale(far, SpaceMath.Sin(a)), Y: y + SpaceMath.Scale(far, SpaceMath.Cos(a))) is var p && Free(p.X, p.Y)) return p;
+        return (x, y);
+    }
+
+    /// <summary>Where it can dock: its own carrier, else the nearest one of its side with a free place. rule: m7-space-battle §14.3</summary>
+    private SpaceShip? Haven(SpaceShip f)
+    {
+        if (f.Squadron!.Carrier is >= 0 and var c && !_ships[c].Gone) return _ships[c];
+        return _ships.Where(s => !s.Gone && s.Side == f.Side && Of(s).Count() < s.Class.Hangar).MinBy(s => Apart(f.M, s.M));
+    }
+
+    /// <summary>The friend it defends without another order: its carrier, else the biggest ship of its side. rule: m7-space-battle §14.5, §14.10</summary>
+    private SpaceShip? Ward(SpaceShip f)
+    {
+        if (f.Order is { Kind: SpaceOrderKind.Escort } o && !_ships[o.Target].Gone) return _ships[o.Target];
+        if (f.Squadron!.Carrier is >= 0 and var c && !_ships[c].Gone) return _ships[c];
+        return _ships.Where(s => !s.Gone && s.Side == f.Side).MaxBy(s => s.Class.LengthMm);
+    }
+
+    // ---- one tick. rule: m7-space-battle §Tick order
+
+    /// <summary>After the ships have moved: those aboard mend, those that are due come out, the others fly, and those that are home dock.</summary>
+    private void FlyFighters()
+    {
+        if (_fighters.Length == 0) return;
+        for (int side = 0; side < 2; side++)
+        {
+            if (_alerted[side] || FirstSight[side] < 0) continue;
+            _alerted[side] = true;
+            foreach (var f in _fighters)
+                if (f.Side == side && !f.Gone && f.Squadron!.Home && _ships[f.Squadron.Carrier].Behaviour != SpaceBehaviour.Passive) f.Squadron.Leaves = true;
+        }
+        foreach (var f in _fighters) if (!f.Gone && f.Squadron!.Home) Mend(f);
+        var hulls = new List<HullLine>(_ships.Length);
+        foreach (var s in _ships)
+        {
+            if (s.Gone) continue;
+            var (ax, ay) = Sight.OnHull(s.Class, s.M, 500); var (bx, by) = Sight.OnHull(s.Class, s.M, -500);
+            hulls.Add(new HullLine(s.Id, ax, ay, bx, by, s.M.VX / 1000, s.M.VY / 1000));
+        }
+        // all from the same picture
+        var next = new Motion[_fighters.Length];
+        for (int i = 0; i < next.Length; i++) if (_fighters[i].Out) next[i] = Steer(_fighters[i], hulls);
+        for (int i = 0; i < next.Length; i++)
+        {
+            var f = _fighters[i];
+            if (!f.Out) continue;
+            f.M = next[i];
+            Arrive(f, hulls);
+        }
+        foreach (var s in _ships) if (!s.Gone) Launch(s, hulls);
+    }
+
+    private void Mend(SpaceShip f)
+    {
+        var w = f.Squadron!;
+        f.M = _ships[w.Carrier].M;
+        if (Tick % SecondTicks == 0) f.Hull = Math.Min(f.Class.HullMilli, f.Hull + Data.Params.DockRepairPerSecond * 1000L);
+        if (w.State != FighterState.Rearming || Tick < w.ReadyAt) return;
+        w.Torpedoes = f.Class.Fighter!.Torpedoes; w.ReadyAt = -1;
+        Turn(f, FighterState.Aboard);
+    }
+
+    private void Turn(SpaceShip f, FighterState to)
+    {
+        var w = f.Squadron!;
+        w.State = to;
+        Tell(new WingChanged(Tick, f.Id, to, w.ReadyAt, w.Torpedoes), Own(f));
+    }
+
+    /// <summary>The next one comes out: dogfighters first, from the bow end of the hull line, along the ship's heading, at its least speed. rule: m7-space-battle §14.3</summary>
+    private void Launch(SpaceShip s, List<HullLine> hulls)
+    {
+        if (Tick < s.BayFreeAt) return;
+        var f = Of(s).Where(x => x.Squadron is { State: FighterState.Aboard, Leaves: true }).OrderBy(x => x.Class.Fighter!.Bomber).ThenBy(x => x.Id).FirstOrDefault();
+        if (f == null) return;
+        var (x, y) = Sight.OnHull(s.Class, s.M, 500);
+        long v = _helm.Least(f.Class);
+        var m = new Motion { X = x * 1000, Y = y * 1000, H = s.M.H, VX = SpaceMath.Scale(v, SpaceMath.Sin(s.M.H)), VY = SpaceMath.Scale(v, SpaceMath.Cos(s.M.H)) };
+        if (!_helm.Safe(f.Class, m, hulls, s.Id, ref f.Squadron!.Side)) return; // the way out is shut: it waits. rule: m7-space-battle §14.2
+        f.M = m; f.Squadron.Leaves = false; f.Squadron.Round = 0;
+        s.BayFreeAt = Tick + Data.Params.LaunchGapTicks;
+        Turn(f, FighterState.Launching);
+    }
+
+    /// <summary>What the new place means: clear of the bow, on the last stretch home, or in.</summary>
+    private void Arrive(SpaceShip f, List<HullLine> hulls)
+    {
+        var w = f.Squadron!;
+        if (w.State == FighterState.Launching)
+        {
+            // clear of the bow, and there is a way round the ship too
+            var s = _ships[w.Carrier];
+            if (s.Gone || FromBow(f, s) >= ClearOfBowMm && _helm.Safe(f.Class, f.M, hulls, -1, ref w.Side)) Turn(f, FighterState.Flying);
+            return;
+        }
+        if (f.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } o)
+            while (w.Leg < o.Points.Length - 1 && SpaceMath.Length(o.Points[w.Leg].X - f.M.Xmm, o.Points[w.Leg].Y - f.M.Ymm) <= LinedUpMm) w.Leg++;
+        if (f.Order?.Kind != SpaceOrderKind.Recall || Haven(f) is not { } home) { if (w.State == FighterState.Docking) Turn(f, FighterState.Flying); return; }
+        var (ahead, beside) = FromBowLine(f.M, home.Class, home.M);
+        if (!w.Lined) { w.Lined = ahead >= InboundMm - LinedUpMm && Math.Abs(beside) <= 2 * FighterHelm.Radius(f.Class, _helm.Least(f.Class)) + LinedUpMm; return; }
+        if (w.State == FighterState.Flying && ahead <= DockingMm)
+        {
+            if (Math.Abs(beside) > BesideLineMm) w.Lined = false; else Turn(f, FighterState.Docking);
+            return;
+        }
+        if (w.State != FighterState.Docking || ahead > _helm.Least(f.Class) / 1000) return;
+        // in. rule: m7-space-battle §14.3
+        w.Carrier = home.Id; w.Lined = false; f.Order = null; f.M = home.M; f.Thrust = Thrust.None;
+        bool rearms = Data.Params.DockRearms && w.Torpedoes < f.Class.Fighter!.Torpedoes;
+        w.ReadyAt = rearms ? Tick + Data.Params.RearmTicks : -1;
+        Turn(f, rearms ? FighterState.Rearming : FighterState.Aboard);
+    }
+
+    private static long FromBow(SpaceShip f, SpaceShip s) { var (x, y) = Sight.OnHull(s.Class, s.M, 500); return SpaceMath.Length(f.M.Xmm - x, f.M.Ymm - y); }
+
+    /// <summary>How far it is ahead of the bow of this ship, and how far to starboard of the line that leads out of it.</summary>
+    private static (long Ahead, long Beside) FromBowLine(in Motion m, SpaceClass c, in Motion ship)
+    {
+        var (x, y) = Sight.OnHull(c, ship, 500);
+        long dx = m.Xmm - x, dy = m.Ymm - y, sin = SpaceMath.Sin(ship.H), cos = SpaceMath.Cos(ship.H);
+        return (SpaceMath.Scale(dx, sin) + SpaceMath.Scale(dy, cos), SpaceMath.Scale(dx, cos) - SpaceMath.Scale(dy, sin));
+    }
+
+    // ---- where it flies. rule: m7-space-battle §14.3 to §14.7
+
+    private Motion Steer(SpaceShip f, List<HullLine> hulls)
+    {
+        var w = f.Squadron!;
+        long least = _helm.Least(f.Class);
+        if (w.State == FighterState.Launching && !_ships[w.Carrier].Gone)
+            return Fly(f, f.M.Xmm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Sin(f.M.H)), f.M.Ymm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Cos(f.M.H)), least, hulls, w.Carrier);
+        if (f.Order is { Kind: SpaceOrderKind.Recall } && Haven(f) is { } home) return FlyHome(f, home, hulls);
+        if (f.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Stop } o)
+        {
+            var (x, y) = o.Points[Math.Min(w.Leg, o.Points.Length - 1)];
+            if (w.Leg < o.Points.Length - 1) return Fly(f, x, y, f.Class.TopSpeed, hulls, -1);
+            return Circle(f, x, y, Data.Params.FighterRingM * 1000L, Fellows(f, q => q.Order is { } p && p.Kind == o.Kind && p.Points[^1] == o.Points[^1]), hulls);
+        }
+        if (Ward(f) is { } friend)
+        {
+            // room on the ring for so many; the others further out. rule: m7-space-battle §14.6
+            var all = _fighters.Where(q => q.Out && q.Side == f.Side && q.Order is null or { Kind: SpaceOrderKind.Escort } && Ward(q) == friend).ToList();
+            bool big = friend.Class.LengthMm > BigHullMm;
+            int seats = big ? BigRingSeats : RingSeats, nth = all.IndexOf(f);
+            return Circle(f, friend.M.Xmm, friend.M.Ymm, (big ? BigRingMm : Data.Params.DefendRingM * 1000L) + nth / seats * NextRingMm, all.Skip(nth / seats * seats).Take(seats).ToList(), hulls);
+        }
+        return Circle(f, f.M.Xmm, f.M.Ymm, Data.Params.FighterRingM * 1000L, new List<SpaceShip> { f }, hulls);
+    }
+
+    private List<SpaceShip> Fellows(SpaceShip f, Func<SpaceShip, bool> with) => _fighters.Where(q => q.Out && q.Side == f.Side && with(q)).ToList();
+
+    private Motion Fly(SpaceShip f, long x, long y, long speed, List<HullLine> hulls, int notId) => _helm.Fly(f.Class, f.M, x, y, speed, hulls, notId, ref f.Squadron!.Side, ref f.Squadron.Round);
+
+    /// <summary>
+    /// Round a place, clockwise, at a speed all of them can fly; those that share the ring spread out evenly behind the first: who is too near to the one before it
+    /// flies slower. rule: m7-space-battle §14.5, §14.6
+    /// </summary>
+    private Motion Circle(SpaceShip f, long x, long y, long ring, List<SpaceShip> with, List<HullLine> hulls)
+    {
+        long dx = f.M.Xmm - x, dy = f.M.Ymm - y, far = SpaceMath.Length(dx, dy);
+        int at = far == 0 ? f.M.H : SpaceMath.Direction(dx, dy);
+        long cruise = with.Min(q => q.Class.TopSpeed) * CruisePercent / 100, speed = f.Class.TopSpeed;
+        // the point of the ring it flies to: a little further round, or, from outside, where the straight way touches it
+        long lead = Math.Max(LeadMm, f.M.Speed / 1000 * SecondTicks);
+        int ahead = (int)Math.Min(SpaceMath.QuarterTurn, lead * 57_295_780 / ring);
+        if (far > ring) ahead = Math.Max(ahead, SpaceMath.Direction(SpaceMath.Root(far * far - ring * ring), ring));
+        if (Math.Abs(far - ring) < ring / 2)
+        {
+            int nth = with.IndexOf(f);
+            speed = cruise;
+            if (nth > 0)
+            {
+                var first = with[0];
+                int place = SpaceMath.Wrap(SpaceMath.Direction(first.M.Xmm - x, first.M.Ymm - y) - (long)SpaceMath.Turn * nth / with.Count);
+                speed += cruise * SpaceMath.Delta(at, place) / SpaceMath.QuarterTurn;
+            }
+        }
+        int to = SpaceMath.Wrap((long)at + ahead);
+        return Fly(f, x + SpaceMath.Scale(ring, SpaceMath.Sin(to)), y + SpaceMath.Scale(ring, SpaceMath.Cos(to)), speed, hulls, -1);
+    }
+
+    /// <summary>
+    /// Out beside the line that leads out of the bow, round, and along that line into the bow: it always flies to where the ship will be by then. rule: m7-space-battle §14.3 (Recall)
+    /// </summary>
+    private Motion FlyHome(SpaceShip f, SpaceShip home, List<HullLine> hulls)
+    {
+        var w = f.Squadron!;
+        long least = _helm.Least(f.Class), turns = FighterHelm.Radius(f.Class, least), lead = Math.Max(LeadMm, turns * 3 / 2);
+        var (ahead, beside) = FromBowLine(f.M, home.Class, home.M);
+        long far = w.Lined ? lead : SpaceMath.Length(ahead - InboundMm, Math.Abs(beside) - 2 * turns), ticks = far * 1000 / Math.Max(least, f.M.Speed);
+        var then = home.M;
+        then.X += then.VX * ticks; then.Y += then.VY * ticks; then.H = SpaceMath.Wrap(then.H + then.W * ticks);
+        var (bx, by) = Sight.OnHull(home.Class, then, 500);
+        long sin = SpaceMath.Sin(then.H), cos = SpaceMath.Cos(then.H), on = w.Lined ? Math.Max(0, ahead - lead) : InboundMm, off = w.Lined ? 0 : beside < 0 ? -2 * turns : 2 * turns;
+        return Fly(f, bx + SpaceMath.Scale(on, sin) + SpaceMath.Scale(off, cos), by + SpaceMath.Scale(on, cos) - SpaceMath.Scale(off, sin), w.Lined || far < 2 * LinedUpMm ? least : f.Class.TopSpeed, hulls, w.Lined ? home.Id : -1);
+    }
+
+    /// <summary>The carrier is gone: those aboard are lost with it. rule: m7-space-battle §14.3</summary>
+    private void LoseHangar(SpaceShip s)
+    {
+        foreach (var f in _fighters)
+            if (!f.Gone && f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.LastBy = s.LastBy; Die(f); }
+    }
+
+    // ---- what the screen may ask. rule: m7-space-battle §14.13
+
+    private FighterView FighterOf(SpaceShip f, bool own)
+    {
+        var v = new FighterView(f.Id, f.Class, f.Hull, f.Shield, f.SeenBy) { Motion = f.Out ? f.M : null, Group = f.Id };
+        var w = f.Squadron!;
+        return !own ? v : v with
+        {
+            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = f.Order, Behaviour = f.Behaviour,
+            Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
+        };
+    }
+
+    /// <summary>They do the same: nothing but defend their carrier, or the same order to the same place or unit. rule: m7-space-battle §14.4</summary>
+    private bool SameOrder(SpaceShip a, SpaceShip b)
+    {
+        SpaceOrder? One(SpaceShip f) => f.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == f.Squadron!.Carrier ? null : f.Order;
+        if (One(a) is not { } x || One(b) is not { } y) return One(a) == One(b);
+        return x.Kind == y.Kind && x.Target == y.Target && x.Points.AsSpan().SequenceEqual(y.Points.AsSpan());
+    }
+
+    /// <summary>
+    /// What an attack of these units on this one would do now, for each class of squadron among them, as far as their side can see it. Ships among the units are passed
+    /// over: <see cref="FireLines"/> answers for them. rule: m7-space-battle §14.13
+    /// </summary>
+    public IReadOnlyList<StrikeView> Strike(IEnumerable<int> units, int target)
+    {
+        var all = units.Distinct().Select(Fighter).Where(f => f is { Gone: false }).Select(f => f!).GroupBy(f => f.Class.Name).OrderBy(g => g.Key, StringComparer.Ordinal);
+        var list = new List<StrikeView>();
+        if (target < 0 || target >= _units.Length || _units[target].Gone) return list;
+        var t = _units[target];
+        foreach (var g in all)
+        {
+            var c = g.First().Class;
+            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, t.Shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = t.Shield > 0;
+            list.Add(new StrikeView(c.Name, g.Count(), shoots, t.Squadron == null && up, torpedoes && !up, t.Squadron == null && c.Fighter!.Bomber && !torpedoes, !shoots, Lives(c, t.Class)));
+        }
+        return list;
+    }
+
+    /// <summary>Its hull and shield against what the CIWS of the stronger side of that ship does to it, hits and manoeuvre counted. rule: m7-space-battle §14.13</summary>
+    private int Lives(SpaceClass f, SpaceClass ship)
+    {
+        long most = 0;
+        foreach (var arc in Enum.GetValues<GunArc>())
+        {
+            long sum = 0;
+            foreach (var b in ship.Batteries)
+                if (b.Arc == arc && b.Gun == GunKind.Ciws)
+                    sum += b.Shells * SpaceDamage.AtFighter(Data.Weapon(b.Gun), b.ShotMilli, ship.Maneuver, f) * Data.Weapon(b.Gun).HitMilli[(int)f.Size] / 1000 * SecondTicks / b.ReloadTicks;
+            most = Math.Max(most, sum);
+        }
+        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / most);
+    }
+
+    /// <summary>The part of the state number that squadrons add. rule: m7-space-battle §17.1</summary>
+    private void AddFighters(ref StateMark h)
+    {
+        foreach (var f in _fighters)
+        {
+            var w = f.Squadron!;
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0)); h.Add(w.Side); h.Add(w.Round); h.Add(w.Leg);
+            AddFight(ref h, f);
+        }
+        if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);
+    }
+}
