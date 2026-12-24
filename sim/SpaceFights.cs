@@ -34,7 +34,7 @@ internal static partial class SpaceCmd
         var data = Data(o.GetValueOrDefault("--set", ""));
         foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
         {
-            var scene = Without(SpaceScene.Load(DesignDir, name), o.GetValueOrDefault("--without", ""));
+            var scene = SpaceScene.Load(DesignDir, name).Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
             Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
             Report(name, who, all, o.ContainsKey("--list"));

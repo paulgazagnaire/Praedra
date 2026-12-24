@@ -53,7 +53,7 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
     public void NobodyLiesStill(string hand)
     {
         var scene = Scene(FirstFight.Scene);
-        if (hand == "alone") scene = scene with { Ships = scene.Ships.RemoveAt(1) }; // without the Writ
+        if (hand == "alone") scene = scene.Without("Writ");
         int stands = 0, longest = 0;
         Parallel.For(1, 101, k =>
         {
@@ -75,6 +75,7 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T138: start 0 is the one in the data; every other number gives another start, always the same for the same number, each ship within 300 m and 10 degrees
+    // of its place in `about`, or of its own where the scene has none
     [Fact]
     public void AnotherStartFromANumber()
     {
@@ -88,7 +89,7 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
                 var it = scene.Start(n, Real);
                 Assert.True(it.Ships.SequenceEqual(Scene(name).Start(n, Real).Ships));
                 Assert.True(seen.Add(string.Join(" ", it.Ships.Select(s => $"{s.X} {s.Y} {s.Heading}"))));
-                foreach (var (s, own) in it.Ships.Zip(scene.Ships))
+                foreach (var (s, own) in it.Ships.Zip(scene.About.IsEmpty ? scene.Ships : scene.About))
                 {
                     Assert.True(Math.Abs(s.X - own.X) <= 300 * M && Math.Abs(s.Y - own.Y) <= 300 * M && Math.Abs((long)SpaceMath.Delta(own.Heading, s.Heading)) <= 10L * Deg);
                     Assert.Equal((own.Class, own.Escorts), (s.Class, s.Escorts));

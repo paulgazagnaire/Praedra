@@ -510,12 +510,13 @@ public sealed partial class SpaceBattle
     private static bool Unfinished(SpaceShip s) => s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } o && s.PlannedTo >= 0 && s.PlannedTo < o.Points.Length - 1;
 
     /// <summary>
-    /// It has a makeshift way, because there was nothing better when it asked: it waits for another ship, stops first or at every corner, or flies slower.
+    /// It has a makeshift way, because there was nothing better when it asked: it waits for another ship, stops first or at every corner, or flies slower. Or it
+    /// laid its way out anew under way because another ship was there.
     /// The others may have left since.
     /// rule: m7-space-battle §7.5
     /// </summary>
     private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } && s.PlannedTo == s.Leg
-        && s.Plan is { Bold: false, Kind: not PlanKind.Normal } p && p.Arrive - Tick > 2 * SoonerTicks;
+        && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew) && p.Arrive - Tick > 2 * SoonerTicks;
 
     /// <summary>Another way is only taken when it is clear of everybody and clearly sooner.</summary>
     private void LookForSooner(SpaceShip s)
@@ -887,6 +888,9 @@ public sealed partial class SpaceBattle
         return best?.Id ?? -1;
     }
 
+    /// <summary>The ship that a way out was laid round, by the place where the two would have met: the seen one that is nearest to it.</summary>
+    private SpaceShip? MetAt(SpaceShip s, long x, long y) => _ships.Where(o => o.Id != s.Id && Seen(s.Side, o)).MinBy(o => SpaceMath.Length(o.M.Xmm - x, o.M.Ymm - y));
+
     private void KeepMoving()
     {
         foreach (var s in _ships)
@@ -1191,7 +1195,9 @@ public sealed partial class SpaceBattle
         {
             s.Plan = w.Best!.Plan; s.PlannedTo = w.Yields ? -1 : w.Q.PlansTo; s.ShutBy = w.ShutBy;
             if (!w.Yields) s.YieldsTo = -1;
-            if (s.ShutBy < 0 && !w.Yields) s.WaitsFor = null; else if (s.ShutBy >= 0 && !s.OnlyShown) WaitFor(s, s.ShutBy);
+            if (s.ShutBy >= 0) { if (!s.OnlyShown) WaitFor(s, s.ShutBy); }
+            else if (s.Plan.Kind == PlanKind.GiveWay && !s.OnlyShown && w.InTheWay is var (x, y) && MetAt(s, x, y) is { } met) WaitFor(s, met.Id); // it lets another ship pass first: the player is told which. rule: m7-space-battle §7.9
+            else if (!w.Yields) s.WaitsFor = null;
             if (w.Target != null) s.Attack = w.Attack with { PassSide = w.Best.Side, Expected = w.Target, ExpectedFrom = _done };
             // a way round that is blocked further on: half of it is flown before the next look. Looking every 2 s it would turn to and fro and never burn. rule: m7-space-battle §10.3
             if (s.Class.SideOn && s.Order!.Kind == SpaceOrderKind.Attack && !s.Attack.Holding && !s.Attack.Approaching && !s.Attack.Lost && !s.Attack.Fights && s.Attack.Post.Kind == PostKind.Beside && s.Plan.Arrive - Tick < 2 * RoundOnTicks)
