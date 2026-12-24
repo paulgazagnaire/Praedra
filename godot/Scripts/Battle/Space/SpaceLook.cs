@@ -14,14 +14,20 @@ namespace PraedraViewer.Battle.Space;
 public static class SpaceLook
 {
     public const float Unit = 45f;              // metres in one unit of the target pictures
-    public const float GasY = -150f;            // the gas sheet lies 150 m below the ships (check L3)
-    public const float SunUp = 20f;             // degrees above the field (check L4)
     public const float White = 4.266f;          // white point of the picture's tone curve; its square is WHITE2 in space_common.gdshaderinc
     public const float Slant = 52f, Fov = 30f;  // the camera (check C1; the lens of the target pictures)
-    public const float FieldRadius = 7500f;     // a normal field: 15 km across
+    public const float FieldRadius = 7500f;     // a normal field: 15 km across. A battle's own is SpaceScene.Radius
 
-    /// <summary>Towards the sun: behind the scene, upper left in the target pictures.</summary>
-    public static readonly Vector3 Sun = new Vector3(-0.60f, Mathf.Tan(Mathf.DegToRad(SunUp)), -0.80f).Normalized();
+    // What follows belongs to the place of the battle that is worked out or drawn now. It is set before anything is worked out: read it there, never keep it in a static field.
+    /// <summary>Towards the sun.</summary>
+    public static Vector3 Sun { get; private set; } = new SunLook().Way;
+    /// <summary>The height of the gas sheet: 150 m below the ships (check L3).</summary>
+    public static float GasY { get; private set; } = -150f;
+    /// <summary>Metres across the pictures of the field from above (shadows, fire light, wakes): 20 km for a field of 15.</summary>
+    public static float Span { get; private set; } = 20000;
+    public static float SpanOf(float radius) => Math.Max(20000, radius * 8 / 3);
+    /// <summary>From here on this place's sun, gas and size count.</summary>
+    public static void Under(SunLook sun, GasLook gas, float radius) { Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
 
     // the side colours of the whole game (Ui.You, Ui.Enemy), as light; fire is white, cream and yellow, never orange (check L17)
     public static readonly Vector3 You = new(0.10f, 0.40f, 0.87f), Foe = new(0.87f, 0.22f, 0.062f), Engine = new(0.16f, 0.62f, 1.35f);
@@ -53,9 +59,21 @@ public static class SpaceLook
 
     // ---------------------------------------------------------------- noise pictures
 
-    static readonly Lazy<ImageTexture> _gas = new(() => Picture(2048, MakeGas())), _noise = new(() => Picture(512, MakeNoise()));
+    static readonly Lazy<byte[]> _gasBytes = new(MakeGas); static readonly Lazy<ImageTexture> _gas = new(() => Picture(2048, _gasBytes.Value)), _noise = new(() => Picture(512, MakeNoise()));
     public static ImageTexture GasMap => _gas.Value;
     public static ImageTexture Noise => _noise.Value;
+
+    /// <summary>The broad clouds of the gas picture at a place of it (0 to 1, repeating), a little blurred as the shader's gas_bank reads them.</summary>
+    static float Broad(float u, float v, int blur)
+    {
+        var d = _gasBytes.Value; float s = 0; int x = (int)(Mathf.PosMod(u, 1) * 2048), y = (int)(Mathf.PosMod(v, 1) * 2048); for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) s += d[(((y + (j - 2) * blur) & 2047) * 2048 + ((x + (i - 2) * blur) & 2047)) * 4]; return s / (16 * 255f);
+    }
+    /// <summary>Which height of the bank pattern leaves this share of the field open (the same formula as gas_bank in space_gas_colour.gdshaderinc). banks: one unit in that pattern; x, y: which piece of it.</summary>
+    public static float Shoreline(float open, float banks, Vector2 piece, float radius)
+    {
+        if (open <= 0) return -9; var all = new List<float>(); float r = radius / Unit; for (int i = 0; i < 6000; i++) { float a = i * 2.39996f, far = r * MathF.Sqrt((i + 0.5f) / 6000); var q = new Vector2(far * MathF.Cos(a), far * MathF.Sin(a)) * banks + piece; all.Add(0.66f * Broad(q.X, q.Y, 2) + 0.34f * Broad(q.Y * 2.7f + 0.31f, q.X * 2.7f + 0.31f, 1)); }
+        all.Sort(); return all[(int)Math.Clamp(open * all.Count, 0, all.Count - 1)];
+    }
 
     static ImageTexture Picture(int n, byte[] rgba)
     {
@@ -161,9 +179,10 @@ public static class SpaceLook
     }
 
     /// <summary>What every material of the scene that knows the gas needs.</summary>
-    public static void Common(ShaderMaterial m)
+    public static void Common(ShaderMaterial m, SunLook sun, GasLook gas)
     {
-        m.SetShaderParameter("sun_dir", Sun);
-        m.SetShaderParameter("gas_map", GasMap);
+        m.SetShaderParameter("sun_dir", sun.Way); m.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); m.SetShaderParameter("sky_light", sun.Above); m.SetShaderParameter("gas_light", sun.Below); m.SetShaderParameter("gas_map", GasMap);
+        gas ??= new GasLook { Amount = 0, Open = 1 }; m.SetShaderParameter("gas_deep", gas.Deep); m.SetShaderParameter("gas_mid", gas.Middle); m.SetShaderParameter("gas_hi", gas.Bright); m.SetShaderParameter("gas_y", -gas.Low / Unit); m.SetShaderParameter("gas_amount", gas.Amount);
+        m.SetShaderParameter("sunlight", gas.Sunlight); m.SetShaderParameter("haze", gas.Haze); m.SetShaderParameter("sun_fade", gas.Fade);
     }
 }

@@ -14,8 +14,9 @@ public partial class SpaceCommand
     readonly List<(int Ship, Vector2 At, Vector2 Way, Rect2 Box)> _edge = new(); int _edgeOver = -1; const float Inset = 26, Head = 13; // at 810 high
     /// <summary>For the checks and whoever plays: the marks that stand at the edge now.</summary>
     public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public Vector2 RowAt(int ship) => _rows.First(r => r.Ship == ship).GetGlobalRect().GetCenter(); public bool Shows(Vector3 at) => Open(at);
-    /// <summary>For the checks: the ship's circle is in the picture and under nothing that is written.</summary>
-    public bool Whole(int ship) { var (mid, r) = Ring(_s.Ships[ship]); float w = r / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var box = new Rect2(mid - new Vector2(w, r), new Vector2(2 * w, 2 * r)); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
+    /// <summary>For the checks: the circle of a ship so long at this place is in the picture and under nothing that is written.</summary>
+    public bool Holds(Vector3 at, float length) { float slant = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), w = length * RingWide / Pixel(); var half = new Vector2(w, w * slant); var box = new Rect2(Screen(at) - half, half * 2); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
+    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Kind.Length);
 
     /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
     IEnumerable<Rect2> Taken() => _strip.Visible ? Written().Append(_strip.GetGlobalRect()) : Written();
@@ -34,7 +35,7 @@ public partial class SpaceCommand
     public bool InPicture(int ship)
     {
         var at = _s.Ships[ship].Flight.Place(_clock); if (Shown(OnScreen(at))) return true; float r = _s.Ships[ship].Kind.Length * RingWide;
-        for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 24; var way = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * r; if (Shown(OnScreen(at + way)) || Shown(OnScreen(at + way * 0.5f))) return true; } return false;
+        for (int i = 0; i < 72; i++) { float a = i * Mathf.Tau / 72; var way = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * r; if (Shown(OnScreen(at + way)) || i % 3 == 0 && Shown(OnScreen(at + way * 0.5f))) return true; } return false; // every five degrees: a sliver of the ring in the corner of the picture is enough
     }
     const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
@@ -93,19 +94,37 @@ public partial class SpaceCommand
     /// <summary>An enemy comes into sight: news the first time, and again when nobody has seen it for twenty seconds. Several at once are one line.</summary>
     void Sighted(int ship, bool seen)
     {
-        if (!seen) { _lastSeen[ship] = _clock; return; } bool news = !_lastSeen.TryGetValue(ship, out float last) || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!news) return;
+        if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return;
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
-        Put(ship, _sightLine = $"Enemy {Counted(_justSeen.Select(i => _log.Ships[i].Class))} in sight", false); if (!_contact) Contact(ship); else if (_meets >= 0) _meetsAt = _clock + Appears; // one more just before it stops: he is to stand there as well
+        Put(ship, _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)), false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
+        else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _contactWords = $"The {_log.Ships[ship].Class} is in sight. The battle waits for your orders."; } _breaker |= breaks;
     }
+    /// <summary>"Enemy Rake in sight", "2 enemy Wasps in sight", "Enemy Rake and 2 Wasps in sight": one alone comes first.</summary>
+    static string InSight(IEnumerable<string> names) { string all = Counted(names.GroupBy(n => n).OrderBy(g => g.Count() > 1).SelectMany(g => g)); int gap = all.IndexOf(' '); return (char.IsDigit(all[0]) ? $"{all[..gap]} enemy{all[gap..]}" : "Enemy " + all) + " in sight"; }
 
-    const float Appears = 0.9f; int _meets = -1; float _meetsAt; // seconds: the enemy has faded in when the battle stops
-    void Contact(int ship) { _contact = true; if (StopsAtContact && _view.Data.Params.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
+    const float Appears = 0.9f, Waits = 6, WaitsFirst = 2.5f; int _meets = -1; float _meetsAt; bool _breaker; const string WaitsForYou = "The battle waits for your orders. The space bar goes on."; string _contactWords = WaitsForYou; // seconds: the enemy has faded in when the battle stops, the line about it stays, it stays whatever lies under the pointer; whether an enemy has been met that can break a shield
+    /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
+    void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
-    /// <summary>In every picture until the first enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
+    /// <summary>In every picture until that enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
     void Meet()
     {
-        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = false; return; } if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + 6; }
-        ShowAll(ship);
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _contactWords != WaitsForYou; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
+        if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + Waits; }
+        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
+    }
+
+    readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring
+    /// <summary>For the check: the enemies a ring closes onto now, and how far it has come.</summary>
+    public IReadOnlyDictionary<int, float> Closing => _closing.Where(c => c.Value >= 0).ToDictionary(c => c.Key, c => (_real - c.Value) / Closes);
+    /// <summary>Once onto every enemy that is seen for the first time, as soon as it stands in the picture and the camera is still: a ring that closes from four times the size of its own, twice as bright (65-first-fight-without-fighters, C8).</summary>
+    void CloseIn()
+    {
+        foreach (int ship in _closing.Keys.ToArray())
+        {
+            var s = _s.Ships[ship]; if (_view.Ship(ship) == null) { if (_closing[ship] >= 0) _closing.Remove(ship); continue; } if (_closing[ship] < 0) { if (_meets >= 0 || _real < _arrives || s.Shown < 0.3f || !InPicture(ship)) continue; _closing[ship] = _real; }
+            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock) with { Y = 0 }, s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
+        }
     }
 
     // ---------------------------------------------------------------- how badly it is hurt

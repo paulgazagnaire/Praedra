@@ -17,8 +17,8 @@ public sealed partial class SpaceWar
     /// <summary>What the slugs of a turn do where they arrive (order 61): they fly past over the hull; break on the shield; glance off armour; tear a thin hull; go into the bare engines of an armoured ship.</summary>
     internal enum Ending { Past, Shield, Glance, Bite, Engines }
 
-    /// <summary>One turn of a gun as a piece of its stream. Began: when the stream began. Was: how the turn before ended. Bare: how far the aim had moved to the stern of a ship without a shield when it began.</summary>
-    internal sealed class Burst { public int Id, Turn, Target; public float At, Ends, Began, Bare; public float BareAt(float t) => Mathf.MoveToward(Bare, End == Ending.Shield ? 0 : 1, Math.Max(0, t - At) * 0.6f); public Ending End, Was; public (Vector3 From, Vector3 Way)[] Aim; }
+    /// <summary>One turn of a gun as a piece of its stream. Began: when the stream began. Bare and Over: how far the aim had moved to the stern of a ship without a shield, and up over the hull for slugs that miss, when it began: turns can be a tenth of a second short, and the aim goes on from where it is.</summary>
+    internal sealed class Burst { public int Id, Turn, Target; public float At, Ends, Began, Bare, Over; public float OverAt(float t) => Mathf.MoveToward(Over, End == Ending.Past ? 1 : 0, Math.Max(0, t - At) / 0.9f); public float BareAt(float t) => Mathf.MoveToward(Bare, End == Ending.Shield ? 0 : 1, Math.Max(0, t - At) * 0.35f); public Ending End; public (Vector3 From, Vector3 Way)[] Aim; }
     readonly Dictionary<(int Ship, int Gun), List<Burst>> _bursts = new(); // a shooter nobody sees has no gun: each of its turns stands alone
 
     /// <summary>One more turn of a gun. It goes on where the last one ends, or begins a new stream.</summary>
@@ -26,15 +26,11 @@ public sealed partial class SpaceWar
     {
         bool seen = s.From >= 0; var key = seen ? (s.From, _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? g : -1) : (-1, s.N); if (!_bursts.TryGetValue(key, out var l)) _bursts[key] = l = new(); var last = l.Count > 0 ? l[^1] : null; bool same = last != null && last.Target == s.At && s.Fired - last.At < Joins;
         if (last != null) Cut(last, same || s.Turned < 0 ? s.Fired : s.Turned); float at = last == null || same ? s.Fired : Math.Max(s.Fired, last.Ends + Swaps); var end = Ends(s);
-        var b = new Burst { Id = seen ? s.From * 64 + key.Item2 + 2 : -s.N, Turn = Turns.Count, Target = s.At, At = at, Ends = at + (seen ? Lasts : 0.6f), Began = same ? last.Began : seen ? at : -99, End = end, Was = same ? last.End : end, Bare = same ? last.BareAt(at) : end == Ending.Shield ? 0 : 1 }; l.Add(b); return b;
+        var b = new Burst { Id = seen ? s.From * 64 + key.Item2 + 2 : -s.N, Turn = Turns.Count, Target = s.At, At = at, Ends = at + (seen ? Lasts : 0.6f), Began = same ? last.Began : seen ? at : -99, End = end, Over = same ? last.OverAt(at) : end == Ending.Past ? 1 : 0, Bare = same ? last.BareAt(at) : end == Ending.Shield ? 0 : 1 }; l.Add(b); return b;
     }
 
-    /// <summary>Armour stops everything but a burst into the engines: fired from within 45 degrees of straight astern, with the shield down. rule: 61-work-order-armour §The rule 3</summary>
-    Ending Ends(SpaceLog.Shot s)
-    {
-        if (!s.Shells[0].Hit || s.End is SpaceLog.End.Gone or SpaceLog.End.Missed) return Ending.Past; if (s.End is SpaceLog.End.Shield or SpaceLog.End.Bounced) return Ending.Shield; if (s.End == SpaceLog.End.Engines) return Ending.Engines; if (!_ships[s.At].Armoured) return Ending.Bite; if (s.End == SpaceLog.End.Armour) return Ending.Glance; // what follows is for rules that do not say it themselves yet
-        var foe = _f[s.At]; var to = (s.From >= 0 ? _f[s.From].Place(s.Fired) : s.Out) - foe.Place(s.Fired); return to.Rotated(Vector3.Up, Mathf.DegToRad(foe.Nose(s.Fired))).AngleTo(Vector3.Back) < Mathf.Pi / 4 ? Ending.Engines : Ending.Glance;
-    }
+    /// <summary>What becomes of a burst, as the rules have settled it: armour stops everything but what comes from behind into bare engines. rule: m7-space-battle §12.10</summary>
+    Ending Ends(SpaceLog.Shot s) => !s.Shells[0].Hit || s.End is SpaceLog.End.Gone or SpaceLog.End.Missed ? Ending.Past : s.End switch { SpaceLog.End.Shield or SpaceLog.End.Bounced => Ending.Shield, SpaceLog.End.Engines => Ending.Engines, _ => _ships[s.At].Armoured ? Ending.Glance : Ending.Bite };
 
     /// <summary>The gun stops firing at that moment, or its next turn goes on from there. What is in the air flies on.</summary>
     void Cut(Burst b, float at)
@@ -42,10 +38,10 @@ public sealed partial class SpaceWar
         if (at >= b.Ends) return; b.Ends = Math.Max(at, b.At); if (b.Turn < Turns.Count) Turns[b.Turn] = Turns[b.Turn] with { Rounds = Turns[b.Turn].Rounds.Where(r => r.Leaves < b.Ends).ToArray() };
     }
 
-    /// <summary>Where the gun aims at a target: a spot on the side it sees, wandering slowly along the hull; over: so high above it that nothing touches; bare: it has armour and no shield, so whoever comes round behind it aims more and more at the stern, where the engines are.</summary>
+    /// <summary>Where the gun aims at a target: a spot on the side it sees, wandering slowly along the hull (near by over fewer metres: the gun would have to whip round); over: so high above it that nothing touches; bare: it has armour and no shield, so whoever comes round behind it aims more and more at the stern, where the engines are.</summary>
     Vector3 Aimed(int target, int id, Vector3 from, float t, float over, float bare)
     {
-        var size = _k[target].Size; float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = _k[target].Length; var place = Drifts(target, t); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized(); float stern = bare * (1 - Mathf.SmoothStep(Mathf.Pi / 4, Mathf.Pi * 0.62f, side.AngleTo(Vector3.Back)));
+        var size = _k[target].Size; float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = _k[target].Length; var place = Drifts(target, t); sway *= Math.Clamp(from.DistanceTo(place) / 2500, 0.3f, 1); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized(); float stern = bare * (1 - Mathf.SmoothStep(Mathf.Pi / 4, Mathf.Pi * 0.62f, side.AngleTo(Vector3.Back)));
         return place + new Vector3(Mathf.Lerp(side.X * 0.3f, sway, stern) * size.X, size.Y * 0.2f * (1 - stern) + over * (size.Y * 0.4f + 14), Mathf.Lerp(sway, 0.49f, stern) * length).Rotated(Vector3.Up, nose);
     }
     Vector3 Drifts(int ship, float t) => t > _f[ship].Dead ? _f[ship].Pose(t).Origin : _f[ship].Place(t);
@@ -53,7 +49,7 @@ public sealed partial class SpaceWar
     /// <summary>The muzzle and the way it points at that moment.</summary>
     (Vector3 From, Vector3 Way) Points(SpaceLog.Shot s, SpaceGuns.Gun gun, Burst b, float t)
     {
-        bool seen = s.From >= 0; var ship = seen ? _f[s.From].Pose(t) : new Transform3D(Basis.Identity, s.Out); var from = ship * gun.Pivot; float Now(Ending e) => Mathf.Lerp(b.Was == e ? 1 : 0, b.End == e ? 1 : 0, Mathf.SmoothStep(0, 0.6f, t - b.At)); float over = Now(Ending.Past), bare = _ships[s.At].Armoured ? b.BareAt(t) : 0, lands = t; Vector3 aim = default;
+        bool seen = s.From >= 0; var ship = seen ? _f[s.From].Pose(t) : new Transform3D(Basis.Identity, s.Out); var from = ship * gun.Pivot; float over = Mathf.SmoothStep(0, 1, b.OverAt(t)), bare = _ships[s.At].Armoured ? b.BareAt(t) : 0, lands = t; Vector3 aim = default;
         for (int i = 0; i < 3; i++) { aim = Aimed(s.At, b.Id, from, lands, over, bare); lands = t + from.DistanceTo(aim) / Speed(s, from.DistanceTo(aim)); }
         float left = 1 - (t - b.Began) / WalksFor, off = left > 0 ? Mathf.DegToRad(WalksFrom) * left * left * (H(s.From * 9 + s.At, (int)(b.Began / 10)) < 0.5f ? -1 : 1) : 0; // a new stream comes in from ahead or from behind, those of one ship from the same side
         if (seen) from = ship * gun.Muzzle(gun.Turn(ship.Basis.Transposed() * (aim - from).Rotated(Vector3.Up, off))); return (from, (aim - from).Normalized().Rotated(Vector3.Up, off));
