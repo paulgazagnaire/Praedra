@@ -362,10 +362,16 @@ internal sealed class Planner
                     int at = -1;
                     var was = style;
                     (long X, long Y) ended = (0, 0);
+                    var passed = new long[Style.MostCorners];
                     for (int k = 0; k < MostSlowings; k++)
                     {
                         _trouble = -1;
-                        if (Trial(s, r, style, NoStop, PlanKind.Slower)) yield return true;
+                        bool flown = Trial(s, r, style, NoStop, PlanKind.Slower);
+                        // while this search waits for its next turn the planner flies for others: what went wrong here is read before that
+                        int trouble = _trouble;
+                        Motion? last = _frames.Count == 0 ? null : _frames[^1].M;
+                        _passedAt.CopyTo(passed, 0);
+                        if (flown) yield return true;
                         if (Took(style))
                         {
                             // it gets through: and a little faster at each of them?
@@ -378,16 +384,15 @@ internal sealed class Planner
                                 }
                             break;
                         }
-                        if (_trouble is < 0 or >= Style.MostCorners || _frames.Count == 0) break;
-                        var end = _frames[^1].M;
+                        if (trouble is < 0 or >= Style.MostCorners || last is not { } end) break;
                         // it ended in the same place again: the corner before it was the one
                         if (k > 0 && at > 0 && SpaceMath.Length(end.Xmm - ended.X, end.Ymm - ended.Y) < SamePlaceMm) { style = was; at--; }
-                        else at = _trouble;
+                        else at = trouble;
                         ended = (end.Xmm, end.Ymm);
                         while (at >= 0 && style.Step(at) == Pilot.BendSteps.Length - 1) at--;
                         if (at < 0) break;
                         was = style;
-                        style = style.With(at, Pilot.Slower(c, style, at, _passedAt[at]));
+                        style = style.With(at, Pilot.Slower(c, style, at, passed[at]));
                     }
                     if (!Halting(s)) yield break;
                 }

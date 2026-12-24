@@ -179,6 +179,17 @@ public sealed record SpaceParams
         return p;
     }
 
+    /// <summary>One number for all the values: two sets of rules with the same one are the same. rule: m7-space-battle §16.12</summary>
+    internal ulong Mark
+    {
+        get
+        {
+            var m = new StateMark();
+            foreach (var prop in Props()) m.Add(prop.GetValue(this) switch { bool on => on ? 1 : 0, int n => n, var other => throw new InvalidOperationException($"{prop.Name}: {other}") });
+            return m.Value;
+        }
+    }
+
     internal static IReadOnlyList<PropertyInfo> Props() => typeof(SpaceParams).GetProperties(BindingFlags.Public | BindingFlags.Instance)
         .Where(x => x.CanWrite).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 }
