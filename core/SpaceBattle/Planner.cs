@@ -740,15 +740,13 @@ internal sealed class Planner
         return way;
     }
 
-    /// <summary>How long the shortest way round the rocks to a place is; null when none leads there. rule: m7-space-battle §19.1</summary>
-    public long? WayLength(SpaceClass c, in Motion from, (long X, long Y) to)
+    /// <summary>The corners of the shortest way round the rocks to a place, with that place; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public Route? ShortestWay(SpaceClass c, in Motion from, (long X, long Y) to)
     {
-        long lines = 0, x = from.Xmm, y = from.Ymm, length = 0;
+        long lines = 0, x = from.Xmm, y = from.Ymm;
         var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
         Steps += lines / LinesPerStep;
-        if (found.Count == 0) return null;
-        for (int i = 0; i < found[0].X.Length; i++) { length += SpaceMath.Length(found[0].X[i] - x, found[0].Y[i] - y); (x, y) = (found[0].X[i], found[0].Y[i]); }
-        return length;
+        return found.Count == 0 ? null : found[0];
     }
 
     /// <summary>
