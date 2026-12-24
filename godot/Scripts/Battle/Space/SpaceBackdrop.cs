@@ -71,7 +71,7 @@ public sealed partial class SpaceBackdrop : Node3D
         {
             for (int x = 0; x < n; x++)
             {
-                float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
+                float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.45f) continue; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
                 float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
@@ -83,7 +83,7 @@ public sealed partial class SpaceBackdrop : Node3D
             float flat = way[y * n + x].Dot(sun), steep = m.Dot(sun); return Math.Clamp((Math.Max(steep, 0) + 0.06f) / (Math.Max(flat, 0) + 0.06f), 0, 2);
         }
         var cover = cloud == null ? null : new byte[n * n * 2];
-        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
+        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; if (way[i] == default) continue; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
         return new Globe(p, Finish(n, Image.Format.Rgba8, colour), cover == null ? null : Finish(n, Image.Format.Rg8, cover), seen, axis);
     }
 
