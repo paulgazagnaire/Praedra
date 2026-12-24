@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform sampler2D stone_map : repeat_disable, filter_linear_mipmap;   // SpaceBake.Skin.Stone: fine slopes (world), colour
 uniform sampler2D stone_light : repeat_disable, filter_linear_mipmap; // SpaceBake.Skin.Light: how much of the sun each spot sees past this rock and the others
@@ -55,12 +56,8 @@ void fragment() {
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.95 * clamp(0.80 - 0.45 * wn.y, 0.0, 1.0);
 #endif
 	float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
-		vec3 eye = CAMERA_POSITION_WORLD / UNIT;
-	vec3 dark, lit; float cover;
-	vec3 d = normalize(v_world - eye);
-	gas_colour(eye, d, dark, lit, cover);
+	vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42)) * cover; // where the sheet is open one sees its foot
-	v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz)); // the very gas that lies in front of this spot
 	ALBEDO = vec3(1.0);
 }
 

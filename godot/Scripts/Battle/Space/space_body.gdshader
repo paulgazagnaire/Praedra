@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceGrain: slopes, depth, tone
 uniform vec3 tone_dark = vec3(0.055);
@@ -123,9 +124,7 @@ void fragment() {
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 #endif
-		vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_world - eye), dark, lit; float cover;
-		gas_colour(eye, d, dark, lit, cover); // the very gas that lies in front of this spot
-		v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
+		vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 		float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
 #ifdef STREWN
 		v_sunk = max(v_sunk, sunk * cover);
