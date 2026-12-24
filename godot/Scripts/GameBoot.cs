@@ -47,8 +47,10 @@ public static class GameBoot
         {
             string dir = Path.Combine(root, "data", sub);
             Directory.CreateDirectory(dir);
-            if (sub == "design/space-maps") foreach (var old in Directory.GetFiles(dir, "*.csv")) File.Delete(old); // every file there is a place: one that an older version of the game had must not stay
-            foreach (var file in DirAccess.GetFilesAt("res://data/" + sub))
+            var packed = DirAccess.DirExistsAbsolute("res://data/" + sub) ? DirAccess.GetFilesAt("res://data/" + sub) : [];
+            // what an older version left behind goes: every file in space-maps is a place to fight at
+            foreach (var old in Directory.GetFiles(dir, "*.csv")) if (!packed.Contains(Path.GetFileNameWithoutExtension(old) + ".txt")) File.Delete(old);
+            foreach (var file in packed)
             {
                 if (!file.EndsWith(".txt", StringComparison.Ordinal)) continue;
                 using var f = FileAccess.Open($"res://data/{sub}/{file}", FileAccess.ModeFlags.Read);

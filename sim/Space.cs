@@ -168,12 +168,13 @@ internal static partial class SpaceCmd
         Tell(b);
         Console.WriteLine(record.PartsAt switch
         {
+            null when !record.Whole => "The same battle as far as this record goes, but it was cut off: its end is missing.",
             null => "The same battle, to the millimetre.",
             0 => $"NOT the same battle: the numbers of {SpaceParams.File} have changed since.",
             int tick => $"NOT the same battle: it parts from the record between {Math.Max(0, tick - 100) / 10} and {tick / 10} s. The rules or the ships have changed since.",
         });
         if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, new List<string> { FilmRow("Replay", b) });
-        return record.PartsAt == null ? 0 : 1;
+        return record.PartsAt == null && record.Whole ? 0 : 1;
     }
 
     private static void Tell(SpaceBattle b)
