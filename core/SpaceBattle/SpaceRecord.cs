@@ -41,6 +41,8 @@ public sealed class SpaceRecord
     public string Version { get; set; } = "";
     /// <summary>The last tick written down.</summary>
     public int Ticks { get; private set; }
+    /// <summary>False for a file that was cut off: it has no last line, so nobody knows how the battle ended. rule: m7-space-battle §16.12</summary>
+    public bool Whole { get; private init; } = true;
 
     // ---- the battle writes
 
@@ -115,6 +117,7 @@ public sealed class SpaceRecord
         string scene = "", version = "";
         ulong start = 0, dice = 0, numbers = 0;
         int end = 0;
+        bool whole = false;
         (bool, int, int)? set = null;
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         for (int i = 1; i < lines.Count; i++)
@@ -132,13 +135,13 @@ public sealed class SpaceRecord
                     if (w.More) ship = ship with { Bearing = w.Int(), HullMilli = w.Long(), Hits = w.Many(w.Int(), (ref Words x) => x.Int()), Squadrons = w.Many(w.Int(), (ref Words x) => Apart(x.Next())) };
                     ships.Add(ship);
                     break;
-                case "end": end = w.Int(); break;
-                case "ask" or "order" or "mark": break; // read when it is fought
+                case "end": end = w.Int(); whole = true; break;
+                case "ask" or "order" or "mark": end = Math.Max(end, w.Int()); break; // the rest is read when it is fought
                 case var other: throw w.Wrong($"'{other}'");
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start }, dice, numbers)
-            { Version = version, Ticks = end, Set = set, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, _read = lines.ToList() };
     }
 
     // ---- fought again
