@@ -46,7 +46,7 @@ public partial class LightTest : Control
     readonly Dictionary<(string mode, string key), Row> _rows = new(); readonly Dictionary<string, string> _failed = new(StringComparer.Ordinal);
     readonly List<Case> _cases = Cases(); readonly List<double> _times = new(), _own = new(), _gpu = new();
     string _mode, _asked; bool _child, _fast, _quit; string _stills; SpaceScene _scene; Label _line; ColorRect _dark; Window.ModeEnum _oldMode; DisplayServer.VSyncMode _oldVsync;
-    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; double _loading; ulong _since; System.Threading.Tasks.Task<SpaceScene.Baked> _baking; double _heatFirst, _heatLast;
+    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; double _loading, _still; ulong _since; System.Threading.Tasks.Task<SpaceScene.Baked> _baking; double _heatFirst, _heatLast;
 
     static string File(string mode) => "user://speed-test-" + mode + ".txt";
     static string N(double v, string f = "0") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -104,11 +104,12 @@ public partial class LightTest : Control
         switch (_phase)
         {
             case Phase.Open: // the battle is worked out beside the window, which goes on living
+                if (_baking != null) _still = Math.Max(_still, dt);
                 if (_baking == null) { if (_frame > 3) { _since = Time.GetTicksMsec(); _baking = SpaceScene.BakeAway(); } }
                 else if (_baking.IsCompleted) Open(); else Say($"Speed test of the new battle. Getting the battle ready: {N((Time.GetTicksMsec() - _since) / 1000)} seconds");
                 return;
             case Phase.Warm: // every case once, so that no measured picture has to wait for a shader
-                if (_frame == 1) { Step(0.05f); return; }
+                if (_frame == 1) { if (_at == 0) _still = Math.Max(_still, dt); Step(0.05f); return; }
                 Step(0.6f); if (_frame < (_fast ? 2 : 4)) return;
                 if (_child) Tell("warm", N(_at)); // a sign of life: preparing the shaders can take longer than the first copy waits in silence
                 if (++_at < _cases.Count) Begin(_cases[_at]); else { _at = 0; _phase = Phase.Run; Begin(_cases[0]); }
@@ -217,7 +218,7 @@ public partial class LightTest : Control
         var sb = new StringBuilder(); var size = GetWindow().Size; const int W = 34; string F(double v) => N(v, v < 10 ? "0.0" : "0");
         string Two(string m, string key) => _rows.TryGetValue((m, key), out var r) ? $"{F(r.Avg),5} {F(r.Slow),5}" : _failed.ContainsKey(m) ? "    -     -" : "    ?     ?";
         sb.AppendLine($"Chip: {Chip()}"); sb.AppendLine($"Picture: {size.X} x {size.Y} pixels. {(DisplayServer.ScreenGetRefreshRate() > 0 ? "The screen shows " + N(DisplayServer.ScreenGetRefreshRate()) + " pictures a second at most. " : "")}{OS.GetName()} {OS.GetVersion()}, {DateTime.Now:yyyy-MM-dd HH:mm}");
-        sb.AppendLine($"Heaviest battle: 16 ships, {_squadrons} squadrons ({_craft} craft), every gun firing, two ships blow up"); sb.AppendLine($"Loading it: {N(_loading, "0.0")} seconds"); sb.AppendLine();
+        sb.AppendLine($"Heaviest battle: 16 ships, {_squadrons} squadrons ({_craft} craft), every gun firing, two ships blow up"); sb.AppendLine($"Loading it: {N(_loading, "0.0")} seconds beside the running window, which stood still for {N(_still, "0.0")} seconds at most"); sb.AppendLine();
         sb.AppendLine("Pictures a second: first the average, then the slowest one in a hundred"); sb.AppendLine();
         sb.AppendLine(new string(' ', W) + string.Join("   ", Modes.Select(m => ModeName(m).PadRight(25)))); sb.AppendLine("The scene, part by part".PadRight(W) + string.Join("   ", Modes.Select(_ => " 10 km view   whole field ")));
         for (int i = 1; i <= 7; i++) sb.AppendLine(Steps[i - 1].PadRight(W) + string.Join("   ", Modes.Select(m => Two(m, "fight" + i) + "   " + Two(m, "field" + i))));

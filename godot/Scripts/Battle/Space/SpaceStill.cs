@@ -11,7 +11,7 @@ namespace PraedraViewer.Battle.Space;
 /// Several views or turns with commas (fight and field share a scene, close has one of its own) make several stills, FILE-view-turn.png. sweep=N: N pictures a thirtieth of a second apart while the camera
 /// turns slowly from there (check L13). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
 /// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
-/// film maker). across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
+/// film maker); into FILE.csv: no pictures, but where every ship stands in them (picture, ship, metres east, metres north, degrees of its nose, degrees of its lean). across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
 /// slant=89.9: straight from above.
 /// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
@@ -45,13 +45,21 @@ public partial class SpaceStill : Control
         if (_follow is var (a, share, b)) { var p = a.Flight.Place(_s.Now + dt); _s.Look = b == null ? p : p.Lerp(b.Flight.Place(_s.Now + dt), share); }
         _s.Advance(dt, _frozen);
     }
+    void Stand(int picture)
+    {
+        foreach (var s in _s.Ships)
+        {
+            var b = s.Node.GlobalBasis.Orthonormalized(); var bow = -b.Z; float lean = Mathf.RadToDeg(Mathf.Atan2(-b.X.Y, b.Y.Y));
+            _out.Write(System.Text.Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{picture},{s.Kind.Name},{s.Node.GlobalPosition.X:0.000},{-s.Node.GlobalPosition.Z:0.000},{Mathf.RadToDeg(Mathf.Atan2(bow.X, -bow.Z)):0.0000},{lean:0.0000}\n")));
+        }
+    }
     void Save(int shot) { var im = GetViewport().GetTexture().GetImage(); im.SavePng(_shots[shot].file); if (!_sweeping) GD.Print("Saved " + _shots[shot].file + " " + im.GetWidth() + "x" + im.GetHeight() + ", " + Counts() + ", names: " + _s.NamesOver()); }
 
     public override void _Process(double delta)
     {
         if (_film > 0)
         {
-            if (_frame > 5) { var im = GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); if (_frame - 5 >= _film) { _out.Dispose(); GetTree().Quit(); SetProcess(false); return; } }
+            if (_frame > 5) { if (Path.EndsWith(".csv")) Stand(_frame - 6); else { var im = GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } if (_frame - 5 >= _film) { _out.Dispose(); GetTree().Quit(); SetProcess(false); return; } }
             int n = Math.Max(0, _frame - 5); float dt = n > 0 ? _pace : 0; _s.Now = (float)(_start + (double)_pace * n) - dt; // counted, not added up: after minutes a sum would be off
             Show(0, dt); _frame++; return;
         }
