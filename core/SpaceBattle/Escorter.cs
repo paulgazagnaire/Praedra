@@ -1,11 +1,26 @@
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
-/// The place of an escort: the direction from its friend, clockwise from the friend's nearest seen enemy or, with none in sight, from where the friend is
-/// going; and how far off. rule: m7-space-battle §8 (Escort)
+/// From where a place beside a ship is counted. Beside: from the nearest seen enemy or, with none in sight, from where the ship is going. Astern: from its
+/// stern. Guard: at its stern, on the side of the small enemy that wants to go there. Closing: no place, a small ship flies at its target itself.
+/// rule: m7-space-battle §8 (Escort), §10.7, §10.10
 /// </summary>
-internal readonly record struct Post(int Bearing, long FarMm)
+internal enum PostKind { Beside, Astern, Guard, Closing }
+
+/// <summary>
+/// The place of an escort beside its friend, or of a small ship behind its target: the direction from that ship, clockwise, and how far off.
+/// rule: m7-space-battle §8 (Escort), §10.10
+/// </summary>
+internal readonly record struct Post(int Bearing, long FarMm, PostKind Kind = PostKind.Beside)
 {
+    /// <summary>It has the stern for itself and flies to and fro there. rule: m7-space-battle §10.10</summary>
+    public bool Alone { get; init; }
+    /// <summary>Round and round behind the stern, where there is room for it. rule: m7-space-battle §10.10</summary>
+    public bool Loops { get; init; }
+    /// <summary>Round the target the other way than it would by itself.</summary>
+    public bool Other { get; init; }
+    private const int GuardSide = 23 * SpaceMath.Degree; // the middle of a guard's beat is at most so far off straight astern: then the beat ends where the stern quarter ends. rule: m7-space-battle §8 (Escort)
+    private const int TurnsOnTicks = 300; // an enemy that turns is taken to turn on for so long at most. rule: m7-space-battle §Numbers (in the code)
     private const long LeastWayMm = 300_000; // a friend that goes less far than this in the time it needs for the distance: its bow counts. rule: m7-space-battle §Numbers (in the code)
 
     /// <summary>The direction from the friend, k ticks from now.</summary>
@@ -13,7 +28,19 @@ internal readonly record struct Post(int Bearing, long FarMm)
     {
         var f = friend.At(k);
         long ahead = f.H;
-        if (threat != null) { var t = threat.At(k); ahead = SpaceMath.Direction(t.Xmm - f.Xmm, t.Ymm - f.Ymm); }
+        if (Kind != PostKind.Beside)
+        {
+            ahead += SpaceMath.HalfTurn;
+            if (Kind == PostKind.Astern) ahead += (long)friend.At(0).W * Math.Min(k, TurnsOnTicks); // an enemy that turns goes on turning: it wants its nose on somebody
+            if (Kind == PostKind.Guard && threat != null)
+            {
+                // between the two while the enemy is behind; the nearer that one comes to the bow, the nearer to straight astern: then it is in time on both sides
+                var t = threat.At(k);
+                int off = SpaceMath.Delta(SpaceMath.Wrap(ahead), SpaceMath.Direction(t.Xmm - f.Xmm, t.Ymm - f.Ymm));
+                ahead += Math.Abs(off) <= GuardSide ? off : Math.Sign(off) * (long)GuardSide * (SpaceMath.HalfTurn - Math.Abs(off)) / (SpaceMath.HalfTurn - GuardSide);
+            }
+        }
+        else if (threat != null) { var t = threat.At(k); ahead = SpaceMath.Direction(t.Xmm - f.Xmm, t.Ymm - f.Ymm); }
         else
         {
             // to the place where the friend will be once it has flown as far as the escort is ahead: round a rock the scout goes first
@@ -27,6 +54,7 @@ internal readonly record struct Post(int Bearing, long FarMm)
     public (long X, long Y) At(Mover friend, Mover? threat, int k)
     {
         var f = friend.At(k);
+        if (Kind == PostKind.Closing) return (f.Xmm, f.Ymm);
         int side = Side(friend, threat, k);
         return (f.Xmm + SpaceMath.Scale(FarMm, SpaceMath.Sin(side)), f.Ymm + SpaceMath.Scale(FarMm, SpaceMath.Cos(side)));
     }
@@ -48,6 +76,8 @@ internal struct Escorter
     private const int SoonTicks = 100;          // a friend that is under way in ten seconds is not one that hardly moves
     private const int BrakePercent = 60;        // it closes in so that this share of its brakes would do
     private const int OnPercent = 12, OffPercent = 2; // of top speed: an error lights the engines, and they burn until it is this small
+    private const int PastSlides = 2;           // it looks for rocks as far ahead as it needs to stop twice,
+    private const int PastTicks = 50;           // and flies in five seconds
     private const int JetTime = 10;             // the jets take an error out in a second
     private const int RollBelowPercent = 60;    // of the way it keeps in a turn: slower than this the engines light for it
     private const long CircleMm = 400_000;      // beside a friend that hardly moves it circles round its place this far from it
@@ -78,7 +108,7 @@ internal struct Escorter
         _circle = _darts ? Math.Max(CircleMm, _way * DartOverPercent / 100 * c.QuarterTicks * 2 / 3 / 1000 * DartTurnPercent / 100) : CircleMm;
     }
 
-    public void Steer(in Motion m, Mover escorted, Mover? threat, int k, out Thrust thrust, out int nose)
+    public void Steer(in Motion m, Mover escorted, Mover? threat, IReadOnlyList<Circle> near, int k, out Thrust thrust, out int nose)
     {
         if (B.MainTicks < 10_000) B.MainTicks++;
         if (B.JetTicks < 10_000) B.JetTicks++;
@@ -111,7 +141,8 @@ internal struct Escorter
             var (bx, by) = _post.At(escorted, threat, k + PaceTicks);
             wx = (bx - ax) * 1000 / PaceTicks + (d == 0 ? 0 : dx * close / d); wy = (by - ay) * 1000 / PaceTicks + (d == 0 ? 0 : dy * close / d);
         }
-        if (_darts && threat != null) Bend(m, ref wx, ref wy);
+        Past(_c, m, near, ref wx, ref wy);
+        if (_darts && threat != null) Bend(m, _way, _top, ref wx, ref wy);
         long w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; }
         long ex = wx - m.VX, ey = wy - m.VY, off = SpaceMath.Length(ex, ey), v = m.Speed;
@@ -202,14 +233,19 @@ internal struct Escorter
     /// <summary>So fast toward a place that the brakes can take it back in time.</summary>
     private readonly long Close(long mm) => Math.Sign(mm) * Math.Min(_top / 2, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Abs(mm) * 1000));
 
-    /// <summary>A small ship turns round without slowing down to a stop: it asks for a push across its way until that leads where it wants to go. rule: m7-space-battle §10.7</summary>
-    private readonly void Bend(in Motion m, ref long wx, ref long wy)
+    /// <summary>Round whatever lies in the way that it wants to fly, as far ahead as it needs to turn off. rule: m7-space-battle §8 (Escort), §10.10</summary>
+    public static void Past(SpaceClass c, in Motion m, IReadOnlyList<Circle> near, ref long wx, ref long wy, int last = 0) =>
+        Routes.Past(m.Xmm, m.Ymm, PastSlides * Flight.Slide(c, m.Speed) + m.Speed * PastTicks / 1000, near, ref wx, ref wy, last);
+
+    /// <summary>A small ship turns round without slowing down to a stop: it asks for a push across its way until that leads where it wants to go;
+    /// with <paramref name="to"/> to the right (1) or to the left (-1), else the shorter way. rule: m7-space-battle §10.7</summary>
+    public static void Bend(in Motion m, long way, long top, ref long wx, ref long wy, int to = 0)
     {
         long v = m.Speed, w = SpaceMath.Length(wx, wy);
-        if (w == 0 || v * 100 > _way * BendBelowPercent || v * 100 < _way * BendAbovePercent) return;
+        if (w == 0 || v * 100 > way * BendBelowPercent || v * 100 < way * BendAbovePercent) return;
         long along = (wx * m.VX + wy * m.VY) / v, across = (wx * m.VY - wy * m.VX) / v; // plus = to the right
         if (along * 2 > w) return; // within 60 degrees
-        long side = (across >= 0 ? 1 : -1) * Math.Min(v * BendPercent / 100, _top);
+        long side = (to != 0 ? to : across >= 0 ? 1 : -1) * Math.Min(v * BendPercent / 100, top);
         wx = m.VX + m.VY * side / v; wy = m.VY - m.VX * side / v;
     }
 }

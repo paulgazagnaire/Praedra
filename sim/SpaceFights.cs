@@ -77,6 +77,10 @@ internal static partial class SpaceCmd
         var blind = all.SelectMany((x, k) => x.B.Ships.Select(s => (x.Courses[s.Id].LongestBlind, x.Courses[s.Id].BlindFrom, s.Class.Name, x.Courses[s.Id].BlindDoing, Battle: k + 1))).Where(q => q.LongestBlind > BlindTicks).OrderByDescending(q => q.LongestBlind).ToList();
         Console.WriteLine($"  blind in the gas for more than {BlindTicks / 10} s: in {blind.Select(q => q.Battle).Distinct().Count()} battles{(blind.Count == 0 ? "" : $", longest {blind[0].LongestBlind / 10} s, {string.Join(", ", blind.GroupBy(q => q.Name + " " + q.BlindDoing).Select(g => $"{g.Key} {g.Count()}"))}")}");
         if (list) foreach (var q in blind) Console.WriteLine($"    battle {q.Battle} from tick {q.BlindFrom} for {q.LongestBlind / 10} s blind in the gas: {q.Name} {q.BlindDoing}");
+        foreach (var g in all.SelectMany(x => x.B.Ships.Where(s => x.Courses[s.Id].Hounds > 0).Select(s => (s.Class.Name, C: x.Courses[s.Id]))).GroupBy(q => q.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+            Console.WriteLine($"  {g.Key} after the engines of a big ship: {g.Count()} times, {g.Average(q => q.C.Hounds) / 10:F0} s each from the first time at its stern, {100.0 * g.Sum(q => q.C.AtStern) / g.Sum(q => q.C.Hounds):F0}% of that in the stern quarter and in reach, {100.0 * g.Sum(q => q.C.HoundsSlow) / g.Sum(q => q.C.Hounds):F0}% below {DriftPercent}% of its speed");
+        foreach (var g in all.SelectMany(x => x.B.Ships.Where(s => s.Class.Armoured).Select(s => (s.Class.Name, Out: x.Courses[s.Id].EnginesOutAt < 0 ? -1 : x.Courses[s.Id].EnginesOutAt - Math.Max(0, Earliest(x.B.FirstShot))))).GroupBy(q => q.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+            if (g.Where(q => q.Out >= 0).Select(q => q.Out).OrderBy(t => t).ToList() is { Count: > 0 } outs) Console.WriteLine($"  {g.Key} loses its engines in {outs.Count} of {g.Count()}, {outs[outs.Count / 2] / 10} s after the first shot (median)");
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
     }
 
@@ -152,6 +156,9 @@ internal static partial class SpaceCmd
         public string BlindDoing = "";
         private int _blind, _away, _jumpedAt = -JumpTicks - 1;
         private (long X, long Y)? _place;
+        /// <summary>A small ship on an attack on an armoured one: ticks since it first came to its stern, those in the stern quarter and in reach, and the slow ones. The tick in which its own engines were shot out, -1 = never.</summary>
+        public int Hounds, AtStern, HoundsSlow, EnginesOutAt = -1;
+        private int _houndsWhom = -1;
 
         public void Watch(SpaceBattle b, SpaceShip s, bool shot)
         {
@@ -160,7 +167,19 @@ internal static partial class SpaceCmd
             _place = place;
             _blind = s.InGas && !s.EnginesOut && b.FirstSight[s.Side] >= 0 && !b.Ships.Any(e => e.Side != s.Side && !e.Gone && (e.SeenBy >> s.Side & 1) != 0) ? _blind + 1 : 0;
             if (_blind > LongestBlind) (LongestBlind, BlindFrom, BlindDoing) = (_blind, b.Tick - _blind, $"{s.CurrentOrder?.Kind}");
+            if (s.EnginesOut && !s.Gone && EnginesOutAt < 0) EnginesOutAt = b.Tick;
             if (!shot || s.EnginesOut) return;
+            var prey = s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } a && b.Ships[a.Target] is { Gone: false, Class.Armoured: true } x ? x : null;
+            if (prey != null)
+            {
+                bool there = SpaceBattle.Behind(prey.Motion, s.Motion) && SpaceMath.Length(prey.Motion.Xmm - s.Motion.Xmm, prey.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm;
+                if (there) _houndsWhom = prey.Id;
+                if (_houndsWhom != prey.Id) return; // still on its way there
+                Hounds++; if (there) AtStern++;
+                if (s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * DriftPercent) HoundsSlow++;
+                return;
+            }
+            _houndsWhom = -1;
             Ticks++;
             var m = s.Motion;
             long top = Flight.TopSpeed(s.Class, s.EngineHits);

@@ -37,6 +37,8 @@ public sealed class SpaceClass
     public required long RegenMilli { get; init; }
     public required long DeflectionMilli { get; init; }
     public required SizeClass Size { get; init; }
+    /// <summary>CIWS does nothing to its hull; its engines are bare from behind. rule: m7-space-battle §12.10</summary>
+    public required bool Armoured { get; init; }
     public required int Cost { get; init; }
     public required ImmutableArray<SpaceTurret> Turrets { get; init; }
     /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
@@ -77,7 +79,7 @@ public sealed class SpaceData
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
         stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight");
         caps.Require("name", "detection");
-        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "source");
+        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
@@ -106,10 +108,11 @@ public sealed class SpaceData
                 RockRoomMm = length * 500 + p.RockMarginM * 1000,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
+                Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
             });
         }
-        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile))), p);
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
     }
 
     /// <summary>

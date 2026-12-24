@@ -27,6 +27,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     private readonly Dictionary<int, (int Tick, int Id)> _mark = new(); // by ship: the mark it went to
     private (long X, long Y)? _start;
     private readonly Dictionary<int, HashSet<int>> _known = new(); // by big ship: the enemies it has chosen between
+    private readonly Dictionary<int, int> _target = new(); // by big ship: the enemy it was sent at
 
     public SimpleEnemy(int side = 1) => _side = side;
 
@@ -58,16 +59,17 @@ public sealed class SimpleEnemy : ISpaceCommander
     {
         if (!_known.TryGetValue(s.Id, out var known)) _known[s.Id] = known = new HashSet<int>();
         bool attacks = s.Order?.Kind == SpaceOrderKind.Attack;
-        if (attacks && enemies.All(e => known.Contains(e.Id))) return; // a lost target is looked for by the attack itself
+        if (attacks && _target.GetValueOrDefault(s.Id, -1) == s.Order!.Target && enemies.All(e => known.Contains(e.Id))) return; // a lost target is looked for by the attack itself
         if (enemies.Count > 0)
         {
             known.UnionWith(enemies.Select(e => e.Id));
             var own = v.Ships.Where(x => x.Side == _side).Select(x => x.Fighting).ToList();
             var arc = s.Class.SideOn ? GunArc.Port : GunArc.Bow;
             var t = enemies.OrderByDescending(e => SpaceDamage.Score(v.Data, SpaceDamage.Threat(v.Data, e.Fighting, own), SpaceDamage.PerSecond(v.Data, s.Fighting, arc, e.Fighting), e.Fighting)).ThenBy(e => e.Id).First();
+            _target[s.Id] = t.Id;
             if (!attacks || s.Order!.Target != t.Id) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
         }
-        else if (!Drifts(s)) Search(v, s, orders);
+        else if (!attacks && !Drifts(s)) Search(v, s, orders);
     }
 
     /// <summary>
@@ -96,12 +98,12 @@ public sealed class SimpleEnemy : ISpaceCommander
 
     private static bool Near(ShipView s, (long X, long Y) p) => SpaceMath.Length(s.Motion.Xmm - p.X, s.Motion.Ymm - p.Y) < ArrivedMm;
 
-    /// <summary>A small ship: joins in on an enemy without a shield, else stays by a big one; alone it attacks what it can. rule: m7-space-battle §18.3</summary>
+    /// <summary>A small ship: joins in on an enemy without a shield, a thin one first, then the engines of an armoured one; else it stays by a big one; alone it attacks what it can. rule: m7-space-battle §18.3</summary>
     private void Follow(SpaceView v, ShipView s, int nth, int of, List<ShipView> big, List<ShipView> enemies, List<SpaceOrder> orders)
     {
         var now = s.Order?.Kind == SpaceOrderKind.Attack ? enemies.FirstOrDefault(e => e.Id == s.Order.Target) : null;
-        if (now != null && (now.Shield * 100 < now.Class.ShieldMilli * StayPercent || big.Count == 0)) return;
-        var prey = enemies.Where(e => e.Shield == 0 && Far(s, e) < JoinMm).OrderBy(e => Far(s, e)).ThenBy(e => e.Id).FirstOrDefault();
+        var prey = enemies.Where(e => e.Shield == 0 && Far(s, e) < JoinMm).OrderBy(Worth).ThenBy(e => Far(s, e)).ThenBy(e => e.Id).FirstOrDefault();
+        if (now != null && (now.Shield * 100 < now.Class.ShieldMilli * StayPercent || big.Count == 0) && (prey == null || Worth(prey) >= Worth(now))) return;
         if (prey != null) { orders.Add(SpaceOrder.Attack(s.Id, prey.Id)); return; }
         if (Drifts(s)) return;
         if (big.Count == 0)
@@ -118,6 +120,9 @@ public sealed class SimpleEnemy : ISpaceCommander
         if (s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == lead.Id && o.Bearing == place) return;
         orders.Add(SpaceOrder.Escort(s.Id, lead.Id, place));
     }
+
+    /// <summary>What CIWS can do to a ship whose shield is down, best first: shoot a thin hull to pieces, shoot out the engines, only keep the shield down. rule: m7-space-battle §12.10, §18.3</summary>
+    private static int Worth(ShipView e) => !e.Class.Armoured ? 0 : !Drifts(e) ? 1 : 2;
 
     private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
 }

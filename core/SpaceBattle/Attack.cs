@@ -12,6 +12,10 @@ internal sealed class AttackFlights
     private const long NearMm = 300_000;                   // the flight round the target is laid out from this much further off than it needs
 
     private const int MostAhead = 100_000;                 // ticks; more than any flight takes
+    private const int SternPercent = 75;                   // behind a target: at this share of its longest reach,
+    private const int SternSpread = 33;                    // several of them so many degrees apart: their clear space, and a little more,
+    private const long SternSpareMm = 300_000;             // and so much further off than the clear space at least
+    private const int ChaseTicks = 400, ChaseStep = 10;   // a chase looks so far ahead for the spot where it meets its target. rule: m7-space-battle §10.7
     private const int EscortAhead = 1800, AheadStep = 30;  // an escort looks so far ahead for the time it can be at its place. rule: m7-space-battle §8 (Escort)
 
     private readonly Planner _planner;
@@ -32,10 +36,22 @@ internal sealed class AttackFlights
     {
         var t = target.At(0);
         long d = Math.Max(0, SpaceMath.Length(t.Xmm - q.From.Xmm, t.Ymm - q.From.Ymm) - far);
-        int until = (int)Math.Min(MostAhead, d * 1000 / q.Class.TopSpeed), k = 0;
-        for (; k < until; k += RockSteps)
+        return UpToRock(target, (int)Math.Min(MostAhead, d * 1000 / q.Class.TopSpeed));
+    }
+
+    private Motion UpToRock(Mover target, int until)
+    {
+        for (int k = 0; k < until; k += RockSteps)
             if (target.At(k + RockSteps) is var m && _scene.RockCircles.Any(r => SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R)) return target.At(k);
         return target.At(until);
+    }
+
+    /// <summary>When a ship that flies straight at full speed is first so near to the target, as that one flies now; null: not within forty seconds. rule: m7-space-battle §10.7</summary>
+    public static int? Meets(in Motion m, long top, Mover target, long nearMm)
+    {
+        for (int k = 0; k <= ChaseTicks; k += ChaseStep)
+            if (target.At(k) is var t && (SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) - nearMm) * 1000 <= top * k) return k;
+        return null;
     }
 
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
@@ -61,7 +77,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Beside(Search s)
     {
         foreach (var w in _planner.Escort(s)) yield return w;
-        if (s.Best is { } b && (s.Attack.Threat != null || b.Plan.Frames.Length >= Planner.EscortTicks(null))) yield break;
+        if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
         foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
@@ -85,10 +101,39 @@ internal sealed class AttackFlights
         return false;
     }
 
+    /// <summary>
+    /// A ship that has only CIWS goes to the stern quarter of an armoured target, where the engines are bare, and stays there on the move. rule: m7-space-battle §10.10
+    /// </summary>
+    public static bool Hounds(SpaceClass c, SpaceClass target) => c.Small && target.Armoured;
+
+    /// <summary>Straight astern, well within the reach of its guns and clear of the target. rule: m7-space-battle §10.10</summary>
+    public Post Stern(SpaceClass c, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * SternSpread * SpaceMath.Degree, Math.Max(_p.ClearSpaceM * 1000L + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
+
+    /// <summary>
+    /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds.
+    /// rule: m7-space-battle §10.7
+    /// </summary>
+    private IEnumerable<bool> Chase(Search s)
+    {
+        var t = UpToRock(s.Target!, Meets(s.Q.From, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits), s.Target!, _p.ClearSpaceM * 1000L) ?? ChaseTicks);
+        foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
+        if (s.Best == null) foreach (var w in Hold(s, HoldMm(s.Q.Class))) yield return w;
+    }
+
     private IEnumerable<bool> Ways(Search s)
     {
         var c = s.Q.Class;
         var t = s.Target!.At(0);
+        if (s.Q.Stern.Kind == PostKind.Closing)
+        {
+            s.Attack.Post = s.Q.Stern;
+            return Chase(s);
+        }
+        if (Hounds(c, s.Target.Class))
+        {
+            s.Attack.Post = s.Q.Stern;
+            return Beside(s);
+        }
         long d = SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm);
         if (!c.SideOn)
         {

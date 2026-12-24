@@ -28,7 +28,7 @@ public sealed partial class SpaceBattle
     private readonly List<(SpaceEvent E, int For)> _events = new(); // of the tick that is running
     private readonly List<(SpaceEvent E, int For)>[] _kept = { new(), new(), new() };
     private bool _keepEvents;
-    private int _couldHurt; // the last tick in which somebody could hurt an enemy
+    private readonly int[] _couldHurt = new int[2]; // by side: the last tick in which it could hurt an enemy
 
     private static int Bit(int side) => 1 << side;
     /// <summary>Its own side, and the log.</summary>
@@ -102,10 +102,10 @@ public sealed partial class SpaceBattle
     // ---- the end. rule: m7-space-battle §15
 
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
-    private bool CanHurt(SpaceShip s, SpaceShip t)
+    internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true)
     {
         foreach (var b in s.Class.Batteries)
-            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0) return true;
+            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) return true;
         return false;
     }
 
@@ -115,8 +115,16 @@ public sealed partial class SpaceBattle
         bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
         if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
-        if (_ships.Any(s => !s.Gone && _ships.Any(t => !t.Gone && t.Side != s.Side && CanHurt(s, t)))) _couldHurt = Tick;
-        if (Tick - _couldHurt >= Data.Params.NoFightTicks)
+        // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
+        for (int side = 0; side < 2; side++) if (_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)))) _couldHurt[side] = Tick;
+        for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
+        {
+            if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
+            foreach (var s in _ships) if (!s.Gone && s.Side == side) Tell(new ShipGotAway(Tick, s.Id), AllSides);
+            Finish(1 - side, SpaceEndReason.Helpless);
+            return;
+        }
+        if (Tick - _couldHurt.Max() >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
             int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);

@@ -25,6 +25,9 @@ public sealed record SpaceBattery(GunKind Gun, GunArc Arc, int ReachMm, int Relo
 /// <summary>What a gun does to a shield, to a hull, and how often it hits, by the size of its target; thousandths. Today. rule: m7-space-battle §12.3, §12.6</summary>
 public sealed record SpaceWeapon(GunKind Gun, long VsShield, long VsHull, ImmutableArray<int> HitMilli)
 {
+    /// <summary>What it does to a thin hull: CIWS its full damage. rule: m7-space-battle §12.10</summary>
+    public long VsThin { get; init; } = VsHull;
+    public long Vs(SpaceClass target) => target.Armoured ? VsHull : VsThin;
     /// <summary>A draw below it hits.</summary>
     public uint Threshold(SizeClass size) => HitMilli[(int)size] >= 1000 ? uint.MaxValue : (uint)((ulong)HitMilli[(int)size] * 4294967296UL / 1000UL);
 }
@@ -35,7 +38,7 @@ internal static class SpaceGuns
     public const string TurretsFile = "space-turrets.csv";
     private static readonly string[] Sizes = { "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge" }; // in the order of SizeClass
 
-    public static ImmutableArray<SpaceWeapon> Weapons(CsvTable t)
+    public static ImmutableArray<SpaceWeapon> Weapons(CsvTable t, SpaceParams p)
     {
         t.Require("weapon", "vs_capital_shield", "vs_capital_hull", "hit_fighter", "hit_small", "hit_medium", "hit_large", "hit_huge");
         var all = new List<SpaceWeapon>();
@@ -44,6 +47,7 @@ internal static class SpaceGuns
                 all.Add(new SpaceWeapon(g, Milli.Parse(t.Get(r, "vs_capital_shield"), t.Where(r)), Milli.Parse(t.Get(r, "vs_capital_hull"), t.Where(r)),
                     Sizes.Select(c => (int)Milli.Parse(t.Get(r, c), t.Where(r))).ToImmutableArray()));
         all.Sort((a, b) => a.Gun.CompareTo(b.Gun));
+        all = all.Select(w => w.Gun == GunKind.Ciws ? w with { VsThin = p.CiwsThinPercent * Milli.One / 100 } : w).ToList();
         if (all.Count != 3) throw new DataLoadException($"{NewBattleData.TablesFile}: heavy, ion and laser guns must each have one row.");
         return all.ToImmutableArray();
     }

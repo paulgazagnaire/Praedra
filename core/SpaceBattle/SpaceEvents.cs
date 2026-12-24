@@ -5,10 +5,11 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>The systems that take damage, in the order of today's roll. rule: m7-space-battle §12.8</summary>
 public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 
-/// <summary>How a turn of shells ended. rule: m7-space-battle §12.5, §16.5</summary>
-public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone }
+/// <summary>How a turn of shells ended. Armour: CIWS that glanced off; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
+public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
 
-public enum SpaceEndReason { Destroyed, Cap, Losses }
+/// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. rule: m7-space-battle §15</summary>
+public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless }
 
 /// <summary>
 /// Something that happened in a tick. The log writes these, and a live battle hands them to the screen (<see cref="SpaceBattle.DrainEvents"/>), each side only
@@ -17,7 +18,11 @@ public enum SpaceEndReason { Destroyed, Cap, Losses }
 public abstract record SpaceEvent(int Tick);
 
 /// <summary>The unit took this order. CannotHurt: an attack on a target its guns do nothing to as long as the shield is up. rule: m7-space-battle §8</summary>
-public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : SpaceEvent(Tick);
+public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : SpaceEvent(Tick)
+{
+    /// <summary>Nobody gave it: the ship goes on fighting by itself. rule: m7-space-battle §9</summary>
+    public bool OwnWill { get; init; }
+}
 public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 /// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
@@ -47,5 +52,7 @@ public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : Spa
 public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
 /// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>
 public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick);
+/// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>
+public sealed record ShipGotAway(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Winner 0 the Hand, 1 the Collective, -1 nobody.</summary>
 public sealed record BattleEnded(int Tick, int Winner, SpaceEndReason Reason) : SpaceEvent(Tick);
