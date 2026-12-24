@@ -18,10 +18,11 @@ internal struct Rounder
     private const int LightLead = 50;          // and from here on they are lit
     private const int OutDegrees = 35, OutSlope = 115; // nearer than the wanted distance the way leads out again: by at most this angle, so many degrees for the whole distance
     private const int JetTime = 10;            // the jets aim to reach the wanted speed in a second
+    private const int RollBelowPercent = 60;   // of the way it keeps in a turn: slower than this the engines light for it. rule: m7-space-battle §10.6
 
     private readonly SpaceClass _c;
     private readonly SpaceParams _p;
-    private readonly long _top, _push, _pass;
+    private readonly long _top, _push, _pass, _way;
     private readonly int _changeAt;
     private int _burns;
     public int Side;
@@ -35,7 +36,7 @@ internal struct Rounder
     {
         _c = c; _p = p; Side = side; B = b; _changeAt = changeAt; _burns = 0;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits);
-        _pass = (long)c.GoodRangeMm * passPercent / 100;
+        _pass = (long)c.GoodRangeMm * passPercent / 100; _way = _top * p.WayPercent / 100;
         Gliding = !b.Main && !b.Jets;
     }
 
@@ -90,6 +91,13 @@ internal struct Rounder
         // ---- main engines
         bool near = back ? lead >= (B.Main ? 0 : LightLead * SpaceMath.Degree)
             : Math.Abs(SpaceMath.Delta(m.H, want)) <= LightDegrees * SpaceMath.Degree;
+        // slow and with the nose not there yet: some way along the nose while it turns. rule: m7-space-battle §10.6
+        if (!near && v < _way)
+        {
+            if (!B.Main && v * 100 < _way * RollBelowPercent && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
+            if (B.Main) thrust = thrust with { Main = Math.Clamp((_way - v) / 5, _push / 10, _push) };
+            return;
+        }
         if (B.Main) { if (!near && B.MainTicks >= _p.MinBurnTicks) Pilot.Dark(ref B.Main, ref B.MainTicks); }
         else if (near && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
         if (B.Main) thrust = thrust with { Main = near ? _push : _push / 10 };

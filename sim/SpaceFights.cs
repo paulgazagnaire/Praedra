@@ -10,11 +10,13 @@ internal static partial class SpaceCmd
     private const int WarmUpTicks = 100;         // the first ticks of a run are the compiler's, not the battle's
     private const int StartShiftM = 300, StartTurnDegrees = 10; // no two battles start from quite the same places
     private const int BowDegrees = 45;           // half the arc of the bow
+    private const int RestPercent = 10, RestTicks = 100; // below this share of its top speed for longer than this a ship "stands"
     private const int SlowPercent = 25;          // a side-on ship below this share of its top speed is "slowed"
 
     /// <summary>What one battle came to. HalfLaps: how often a side-on ship went half way round its target. By ship. Attacks, Slowed: side-on attacks, and those that were ever slowed in reach.
+    /// Rests: spells of a ship with working engines and an order other than Stop below 10% of its top speed for more than 10 s.
     /// Bow: for a bow-on ship and its target, the ticks with it in reach, and those with the nose within half the bow's arc of it.</summary>
-    private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, double SlowestMs);
+    private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, List<(string Ship, string Doing, int From, int Ticks)> Rests, double SlowestMs);
 
     private static int Fights(string[] a)
     {
@@ -39,7 +41,7 @@ internal static partial class SpaceCmd
         int Wins(int side) => all.Count(x => x.B.Result!.Winner == side);
         string Seconds(IEnumerable<int> ticks) { var t = ticks.Order().ToList(); return t.Count == 0 ? "-" : $"{At(.1)}/{At(.5)}/{At(.9)} s"; string At(double q) => (t[Math.Min(t.Count - 1, (int)(t.Count * q))] / 10.0).ToString("F0"); }
         Console.WriteLine($"{scene}, Hand {who}: {all.Length} battles, Hand {Wins(0)}, Collective {Wins(1)}, nobody {Wins(-1)}");
-        Console.WriteLine($"  first sight to first shot {Seconds(all.Select(x => x.SeenToShot))}, first shot to the end {Seconds(all.Select(x => x.ShotToEnd))} (10%/50%/90%), longest silence {all.Max(x => x.B.Result!.LongestSilence) / 10.0:F1} s");
+        Console.WriteLine($"  start to first sight {Seconds(all.Select(x => Earliest(x.B.FirstSight)))}, first sight to first shot {Seconds(all.Select(x => x.SeenToShot))}, first shot to the end {Seconds(all.Select(x => x.ShotToEnd))} (10%/50%/90%), shots within 8 s of the first sight in {all.Count(x => x.SeenToShot < 80)}, longest silence {all.Max(x => x.B.Result!.LongestSilence) / 10.0:F1} s");
         Console.WriteLine($"  damage in the {DamageTicks / 10} s after the first shot: Hand {all.Average(x => x.Damage[0]) / 1000:F0}, Collective {all.Average(x => x.Damage[1]) / 1000:F0} points a battle");
         Console.WriteLine($"  ships lost a battle: {string.Join(", ", all[0].B.Ships.GroupBy(s => s.Class.Name).Select(g => $"{g.Key} {all.Average(x => x.B.Ships.Count(s => s.Gone && s.Class.Name == g.Key)):F2} of {g.Count()}"))}");
         foreach (var g in all[0].B.Ships.Where(s => s.Class.SideOn).GroupBy(s => s.Class.Name))
@@ -48,6 +50,8 @@ internal static partial class SpaceCmd
             Console.WriteLine($"  half laps of a {g.Key} round its target in a battle: {laps.Average():F1}, none in {laps.Count(n => n == 0)} of {laps.Count}, at most {laps[^1]}");
         }
         Console.WriteLine($"  side-on attacks below {SlowPercent}% speed at least once: {all.Sum(x => x.Slowed)} of {all.Sum(x => x.Attacks)}, {100.0 * all.Sum(x => x.NearSlow) / Math.Max(1, all.Sum(x => x.Near)):F0}% of their time");
+        var spells = all.SelectMany((x, k) => x.Rests.Select(r => (r.Ship, r.Doing, r.From, r.Ticks, Battle: k + 1))).OrderByDescending(r => r.Ticks).ToList();
+        Console.WriteLine($"  stood still for more than {RestTicks / 10} s: {spells.Count} times{(spells.Count == 0 ? "" : " (" + string.Join(", ", spells.GroupBy(r => r.Ship + " " + r.Doing).Select(g => $"{g.Key} {g.Count()}, longest {g.Max(r => r.Ticks) / 10} s in battle {g.First().Battle} from {g.First().From / 10} s")) + ")")}");
         var bows = all.SelectMany(x => x.Bow).GroupBy(x => x.Key).OrderBy(g => g.Key, StringComparer.Ordinal);
         Console.WriteLine($"  nose within {BowDegrees} degrees of the target in reach: {string.Join(", ", bows.Select(g => $"{g.Key} {100.0 * g.Sum(x => x.Value.On) / g.Sum(x => x.Value.All):F0}%"))} of the time");
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
@@ -79,6 +83,8 @@ internal static partial class SpaceCmd
         long near = 0, nearSlow = 0;
         var bow = new SortedDictionary<string, (long All, long On)>(StringComparer.Ordinal);
         double slowest = 0;
+        var rests = new List<(string, string, int, int)>();
+        var since = scene.Ships.Select(_ => -1).ToArray();
         var laps = scene.Ships.Select(_ => new Lap()).ToArray();
         long start = Stopwatch.GetTimestamp();
         var b = Fight(scene, data, seed, hand, false, b =>
@@ -88,6 +94,13 @@ internal static partial class SpaceCmd
             if (shot >= 0 && b.Tick == shot + DamageTicks) damage = Done(b);
             foreach (var s in b.Ships)
             {
+                bool rests_ = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 100 < s.Class.TopSpeed * RestPercent;
+                if (rests_ && since[s.Id] < 0) since[s.Id] = b.Tick;
+                else if (since[s.Id] >= 0 && (!rests_ || b.Result != null))
+                {
+                    if (b.Tick - since[s.Id] > RestTicks) rests.Add(($"{s.Class.Name}", $"{s.CurrentOrder?.Kind}", since[s.Id], b.Tick - since[s.Id]));
+                    since[s.Id] = -1;
+                }
                 if (s.Gone) continue;
                 if (s.Class.SideOn) Watch(b, s, laps[s.Id]);
                 else if (Aim(b, s) is { } off)
@@ -101,7 +114,7 @@ internal static partial class SpaceCmd
         if (shot < 0 || b.Tick < shot + DamageTicks) damage = Done(b);
         int seen = Earliest(b.FirstSight);
         foreach (var l in laps) { l.Close(); attacks += l.Attacks; slowed += l.Slowed; near += l.Near; nearSlow += l.NearSlow; }
-        return new(b, shot < 0 ? 0 : shot - seen, shot < 0 ? 0 : b.Tick - shot, damage, laps.Select(l => l.Halves).ToArray(), attacks, slowed, near, nearSlow, bow, slowest);
+        return new(b, shot < 0 ? 0 : shot - seen, shot < 0 ? 0 : b.Tick - shot, damage, laps.Select(l => l.Halves).ToArray(), attacks, slowed, near, nearSlow, bow, rests, slowest);
     }
 
     private static int Earliest(IReadOnlyList<int> ticks) => ticks.Where(t => t >= 0).DefaultIfEmpty(-1).Min();

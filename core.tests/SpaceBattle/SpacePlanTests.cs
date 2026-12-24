@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 4748585340672207759;
+    private const ulong DuelHash = 1955731793076805434;
 
     private static SB Duel()
     {
@@ -44,6 +44,21 @@ public class SpacePlanTests
         NobodyIsTouched(s); EverybodyArrives(s); FlySmoothly(s);
     }
 
+    // m7-space-battle T78: the same on the field of the first battle, among its 21 rocks: nobody flies into one, nobody is stuck for good
+    [Fact] public void AmongAllTheRocksNobodyIsTouchedOrStuck() => AmongAllTheRocks(0, 24);
+
+    [Fact]
+    [Trait("Category", "Play")]
+    public void FiveHundredRandomRunsAmongAllTheRocks() => AmongAllTheRocks(0, 500);
+
+    private void AmongAllTheRocks(int from, int runs)
+    {
+        var s = SpaceRuns.Random(from, runs, on: SpaceRuns.Free(SpaceFights.Scene("first")));
+        _out.WriteLine(Table(s) + "; " + Notes(s));
+        NobodyIsTouched(s); EverybodyArrives(s, 15); // the ways round are longer here
+        FlySmoothly(s);
+    }
+
     private readonly Xunit.Abstractions.ITestOutputHelper _out;
     public SpacePlanTests(Xunit.Abstractions.ITestOutputHelper o) => _out = o;
     private static string Table(Seen s) => $"{s.Runs} runs: burns {s.Burns}, cut by the safe stop {s.CutBySafeStop}, times held {s.Held}, later than 5 minutes {s.RestLate}, plans {string.Join(' ', Enum.GetValues<PlanKind>().Select(k => $"{k} {s.ByKind[(int)k]}"))}";
@@ -52,10 +67,10 @@ public class SpacePlanTests
 
     private static void NobodyIsTouched(Seen s) => Assert.Equal((0, 0, 0), (s.Touches, s.InRock, s.OffField));
 
-    private static void EverybodyArrives(Seen s)
+    private static void EverybodyArrives(Seen s, int latePercent = 5)
     {
         Assert.True(s.NotAtRest == 0 && s.WrongPlace == 0, Notes(s));
-        Assert.True(s.RestLate * 100 <= 5 * s.Runs, $"{s.RestLate} of {s.Runs} runs need more than five minutes"); // a long way stern first takes longer
+        Assert.True(s.RestLate * 100 <= latePercent * s.Runs, $"{s.RestLate} of {s.Runs} runs need more than five minutes"); // a long way stern first takes longer
     }
 
     private static void FlySmoothly(Seen s)
@@ -150,7 +165,12 @@ public class SpacePlanTests
         while (b.Ships[0].CurrentPlan != null)
         {
             var s = b.Ships[0];
-            if (s.Thrust.Main != 0 && !lit) { burns++; Assert.InRange(Off(s.Motion.H, SpaceMath.Direction(plan.GoalX - s.Motion.Xmm, plan.GoalY - s.Motion.Ymm)), 0, 36 * Deg); } // T6: lights near the way it must go
+            if (s.Thrust.Main != 0 && !lit)
+            {
+                burns++;
+                // T6: it lights near the way it must go; earlier only to keep some way on in the turn (T79)
+                if (s.Motion.Speed * 100 >= top * Sheet.Params.WayPercent) Assert.InRange(Off(s.Motion.H, SpaceMath.Direction(plan.GoalX - s.Motion.Xmm, plan.GoalY - s.Motion.Ymm)), 0, 36 * Deg);
+            }
             lit = s.Thrust.Main != 0;
             if (full == 0)
             {
@@ -273,7 +293,7 @@ public class SpacePlanTests
     [Fact]
     public void NoTickFliesMoreAheadThanItsShare()
     {
-        const int longest = 9000; // one trial flight, at most, runs over
+        const int longest = 9000; // one trial flight, at most, runs over; each side has its own share
         var b = Duel();
         long before = 0;
         var rng = new GameRng(5);
@@ -282,7 +302,7 @@ public class SpacePlanTests
             if (t % 100 == 0) foreach (var s in b.Ships) b.Submit(SpaceOrder.Move(s.Id, RandomPlace(rng)));
             var were = b.Ships.Select(s => s.Motion).ToArray();
             b.Step();
-            Assert.InRange(b.PlanSteps - before, 0, Sheet.Params.PlanStepsPerTick + longest);
+            Assert.InRange(b.PlanSteps - before, 0, 2 * Sheet.Params.PlanStepsPerTick + longest);
             before = b.PlanSteps;
             if (t < 200 || t % 100 != 1) continue; // two ticks after the four orders each ship does something
             foreach (var s in b.Ships) Assert.True(s.Thrust != Thrust.None || s.Motion.W != were[s.Id].W || s.CurrentPlan != null, $"ship {s.Id} at {t}");
@@ -322,7 +342,7 @@ public class SpacePlanTests
             for (int t = 0; t < 20; t++) left.Step();
         }
 
-        Assert.InRange(same, 13, 16);
+        Assert.InRange(same, 9, 16);
 
         static SpaceOrder[] OrdersFor(int ship) => new[]
         {

@@ -8,7 +8,7 @@ public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 /// <summary>How a turn of shells ended. rule: m7-space-battle §12.5, §16.5</summary>
 public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone }
 
-public enum SpaceEndReason { Destroyed, Cap, NoFight }
+public enum SpaceEndReason { Destroyed, Cap, Losses }
 
 /// <summary>
 /// Something that happened in a tick. The log writes these, and a live battle hands them to the screen (<see cref="SpaceBattle.DrainEvents"/>), each side only
@@ -22,6 +22,8 @@ public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : Spac
 /// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
+/// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
+public sealed record ShipWaits(int Tick, int Ship, int For) : SpaceEvent(Tick);
 /// <summary>Nothing left to fly.</summary>
 public sealed record PlanDone(int Tick, int Ship, Motion At) : SpaceEvent(Tick);
 /// <summary>A turret begins to swing to this target. rule: m7-space-battle §11.5</summary>

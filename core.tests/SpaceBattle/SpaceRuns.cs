@@ -16,8 +16,8 @@ internal static class SpaceRuns
     /// <summary>The sheet's numbers for tests of flight alone: nobody fires, everybody sees everybody.</summary>
     public static readonly SpaceData Sheet = SpaceData.Load(Data, SpaceParams.Load(Path.Combine(Data, "design")) with { Fog = false, Guns = false });
     /// <summary>The first scene; nobody has an order at the start.</summary>
-    public static readonly SpaceScene First = Free(SpaceScene.Load(Path.Combine(Data, "design"), "first"));
-    private static SpaceScene Free(SpaceScene s) => s with { Ships = s.Ships.Select(x => x with { Escorts = -1 }).ToImmutableArray() };
+    public static readonly SpaceScene First = Free(SpaceScene.Load(Path.Combine(Data, "design"), "three-rocks"));
+    public static SpaceScene Free(SpaceScene s) => s with { Ships = s.Ships.Select(x => x with { Escorts = -1 }).ToImmutableArray() };
     public static readonly SpaceScene Open = new("open", First.RadiusMm, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceStart>.Empty);
 
     public static SB In(SpaceScene scene, params SpaceStart[] ships) => SB.Create(scene with { Ships = ships.ToImmutableArray() }, Sheet, 1, true);
@@ -26,7 +26,7 @@ internal static class SpaceRuns
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
     /// <summary>The way a ship flies.</summary>
     public static int Way(in Motion m) => SpaceMath.Direction(m.VX, m.VY);
-    public static bool AtRest(SB b) => b.Ships.All(s => s.CurrentPlan == null && s.Motion.Speed == 0 && s.Motion.W == 0);
+    public static bool AtRest(SB b) => b.Ships.All(s => s.CurrentPlan == null && s.Search == null && s.Motion.Speed == 0 && s.Motion.W == 0);
 
     public static void ToRest(SB b, int limit, Action? each = null)
     {
@@ -56,12 +56,12 @@ internal static class SpaceRuns
     /// <summary>The runs of the ordinary test suite; the long job flies 500.</summary>
     public static Seen Some => _some.Value;
 
-    public static Seen Random(int from, int runs, SpaceData? data = null, bool crowd = false)
+    public static Seen Random(int from, int runs, SpaceData? data = null, bool crowd = false, SpaceScene? on = null)
     {
         var all = new Seen { Runs = runs };
         Parallel.For(from, from + runs, r =>
         {
-            var one = OneRandom(r, data ?? Sheet, crowd);
+            var one = OneRandom(r, data ?? Sheet, crowd, on ?? First);
             lock (all)
             {
                 all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
@@ -76,19 +76,20 @@ internal static class SpaceRuns
 
     private const int OrdersUntil = 1800, FiveMinutes = 3000, GiveUp = 9000;
 
-    private static Seen OneRandom(int seed, SpaceData data, bool crowd)
+    private static Seen OneRandom(int seed, SpaceData data, bool crowd, SpaceScene scene)
     {
         var o = new Seen { Runs = 1 };
         var rng = new GameRng((ulong)seed + 1000);
-        var b = SB.Create(First, data, (ulong)seed);
+        var b = SB.Create(scene, data, (ulong)seed);
         int n = b.Ships.Count;
-        var lit = new int[n]; var dark = new int[n]; var held = new int[n];
+        var lit = new int[n]; var dark = new int[n]; var held = new int[n]; var told = new int[n];
         Array.Fill(dark, 1000); Array.Fill(held, -100);
         for (int t = 1; ; t++)
         {
             if (t <= OrdersUntil && t % 50 == 1)
             {
                 int s = rng.NextInt(0, n - 1);
+                told[s] = t;
                 var to = RandomPlace(rng);
                 if (crowd && rng.NextInt(0, 2) == 0) b.Submit(rng.NextInt(0, 2) == 0 ? SpaceOrder.Escort(s, s ^ 1, rng.NextInt(-180, 180) * Deg) : SpaceOrder.Attack(s, rng.NextInt(0, 1) + (s < 2 ? 2 : 0)));
                 else b.Submit(rng.NextInt(0, 9) == 0 ? SpaceOrder.Back(s, to.X, to.Y) : SpaceOrder.Move(s, to) with { Facing = rng.NextInt(0, 2) == 0 ? rng.NextInt(0, 359) * Deg : null });
@@ -102,14 +103,14 @@ internal static class SpaceRuns
                 var s = b.Ships[i]; var m = s.Motion;
                 if (s.HeldBy >= 0) held[i] = t;
                 // at its goal: on the ordered place, or the nearest that others and the rocks leave free. rule: m7-space-battle §7.5
-                if (plans[i] is { } done && s.CurrentPlan == null && t == done.Arrive && s.CurrentOrder is { Points.IsEmpty: false } order)
+                if (plans[i] is { OnlyStops: false } done && s.CurrentPlan == null && t == done.Arrive && done.Start >= told[i] - 1 && s.CurrentOrder is { Points.IsEmpty: false } order)
                 {
                     var (x, y) = order.Points[^1];
-                    bool taken = First.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
+                    bool taken = scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M) || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
                     if (Away(m, done.GoalX, done.GoalY) > Sheet.Params.ArriveM * M || !taken && Away(m, x, y) > 130 * M) { o.WrongPlace++; o.Notes.Add($"run {seed} ship {i}: {Away(m, x, y) / M} m off at {t}"); }
                 }
-                foreach (var c in First.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
-                if (SpaceMath.Length(m.Xmm, m.Ymm) > First.RadiusMm) o.OffField++;
+                foreach (var c in scene.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
+                if (SpaceMath.Length(m.Xmm, m.Ymm) > scene.RadiusMm) o.OffField++;
                 for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Sheet.Params.ClearSpaceM * M) o.Touches++;
                 // rule: m7-space-battle §4.9
                 if (s.Thrust.Main != 0)

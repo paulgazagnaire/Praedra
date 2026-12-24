@@ -48,8 +48,8 @@ public sealed record SpaceParams
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
-    /// <summary>The work on plans in one tick, in ticks flown ahead, all ships together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
-    public int PlanStepsPerTick { get; init; } = 20000;
+    /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
+    public int PlanStepsPerTick { get; init; } = 6000;
 
     /// <summary>Two plans this close in time are equal: the shorter way wins. DEFAULT. rule: m7-space-battle §7.4</summary>
     public int TieTicksPercent { get; init; } = 3;
@@ -65,6 +65,9 @@ public sealed record SpaceParams
     public int ArriveM { get; init; } = 25;
     /// <summary>A waypoint is passed this close. DEFAULT. rule: m7-space-battle §7.7</summary>
     public int WaypointM { get; init; } = 150;
+    /// <summary>A long list of waypoints is planned up to the first one that is further away than this; and planned on when so much of the plan is left. rule: m7-space-battle §7.7</summary>
+    public int StretchTicks { get; init; } = 1800;
+    public int OnwardTicks { get; init; } = 600;
 
     /// <summary>Good range keeps this share of the strong side's damage. Today. rule: m7-space-battle §10.2</summary>
     public int RangeSharePercent { get; init; } = 90;
@@ -85,16 +88,23 @@ public sealed record SpaceParams
     public int RoundBendPercent { get; init; } = 60;
     /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
     public int ThreatPercent { get; init; } = 125;
+    /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
+    public int WayPercent { get; init; } = 30;
+    /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
+    public int LieStillTicks { get; init; } = 600;
     /// <summary>An attack on a target that was lost ends this long after the ship has reached the place where it was last seen. DEFAULT. rule: m7-space-battle §10.5</summary>
     public int LostTargetTicks { get; init; } = 300;
     /// <summary>An escort's place, from the friend's middle. DEFAULT. rule: m7-space-battle §8 (Escort)</summary>
-    public int EscortM { get; init; } = 1200;
+    public int EscortM { get; init; } = 1500;
+    /// <summary>With no enemy in sight an escort flies this far ahead of its friend's bow; several spread out to both sides, so many degrees apart. Admiral (42). rule: m7-space-battle §8 (Escort)</summary>
+    public int EscortAheadM { get; init; } = 2000;
+    public int EscortSpreadDegrees { get; init; } = 40;
 
     /// <summary>Off: everybody sees everybody, for tests of flight alone. rule: m7-space-battle §13</summary>
     public bool Fog { get; init; } = true;
     /// <summary>A ship in gas sees this share of its range. Paul, brief (audit 10). rule: m7-space-battle §13.1</summary>
     public int GasSightPercent { get; init; } = 25;
-    /// <summary>A ship that fires from gas, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10). rule: m7-space-battle §13.5, §6.5</summary>
+    /// <summary>A ship that fires, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10); fire from anywhere: Admiral (42, ruling 3). rule: m7-space-battle §13.5, §6.5</summary>
     public int RevealTicks { get; init; } = 100;
 
     /// <summary>Off: nobody fires, for tests of flight alone. rule: m7-space-battle §11</summary>

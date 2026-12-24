@@ -134,13 +134,13 @@ public sealed class Sight
         return (eye.X + SpaceMath.Scale(far, ux), eye.Y + SpaceMath.Scale(far, uy));
     }
 
-    /// <summary>Within sight range and no rock between, whatever the gas: how a ship is seen that has just fired from a cloud. rule: m7-space-battle §13.5</summary>
+    /// <summary>No rock between, whatever the gas and however far: how a ship is seen that has just fired. rule: m7-space-battle §13.5</summary>
     public bool SeesFire(in Eye eye, SpaceClass c, in Motion m)
     {
         foreach (int along in HullPoints)
         {
             var (x, y) = OnHull(c, m, along);
-            if (SpaceMath.Length(x - eye.X, y - eye.Y) <= eye.RangeMm && Routes.Clear(eye.X, eye.Y, x, y, _scene.RockCircles)) return true;
+            if (Routes.Clear(eye.X, eye.Y, x, y, _scene.RockCircles)) return true;
         }
         return false;
     }
