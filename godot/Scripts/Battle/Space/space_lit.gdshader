@@ -6,6 +6,8 @@ uniform float power = 3.4;
 uniform float mouth_from = 1e5;   // units along the ship: what shines behind this is an engine's mouth
 uniform float engines_on = 1.0;
 #ifdef WAR
+uniform vec4 mouths[8];            // where the engines are, and how brightly each still burns after hits; only while mouth_n is not 0
+uniform int mouth_n = 0;
 uniform float lamps[8];           // how bright the lamps of each eighth of the ship are, from bow to stern
 uniform float long_half = 1.0;    // half its length (units)
 uniform float there = 1.0;
@@ -29,6 +31,10 @@ void fragment() {
 	float on = v_p.z > mouth_from ? engines_on : 1.0;
 #ifdef WAR
 	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there) discard;
+	if (v_p.z > mouth_from && mouth_n > 0) {
+		float least = 1e9;
+		for (int i = 0; i < mouth_n; i++) { float d = distance(v_p.xy, mouths[i].xy); if (d < least) { least = d; on = engines_on * mouths[i].w; } }
+	}
 	if (v_p.z <= mouth_from) on = lamps[clamp(int((v_p.z / long_half * 0.5 + 0.5) * 8.0), 0, 7)];
 #endif
 	ALBEDO = stored(COLOR.rgb * power * on);

@@ -16,9 +16,9 @@ public sealed partial class SpaceLog
 {
     public sealed record Circle(Vector2 At, float R);
     /// <summary>Turrets: where each stands, by its name in the events: how far ahead of the middle and how far to starboard, in metres, and whether it hangs under the hull.</summary>
-    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
+    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; /* until the ship data say it themselves: medium and bigger is armoured, small is thin (order 61, DEFAULT) */ public bool Armoured => Length > 350; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
     public enum Gun { Heavy, Pulse, Ciws }
-    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone }
+    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour }
     /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).</summary>
     public readonly record struct Shell(bool Hit, float Along, float Miss);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
@@ -38,6 +38,8 @@ public sealed partial class SpaceLog
     public List<Row>[] Rows { get; private set; }
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
     public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new();
+    /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
+    public readonly List<(float At, int Ship, int Hits)> Engines = new();
     public int Last { get; private set; }
     public float Seconds => Last * Tick;
     /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
@@ -101,6 +103,7 @@ public sealed partial class SpaceLog
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Enum.Parse<End>(e.GetProperty("end").GetString(), true); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
+            case "system": if (Who("id") is >= 0 and int lame && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
             case "destroyed": if (Who("id") is >= 0 and int dead) Deaths.Add((t, dead)); break;
         }
     }

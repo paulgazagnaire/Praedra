@@ -16,6 +16,7 @@ namespace PraedraViewer.Battle.Space;
 /// slide=FROM,TO: with follow=SHIP,SHARE,SHIP the camera starts at the first ship and slides to its place between the two from this second of the film to that one. nearer=FROM,TO,METRES: it moves in to so many metres across. south=FROM,TO,METRES: it moves its aim so far south; more such threes: and later so far.
 /// lead=whole: the camera finds its own way through the film (SpaceDirector): the whole field first, then to where most happens. lower=600: it looks so many metres farther south at first and drifts back.
 /// events=FILE.csv: beside a film, what each of its pictures shows of the log's events, for the count; twice=guns: every moment twice, the second time without the guns. shot=N: no other shot than this one.
+/// lame=Mandate,400,1;Mandate,402,2: engine hits that are not in the log, to look at what they do.
 /// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
 /// </summary>
@@ -31,7 +32,7 @@ public partial class SpaceStill : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var views = Opt("view", "fight").Split(','); var turns = Opt("turn", "0").Split(',').Select(t => float.Parse(t, CultureInfo.InvariantCulture)).ToArray(); int step = (int)F("step", 6), sweep = (int)F("sweep", 0); var off = Opt("off", "").Split(','); _measure = (int)F("measure", 0); _sweeping = sweep > 0;
         string stem = Path.EndsWith(".png") ? Path[..^4] : Path; bool many = views.Length * turns.Length > 1;
         foreach (string v in views) foreach (float t in turns) if (sweep > 0) for (int i = 0; i < sweep; i++) _shots.Add((v, t + i * SlowTurn, $"{stem}-{i:000}.png")); else _shots.Add((v, t, many ? $"{stem}-{v}-{t:0}.png" : stem + ".png"));
-        AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) _s.Build(SpaceLog.Read(log)); else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
+        AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) { var read = SpaceLog.Read(log); foreach (var hit in Opt("lame", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = hit.Split(','); read.Engines.Add((float.Parse(h[1], CultureInfo.InvariantCulture), Array.FindIndex(read.Ships, q => q.Class == h[0]), int.Parse(h[2]))); } _s.Build(read); } else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
         if (Opt("outlines", "") is { Length: > 0 } outlines) { System.IO.File.WriteAllText(outlines, _s.Outlines()); System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(outlines, "json"), _s.Looks()); GetTree().Quit(); SetProcess(false); return; }
         _frozen = step < 7; _s.Now = F("time", 30.9f); GD.Print(_s.Measured());
         _s.Set(new SpaceParts(step, !off.Contains("gas"), !off.Contains("dots"), !off.Contains("specks"), !off.Contains("shadows"), !off.Contains("glow"), !off.Contains("edges"), !off.Contains("firelight"), F("sharp", 1)));

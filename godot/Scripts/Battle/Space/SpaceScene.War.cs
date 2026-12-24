@@ -142,18 +142,33 @@ public partial class SpaceScene
     /// <summary>One turn of a CIWS gun (check K1, order 60): a tight stream of white slugs, each on its straight line (SpaceWar.Ciws.cs); some of those that meet the hull make small sparks on it.</summary>
     void Ciws(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; bool shield = s.End == SpaceLog.End.Shield, bounced = s.End == SpaceLog.End.Bounced, seen = s.From >= 0 && _war.Known(s.From, s.Fired);
+        var s = turn.Shot; bool seen = s.From >= 0 && _war.Known(s.From, s.Fired);
         for (int i = 0; i < turn.Rounds.Length; i++)
         {
             var r = turn.Rounds[i]; float since = t - r.Leaves; if (since < 0) break; var line = r.To - r.From; float far = line.Length(), speed = far / Math.Max(1e-3f, r.Lands - r.Leaves); var d = line / far;
             if (i == 0 && since < 0.15f && seen) Say("flash", turn, r.From); if (seen && since < 0.034f) { float k = 0.45f + 0.55f * H(r.Seed, 3); if (Parts.FireLight) Field.Light(r.From, new Vector3(1, 0.95f, 0.8f) * 0.9f * k, 170); Fx.Glow(r.From, 14 + 12 * k, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(r.From, r.From + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
             if (t < r.Ends) { float at = since * speed; if (at > 4) Slug(r.From + d * at, d, Math.Min(SpaceWar.SlugLong, at), r.Ends > r.Lands ? Math.Clamp((r.Ends - t) / 0.1f, 0, 1) : 1); continue; }
-            float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 0.45f) continue; float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
-            var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q); float left = 1 - hit / 0.45f; var c = shield ? new Vector3(1.6f, 2.4f, 3.0f) : new Vector3(3.6f, 2.9f, 1.7f);
-            if (hit < 0.12f) Fx.Glow(q, 24, c * 0.7f * (1 - hit / 0.12f), 1.4f, 8); if (!shield && !bounced) Fx.Puff(q, 6 + 16 * hit, Soot, 0.5f * left, H(r.Seed, 5), 1.1f * left, i, 8);
-            for (int k = 0; k < 4; k++) { var o = (-d * 0.8f + HV(r.Seed, k + 50) * 1.6f + Vector3.Up * 0.3f).Normalized(); float v = 60 + 110 * H(r.Seed, k + 60), run = v * (1 - MathF.Exp(-hit * 4)) / 4; Fx.Streak(q + o * run, q + o * (run + 9 * left + 2), 0.5f, 1.0f, c, left); }
+            float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 1.5f) continue; float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
+            var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q);
+            switch (turn.Stream.End)
+            {
+                // on armour it glances off: a small white spark, and the slug flies on along the plates, shorter and dimmer, and is gone after 150 to 300 metres
+                case SpaceWar.Ending.Glance:
+                    const float Off = 480; float run = 150 + 150 * H(r.Seed, 51), flies = run / Off; if (hit < 0.07f) Fx.Glow(q, 11, new Vector3(2.8f, 2.8f, 2.6f) * (1 - hit / 0.07f), 1.4f, 5); if (hit < flies) Fx.Streak(q + r.Off * Math.Max(0, hit * Off - 13), q + r.Off * hit * Off, 1.3f, 2.6f, new Vector3(3.3f, 3.3f, 3.1f) * Math.Min(1, 1.7f * (1 - hit / flies))); break;
+                case SpaceWar.Ending.Shield: if (i % 6 == 0) Sparks(q, d, hit, r.Seed, new Vector3(1.6f, 2.4f, 3.0f), 4, 0); break;
+                case SpaceWar.Ending.Engines: if (i % 3 == 0) Sparks(q + Ships[s.At].Forward * -8, Ships[s.At].Forward * 1.2f, hit, r.Seed, new Vector3(3.2f, 3.4f, 3.6f), 7, i % 6 == 0 ? 0.6f : 0); break;
+                // a thin hull is torn open: sparks, soot, and here and there a small fire that goes out again
+                default: if (i % 3 == 0) Sparks(q, d, hit, r.Seed, new Vector3(3.6f, 2.9f, 1.7f), 5, 1); if (i % 10 == 0) Burning(q, 7, hit, r.Seed, Soft(0, 0.15f, hit) * (1 - Soft(0.7f, 1.5f, hit))); break;
+            }
             Fade(1);
         }
+    }
+
+    /// <summary>What a slug strikes out of a hull: a flash, sparks that fly back the way it came, and soot.</summary>
+    void Sparks(Vector3 q, Vector3 d, float age, int seed, Vector3 c, int many, float soot)
+    {
+        if (age > 0.45f) return; float left = 1 - age / 0.45f; if (age < 0.12f) Fx.Glow(q, 24, c * 0.7f * (1 - age / 0.12f), 1.4f, 8); if (soot > 0) Fx.Puff(q, 6 + 16 * age, Soot, 0.5f * soot * left, H(seed, 5), 1.1f * left, seed % 7, 8);
+        for (int k = 0; k < many; k++) { var o = (-d * 0.8f + HV(seed, k + 50) * 1.6f + Vector3.Up * 0.3f).Normalized(); float v = 60 + 110 * H(seed, k + 60), run = v * (1 - MathF.Exp(-age * 4)) / 4; Fx.Streak(q + o * run, q + o * (run + 9 * left + 2), 0.5f, 1.0f, c, left); }
     }
 
     // ---------------------------------------------------------------- what a shell does
@@ -242,7 +257,16 @@ public partial class SpaceScene
         for (int k = 2; k < 4; k++) if (t >= _war.Lost[i]) Smoke(s, _war.Fires[i][k], _war.Lost[i], t, shown, 1.5f);
         for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)), since, i * 10 + k, shown); }
         if (hull < 1 / 3f) s.Power = H((int)(t * 8) + i * 97) < 0.30f ? 0.25f : 1; // engines that stutter
-        if (dying >= 0) { s.Power = 0; Dying(s, die, dying); }
+        if (dying >= 0) { s.Power = 0; Dying(s, die, dying); return; }
+        foreach (var (at, ship, hits) in _log.Engines) if (ship == i && hits >= 4 && at <= t) { for (int k = 0; k < Math.Min(3, s.Kind.Engines.Length); k++) Smoke(s, s.Kind.Engines[k], at, t, 0.7f * shown, 0.8f); break; } // the engines are out: dark, and they smoke
+    }
+
+    /// <summary>How brightly an engine burns, 0 to 1: with every engine hit a quarter of the ship's engine light goes out for good, from one side to the other, so that the player can count how lame it is (order 61). It stutters before it goes.</summary>
+    float Nozzle(SpaceShip s, int engine, float t)
+    {
+        if (_log == null) return 1; int hits = 0, before = 0; float at = -9; foreach (var (when, ship, now) in _log.Engines) if (ship == s.Index && when <= t) { before = hits; hits = now; at = when; } if (hits == 0) return 1;
+        int many = s.Kind.Engines.Length, rank = 0; for (int k = 0; k < many; k++) if (s.Kind.Engines[k].X < s.Kind.Engines[engine].X || s.Kind.Engines[k].X == s.Kind.Engines[engine].X && k < engine) rank++; float Lit(int h) => Math.Clamp(many * (1 - h / 4f) - rank, 0, 1);
+        return Lit(t - at < 0.9f && H((int)(t * 16), s.Index * 7 + engine) > (t - at) / 0.9f ? before : hits);
     }
 
     static float FireWide(float length) => Math.Clamp(length * 0.055f, 13, 46);

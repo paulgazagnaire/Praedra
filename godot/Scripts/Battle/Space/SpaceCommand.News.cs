@@ -24,7 +24,7 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s when _view.Ship(s.Ship) is { } hurt && hurt.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken: Say(s.Ship, "shield gone for good"); break;
             case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
-            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : "engines hit"); break;
+            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : $"engines hit, {s.Hits} of 4"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
