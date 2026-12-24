@@ -15,10 +15,17 @@ namespace PraedraViewer.Battle.Space;
 public sealed class SpaceLog
 {
     public sealed record Circle(Vector2 At, float R);
-    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed);
+    /// <summary>Turrets: where each stands, by its name in the events: how far ahead of the middle and how far to starboard, in metres, and whether it hangs under the hull.</summary>
+    public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public float Hull, Shield; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
+    public enum Gun { Heavy, Pulse, Ciws }
+    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone }
+    /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).</summary>
+    public readonly record struct Shell(bool Hit, float Along, float Miss);
+    /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0.</summary>
+    public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt; public Shell[] Shells; public End End; }
     /// <summary>One ship at one tick. Speed is what it moved with during the tick that ends here. Nose and Swing: degrees and degrees a second, to the right positive, 0 = north, never jumping from 360 to 0.
-    /// Main and Jet: 0 to 1. Push: where the jets push the ship, in the same degrees as Nose.</summary>
-    public readonly record struct Row(bool There, Vector3 At, Vector3 Speed, float Nose, float Swing, float Main, float Jet, float Push);
+    /// Main and Jet: 0 to 1. Push: where the jets push the ship, in the same degrees as Nose. Seen: who sees it, 1 the Hand, 2 the Collective, 3 both.</summary>
+    public readonly record struct Row(bool There, Vector3 At, Vector3 Speed, float Nose, float Swing, float Main, float Jet, float Push, float Hull, float Shield, int Seen);
 
     public float Radius { get; private set; }
     public float Tick { get; private set; } = 0.1f;
@@ -29,6 +36,8 @@ public sealed class SpaceLog
     public Ship[] Ships { get; private set; }
     /// <summary>By ship, then by tick.</summary>
     public Row[][] Rows { get; private set; }
+    /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
+    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new();
     public int Last { get; private set; }
     public float Seconds => Last * Tick;
 
@@ -49,25 +58,47 @@ public sealed class SpaceLog
             foreach (var c in r.GetProperty("circles").EnumerateArray()) log.Rocks.Add((size, Round(c), null));
         }
         foreach (var g in h.GetProperty("gas").EnumerateArray()) log.Gas.Add(g.GetProperty("circles").EnumerateArray().Select(Round).ToArray());
-        log.Ships = h.GetProperty("ships").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "ship").Select(s => new Ship(s.GetProperty("id").GetInt32(), s.GetProperty("cls").GetString(), s.GetProperty("side").GetString() == "Hand", M(s.GetProperty("length")), M(s.GetProperty("width")), M(s.GetProperty("topSpeed")))).ToArray();
+        log.Ships = h.GetProperty("ships").EnumerateArray().Where(s => s.GetProperty("kind").GetString() == "ship").Select(s => new Ship(s.GetProperty("id").GetInt32(), s.GetProperty("cls").GetString(), s.GetProperty("side").GetString() == "Hand", M(s.GetProperty("length")), M(s.GetProperty("width")), M(s.GetProperty("topSpeed"))) { Hull = s.TryGetProperty("hull", out var hp) ? M(hp) : 1, Shield = s.TryGetProperty("shield", out var sp) ? M(sp) : 0 }).ToArray();
         // the columns by name: a log may have more of them than this screen knows
         var cols = h.GetProperty("cols").EnumerateArray().Select(c => c.GetString()).ToList(); int C(string n) { int i = cols.IndexOf(n); return i >= 0 ? i : throw new InvalidDataException("the battle log has no column " + n); }
-        int id = C("id"), x = C("x"), y = C("y"), nose = C("h"), vx = C("vx"), vy = C("vy"), main = C("main"), jetDir = C("jetDir"), jet = C("jet"), turn = C("turn");
-        var place = log.Ships.Select((s, i) => (s.Id, i)).ToDictionary(p => p.Id, p => p.i); var rows = log.Ships.Select(_ => new List<Row>()).ToArray();
+        int id = C("id"), x = C("x"), y = C("y"), nose = C("h"), vx = C("vx"), vy = C("vy"), main = C("main"), jetDir = C("jetDir"), jet = C("jet"), turn = C("turn"), hull = cols.IndexOf("hull"), shield = cols.IndexOf("shield"), seen = cols.IndexOf("seenBy");
+        var place = log.Ships.Select((s, i) => (s.Id, i)).ToDictionary(p => p.Id, p => p.i); var rows = log.Ships.Select(_ => new List<Row>()).ToArray(); var shots = new Dictionary<int, Shot>(); var aims = new Dictionary<(int, string, int), float>();
+        foreach (var s in h.GetProperty("ships").EnumerateArray()) if (place.TryGetValue(s.GetProperty("id").GetInt32(), out int at) && s.TryGetProperty("turrets", out var turrets))
+            foreach (var t in turrets.EnumerateArray()) log.Ships[at].Turrets[t.GetProperty("id").GetString()] = (M(t.GetProperty("at")[0]), M(t.GetProperty("at")[1]), t.GetProperty("on").GetString() == "belly");
         for (string line; (line = file.ReadLine()) != null;)
         {
-            if (!line.StartsWith("{\"t\":", StringComparison.Ordinal) || !line.Contains("\"s\":", StringComparison.Ordinal)) continue;
-            using var doc = JsonDocument.Parse(line); if (!doc.RootElement.TryGetProperty("s", out var all)) continue;
+            if (!line.StartsWith("{\"t\":", StringComparison.Ordinal)) continue;
+            using var doc = JsonDocument.Parse(line); if (doc.RootElement.TryGetProperty("e", out var what)) { log.Happened(what.GetString(), doc.RootElement, place, shots, aims); continue; }
+            if (!doc.RootElement.TryGetProperty("s", out var all)) continue;
             foreach (var l in rows) l.Add(default);
             foreach (var u in all.EnumerateArray())
             {
                 if (!place.TryGetValue(u[id].GetInt32(), out int i)) continue; var l = rows[i]; float n = M(u[nose]);
                 if (l.Count > 1 && l[^2].There) n = l[^2].Nose + Mathf.PosMod(n - l[^2].Nose + 180, 360) - 180;
-                l[^1] = new Row(true, new Vector3(M(u[x]), 0, -M(u[y])), new Vector3(M(u[vx]), 0, -M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]));
+                l[^1] = new Row(true, new Vector3(M(u[x]), 0, -M(u[y])), new Vector3(M(u[vx]), 0, -M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]), hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
             }
         }
         log.Rows = rows.Select(l => l.ToArray()).ToArray(); log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Length - 1; if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
         return log;
+    }
+
+    void Happened(string what, JsonElement e, Dictionary<int, int> place, Dictionary<int, Shot> shots, Dictionary<(int, string, int), float> aims)
+    {
+        float t = e.GetProperty("t").GetInt32() * Tick; int Who(string n) => place.TryGetValue(e.GetProperty(n).GetInt32(), out int i) ? i : -1; static float M(JsonElement v) => (float)(v.GetDouble() / 1000);
+        switch (what)
+        {
+            case "aim": if (Who("id") is >= 0 and int aimer) aims[(aimer, e.GetProperty("mount").GetString(), Who("target"))] = t; break;
+            case "fire":
+                if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break; // squadrons: not in this battle yet
+                var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = new Vector3(M(to[0]), 0, -M(to[1])) };
+                s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32())).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
+                shots[s.N] = s; Shots.Add(s); break;
+            case "land":
+                if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Enum.Parse<End>(e.GetProperty("end").GetString(), true); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
+                if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
+            case "shield": if (Who("id") is >= 0 and int up) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
+            case "destroyed": if (Who("id") is >= 0 and int dead) Deaths.Add((t, dead)); break;
+        }
     }
 }
 
@@ -80,6 +111,8 @@ public sealed class SpaceFlight
     readonly SpaceLog.Row[] _r; readonly float _dt; public readonly SpaceLog.Ship Ship;
     readonly List<(float From, float To, float Full)> _burns = new(); // seconds; Full: the last moment it still burned hard
     readonly float _leanMost, _leanSlow, _swingFull;
+    /// <summary>When it was destroyed (seconds); from then on it glides, turns and rolls on by itself.</summary>
+    public readonly float Dead = float.PositiveInfinity; readonly float _roll, _ends = float.NegativeInfinity; // Dead: the last tick with a row of it; _ends: the tick of its end, one later, when the first fire of its death is drawn
 
     public SpaceFlight(SpaceLog log, int ship)
     {
@@ -94,10 +127,22 @@ public sealed class SpaceFlight
         }
         // the lean is for the eye only: up to 20 degrees for a Wasp (215 m), 5 for a Mandate (900 m), soft at both ends, slower on a big ship
         _leanMost = Math.Clamp(4300 / Ship.Length, 2, 20); _leanSlow = 0.22f + Ship.Length / 1000 * 0.55f; _swingFull = 2280 / Ship.Length;
+        foreach (var d in log.Deaths) if (d.Ship == ship) { Dead = last * _dt; _ends = d.At; _roll = ship % 2 == 0 ? 1 : -1; }
     }
 
+    /// <summary>How it lies at this moment, lean and all. A dead ship keeps its way and slows over half a minute, its swing dies down, and it rolls over a little.</summary>
+    public Transform3D Pose(float t)
+    {
+        float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = 14, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * 2.5f * (1 - MathF.Exp(-past / 2.5f)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
+        return new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
+    }
+    /// <summary>The state of the hull, 1 whole to 0, at this moment, and of the shield. Whether the Hand sees it.</summary>
+    public float Hull(float t) => At(Tick(t)).Hull / Math.Max(1, Ship.Hull);
+    public float Shield(float t) => At(Tick(t)).Shield / Math.Max(1, Ship.Shield);
+    public bool Seen(float t) => (At(Tick(t)).Seen & 1) != 0;
+
     public IReadOnlyList<(float From, float To, float Full)> Burns => _burns;
-    public bool There(float t) => At(Tick(t)).There;
+    public bool There(float t) => At(Tick(t)).There || t >= Dead && t < _ends;
     int Tick(float t) => (int)MathF.Ceiling(t / _dt - 1e-3f);
     SpaceLog.Row At(int k) => _r[Math.Clamp(k, 0, _r.Length - 1)];
 

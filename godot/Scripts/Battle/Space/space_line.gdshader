@@ -4,6 +4,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform vec3 colour = vec3(0.10, 0.40, 0.87);
 uniform float screen_scale = 1.0; // screen pixels in one pixel of a picture 1,920 wide
+uniform float fade = 1.0;
 varying float v_across;
 varying float v_half;
 void vertex() {
@@ -14,6 +15,6 @@ void vertex() {
 }
 void fragment() {
 	float d = abs(v_across), w = v_half * 2.0 - 10.0;
-	ALBEDO = given_on(colour * COLOR.a * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.15 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
+	ALBEDO = given_on(colour * COLOR.a * fade * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.15 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
 	ALPHA = 0.0;
 }

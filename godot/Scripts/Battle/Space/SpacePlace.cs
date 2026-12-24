@@ -38,6 +38,7 @@ public sealed record SpacePlace
     public static SpacePlace Of(SpaceLog log)
     {
         const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0;
+        if (log.Gas.Count > 1) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw one: a cloud nobody sees would hide ships without a sign");
         foreach (var (size, round, look) in log.Rocks)
         {
             if (look != null) { rocks.Add(look); continue; }
@@ -50,6 +51,6 @@ public sealed record SpacePlace
             turn.Y += n++ * 1.9f; var rock = new SpaceRocks.Rock(shape, Vector3.Zero, 1, stretch, turn, s); float r = round.R / U / SpaceRocks.Wide(rock);
             rocks.Add(rock with { R = r, At = new Vector3(round.At.X / U, -sunk * r, round.At.Y / U) });
         }
-        return new() { Rocks = rocks, Cloud = log.Gas.Take(1).SelectMany(g => g).Select(c => Puff(c.At.X, -c.At.Y, c.R)).ToArray(), Planet = log.Rocks.All(r => r.Look != null) ? new SpacePlace().Planet : new(125, 255, 150, -34), Target = false }; // a log that says how its rocks look has the field of the target picture
+        return new() { Rocks = rocks, Cloud = log.Gas.SelectMany(g => g).Select(c => Puff(c.At.X, -c.At.Y, c.R)).ToArray(), Planet = log.Rocks.All(r => r.Look != null) ? new SpacePlace().Planet : new(125, 255, 150, -34), Target = false }; // a log that says how its rocks look has the field of the target picture
     }
 }

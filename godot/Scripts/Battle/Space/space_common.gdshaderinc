@@ -83,8 +83,10 @@ vec3 given_on(vec3 c, float over) { // over a dark place, over: how much of it s
 }
 
 // Fire near a hull or a rock. The lamps are set so that the engine only tells how far away they are (SpaceScene.Lamp, no attenuation of its own); the light then
-// falls off as in the target pictures: almost evenly, to nothing at the lamp's reach.
+// falls off as the light on the gas does (space_field.gdshader), to nothing at the lamp's reach: a rock beside dark gas stays dark.
 float lamp_falls(float given_attenuation) {
 	float near = 1.0 - sqrt(sqrt(max(1.0 - sqrt(clamp(given_attenuation, 0.0, 1.0)), 0.0))), root = sqrt(near);
-	return near * root * sqrt(root); // near to the power of 1.75, without a pow for every lamp
+	return near * near * root; // near to the power of 2.5, without a pow for every lamp
 }
+// The light of fire on stone and steel has the colour it has on the gas, a pale yellow. Orange is the enemy's colour. Blue light (engines, guns) stays as it is.
+vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.91, 0.53))); }

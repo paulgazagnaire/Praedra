@@ -18,12 +18,14 @@ public partial class SpaceFx : MultiMeshInstance3D
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
     }
 
-    public void Begin(float clock) { _n = 0; _mat.SetShaderParameter("clock", clock % 1000); }
+    /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
+    public float Fade = 1;
+    public void Begin(float clock) { _n = 0; Fade = 1; _mat.SetShaderParameter("clock", clock % 1000); }
     public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
 
     void Put(Vector3 at, Vector3 along, float w0, float w1, Vector3 c, float a, float kind, float seed, float z, float soft)
     {
-        if (_n >= Most) return; int k = _n++ * Stride; var b = _buf;
+        if (_n >= Most || Fade <= 0) return; if (kind < 2) c *= Fade; else a *= Fade; int k = _n++ * Stride; var b = _buf;
         b[k] = along.X; b[k + 1] = w0; b[k + 2] = 0; b[k + 3] = at.X; b[k + 4] = along.Y; b[k + 5] = w1; b[k + 6] = 0; b[k + 7] = at.Y; b[k + 8] = along.Z; b[k + 9] = 0; b[k + 10] = 1; b[k + 11] = at.Z;
         b[k + 12] = c.X; b[k + 13] = c.Y; b[k + 14] = c.Z; b[k + 15] = a; b[k + 16] = kind; b[k + 17] = seed; b[k + 18] = z; b[k + 19] = soft;
     }

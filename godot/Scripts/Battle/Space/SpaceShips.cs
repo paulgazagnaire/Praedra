@@ -23,9 +23,11 @@ public static class SpaceShips
         public ArrayMesh[] Meshes;
         public Vector3 Size;                       // metres: beam, height, length
         public Vector3[] Engines;                  // in game axes from the ship's middle
-        public (string Kind, Vector3 At)[] Turrets;
+        public SpaceGuns.Gun[] Turrets;
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
+        /// <summary>The hull's faces, three corners each, in metres from its middle, without its smallest parts: to find where a shell strikes it.</summary>
+        public Vector3[] Skin;
         public Vector4[] DarkFrom, DarkTo; public Vector2 Hot; public Vector4 Paint;
         public float Length => Size.Z;
         /// <summary>How wide its wake is on the gas (units).</summary>
@@ -61,29 +63,31 @@ public static class SpaceShips
         var mn = new Vector3(1e9f, 1e9f, 1e9f); var mx = -mn;
         foreach (var p in parts) foreach (var v in p.V) { mn = mn.Min(v); mx = mx.Max(v); }
         var mid = (mn + mx) / 2; var k = new Kind { Name = cls, Hand = old.Side == "Hand", Size = mx - mn, Triangles = parts.Sum(p => p.Idx.Length / 3) };
+        // the file's axes (bow +X, up +Y, starboard +Z) to the game's (bow -Z, up +Y, starboard +X), from the middle of the model
+        Vector3 G(double x, double y, double z) => new Vector3((float)z, (float)y, -(float)x) - mid;
+        double[] D(JsonElement a) => a.EnumerateArray().Select(v => v.GetDouble()).ToArray();
+        byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(t => { var d = D(t.GetProperty("box")); return (t.GetProperty("kind").GetString(), G(d[1], d[2], d[4]), G(d[0], d[3], d[5])); }).ToArray(), mid, out marks);
+        else { k.Turrets = GuessTurrets(k); marks = new byte[parts.Count][]; }
         int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
         for (int l = 0; l <= far; l++)
         {
             k.Meshes[l] = new ArrayMesh();
-            foreach (var p in parts) Add(k.Meshes[l], p, l == 0 ? p.Idx : p.Lods[l - 1], mid);
+            for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i]);
         }
+        k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
         k.Hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull") }; k.Lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit") };
         foreach (var m in k.Meshes) for (int s = 0; s < m.GetSurfaceCount(); s++) m.SurfaceSetMaterial(s, m.SurfaceGetName(s) == "lit" ? k.Lit : k.Hull);
-        // the file's axes (bow +X, up +Y, starboard +Z) to the game's (bow -Z, up +Y, starboard +X), from the middle of the model
-        Vector3 G(double x, double y, double z) => new Vector3((float)z, (float)y, -(float)x) - mid;
         k.DarkFrom = new Vector4[8]; k.DarkTo = new Vector4[8]; int dark = 0; k.Hot = new Vector2(1e5f, 1e6f); k.Paint = new Vector4(k.Hand ? 0.62f : 0.46f, 0.68f, 1, k.Hand ? 0 : 0.1f);
         if (own is JsonElement o)
         {
-            double[] D(JsonElement a) => a.EnumerateArray().Select(v => v.GetDouble()).ToArray();
             var light = o.GetProperty("light");
             k.Engines = light.GetProperty("engines").EnumerateArray().Select(a => { var d = D(a); return G(d[0], d[1], d[2]); }).ToArray();
             foreach (var b in light.GetProperty("dark").EnumerateArray()) { var d = D(b); Vector3 p = G(d[1], d[2], d[4]) / SpaceLook.Unit, q = G(d[0], d[3], d[5]) / SpaceLook.Unit; k.DarkFrom[dark] = new Vector4(p.X, p.Y, p.Z, (float)d[6]); k.DarkTo[dark++] = new Vector4(q.X, q.Y, q.Z, 0); }
             if (light.GetProperty("hot").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("hot")); k.Hot = new Vector2(-(float)h[0] - mid.Z, -(float)h[1] - mid.Z) / SpaceLook.Unit; }
             if (light.GetProperty("paint").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("paint")); k.Paint = new Vector4((float)h[0], (float)h[1], (float)h[2], (float)h[3]); } else k.Paint = new Vector4(0.44f, 0.7f, 1, 0);
-            k.Turrets = o.GetProperty("turrets").EnumerateArray().Select(t => { var d = D(t.GetProperty("at")); return (t.GetProperty("kind").GetString(), G(d[0], d[1], d[2])); }).ToArray();
         }
-        else { k.Engines = FindEngines(parts, mid, k.Size); k.Turrets = GuessTurrets(k); }
+        else k.Engines = FindEngines(parts, mid, k.Size);
         // a class with no number of its own yet: a hull of the same brightness gets the same sun as the four approved ones (their law: a light hull 3, a dark one 20)
         k.SunStrength = Sunlight.TryGetValue(cls, out float s0) ? s0 : Math.Clamp(0.30f / Math.Max(0.012f, k.Mean.G), 2.8f, 16f);
         k.Hull.SetShaderParameter("steel", SpaceLook.Noise); k.Hull.SetShaderParameter("sun_dir", SpaceLook.Sun);
@@ -100,7 +104,7 @@ public static class SpaceShips
     }
 
     /// <summary>One surface. Corners are split where faces meet at an angle, so every face stays flat.</summary>
-    static void Add(ArrayMesh target, ShipModels.Part p, int[] ix, Vector3 mid)
+    static void Add(ArrayMesh target, ShipModels.Part p, int[] ix, Vector3 mid, byte[] marks)
     {
         if (ix.Length == 0) return;
         var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int), int>(ix.Length);
@@ -111,7 +115,7 @@ public static class SpaceShips
             for (int i = 0; i < 3; i++)
             {
                 int corner = ix[t + (i == 0 ? 0 : 3 - i)]; // Godot's front faces run clockwise
-                if (!at.TryGetValue((corner, key), out int k)) { at[(corner, key)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear()); }
+                if (!at.TryGetValue((corner, key), out int k)) { at[(corner, key)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear() with { A = marks == null ? 1 : marks[corner] / 255f }); }
                 idx[t + i] = k;
             }
         }
@@ -150,12 +154,42 @@ public static class SpaceShips
     }
 
     /// <summary>Until a class has a model with known turrets, its guns stand in two rows along its upper edges (the light test only needs a place to fire from).</summary>
-    static (string, Vector3)[] GuessTurrets(Kind k)
+    static SpaceGuns.Gun[] GuessTurrets(Kind k)
     {
-        var l = new List<(string, Vector3)>(); int rows = k.Length > 1500 ? 6 : k.Length > 450 ? 4 : 2;
+        var l = new List<SpaceGuns.Gun>(); int rows = k.Length > 1500 ? 6 : k.Length > 450 ? 4 : 2;
         for (int i = 0; i < rows; i++) foreach (int s in new[] { -1, 1 })
-            l.Add((i % 2 == 0 ? "heavy" : "ciws", new Vector3(s * k.Size.X * 0.36f, k.Size.Y * 0.28f, -k.Length * (0.38f - 0.7f * i / Math.Max(1, rows - 1)))));
+            { var at = new Vector3(s * k.Size.X * 0.36f, k.Size.Y * 0.28f, -k.Length * (0.38f - 0.7f * i / Math.Max(1, rows - 1))); l.Add(new SpaceGuns.Gun(i % 2 == 0 ? "heavy" : "ciws", at, at, Vector3.Forward, i % 2 == 0 ? 24 : 7, 180)); }
         return l.ToArray();
+    }
+
+    static readonly Dictionary<(string, int, int), Vector3> _struck = new();
+
+    /// <summary>Where on its hull a shell strikes: z metres astern of the middle, coming from there (a direction in the ship's own axes). rough: near enough for one slug of a burst (to a fiftieth of the length).</summary>
+    public static Vector3 Strike(this Kind k, float z, Vector3 from, bool rough = false)
+    {
+        from = new Vector3(from.X, Math.Max(from.Y, 0) + 0.42f * new Vector2(from.X, from.Z).Length(), from.Z).Normalized(); // it comes in a little from above, so that what it does can be seen
+        if (rough)
+        {
+            int a = Mathf.PosMod((int)MathF.Round(Mathf.Atan2(from.X, from.Z) / Mathf.Tau * 24), 24), b = (int)MathF.Round(z / k.Length * 50); float w = a * Mathf.Tau / 24, flat = new Vector2(from.X, from.Z).Length();
+            lock (_struck) { if (_struck.TryGetValue((k.Name, a, b), out var known)) return known; var p = Cast(k, b * k.Length / 50, new Vector3(Mathf.Sin(w) * flat, from.Y, Mathf.Cos(w) * flat).Normalized()); return _struck[(k.Name, a, b)] = p; }
+        }
+        return Cast(k, z, from);
+    }
+
+    static Vector3 Cast(Kind k, float z, Vector3 from)
+    {
+        z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(0, 0, 0.02f), new(0, 0, -0.02f), new(-0.1f, 0, 0), new(0.1f, 0, 0), new(-0.2f, 0, 0), new(0.2f, 0, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0)]; var s = k.Skin;
+        foreach (var o in tries)
+        {
+            var at = new Vector3(o.X * k.Size.X, o.Y * k.Size.Y, z + o.Z * k.Length); float best = -1e9f; // how far up the way it came: the first face it meets
+            for (int t = 0; t < s.Length; t += 3)
+            {
+                Vector3 a = s[t], e = s[t + 1] - a, f = s[t + 2] - a, p = from.Cross(f); float det = e.Dot(p); if (det is < 1e-6f and > -1e-6f) continue; float inv = 1 / det; var q = at - a; float u = q.Dot(p) * inv; if (u < 0 || u > 1) continue;
+                var r = q.Cross(e); float v = from.Dot(r) * inv; if (v < 0 || u + v > 1) continue; float far = f.Dot(r) * inv; if (far > best) best = far;
+            }
+            if (best > -k.Length) return at + from * best;
+        }
+        var near = new Vector3(0, 0, z); float least = 1e9f; foreach (var v in s) { float d = v.DistanceSquaredTo(new Vector3(0, 0, z)); if (d < least) { least = d; near = v; } } return near;
     }
 
     // A ship swaps to the model with small parts left out when it gets shorter than this on a screen 1,080 pixels high (as ShipModels.FarPixels, but earlier:

@@ -92,7 +92,7 @@ public sealed class SpaceFight
                 var p = from + side * two * 0.5f + d * (ShellSpeed * since) + (hits ? Vector3.Zero : side * two * 4 * since / flight); float len = Math.Min(170, ShellSpeed * since);
                 fx.Trail(p - d * Math.Min(1900, ShellSpeed * since), p, 19, 7, tint * 0.55f + Vector3.One * 0.05f, 0.85f, H(seed, two + 3), 0.55f); fx.Streak(p - d * len, p, 2.3f, 5.2f, new(7.5f, 7.4f, 7.0f)); fx.Glow(p - d * 11, 38, new(0.55f, 0.55f, 0.50f), 0.5f, 0);
             }
-            if (since > flight && H(seed, 4) < 0.65f) Hit(to, -d, foe.Kind.Length, since - flight, seed);
+            if (since > flight && H(seed, 4) < 0.65f) _s.HullHit(_ => to, -d, SpaceScene.BurstWide(foe.Kind.Length), since - flight, seed); // the same fire as in a real battle, or the measured speed would mean nothing
         }
         // pulse guns: no bolt, a hard flash at the gun, and the target's shield crackles (check P1)
         for (int k = 0; k < g.Pulses; k++)
@@ -110,17 +110,6 @@ public sealed class SpaceFight
             for (int k = 0; k < 9; k++) { float age = (beat - now + k) / 10; if (age * SlugSpeed > SlugReach) break; var d = (d0 + HV(id + gun * 3, now - k) * 0.26f * new Vector3(1, 0.5f, 1)).Normalized(); _s.Speck(from + d * (age * SlugSpeed + 20), d); }
             if (gun < g.Ciws.Length) fx.Glow(from + d0 * 14, 14, new(1.5f, 1.5f, 1.35f), 1, 10);
         }
-    }
-
-    /// <summary>A shell lands on a hull (checks H1 and L16): a flash, a burst that grows to a quarter of the ship's length, fire, then smoke; sparks fan back. It lights the gas.</summary>
-    void Hit(Vector3 p, Vector3 back, float length, float age, int seed)
-    {
-        var fx = _s.Fx; float size = Math.Min(140, length * 0.25f) * Math.Min(1, 0.35f + age * 1.6f), heat = age < 0.12f ? 1.7f : Math.Max(0, 1.05f - age * 0.62f), gone = Math.Clamp((2.5f - age) / 0.8f, 0, 1);
-        for (int i = 0; i < 4; i++) fx.Puff(p + HV(seed, i) * size * 0.7f + back * size * 0.3f + Vector3.Up * age * 14, size * (0.5f + 0.4f * H(seed, i + 40)), new(0.055f, 0.048f, 0.042f), gone, H(seed, i + 20), heat * (1 - 0.18f * i), i, 27);
-        if (age > 0.5f) for (int i = 0; i < 3; i++) fx.Puff(p + new Vector3(0, 20 + age * 30 + i * 22, 0) + HV(seed, i + 60) * size, size * (0.6f + 0.25f * age), new(0.030f, 0.032f, 0.033f), 0.45f * gone, H(seed, i + 70), 0.05f, i, 36);
-        float light = age < 0.05f ? 1 : Math.Max(0, 1 - age / 1.25f); light *= light;
-        if (light > 0) { fx.Glow(p + back * 20, 170, new Vector3(1.05f, 0.72f, 0.34f) * light, 0.45f, 60); if (_s.Parts.FireLight) _s.Field.Light(p, new Vector3(1.0f, 0.70f, 0.33f) * 14 * light, 330); if (age < 0.4f) _s.Lamp(p + back * 60 + Vector3.Up * 40, new(1.0f, 0.70f, 0.33f), 5 * light, 700); }
-        if (age < 0.9f) for (int i = 0; i < 16; i++) { var d = (back * 0.9f + HV(seed, i + 80) * 1.7f).Normalized(); float at = (40 + 420 * H(seed, i + 120)) * (0.15f + age); fx.Streak(p + d * at, p + d * (at + 16 + 45 * H(seed, i + 140)), 0.8f, 2.2f, new(5.5f, 3.9f, 1.9f), 1 - age / 0.9f); }
     }
 
     // ---------------------------------------------------------------- squadrons
@@ -174,19 +163,6 @@ public sealed class SpaceFight
             var n = h == 0 ? w.Bow : w.Stern; float dir = h == 0 ? 1 : -1, slow = 90 * (1 - MathF.Exp(-age * 0.8f)); var basis = s.Node.Basis * Basis.FromEuler(new Vector3(-0.10f * dir * age, 0.05f * dir * age, 0.13f * dir * age));
             n.Transform = new Transform3D(basis, s.Node.Position + f * dir * slow - Vector3.Up * age * age * 3); w.Mats[h * 2].SetShaderParameter("glow_edge", Math.Max(0, 1.4f - age * 0.45f));
         }
-        float grow = Math.Min(1, 0.25f + age * 2.6f), fade = Math.Clamp((4.2f - age) / 1.6f, 0, 1), heat = age < 0.3f ? 1.9f : Math.Max(0.02f, 1.35f - age * 0.8f);
-        for (int i = 0; i < 26; i++)
-        {
-            var o = HV(seed, i); o.Y *= 0.6f; float far = 0.95f * grow * (0.4f + 0.6f * MathF.Sqrt(Math.Min(1, age))); var p = mid + o * wide * far + Vector3.Up * age * 16; fx.Puff(p, wide * (0.13f + 0.12f * H(seed, i + 40)) * (0.6f + 0.5f * grow + 0.10f * age), new(0.050f, 0.044f, 0.040f), 0.95f * fade, H(seed, i + 60), heat * (1.15f - 1.1f * o.Length()), i * 0.7f, 60);
-        }
-        float light = age < 0.06f ? 1 : Math.Max(0, 1 - age / 1.25f); light = MathF.Pow(light, 1.35f);
-        if (light > 0) { fx.Glow(mid, wide * 1.15f, new Vector3(1.6f, 1.2f, 0.66f) * light, 0.6f, 120); _s.Lamp(mid + Vector3.Up * 160, new(1.0f, 0.76f, 0.42f), 26 * light, wide * 3); if (_s.Parts.FireLight) _s.Field.Light(mid, new Vector3(1.0f, 0.72f, 0.36f) * 34 * light, wide * 1.05f); }
-        _s.Field.Hole(mid, wide * 0.62f * Math.Min(1, 0.3f + age * 2.2f), Math.Clamp(1.15f - age * 0.1f, 0, 1), Math.Clamp(1.1f - age * 0.16f, 0, 1));
-        if (age < 1.5f) for (int i = 0; i < 90; i++) { var d = HV(seed, i + 200); d.Y *= 0.7f; d = d.Normalized(); float v = 250 + 900 * H(seed, i + 400), at = v * (1 - MathF.Exp(-age * 1.6f)) / 1.6f; fx.Streak(mid + d * at, mid + d * (at + 26 + v * 0.05f), 1, 3, new(5.5f, 4.1f, 2.1f), Math.Clamp(1.3f - age, 0, 1)); }
-        for (int i = 0; i < 12; i++) // burning pieces on trails of black smoke
-        {
-            var d = HV(seed, i + 500); d.Y = Math.Abs(d.Y) * 0.6f; d = d.Normalized(); float v = 140 + 240 * H(seed, i + 520); var from = mid + d * wide * 0.12f;
-            for (int k = 0; k < 7; k++) { float a = age - k * 0.12f; if (a <= 0) break; var p = from + d * v * (1 - MathF.Exp(-a * 0.7f)) / 0.7f - Vector3.Up * a * a * 5; fx.Puff(p, 11 + 8 * k + 6 * age, new(0.022f, 0.022f, 0.022f), 0.65f * fade * (1 - k / 8f), H(seed, i * 8 + k), k == 0 ? Math.Max(0, 1.5f - age * 0.4f) : 0, k, 18); }
-        }
+        _s.Blast(mid, s.Node.Basis.Z, wide, age, 10, seed);
     }
 }

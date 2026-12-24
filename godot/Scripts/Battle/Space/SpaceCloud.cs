@@ -48,9 +48,10 @@ public partial class SpaceCloud : MeshInstance3D
         var fog = new ImageTexture3D(); fog.Create(Image.Format.Rg8, Nx, Ny, Nz, false, slices); return new Block(fog, at, q, foot, hard, over);
     }
 
+    /// <summary>The cloud of this battle; null: it has none.</summary>
     public SpaceCloud(Block b)
     {
-        Over = b.Over; _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; SpaceLook.Common(_mat);
+        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud"), RenderPriority = 1 }; SpaceLook.Common(_mat); if (b == null) return; Over = b.Over;
         _mat.SetShaderParameter("block", b.Fog); _mat.SetShaderParameter("noise", SpaceLook.Noise); _mat.SetShaderParameter("at", b.At); _mat.SetShaderParameter("half_size", b.Half); _mat.SetShaderParameter("foot", b.Foot); _mat.SetShaderParameter("hard", b.Hard);
         Mesh = new BoxMesh { Size = b.Half * 2 * SpaceLook.Unit, Material = _mat }; Position = b.At * SpaceLook.Unit; CastShadow = ShadowCastingSetting.Off;
     }

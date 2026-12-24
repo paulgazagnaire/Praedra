@@ -24,6 +24,18 @@ uniform float engines_on = 1.0;
 uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
 uniform float fog_far = 0.0018;         // per unit of distance beyond fog_from
 uniform float fog_from = 160.0;
+#ifdef WAR
+uniform vec4 scars[16];                 // where shells tore it open (units, in the ship) and how wide
+uniform float scar_heat[16];            // 1 fresh, 0 cold and black
+uniform int scar_n = 0;
+uniform vec4 ripples[4];                // a shield that is hit: where, and how far the ripple has run (units)
+uniform float ripple_far = 3.0;         // the light of a shell on the shield stays this close to the spot, a quarter of the ship, and falls off from there (units)
+uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse gun)
+uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
+uniform float there = 1.0;              // 0 to 1: it fades into sight
+uniform float burnt = 0.0;              // a wreck is black
+#include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
+#endif
 #ifdef WRECK
 uniform float cut = 0.0;                // the hull is broken here (units along the ship)
 uniform float half_side = 1.0;          // +1 keeps the stern, -1 the bow
@@ -49,10 +61,16 @@ float grazed(float nl) { return nl * mix(graze, 1.0, smoothstep(0.25, 0.70, nl))
 void vertex() {
 	v_p = VERTEX / UNIT;
 	v_n = NORMAL;
+#ifdef WAR
+	swing(VERTEX, NORMAL, COLOR.a);
+#endif
 }
 
 void fragment() {
 	vec3 p = v_p, n = normalize(v_n);
+#ifdef WAR
+	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there) discard;
+#endif
 #ifdef WRECK
 	float edge = (p.z - cut - (texture(steel, p.xy * 0.13).r - 0.5) * 2.4 - (texture(steel, p.xy * 0.6).g - 0.5) * 0.5) * half_side;
 	if (edge < 0.0) discard;
@@ -92,9 +110,29 @@ void fragment() {
 	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 * (B.r - 0.5));
 	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
 	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
+	vec3 shine = vec3(0.0);
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
-	EMISSION = given(vec3(6.0, 3.6, 1.3) * glow_edge * (1.0 - smoothstep(0.0, 0.28, edge)));
+	vec3 embers = texture(steel, p.xy * 0.21 + p.z * 0.17).rgb; // the torn edge: black and burnt, glowing only here and there
+	shine = vec3(6.0, 4.1, 1.9) * glow_edge * (1.0 - smoothstep(0.0, 0.10 + 0.22 * embers.g, edge)) * smoothstep(0.42, 0.66, embers.r); c *= mix(0.12, 1.0, smoothstep(0.1, 1.5 + embers.b, edge));
+#endif
+#ifdef WAR
+	c *= 1.0 - 0.72 * burnt;
+	for (int i = 0; i < scar_n; i++) { // a torn hole, black, with an edge that glows until it is cold, and soot around it
+		float d = length(p - scars[i].xyz) / scars[i].w; if (d > 1.6) continue; d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
+		c *= mix(0.05, 1.0, smoothstep(0.30, 1.05, d)); float hole = smoothstep(0.50, 0.30, d);
+		float cracks = smoothstep(0.10, 0.02, abs(B.r - 0.5)) * smoothstep(0.75, 0.35, d), rim = smoothstep(0.14, 0.0, abs(d - 0.44)); // hot edges and cracks, a dark hole
+		shine += (vec3(3.4, 2.6, 1.35) * rim * smoothstep(0.35, 0.75, B.g) + vec3(3.2, 2.3, 1.1) * cracks + vec3(0.30, 0.19, 0.08) * hole) * scar_heat[i] * scar_heat[i];
+	}
+	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
+		if (ripple_how[i].x <= 0.0) continue; float off = length(p - ripples[i].xyz), d = off - ripples[i].w, near = mix(1.0 - 0.35 * min(off / ripple_far, 1.0) - 0.65 * smoothstep(ripple_far * 0.8, ripple_far * 1.7, off), 1.0, ripple_how[i].y), w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.06;
+		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about
+		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
+	}
+	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
+#endif
+#if defined(WAR) || defined(WRECK)
+	EMISSION = given(shine);
 #endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
@@ -122,6 +160,6 @@ void light() {
 		vec3 c = matt * (sun + v_sky) + min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5;
 		DIFFUSE_LIGHT += stored(mix(c, fog_colour, v_fog));
 	} else {
-		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02) * mix(vec3(dot(LIGHT_COLOR, vec3(0.3, 0.6, 0.1))), LIGHT_COLOR, 0.45) * (lamp_part * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
+		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02) * mix(vec3(dot(LIGHT_COLOR, vec3(0.3, 0.6, 0.1))), LIGHT_COLOR, 0.8) * (lamp_part * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
 	}
 }
