@@ -109,7 +109,7 @@ public partial class GameScreen : Control
         // pursuits: who is stuck and who is after whom. rule: m7-pursuit §2, §3
         _fleets.Stuck = f => f.Side == Me ? S.HuntOf(f.Id)?.ArrivalDay : null;
         _fleets.StuckThere = at => S.Host.Pursuits.Running.FirstOrDefault(p => p.Side == Me && p.To == at)?.ArrivalDay;
-        _fleets.Chasing = f => f.At == null && S.PursuitOf(f) is { } p ? S.PursuingWords(p) : null;
+        _fleets.Chasing = f => f.At == null && S.PursuitOf(f) is { } p ? "p" + S.PursuingWords(p)[1..] : null;   // after the name and a dot, so small
         _fleets.CharacterRoutes = CharacterRoutes;
         _fleets.Movers = Movers;
         _fleets.ShowDeliveries = UiSettings.ShowDeliveries;

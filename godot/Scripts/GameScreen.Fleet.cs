@@ -91,7 +91,7 @@ public partial class GameScreen
 
         var move = Act(_moveFleet == f.Id ? "Cancel move" : "Move...", () => { if (_moveFleet == f.Id) CancelMove(); else StartMove(f); },
             ZonesOn ? "Then click a destination system. The route and arrival day show before anything is sent. A right-click on a system sends it there at once."
-                : "Then click a destination system (or a row of a sector window). The route and arrival day show before anything is sent. A right-click on a system sends it there at once.", !atSystem, "Primary");
+                : "Then click a destination system (or a row of a sector window). The route and arrival day show before anything is sent. A right-click on a system sends it there at once.", !atSystem || S.HuntOf(f.Id) != null, "Primary");
         move.Alignment = HorizontalAlignment.Center;
         if (S.PursuitOf(f) is { } on && !atSystem)
         {

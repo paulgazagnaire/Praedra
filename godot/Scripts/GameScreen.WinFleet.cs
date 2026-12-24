@@ -729,8 +729,9 @@ public partial class GameScreen
             hitWhy ?? (regs > 0 ? $"Lands the {Ui.Count(regs, "regiment", "regiments")} aboard to take the planet: land more than the defenders have." : "No regiments aboard: load some at one of your planets first (Troops tab)."),
             !canHit || regs == 0));
         int fid = f.Id;
+        string stuck = S.HuntOf(f.Id) is { } hunt ? $"Its jump drives are still hot and the enemy is after it: it cannot leave before day {hunt.ArrivalDay}." : null;   // rule: m7-pursuit §4
         hit.AddChild(FleetAction("Move", "Fleet Move", () => { if (S.Game.State.Fleets.TryGetValue(fid, out var ff)) { CloseSectorView(); StartMove(ff); } },
-            gone ?? (still ? "Pick a destination on the map. To send several fleets at once, Shift+click them on the map and right-click a system." : travelling), !still || gone != null));
+            gone ?? stuck ?? (still ? "Pick a destination on the map. To send several fleets at once, Shift+click them on the map and right-click a system." : travelling), !still || gone != null || stuck != null));
         // Merge, as Bombardment: a short list, the fleets here first (they join at once), then the others closest first (they fly here)
         var merge = still && gone == null ? MergeLines(f) : new List<(string Text, Action Do)>();
         go.AddChild(MenuAction("Merge", "Fleet Merge", merge.Select(l => (l.Text, (Action)(() => { l.Do(); MgRefreshSoon(); }))).ToArray(),
