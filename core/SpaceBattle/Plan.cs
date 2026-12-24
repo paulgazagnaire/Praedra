@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>One tick of a plan: where the ship is after it, and what pushed in it.</summary>
@@ -27,7 +29,34 @@ public sealed class Plan
     internal bool OnlyStops { get; init; }
     /// <summary>The frame in which a flight round a target turns back to the other side, -1 for never. rule: m7-space-battle §10.3</summary>
     internal int TurnBack { get; init; } = -1;
+    /// <summary>Of an order with waypoints: which of them the first of <see cref="Passes"/> belongs to. rule: m7-space-battle §7.7</summary>
+    internal int FirstPoint { get; init; }
+    /// <summary>The ticks in which its waypoints are passed; the last is the one in which it comes to rest.</summary>
+    internal int[] Passes { get; init; } = Array.Empty<int>();
+    /// <summary>How it was put together, so that it can be flown again from a place close by. rule: m7-space-battle §17.3</summary>
+    internal ImmutableArray<Piece> Pieces { get; init; } = ImmutableArray<Piece>.Empty;
+    /// <summary>The tick in which this waypoint of the order is passed; long ago when the plan began behind it.</summary>
+    internal int PassedAt(int point) => point < FirstPoint ? int.MinValue : Passes[point - FirstPoint];
     public int Arrive => Start + Frames.Length;
+
+    /// <summary>What is left of this plan after tick <paramref name="now"/>, and from where the other one begins that one. rule: m7-space-battle §7.7</summary>
+    internal Plan And(Plan on, int now, bool rests)
+    {
+        int skip = now - Start, keep = on.Start - now;
+        var frames = new Frame[keep + on.Frames.Length];
+        var burners = new Burners[frames.Length];
+        Array.Copy(Frames, skip, frames, 0, keep); on.Frames.CopyTo(frames, keep);
+        Array.Copy(Burners, skip, burners, 0, keep); on.Burners.CopyTo(burners, keep);
+        int before = Math.Max(0, on.FirstPoint - FirstPoint);
+        return new Plan
+        {
+            Frames = frames, Burners = burners, Start = now, LastBurn = on.LastBurn >= 0 ? keep + on.LastBurn : Array.FindLastIndex(frames, Math.Max(0, keep - 1), f => f.T.Main != 0),
+            Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = Bold || on.Bold,
+            FirstPoint = before > 0 ? FirstPoint : on.FirstPoint, Passes = Passes[..before].Concat(on.Passes).ToArray(),
+            Pieces = (keep == 0 ? ImmutableArray<Piece>.Empty : Pieces.RemoveAll(p => p.To >= on.Pieces[0].To)).Add(on.Pieces[0] with { Rests = rests }),
+        };
+    }
+
     public Motion Rest => Frames[^1].M;
 
     /// <summary>The whole plan as one number, worked out once: a plan never changes. rule: m7-space-battle §17.1</summary>
@@ -44,6 +73,17 @@ public sealed class Plan
     }
 }
 
+/// <summary>
+/// One flight of a plan as the search found it: its route and how it is flown. Stops: it begins where the ship lies at the waypoint before; else where the
+/// ship passes the one before that, in full flight. rule: m7-space-battle §7.7, §17.3
+/// </summary>
+internal sealed record Piece(Route Route, Style Style, int Wait, PlanKind Kind, Circle? Round, bool Bold)
+{
+    public int From { get; init; }
+    public int To { get; init; }
+    public bool Rests { get; init; }
+}
+
 /// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
 internal sealed class Mover
 {
@@ -54,6 +94,7 @@ internal sealed class Mover
     private readonly Plan? _plan;
     private readonly int _tick;
     private readonly Motion[] _guess = Array.Empty<Motion>();
+    private int _ahead; // the flight that is worked out starts so many ticks from now
 
     public int Id { get; }
     public SpaceClass Class { get; }
@@ -91,6 +132,9 @@ internal sealed class Mover
         return g.ToArray();
     }
 
+    /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
+    public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; return m; }
+
     /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
     public void AddTo(ref StateMark h)
     {
@@ -101,6 +145,7 @@ internal sealed class Mover
     /// <summary>The ship k ticks from now.</summary>
     public Motion At(int k)
     {
+        k += _ahead;
         if (k <= 0) return _now;
         if (_plan != null)
         {
@@ -128,6 +173,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
     /// <summary>It may turn on the spot when there is no room to turn under way, and lie still to let another ship pass. rule: m7-space-battle §10.6</summary>
     public bool MaySpin { get; init; } = true;
+    /// <summary>It fights or escorts: it turns on the spot only when there is no other way at all; else also when that is much sooner. rule: m7-space-battle §10.6</summary>
+    public bool KeepsWay { get; init; }
     /// <summary>It attacks: a bow-on ship that is far enough from its target flies no way that leads away from it. rule: m7-space-battle §10.3</summary>
     public bool Attacks { get; init; }
     /// <summary>The least share of its top speed it keeps under way; null: that of every ship. rule: m7-space-battle §10.6</summary>
@@ -151,8 +198,21 @@ internal sealed class Search
     public IEnumerator<bool> Work { get; set; } = null!;
     public PlanReason Why { get; init; }
     public int Since { get; init; }
+    /// <summary>It looks for the way on from this plan, to waypoint <see cref="To"/>. rule: m7-space-battle §7.7</summary>
+    public Plan? On { get; set; }
+    public int To { get; init; }
+    /// <summary>The tick after which nothing it finds is of use.</summary>
+    public long NotAfter { get; set; } = long.MaxValue;
+    /// <summary>From where the plan comes to rest; else past the waypoint before in full flight.</summary>
+    public bool Rests { get; init; }
     /// <summary>The old plan stays unless a way is found that keeps clear of everybody. rule: m7-space-battle §7.6 (dodge)</summary>
     public bool OnlyClear { get; init; }
+    /// <summary>It clears the way of a friend, and never counts on the safe stop for that. rule: m7-space-battle §10.8</summary>
+    public bool Yields { get; init; }
+    /// <summary>A way that is flown again: it needs no more room than the battle asks for. rule: m7-space-battle §17.3</summary>
+    public bool NoSpare { get; init; }
+    /// <summary>The ship that lies still and shuts off the way: it goes up to that one. -1: nobody. rule: m7-space-battle §7.5</summary>
+    public int ShutBy { get; set; } = -1;
     /// <summary>Attack: the target as the ship sees it now, and what the ship remembers of the attack.</summary>
     public Mover? Target { get; set; }
     public AttackState Attack;
@@ -161,6 +221,8 @@ internal sealed class Search
     /// <summary>The best was found in this tick and still starts where the ship is.</summary>
     public bool Fresh { get; set; }
     public int Trials { get; set; }
+    /// <summary>The ticks in which it was worked on.</summary>
+    public int Turns { get; set; }
 
     // of the search that is running
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>

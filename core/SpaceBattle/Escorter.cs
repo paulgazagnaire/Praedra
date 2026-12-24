@@ -147,6 +147,7 @@ internal struct Escorter
     {
         long px = (b.X - a.X) * 1000 / PaceTicks, py = (b.Y - a.Y) * 1000 / PaceTicks, p = SpaceMath.Length(px, py), v = _way * DartOverPercent / 100;
         d = Math.Max(1, d);
+        // p, the speed of the place, is above 0 in here: the weaving divides by it
         if (there && d < 2 * _circle && p * 100 > v * WeavePercent)
         {
             // its place moves on: with it, and what that leaves of its least speed goes to and fro across the way

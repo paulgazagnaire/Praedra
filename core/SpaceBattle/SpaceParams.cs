@@ -66,8 +66,7 @@ public sealed record SpaceParams
     /// <summary>A waypoint is passed this close. DEFAULT. rule: m7-space-battle §7.7</summary>
     public int WaypointM { get; init; } = 150;
     /// <summary>A long list of waypoints is planned up to the first one that is further away than this; and planned on when so much of the plan is left. rule: m7-space-battle §7.7</summary>
-    public int StretchTicks { get; init; } = 1800;
-    public int OnwardTicks { get; init; } = 600;
+    public int StretchTicks { get; init; } = 3600;
 
     /// <summary>Good range keeps this share of the strong side's damage. Today. rule: m7-space-battle §10.2</summary>
     public int RangeSharePercent { get; init; } = 90;
@@ -94,7 +93,7 @@ public sealed record SpaceParams
     public int DartPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
     public int LieStillTicks { get; init; } = 600;
-    /// <summary>A small ship that holds up a bigger friend clears its way for so long. Admiral (47). rule: m7-space-battle §10.7</summary>
+    /// <summary>A small ship that holds up a bigger friend clears its way for so long. Admiral (47). rule: m7-space-battle §10.8</summary>
     public int YieldTicks { get; init; } = 300;
     /// <summary>An attack on a target that was lost ends this long after the ship has reached the place where it was last seen. DEFAULT. rule: m7-space-battle §10.5</summary>
     public int LostTargetTicks { get; init; } = 300;

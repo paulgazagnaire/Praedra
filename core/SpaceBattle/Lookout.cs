@@ -21,7 +21,7 @@ internal struct Lookout
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
-    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p)
+    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm)
     {
         _c = c; _rooms = rooms; _field = field; _apart = p.ClearSpaceM * 1000L;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
@@ -33,7 +33,7 @@ internal struct Lookout
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
-            _keep[j] = Math.Clamp(d - _apart, 0, Planner.KeepOffMm);
+            _keep[j] = Math.Clamp(d - _apart, 0, spare);
         }
     }
 

@@ -175,6 +175,25 @@ public class SpaceFlightTests
         Assert.True(most <= 4 && sum <= 80 * 2, $"at most {most} burns, {sum} in all");
     }
 
+    // m7-space-battle T59: a point within 45 degrees of the nose over open space takes two burns at most
+    [Fact]
+    public void AheadOfTheNoseTwoBurnsAreEnough()
+    {
+        var rng = new GameRng(12);
+        for (int k = 0; k < 80; k++)
+        {
+            int heading = rng.NextInt(0, 359);
+            var b = In(Open, new SpaceStart(Four[k % 4], 0, 0, heading * Deg));
+            int to = SpaceMath.Wrap((heading + rng.NextInt(-45, 45)) * (long)Deg);
+            long far = rng.NextInt(300, 6500) * M;
+            b.Submit(SpaceOrder.Move(0, (SpaceMath.Scale(far, SpaceMath.Sin(to)), SpaceMath.Scale(far, SpaceMath.Cos(to)))));
+            int burns = 0;
+            bool lit = false;
+            ToRest(b, 3000, () => { bool now = b.Ships[0].Thrust.Main != 0; if (now && !lit) burns++; lit = now; });
+            Assert.InRange(burns, 1, 2);
+        }
+    }
+
     // m7-space-battle T10
     [Fact]
     public void BackingKeepsTheNoseAndHalfTheSpeed()
