@@ -65,6 +65,14 @@ public sealed record SideHelpless(int Tick, int Side, bool On) : SpaceEvent(Tick
 public sealed record ShipLeaving(int Tick, int Ship, bool On) : SpaceEvent(Tick);
 /// <summary>It has come to the edge and its jump drive counts down: at At it is gone. rule: m7-space-battle §19.2</summary>
 public sealed record ShipJumps(int Tick, int Ship, int At) : SpaceEvent(Tick);
+/// <summary>Its field generator runs from now on, or is off again. Told to its own side and to an enemy that sees it. rule: m7-space-battle §21.2</summary>
+public sealed record FieldChanged(int Tick, int Ship, bool On) : SpaceEvent(Tick);
+/// <summary>An enemy field keeps this side in the battle from now on, or does so no more. Eighth: where from, as <see cref="Trap"/> has it. rule: m7-space-battle §21.3</summary>
+public sealed record SideTrapped(int Tick, int Side, bool On, int Eighth) : SpaceEvent(Tick);
+/// <summary>Its count at the edge stands still because of this; None: nothing holds it any more, it goes on. rule: m7-space-battle §21.1</summary>
+public sealed record JumpStopped(int Tick, int Ship, JumpHold Why) : SpaceEvent(Tick);
+/// <summary>Its hold beam reaches this ship and begins to take hold; holds it; or has lost it, and why. Told to both sides. rule: m7-space-battle §22.2, §22.5</summary>
+public sealed record BeamChanged(int Tick, int Ship, int Target, BeamStep What, BeamBlock Why) : SpaceEvent(Tick);
 /// <summary>It has left the field by its order. It is not destroyed and not lost. rule: m7-space-battle §19.2</summary>
 public sealed record ShipLeft(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>

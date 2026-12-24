@@ -107,6 +107,8 @@ public sealed class SpaceRecord
         var s = new StringBuilder().Append(o.Kind).Append(' ').Append(o.Ship).Append(' ').Append(o.Target).Append(' ').Append(o.Bearing).Append(' ')
             .Append(o.Facing is int f ? f.ToString(CultureInfo.InvariantCulture) : "-").Append(' ').Append(o.Behaviour).Append(' ').Append(o.Points.IsDefault ? 0 : o.Points.Length);
         if (!o.Points.IsDefault) foreach (var (x, y) in o.Points) s.Append(' ').Append(x).Append(' ').Append(y);
+        if (o.Switch != default) s.Append(" +").Append(o.Switch); // only what is not as it always was
+        if (o.Manner != default) s.Append(" +").Append(o.Manner);
         return s.ToString();
     }
     private static string Text(Hint? h) => h == null ? "-" : $"{h.Route.X.Length} {h.X} {h.Y} {h.Corners}{string.Concat(h.Route.X.Select((x, i) => $" {x} {h.Route.Y[i]} {(h.Route.Hard[i] ? 1 : 0)}"))}";
@@ -203,7 +205,9 @@ public sealed class SpaceRecord
         var how = w.Name<SpaceBehaviour>();
         var points = new (long, long)[w.Int()];
         for (int i = 0; i < points.Length; i++) points[i] = (w.Long(), w.Long());
-        return new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
+        var o = new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
+        while (w.Plus() is { } more) o = Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
+        return o;
     }
 
     private static Hint? ReadHint(ref Words w)
@@ -225,6 +229,8 @@ public sealed class SpaceRecord
         private readonly string[] _words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         private int _at;
         public readonly bool More => _at < _words.Length;
+        /// <summary>The next word when it begins with a plus, without it.</summary>
+        public string? Plus() => More && _words[_at][0] == '+' ? _words[_at++][1..] : null;
         public string Next() => More ? _words[_at++] : throw Wrong("the end of the line");
         public readonly FormatException Wrong(string what) => new($"{where}: {what} is not what a record of a space battle has there.");
         public readonly int Whole(string word) => int.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : throw Wrong($"'{word}'");
