@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 17798360260713924465;
+    private const ulong DuelHash = 15018512411106089898;
 
     private static SB Duel()
     {
@@ -55,7 +55,7 @@ public class SpacePlanTests
     {
         var s = SpaceRuns.Random(from, runs, on: SpaceRuns.Free(SpaceFights.Scene("first")));
         _out.WriteLine(Table(s) + "; " + Notes(s));
-        NobodyIsTouched(s); EverybodyArrives(s, 15); // the ways round are longer here
+        NobodyIsTouched(s); EverybodyArrives(s, 10); // the ways round are longer here
         FlySmoothly(s);
     }
 
@@ -69,7 +69,9 @@ public class SpacePlanTests
 
     private static void EverybodyArrives(Seen s, int latePercent = 5)
     {
-        Assert.True(s.NotAtRest == 0 && s.WrongPlace == 0, Notes(s));
+        Assert.True(s.NotAtRest == 0 && s.WrongPlace == 0 && s.LeftOff == 0, Notes(s));
+        // m7-space-battle T84: two friends that both turn on the spot before they go their ways: now and then longer than 15 seconds, never longer than 25
+        Assert.True(s.Jams <= s.Runs / 100 && s.Jammed <= 250, $"{s.Jams} times, the longest {s.Jammed} ticks: {Notes(s)}");
         Assert.True(s.RestLate * 100 <= latePercent * s.Runs, $"{s.RestLate} of {s.Runs} runs need more than five minutes"); // a long way stern first takes longer
     }
 
@@ -205,7 +207,7 @@ public class SpacePlanTests
         }
     }
 
-    private static Plan PlanFor(string name, (long, long) to) => In(Open, new SpaceStart(name, 0, 0, 0)).Preview(SpaceOrder.Move(0, to))!;
+    private static Plan PlanFor(string name, (long, long) to) => In(Open, new SpaceStart(name, 0, 0, 0)).Preview(SpaceOrder.Move(0, to))!.Plan!;
 
     // m7-space-battle T23
     [Theory]
@@ -309,11 +311,21 @@ public class SpacePlanTests
         }
     }
 
-    // m7-space-battle T65: a preview of any order changes nothing, and what it shows is what is flown
-    [Fact]
-    public void PreviewsChangeNothingAndAreWhatIsFlown()
+    // m7-space-battle T65: a preview of any order changes nothing, in a fight with fog and guns either
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PreviewsChangeNothing(bool fight)
     {
-        SB asked = Duel(), left = Duel();
+        SB Start()
+        {
+            if (!fight) return Duel();
+            var b = SB.Create(SpaceFights.Scene("first"), SpaceFights.With(p => p), 1);
+            b.Submit(SpaceOrder.Attack(0, 2)); b.Submit(SpaceOrder.Attack(2, 0)); // their small ships escort them
+            return b;
+        }
+        SB asked = Start(), left = Start();
+        SpacePreview? shown = null;
         for (int t = 0; t < 1000; t++)
         {
             if (t == 0 || t >= 700 && t % 50 == 0) // from first contact on
@@ -322,33 +334,97 @@ public class SpacePlanTests
                     asked.Preview(o);
                     Assert.Equal(left.StateHash(), asked.StateHash());
                 }
+            if (t >= 700) shown = asked.Preview(SpaceOrder.Move(t / 100 % 4, (0, 5 * Km), (2 * Km, 0)), shown); // and one that the pointer stays on
             asked.Step(); left.Step();
             Assert.Equal(left.StateHash(), asked.StateHash());
         }
+        Assert.Null(left.Preview(SpaceOrder.Stop(0)));
+    }
 
-        // the fight goes on, one new order every 2 seconds
-        int same = 0;
-        for (int n = 0; n < 16; n++)
+    private static SpaceOrder[] OrdersFor(int ship) => new[]
+    {
+        SpaceOrder.Attack(ship, ship < 2 ? 2 : 0), SpaceOrder.Attack(ship, ship < 2 ? 3 : 1), SpaceOrder.Move(ship, (0, 5 * Km), (2 * Km, 0)),
+        SpaceOrder.Back(ship, -4 * Km, -4 * Km), SpaceOrder.Escort(ship, ship ^ 1), SpaceOrder.Move(ship, (-3 * Km, 2 * Km), (4 * Km, -1 * Km), (0, -5 * Km)),
+    };
+
+    // m7-space-battle T65: with the clock stopped the way shown is the way flown, 96 times out of 96
+    [Fact]
+    public void WithTheClockStoppedTheWayShownIsFlown()
+    {
+        var b = SB.Create(First, Sheet, 1, false, true);
+        foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+        for (int t = 0; t < 600; t++) b.Step(); // short of first contact
+        var none = new List<string>();
+        for (int n = 0; n < 96; n++)
         {
-            var o = OrdersFor(n % 4)[n / 4];
-            var shown = left.Preview(o);
-            var old = left.Ships[o.Ship].CurrentPlan;
-            left.Submit(o); left.Step();
-            var ship = left.Ships[o.Ship];
-            Assert.NotNull(shown);
-            if (ship.HeldBy >= 0 || ship.CurrentPlan == old) continue; // held back at once, or no way found in this tick's share of the work yet
-            Assert.Equal(shown.Mark, ship.CurrentPlan!.Mark);
-            same++;
-            for (int t = 0; t < 20; t++) left.Step();
+            var o = OrdersFor(n % 4)[n / 4 % 6];
+            var shown = b.Preview(o);
+            for (int k = 0; k < 400 && shown!.Searching; k++) shown = b.Preview(o, shown);
+            Assert.False(shown!.Searching);
+            b.DrainEvents();
+            b.Submit(o with { Shown = shown }); b.Step();
+            if (shown.Plan is not { } plan)
+            {
+                // an attack may have no way to its target for now: nothing was shown, and none is flown
+                Assert.Equal(SpaceOrderKind.Attack, o.Kind);
+                Assert.DoesNotContain(b.DrainEvents().OfType<PlanMade>(), e => e.Ship == o.Ship && e.Why == PlanReason.Order);
+                none.Add($"tick {b.Tick}: {b.Ships[o.Ship].Class.Name} on {b.Ships[o.Target].Class.Name}");
+                continue;
+            }
+            var all = b.DrainEvents().OfType<PlanMade>().Where(e => e.Ship == o.Ship).ToList();
+            Assert.True(all.Count == 1, $"{n}: {o}: {string.Join(", ", all.Select(e => $"{e.Why} {e.Plan.Kind} {e.Plan.Arrive}"))}");
+            var made = all[0];
+            Assert.Equal((PlanReason.Order, plan.Mark), (made.Why, made.Plan.Mark));
+            Assert.Null(b.Ships[o.Ship].CurrentOrder!.Shown);
+            for (int t = 0; t < 5; t++) b.Step();
         }
+        Assert.True(none.Count <= 4, string.Join("; ", none)); // of 32 attacks; the target is behind a slow Mandate, and it has to turn first
+    }
 
-        Assert.InRange(same, 9, 16);
-
-        static SpaceOrder[] OrdersFor(int ship) => new[]
+    // m7-space-battle T65: with the clock running it is the same way a few ticks further on, unless something new stands in it
+    [Fact]
+    public void WithTheClockRunningTheSameWayIsFlown()
+    {
+        var b = SB.Create(SpaceRuns.Free(SpaceFights.Scene("first")), Sheet, 3, false, true);
+        var rng = new GameRng(65);
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Move(s.Id, RandomPlace(rng)));
+        for (int t = 0; t < 100; t++) b.Step();
+        int same = 0;
+        var other = new List<string>();
+        for (int n = 0; n < 96; n++)
         {
-            SpaceOrder.Attack(ship, ship < 2 ? 2 : 0), SpaceOrder.Attack(ship, ship < 2 ? 3 : 1), SpaceOrder.Move(ship, (0, 5 * Km), (2 * Km, 0)),
-            SpaceOrder.Back(ship, -4 * Km, -4 * Km), SpaceOrder.Stop(ship),
-        };
+            var o = SpaceOrder.Move(n % 4, Enumerable.Range(0, 1 + n % 3).Select(_ => RandomPlace(rng)).ToArray());
+            SpacePreview? shown = null;
+            for (int t = 0; t < 10; t++) { shown = b.Preview(o, shown); b.Step(); }
+            Assert.True(shown?.Plan != null, $"{n}: nothing shown for {o}");
+            var plan = shown!.Plan!; // the click comes a tick after the last look
+            b.DrainEvents();
+            b.Submit(o with { Shown = shown }); b.Step();
+            var made = b.DrainEvents().OfType<PlanMade>().FirstOrDefault(e => e.Ship == o.Ship);
+            int from = b.Tick, until = made == null ? 0 : Math.Min(plan.Arrive, made.Plan.Arrive);
+            if (made != null && Enumerable.Range(from, Math.Max(0, until - from)).All(t => Away(made.Plan.Frames[t - made.Plan.Start].M, plan.Frames[t - plan.Start].M) < 300 * M)) same++;
+            else other.Add($"{n}: {plan.Pieces.Length} {plan.Kind} -> {made?.Plan.Pieces.Length} {made?.Plan.Kind}");
+        }
+        Assert.True(same >= 90, $"{same}: {string.Join("; ", other)}");
+    }
+
+    // m7-space-battle T65: an order that is given before the preview found all it can: the ship starts with what was shown, and the search goes on
+    [Fact]
+    public void AnEarlyClickStartsWithTheBestWaySoFar()
+    {
+        var b = SB.Create(SpaceRuns.Free(SpaceFights.Scene("first")), Sheet, 3, false, true);
+        var o = SpaceOrder.Move(0, (4 * Km, 4 * Km), (-4 * Km, 5 * Km), (-5 * Km, -3 * Km));
+        var shown = b.Preview(o)!;
+        while (shown.Plan == null) shown = b.Preview(o, shown)!;
+        Assert.True(shown.Searching);
+        Assert.Equal(2, shown.WayAhead.Length);
+        var plan = shown.Plan!;
+        b.Submit(o with { Shown = shown }); b.Step();
+        Assert.Equal(plan.Mark, Assert.Single(b.DrainEvents().OfType<PlanMade>()).Plan.Mark);
+        for (int t = 0; t < 300; t++) b.Step();
+        Assert.Empty(b.View(0).Ship(0)!.WayAhead);
+        // a preview that was given away begins anew, and does not touch the battle's search
+        Assert.NotSame(shown, b.Preview(o, shown));
     }
 
     // m7-space-battle T3: the state number tells battles apart that stand alike but will go on differently

@@ -68,7 +68,12 @@ public class SpaceEndTests
             Run(b, 1000); Assert.Equal((winner, SpaceEndReason.Losses), (b.Result!.Winner, b.Result.Reason));
         }
 
-        foreach (var o in Whole) Assert.Equal(o.B.Result!.Winner < 0 ? 0 : 1, new[] { 0, 1 }.Count(side => o.B.Ships.Any(s => s.Side == side && !s.Gone) && o.B.Result.Reason == SpaceEndReason.Destroyed));
+        foreach (var o in Whole)
+        {
+            // when everybody of a side is destroyed only the winner is left; when it ends by losses both sides still have ships
+            var left = new[] { 0, 1 }.Where(side => o.B.Ships.Any(s => s.Side == side && !s.Gone));
+            Assert.Equal(o.B.Result!.Reason != SpaceEndReason.Destroyed ? new[] { 0, 1 } : o.B.Result.Winner < 0 ? Array.Empty<int>() : new[] { o.B.Result.Winner }, left);
+        }
     }
 
     // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides
@@ -80,7 +85,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 8000265807847035157;
+    private const ulong BattleHash = 8635750164835916238;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
