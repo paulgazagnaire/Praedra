@@ -124,7 +124,7 @@ public partial class LightTest : Control
                     var c = _cases[_at]; _rows[(_mode, c.Key)] = Sum(); if (_stills != null) GetViewport().GetTexture().GetImage().SavePng($"{_stills}/{_mode}-{_at + 1:00}-{c.Key}.png"); if (_child) Tell("at", N(_at));
                     if (++_at < _cases.Count) { Begin(_cases[_at]); return; }
                     if (_child) { SendRows(); GetTree().Quit(); SetProcess(false); return; }
-                    Free(); _phase = Phase.Other; _at = 0; StartOther(); return;
+                    FreeScene(); _phase = Phase.Other; _at = 0; StartOther(); return;
                 }
                 Say($"Speed test: how fast does this computer draw the new battle?   {ModeName(_mode)}, {_at + 1} of {_cases.Count}: {_cases[_at].What}   {Left()}   Esc stops it");
                 Step(_fast ? 1.0f : (float)Math.Min(dt, 0.25)); return;
@@ -136,7 +136,7 @@ public partial class LightTest : Control
                 double end = _fast ? 3 : HeatSeconds; Say($"Speed test: the heaviest battle for a minute without a break, to see if the computer slows down as it gets warm   {N(Math.Max(0, end - _clock))} seconds left");
                 if (_clock >= end && _times.Count >= 6)
                 {
-                    int k = Math.Max(1, _times.Count / 6); _heatFirst = 1 / _times.Take(k).Average(); _heatLast = 1 / _times.TakeLast(k).Average(); _rows[(_mode, "heat")] = Sum(); Free(); ShowTable(); return;
+                    int k = Math.Max(1, _times.Count / 6); _heatFirst = 1 / _times.Take(k).Average(); _heatLast = 1 / _times.TakeLast(k).Average(); _rows[(_mode, "heat")] = Sum(); FreeScene(); ShowTable(); return;
                 }
                 Step(_fast ? 1.3f : (float)Math.Min(dt, 0.25)); return;
         }
@@ -153,7 +153,7 @@ public partial class LightTest : Control
         return new Row(_times.Count / _times.Sum(), 1 / slow, _own.Average(), _gpu.Average(), _times.Count, (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame), (long)RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame));
     }
 
-    void Free() { if (_scene == null) return; RemoveChild(_scene); _scene.QueueFree(); _scene = null; _dark.Visible = true; }
+    void FreeScene() { if (_scene == null) return; RemoveChild(_scene); _scene.QueueFree(); _scene = null; _dark.Visible = true; }
 
     // ---------------------------------------------------------------- the other drawing modes: the game starts itself again
 

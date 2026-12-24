@@ -33,7 +33,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
     {
-        foreach (bool b in Until(() => Battle?.Ready == true, 90)) yield return b; Check("the battle is there", Battle?.Ready == true); if (Battle?.Ready != true) yield break; GetViewport().Disable3D = true;
+        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; GetViewport().Disable3D = true;
         foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = down }); Battle.Host.Speed = 40; foreach (bool b in Until(() => Battle.Ended, 100)) yield return b; Check("it ends with the card", Battle.Ended);
     }
 
@@ -43,7 +43,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in All(Click("Battle test mode"), Shot("Battle test mode"), Click("The new battle"), Shot("the door"))) yield return b; Check("the door lists the set-ups", Find<SpaceDoor>(_ => true) != null && SpaceDoor.SetUps(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data")).Length > 1);
         foreach (bool b in All(Click("?  Controls"), Shot("its controls"), Click("Close"), Click("Back"))) yield return b; Check("Back leads to Battle test mode", Find<SpaceDoor>(_ => true) == null); foreach (bool b in Click("The new battle")) yield return b;
         Check("a fight can be clicked", First != null); if (First == null) yield break; Press(First); _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
-        foreach (bool b in Until(() => Battle?.Ready == true, 90)) yield return b; foreach (bool b in All(Click("?"), Shot("the question mark in the battle"), Click("Back to the battle"), Click("?"), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to Battle test mode", Battle == null && Find<Button>(b => b.Text == "The new battle") != null);
+        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; foreach (bool b in All(Click("?"), Shot("the question mark in the battle"), Click("Back to the battle"), Click("?"), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to Battle test mode", Battle == null && Find<Button>(b => b.Text == "The new battle") != null);
         foreach (bool b in Click("The new battle")) yield return b; Press(First); _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0;
         foreach (bool b in Click("Again")) yield return b; Check("Again starts the same fight with other dice", Battle is { Setup: "first" } again && again.Seed == seed + 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Click("Another fight")) yield return b; Check("Another fight leads to the door", Find<SpaceDoor>(_ => true) != null);
     }

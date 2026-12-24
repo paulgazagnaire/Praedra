@@ -63,7 +63,8 @@ public partial class SpaceCommand : Control
     }
     int FirstShip() => _view.Ships.Where(s => s.Side == Side).OrderByDescending(s => s.Class.LengthMm).First().Id;
 
-    public bool Ready => _ready;
+    /// <summary>The scene stands and the battle can be played.</summary>
+    public bool Raised => _ready;
     public SpaceScene Scene => _s; public SpaceEye Eye => _eye; public SpaceHost Host => _host; public Rules.SpaceView View => _view; public float Clock => _clock;
     public bool Paused => _host.Paused;
     /// <summary>For the checks: what the player's screen did for the last picture (milliseconds on the main thread, drawing not counted), and how many rings stand on the field.</summary>

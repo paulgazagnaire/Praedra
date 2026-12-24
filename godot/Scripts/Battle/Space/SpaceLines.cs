@@ -8,12 +8,12 @@ namespace PraedraViewer.Battle.Space;
 /// A name keeps to its circle but slides along it so that it never lies over a hull or over another name; when there is no such place it is not shown.</summary>
 public partial class SpaceLines : Node3D
 {
-    readonly List<(Node3D ring, Node3D ship)> _rings = new(); readonly List<Name> _words = new();
+    readonly List<(Node3D ring, Node3D ship)> _rings = new(); readonly List<Title> _words = new();
     readonly List<ShaderMaterial> _mats = new(); // one for each ring, in the same order
     readonly Dictionary<Node3D, float> _shown = new(); // ships of a battle: how much of them is in sight
 
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
-    sealed class Name { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
 
@@ -66,7 +66,7 @@ public partial class SpaceLines : Node3D
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.TexUV] = uv; arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays); var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_word"), RenderPriority = 12 }; mat.SetShaderParameter("word", tex); mat.SetShaderParameter("colour", c); m.SurfaceSetMaterial(0, mat);
         float big = r + height * 4; var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-big, -10, -big), new Vector3(2 * big, 20, 2 * big)) }; AddChild(mi);
-        float wide = height * tex.GetWidth() / tex.GetHeight(); _words.Add(new Name { Node = mi, Ship = ship, Mat = mat, R = r, High = height, Wide = wide, Near = near, Best = near ? -off : Mathf.Pi - off });
+        float wide = height * tex.GetWidth() / tex.GetHeight(); _words.Add(new Title { Node = mi, Ship = ship, Mat = mat, R = r, High = height, Wide = wide, Near = near, Best = near ? -off : Mathf.Pi - off });
     }
 
     /// <summary>A word in the game's own letters as a picture with smaller copies of itself, so that it stays clean when it is small on the screen.</summary>
@@ -120,11 +120,11 @@ public partial class SpaceLines : Node3D
     }
 
     const float Playing = 0.192f; // screen pixels in a metre at the playing distance, 10 km across a picture 1,920 wide
-    const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Name> _laid = new();
+    const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Title> _laid = new();
     static readonly float[] Slides = { 0, 0.14f, -0.14f, 0.28f, -0.28f, 0.42f, -0.42f, 0.56f, -0.56f, 0.72f, -0.72f, 0.9f, -0.9f, 1.08f, -1.08f };
 
     /// <summary>The best free place on the circle: near the middle of the side it likes, then of the other side; outside other ships' rings if it can be.</summary>
-    float Pick(Name w, float yaw)
+    float Pick(Title w, float yaw)
     {
         float best = Nowhere, least = Never;
         for (int side = 0; side < 2; side++) foreach (float d in Slides)
@@ -137,7 +137,7 @@ public partial class SpaceLines : Node3D
 
     const float Never = 1e9f, Covered = 9, Across = 1.3f; // costs: no room there, something lies over it, the other side of the ring
     /// <summary>How badly a name lies there: how far from the middle of its side, on which side, in how much of another ship's ring, and whether something covers it.</summary>
-    float Cost(Name w, float at, float yaw, float room)
+    float Cost(Title w, float at, float yaw, float room)
     {
         bool other = Math.Cos(at) * Math.Cos(w.Best) < 0; float d = Math.Abs(Mathf.AngleDifference(at, other ? Mathf.Pi - w.Best : w.Best)), cost = d + (other ? Across : 0); if (!Free(w, at, yaw, room, out float crowded)) return Never;
         return cost + crowded + (Open != null && d > 0.6f ? 1 : 0) + (Hidden(w) ? Covered : 0);
@@ -149,11 +149,11 @@ public partial class SpaceLines : Node3D
     public Func<Vector3, bool> Open;
     /// <summary>How much room the bars of this ship take beyond its name, in pixels of a picture 1,920 wide. Nothing: there are none.</summary>
     public Func<int, float> Under; readonly Dictionary<Node3D, float> _below = new();
-    bool Hidden(Name w) { if (Open == null || !Open(w.Ship.Position)) return false; var o = new Vector2(w.Ship.Position.X, w.Ship.Position.Z); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
+    bool Hidden(Title w) { if (Open == null || !Open(w.Ship.Position)) return false; var o = new Vector2(w.Ship.Position.X, w.Ship.Position.Z); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
 
     const float Crowds = 0.3f, BarsWide = 1.2f; // what each spot inside another ship's ring costs: with half of them there the other side is better; half the bars' width against their room
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
-    bool Free(Name w, float at, float yaw, float room, out float crowded)
+    bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
         crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = new Vector2(w.Ship.Position.X, w.Ship.Position.Z);
         for (int i = 0; i < 7; i++)
