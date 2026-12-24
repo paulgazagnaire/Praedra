@@ -77,13 +77,14 @@ public sealed class SpaceRecord
         foreach (var s in Ships) lines.Add($"ship {s.Class} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}");
         var numbers = new Dictionary<SpacePreview, int>(ReferenceEqualityComparer.Instance); // only ever asked for the number of one
         int Number(SpacePreview? p) => p == null ? -1 : numbers.TryGetValue(p, out int n) ? n : numbers[p] = numbers.Count;
-        var rows = _asked.Values.Select(a => (a.At, Line: Lazily(() => AskLine(a)))).Concat(_orders.Select(o => (o.At, Line: Lazily(() => $"order {o.Tick} {Number(o.Order.Shown)} {Text(o.Order)}"))));
-        foreach (var (_, line) in rows.OrderBy(r => r.At)) lines.Add(line());
+        // in the order they came: a preview gets its number in the first line that names it
+        var rows = _asked.Values.Select(a => (a.At, What: (object)a)).Concat(_orders.Select(o => (o.At, What: (object)o))).OrderBy(r => r.At);
+        foreach (var (_, what) in rows) lines.Add(what is Asked a ? AskLine(a) : OrderLine((Told)what));
         foreach (var m in _marks) lines.Add($"mark {m.Tick} {m.Hash}");
         lines.Add($"end {Ticks}");
         return lines;
 
-        static Func<string> Lazily(Func<string> line) => line;
+        string OrderLine(Told o) => $"order {o.Tick} {Number(o.Order.Shown)} {Text(o.Order)}";
         string AskLine(Asked a) => $"ask {a.Tick}" + string.Concat(a.Orders.Select((o, i) => $" | {Number(a.Gave[i])} {Text(a.Hints[i])} {Text(o)}"));
     }
 

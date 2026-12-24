@@ -257,8 +257,12 @@ public sealed partial class SpaceBattle
         return b;
     }
 
-    /// <summary>Gives an order; it counts from the next tick. rule: m7-space-battle §8</summary>
-    public void Submit(SpaceOrder order) { _inbox.Add(order); Record.Tell(Tick, order); }
+    /// <summary>Gives an order; it counts from the next tick. After the end there is none, and the order is not written down either. rule: m7-space-battle §8, §16.12</summary>
+    public void Submit(SpaceOrder order)
+    {
+        if (Result != null) return;
+        _inbox.Add(order); Record.Tell(Tick, order);
+    }
 
     /// <summary>Damages a ship's engines (up to 4 hits in all) from the next tick on, for tests. Nothing is ever repaired: fewer hits than it has change nothing. rule: m7-space-battle §4.8</summary>
     public void SetEngineHits(int ship, int hits) => _ships[ship].Struck = Math.Clamp(hits, _ships[ship].EngineHits, Flight.EnginesOut);
