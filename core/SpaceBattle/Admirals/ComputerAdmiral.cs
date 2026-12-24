@@ -5,7 +5,7 @@ public sealed record AdmiralDials
 {
     public int ThinkTicks { get; init; } = 10;
     public int Focus { get; init; } = 1;          // all big ships at one target
-    public int March { get; init; } = 1;          // together to the enemy
+    public int March { get; init; } = 0;          // together to the enemy
     public int Rest { get; init; } = 1;           // a ship without a shield goes out of the line
     public int RestBackPercent { get; init; } = 75;
     public int StickPercent { get; init; } = 150;
@@ -16,11 +16,11 @@ public sealed record AdmiralDials
     public int RestShare { get; init; } = 3;
     public int JoinPercent { get; init; } = 60;
     public int LookTicks { get; init; } = 50;
-    public int Table { get; init; } = 0;          // chooses on the sand table
-    public int Ahead { get; init; } = 45;         // seconds it plays ahead
-    public int Budget { get; init; } = 1500;      // steps of single ships it may play in a tick
+    public int Table { get; init; } = 1;          // chooses on the sand table
+    public int Ahead { get; init; } = 90;         // seconds it plays ahead
+    public int Budget { get; init; } = 6000;      // steps of single ships it may play in a tick
     public int Margin { get; init; } = 600;       // so much better (cost/1000) an order must be to be changed
-    public int Moves { get; init; } = 0;          // free places it may go to, in so many directions
+    public int Moves { get; init; } = 8;          // free places it may go to, in so many directions
     public int Stick { get; init; } = 50;
     public int Keep { get; init; } = 100;          // ticks an order stands before a better one may take its place
     public int KeepMoves { get; init; } = 100;

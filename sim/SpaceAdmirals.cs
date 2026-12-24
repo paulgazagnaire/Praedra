@@ -34,37 +34,80 @@ internal static partial class SpaceCmd
     // "Mandate*2+Writ" as classes
     private static List<string> Classes(string fleet) => fleet.Split('+').SelectMany(f => f.Split('*') is [var c, var n] ? Enumerable.Repeat(c, int.Parse(n)) : new[] { f }).ToList();
 
+    /// <summary>Pairs that end about even when the simple enemy leads both, measured on the shallows: equal cost is not equal strength.</summary>
     private static readonly (string Hand, string Coll)[] Pairs =
     {
-        ("Mandate+Injunction+Writ*2", "Rake*2+Shiv+Wasp*3"),
-        ("Mandate*2+Writ*2+Warrant", "Ark+Homeward+Dodger*2+Wasp*2"),
-        ("Decree+Decree II+Statute+Warrant+Writ", "Rake*2+Grudge+Hauler+Wasp*3"),
-        ("Mandate II+Mandate+Writ*2", "Barricade+Mender+Wasp"),
+        ("Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3"),
+        ("Mandate*2+Injunction+Writ*2", "Rake*2+Shiv+Jubilee+Wasp"),
+        ("Mandate+Decree*2+Writ*2", "Rake+Shiv+Mender+Wasp*3"),
+        ("Mandate II+Decree+Writ", "Homeward+Rake+Dodger*2+Wasp"),
+        ("Mandate+Injunction+Writ*2", "Rake*2+Wasp*2"),
+        ("Decree+Decree II+Statute*2+Warrant+Writ", "Rake*2+Grudge+Hauler+Wasp*3"),
     };
+
+    /// <summary>
+    /// One head against another, each start fought twice with the seats changed, so that it does not matter which fleet is the better one. Only what the first head does better counts.
+    /// </summary>
+    private static void Versus(SpaceData data, string dir, string[] grounds, (string Hand, string Coll)[] pairs, string first, string second, int battles, ulong seed, int threads, bool each)
+    {
+        var watch = Stopwatch.StartNew();
+        var jobs = Enumerable.Range(0, battles).ToArray();
+        var all = new Bout[battles];
+        var places = grounds.Select(g => SpaceGround.Load(Path.Combine(dir, "design"), g)).ToArray();
+        Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
+        {
+            int start = k / 2, seat = k % 2;                               // the first head has the Hand, then the Collective
+            var (hand, coll) = pairs[start % pairs.Length];
+            var ground = places[start / pairs.Length % places.Length];
+            ulong n = seed + (ulong)start;
+            var fleets = (SpaceFleet.Of(Classes(hand).ToArray()), SpaceFleet.Of(Classes(coll).ToArray()));
+            var scene = start / 2 % 2 == 0 ? SpaceScene.Of(ground, fleets.Item1, fleets.Item2, -1, n, data) : SpaceScene.Of(ground, fleets.Item2, fleets.Item1, -1, n, data);
+            all[k] = BoutOf(scene, data, n, Lead(seat == 0 ? first : second, 0, n), Lead(seat == 0 ? second : first, 1, n + 1_000_003));
+        });
+        string Line(IEnumerable<int> ks)
+        {
+            var q = ks.ToList();
+            int won = q.Count(k => all[k].Winner == k % 2), lost = q.Count(k => all[k].Winner == 1 - k % 2);
+            return $"wins {won}, loses {lost} of {q.Count} (as the Hand {q.Count(k => k % 2 == 0 && all[k].Winner == 0)}, as the Collective {q.Count(k => k % 2 == 1 && all[k].Winner == 1)}); cost lost {q.Average(k => all[k].CostLost[k % 2]):F0} v {q.Average(k => all[k].CostLost[1 - k % 2]):F0}";
+        }
+        var t = all.Select(b => b.Ticks).Order().ToList();
+        Console.WriteLine($"{first} v {second}: {Line(jobs)}; {t[t.Count / 10] / 10}/{t[t.Count / 2] / 10}/{t[t.Count * 9 / 10] / 10} s, no end {all.Count(b => b.Why == SpaceEndReason.Cap)}; stands over 25 s in {all.Where((b, k) => b.LongestStand > StandTicks).Count()}; "
+            + $"thinks {jobs.Average(k => all[k].ThinkMs[k % 2]):F2} ms a tick, worst {all.Max(b => b.SlowestThink):F0}; refused {jobs.Sum(k => all[k].Refused[k % 2])}; {watch.Elapsed.TotalSeconds:F0} s");
+        if (each)
+        {
+            for (int p = 0; p < pairs.Length; p++) if (battles / 2 > p) Console.WriteLine($"   {pairs[p].Hand} v {pairs[p].Coll} ({Cost(data, pairs[p].Hand)} v {Cost(data, pairs[p].Coll)}): {Line(jobs.Where(k => k / 2 % pairs.Length == p))}; the Hand wins {jobs.Count(k => k / 2 % pairs.Length == p && all[k].Winner == 0)}");
+            if (places.Length > 1) for (int g = 0; g < places.Length; g++) if (jobs.Any(k => k / 2 / pairs.Length % places.Length == g)) Console.WriteLine($"   {places[g].Id}: {Line(jobs.Where(k => k / 2 / pairs.Length % places.Length == g))}");
+        }
+    }
 
     private static int Admirals(string[] a)
     {
-        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace");
+        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus");
         string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
         var data = SpaceData.Load(dir);
         int battles = Whole(o, "--battles", 40), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
-        foreach (string ground in o.GetValueOrDefault("--ground", "first").Split(','))
+        if (o.TryGetValue("--versus", out var versus))
+        {
+            foreach (string v in versus.Split(',')) Versus(data, dir, o.GetValueOrDefault("--ground", "shallows").Split(','), pairs, v.Split(':')[0], v.Split(':')[1], battles, first, threads, o.ContainsKey("--list"));
+            return 0;
+        }
+        foreach (string ground in o.GetValueOrDefault("--ground", "shallows").Split(','))
             foreach (string leads in o.GetValueOrDefault("--leads", "simple:simple").Split(','))
             {
                 int wins = 0, of = 0;
                 foreach (var (hand, coll) in pairs)
                 {
-                    var g = SpaceScene.Load(Path.Combine(dir, "design"), ground);
+                    var g = SpaceGround.Load(Path.Combine(dir, "design"), ground);
                     var led = leads.Split(':');
-                    if (o.TryGetValue("--trace", out var trace)) { BoutOf(Put(g, data, Classes(hand), Classes(coll), first, first % 2 == 1), data, first, Lead(led[0], 0, first), Lead(led[1], 1, first + 1_000_003), trace); return 0; }
+                    if (o.TryGetValue("--trace", out var trace)) { BoutOf(Meet(g, data, hand, coll, first, first % 2 == 1), data, first, Lead(led[0], 0, first), Lead(led[1], 1, first + 1_000_003), trace); return 0; }
                     var all = new Bout[battles];
                     var watch = Stopwatch.StartNew();
                     Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
                     {
                         ulong n = first + (ulong)k;
-                        all[k] = BoutOf(Put(g, data, Classes(hand), Classes(coll), n, k % 2 == 1), data, n, Lead(led[0], 0, n), Lead(led[1], 1, n + 1_000_003));
+                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n), Lead(led[1], 1, n + 1_000_003));
                     });
                     Console.WriteLine($"{ground} {hand} v {coll} ({Cost(data, hand)} v {Cost(data, coll)}), {leads}: {Tell(all)}; {watch.Elapsed.TotalSeconds:F0} s");
                     if (o.ContainsKey("--ships")) Console.WriteLine("   " + string.Join(", ", all.SelectMany(b => b.Ships).GroupBy(s => s.Class).Select(q => $"{q.Key} x{q.Count() / all.Length}: does {q.Average(s => s.Done):F0}, takes {q.Average(s => s.Taken):F0}, lost {q.Count(s => s.Gone >= 0) * 100 / q.Count()}%")));
@@ -74,6 +117,12 @@ internal static partial class SpaceCmd
                 if (pairs.Length > 1) Console.WriteLine($"== {ground}, {leads}: Hand {wins} of {of}");
             }
         return 0;
+    }
+
+    private static SpaceScene Meet(SpaceGround g, SpaceData data, string hand, string coll, ulong n, bool turned)
+    {
+        SpaceFleet h = SpaceFleet.Of(Classes(hand).ToArray()), c = SpaceFleet.Of(Classes(coll).ToArray());
+        return turned ? SpaceScene.Of(g, c, h, -1, n, data) : SpaceScene.Of(g, h, c, -1, n, data);
     }
 
     private static long Cost(SpaceData data, string fleet) => Classes(fleet).Sum(c => (long)data[c].Cost);
@@ -124,38 +173,5 @@ internal static partial class SpaceCmd
         long Of(int side, bool lost) => b.Ships.Where(s => s.Side == side && lost == (s.Fate == ShipFate.Destroyed)).Sum(s => (long)s.Class.Cost);
         return new(b.Result!.Winner, b.Result.Reason, b.Tick, new[] { Of(0, true), Of(1, true) }, new[] { Of(0, false), Of(1, false) }, longest, who, think.Select(t => t / b.Tick).ToArray(), slowest,
             led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray());
-    }
-
-    /// <summary>Until SpaceScene.Of is there: two fleets on the field of a scene, big ones side by side, escorts between and ahead. Turned: the Hand comes from the north.</summary>
-    private static SpaceScene Put(SpaceScene ground, SpaceData data, List<string> hand, List<string> coll, ulong number, bool turned)
-    {
-        var at = new List<SpaceStart>();
-        var rng = new GameRng(number * 7919 + 13);
-        foreach (var (fleet, side) in new[] { (hand, 0), (coll, 1) })
-        {
-            int up = (side == 0) != turned ? 1 : -1; // 1: starts in the south and looks north
-            var big = fleet.Where(c => !data[c].Small).OrderByDescending(c => data[c].LengthMm).ToList();
-            var small = fleet.Where(c => data[c].Small).ToList();
-            int n = 0;
-            foreach (string c in big) Add(c, Place(n++, 1300), -5500);
-            n = 0;
-            foreach (string c in small) Add(c, Place(n++, 1200), -4000);
-            static int Place(int n, int step) => (n + 1) / 2 * step * (n % 2 == 1 ? 1 : -1);
-            void Add(string c, int across, int along)
-            {
-                var k = data[c];
-                for (int off = 0; ; off++)
-                {
-                    long x = (across + rng.NextInt(-250 - off * 30, 250 + off * 30)) * 1000L, y = up * (along + rng.NextInt(-250 - off * 15, 250 + off * 15)) * 1000L;
-                    if (SpaceMath.Length(x, y) + k.RockRoomMm > ground.RadiusMm - 100_000) continue;
-                    if (ground.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + k.RockRoomMm + 50_000)) continue;
-                    if (ground.Gas.SelectMany(q => q.Circles).Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + 100_000)) continue;
-                    if (at.Any(s => SpaceMath.Length(x - s.X, y - s.Y) < 1_050_000)) continue;
-                    at.Add(new SpaceStart(c, x, y, SpaceMath.Wrap((up == 1 ? 0 : 180) * (long)SpaceMath.Degree + rng.NextInt(-10, 10) * (long)SpaceMath.Degree)));
-                    break;
-                }
-            }
-        }
-        return ground with { Ships = at.ToImmutableArray(), About = ImmutableArray<SpaceStart>.Empty, Number = number };
     }
 }
