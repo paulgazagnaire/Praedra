@@ -1,0 +1,116 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>How a fight looks: nobody runs from its own target, small ships fly fast, an escort knows where it belongs. rule: m7-space-battle §8 (Escort), §10.3, §10.6</summary>
+public class SpaceWayTests
+{
+    /// <summary>Eight battles of the scene for pictures, from other starts.</summary>
+    private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat)> At)[]> _fights = new(() =>
+    {
+        var all = new (SB, List<(Motion[], int[])>)[8];
+        Parallel.For(0, all.Length, k =>
+        {
+            var scene = Scene("first");
+            scene = scene with { Ships = scene.Ships.Select((s, n) => s with { X = s.X + (k * 5 + n * 3) % 8 * 200 * M - 700 * M, Heading = SpaceMath.Wrap(s.Heading + ((k * 3 + n) % 7 - 3) * 10L * Deg) }).ToImmutableArray() };
+            var b = SB.Create(scene, With(p => p), (ulong)k + 1);
+            var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+            var at = new List<(Motion[], int[])>();
+            while (b.Result == null)
+            {
+                b.Step(); b.DrainEvents();
+                at.Add((b.Ships.Select(s => s.M).ToArray(), b.Ships.Select(s => s.Threat).ToArray()));
+                foreach (var c in led) foreach (var o in c.Think(b.View(c == led[0] ? 0 : 1))) b.Submit(o);
+            }
+            all[k] = (b, at);
+        });
+        return all;
+    });
+
+    // m7-space-battle T80: further than 75% of its good range from a target that it sees, the Mandate does not fly away from it
+    [Fact]
+    public void ABigShipDoesNotRunFromItsOwnTarget()
+    {
+        int away = 0, all = 0, longest = 0;
+        for (int v = 0; v < 12; v++)
+        {
+            // the Rake flies about among the rocks and stays in sight
+            var b = Fight(With(p => p with { Guns = false, Fog = false }), (ulong)v, Free(Scene("first")), At("Mandate", -1500 + v * 250, -6000, v * 30), At("Rake", 1500 - v * 250, 5500, 180));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            b.Submit(SpaceOrder.Move(1, (2000 * M, 1000 * M), (-2000 * M, -1000 * M), (1000 * M, -3000 * M), (0, 4000 * M)));
+            var c = b.Ships[0].Class;
+            int k = 0;
+            for (int t = 0; t < 2400; t++)
+            {
+                b.Step();
+                Motion m = b.Ships[0].M, e = b.Ships[1].M;
+                long d = Away(m, e);
+                bool flees = d * 100 > c.GoodRangeMm * 75L && ((m.Xmm - e.Xmm) * m.VX + (m.Ymm - e.Ymm) * m.VY) / d * 100 > c.TopSpeed * 2L;
+                k = flees ? k + 1 : 0; all++; if (flees) away++; longest = Math.Max(longest, k);
+            }
+        }
+        Assert.True(away * 100 <= 2 * all && longest <= 80, $"{away} of {all} ticks, longest {longest}");
+    }
+
+    // m7-space-battle T81: sight that blinks changes nothing for an escort; it looks to another enemy only when that one is much nearer; after 30 s without anybody it scouts again
+    [Fact]
+    public void AnEscortDoesNotChangeItsMindWhenSightBlinks()
+    {
+        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, -3000, 0), At("Writ", 0, -1500, 0), At("Rake", 0, 1500, 180), At("Wasp", 0, 7400, 180));
+        b.Submit(SpaceOrder.Escort(1, 0, 90 * Deg));
+        SpaceShip rake = b.Ships[2], wasp = b.Ships[3];
+        void Put(SpaceShip s, long yM) => s.M = new Motion { X = 0, Y = yM * M * 1000, H = SpaceMath.HalfTurn };
+        void Steps(int n, long rakeM, long waspM) { for (int k = 0; k < n; k++) { Put(rake, rakeM); Put(wasp, waspM); b.Step(); } }
+        Steps(20, 1500, 7400);
+        Assert.Equal(2, b.Ships[1].Threat);
+        Steps(280, 7400, 7400); // out of sight for 28 s
+        Assert.Equal(2, b.Ships[1].Threat);
+        Steps(280, 1500, 1300); // the other one is a little nearer
+        Assert.Equal(2, b.Ships[1].Threat);
+        Steps(20, 1500, -500); // and now much nearer
+        Assert.Equal(3, b.Ships[1].Threat);
+        Steps(330, 7400, 7400);
+        Assert.Equal(-1, b.Ships[1].Threat);
+    }
+
+    // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield fly fast, and none stands still
+    [Fact]
+    public void SmallShipsDart()
+    {
+        int slow = 0, all = 0, longest = 0;
+        foreach (var (b, at) in _fights.Value)
+            foreach (var s in b.Ships.Where(s => s.Class.Small))
+            {
+                int end = Math.Min(at.Count, new[] { s.Tally.GoneAt, s.EngineHits > 0 ? 0 : int.MaxValue }.Where(t => t >= 0).DefaultIfEmpty(int.MaxValue).Min());
+                for (int t = Math.Max(0, b.FirstSight[s.Side]) + 100, k = 0; t < end; t++)
+                {
+                    long v = at[t].Where[s.Id].Speed;
+                    all++; if (v * 2 < s.Class.TopSpeed) slow++;
+                    k = v * 50 < s.Class.TopSpeed ? k + 1 : 0; longest = Math.Max(longest, k);
+                }
+            }
+        Assert.True(all > 10_000 && slow * 100 <= 15 * all && longest <= 100, $"{slow} of {all} ticks below half speed, longest at rest {longest}");
+    }
+
+    // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way
+    [Fact]
+    public void ASmallFriendMakesWay()
+    {
+        int with = Passed(300), without = Passed(0);
+        Assert.True(with < 600 && with <= without, $"{with} ticks, without the rule {without}");
+
+        static int Passed(int yield)
+        {
+            // the Writ lies right ahead of the Mandate and is as slow as a ship can be; both attack the Rake
+            var b = Fight(With(p => p with { Guns = false, Fog = false, YieldTicks = yield }), 1, Open, At("Mandate", 0, -5000, 0), At("Writ", 0, -3900, 180), At("Rake", 0, 4000, 90));
+            b.Submit(SpaceOrder.Attack(0, 2));
+            b.Submit(SpaceOrder.Escort(1, 0, 0));
+            for (int t = 0; t < 3000; t++) { b.Step(); if (b.Ships[0].M.Ymm > -2500 * M) return t; }
+            return 3000;
+        }
+    }
+}

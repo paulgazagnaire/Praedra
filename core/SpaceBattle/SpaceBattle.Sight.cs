@@ -7,6 +7,8 @@ internal struct LastSeen
     public int Tick;
     /// <summary>It is drawn: the enemy is out of sight and its place has not been seen empty.</summary>
     public bool Shown;
+    /// <summary>It has been seen, and not seen to be destroyed.</summary>
+    public bool Known;
 }
 
 /// <summary>This part: who sees whom, what each side may know, and the end. rule: m7-space-battle §13, §15, §16.7</summary>
@@ -86,7 +88,7 @@ public sealed partial class SpaceBattle
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
                 x.SeenBy = now ? x.SeenBy | Bit(side) : x.SeenBy & ~Bit(side);
-                if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
+                if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
                 else if (before) _marks[side][x.Id].Shown = true;
                 if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
             }

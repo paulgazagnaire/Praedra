@@ -430,7 +430,7 @@ public sealed partial class SpaceBattle
         // both sides hear of it when they see it, or when their own shell did it; an unseen killer stays unknown
         var by = s.LastBy < 0 ? null : _ships[s.LastBy];
         for (int side = 0; side < 2; side++)
-            if (Seen(side, s) || by?.Side == side) { Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1), Bit(side)); _marks[side][s.Id].Shown = false; }
+            if (Seen(side, s) || by?.Side == side) { Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1), Bit(side)); _marks[side][s.Id] = default; }
         Tell(new ShipDestroyed(Tick, s.Id, s.LastBy), TruthOnly);
         foreach (var x in _ships)
         {
@@ -461,7 +461,7 @@ public sealed partial class SpaceBattle
     {
         h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Gone ? 1 : 0); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
         h.Add((int)s.Behaviour); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0)); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
-        s.Attack.Threat?.AddTo(ref h);
+        s.Attack.Threat?.AddTo(ref h); h.Add(s.Threat); h.Add(s.ThreatSince);
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)
         {
@@ -469,7 +469,7 @@ public sealed partial class SpaceBattle
             foreach (var (mount, target) in g.Booked) { h.Add(mount); h.Add(target); }
         }
         foreach (var t in s.Turrets) { h.Add(t.Target); h.Add(t.Since); h.Add(t.For); h.Add(t.FiredAt); }
-        for (int side = 0; side < 2; side++) { var m = _marks[side][s.Id]; h.Add(m.M); h.Add(m.Tick); h.Add(m.Shown ? 1 : 0); }
+        for (int side = 0; side < 2; side++) { var m = _marks[side][s.Id]; h.Add(m.M); h.Add(m.Tick); h.Add((m.Shown ? 1 : 0) + (m.Known ? 2 : 0)); }
         if (s.Id > 0) return; // once for the whole battle
         h.Add(_couldHurt); h.Add(_salvos); h.Add(_inAir.Count);
         foreach (var v in _inAir)

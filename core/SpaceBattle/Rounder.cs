@@ -32,11 +32,11 @@ internal struct Rounder
     /// <param name="side">+1 keeps the target on the starboard side, -1 on the port side</param>
     /// <param name="passPercent">the distance it passes at, of good range</param>
     /// <param name="changeAt">the burn round at which it turns back to the other side; 0 = never</param>
-    public Rounder(SpaceClass c, SpaceParams p, int engineHits, int side, int passPercent, int changeAt, Burners b)
+    public Rounder(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, int side, int passPercent, int changeAt, Burners b)
     {
         _c = c; _p = p; Side = side; B = b; _changeAt = changeAt; _burns = 0;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits);
-        _pass = (long)c.GoodRangeMm * passPercent / 100; _way = _top * p.WayPercent / 100;
+        _pass = (long)c.GoodRangeMm * passPercent / 100; _way = _top * wayPercent / 100;
         Gliding = !b.Main && !b.Jets;
     }
 
