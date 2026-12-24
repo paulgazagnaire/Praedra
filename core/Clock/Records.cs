@@ -33,6 +33,8 @@ public enum Side { Hand = 0, Collective = 1 }
 [JsonDerivedType(typeof(Praedra.Core.Assault.AssaultOrder), "Assault")]
 [JsonDerivedType(typeof(Praedra.Core.Battle.SetOnContactOrder), "SetOnContact")]
 [JsonDerivedType(typeof(Praedra.Core.Battle.SetFleetOnContactOrder), "SetFleetOnContact")]
+[JsonDerivedType(typeof(Praedra.Core.Battle.PursueOrder), "Pursue")]
+[JsonDerivedType(typeof(Praedra.Core.Battle.CallOffPursuitOrder), "CallOffPursuit")]
 [JsonDerivedType(typeof(Praedra.Core.Fog.MoveHqOrder), "MoveHq")]
 [JsonDerivedType(typeof(Praedra.Core.Characters.AttachCharacterOrder), "AttachCharacter")]
 [JsonDerivedType(typeof(Praedra.Core.Characters.DetachCharacterOrder), "DetachCharacter")]
@@ -169,6 +171,8 @@ public static class RejectReason
     public const string AlreadyThere = "AlreadyThere";
     public const string UnknownSystem = "UnknownSystem";
     public const string Unreachable = "Unreachable";
+    /// <summary>The fleet is hunted: its jump drives are hot until its pursuers are there or turn back. rule: m7-pursuit §4.</summary>
+    public const string DrivesHot = "DrivesHot";
     /// <summary>A regiment or squadron would travel alone outside its side's supply network: it needs a ship. rule: m6-supply-network §N-2.</summary>
     public const string NeedsShip = "NeedsShip";
     // rule: m2-construction §Scrapping (ScrapObject rejections; the sheet names no codes: DEFAULT names)

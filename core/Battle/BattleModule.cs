@@ -48,6 +48,11 @@ public sealed class BattleModule
     /// </summary>
     public Func<Fleets.Fleet, int> AdmiralLeadership { get; set; } = _ => 0;
 
+    /// <summary>Seconds a ship (object id) cannot jump at the start of a New battle at a system, because it is hunted there; the pursuit module sets it. rule: m7-pursuit §5.</summary>
+    internal Func<int, string, int> HotSeconds { get; set; } = (_, _) => 0;
+    /// <summary>A battle is over, written back and told; the pursuit module listens. rule: m7-pursuit §1.</summary>
+    internal event Action<StepContext, BattleAftermath>? Fought;
+
     private BattleModule(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, BattleParams p, NewBattleData? newData)
     {
         _game = game; _galaxy = galaxy; _fleets = fleets; _eco = eco; Params = p; _newData = newData;
@@ -341,7 +346,12 @@ public sealed class BattleModule
         // rule: m4-battle-new §Rule (New): the second ruleset runs where Classic runs; both give the same result and steps
         ClassicBattleResult result;
         if (Params.Ruleset == BattleRuleset.New)
-            result = new NewBattle(Params, _newData ?? NewBattleData.Default, force.Units, new GameRng(force.Seed), has, alert).Run();
+        {
+            var battle = new NewBattle(Params, _newData ?? NewBattleData.Default, force.Units, new GameRng(force.Seed), has, alert);
+            foreach (var s in new[] { Side.Collective, Side.Hand })
+                battle.SetHotDrives(s, force.Units.Where(u => u.Side == s && u.IsCapital).Select(u => HotSeconds(u.ObjectId, force.System)).DefaultIfEmpty(0).Max());
+            result = battle.Run();
+        }
         else
         {
             var ai = new bool[2];
@@ -399,8 +409,12 @@ public sealed class BattleModule
 
         // relocation of retreating sides: sets were computed above, before anything moved
         touched.Add(sys);
+        var stood = new bool[2]; // before anything moves: whose fleets were there before this day. rule: m7-pursuit §1
+        foreach (var fid in force.Fleets.OrderBy(i => i))
+            if (State.Fleets.TryGetValue(fid, out var fl) && !_fleets.ArrivedThisStep(fid)) stood[(int)fl.Side] = true;
+        var fled = new List<(int Fleet, Side Side, string To)>();
         foreach (var side in new[] { Side.Collective, Side.Hand })
-            if (left[side]) Relocate(ctx, day, force, side, dest[side], touched);
+            if (left[side]) Relocate(ctx, day, force, side, dest[side], touched, fled);
 
         foreach (var u in force.Units) B.Fought.Add(u.ObjectId);
         B.Fought.Sort();
@@ -408,6 +422,7 @@ public sealed class BattleModule
         var res = new BattleResult(sys, result.Seconds, result.CollectiveOutcome, result.HandOutcome,
             result.CollectiveLosses, result.HandLosses, result.CollectiveSurvivors, result.HandSurvivors);
         ctx.Emit((i, _) => new BattleEnded(i, day, res));
+        Fought?.Invoke(ctx, new BattleAftermath(sys, force.Units, force.Fleets, stood, fled));
     }
 
     /// <summary>A destroyed unit leaves the registry, its fleet (dissolved if empty) and, for a ship, takes its regiments with it. rule: m4-battle-classic §10; m3-fleets Q6.</summary>
@@ -479,7 +494,8 @@ public sealed class BattleModule
         return best;
     }
 
-    private void Relocate(StepContext ctx, int day, ArmedForce force, Side side, SortedDictionary<string, int> set, SortedSet<string> touched)
+    private void Relocate(StepContext ctx, int day, ArmedForce force, Side side, SortedDictionary<string, int> set, SortedSet<string> touched,
+        List<(int Fleet, Side Side, string To)> fled)
     {
         string from = force.System;
         if (set.Count == 0) return;
@@ -494,6 +510,7 @@ public sealed class BattleModule
             f.At = to; f.Transit = null; f.Spare = false; f.PreviousSystem = from; // order cancelled, no forced stop, no travel
             touched.Add(to);
             int fleetId = f.Id;
+            fled.Add((fleetId, side, to));
             var ships = new ValueList<int>(f.Ships.ToList());
             var squads = new ValueList<int>(E.Objects.Values.Where(o => o.Category == ObjectCategory.Fighter && o.AboardShip != 0 && f.Ships.Contains(o.AboardShip)).Select(o => o.Id).ToList());
             ctx.Emit((i, _) => new FleetRetreated(i, day, fleetId, from, to, ships, squads));
