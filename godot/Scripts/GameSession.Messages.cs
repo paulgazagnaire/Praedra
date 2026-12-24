@@ -36,7 +36,7 @@ public sealed partial class GameSession
         {
             bool combat = events[_printed] is Contact or ForcedStop or FleetRetreated or RetreatRefused or RetreatHeldByHoldBeam or BattleEnded or SystemCaptured
                 or BombardmentStarted or BombardmentResolved or BombardCancelled or AssaultStarted or AssaultResolved or AssaultCancelled
-                or Praedra.Core.Harvester.SystemDestroyed or Praedra.Core.Harvester.FleetDestroyedByHarvester;
+                or Praedra.Core.Harvester.SystemDestroyed or Praedra.Core.Harvester.FleetDestroyedByHarvester or PursuitStarted or PursuitEnded;
             var cat = CategoryOf(events[_printed], combat);
             string tag = events[_printed].GetType().Name;
             foreach (var m0 in Describe(events[_printed], o))
@@ -486,6 +486,10 @@ public sealed partial class GameSession
                 break;
 
             // ---- missions (GameSession.Missions.cs)
+            // ---- pursuit (rule: m7-pursuit)
+            case PursuitStarted or PursuitEnded:
+                foreach (var m in PursuitMessages(e, o)) yield return m;
+                break;
             default:
                 foreach (var m in DescribeMission(e)) yield return m;
                 break;

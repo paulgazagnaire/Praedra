@@ -505,6 +505,7 @@ public partial class Main
         Expect(gs.Click("Menu") && gs.Click("Back to the start screen...") && gs.ConfirmVisible, "Back to the start screen asks first");
         Expect(gs.Click("Cancel") && !gs.AnyModal, "cancel leaving");
 
+        PlaytestPursuit(gs);
         PlaytestHarvester(gs);
 
         // ---------------------------------------------------------------- scrap one ship (story C9; rule: m2-maintenance §Scrapping and refunds)
