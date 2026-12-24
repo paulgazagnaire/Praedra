@@ -26,7 +26,6 @@ public partial class SpaceFilm
 
     static int Number(string words) { var d = words == null ? "" : new string(words.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray()); return d == "" ? -1 : int.Parse(d); }
     IEnumerable<int> Again(Rules.ISpaceCommander foe, bool led) { string setup = _c.Setup; ulong seed = _c.Seed; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Real ? 0 : Dt, Setup = setup, Seed = seed, Against = foe, Led = led }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
-    IEnumerable<int> Keep(string name) { if (Opt("shots", "") is not { Length: > 0 } dir) yield break; GetViewport().Disable3D = false; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GetViewport().Disable3D = true; }
 
     IEnumerable<int> Leaving()
     {

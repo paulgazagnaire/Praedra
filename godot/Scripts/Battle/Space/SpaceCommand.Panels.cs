@@ -71,7 +71,7 @@ public partial class SpaceCommand
         var list = new VBoxContainer { MouseFilter = MouseFilterEnum.Stop }; list.AddThemeConstantOverride("separation", 0); _list = Framed(list); AddChild(_list); int n = 0;
         foreach (var s in Own())
         {
-            int id = s.Id; var row = new ShipRow { Ship = id, Number = (++n).ToString(), Title = s.Class.Name, Pressed = shift => Choose([id], shift), Twice = () => { Choose([id]); Follow(); } }; _rows.Add(row); list.AddChild(row);
+            int id = s.Id; var row = new ShipRow { Ship = id, Number = (++n).ToString(), Title = s.Class.Name, Pressed = shift => { Restores(true); Choose([id], shift); }, Twice = () => { Choose([id]); Follow(); } }; _rows.Add(row); list.AddChild(row);
         }
         _list.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomLeft); _list.OffsetLeft = 16; _list.OffsetRight = 16 + ListWide + 2; _list.OffsetTop = -16 - n * Row - 2; _list.OffsetBottom = -16;
 
@@ -152,7 +152,7 @@ public partial class SpaceCommand
     static string How(string what, string line) => _done.GetValueOrDefault(what) < Knows ? line : "";
     string Help()
     {
-        if (Over || _page != null) return ""; if (Opening) return "Any key or click: to your ships."; if (_real < _contactUntil - Waits + WaitsFirst && _host.Paused) return _contactWords; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. It flies there stern first."); if (_overPanel) return OnPanel();
+        if (Over || _page != null || _wreck >= 0 && !_overPanel && _edgeOver < 0) return ""; if (Opening) return "Any key or click: to your ships."; if (_real < _contactUntil - Waits + WaitsFirst && _host.Paused) return _contactWords; if (_edgeOver >= 0 && !_overPanel) return OnMark(); if (_backing) return How("back", "Tap where it should back up to. It flies there stern first."); if (_overPanel) return OnPanel();
         if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && InPicture(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field.";
         if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return OnEnemy(foe);
         if (Faster() is { } line) return line; if (_real < _leftUntil && !_eye.Follows) return $"{TacticalLook.KeyLabel(Key.F)}: the camera follows the {Named()}.";
