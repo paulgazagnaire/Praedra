@@ -138,7 +138,7 @@ public sealed class SpaceData
             int quarter = t.GetInt(r, "quarter_turn_ticks"), length = t.GetInt(r, "length_m") * 1000;
             long top = t.GetInt(r, "top_speed_mps") * 100_000L;
             if (quarter < 1 || length < 1 || top < 1) throw new DataLoadException($"{t.Where(r)}: numbers must be above 0.");
-            var (batteries, torpedoes, strike) = SpaceGuns.OfFighter(name, guns, p);
+            var (batteries, torpedoes, tube) = SpaceGuns.OfFighter(name, guns, p);
             int reach = batteries.Select(b => b.ReachMm).DefaultIfEmpty(0).Max(), rate = SpaceMath.QuarterTurn / quarter;
             byName.Add(name, new SpaceClass
             {
@@ -148,7 +148,7 @@ public sealed class SpaceData
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Turrets = ImmutableArray.Create(new SpaceTurret("nose", length / 2, 0, "hull")), Batteries = batteries,
-                Maneuver = stats.GetInt(s, "maneuver"), Fighter = new FighterKind(torpedoes, strike),
+                Maneuver = stats.GetInt(s, "maneuver"), Fighter = new FighterKind(torpedoes, tube),
             });
         }
     }

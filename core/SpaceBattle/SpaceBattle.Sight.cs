@@ -112,26 +112,38 @@ public sealed partial class SpaceBattle
     private void CheckEnd()
     {
         if (!Data.Params.Guns) return; // flights alone have no end
-        bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
-        if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
-        if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
+        if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
+        bool hand = Fights(0), collective = Fights(1);
+        if (!hand || !collective)
+        {
+            // squadrons that can do nothing to a ship any more leave the field. rule: m7-space-battle §14.11
+            foreach (var f in _fighters) if (!f.Gone && !(f.Side == 0 ? hand : collective)) Tell(new ShipGotAway(Tick, f.Id), AllSides);
+            Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed);
+            return;
+        }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
-        for (int side = 0; side < 2; side++) if (_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)))) _couldHurt[side] = Tick;
+        for (int side = 0; side < 2; side++) if (_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false))) || Strikes(side)) _couldHurt[side] = Tick;
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
-            foreach (var s in _ships) if (!s.Gone && s.Side == side) Tell(new ShipGotAway(Tick, s.Id), AllSides);
+            foreach (var s in _units) if (!s.Gone && s.Side == side) Tell(new ShipGotAway(Tick, s.Id), AllSides);
             Finish(1 - side, SpaceEndReason.Helpless);
             return;
         }
         if (Tick - _couldHurt.Max() >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
-            int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);
+            int Lost(int side) => _units.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);
             Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
         }
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
     }
+
+    /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
+    private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side);
+
+    /// <summary>It has a bomber with torpedoes, or one that can take on new ones, and there is a ship for them. rule: m7-space-battle §14.11</summary>
+    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side);
 
     private void Finish(int winner, SpaceEndReason reason)
     {

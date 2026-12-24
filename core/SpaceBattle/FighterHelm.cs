@@ -1,7 +1,7 @@
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>What only a squadron has: its weapons for ships whose shield is down. rule: m7-space-battle §14.1, §14.7</summary>
-public sealed record FighterKind(int Torpedoes, long TorpedoMilli)
+/// <summary>What only a squadron has: torpedoes for ships whose shield is down, and the tubes they leave from in pairs. rule: m7-space-battle §14.1, §14.7</summary>
+public sealed record FighterKind(int Torpedoes, SpaceBattery? Tube)
 {
     public bool Bomber => Torpedoes > 0;
 }

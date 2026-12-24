@@ -73,25 +73,26 @@ internal static class SpaceGuns
     /// The guns of a squadron, all out of its nose: today's damage of the whole squadron in a second goes out as one burst of <see cref="Burst"/> shells. And how many
     /// torpedoes it carries, and what one does. rule: m7-space-battle §14.7, §14.8
     /// </summary>
-    public static (ImmutableArray<SpaceBattery> Guns, int Torpedoes, long TorpedoMilli) OfFighter(string name, CsvTable guns, SpaceParams p)
+    public static (ImmutableArray<SpaceBattery> Guns, int Torpedoes, SpaceBattery? Tube) OfFighter(string name, CsvTable guns, SpaceParams p)
     {
         var all = ImmutableArray.CreateBuilder<SpaceBattery>();
         int torpedoes = 0;
-        long strike = 0;
+        SpaceBattery? tube = null;
         for (int g = 0; g < guns.RowCount; g++)
         {
             if (guns.Get(g, "name").Trim() != name) continue;
             string weapon = guns.Get(g, "weapon").Trim();
             long shot = Milli.Parse(guns.Get(g, "shot_damage"), guns.Where(g));
-            if (weapon == "torpedo") { torpedoes = guns.GetInt(g, "guns"); strike = shot; continue; }
+            if (weapon == "torpedo") { torpedoes = guns.GetInt(g, "guns"); tube = new SpaceBattery(GunKind.Torpedo, GunArc.Bow, 0, p.TorpedoPairTicks, shot, ImmutableArray.Create(TorpedoPair), ImmutableArray.Create(0)); continue; }
             var gun = weapon switch { "laser_cannon" => GunKind.Cannon, "ion_cannon" => GunKind.Pulse, _ => throw new DataLoadException($"{guns.Where(g)}: a squadron has no {weapon}.") };
             all.Add(new SpaceBattery(gun, GunArc.Bow, ReachMm(gun, guns.GetInt(g, "range_dat"), p), guns.GetInt(g, "reload_s") * 10, shot * guns.GetInt(g, "guns") / Burst, ImmutableArray.Create(Burst), ImmutableArray.Create(0)));
         }
-        return (all.ToImmutable(), torpedoes, strike);
+        return (all.ToImmutable(), torpedoes, tube);
     }
 
     /// <summary>The shells of a burst. Admiral (S1: 5 to 7 dots). rule: m7-space-battle §14.8</summary>
     public const int Burst = 6;
+    public const int TorpedoPair = 2; // rule: m7-space-battle §14.7
 
     private static GunArc ArcOf(string arc, string where) => arc switch
     {

@@ -40,6 +40,13 @@ public static class SpaceDamage
     public static long AtFighter(SpaceWeapon w, long shotMilli, int maneuver, SpaceClass target) =>
         shotMilli * w.VsFighter / Milli.One * (w.ManeuverCounts && target.Maneuver > maneuver ? maneuver : Math.Max(1, target.Maneuver)) / Math.Max(1, target.Maneuver);
 
+    /// <summary>One shell lands on a squadron: its shield soaks first, and what it no longer holds goes on into the hull. Today. rule: m7-space-battle §14.8</summary>
+    public static (long Shield, long Hull, bool Bounced) StrikeFighter(SpaceWeapon w, long damage, int percent, int maneuver, SpaceClass target, long shield)
+    {
+        long x = AtFighter(w, damage, maneuver, target) * percent / 100, soaked = Math.Min(shield, x);
+        return (soaked, x - soaked, false);
+    }
+
     /// <summary>One shell lands: what the shield loses, what the hull loses, or it bounces. What CIWS does to an armoured hull is for its engines, if anything. rule: m7-space-battle §12.6, §12.10</summary>
     public static (long Shield, long Hull, bool Bounced) Strike(SpaceWeapon w, long damage, int percent, SpaceClass target, long shield)
     {
