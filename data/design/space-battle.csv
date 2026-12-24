@@ -68,5 +68,3 @@ EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in b
 EscortAheadM,2000,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
 EscortSpreadDegrees,40,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
 EscortKeepTicks,300,Admiral,"m7-space-battle §8 (Escort; 47-review-full-field-film 2.2)"
-StopAtFirstContact,on,Admiral,"m7-space-battle §17 (57-played-by-hand §2; the player's screen only: the battle stops once by itself when the first enemy comes into sight)"
-CiwsSlugsPerSecond,30,Admiral,"m7-space-battle §17 (60-work-order-ciws; the picture only: how many slugs a second leave each close-in gun. Paul may want fewer: 16 still holds together, 10 does not)"

@@ -26,7 +26,7 @@ public partial class SpaceCommand : Control
     public event Action Leave, Again, Another;
 
     const int Side = 0; const float HelpHigh = 130; // the Hand; two lines of help and a name over them, at 810 high
-    SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
+    SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
     /// <summary>What is written over the field: names, seconds, numbers, the answer to a refused order.</summary>
@@ -38,9 +38,9 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
         });
     }
 
@@ -59,8 +59,10 @@ public partial class SpaceCommand : Control
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
+        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
+    /// <summary>Where the pointer is after something else had it.</summary>
+    void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
     int FirstShip() => _view.Ships.Where(s => s.Side == Side).OrderByDescending(s => s.Class.LengthMm).First().Id;
 
     /// <summary>The scene stands and the battle can be played.</summary>
@@ -77,7 +79,7 @@ public partial class SpaceCommand : Control
     {
         if (!_ready) { Load((float)delta); if (!_ready) return; }
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
-        if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
+        if (_host.Broken != null) { if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; Appear(dt); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
         Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
@@ -121,7 +123,7 @@ public partial class SpaceCommand : Control
     readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); // whose shells are on their way, and what each ship has done so far (thousandths): as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
-        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); }
+        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i);
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
@@ -155,10 +157,12 @@ public partial class SpaceCommand : Control
     {
         if (_loading == null) { AddChild(_loading = new Control { MouseFilter = MouseFilterEnum.Ignore }); _loading.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var dark = new ColorRect { Color = Colors.Black }; _loading.AddChild(dark); dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _loading.AddChild(SpaceHelp.Middle(SpaceHelp.Controls(_bar = new Bar { CustomMinimumSize = new Vector2(0, 52) }), () => Tall)); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
-        if (_making.IsFaulted) { if (_failed) return; _failed = true; GD.PushError("the battle could not be made ready: " + _making.Exception.InnerException); _loading.QueueFree(); AddChild(SpaceHelp.Middle(SpaceHelp.Square("The battle could not be made ready: " + _making.Exception.InnerException.Message + "  Click to go back.", () => Leave?.Invoke()), () => Tall)); return; }
+        if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
         if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }
         _raising ??= Begin().GetEnumerator(); _bar.Done = Math.Min(1, Math.Max(_bar.Done, 0.75f) + 0.005f); if (_raising.MoveNext()) _piece = _raising.Current; else { _raising = null; _piece = "the last"; }
     }
+    /// <summary>Says it once in the middle of the picture, with the way back; the whole error goes into the game's log.</summary>
+    void Fail(string what, Exception e) { _failed = true; GD.PushError($"{what}: {e}"); var way = SpaceHelp.Square($"{what}: {e.Message}\nClick to go back.", () => Leave?.Invoke()); way.AutowrapMode = TextServer.AutowrapMode.WordSmart; way.CustomMinimumSize = new Vector2(900, 110); AddChild(SpaceHelp.Middle(way, () => Tall)); }
     Bar _bar; bool _failed; string _piece = "";
     /// <summary>For the check: what the loading screen has just done.</summary>
     public string Stage => _making?.IsCompleted != false || _shader < SpaceScene.Shaders.Length ? _piece : $"the other thread at {SpaceScene.Baking:0.00}";

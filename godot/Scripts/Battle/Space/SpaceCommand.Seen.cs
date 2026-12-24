@@ -104,7 +104,7 @@ public partial class SpaceCommand
 
     const float Appears = 0.9f, Waits = 6, WaitsFirst = 2.5f; int _meets = -1; float _meetsAt; bool _breaker; const string WaitsForYou = "The battle waits for your orders. The space bar goes on."; string _contactWords = WaitsForYou; // seconds: the enemy has faded in when the battle stops, the line about it stays, it stays whatever lies under the pointer; whether an enemy has been met that can break a shield
     /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
-    void Contact(int ship) { _contact = true; if (StopsAtContact && _view.Data.Params.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
+    void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
     /// <summary>In every picture until that enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
     void Meet()

@@ -29,6 +29,8 @@ public partial class SpaceCommand
             case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
+            case Rules.SideHelpless h: // rule: m7-space-battle §15.3
+                _news.RemoveAll(n => n.Text == _helpless); if (h.On) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
         }
         void Say(int ship, string what, bool lost = false)
@@ -37,6 +39,7 @@ public partial class SpaceCommand
             Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
     }
+    string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
     void GoesOn(int ship, int target)
@@ -111,7 +114,7 @@ public partial class SpaceCommand
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {
-        if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; return; } // it goes on if it was running when he opened the page
+        if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
         _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
     }

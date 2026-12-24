@@ -1,0 +1,3 @@
+key,value,tag,source
+StopAtFirstContact,on,Admiral,"m7-space-battle §17 (57-played-by-hand §2: the battle stops once by itself when the first enemy comes into sight; 65-first-fight-without-fighters C8: once more for the first one that can break a shield)"
+CiwsSlugsPerSecond,30,Admiral,"m7-space-battle §17 (60-work-order-ciws: how many slugs a second leave each close-in gun in the picture. Paul may want fewer: 16 still holds together, 10 does not)"

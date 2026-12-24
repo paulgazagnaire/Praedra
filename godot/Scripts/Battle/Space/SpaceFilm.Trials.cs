@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -59,7 +59,7 @@ public partial class SpaceFilm
             int on = row == "attack" ? Foes().ElementAt(n % Foes().Count()) : row == "escort" ? other : -1; for (int k = 0; k < 30; k++) { Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (on < 0 || Clear(Spot(on)) && _c.Nearest(Spot(on)) == on) break; } // a ship under a panel or behind another one is no fair target
             if (pad && on < 0) { foreach (int i in Pinch(Any(0.8f, 1.25f), 0.2f)) yield return i; foreach (int i in Pan(new Vector2(Any(-6, 6), Any(-6, 6)), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
             foreach (int i in Choose(ship)) yield return i; if (_c.Chosen.Count != 1 || _c.Chosen[0] != ship) { Check(name, false, "the ship was not chosen by its number"); continue; }
-            Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour; int count = 0; int foe = -1;
+            Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour, how = null; int count = 0; int foe = -1;
             if (row is "waypoint more" or "waypoint gone" or "facing" or "end dragged" or "waypoint dragged") // these need a way to work on
             {
                 var a = FreeSpot(); foreach (int i in Go(() => a, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
@@ -80,7 +80,11 @@ public partial class SpaceFilm
                 case "waypoint dragged": { count = _c.PointsAt(ship).Length; var to = FreeSpot(); foreach (int i in Go(() => _c.PointsAt(ship)[0], 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
                 case "stop": if (pad) foreach (int i in Press("Stop")) yield return i; else Hit(Key.X); break;
                 case "back up": { if (pad) foreach (int i in Press("Back up")) yield return i; else Hit(Key.B); yield return 0; var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(n % 4 < 2 ? MouseButton.Left : MouseButton.Right)) yield return i; break; }
-                case "behaviour": if (pad) foreach (int i in Press("Defensive")) yield return i; else Hit(Key.V); break;
+                case "behaviour": for (int k = 0; k <= n / rows.Length % 3; k++) // up to three presses in a row: the button answers each of them in the next picture, also while the battle stands, and the next one goes on from there
+                    {
+                        how = Next(how ?? was.Value); if (pad) foreach (int i in Press("Defensive")) yield return i; else Hit(Key.V); yield return 0; yield return 0; Check("the button answers at once", _c.Says("Defensive").StartsWith($"{how}"), $"{(running ? "running" : "standing still")}, press {k + 1}: wanted {how}, it says {_c.Says("Defensive").Replace("\n", " ")}");
+                    }
+                    break;
             }
             yield return 0; bool paused = _c.Paused; if (paused) Hit(Key.Space); foreach (int i in Wait(0.3f)) yield return i; if (paused) Hit(Key.Space); // the battle has to take it: that is what counts
             var s = View.Ship(ship); if (s == null) { Check(name, false, "the ship is gone"); continue; } var o = s.Order; float near = 2.5f * _c.Metres + 15; string told = o == null ? "no order" : $"{o.Kind} to {string.Join(" ", o.Points.Select(q => $"({q.X / 1000},{q.Y / 1000})"))} target {o.Target} facing {o.Facing / 1e6f}";
@@ -96,11 +100,12 @@ public partial class SpaceFilm
                 "waypoint dragged" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count && Apart(o.Points[0], goal) < near,
                 "stop" => o == null || o.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == 1 && Apart(o.Points[0], _c.Scene.Ships[ship].Flight.Place(_c.Clock)) < 300, // it may already make way for a friend by itself, to come back to this place
                 "back up" => o?.Kind == Rules.SpaceOrderKind.Back && Apart(o.Points[^1], goal) < near,
-                _ => s.Behaviour != was,
+                _ => s.Behaviour == how,
             };
             Check(name, good, $"{(running ? "running" : "standing still")}, {_c.Eye.Across:0} m across, ship {ship}: wanted ({goal.X:0},{-goal.Z:0}), got {told}; refused: {_c.Refused ?? "no"}");
         }
         static float Toward(Vector3 a, Vector3 b) => Mathf.Atan2(b.X - a.X, -(b.Z - a.Z));
+        static Rules.SpaceBehaviour Next(Rules.SpaceBehaviour b) => b switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
     }
 
     /// <summary>
@@ -166,32 +171,46 @@ public partial class SpaceFilm
     }
 
     /// <summary>
-    /// Battles played out by the script with the camera left anywhere, or following a ship (59-played-again, point 1): `seeds=FIRST,LAST`. From a second and a half after the last ship has gone until the card comes, it stands in the free part of the picture
+    /// Battles played out by the script with the camera left anywhere, or following a ship (59-played-again, point 1): `seeds=FIRST,LAST`. From a second and a half after the last ship has gone until the card comes, it stands in the middle of the picture, and in the last one in the part the card leaves free,
     /// and is a fifth of the picture wide. Then the player moves the picture, and it is his. shots=DIR keeps three pictures of each.
     /// </summary>
     IEnumerable<int> Lasts()
     {
-        var seeds = Opt("seeds", "1,5").Split(',').Select(int.Parse).ToArray(); string shots = Opt("shots", ""); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
+        string setup = _c.Setup; var seeds = Opt("seeds", "1,5").Split(',').Select(int.Parse).ToArray(); string shots = Opt("shots", ""); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            float ends = Fate((ulong)seed).Ends; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, ends - 5), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
-            Over(new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)), Any(2000, 16000), Any(-180, 180)); bool follows = seed % 3 == 0 && Mine().Any(); if (follows) { Hit(Key.F); } _at = new Vector2(Any(100, Size.X - 100), Any(100, Size.Y - 100)); Hit(Key.Space); for (int i = 0; i < 60 / Dt && View.Result == null; i++) yield return 0;
-            Check("the battle ends", View.Result != null, $"seed {seed}: it should be over after {ends:0} s"); if (View.Result == null) continue; yield return 0; yield return 0; if (seed % 2 == 0) _c.Host.Paused = true; /* somebody stopped it in that very moment */ float over = View.Result.Tick * SpaceLog.Tenth; int ship = _c.LastShip; if (View.Result.Reason != Rules.SpaceEndReason.Destroyed) { for (int turns = 0; !_c.Ended && turns < 30 / Dt; turns++) yield return 0; GD.Print($"     seed {seed}: ends without a last ship ({View.Result.Reason})"); Check("then the card", _c.Ended, $"seed {seed}"); continue; }
+            var (_, ends, whose) = Fate(setup, (ulong)seed); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, ends - (whose < 0 ? 5 : 17)), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            Over(new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)), Any(2000, 16000), Any(-180, 180)); bool follows = seed % 3 == 0 && Mine().Any(); if (follows) { Hit(Key.F); } _at = new Vector2(Any(100, Size.X - 100), Any(100, Size.Y - 100)); Hit(Key.Space); bool said = false; for (int i = 0; i < 60 / Dt && View.Result == null; i++) { yield return 0; said |= _c.News.Any(n => n.StartsWith(whose == 0 ? "You have nothing left" : "Nothing they have left can hurt you. The")); }
+            Check("the battle ends", View.Result != null, $"seed {seed}: it should be over after {ends:0} s"); if (View.Result == null) continue; yield return 0; yield return 0; if (seed % 2 == 0) _c.Host.Paused = true; /* somebody stopped it in that very moment */ float over = View.Result.Tick * SpaceLog.Tenth; int ship = _c.LastShip; if (View.Result.Reason != Rules.SpaceEndReason.Destroyed) { for (int turns = 0; !_c.Ended && turns < 30 / Dt; turns++) yield return 0; GD.Print($"     seed {seed}: ends without a last ship ({View.Result.Reason})"); Check("then the card", _c.Ended, $"seed {seed}"); if (whose >= 0) Helpless(); continue; }
             int pictures = 0, bad = 0; string first = ""; float least = 1e9f, wide = _c.CardAt - EndWaits; bool grabs = seed % 5 == 4; for (int turns = 0; !_c.Ended && _c.Clock < _c.CardAt + 2 && turns < 60 / Dt; turns++)
             {
                 bool shoot = shots != "" && new[] { over + 1.5f, wide + 0.4f, _c.CardAt - 0.1f }.Any(t => Math.Abs(_c.Clock - t) < Dt * 0.51f); if (shoot) { GetViewport().Disable3D = false; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{shots}/{seed:00}-{_c.Clock - over:00.0}.png"); GetViewport().Disable3D = true; }
                 yield return 0; if (_c.Clock < over + 1.55f || _c.Ended) continue; pictures++; var p = _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[ship].Flight.Pose(_c.Clock).Origin); var line = SpaceOutline.Of(_c.Scene.Ships[ship].Kind, _c.Scene.Ships[ship].Flight.Pose(_c.Clock), _c.Scene.Cam.Position - _c.Scene.Ships[ship].Flight.Pose(_c.Clock).Origin).Select(q => _c.Scene.Cam.UnprojectPosition(q)).ToArray(); least = Math.Min(least, line.Max(q => line.Max(o => o.DistanceTo(q))) / Size.X);
-                if (p.X < 0.2f * Size.X || p.X > 0.8f * Size.X || p.Y < 0.08f * Size.Y || p.Y > _c.CardTop - 0.08f * Size.Y) { bad++; if (first == "") first = $"at {p} after {_c.Clock - over:0.0} s"; }
+                if (p.X < 0.2f * Size.X || p.X > 0.8f * Size.X || p.Y < 0.08f * Size.Y || p.Y > (_c.Clock < _c.CardAt - 1.5f * Dt ? 0.6f * Size.Y : _c.CardTop - 0.08f * Size.Y)) { /* the whole picture is free until the card comes */ bad++; if (first == "") first = $"at {p} after {_c.Clock - over:0.0} s"; }
             }
             GD.Print($"     seed {seed}: {_c.Scene.Ships[ship].Kind.Name} dies after {over:0} s, camera {(follows ? "with a ship" : "anywhere")}, {_c.Eye.Across:0} m across, shows {least:0.00} of the width, card {_c.CardAt - over:0.0} s later"); Check("the last ship is in the free part", pictures > 20 && bad == 0, $"seed {seed}: {bad} of {pictures} pictures without it, first {first}"); Check("it is a fifth of the picture long", least >= 0.195f, $"seed {seed}: {least:0.000}"); Check("then the card", _c.Ended, $"seed {seed}");
             if (shots != "") { GetViewport().Disable3D = false; yield return 0; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{shots}/{seed:00}-card.png"); GetViewport().Disable3D = true; }
             var was = _c.Eye.Look; foreach (int i in Pan(new Vector2(40, 10), 0.3f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; Check("the camera is the player's again", !_c.Eye.Follows && _c.Eye.Look.DistanceTo(was) > 50, $"seed {seed}: it went {_c.Eye.Look.DistanceTo(was):0} m, follows {_c.Eye.Follows}");
+            // a side that could hurt nobody any more: said when it happens, and the card does not claim that none of its ships is left. rule: m7-space-battle §15.3
+            void Helpless()
+            {
+                string card = _c.CardSays; int runs = View.Data == null ? 0 : _c.Log.Ships.Count(s => s.Hand == (whose == 0) && !_c.Log.Deaths.Any(d => d.Ship == s.Id)); GD.Print($"     seed {seed}: {card}"); Check("it is said when a side can hurt nobody any more", said, $"seed {seed}, side {whose}"); Check("the card knows who got away", runs > 0 && card.StartsWith(whose == 0 ? "You lost" : "You won") && card.Contains("got away. It took") && !card.Contains(" is left") && card.Split(" | ").Count(w => w.StartsWith("Got away")) == runs, $"seed {seed}, {runs} ships: {card}");
+            }
         }
     }
-    /// <summary>The same battle fought without a screen: when its first ship dies and when it ends, in seconds.</summary>
-    static (float Falls, float Ends) Fate(ulong seed)
+    /// <summary>The battle's own thread breaks while a battle runs: one message in the middle with the way back, and nothing after it.</summary>
+    IEnumerable<int> Broke()
     {
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); using var host = new SpaceHost(Rules.SpaceBattle.Create(Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), "first"), rules, seed, false, true), 0, new Rules.SimpleEnemy(1), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
-        if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); while (view.Result == null) { if (!Idles) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, view.Result.Tick * SpaceLog.Tenth);
+        int left = 0; _c.Leave += () => left++; Hit(Key.Space); foreach (int i in Wait(1)) yield return i; typeof(SpaceHost).GetField("_broken", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(_c.Host, new InvalidOperationException("made up by the check, with a text as long as those of the computer can be, so that it has to go on in a second line of the window"));
+        foreach (int i in Wait(1)) yield return i; var says = _c.FindChildren("*", "Button", true, false).OfType<Button>().Where(b => b.Text.Contains("Click to go back")).ToArray(); Check("one message", says.Length == 1 && says[0].Text.StartsWith("The battle broke off: made up"), $"{says.Length}: {string.Join(" / ", says.Select(b => b.Text))}"); if (says.Length != 1) yield break;
+        var box = says[0].GetGlobalRect(); Check("all of it is in the picture", GetViewportRect().Encloses(box), $"{box}"); if (Opt("shots", "") is { Length: > 0 } shots) { yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{shots}/broke.png"); }
+        foreach (int i in Go(() => box.GetCenter(), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; Check("a click leads back", left == 1, $"{left} times");
+    }
+
+    /// <summary>The same battle fought without a screen: when its first ship dies and when it ends, in seconds, and the side that had nothing left that could hurt an enemy, or -1.</summary>
+    static (float Falls, float Ends, int Helpless) Fate(string setup, ulong seed)
+    {
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); using var host = new SpaceHost(Rules.SpaceBattle.Create(Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), setup).Start(0, rules), rules, seed, false, true), 0, new Rules.SimpleEnemy(1), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
+        if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); while (view.Result == null) { if (!Idles) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, view.Result.Tick * SpaceLog.Tenth, view.Result.Reason == Rules.SpaceEndReason.Helpless ? 1 - view.Result.Winner : -1);
     }
     const float EndWaits = 4; static bool Idles => Opt("idle", "0") == "1"; // nobody leads the player's side: battles that are lost
 
@@ -258,7 +277,7 @@ public partial class SpaceFilm
     {
         int seed = (int)F("seed", 1), many = 0; for (; many < 4; seed++)
         {
-            var (falls, ends) = Fate((ulong)seed); if (ends - falls < 15) { GD.Print($"     seed {seed}: the first ship to die ends the battle, not used"); continue; }
+            var (falls, ends, _) = Fate("first", (ulong)seed); if (ends - falls < 15) { GD.Print($"     seed {seed}: the first ship to die ends the battle, not used"); continue; }
             RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = falls - 5, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; Hit(Key.Escape);
             var mid = Middle(); Over(mid.Length() < 500 ? new Vector3(6000, 0, 0) : mid.Normalized() * -4500, 2600, 0); Hit(Key.Space); for (int n = 0; n < 8 / Dt && _c.Fell.Count == 0; n++) yield return 0; Check("a ship dies out of the picture", _c.Fell.Count > 0, $"seed {seed}: it should at {falls:0.0} s"); if (_c.Fell.Count == 0) { many++; continue; }
             int ship = _c.Fell.Keys.First(); bool mine = !_c.Scene.Ships[ship].You; string words = _c.WordsOn(ship); yield return 0; yield return 0; bool Marked() => _c.EdgeMarks.Any(e => e.Ship == ship); Vector2 On() => _c.EdgeMarks.Where(e => e.Ship == ship).Select(e => e.At).DefaultIfEmpty(_at).First(); Vector2 Line() => _c.NewsLines.Where(l => l.Ship == ship).Select(l => l.Box.GetCenter()).DefaultIfEmpty(_at).First();

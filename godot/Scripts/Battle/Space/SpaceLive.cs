@@ -29,9 +29,9 @@ public sealed partial class SpaceLog
     public static (long X, long Y) Mm(Vector3 at) => ((long)MathF.Round(at.X * 1000), (long)MathF.Round(-at.Z * 1000));
 
     /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
-    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first)
+    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen)
     {
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = data.Params.CiwsSlugsPerSecond }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
         foreach (var r in scene.Rocks)
         {
             if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }

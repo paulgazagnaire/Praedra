@@ -79,7 +79,7 @@ public partial class SpaceCommand
         var head = new MarginContainer(); foreach (string side in new[] { "left", "right" }) head.AddThemeConstantOverride("margin_" + side, 12); head.AddThemeConstantOverride("margin_top", 6); var words = new VBoxContainer(); words.AddThemeConstantOverride("separation", 0); var first = new HBoxContainer(); first.AddChild(_name = Look.Words("", 32, Look.Text)); _name.SizeFlagsHorizontal = SizeFlags.ExpandFill; first.AddChild(_health = Look.Words("", Letters, Look.Muted)); words.AddChild(first); words.AddChild(_state = Look.Words("", Letters, Look.Muted)); head.AddChild(words); box.AddChild(head);
         box.AddChild(_marks = new SystemMarks { CustomMinimumSize = new Vector2(PanelWide, 122), MouseFilter = MouseFilterEnum.Ignore });
         var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 8); var room2 = new MarginContainer(); foreach (string side in new[] { "left", "right", "bottom" }) room2.AddThemeConstantOverride("margin_" + side, 12); room2.AddChild(keys); box.AddChild(room2);
-        Order("Stop", Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", Key.B, () => _backing = !_backing); Order("Defensive", Key.V, Behave);
+        Order("Stop", 96, Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", 100, Key.B, () => _backing = !_backing); Order("Defensive", 112, Key.V, Behave);
         var shows = new HBoxContainer(); shows.AddThemeConstantOverride("separation", 0); box.AddChild(shows); Switch("Sight", () => _sights = !_sights, () => _sights); Switch("Guns", () => _circles = !_circles, () => _circles); Switch("Ways", () => _ways = !_ways, () => _ways);
         _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 306;
 
@@ -91,9 +91,9 @@ public partial class SpaceCommand
         {
             var t = new Tick { Text = text, On = on, Press = press, CustomMinimumSize = new Vector2(PanelWide / 3f, 38) }; shows.AddChild(t); _ticks.Add(t);
         }
-        void Order(string text, Key key, Action press)
+        void Order(string text, float wide, Key key, Action press)
         {
-            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2((PanelWide - 40) / 3f, 60), ClipText = true, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeConstantOverride("line_spacing", -2); b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters);
+            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(wide, 60), ClipText = true, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeConstantOverride("line_spacing", -2); b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters);
             Lit(b, false); b.Pressed += press; keys.AddChild(b); _buttons[text] = b;
         }
         Control Framed(Control inside) { var p = new PanelContainer { MouseFilter = MouseFilterEnum.Stop }; p.AddThemeStyleboxOverride("panel", Look.Box(Look.Bg, Look.Line, 1, 1, 1, 1)); p.AddChild(inside); return p; }
@@ -119,7 +119,7 @@ public partial class SpaceCommand
         var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over && _page == null && !Opening; _list.Visible = !Over && _page == null && !Opening; _question.Visible = !Over && !Opening; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_health, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}" : ""); Set(_state, _chosen.Count == 1 ? ShieldWords(one) : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up * 1e5f).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
-            string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs);
+            string how = $"{BehaviourOf(one)}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs);
         }
         string help = Help(); bool fresh = _help.Text != help; if (fresh) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; Under();
         // between the list and the panel; when there is no room for one line, it takes two
@@ -190,8 +190,8 @@ public partial class SpaceCommand
     {
         foreach (var r in _rows) if (Over(r)) return $"Click: choose the {r.Title}. Double click: go there and follow it."; if (!_panel.Visible) return ""; foreach (var (name, b) in _buttons) if (Over(b)) return name switch
         {
-            "Stop" => "Stop: it brakes and then holds its place.", "Back up" => "Back up: press, then tap where it should go. It flies there backwards, its bow stays where it looks now.",
-            _ => $"{(_view.Ship(_chosen[0])?.Behaviour switch { Rules.SpaceBehaviour.Aggressive => "Aggressive: attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive: holds its fire.", _ => "Defensive: keeps its place and fires at everything in reach." })} Press to change.",
+            "Stop" => "Stop: it brakes and then holds its place.", "Back up" => "Back up: press, then tap where it should go. It flies there stern first. For a place behind it the bow stays where it looks now.",
+            _ => $"{(BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive: attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive: holds its fire.", _ => "Defensive: keeps its place and fires at everything in reach." })} Press to change.",
         };
         foreach (var t in _ticks) if (Over(t)) return t.Text switch { "Sight" => "The thin grey line: how far it sees. Behind rocks and in gas it sees nothing.", "Guns" => $"The circles: how far each of its guns reaches.{(_view.Ship(_chosen[0]) is { } s && s.Class.Batteries.Any(b => b.Gun == Rules.GunKind.Ciws) ? " CIWS cannot hurt a ship while its shield is up." : "")}", _ => "The lines: where your ships are going." };
         if (!Over(_marks)) return ""; var on = _marks.GetGlobalTransform().AffineInverse() * Pointer; return _marks.PartAt(on) switch

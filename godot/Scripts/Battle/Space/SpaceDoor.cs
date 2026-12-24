@@ -51,5 +51,8 @@ public partial class SpaceDoor : Control
         AddChild(SpaceHelp.Middle(box, () => Tall));
     }
 
-    void Controls() { Control page = null; page = SpaceHelp.Middle(SpaceHelp.Controls(SpaceHelp.Square("Close", () => page.QueueFree())), () => Tall); AddChild(page); }
+    Control _page;
+    void Controls() => AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(SpaceHelp.Square("Close", Close)), () => Tall));
+    void Close() { _page.QueueFree(); _page = null; }
+    public override void _UnhandledKeyInput(InputEvent e) { if (e is not InputEventKey { PhysicalKeycode: Key.Escape, Pressed: true, Echo: false }) return; GetViewport().SetInputAsHandled(); if (_page != null) Close(); else Back?.Invoke(); }
 }
