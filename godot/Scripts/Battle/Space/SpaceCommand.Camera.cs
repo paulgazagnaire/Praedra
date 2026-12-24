@@ -110,10 +110,10 @@ public partial class SpaceCommand
     /// <summary>For the check: the ship the camera went to when the battle was decided, and when the card comes.</summary>
     public int LastShip => _last1; public float CardAt => _cardAt; public float CardTop => CardFrom;
 
-    /// <summary>The battle is decided (point 1): list and panel are gone, nobody gives orders any more, and the camera glides to the ship that counted: the biggest one that has fallen within the last seconds, for it is still breaking up. When the battle ends because the others got away, the camera is with the right one already, or the player has it (68-camera-and-last-points, A3).</summary>
+    /// <summary>The battle is decided (point 1): list and panel are gone, nobody gives orders any more, and the camera glides to the ship that counted: the biggest one that has fallen within the last quarter of a minute, whatever ended the battle: a side that can hurt nobody any more gives up so long after its last big ship (68-camera-and-last-points, A3 and A7).</summary>
     void Finale()
     {
-        float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = shown; if (_view.Result.Reason == Rules.SpaceEndReason.Destroyed) _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown);
+        float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown);
         _cardAt = at + EndWaits; if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Kind.Length) + EndWaits); if (_last1 != shown) ToWreck(_last1);
     }
 }
