@@ -287,7 +287,7 @@ public partial class SpaceCommand
     /// <summary>The ship as it will lie at the end of its way.</summary>
     void Rest(Rules.Plan plan, int ship, bool full, float strong)
     {
-        var at = Place(plan.Rest); float nose = Deg(OrderOf(ship)?.Facing ?? plan.Rest.H); if (at.DistanceTo(_s.Ships[ship].Flight.Place(_clock)) < 30 && Math.Abs(Mathf.AngleDifference(Mathf.DegToRad(nose), Mathf.DegToRad(_s.Ships[ship].Flight.Nose(_clock)))) < 0.03f) return; Lies(ship, at, nose, !Retreats(ship) ? Arrives(plan) : Goes(ship) is { Counts: false, Seconds: >= 0 } going ? going.Words : null, full, strong);
+        var at = Place(plan.Rest); float nose = Deg(OrderOf(ship)?.Facing ?? plan.Rest.H); if (at.DistanceTo(_s.Ships[ship].Flight.Place(_clock)) < 30 && Math.Abs(Mathf.AngleDifference(Mathf.DegToRad(nose), Mathf.DegToRad(_s.Ships[ship].Flight.Nose(_clock)))) < 0.03f) return; Lies(ship, at, nose, !Retreats(ship) ? Arrives(plan) : Goes(ship) is { Counts: false, Seconds: >= 0 } going && !NearlyOut(ship) ? going.Words : null, full, strong);
     }
 
     readonly List<(int Ship, Vector3 At)> _lying = new();
