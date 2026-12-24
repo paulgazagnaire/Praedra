@@ -72,7 +72,7 @@ public class SpaceHuntTests
     [InlineData(641, 2148, 80, 5469, 2309, 5898, 155, 28)]
     public void ARockBesideItDoesNotHoldItForGood(int x, int y, int h, int friendX, int friendY, int foeX, int foeY, int foeH)
     {
-        var b = Fight(Quiet, 1, Free(Scene("first")), At("Mandate", x, y, h), At("Writ", friendX, friendY, 0), At("Rake", foeX, foeY, foeH));
+        var b = Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100 }), 1, Free(Scene("first")), At("Mandate", x, y, h), At("Writ", friendX, friendY, 0), At("Rake", foeX, foeY, foeH));
         b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive));
         Run(b, 1);
         b.Submit(SpaceOrder.Attack(0, 2));
