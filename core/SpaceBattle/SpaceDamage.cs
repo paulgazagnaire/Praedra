@@ -23,19 +23,22 @@ public static class SpaceDamage
     /// <summary>Hull in thousandths of the full hull.</summary>
     public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
 
-    /// <summary>What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield, or no more than the deflection.</summary>
-    public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp)
+    /// <summary>
+    /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield or on armour, or no more than the deflection.
+    /// At the bare engines of an armoured ship CIWS does its damage to them. rule: m7-space-battle §12.6, §12.10
+    /// </summary>
+    public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp, bool atEngines = false)
     {
-        if (!shieldUp) return shotMilli * w.VsHull / Milli.One;
+        if (!shieldUp) return w.Gun == GunKind.Ciws && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
         if (w.Gun == GunKind.Ciws) return 0;
         long x = shotMilli * w.VsShield / Milli.One;
         return x <= target.DeflectionMilli ? 0 : x;
     }
 
-    /// <summary>One shell lands: what the shield loses, what the hull loses, or it bounces. rule: m7-space-battle §12.6</summary>
+    /// <summary>One shell lands: what the shield loses, what the hull loses, or it bounces. What CIWS does to an armoured hull is for its engines, if anything. rule: m7-space-battle §12.6, §12.10</summary>
     public static (long Shield, long Hull, bool Bounced) Strike(SpaceWeapon w, long damage, int percent, SpaceClass target, long shield)
     {
-        long hull = damage * w.VsHull / Milli.One * percent / 100;
+        long hull = damage * w.Vs(target) / Milli.One * percent / 100;
         if (shield <= 0) return (0, hull, false);
         long x = damage * w.VsShield / Milli.One;
         if (w.Gun == GunKind.Ciws || x <= target.DeflectionMilli) return (0, 0, true);
@@ -51,28 +54,28 @@ public static class SpaceDamage
     public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
 
     /// <summary>Damage a second of one side against a target, hit chance counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
-    public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0)
+    public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false)
     {
         long sum = 0;
         foreach (var b in by.Class.Batteries)
         {
             if (b.Arc != arc || b.ReachMm < reachMm) continue;
             var w = data.Weapon(b.Gun);
-            long v = Worth(w, b.ShotMilli, target.Class, target.ShieldUp);
+            long v = Worth(w, b.ShotMilli, target.Class, target.ShieldUp, atEngines);
             if (v <= 0) continue;
             sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * w.HitMilli[(int)target.Class.Size] / Milli.One * 10 / b.ReloadTicks);
         }
         return sum;
     }
 
-    /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each. rule: m7-space-battle §11.7 (Today)</summary>
+    /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each, its engines counted. rule: m7-space-battle §11.7 (Today)</summary>
     public static long Threat(SpaceData data, in Fighting ship, IEnumerable<Fighting> to)
     {
         long sum = 0, cost = 0;
         foreach (var t in to)
         {
             long best = 0;
-            foreach (var arc in new[] { GunArc.Bow, GunArc.Port, GunArc.Starboard }) best = Math.Max(best, PerSecond(data, ship, arc, t));
+            foreach (var arc in new[] { GunArc.Bow, GunArc.Port, GunArc.Starboard }) best = Math.Max(best, PerSecond(data, ship, arc, t, atEngines: true));
             sum += t.Class.Cost * best; cost += t.Class.Cost;
         }
         return cost == 0 ? 0 : sum / cost;

@@ -157,7 +157,7 @@ public class SpaceGunTests
         var all = Nailed(b, 40, () => b.Ships[2].Shield = 0).OfType<TurnFired>().Where(f => f.Ship == 0).ToList();
         Assert.NotEmpty(all);
         Assert.All(all, f => Assert.Equal(2, f.Target));
-        all = Nailed(b, 60, () => b.Ships[1].Shield = b.Ships[2].Shield = 0).OfType<TurnFired>().Where(f => f.Ship == 0 && f.Tick > 50).ToList();
+        all = Nailed(b, 60, () => { b.Ships[1].Shield = 0; b.Ships[2].Shield = b.Ships[2].Class.ShieldMilli; }).OfType<TurnFired>().Where(f => f.Ship == 0 && f.Tick > 50).ToList();
         Assert.NotEmpty(all);
         Assert.All(all, f => Assert.Equal(1, f.Target));
     }
@@ -309,7 +309,8 @@ public class SpaceGunTests
                 var r = Activator.CreateInstance(rec)!;
                 rec.GetField("A")!.SetValue(r, units.First(x => x != v)); rec.GetField("W")!.SetValue(r, was); rec.GetField("Dmg")!.SetValue(r, damage); rec.GetField("Pct")!.SetValue(r, (long)percent);
                 list.Add(r);
-                var (sh, hu, bounce) = SpaceDamage.Strike(SpaceData.Default.Weapon(gun), damage, percent, c, mine);
+                var weapon = SpaceData.Default.Weapon(gun);
+                var (sh, hu, bounce) = SpaceDamage.Strike(weapon with { VsThin = weapon.VsHull }, damage, percent, c, mine); // it knew no armour
                 if (sh > 0 && hu > 0) broke++;
                 mine -= sh; lost += hu; if (bounce) off++;
             }

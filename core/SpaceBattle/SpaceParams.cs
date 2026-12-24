@@ -91,6 +91,11 @@ public sealed record SpaceParams
     public int WayPercent { get; init; } = 20;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
     public int DartPercent { get; init; } = 60;
+    /// <summary>
+    /// A small ship behind an armoured target flies round and round there: 100 = a circle, 150 = one and a half times as wide across the stern as deep; 0 = to and fro
+    /// across the stern, bow first one way and stern first the other. Admiral (63). rule: m7-space-battle §10.10
+    /// </summary>
+    public int SternLoopPercent { get; init; } = 100;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
     public int LieStillTicks { get; init; } = 600;
     /// <summary>A small ship that holds up a bigger friend clears its way for so long. Admiral (47). rule: m7-space-battle §10.8</summary>
@@ -137,6 +142,14 @@ public sealed record SpaceParams
     public int ShieldPauseVolleyTicks { get; init; } = 200;
     /// <summary>One roll for a system each time this share of the full hull is lost. Review. rule: m7-space-battle §12.8</summary>
     public int SystemRollHullPercent { get; init; } = 16;
+    /// <summary>CIWS does this share of its damage to the hull of a ship without armour. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
+    public int CiwsThinPercent { get; init; } = 100;
+    /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
+    public int EngineBitePoints { get; init; } = 100;
+    /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
+    public int HelplessTicks { get; init; } = 150;
+    /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
+    public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 

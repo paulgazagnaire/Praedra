@@ -105,6 +105,8 @@ internal sealed class Mover
     public bool Standing { get; }
     /// <summary>One of our own: it tells where it goes.</summary>
     public bool Friend { get; private init; }
+    /// <summary>Its engines are shot out: it flies straight on and cannot brake for anybody.</summary>
+    public bool Drifts { get; private init; }
 
     private Mover(int id, SpaceClass c, in Motion now, Plan? plan, int tick, bool settled, Motion[]? guess)
     {
@@ -126,6 +128,9 @@ internal sealed class Mover
         if (g.Length > 0) { g[^1].VX = 0; g[^1].VY = 0; }
         return new Mover(id, c, now, null, 0, false, g);
     }
+
+    /// <summary>A ship without engines, of either side.</summary>
+    public static Mover Drifting(int id, SpaceClass c, in Motion now) => new(id, c, now, null, 0, now.Speed == 0, null) { Drifts = now.Speed > 0 };
 
     private static Motion[]? Braking(SpaceClass c, Motion m)
     {
@@ -150,7 +155,7 @@ internal sealed class Mover
     /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
     public void AddTo(ref StateMark h)
     {
-        h.Add(Id); h.Add(_now); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
+        h.Add(Id); h.Add(_now); h.Add(Drifts ? 1 : 0); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
         if (_guess.Length > 0) { h.Add(_guess[0]); h.Add(_guess[^1]); }
     }
 
@@ -166,6 +171,12 @@ internal sealed class Mover
             var m = _plan.Frames[last].M;
             int on = Math.Min(i - last, GoesOnTicks);
             m.X += on * m.VX; m.Y += on * m.VY;
+            return m;
+        }
+        if (Drifts)
+        {
+            var m = _now;
+            m.X += Math.Min(k, Planner.LongestFlight) * m.VX; m.Y += Math.Min(k, Planner.LongestFlight) * m.VY;
             return m;
         }
         return _guess.Length == 0 ? _now : _guess[Math.Min(k, _guess.Length) - 1];
@@ -196,6 +207,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public int? WayPercent { get; init; }
     /// <summary>Escort: the enemy that decides on which side of the friend the place is, as far as its side knows. rule: m7-space-battle §8 (Escort)</summary>
     public Mover? Threat { get; init; }
+    /// <summary>A small ship that attacks an armoured one: its place behind it. rule: m7-space-battle §10.10</summary>
+    public Post Stern { get; init; }
     /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>
     public bool Plain { get; init; }
     /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>
