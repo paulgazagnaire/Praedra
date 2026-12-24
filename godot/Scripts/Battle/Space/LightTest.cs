@@ -19,9 +19,9 @@ public partial class LightTest : Control
     public event Action Done;
 
     const float Settle = 0.5f, Measure = 3f, HeatSeconds = 60f, Goal = 60f, TurnSpeed = 8f; // seconds, pictures a second, degrees a second
-    const string Today = "gl_compatibility", Report = "user://praedra-speed-test.txt";
-    static readonly string[] Modes = { Today, "mobile", "forward_plus" };
-    static string ModeName(string m) => m switch { Today => "Compatibility (today)", "mobile" => "Mobile", _ => "Forward+" };
+    const string Report = "user://praedra-speed-test.txt";
+    string Today; string[] Modes; // the mode this game draws in comes first, then the others
+    string ModeName(string m) => (m switch { "gl_compatibility" => "Compatibility", "mobile" => "Mobile", _ => "Forward+" }) + (m == Today ? " (today)" : "");
 
     sealed record Case(string Key, string What, SpaceParts Parts, bool Field);
     sealed record Row(double Avg, double Slow, double OwnMs, double GpuMs, int Pictures, long Draws, long Triangles);
@@ -55,6 +55,7 @@ public partial class LightTest : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); FocusMode = FocusModeEnum.All; GrabFocus();
         var args = OS.GetCmdlineUserArgs(); _child = args.Contains("--light-test-child"); _fast = args.Contains("--light-test-fast"); _quit = args.Contains("--light-test-quit"); int st = Array.IndexOf(args, "--light-test-stills"); if (st >= 0) _stills = args[st + 1]; _mode = RenderingServer.GetCurrentRenderingMethod();
+        Today = _child ? ProjectSettings.GetSettingWithOverride("rendering/renderer/rendering_method").AsString() : _mode; Modes = new[] { "gl_compatibility", "mobile", "forward_plus" }.OrderBy(m => m != Today).ToArray();
         _asked = _child ? args.SkipWhile(a => a != "--light-test-child").Skip(1).FirstOrDefault() ?? _mode : _mode; if (_asked != _mode) { Tell("cannot", _asked); GetTree().Quit(); SetProcess(false); return; } // Godot fell back to another mode
         if (_child) Tell("started", _mode); // the first sign of life: opening the game and its first shaders can take a long time on a computer that never did it
         _oldMode = GetWindow().Mode; _oldVsync = DisplayServer.WindowGetVsyncMode(); if (!args.Contains("--light-test-window")) GetWindow().Mode = Window.ModeEnum.Fullscreen;

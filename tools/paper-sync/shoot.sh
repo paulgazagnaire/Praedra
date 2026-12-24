@@ -1,6 +1,7 @@
 #!/bin/bash
 # shoot.sh OUT_DIR [names...]: the game states of the Paper frames, each as a 2x screenshot (NAME.png), what every control draws
 # (NAME.json, --dump-ui) and the map alone (NAME.map.png). Needs xvfb-run and GODOT (the Godot 4.7.1 mono binary); never run two at once.
+# It draws in the game's own mode, Mobile (apt-get install -y mesa-vulkan-drivers); MODE=gl_compatibility draws in the older one, to compare.
 set -u
 G=${GODOT:?set GODOT to the Godot 4.7.1 mono binary}
 O=$(realpath -m "$1"); shift; mkdir -p "$O"
@@ -9,9 +10,9 @@ ONLY=("$@")
 want() { [ ${#ONLY[@]} -eq 0 ] && return 0; for w in "${ONLY[@]}"; do [ "$w" = "$1" ] && return 0; done; return 1; }
 shot() {
   name=$1; shift; want "$name" || return 0
-  timeout 240 xvfb-run -a -s "-screen 0 2880x1620x24" "$G" --path . --rendering-driver opengl3 --resolution 2880x1620 -- \
+  timeout 240 xvfb-run -a -s "-screen 0 2880x1620x24" "$G" --path . --rendering-method "${MODE:-mobile}" --resolution 2880x1620 -- \
     --screenshot "$O/$name.png" 40 --dump-ui "$O/$name.json" "$@" >"$O/$name.log" 2>&1
-  echo "$name $? $(test -f "$O/$name.json" && echo ok || echo MISSING)"
+  echo "$name $? $(test -f "$O/$name.json" && echo ok || echo MISSING) $(grep -om1 'Forward Mobile\|Compatibility -' "$O/$name.log")" # the mode it really drew in
 }
 H="--newgame --side Hand --seed 1"
 shot fleet-command $H --window fleet Charter:Command
