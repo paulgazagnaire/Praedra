@@ -98,9 +98,10 @@ public partial class SpaceEdge : Node3D
     }
 
     /// <summary>Works the bank out, once for all battles.</summary>
-    public static void Prepare()
+    public static void Prepare() { lock (_parts) if (_parts.Count == 0) Make(); }
+    static void Make()
     {
-        if (_parts.Count > 0) return; MakeDeck();
+        MakeDeck();
         // rings of corners: close together on the slope, wide apart far out; sixteen pieces, so that only those in the picture are drawn
         const int Around = 768, Pieces = 16, Wide = Around / Pieces; const float Solid = Foot + 62; var rings = new System.Collections.Generic.List<float>(); int slope = 0;
         for (float r = Foot; r < 1500;) { rings.Add(r); if (r >= Solid && slope == 0) slope = rings.Count - 1; r += r < Foot + 60 ? 1.8f : Math.Max(1.8f, (r - Foot - 57) * 0.55f); }

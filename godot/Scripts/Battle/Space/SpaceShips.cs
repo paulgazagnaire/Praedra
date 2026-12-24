@@ -28,6 +28,8 @@ public static class SpaceShips
         public float SunStrength; public Color Mean; public int Triangles;
         public Vector4[] DarkFrom, DarkTo; public Vector2 Hot; public Vector4 Paint;
         public float Length => Size.Z;
+        /// <summary>How wide its wake is on the gas (units).</summary>
+        public float Wake => Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(Size.X / SpaceLook.Unit * 0.4f, 1.4f, 7) };
     }
 
     static readonly Dictionary<string, Kind> _kinds = new(StringComparer.Ordinal);
@@ -37,8 +39,7 @@ public static class SpaceShips
 
     public static Kind Get(string cls)
     {
-        if (_kinds.TryGetValue(cls, out var k)) return k;
-        return _kinds[cls] = Load(cls);
+        lock (_kinds) return _kinds.TryGetValue(cls, out var k) ? k : _kinds[cls] = Load(cls);
     }
 
     static JsonDocument _index;

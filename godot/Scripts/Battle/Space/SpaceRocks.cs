@@ -55,12 +55,12 @@ public static class SpaceRocks
     public static ArrayMesh Mesh(int shape, Vector3 stretch, int detail, bool flat = false)
     {
         var key = (shape, stretch, detail, flat);
-        if (_made.TryGetValue(key, out var m)) return m;
+        ArrayMesh m; lock (_made) if (_made.TryGetValue(key, out m)) return m;
         var (v, n, ix) = Build(shape, detail, stretch, flat);
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max);
         arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = n; if (ix != null) arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
         m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
-        return _made[key] = m;
+        lock (_made) return _made[key] = m;
     }
 
     /// <summary>How far a rock of radius 1 really reaches to the side, turned as it lies.</summary>
@@ -149,8 +149,7 @@ public static class SpaceRocks
     /// <summary>Builds every shape a list of rocks needs at once, on all cores.</summary>
     public static void Prepare(IEnumerable<Rock> rocks)
     {
-        var need = rocks.Select(r => (r.Shape, r.Stretch, Detail(r.Size))).Distinct().Where(k => !_made.ContainsKey((k.Shape, k.Stretch, k.Item3, false))).ToList();
-        foreach (var k in need) Mesh(k.Shape, k.Stretch, k.Item3);
+        foreach (var k in rocks.Select(r => (r.Shape, r.Stretch, Detail(r.Size))).Distinct()) Mesh(k.Shape, k.Stretch, k.Item3);
     }
 
     /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.

@@ -32,7 +32,7 @@ public partial class SpaceStill : Control
         if (Opt("outlines", "") is { Length: > 0 } outlines) { System.IO.File.WriteAllText(outlines, _s.Outlines()); System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(outlines, "json"), _s.Looks()); GetTree().Quit(); SetProcess(false); return; }
         _frozen = step < 7; _s.Now = F("time", 30.9f); GD.Print(_s.Measured());
         _s.Set(new SpaceParts(step, !off.Contains("gas"), !off.Contains("dots"), !off.Contains("specks"), !off.Contains("shadows"), !off.Contains("glow"), !off.Contains("edges"), !off.Contains("firelight"), F("sharp", 1)));
-        if (off.Contains("ships")) _s.Bare = true;
+        if (off.Contains("ships")) _s.MakeBare();
         if (Opt("paint", "") is { Length: > 0 } paint) if (paint == "3") _s.PaintCloud(); else _s.Paint(paint == "2");
         _across = F("across", 0); _s.Slant = F("slant", SpaceLook.Slant); _pace = F("pace", 1 / 30f); _start = _s.Now; if (Opt("look", "") is { Length: > 0 } look) { var l = look.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); _s.Look = new Vector3(l[0], 0, l[1]); }
         if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }

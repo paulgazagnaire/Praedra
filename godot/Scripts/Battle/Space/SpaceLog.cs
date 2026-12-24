@@ -83,7 +83,10 @@ public sealed class SpaceFlight
 
     public SpaceFlight(SpaceLog log, int ship)
     {
-        Ship = log.Ships[ship]; _r = log.Rows[ship]; _dt = log.Tick;
+        Ship = log.Ships[ship]; _r = (SpaceLog.Row[])log.Rows[ship].Clone(); _dt = log.Tick;
+        // where it is not there (yet, or no more) it waits at its nearest place, so that nothing of it is ever drawn from the middle of the field
+        int first = Array.FindIndex(_r, r => r.There), last = Array.FindLastIndex(_r, r => r.There); if (first < 0) first = last = 0;
+        for (int k = 0; k < _r.Length; k++) if (!_r[k].There) { var near = _r[Math.Clamp(k, first, last)]; _r[k] = near with { There = false, Speed = default, Swing = 0, Main = 0, Jet = 0 }; }
         for (int k = 1; k < _r.Length; k++)
         {
             if (_r[k].Main <= 0) continue; int a = k, full = k; for (; k < _r.Length && _r[k].Main > 0; k++) if (_r[k].Main >= 0.85f * _r[full].Main) full = k;

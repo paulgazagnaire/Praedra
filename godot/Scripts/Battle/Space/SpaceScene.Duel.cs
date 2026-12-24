@@ -29,7 +29,7 @@ public partial class SpaceScene
                 var p = s.World(k.Engines[i]);
                 Fx.Flame(p + f * 0.12f * U, p - f * (len + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
             }
-            float w = k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) };
+            float w = k.Wake;
             if (Parts.FireLight) Field.Light(s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f) * light, Math.Max(4.5f, w * 2.1f) * U * (1 + 0.5f * flare));
         }
         if (Painted) return;
@@ -81,7 +81,7 @@ public partial class SpaceScene
     /// in the target pictures, because its length is what shows how fast the ship goes.</summary>
     void Wake(SpaceShip s, float t)
     {
-        const float U = SpaceLook.Unit; const int N = 40; const float Slow = 0.6f; var k = s.Kind; var fl = s.Flight; float w = (k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) }) * U, top = Math.Max(20, fl.Ship.TopSpeed), most = 22 * w / top / Slow;
+        const float U = SpaceLook.Unit; const int N = 40; const float Slow = 0.6f; var k = s.Kind; var fl = s.Flight; float w = k.Wake * U, top = Math.Max(20, fl.Ship.TopSpeed), most = 22 * w / top / Slow;
         Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; var way = s.Forward;
         for (int i = 0; i < N; i++)
         {

@@ -37,22 +37,25 @@ public static class SpaceLook
     public static Shader Shader(string name, params string[] without)
     {
         string key = name + "|" + string.Join(",", without);
-        if (_shaders.TryGetValue(key, out var s)) return s;
-        s = GD.Load<Shader>("res://Scripts/Battle/Space/" + name + ".gdshader");
-        if (without.Length > 0)
+        lock (_shaders) // a battle may be worked out beside the window while the window asks for a shader
         {
-            string code = s.Code; int at = code.IndexOf("shader_type", StringComparison.Ordinal); at = code.IndexOf('\n', at) + 1;
-            foreach (string d in without) code = code.Insert(at, "#define " + d + "\n");
-            s = new Shader { Code = code };
+            if (_shaders.TryGetValue(key, out var s)) return s;
+            s = GD.Load<Shader>("res://Scripts/Battle/Space/" + name + ".gdshader");
+            if (without.Length > 0)
+            {
+                string code = s.Code; int at = code.IndexOf("shader_type", StringComparison.Ordinal); at = code.IndexOf('\n', at) + 1;
+                foreach (string d in without) code = code.Insert(at, "#define " + d + "\n");
+                s = new Shader { Code = code };
+            }
+            return _shaders[key] = s;
         }
-        return _shaders[key] = s;
     }
 
     // ---------------------------------------------------------------- noise pictures
 
-    static ImageTexture _gas, _noise;
-    public static ImageTexture GasMap => _gas ??= Picture(2048, MakeGas());
-    public static ImageTexture Noise => _noise ??= Picture(512, MakeNoise());
+    static readonly Lazy<ImageTexture> _gas = new(() => Picture(2048, MakeGas())), _noise = new(() => Picture(512, MakeNoise()));
+    public static ImageTexture GasMap => _gas.Value;
+    public static ImageTexture Noise => _noise.Value;
 
     static ImageTexture Picture(int n, byte[] rgba)
     {

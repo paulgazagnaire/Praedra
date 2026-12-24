@@ -46,7 +46,7 @@ public partial class SpaceScene : Node3D
     public Vector3 Look;
     public bool Painted { get; private set; }
     /// <summary>Only the place itself: no ships, lines or fire (to measure its colours).</summary>
-    public bool Bare { set { _firstShips.Visible = _moreShips.Visible = _lines.Visible = _linesAll.Visible = Fx.Visible = !value; if (value) { Ships.Clear(); _bare = true; } } }
+    public void MakeBare() { _firstShips.Visible = _moreShips.Visible = _lines.Visible = _linesAll.Visible = Fx.Visible = false; Ships.Clear(); _bare = true; } // for good: the ships do not come back
     bool _bare;
     /// <summary>Seconds of the scene's own clock.</summary>
     public float Now = 30;
@@ -325,7 +325,7 @@ public partial class SpaceScene : Node3D
             var p = s.World(k.Engines[i]);
             Fx.Flame(p + f * 0.12f * U, p - f * len * U, half * U, SpaceLook.Engine * b * 0.7f, 0.13f * i + 0.31f + s.Phase); Fx.Glow(p - f * 0.15f * U, half * 3.0f * U, SpaceLook.Engine * b * 0.36f, 0.9f, 27);
         }
-        var stern = s.World(new Vector3(0, 0, k.Length * 0.5f)); float w = k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) };
+        var stern = s.World(new Vector3(0, 0, k.Length * 0.5f)); float w = k.Wake;
         if (Parts.FireLight) Field.Light(stern - f * len * 0.3f * U, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f), Math.Max(4.5f, w * 2.1f) * U);
         Field.Wake(s.Node.Position - f * k.Length * 0.3f, f, w * U, k.Name == "Rake" ? 0.4f : 1);
     }
