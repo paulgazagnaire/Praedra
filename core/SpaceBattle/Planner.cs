@@ -740,6 +740,17 @@ internal sealed class Planner
         return way;
     }
 
+    /// <summary>How long the shortest way round the rocks to a place is; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public long? WayLength(SpaceClass c, in Motion from, (long X, long Y) to)
+    {
+        long lines = 0, x = from.Xmm, y = from.Ymm, length = 0;
+        var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
+        Steps += lines / LinesPerStep;
+        if (found.Count == 0) return null;
+        for (int i = 0; i < found[0].X.Length; i++) { length += SpaceMath.Length(found[0].X[i] - x, found[0].Y[i] - y); (x, y) = (found[0].X[i], found[0].Y[i]); }
+        return length;
+    }
+
     /// <summary>
     /// The place asked for, or the nearest one off the rocks and on the field that a way leads to: between a rock and the edge there may be a hole that is shut in
     /// all round. Ships move, so they do not count. rule: m7-space-battle §8 (Move)

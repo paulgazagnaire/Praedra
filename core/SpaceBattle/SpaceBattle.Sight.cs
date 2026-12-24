@@ -128,7 +128,13 @@ public sealed partial class SpaceBattle
         if (!Data.Params.Guns) return; // flights alone have no end
         bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
         if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
-        if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
+        if (!hand || !collective)
+        {
+            // the last one of the side that has lost has left: it has given up the field. rule: m7-space-battle §19.5
+            bool left = _ships.Any(s => s.Left && s.Tally.GoneAt == Tick && !(s.Side == 0 ? hand : collective));
+            Finish(hand ? 0 : collective ? 1 : -1, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
+            return;
+        }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
         foreach (var s in _ships)
             foreach (var t in _ships)
@@ -143,14 +149,14 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
-            foreach (var s in _ships) if (!s.Gone && s.Side == side) Tell(new ShipGotAway(Tick, s.Id), AllSides);
+            foreach (var s in _ships) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(1 - side, SpaceEndReason.Helpless);
             return;
         }
         if (Tick - _couldMeet >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
-            int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);
+            int Lost(int side) => _ships.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
             Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
         }
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
