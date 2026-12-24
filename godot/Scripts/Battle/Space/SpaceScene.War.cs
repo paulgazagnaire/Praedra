@@ -26,7 +26,7 @@ public partial class SpaceScene
         return (fires, noFlash, lands, noHit);
     }
     /// <summary>For the check of the close-in guns (order 60).</summary>
-    public (float Circle, float Jump, float Twice, int Many) Streams() => _war.Streams();
+    public (float Circle, float Jump, float Twice, int Many) Streams() => _war.Streams(); public string WorstAim => _war.Worst;
     /// <summary>For the count: the same picture without the guns, so that it can be seen what an event really puts into it.</summary>
     public bool Mute;
     /// <summary>For measuring: only this shot is drawn (0: all).</summary>

@@ -158,7 +158,7 @@ public partial class SpaceFilm
     IEnumerable<int> Streams()
     {
         Hit(Key.Space); foreach (int i in Wait(F("for", 60))) yield return i; var (circle, jump, twice, many) = _c.Scene.Streams(); GD.Print($"{many} streams: 80% of the slugs within {circle:0.0} m a kilometre away, the aim jumps by {jump:0.00} degrees at most, two turns of one gun at once for {twice:0.00} s");
-        Check("80% within 8 m, give or take 1", circle is > 7 and < 9, $"{circle}"); Check("the aim never jumps by more than 2 degrees from one tick to the next", many > 0 && jump <= 2, $"{jump}, {many} streams"); Check("no gun fires two turns at once", twice < 0.01f, $"{twice}");
+        Check("80% within 8 m, give or take 1", circle is > 7 and < 9, $"{circle}"); Check("the aim never jumps by more than 2 degrees from one tick to the next", many > 0 && jump <= 2, $"{jump}, {many} streams; {_c.Scene.WorstAim}"); Check("no gun fires two turns at once", twice < 0.01f, $"{twice}");
     }
 
     /// <summary>

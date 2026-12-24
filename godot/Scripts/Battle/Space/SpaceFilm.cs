@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
@@ -92,6 +92,8 @@ public partial class SpaceFilm : Control
 
     /// <summary>Nobody gives an order: the battle is only started.</summary>
     IEnumerable<int> Watch() { foreach (int i in Wait(F("still", 0.2f))) yield return i; Hit(Key.Space); foreach (int i in Wait(900)) yield return i; }
+    /// <summary>The camera with one of the player's ships (F) and nobody's hand in the picture: ship=0; with led=1 the script fights the battle.</summary>
+    IEnumerable<int> Follows() { _at = new Vector2(-50, -50); foreach (int i in Choose(Own((int)F("ship", 0)))) yield return i; Hit(Key.F); Hit(Key.Space); for (; ; ) yield return 0; }
     /// <summary>Two ships in the middle of the picture and nobody's hand in it: pair=1,3 across=10000 turn=0; fps=60 for a film of so many pictures a second.</summary>
     IEnumerable<int> Duel()
     {

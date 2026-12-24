@@ -273,6 +273,8 @@ public partial class SpaceScene : Node3D
         _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
     }
 
+    /// <summary>Metres in a pixel of a picture 1,080 high, in its middle.</summary>
+    public float Metre => 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / 1080;
     /// <summary>For stills that are only a cut from a bigger picture: how many pixels wide that one is, so that lines and dots are as thick as there (0: the picture is whole).</summary>
     public float CutFrom;
     float Wide => CutFrom > 0 ? CutFrom : Size().X;

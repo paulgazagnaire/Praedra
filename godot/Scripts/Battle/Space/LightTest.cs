@@ -46,7 +46,7 @@ public partial class LightTest : Control
     readonly Dictionary<(string mode, string key), Row> _rows = new(); readonly Dictionary<string, string> _failed = new(StringComparer.Ordinal);
     readonly List<Case> _cases = Cases(); readonly List<double> _times = new(), _own = new(), _gpu = new();
     string _mode, _asked; bool _child, _fast, _quit; string _stills; SpaceScene _scene; Label _line; ColorRect _dark; Window.ModeEnum _oldMode; DisplayServer.VSyncMode _oldVsync;
-    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; readonly Dictionary<string, (double Ready, double Still)> _loads = new(); double _still; ulong _since; System.Threading.Tasks.Task<SpaceScene.Baked> _baking; double _heatFirst, _heatLast;
+    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _fighters; readonly Dictionary<string, (double Ready, double Still)> _loads = new(); double _still; ulong _since; System.Threading.Tasks.Task<SpaceScene.Baked> _baking; double _heatFirst, _heatLast;
 
     static string File(string mode) => "user://speed-test-" + mode + ".txt";
     static string N(double v, string f = "0") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -88,7 +88,7 @@ public partial class LightTest : Control
 
     void Open()
     {
-        _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); _scene.Build(_baking.Result); _craft = _scene.Fight.CraftOut; _squadrons = _scene.Fight.Squadrons;
+        _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); _scene.Build(_baking.Result); _fighters = _scene.Fight.Fighters;
         _at = 0; _frame = 0; _phase = Phase.Warm; Begin(_cases[0]);
     }
 
@@ -220,7 +220,7 @@ public partial class LightTest : Control
         var sb = new StringBuilder(); var size = GetWindow().Size; const int W = 34; string F(double v) => N(v, v < 10 ? "0.0" : "0");
         string Two(string m, string key) => _rows.TryGetValue((m, key), out var r) ? $"{F(r.Avg),5} {F(r.Slow),5}" : _failed.ContainsKey(m) ? "    -     -" : "    ?     ?";
         sb.AppendLine($"Chip: {Chip()}"); sb.AppendLine($"Picture: {size.X} x {size.Y} pixels. {(DisplayServer.ScreenGetRefreshRate() > 0 ? "The screen shows " + N(DisplayServer.ScreenGetRefreshRate()) + " pictures a second at most. " : "")}{OS.GetName()} {OS.GetVersion()}, {DateTime.Now:yyyy-MM-dd HH:mm}");
-        sb.AppendLine($"Heaviest battle: 16 ships, {_squadrons} squadrons ({_craft} craft), every gun firing, two ships blow up"); sb.AppendLine("Seconds from the start of loading to its first picture: " + string.Join(", ", Modes.Where(_loads.ContainsKey).Select(m => $"{ModeName(m)} {N(_loads[m].Ready, "0.0")} (window stood still for {N(_loads[m].Still, "0.0")})"))); sb.AppendLine();
+        sb.AppendLine($"Heaviest battle: 16 ships, {_fighters} fighters, every gun firing, two ships blow up"); sb.AppendLine("Seconds from the start of loading to its first picture: " + string.Join(", ", Modes.Where(_loads.ContainsKey).Select(m => $"{ModeName(m)} {N(_loads[m].Ready, "0.0")} (window stood still for {N(_loads[m].Still, "0.0")})"))); sb.AppendLine();
         sb.AppendLine("Pictures a second: first the average, then the slowest one in a hundred"); sb.AppendLine();
         sb.AppendLine(new string(' ', W) + string.Join("   ", Modes.Select(m => ModeName(m).PadRight(25)))); sb.AppendLine("The scene, part by part".PadRight(W) + string.Join("   ", Modes.Select(_ => " 10 km view   whole field ")));
         for (int i = 1; i <= 7; i++) sb.AppendLine(Steps[i - 1].PadRight(W) + string.Join("   ", Modes.Select(m => Two(m, "fight" + i) + "   " + Two(m, "field" + i))));
