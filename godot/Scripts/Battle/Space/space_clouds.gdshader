@@ -69,7 +69,7 @@ void fragment() {
 		float g = v.b * v.b;
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
 		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5), 0.0, 1.0)) + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
-		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.085; float r2 = dot(e, e); li += bolt * flash.w * (4.5 * exp(-r2 * 1.6) + 0.55 * exp(-r2 * 0.28)) * (0.5 + 0.8 * fine); }
+		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.085; float r2 = dot(e, e); li += bolt * flash.w * (5.0 * exp(-r2 * 3.2) + 0.60 * exp(-r2 * 0.55)) * (0.15 + 1.5 * fine * fine); }
 #ifndef NO_FIRE_LIGHT
 		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * 0.55;
 #endif
