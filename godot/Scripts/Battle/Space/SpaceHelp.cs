@@ -46,7 +46,7 @@ public static class SpaceHelp
     public static Control Middle(Control inside, Func<float> tall, bool low = false)
     {
         var frame = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Stop }; frame.AddThemeStyleboxOverride("panel", Look.Box(Look.Bg, Look.Line, 1, 1, 1, 1)); frame.AddChild(inside); var all = new Control { MouseFilter = low ? Control.MouseFilterEnum.Ignore : Control.MouseFilterEnum.Stop }; all.AddChild(frame); // it takes every click: nothing behind it can be ordered by mistake
-        void Fit() { frame.Scale = Vector2.One * tall(); var free = all.Size - frame.Size * frame.Scale; frame.Position = new Vector2(free.X / 2, low ? free.Y - 16 : free.Y / 2).Round(); }
+        void Fit() { frame.Size = Vector2.Zero; /* as small as what is in it: by itself it only grows */ frame.Scale = Vector2.One * tall(); var free = all.Size - frame.Size * frame.Scale; frame.Position = new Vector2(free.X / 2, low ? free.Y - 16 : free.Y / 2).Round(); }
         all.Resized += Fit; all.VisibilityChanged += Fit; frame.Resized += Fit; all.TreeEntered += () => all.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); return all;
     }
 }

@@ -16,8 +16,8 @@ public sealed record SpacePlace
     /// <summary>The planet: x, z, radius, height (units).</summary>
     public Vector4 Planet { get; init; } = new(176, 150, 150, -34);
     public float SunFade { get; init; } = 0.0038f; public float Sunlight { get; init; } = 1.76f; public float Haze { get; init; } = 0.85f;
-    /// <summary>Walled in by the bank of haze (check L9).</summary>
-    public bool Walled { get; init; } = true;
+    /// <summary>The other twelve ships of the heaviest battle have room here (the light test).</summary>
+    public bool Crowd { get; init; } = true;
     /// <summary>Its pictures stand still at the moment of a target picture, with that picture's fire.</summary>
     public bool Target { get; init; } = true;
     public (float near, float reach, float dense, float upTo, float scale) Specks { get; init; } = (120, 190, 0.0566f, 18, 1);
@@ -31,7 +31,7 @@ public sealed record SpacePlace
 
     public static SpacePlace CloseUp() => new()
     {
-        Rocks = SpaceRocks.CloseUp(), Cloud = [(new Vector3(-43, Foot, 26.5f), new Vector3(14.5f, 6.2f, 12))], Coarse = 1, Hard = 3, Planet = new(84, 64, 74, -34), SunFade = 0.0056f, Sunlight = 1.26f, Haze = 0.60f, Walled = false, Specks = (95, 95, 0.095f, 15, 0.55f),
+        Rocks = SpaceRocks.CloseUp(), Cloud = [(new Vector3(-43, Foot, 26.5f), new Vector3(14.5f, 6.2f, 12))], Coarse = 1, Hard = 3, Planet = new(84, 64, 74, -34), SunFade = 0.0056f, Sunlight = 1.26f, Haze = 0.60f, Crowd = false, Specks = (95, 95, 0.095f, 15, 0.55f),
     };
 
     /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles.</summary>
