@@ -95,4 +95,6 @@ Screenshot without a graphics card: `xvfb-run -a -s "-screen 0 1440x810x24" godo
 
 Export (templates 4.7.1 mono installed): `godot --headless --path . --export-release macOS ../build/mac/Praedra-mac.zip` and `--export-release Linux ../build/linux/Praedra.x86_64`. Builds go under `build/` (git-ignored); never commit them.
 
+**Is the packed game whole?** `GODOT=… godot/check-packed.sh [PICTURES]` packs it for Linux with the same files as the Mac build and clicks through it, from the main menu to the end card of the new space battle and back (two minutes). Run it before every Mac build that has something new to load.
+
 **Mac signing.** Godot's own ad-hoc signing from Linux makes an app macOS kills at launch on Apple Silicon ("zsh: killed", seen 2026-10-13), so the macOS preset has `codesign/codesign=0` and **every Mac build must come from `godot/build-mac.sh`** (a plain Godot export is unsigned and will not start on Apple Silicon). The script signs after export with rcodesign (apple-codesign 0.29.0, Paul approved 2026-10-13): unzip the export, `rcodesign sign --entitlements-xml-file mac-entitlements.plist Praedra.app`, then re-zip with `zip -qry` (keeps permissions). Ad-hoc, no hardened runtime; the entitlements let .NET run its JIT. macOS still asks for **Open Anyway** once per download (no notarization without a paid Apple account).
