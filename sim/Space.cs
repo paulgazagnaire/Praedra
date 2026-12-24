@@ -8,6 +8,7 @@ internal static partial class SpaceCmd
 {
     public const string Usage = """
           dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>] [--record <file>]
+          dotnet run --project sim -- space run    --ground shallows --fleets Mandate,Writ/Rake,Wasp [--attacker none] [...]    (fights and battle take these too)
           dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
@@ -20,6 +21,8 @@ internal static partial class SpaceCmd
         enemy it sees and gets no other order), hunt (as big, and the small ships go for those behind the Mandate) or script (as the enemy).
         --starts: fixed is the start in the data, moved another one for every seed (the game's "Another start"). --without leaves out the ships of a class.
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
+        --ground is a place of data/design/space-maps instead of a scene, --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
+        Mandate:40 has 40% of its hull left. --attacker is hand, collective or none.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
@@ -114,6 +117,25 @@ internal static partial class SpaceCmd
         return b;
     }
 
+    /// <summary>The scenes by name, or the places with two fleets in them. rule: m7-space-battle §20.3</summary>
+    private static IEnumerable<SpaceScene> Scenes(Dictionary<string, string> o, SpaceData data)
+    {
+        if (!o.TryGetValue("--ground", out var grounds)) return o.GetValueOrDefault("--scene", "first").Split(',').Select(name => SpaceScene.Load(DesignDir, name));
+        if (o.ContainsKey("--scene")) throw new ArgumentException("--ground or --scene, not both.");
+        var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
+        if (fleets.Length != 2) throw new ArgumentException("--fleets needs two fleets with a / between them.");
+        int attacker = o.GetValueOrDefault("--attacker", "none") switch { "hand" => 0, "collective" => 1, "none" => -1, var no => throw new ArgumentException($"--attacker is hand, collective or none, not '{no}'.") };
+        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
+    }
+
+    private static FleetShip Ship(string text, SpaceData data)
+    {
+        string[] words = text.Split(':');
+        var ship = new FleetShip(words[0].Trim());
+        return words.Length == 1 ? ship : int.TryParse(words[1], out int percent) && percent is > 0 and <= 100 ? ship with { HullMilli = data[ship.Class].HullMilli * percent / 100 }
+            : throw new ArgumentException($"'{text}': a hurt ship is <class>:<percent of its hull>.");
+    }
+
     /// <summary>The start as it stands in the data (fixed), or another one by the seed (moved).</summary>
     private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed) => o.GetValueOrDefault("--starts", otherwise) switch
     {
@@ -124,9 +146,9 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker");
         var data = Data(o.GetValueOrDefault("--set", ""));
-        var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
+        var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
         var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true);
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
@@ -171,9 +193,9 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker");
         var data = Data(o.GetValueOrDefault("--set", ""));
-        var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
+        var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");

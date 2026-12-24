@@ -43,11 +43,14 @@ public static class GameBoot
     {
         if (_data != null) return _data;
         string root = ProjectSettings.GlobalizePath("user://gamedata");
-        foreach (var sub in new[] { "design", "design/day-one", "classic" })
+        foreach (var sub in new[] { "design", "design/day-one", "design/space-maps", "classic" })
         {
             string dir = Path.Combine(root, "data", sub);
             Directory.CreateDirectory(dir);
-            foreach (var file in DirAccess.GetFilesAt("res://data/" + sub))
+            var packed = DirAccess.DirExistsAbsolute("res://data/" + sub) ? DirAccess.GetFilesAt("res://data/" + sub) : [];
+            // what an older version left behind goes: every file in space-maps is a place to fight at
+            foreach (var old in Directory.GetFiles(dir, "*.csv")) if (!packed.Contains(Path.GetFileNameWithoutExtension(old) + ".txt")) File.Delete(old);
+            foreach (var file in packed)
             {
                 if (!file.EndsWith(".txt", StringComparison.Ordinal)) continue;
                 using var f = FileAccess.Open($"res://data/{sub}/{file}", FileAccess.ModeFlags.Read);
