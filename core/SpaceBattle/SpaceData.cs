@@ -174,6 +174,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
 {
     public const string File = "space-scenes.csv";
     private const int StartShiftM = 300, StartTurnDegrees = 10; // rule: m7-space-battle §2.3 (Admiral, 65-first-fight-without-fighters B2, B3)
+    private const int StartDraws = 1000;          // so often it draws for one number; a scene with no room for its ships is an error, not an endless search. rule: m7-space-battle §2.3
 
     /// <summary>
     /// The same fight from start n: 0 is the one in the data, any other number has every ship up to 300 m to each side and 10 degrees off, always the same for the same number.
@@ -183,7 +184,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
     {
         if (n == 0) return this;
         var rng = new GameRng(n);
-        while (true)
+        for (int draw = 0; draw < StartDraws; draw++)
         {
             var moved = this with
             {
@@ -194,9 +195,9 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
                     Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-StartTurnDegrees, StartTurnDegrees) * (long)SpaceMath.Degree),
                 }).ToImmutableArray(),
             };
-            try { SpaceBattle.Create(moved, data, n); return moved; }
-            catch (ArgumentException) { } // no start: draw again
+            if (SpaceBattle.NoStart(moved, data) == null) return moved; // else draw again
         }
+        throw new InvalidOperationException($"Scene {Name}: no other start with number {n} in {StartDraws} draws.");
     }
 
     /// <summary>Which start of the scene this is, see <see cref="Start"/>.</summary>

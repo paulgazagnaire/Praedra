@@ -378,7 +378,7 @@ public sealed partial class SpaceBattle
         int struck = v.Shots.Count(q => q.Hit);
         if (t.Gone) { by.Tally.OnWreck += struck; Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0), who); return; }
         var w = Data.Weapon(v.Gun);
-        int hits = 0, bounced = 0, glanced = 0, rock = -1;
+        int hits = 0, bounced = 0, rock = -1;
         long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
         foreach (var q in v.Shots)
         {
@@ -392,7 +392,7 @@ public sealed partial class SpaceBattle
             if (v.Gun == GunKind.Ciws && t.Class.Armoured)
             {
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
-                if (!Bare(t) || !Behind(t.M, by.M)) { glanced++; continue; }
+                if (!Bare(t) || !Behind(t.M, by.M)) continue;
                 engines += hu; t.EngineBite += hu;
                 for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines);
                 continue;
@@ -404,7 +404,7 @@ public sealed partial class SpaceBattle
         if (hits > 0) t.LastHit = Tick;
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
-        var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : glanced > 0 ? ShellEnd.Armour : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed;
+        var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : hits > 0 ? t.Class.Armoured ? ShellEnd.Armour : ShellEnd.Hull : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed; // a hit too weak to count is still a hit
         Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY), who);
     }
 

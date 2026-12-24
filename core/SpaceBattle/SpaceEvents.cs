@@ -52,6 +52,9 @@ public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : Spa
 public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
 /// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>
 public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick);
+/// <summary>From now on this side has nothing left that could hurt an enemy, wherever they stand, and the other side has: when it stays so, it has lost in <see cref="SpaceParams.HelplessTicks"/>.
+/// On false: that is over, it can hurt somebody again. Both sides are told. rule: m7-space-battle §15.3</summary>
+public sealed record SideHelpless(int Tick, int Side, bool On) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>
 public sealed record ShipGotAway(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Winner 0 the Hand, 1 the Collective, -1 nobody.</summary>

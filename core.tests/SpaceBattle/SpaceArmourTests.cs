@@ -258,4 +258,17 @@ public class SpaceArmourTests
         Assert.Null(Asks(false, false, now: 1));
         Assert.Null(Asks(false, true, engines: Flight.EnginesOut, now: 0));
     }
+
+    // m7-space-battle T144: rounds that hit are told as a hit, also when they are too weak to take anything: `Hull` on a thin ship, `Armour` on an armoured one, never `Missed`
+    [Theory]
+    [InlineData("Wasp", ShellEnd.Hull)]
+    [InlineData("Rake", ShellEnd.Armour)]
+    public void AWeakHitIsStillAHit(string at, ShellEnd told)
+    {
+        var b = Fight(With(p => p with { Fog = false, CiwsThinPercent = 0 }), 1, Open, At("Writ", 0, 0, 0), At(at, 0, 1300, 0));
+        b.Submit(SpaceOrder.Attack(0, 1));
+        var landed = new List<TurnLanded>();
+        for (int t = 0; t < 200; t++) { b.Ships[1].Shield = 0; b.Step(); landed.AddRange(b.DrainEvents().OfType<TurnLanded>().Where(e => e.Target == 1 && e.Hits > 0 && e.End != ShellEnd.Engines)); }
+        Assert.True(landed.Count > 20 && landed.All(e => e.End == told && e.Hull == 0), $"{landed.Count}: {string.Join(", ", landed.Select(e => e.End).Distinct())}");
+    }
 }

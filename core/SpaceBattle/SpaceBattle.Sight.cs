@@ -109,6 +109,9 @@ public sealed partial class SpaceBattle
         return false;
     }
 
+    /// <summary>The side that has nothing left that could hurt an enemy, wherever they stand, while the other side has. Null = none. rule: m7-space-battle §15.3</summary>
+    public int? Helpless { get; private set; }
+
     private void CheckEnd()
     {
         if (!Data.Params.Guns) return; // flights alone have no end
@@ -117,6 +120,13 @@ public sealed partial class SpaceBattle
         if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
         for (int side = 0; side < 2; side++) if (_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)))) _couldHurt[side] = Tick;
+        int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
+        if (helpless != Helpless)
+        {
+            if (Helpless is int was) Tell(new SideHelpless(Tick, was, false), AllSides);
+            if (helpless is int now) Tell(new SideHelpless(Tick, now, true), AllSides);
+            Helpless = helpless;
+        }
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;

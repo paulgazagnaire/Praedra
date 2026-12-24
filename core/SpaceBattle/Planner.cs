@@ -1323,8 +1323,8 @@ internal sealed class Planner
             }
         if (s.Attack.Post is { Kind: PostKind.Astern } stern)
         {
-            // round one way or the other; and where there is no room for a circle behind the stern, to and fro
-            bool loops = stern.Alone && _p.SternLoopPercent > 0;
+            // round one way or the other; and where there is no room for a circle behind the stern, to and fro, or beside others a smaller one
+            bool loops = _p.SternLoopPercent > 0;
             foreach (var post in new[] { stern with { Loops = loops }, stern with { Loops = loops, Other = true }, stern, stern with { Other = true } }.Skip(loops ? 0 : 2))
             {
                 bool passes = Along(s, post) || _frames.Count >= LoopTicks && SpaceBattle.Behind(s.Target!.At(0), s.Q.From);
@@ -1371,7 +1371,7 @@ internal sealed class Planner
         Mover friend = s.Target!;
         Mover? threat = s.Attack.Threat;
         var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners, aside);
-        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners);
+        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners, q.Tick);
         bool hounds = post.Kind != PostKind.Beside;
         long top = Math.Max(1, Flight.TopSpeed(q.Class, q.EngineHits));
         var m = q.From;
