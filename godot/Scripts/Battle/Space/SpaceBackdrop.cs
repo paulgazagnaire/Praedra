@@ -65,14 +65,14 @@ public sealed partial class SpaceBackdrop : Node3D
 
     static Globe Ball(SpacePlanet p, Vector3 sun)
     {
-        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p);
+        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); bool byNight = p.Towns > 0 || p.Kind == PlanetKind.Lava; // else nobody sees more of the night side than that it is there
         var high = new float[n * n]; var cloud = p.Clouds > 0.01f ? new float[n * n] : null; var way = new Vector3[n * n]; var colour = new byte[n * n * 4];
         Parallel.For(0, n, y =>
         {
             for (int x = 0; x < n; x++)
             {
                 float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.45f) continue; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
-                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
+                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; if (!byNight && d.Dot(sun) < -0.16f) { colour[i * 4] = colour[i * 4 + 1] = colour[i * 4 + 2] = 90; colour[i * 4 + 3] = 128; continue; } var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
         });
@@ -83,7 +83,7 @@ public sealed partial class SpaceBackdrop : Node3D
             float flat = way[y * n + x].Dot(sun), steep = m.Dot(sun); return Math.Clamp((Math.Max(steep, 0) + 0.06f) / (Math.Max(flat, 0) + 0.06f), 0, 2);
         }
         var cover = cloud == null ? null : new byte[n * n * 2];
-        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; if (way[i] == default) continue; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
+        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; if (way[i] == default || !byNight && way[i].Dot(sun) < -0.16f) continue; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
         return new Globe(p, Finish(n, Image.Format.Rgba8, colour), cover == null ? null : Finish(n, Image.Format.Rg8, cover), seen, axis);
     }
 

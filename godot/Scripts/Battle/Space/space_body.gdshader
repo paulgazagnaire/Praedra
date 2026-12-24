@@ -106,7 +106,7 @@ void fragment() {
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
-	vec3 fire = fire_on_stone(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
+	vec3 fire = fire_on_wall(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
 	v_sky += fire * fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0)) * mix(0.5, 1.0, shut) * smoothstep(16.0, 2.0, v_world.y);
 #endif
 	v_sky *= c;

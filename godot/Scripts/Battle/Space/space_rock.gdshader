@@ -53,7 +53,7 @@ void fragment() {
 	v_albedo = stone * st.a * 2.5;
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * clamp(1.0 + 1.6 * dot(wn - n, sun_dir), 0.4, 2.2); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
-	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.95 * clamp(0.80 - 0.45 * wn.y, 0.0, 1.0);
+	v_sky += fire_on_wall(field_light(v_world.xz + wn.xz * 5.0).rgb) * 0.95 * clamp(0.80 - 0.45 * wn.y, 0.0, 1.0);
 #endif
 	float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
 	vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot

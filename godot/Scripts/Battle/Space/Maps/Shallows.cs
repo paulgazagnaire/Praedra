@@ -35,7 +35,7 @@ public sealed class Shallows : SpaceMap
         sky.Add(new SpacePlanet
         {
             At = new Vector3(19000, -60000, -41000), Radius = 22500, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
-            Colours = [Ink.Of("#4a2f30"), Ink.Of("#8b5f55"), Ink.Of("#c09a7c"), Ink.Of("#e0c9a4"), Ink.Of("#f2e8d8")], CloudColour = Ink.Of("#efe0d2"), Air = Ink.Of("#e2b4ae"), Dusk = Ink.Of("#8d4450"),
+            Colours = [Ink.Of("#482c2a"), Ink.Of("#8d5a46"), Ink.Of("#c2926e"), Ink.Of("#e0c4a0"), Ink.Of("#f2e8d8")], CloudColour = Ink.Of("#efe0d2"), Air = Ink.Of("#e2b4ae"), Dusk = Ink.Of("#8d4450"),
         });
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });
