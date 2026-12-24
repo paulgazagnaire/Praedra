@@ -26,7 +26,7 @@ public partial class SpaceDoor : Control
     }
 
     /// <summary>One set-up: yours in blue against theirs in orange.</summary>
-    sealed partial class Row : Control
+    public sealed partial class Row : Control
     {
         public (string Name, string You, string Foe, int Rocks) S; public Action Press; bool _over;
         public override void _Ready() { CustomMinimumSize = new Vector2(900, 62); MouseDefaultCursorShape = CursorShape.PointingHand; MouseEntered += () => { _over = true; QueueRedraw(); }; MouseExited += () => { _over = false; QueueRedraw(); }; }

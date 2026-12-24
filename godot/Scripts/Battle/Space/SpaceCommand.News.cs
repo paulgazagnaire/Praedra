@@ -67,7 +67,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the question mark
 
-    Control _page;
+    Control _page; public Vector2 Question => _question.GetGlobalRect().GetCenter();
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {

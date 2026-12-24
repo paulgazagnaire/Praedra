@@ -106,7 +106,7 @@ public partial class SpaceCommand
             var s = _view.Ship(r.Ship); float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; string doing = s == null ? "Lost" : Doing(s); bool chosen = _chosen.Contains(r.Ship);
             if (r.Hull != hull || r.Shield != shield || r.Doing != doing || r.Chosen != chosen) { r.Hull = hull; r.Shield = shield; r.Doing = doing; r.Chosen = chosen; r.QueueRedraw(); }
         }
-        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over; _list.Visible = _question.Visible = !Ended; if (one != null)
+        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over && _page == null; _list.Visible = !Ended && _page == null; _question.Visible = !Ended; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  Shield {one.Shield / 1000}/{one.Class.ShieldMilli / 1000}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
             string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; if (_backs != _backing) { _backs = _backing; _buttons["Back up"].AddThemeColorOverride("font_color", _backing ? Ui.You : Look.Muted); }
@@ -116,9 +116,10 @@ public partial class SpaceCommand
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
     const string Tap = "Tap with two fingers (or right click)";
+    bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
     string Help()
     {
-        if (_backing && !Over) return "Tap where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel || Over || _page != null) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
+        if (_backing && !Over) return "Tap where it should back up to. Its bow stays where it looks."; if (Over || _page != null) return ""; if (!_host.Paused && !_ordered && _clock > Quiet) return $"{Tap} where the {Named()} should go, or on an enemy to attack it. The space bar stops the battle."; if (!_host.Paused || _overPanel) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
         if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !Mine(_under)) return $"{Tap}: attack the {_log.Ships[_under].Class}."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
         return !_begun ? $"{Tap} where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. With Shift: one more waypoint.";

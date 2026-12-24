@@ -70,7 +70,7 @@ public partial class SpaceCommand : Control
         float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Pointing(dt); Cost(3); if (!Over) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>What a picture costs on the main thread, in milliseconds: the battle's news, the scene, the pointer, the question, the lines, the lists; on average and at most.</summary>
@@ -138,10 +138,11 @@ public partial class SpaceCommand : Control
     {
         if (_loading == null) { AddChild(_loading = new Control { MouseFilter = MouseFilterEnum.Ignore }); _loading.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var dark = new ColorRect { Color = Colors.Black }; _loading.AddChild(dark); dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _loading.AddChild(SpaceHelp.Middle(SpaceHelp.Controls(_bar = new Bar { CustomMinimumSize = new Vector2(0, 52) }), () => Tall)); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
+        if (_making.IsFaulted) { if (_failed) return; _failed = true; GD.PushError("the battle could not be made ready: " + _making.Exception.InnerException); _loading.QueueFree(); AddChild(SpaceHelp.Middle(SpaceHelp.Square("The battle could not be made ready: " + _making.Exception.InnerException.Message + "  Click to go back.", () => Leave?.Invoke()), () => Tall)); return; }
         if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }
         _raising ??= Begin().GetEnumerator(); _bar.Done = Math.Min(1, Math.Max(_bar.Done, 0.75f) + 0.005f); if (_raising.MoveNext()) _piece = _raising.Current; else { _raising = null; _piece = "the last"; }
     }
-    Bar _bar; string _piece = "";
+    Bar _bar; bool _failed; string _piece = "";
     /// <summary>For the check: what the loading screen has just done.</summary>
     public string Stage => _making?.IsCompleted != false || _shader < SpaceScene.Shaders.Length ? _piece : $"the other thread at {SpaceScene.Baking:0.00}";
     sealed partial class Bar : Control

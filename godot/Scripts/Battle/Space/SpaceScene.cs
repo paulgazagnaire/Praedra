@@ -162,12 +162,14 @@ public partial class SpaceScene : Node3D
     public IEnumerable<string> Warm()
     {
         var vp = GetViewport(); Advance(0); vp.Scaling3DScale = 0.1f; var pieces = _wreckage.SelectMany(w => w.Half).Concat(_all.Select(s => s.Node)).Concat(new Node3D[] { _gas, _edge, _rockRoot, _speckRoot, _cloud, _lines, Fx, Bursts }).Select(n => (Node: n, Was: n.Visible)).ToArray();
-        foreach (var (n, _) in pieces) n.Visible = false; Visible = true; yield return "nothing drawn";
+        // first everything is there but nothing in the picture: then the engine makes ready what it needs for each piece on other threads, and the loading picture goes on meanwhile
+        foreach (var (n, _) in pieces) n.Visible = false; var pose = Cam.Transform; Cam.Position = Vector3.Up * 1e6f; Cam.LookAt(Vector3.Up * 2e6f, Vector3.Right); Visible = true; yield return "the empty picture"; foreach (var (n, _) in pieces) { n.Visible = true; yield return "made ready beside"; } for (int i = 0; i < 30; i++) yield return "made ready beside";
+        Cam.Transform = pose; foreach (var (n, _) in pieces) n.Visible = false; yield return "nothing drawn";
         foreach (var (n, was) in pieces)
         {
             if (n == Fx) { Fx.Begin(Now); var a = Look + Vector3.Up * 50; Fx.Trail(a, a + Vector3.Right * 500, 15, 6, Vector3.One, 1, 0.5f, 1); Fx.Streak(a, a + Vector3.Right * 300, 3, 5, Vector3.One); Fx.Glow(a, 200, Vector3.One, 1, 0); Fx.Puff(a, 100, Vector3.One, 1, 0.5f, 1, 1, 8); Fx.End(); }
             if (n == Bursts) { Bursts.Begin(); Bursts.Ball(Look + Vector3.Up * 50, 200, Vector3.One, 1, 1, 0.5f); Bursts.End(); }
-            n.Visible = true; yield return ""; yield return "drawn: " + (n == _gas ? "gas" : n == _edge ? "edge" : n == _rockRoot ? "rocks" : n == _speckRoot ? "specks" : n == _cloud ? "cloud" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"); n.Visible = false;
+            string what = n == _gas ? "gas" : n == _edge ? "edge" : n == _rockRoot ? "rocks" : n == _speckRoot ? "specks" : n == _cloud ? "cloud" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"; n.Visible = true; yield return "first: " + what; yield return "again: " + what; n.Visible = false;
         }
         foreach (var (n, was) in pieces) n.Visible = was; vp.Scaling3DScale = Parts.Sharp;
     }

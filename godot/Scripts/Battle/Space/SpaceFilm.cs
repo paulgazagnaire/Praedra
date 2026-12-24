@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0) { var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         if (!_play.MoveNext() || _picture + 1 >= (_out == null ? _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
         _seen = _c.Pointer.X < 0 ? _at : _c.Pointer; _picture++; _now += Dt; GetViewport().Disable3D = !Kept(_picture); // only the pictures that are kept are drawn
@@ -88,6 +88,11 @@ public partial class SpaceFilm : Control
         foreach (int i in Go(() => _c.ChevronAt(1), 0.7f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in All(Go(There(hide + new Vector3(900, 0, -500)), 0.9f), Wait(0.4f))) yield return i; Mouse(MouseButton.Left, false); foreach (int i in Wait(0.7f)) yield return i;
         Hit(Key.Space); foreach (int i in All(Wait(2.2f), Pinch(1 / 1.6f, 1.0f), Go(On(0), 0.9f), Click(MouseButton.Left), Wait(0.3f))) yield return i; var lee = Cover(big, 2, 1050); foreach (int i in All(Go(There(lee), 1.2f), Hold(1.6f), Wait(3), Pan(new Vector2(4, 2), 0.8f), Wait(2.5f), Go(On(3), 1), Wait(1.4f), Go(There(Middle()), 1), Pinch(1.35f, 1.2f), Wait(12))) yield return i;
     }
+
+    /// <summary>Nobody gives an order: the battle is only started.</summary>
+    IEnumerable<int> Watch() { foreach (int i in Wait(F("still", 0.2f))) yield return i; Hit(Key.Space); foreach (int i in Wait(900)) yield return i; }
+    /// <summary>The question mark, and back to the battle.</summary>
+    IEnumerable<int> Asks() { foreach (int i in Wait(0.4f)) yield return i; foreach (int i in Go(() => _c.Question, 0.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(2)) yield return i; }
 
     /// <summary>The first look for the Admiral: the way on the screen before the click, the answer to the click, waypoints, the start, an order in the running battle.</summary>
     IEnumerable<int> Rough()
