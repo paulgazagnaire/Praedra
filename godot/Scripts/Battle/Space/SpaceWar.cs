@@ -14,8 +14,8 @@ public sealed partial class SpaceWar
 {
     /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see. Off: the way it glances off.</summary>
     public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default);
-    /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see.</summary>
-    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } }
+    /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see. Size: how big its gun is (SpaceGuns.Gun).</summary>
+    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } public float Size { get; init; } = 1; }
     /// <summary>A spot where a heavy shell tore a hull open.</summary>
     public readonly record struct Wound(float At, Vector3 Local, float Wide);
 
@@ -31,8 +31,15 @@ public sealed partial class SpaceWar
     readonly List<Swing>[][] _swings; readonly Dictionary<string, int>[] _guns;
     float _longest = 1;
 
-    /// <summary>How a ship dies, by its size (the table under check L20): how long fires run along it, how many pods leave, how wide the burst is, in how many seconds the hole in the gas closes. Cut: where it breaks, metres astern of its middle.</summary>
-    public sealed record Death(float At, float Burn, int Pods, float Wide, float Closes, float Cut) { public float Bursts => At + Burn; }
+    /// <summary>How a ship dies, by its size (the table under check L20): how long fires run along it, how many pods leave, how wide the burst is, in how many seconds the hole in the gas closes. Cut: where it breaks, metres astern of its middle; or, when it breaks lengthwise (Aside), metres to starboard.</summary>
+    public sealed record Death(float At, float Burn, int Pods, float Wide, float Closes, float Cut, bool Aside = false) { public float Bursts => At + Burn; }
+    /// <summary>The weak lines of a class, metres astern of its middle: joints, necks, waists, the hole through a Homeward (the thinnest places of the models). It breaks at the one next to the wound that killed it (74-every-ship §C).</summary>
+    static float[] Weak(string cls) => cls switch
+    {
+        "Edict" => [259, 778], "Warrant" => [89], "Writ" => [-12], "Subpoena" => [150], "Tender" => [126], "Statute" => [154], "Decree II" => [-44, 133], "Ark" => [-100], "Barricade" => [-300], "Homeward" => [-75], "Hauler" => [44, 108], "Grudge" => [138],
+        "Nest" => [100], "Mender" => [-105], "Snare" => [-43], "Barge" => [87], "Dodger" => [30], "Wasp" => [18], _ => [],
+    };
+    const float RakeGap = 47; // a Rake breaks between its two hulls: the pod in the middle stays with the port one
 
     readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas;
 
@@ -74,7 +81,7 @@ public sealed partial class SpaceWar
     void Tear(Turn turn)
     {
         var s = turn.Shot; if (s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
-        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length)));
+        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
     }
 
     /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
@@ -87,7 +94,7 @@ public sealed partial class SpaceWar
         if (s.Gun == SpaceLog.Gun.Ciws) { stream = old?.Stream ?? Begin(s); rounds = Slugs(s, gun, stream, before, now); until = rounds.Length == 0 ? s.Fired : rounds.Max(r => r.Ends) + 0.5f; }
         else
         {
-            rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? 9 : 0);
+            rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? gun.Apart : 0);
             for (int k = 0; k < rounds.Length; k++)
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
@@ -98,16 +105,16 @@ public sealed partial class SpaceWar
             }
             until = s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3);
         }
-        _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream };
+        _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
     }
 
     /// <summary>Whether the Hand sees what a shell does to a ship. If not (the ship is deep in the gas), the shell is gone where it lands: no fire and no smoke gives the place away. A heavy one leaves a dull glow in the gas (Deep).</summary>
     public bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
 
-    /// <summary>Which turret of the model each turret of the log is: the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
+    /// <summary>Which turret of the model each turret of the log is: the one of the same name, or for the first four models, whose turrets have none, the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
     static Dictionary<string, int> Guns(SpaceLog.Ship ship, SpaceShips.Kind k)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal); if (ship.Turrets.Count == 0 || k.Turrets.Length == 0) return map; Vector2 a = default, b = default; foreach (var t in ship.Turrets.Values) a += new Vector2(t.Across, -t.Along) / ship.Turrets.Count; foreach (var g in k.Turrets) b += new Vector2(g.At.X, g.At.Z) / k.Turrets.Length; if (ship.Turrets.Count != k.Turrets.Length) b = a;
+        var map = new Dictionary<string, int>(StringComparer.Ordinal); if (ship.Turrets.Count == 0 || k.Turrets.Length == 0) return map; if (k.Turrets.All(g => g.Id != null)) { for (int i = 0; i < k.Turrets.Length; i++) map[k.Turrets[i].Id] = i; return map; } Vector2 a = default, b = default; foreach (var t in ship.Turrets.Values) a += new Vector2(t.Across, -t.Along) / ship.Turrets.Count; foreach (var g in k.Turrets) b += new Vector2(g.At.X, g.At.Z) / k.Turrets.Length; if (ship.Turrets.Count != k.Turrets.Length) b = a;
         float middle = k.Turrets.Average(g => g.At.Y); foreach (var (id, t) in ship.Turrets.OrderBy(q => q.Key, StringComparer.Ordinal)) map[id] = Enumerable.Range(0, k.Turrets.Length).MinBy(i => (new Vector2(k.Turrets[i].At.X, k.Turrets[i].At.Z) - b - new Vector2(t.Across, -t.Along) + a).Length() + (k.Turrets[i].At.Y < middle == t.Belly ? 0 : 20) + (map.ContainsValue(i) ? 5 : 0));
         return map;
     }
@@ -150,7 +157,7 @@ public sealed partial class SpaceWar
         if (Dies[i] == null) foreach (var d in log.Deaths) if (d.Ship == i)
         {
             float l = k.Length; var (pods, wide, closes) = l > 1500 ? (12, 1200f, 15f) : l > 600 ? (6, 700f, 10f) : l > 350 ? (4, l, 7f) : (2, l, 5f);
-            Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
+            var weak = Weak(k.Name); Dies[i] = k.Name == "Rake" ? new Death(d.At, Burns(l), pods, wide, closes, RakeGap, true) : new Death(d.At, Burns(l), pods, wide, closes, weak.Length > 0 ? weak.MinBy(z => Math.Abs(z - first.Z)) : Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
         }
         Look(log, i, Sight[i] == null ? 0 : then + 1);
     }
