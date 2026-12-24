@@ -46,7 +46,7 @@ public partial class LightTest : Control
     readonly Dictionary<(string mode, string key), Row> _rows = new(); readonly Dictionary<string, string> _failed = new(StringComparer.Ordinal);
     readonly List<Case> _cases = Cases(); readonly List<double> _times = new(), _own = new(), _gpu = new();
     string _mode, _asked; bool _child, _fast, _quit; string _stills; SpaceScene _scene; Label _line; ColorRect _dark; Window.ModeEnum _oldMode; DisplayServer.VSyncMode _oldVsync;
-    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; double _loading; double _heatFirst, _heatLast;
+    enum Phase { Open, Warm, Run, Other, Heat, Table } Phase _phase; int _at, _frame, _drawn; double _clock; ulong _last, _patience; int _pid; bool _ran; string _heard; int _craft, _squadrons; double _loading; ulong _since; System.Threading.Tasks.Task<SpaceScene.Baked> _baking; double _heatFirst, _heatLast;
 
     static string File(string mode) => "user://speed-test-" + mode + ".txt";
     static string N(double v, string f = "0") => v.ToString(f, CultureInfo.InvariantCulture);
@@ -88,7 +88,7 @@ public partial class LightTest : Control
 
     void Open()
     {
-        _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); ulong from = Time.GetTicksMsec(); _scene.Build(); _loading = (Time.GetTicksMsec() - from) / 1000.0; _craft = _scene.Fight.CraftOut; _squadrons = _scene.Fight.Squadrons;
+        _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); _scene.Build(_baking.Result); _loading = (Time.GetTicksMsec() - _since) / 1000.0; _craft = _scene.Fight.CraftOut; _squadrons = _scene.Fight.Squadrons;
         _at = 0; _frame = 0; _phase = Phase.Warm; Begin(_cases[0]);
     }
 
@@ -103,7 +103,10 @@ public partial class LightTest : Control
         ulong now = Time.GetTicksUsec(); double dt = _last == 0 ? 0 : (now - _last) / 1e6; _last = now; int drawn = Engine.GetFramesDrawn(); bool shown = drawn != _drawn; _drawn = drawn; _frame++;
         switch (_phase)
         {
-            case Phase.Open: if (_frame > 3) Open(); return;
+            case Phase.Open: // the battle is worked out beside the window, which goes on living
+                if (_baking == null) { if (_frame > 3) { _since = Time.GetTicksMsec(); _baking = SpaceScene.BakeAway(); } }
+                else if (_baking.IsCompleted) Open(); else Say($"Speed test of the new battle. Getting the battle ready: {N((Time.GetTicksMsec() - _since) / 1000)} seconds");
+                return;
             case Phase.Warm: // every case once, so that no measured picture has to wait for a shader
                 if (_frame == 1) { Step(0.05f); return; }
                 Step(0.6f); if (_frame < (_fast ? 2 : 4)) return;
@@ -189,7 +192,7 @@ public partial class LightTest : Control
 
     void StartHeat()
     {
-        GetWindow().GrabFocus(); GrabFocus(); _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); _scene.Build(); _dark.Visible = false; _phase = Phase.Heat; Begin(_cases[13]); _scene.Fight.TakeTurns = true; _last = 0;
+        GetWindow().GrabFocus(); GrabFocus(); _scene = new SpaceScene(); AddChild(_scene); MoveChild(_scene, 0); _scene.Build(_baking.Result); _dark.Visible = false; _phase = Phase.Heat; Begin(_cases[13]); _scene.Fight.TakeTurns = true; _last = 0;
     }
 
     // ---------------------------------------------------------------- the table

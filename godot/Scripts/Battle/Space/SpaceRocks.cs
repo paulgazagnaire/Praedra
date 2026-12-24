@@ -153,7 +153,7 @@ public static class SpaceRocks
         foreach (var k in need) Mesh(k.Shape, k.Stretch, k.Item3);
     }
 
-    /// <summary>Specks and pebbles, 8 to 65 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
+    /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
     public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
     {

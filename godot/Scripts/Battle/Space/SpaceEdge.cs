@@ -90,9 +90,17 @@ public partial class SpaceEdge : Node3D
         });
     }
 
+    static readonly System.Collections.Generic.List<(ArrayMesh Mesh, bool Solid)> _parts = new();
+
     public SpaceEdge()
     {
-        if (_deck == null) MakeDeck();
+        Prepare(); foreach (var (mesh, solid) in _parts) AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = solid ? Far : Mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    /// <summary>Works the bank out, once for all battles.</summary>
+    public static void Prepare()
+    {
+        if (_parts.Count > 0) return; MakeDeck();
         // rings of corners: close together on the slope, wide apart far out; sixteen pieces, so that only those in the picture are drawn
         const int Around = 768, Pieces = 16, Wide = Around / Pieces; const float Solid = Foot + 62; var rings = new System.Collections.Generic.List<float>(); int slope = 0;
         for (float r = Foot; r < 1500;) { rings.Add(r); if (r >= Solid && slope == 0) slope = rings.Count - 1; r += r < Foot + 60 ? 1.8f : Math.Max(1.8f, (r - Foot - 57) * 0.55f); }
@@ -114,7 +122,7 @@ public partial class SpaceEdge : Node3D
             for (int i = 0; i < Wide; i++) for (int j = 0; j < n - 1; j++) { int a = i * n + j, b = a + n; ix[q++] = a; ix[q++] = a + 1; ix[q++] = b; ix[q++] = b; ix[q++] = a + 1; ix[q++] = b + 1; }
             var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.Normal] = nor; arrays[(int)Mesh.ArrayType.Index] = ix;
             var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = part == 0 ? Mat : Far, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _parts.Add((mesh, part == 1));
         }
     }
 

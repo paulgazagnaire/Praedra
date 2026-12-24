@@ -7,13 +7,14 @@ render_mode unshaded, cull_front, depth_draw_never, depth_test_disabled, shadows
 uniform sampler3D block : repeat_disable, filter_linear;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D depth_map : hint_depth_texture, repeat_disable, filter_nearest;
-uniform vec3 at;
+uniform vec3 at; // middle of the block
+uniform float foot; // height of the cloud's own middle
 uniform vec3 half_size;
 uniform float hard = 1.7;
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 varying vec3 v_world;
-const int STEPS = 40;
+const int STEPS = 30;
 
 void vertex() { v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT; }
 
@@ -43,7 +44,7 @@ void fragment() {
 		if (q <= 0.004) continue;
 		float g = clamp(sun_side(p.xz, sd), 0.0, 1.0), sun = mix(0.085, 1.0, g * g * (0.4 + 0.6 * g)) * 2.5;
 		float s = v.g * (1.0 - 0.30 * exp(-q * 4.0));
-		vec3 li = sun_c * s * (sun * 0.8 + 0.62) + vec3(0.15, 0.23, 0.24) * max(0.20 + 0.075 * (p.y - at.y), 0.05);
+		vec3 li = sun_c * s * (sun * 0.8 + 0.62) + vec3(0.15, 0.23, 0.24) * max(0.20 + 0.075 * (p.y - foot), 0.05);
 #ifndef NO_FIRE_LIGHT
 		if (i % 4 == 0) c += through * tint * field_light(p.xz).rgb * 0.45 * (1.0 - exp(-q * ds * 5.4));
 #endif

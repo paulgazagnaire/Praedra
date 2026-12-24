@@ -66,13 +66,34 @@ public partial class SpaceScene : Node3D
     };
 
     /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
-    public void Build(bool closeUp = false) => Build(closeUp ? SpacePlace.CloseUp() : SpacePlace.Field(), null, closeUp ? FirstClose : First);
+    public void Build(bool closeUp = false) => Build(Bake(closeUp ? SpacePlace.CloseUp() : SpacePlace.Field(), null), closeUp ? FirstClose : First);
+    /// <summary>The light test's battle, from what was worked out before.</summary>
+    public void Build(Baked baked) => Build(baked, baked.Log == null ? First : null);
     /// <summary>The battle of a log; the scene's clock is the log's.</summary>
-    public void Build(SpaceLog log) { Now = 0; Build(SpacePlace.Of(log), log, null); }
+    public void Build(SpaceLog log) => Build(Bake(SpacePlace.Of(log), log), null);
 
-    void Build(SpacePlace place, SpaceLog log, (string cls, bool you, float x, float z, float yaw, float bank)[] first)
+    /// <summary>All of a battle's scene that takes long to work out: shadows, stone, clouds, gas, ship models.</summary>
+    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceCloud.Block Cloud);
+    static readonly object OneBake = new();
+
+    /// <summary>Works it out without holding the window up: the screen can say that the battle is being made ready, and builds the scene when this is done.</summary>
+    public static System.Threading.Tasks.Task<Baked> BakeAway(SpaceLog log = null) => System.Threading.Tasks.Task.Run(() => Bake(log == null ? SpacePlace.Field() : SpacePlace.Of(log), log));
+
+    static Baked Bake(SpacePlace place, SpaceLog log)
     {
-        _place = place; _log = log;
+        lock (OneBake) // what every battle shares is kept, and one bake at a time fills it
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var said = new System.Text.StringBuilder("ready after"); void Say(string what) => said.Append($" {what} {clock.ElapsedMilliseconds}");
+            _ = SpaceLook.GasMap; _ = SpaceLook.Noise; Say("gas"); _ = SpaceBake.Planet; Say("planet"); if (place.Walled) SpaceEdge.Prepare(); Say("haze");
+            foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
+            SpaceRocks.Prepare(place.Rocks); var (shade, skins) = SpaceBake.Rocks(place.Rocks); Say("rocks"); var cloud = SpaceCloud.Make(place.Cloud, place.Coarse, place.Hard); Say("cloud"); GD.Print(said + " ms");
+            return new Baked(place, log, shade, skins, cloud);
+        }
+    }
+
+    void Build(Baked baked, (string cls, bool you, float x, float z, float yaw, float bank)[] first)
+    {
+        var place = _place = baked.Place; var log = _log = baked.Log; if (log != null) Now = 0;
         Cam = new Camera3D { Fov = SpaceLook.Fov, Current = true }; AddChild(Cam);
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility"; // the other modes get the tone curve from the shaders (space_common.gdshaderinc, STORE)
         _env = new Godot.Environment
@@ -90,8 +111,7 @@ public partial class SpaceScene : Node3D
         _gas = new MeshInstance3D { Layers = 2, MaterialOverride = _gasMat, Position = new Vector3(0, SpaceLook.GasY, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true };
         AddChild(_gas);
 
-        AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; SpaceRocks.Prepare(rocks);
-        SpaceBake.Skin[] skins; (_shade, skins) = SpaceBake.Rocks(rocks);
+        AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade;
         for (int i = 0; i < rocks.Count; i++)
         {
             var m = new ShaderMaterial(); _rockMats.Add(m); m.SetShaderParameter("stone_map", skins[i].Stone); m.SetShaderParameter("stone_light", skins[i].Light); m.SetShaderParameter("stone_px", skins[i].Stone.GetWidth()); m.SetShaderParameter("middle", rocks[i].At);
@@ -112,7 +132,7 @@ public partial class SpaceScene : Node3D
         bool Taken(Vector3 p) => log != null ? Math.Abs(p.Y) < deck || rocks.Any(q => new Vector2(p.X - q.At.X * SpaceLook.Unit, p.Z - q.At.Z * SpaceLook.Unit).Length() < q.R * SpaceLook.Unit * 0.8f) : _all.Any(s => { var e = p - s.Home; float a = Math.Clamp(e.Dot(s.Forward), -s.Kind.Length * 0.55f, s.Kind.Length * 0.55f); return (e - s.Forward * a).Length() < s.Kind.Length * 0.16f + 160; });
         var few = place.Specks; foreach (var m in SpaceRocks.Specks(_speckMat, Taken, few.near, few.reach, few.dense, few.upTo, few.scale)) _speckRoot.AddChild(m);
 
-        AddChild(_cloud = new SpaceCloud(place.Cloud, place.Coarse, place.Hard)); _cloudAt = _cloud.Over;
+        AddChild(_cloud = new SpaceCloud(baked.Cloud)); _cloudAt = _cloud.Over;
         AddChild(_edge = new SpaceEdge()); AddChild(Fx = new SpaceFx());
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _gasSeen = _rockMats.Append(_gasMat).Append(_cloud.Mat).Append(_edge.Mat).Append(_edge.Far).ToArray(); if (log == null) Fight = new SpaceFight(this, _moreShips);
