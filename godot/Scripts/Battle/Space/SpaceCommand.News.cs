@@ -57,7 +57,7 @@ public partial class SpaceCommand
     }
     void Put(int ship, string text, bool lost)
     {
-        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes, a lost ship last; but none from there up to where the pointer is
+        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
