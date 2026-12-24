@@ -169,7 +169,7 @@ public partial class SpaceFilm
     {
         var seeds = Opt("seeds", "1,5").Split(',').Select(int.Parse).ToArray(); string shots = Opt("shots", ""); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            float ends = EndOf((ulong)seed); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, ends - 5), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Ready) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            float ends = EndOf((ulong)seed); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, ends - 5), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Ready) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
             Over(new Vector3(Any(-4000, 4000), 0, Any(-4000, 4000)), Any(2000, 16000), Any(-180, 180)); bool follows = seed % 3 == 0 && Mine().Any(); if (follows) { Hit(Key.F); } _at = new Vector2(Any(100, Size.X - 100), Any(100, Size.Y - 100)); Hit(Key.Space); for (int i = 0; i < 60 / Dt && View.Result == null; i++) yield return 0;
             Check("the battle ends", View.Result != null, $"seed {seed}: it should be over after {ends:0} s"); if (View.Result == null) continue; yield return 0; yield return 0; float over = View.Result.Tick * SpaceLog.Tenth; int ship = _c.LastShip; if (View.Result.Reason != Rules.SpaceEndReason.Destroyed) { GD.Print($"     seed {seed}: ends without a last ship"); continue; }
             int pictures = 0, bad = 0; string first = ""; float least = 1e9f, wide = _c.CardAt - EndWaits; bool grabs = seed % 5 == 4; while (!_c.Ended && _c.Clock < _c.CardAt + 2)
@@ -198,7 +198,7 @@ public partial class SpaceFilm
     {
         var seeds = Opt("seeds", "1,6").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { ByHand = Dt, Led = true, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Ready) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, ByHand = Dt, Led = true, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Ready) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
             string how = (seed % 3) switch { 0 => "with the Mandate", 1 => "as it opened", _ => "anywhere" }; int with = Own(0); if (seed % 3 == 0) { Hit(Key.Escape); yield return 0; foreach (int i in Choose(with)) yield return i; Hit(Key.F); } else if (seed % 3 == 2) Over(new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(2000, 13000), Any(-180, 180));
             Hit(Key.Space); yield return 0; yield return 0; float since = -1; foreach (int i in Wait(300)) { yield return i; if (Foes().Any() && since < 0) since = _now; if (_c.Paused) break; } Check("it stops", _c.Paused && since >= 0 && _now - since < 1.3f, $"seed {seed}: stopped {_c.Paused}, {_now - since:0.0} s after the first enemy came into sight");
             foreach (int i in Wait(1.5f)) yield return i; var foes = Foes().ToArray(); var all = Mine().Concat(foes).ToArray(); foreach (int s in all) Check("everybody is in the free part", _c.Whole(s) && _c.Scene.Ships[s].Shown > 0.95f, $"seed {seed}, camera {how}: {_c.Scene.Ships[s].Kind.Name} at {Spot(s)}, {_c.Eye.Across:0} m across");

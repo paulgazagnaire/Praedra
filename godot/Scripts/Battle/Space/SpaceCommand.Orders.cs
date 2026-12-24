@@ -193,7 +193,7 @@ public partial class SpaceCommand
         {
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));
         }
-        foreach (var m in _view.Marks) // an enemy that went out of sight: where it was then
+        if (!Opening) foreach (var m in _view.Marks) // an enemy that went out of sight: where it was then
         {
             var at = Place(m.Motion); var line = SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)); _over.Line(line, Foe * 0.30f, 1.1f, true); Say(Screen(at) + new Vector2(0, 32), $"{m.Class.Name}, seen {Math.Max(0, (_view.Tick - m.Tick) / 10)} s ago", Orange);
         }

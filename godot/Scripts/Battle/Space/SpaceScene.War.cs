@@ -223,6 +223,7 @@ public partial class SpaceScene
     /// <summary>What the fight has done to a ship: scars, dark sections, smoke, fires, engines that stutter (checks H3, L14), the ripple over its shield and the flicker when that fails (H2), how much of it is in sight.</summary>
     void State(SpaceShip s, float t)
     {
+        if (s.Stands != null) { Arrives(s); return; }
         const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = Math.Max(s.Least, _war.Shown(i, Math.Min(t, fl.Dead - 0.01f))), dying = die == null ? -1 : t - die.At;
         s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         // scars: the newest sixteen
@@ -247,9 +248,9 @@ public partial class SpaceScene
         {
             float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = H(i + (int)(t * 11), k) < on ? 1 : 0.12f; _lampsOn[k] = on * (1 - pulse[k]);
         }
-        var m = s.Hull; m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_heat", _scarHeat); m.SetShaderParameter("scar_n", n); m.SetShaderParameter("ripples", _ripples); m.SetShaderParameter("ripple_how", _rippleHow); m.SetShaderParameter("ripple_far", len * 0.25f / U); m.SetShaderParameter("flicker", flick); m.SetShaderParameter("there", shown); m.SetShaderParameter("burnt", dying < 0 ? 0.55f * Soft(0.55f, 0.08f, hull) : 0.55f + 0.15f * Soft(0, die.Burn, dying));
+        var m = s.Hull; m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_heat", _scarHeat); m.SetShaderParameter("scar_n", n); m.SetShaderParameter("ripples", _ripples); m.SetShaderParameter("ripple_how", _rippleHow); m.SetShaderParameter("ripple_far", len * 0.25f / U); m.SetShaderParameter("flicker", flick); m.SetShaderParameter("there", shown); m.SetShaderParameter("through", 1e6f); m.SetShaderParameter("pale", 0f); m.SetShaderParameter("burnt", dying < 0 ? 0.55f * Soft(0.55f, 0.08f, hull) : 0.55f + 0.15f * Soft(0, die.Burn, dying));
         Guns(s, die == null ? t : Math.Min(t, die.At));
-        s.Lit.SetShaderParameter("lamps", _lampsOn); s.Lit.SetShaderParameter("there", shown);
+        s.Lit.SetShaderParameter("lamps", _lampsOn); s.Lit.SetShaderParameter("there", shown); s.Lit.SetShaderParameter("through", 1e6f); s.Lit.SetShaderParameter("pale", 0f);
         if (flick > 0.05f && Parts.FireLight) Field.Light(s.Node.Position, PaleShield * 5 * flick, len * 0.8f);
         // smoke that stays, from the moment it is hurt; two fires that keep burning, from the moment it is broken
         // and at the very end four, with more smoke than ship

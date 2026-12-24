@@ -70,7 +70,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position;
+        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; }
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
@@ -136,13 +136,14 @@ public partial class SpaceCommand
     /// <summary>Every frame: the keys that are held down slide the view.</summary>
     void Fingers(float dt)
     {
+        if (Opening) return;
         var go = Vector2.Zero; bool P(Key k) => Input.IsPhysicalKeyPressed(k); if (P(Key.W) || P(Key.Up)) go.Y += 1; if (P(Key.S) || P(Key.Down)) go.Y -= 1; if (P(Key.D) || P(Key.Right)) go.X += 1; if (P(Key.A) || P(Key.Left)) go.X -= 1;
         if (go != Vector2.Zero) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _eye.Slide(go.X, go.Y); }
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (Opening) { Skip(); GetViewport().SetInputAsHandled(); return; } if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
     }
 
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>

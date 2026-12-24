@@ -13,6 +13,8 @@ public sealed class SpaceShip
     public SpaceFlight Flight; public ShaderMaterial Hull, Lit;
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
     public int Index = -1; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
+    /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
+    public Transform3D? Stands; public float Comes, Goes = 1;
     public Vector3 Forward => -Node.Basis.Z.Normalized();
     public Vector3 World(Vector3 local) => Node.Transform * local;
     /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
@@ -266,7 +268,7 @@ public partial class SpaceScene : Node3D
         foreach (var s in Ships) s.Pose(t, frozen ? 0 : 1);
         if (_war != null) War(t);
         if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target) TargetFire();
-        foreach (var s in Ships) if (s.Node.Visible) { if (s.Flight != null) Fly(s, t); else Engines(s); }
+        foreach (var s in Ships) if (s.Node.Visible && s.Stands == null) { if (s.Flight != null) Fly(s, t); else Engines(s); }
         Hang();
         Fx.End(); Bursts.End(); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);

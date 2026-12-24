@@ -57,7 +57,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- the ship that is followed
 
     int[] _with = []; Vector3 _lean, _leanSpeed, _leanHome; int _against = -1; float _againstGone;
-    const float LeanFrom = 5000, LeanTo = 5500, LeanShare = 0.4f, LeanQuick = 2.9f, LeanStays = 8; // metres, metres, share of the way to the target, 1/s (there in about 2 s), seconds
+    const float LeanFrom = 5000, LeanTo = 5500, LeanShare = 0.4f, LeanQuick = 2.9f, LeanStays = 5; // metres, metres, share of the way to the target, 1/s (there in about 2 s), seconds
 
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
@@ -69,13 +69,14 @@ public partial class SpaceCommand
     Vector3? Followed() => Middle() is Vector3 m ? m + _lean : null;
     Vector3? Middle() { var there = _with.Where(i => _view.Ship(i) != null).Select(i => _s.Ships[i].Flight.Place(_clock)).ToArray(); return there.Length == 0 ? null : there.Aggregate(Vector3.Zero, (a, b) => a + b) / there.Length; }
 
-    /// <summary>Whom the followed ship fights: then the middle of the picture lies between the two, 60 to 40 (point 5). A target that has just died is looked at for a moment longer.</summary>
+    /// <summary>Whom the followed ship fights, the target of its attack or else the enemy it already fought or the nearest one: then the middle of the picture lies between the two, 60 to 40 (point 5). A target that has just died is looked at for a moment longer.</summary>
     Vector3? Duel()
     {
         if (Middle() is not Vector3 mid) return null; int foe = _with.Select(i => _view.Ship(i) != null && OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1);
-        if (foe >= 0) { float far = Apart(foe); if (far > (foe == _against ? LeanTo : LeanFrom)) foe = -1; }
-        if (foe >= 0) (_against, _againstGone) = (foe, _clock); else if (_against >= 0 && _view.Ship(_against) == null && _log.Deaths.Any(d => d.Ship == _against) && _clock - _againstGone < LeanStays) foe = _against; else _against = -1;
-        return foe < 0 ? null : (_s.Ships[foe].Flight.Place(_clock) - mid) * LeanShare; float Apart(int ship) => _s.Ships[ship].Flight.Place(_clock).DistanceTo(mid);
+        if (foe >= 0 && !Near(foe)) foe = -1; bool dies = _against >= 0 && _view.Ship(_against) == null && _log.Deaths.Any(d => d.Ship == _against) && _clock - _againstGone < LeanStays;
+        if (foe < 0 && dies) return (_s.Ships[_against].Flight.Place(_clock) - mid) * LeanShare; if (foe < 0 && _against >= 0 && _view.Ship(_against) != null && Near(_against)) foe = _against; if (foe < 0) foe = _view.Ships.Where(s => s.Side != Side && Near(s.Id)).OrderBy(s => Apart(s.Id)).Select(s => s.Id).FirstOrDefault(-1);
+        if (foe >= 0) (_against, _againstGone, _leanHome) = (foe, _clock, Vector3.Zero); else _against = -1;
+        return foe < 0 ? null : (_s.Ships[foe].Flight.Place(_clock) - mid) * LeanShare; bool Near(int ship) => Apart(ship) < (ship == _against ? LeanTo : LeanFrom); float Apart(int ship) => _s.Ships[ship].Flight.Place(_clock).DistanceTo(mid);
     }
 
     /// <summary>In every picture of the running battle: the middle glides to where the duel wants it, soft at both ends, and never jumps. While the battle stands still it stays, so that nothing moves away under the pointer.</summary>

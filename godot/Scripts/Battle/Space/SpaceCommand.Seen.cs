@@ -28,7 +28,7 @@ public partial class SpaceCommand
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
-        _edge.Clear(); if (Over || _page != null) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Written().ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
+        _edge.Clear(); if (Over || _page != null || Opening) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Written().ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
         foreach (var s in _view.Ships)
         {
             var place = _s.Ships[s.Id].Flight.Place(_clock); var on = OnScreen(place); if (new Rect2(Vector2.Zero, size).HasPoint(on) && !Hides(on) || PartOf(s.Id, place)) continue;

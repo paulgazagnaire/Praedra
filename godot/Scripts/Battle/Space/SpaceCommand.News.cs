@@ -42,7 +42,7 @@ public partial class SpaceCommand
 
     void WriteNews(Overlay on)
     {
-        if (!_aim) { _aim = true; if (_view.Tick == 0) _news.Add((Own().First().Id, "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > Stays(n)); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((Own().First().Id, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > Stays(n)); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
         foreach (var n in _news)
         {
             float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;
