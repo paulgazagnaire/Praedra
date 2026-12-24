@@ -109,19 +109,19 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Quick()
     {
-        string[] rows = ["move", "attack", "escort", "waypoint more", "back up"]; Hit(Key.Space); yield return 0; float slowest = 0;
+        string[] rows = ["move", "attack", "escort", "waypoint more", "back up"]; Hit(Key.Space); yield return 0; float slowest = 0; while (!Foes().Any() && _now < 200) yield return 0; // on until the first enemy is in sight, so that attacks are among them
         for (int n = 0; n < 40; n++)
         {
             string row = rows[n % rows.Length]; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(Any(0.3f, 1.5f))) yield return i; Hit(Key.Space); yield return 0; if (Mine().Count() < 2 || !_c.Paused) { Check(row, false, "a ship of the player is gone, or the battle did not stop: take another seed"); yield break; }
             int ship = Own(n / rows.Length % 2), other = Own(1 - n / rows.Length % 2), on = row == "escort" ? other : row == "attack" ? Foes().FirstOrDefault(-1) : -1; if (row == "attack" && on < 0) { row = "move"; }
             for (int k = 0; k < 30; k++) { Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (on < 0 || Clear(Spot(on)) && _c.Nearest(Spot(on)) == on) break; } foreach (int i in Choose(ship)) yield return i;
             if (row == "waypoint more") { var first = Free(); foreach (int i in Tap(first, false)) yield return i; foreach (int i in Wait(0.2f)) yield return i; } if (row == "back up") { Hit(Key.B); yield return 0; }
-            var p = on >= 0 ? Spot(on) : Free(); var goal = _c.FieldAt(p); if (row == "waypoint more") Shift(true); foreach (int i in Tap(p, true)) yield return i; if (row == "waypoint more") Shift(false); float then = _now, came = -1; bool lies = on >= 0 || Lies(), stays = true; string no = _c.Refused; if (no != null) { Check("refused with a word", true, no); continue; }
-            while (_now - then < 5) { yield return 0; bool way = _c.WayOf(ship) != null; if (way && came < 0) came = _now - then; if (stays && (came >= 0 && !way || on < 0 && !Lies())) { stays = false; no = $"after {_now - then:0.00} s: way {way}, outline {Lies()}, {string.Join(" ", _c.Lying.Select(l => l.ToString()))}"; } }
+            var p = on >= 0 ? Spot(on) : Free(); var goal = _c.FieldAt(p); if (row == "waypoint more") Shift(true); foreach (int i in Tap(p, true)) yield return i; if (row == "waypoint more") Shift(false); float then = _now, came = -1; bool lies = on >= 0 || Lies(), stays = true; string trace = null; string no = _c.Refused; if (no != null) { Check("refused with a word", true, no); continue; }
+            while (_now - then < 5) { yield return 0; if (Opt("trace", "") != "") { string l = string.Join(" ", _c.Lying) + " order " + (_c.WayOf(ship) is { } w ? $"rest ({w.Rest.X / 1000},{w.Rest.Y / 1000}) in {(w.Arrive - View.Tick) / 10f}" : "no way") + " points " + string.Join(" ", _c.PointsAt(ship)); if (l != trace) GD.Print($"  {_now - then:0.00} {trace = l}"); } bool way = _c.WayOf(ship) != null; if (way && came < 0) came = _now - then; if (stays && (came >= 0 && !way || on < 0 && !Lies())) { stays = false; no = $"after {_now - then:0.00} s: way {way}, outline {Lies()}, {string.Join(" ", _c.Lying.Select(l => l.ToString()))}"; } }
             slowest = Math.Max(slowest, came); Check(row, lies && came is >= 0 and <= 1 && stays, $"ship {ship} to ({goal.X:0},{-goal.Z:0}): outline in the picture of the tap: {lies}; way after {came:0.00} s; both stay: {stays} {no}");
             bool Lies() => _c.Lying.Any(l => l.Ship == ship && l.At.DistanceTo(goal) < 60 + 4 * _c.Metres);
         }
-        GD.Print($"the slowest way came after {slowest:0.00} s");
+        Check("attacks among them", _rows.TryGetValue("attack", out var hit) && hit.Of >= 4, "too few: no enemy was in sight"); GD.Print($"the slowest way came after {slowest:0.00} s");
         // the pointer jumps there and taps in the same picture; slow: one picture later
         IEnumerable<int> Tap(Vector2 p, bool quick) { Send(new InputEventMouseMotion { Position = Window(p), GlobalPosition = Window(p), Relative = Window(p - _at), ShiftPressed = _shift }); _at = p; if (!quick) yield return 0; Mouse(MouseButton.Right, true); Mouse(MouseButton.Right, false); int taken = _c.Given; for (int i = 0; i < 5 && _c.Given == taken && _c.Refused == null; i++) yield return 0; yield return 0; } // the order arrives before this picture is worked out, and this check runs before the player's screen: one more turn and it sees that same picture
     }

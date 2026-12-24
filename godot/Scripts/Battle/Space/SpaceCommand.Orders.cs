@@ -31,10 +31,13 @@ public partial class SpaceCommand
         if (OrderOf(ship) is not { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back } o) return []; return _newest.ContainsKey(ship) ? o.Points : o.Points[Math.Min(_view.Ship(ship).Leg, o.Points.Length - 1)..];
     }
 
+    /// <summary>How many waypoints the way of a ship does not reach yet.</summary>
+    int Without(int ship) => _held.TryGetValue(ship, out var held) ? held.Ahead : _newest.TryGetValue(ship, out var o) ? o.Points.Length : _view.Ship(ship)?.WayAhead.Length ?? 0;
+
     /// <summary>Where the way of a move ends, and how the ship lies there if that is known already.</summary>
     (Vector3 At, float Nose)? End(int ship)
     {
-        var left = Left(ship); if (left.IsEmpty) return null; var plan = PlanOf(ship); if (plan != null && (_view.Ship(ship)?.WayAhead.IsEmpty ?? true)) return (Place(plan.Rest), Deg(OrderOf(ship).Facing ?? plan.Rest.H)); // the way ends when the ship is there, a last turn may still go on
+        var left = Left(ship); if (left.IsEmpty) return null; var plan = PlanOf(ship); if (plan != null && Without(ship) == 0) return (Place(plan.Rest), Deg(OrderOf(ship).Facing ?? plan.Rest.H)); // the way ends when the ship is there, a last turn may still go on
         var last = SpaceLog.Place(left[^1].X, left[^1].Y); var from = left.Length > 1 ? SpaceLog.Place(left[^2].X, left[^2].Y) : _s.Ships[ship].Flight.Place(_clock); return (last, OrderOf(ship).Facing is int f ? Deg(f) : _lie.TryGetValue(ship, out float nose) ? nose : Deg(Facing(from, last)));
     }
     Vector3 Chevron(int ship, (Vector3 At, float Nose) end) => end.At + Ahead(end.Nose) * (_s.Ships[ship].Kind.Length * 0.5f + 24 * Pixel());
@@ -149,8 +152,8 @@ public partial class SpaceCommand
     (int, Vector3, float)? Ghost(Rules.SpaceOrder o)
     {
         var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship && w.Plan != null); if (o.Points.IsEmpty) return way == null ? null : (o.Ship, Place(way.Plan.Rest), Deg(way.Plan.Rest.H)); var at = SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y);
-        if (way != null && !way.Order.Points.IsEmpty) at += Place(way.Plan.Rest) - SpaceLog.Place(way.Order.Points[^1].X, way.Order.Points[^1].Y);
-        if (way != null) _noses[o.Ship] = Turns(o.Ship, Deg(way.Plan.Rest.H), Same(way.Order, o)); return (o.Ship, at, o.Facing is int f ? Deg(f) : _noses.TryGetValue(o.Ship, out float nose) ? nose : _s.Ships[o.Ship].Flight.Nose(_clock)); // only a way from the rules engine turns the nose
+        if (way is { Ahead: 0 } && !way.Order.Points.IsEmpty) at += Place(way.Plan.Rest) - SpaceLog.Place(way.Order.Points[^1].X, way.Order.Points[^1].Y);
+        if (way is { Ahead: 0 }) _noses[o.Ship] = Turns(o.Ship, Deg(way.Plan.Rest.H), Same(way.Order, o)); return (o.Ship, at, o.Facing is int f ? Deg(f) : _noses.TryGetValue(o.Ship, out float nose) ? nose : _s.Ships[o.Ship].Flight.Nose(_clock)); // only a way from the rules engine turns the nose
     }
 
     /// <summary>While the finger rests a better way may end with another nose: the outline turns there in a fifth of a second.</summary>
@@ -177,7 +180,7 @@ public partial class SpaceCommand
         foreach (var o in _want) Points(o.Points, o.Ship, places, _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship)?.Ahead ?? o.Points.Length);
         foreach (var (ship, at, nose) in _ghosts)
         {
-            var plan = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship)?.Plan; Lies(ship, at, nose, plan == null ? null : plan.Arrive, places, places ? 1 : Back);
+            var plan = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship)?.Plan; Lies(ship, at, nose, plan == null || _shown.Ways.First(w => w.Order.Ship == ship).Ahead > 0 ? null : plan.Arrive, places, places ? 1 : Back);
             if (places && _circles && _ghosts.Count == 1) Guns(_view.Ship(ship).Class, at, nose, Way * Back, Fires(plan == null ? null : _shown.Ways[0].Lines)); if (_late) _turning.Add(Beside(ship, at));
         }
         if (aim >= 0)
@@ -207,9 +210,9 @@ public partial class SpaceCommand
     void Told(int ship, bool chosen, bool asked, float strong)
     {
         var order = OrderOf(ship); if (order == null || !_ways) return; var plan = PlanOf(ship); var here = _s.Ships[ship].Flight.Place(_clock);
-        if (plan != null) { Fading(plan, ship, order, false, strong); if (order.Kind != Rules.SpaceOrderKind.Attack && order.Kind != Rules.SpaceOrderKind.Escort) Rest(plan, ship, chosen && !asked, strong); }
-        else if ((_newest.ContainsKey(ship) || _awaits.Contains(ship)) && End(ship) is { } end) { Lies(ship, end.At, end.Nose, null, chosen && !asked, strong); if (_real - _sent.GetValueOrDefault(ship, _real) > Late) _turning.Add(Beside(ship, end.At)); } // the outline is there with the click, its way as soon as it is found
-        Points(Left(ship), ship, chosen && !asked && strong > Back, _held.TryGetValue(ship, out var held) ? held.Ahead : _newest.ContainsKey(ship) ? order.Points.Length : _view.Ship(ship)?.WayAhead.Length ?? 0);
+        if (plan != null) Fading(plan, ship, order, false, strong); if (plan != null && Without(ship) == 0) { if (order.Kind != Rules.SpaceOrderKind.Attack && order.Kind != Rules.SpaceOrderKind.Escort) Rest(plan, ship, chosen && !asked, strong); }
+        else if ((plan != null || _newest.ContainsKey(ship) || _awaits.Contains(ship)) && End(ship) is { } end) { Lies(ship, end.At, end.Nose, null, chosen && !asked, strong); if (plan == null && _real - _sent.GetValueOrDefault(ship, _real) > Late) _turning.Add(Beside(ship, end.At)); } // the outline is there with the click, its way as soon as it is found
+        Points(Left(ship), ship, chosen && !asked && strong > Back, Without(ship));
         if (order.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(order.Target) != null) { var foe = _s.Ships[order.Target]; Diamond(foe.Flight.Place(_clock) + Up(foe.Kind.Length * 0.35f + 26 * Pixel()), Number(ship), Foe * (0.5f + 0.7f * strong), Orange); if (plan == null) _over.Dashes(here, foe.Flight.Place(_clock), Foe * 0.4f * strong, 1.3f, 8, 7); }
         if (order.Kind == Rules.SpaceOrderKind.Escort && _view.Ship(order.Target) != null) _over.Dashes(here, _s.Ships[order.Target].Flight.Place(_clock), WayDim * strong, 1.3f, 5, 9);
     }
