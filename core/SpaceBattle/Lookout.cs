@@ -13,7 +13,8 @@ internal struct Lookout
     private readonly SpaceClass _c;
     private readonly List<Circle> _rooms;
     private readonly List<Mover> _movers = new();
-    private readonly int[] _next;
+    private readonly int[] _next; // the tick of the next look at each room, each ship and the edge
+    private int _due;             // and at the first of the rooms
     private readonly long _field, _apart;
     private readonly long[] _keep; // the spare room there is now, ship by ship
 
@@ -49,12 +50,19 @@ internal struct Lookout
             if (room < 0 || SpaceMath.Length(x, y) > _field) return false;
             _next[e] = tick + (int)(room / rate);
         }
-        for (int i = 0; i < _rooms.Count; i++)
+        if (tick >= _due)
         {
-            if (tick < _next[i]) continue;
-            long room = Routes.Near(x, y, ex, ey, _rooms[i].X, _rooms[i].Y) - _rooms[i].R;
-            if (room < 0) return false;
-            _next[i] = tick + (int)(room / rate);
+            _due = int.MaxValue;
+            for (int i = 0; i < _rooms.Count; i++)
+            {
+                if (tick >= _next[i])
+                {
+                    long room = Routes.Near(x, y, ex, ey, _rooms[i].X, _rooms[i].Y) - _rooms[i].R;
+                    if (room < 0) return false;
+                    _next[i] = tick + 1 + (int)(room / rate);
+                }
+                _due = Math.Min(_due, _next[i]);
+            }
         }
         for (int j = 0; j < _movers.Count; j++)
         {

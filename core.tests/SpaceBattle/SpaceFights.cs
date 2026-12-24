@@ -89,7 +89,7 @@ internal static class SpaceFights
 
     private static readonly Lazy<Record[]> _whole = new(() =>
     {
-        var plans = new (string Scene, ulong Seed, bool Volley)[] { ("first", 1, false), ("first", 2, true), ("five-wasps", 1, false), ("two-rakes", 1, false) };
+        var plans = new (string Scene, ulong Seed, bool Volley)[] { ("three-rocks", 1, false), ("three-rocks", 2, true), ("five-wasps", 1, false), ("two-rakes", 1, false) };
         var all = new Record[plans.Length];
         Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley })));
         return all;

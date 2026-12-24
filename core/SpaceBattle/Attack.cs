@@ -10,6 +10,8 @@ internal sealed class AttackFlights
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const long NearMm = 300_000;                   // the flight round the target is laid out from this much further off than it needs
 
+    private const int MostAhead = 100_000;                 // ticks; more than any flight takes
+
     private readonly Planner _planner;
     private readonly SpaceScene _scene;
     private readonly SpaceParams _p;
@@ -28,7 +30,7 @@ internal sealed class AttackFlights
     {
         var t = target.At(0);
         long d = Math.Max(0, SpaceMath.Length(t.Xmm - q.From.Xmm, t.Ymm - q.From.Ymm) - far);
-        return target.At((int)Math.Min(100_000, d * 1000 / q.Class.TopSpeed));
+        return target.At((int)Math.Min(MostAhead, d * 1000 / q.Class.TopSpeed));
     }
 
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
@@ -42,26 +44,24 @@ internal sealed class AttackFlights
     }
 
     /// <summary>An escort's next flight: beside the friend, and when that is blocked to its place, round whatever is in the way. rule: m7-space-battle §8 (Escort)</summary>
-    public Search Escort(PlanRequest q, SpaceOrder order, int threat, PlanReason why)
+    public Search Escort(PlanRequest q, SpaceOrder order, int threat, Post post, PlanReason why)
     {
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = q.Movers.First(m => m.Id == order.Target) };
         s.Attack.Threat = q.Movers.FirstOrDefault(m => m.Id == threat);
-        s.Work = Beside(s, order.Bearing).GetEnumerator();
+        s.Attack.Post = post;
+        s.Work = Beside(s).GetEnumerator();
         return s;
     }
 
-    private IEnumerable<bool> Beside(Search s, int bearing)
+    private IEnumerable<bool> Beside(Search s)
     {
-        s.Attack.Pressing = true; // when nothing is found it lies well
-        int found = _planner.Escort(s, bearing);
-        yield return true;
-        if (found >= 0) yield break;
-        s.Attack.Pressing = false;
-        // where the friend will be when the escort gets there
+        foreach (var w in _planner.Escort(s)) yield return w;
+        if (s.Best != null) yield break;
+        // where its place will be when the escort gets there
         var q = s.Q;
-        var there = Expected(q, s.Target!, 0);
-        var place = Escorter.Place(there, s.Attack.Threat?.At(0), bearing, _p.EscortM * 1000L);
-        foreach (var w in _planner.To(s, new[] { new[] { place } })) yield return w;
+        var t = s.Target!.At(0);
+        int k = (int)Math.Min(MostAhead, SpaceMath.Length(t.Xmm - q.From.Xmm, t.Ymm - q.From.Ymm) * 1000 / q.Class.TopSpeed);
+        foreach (var w in _planner.To(s, new[] { new[] { s.Attack.Post.At(s.Target, s.Attack.Threat, k) } })) yield return w;
     }
 
     private IEnumerable<bool> Ways(Search s)
@@ -79,7 +79,7 @@ internal sealed class AttackFlights
     }
 
     /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range.</summary>
-    public bool CanPress(SpaceClass c, in Motion m, in Motion t) => SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < c.GoodRangeMm + Flight.Slide(c, m.Speed)
+    public bool CanPress(SpaceClass c, in Motion m, in Motion t) => SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed))
         && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
     private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Hold(s, HoldMm(s.Q.Class));
@@ -87,22 +87,27 @@ internal sealed class AttackFlights
     private IEnumerable<bool> PressOn(Search s)
     {
         s.Attack.Pressing = true;
-        int found = _planner.Press(s);
-        yield return true;
-        if (found >= 0) yield break;
+        foreach (var w in _planner.Press(s)) yield return w;
+        if (s.Best != null) yield break;
         s.Attack.Pressing = false;
         foreach (var w in HoldOrBackOff(s)) yield return w;
     }
 
     private IEnumerable<bool> RoundOrHold(Search s)
     {
-        // hemmed in and nearly at rest, with the target in reach: it stands and fights with its flank on it, and leaves only by a way that is free for a while
+        // hemmed in and slow, with the target in reach: it creeps on with its flank on it and fights, and leaves only by a way that is free for a while
         var (m, t) = (s.Q.From, s.Target!.At(0));
         bool stands = Planner.Crawls(s.Q) && SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) <= s.Q.Class.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
         foreach (var w in _planner.Round(s, stands)) yield return w;
         if (s.Best != null) yield break;
         s.Attack.Holding = true;
-        if (stands) { s.Attack.Pressing = true; yield break; }
+        if (stands)
+        {
+            s.Attack.Pressing = true;
+            foreach (var w in _planner.Press(s)) yield return w;
+            if (s.Best != null) yield break;
+            s.Attack.Pressing = false;
+        }
         foreach (var w in Hold(s, PassMm(s.Q.Class))) yield return w;
     }
 

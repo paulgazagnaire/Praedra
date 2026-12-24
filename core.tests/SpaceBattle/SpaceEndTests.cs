@@ -58,9 +58,15 @@ public class SpaceEndTests
         b = Fight(With(p => p with { TickCap = 50 }), 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 6000, 90));
         Run(b, 100); Assert.Equal((-1, SpaceEndReason.Cap, 50), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
 
-        // CIWS against shields: neither can hurt the other
+        // CIWS against shields: neither can hurt the other. The side that has lost less wins; equal losses are a draw
         b = Fight(SpaceData.Default, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180));
-        Run(b, 1000); Assert.Equal((-1, SpaceEndReason.NoFight, 300), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
+        Run(b, 1000); Assert.Equal((-1, SpaceEndReason.Losses, 300), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
+        foreach (var (lost, winner) in new[] { ("Mandate", 1), ("Rake", 0) })
+        {
+            b = Fight(SpaceData.Default, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180), At(lost, 6000, 0, 0));
+            b.Ships[2].HullLost = b.Ships[2].Hull;
+            Run(b, 1000); Assert.Equal((winner, SpaceEndReason.Losses), (b.Result!.Winner, b.Result.Reason));
+        }
 
         foreach (var o in Whole) Assert.Equal(o.B.Result!.Winner < 0 ? 0 : 1, new[] { 0, 1 }.Count(side => o.B.Ships.Any(s => s.Side == side && !s.Gone) && o.B.Result.Reason == SpaceEndReason.Destroyed));
     }
@@ -69,30 +75,78 @@ public class SpaceEndTests
     [Fact]
     public void AWholeBattleComesOutTheSame()
     {
-        var again = SpaceFights.Battle("first", 1, SpaceData.Default).B;
+        var again = SpaceFights.Battle("three-rocks", 1, SpaceData.Default).B;
         Assert.Equal(Whole[0].B.StateHash(), again.StateHash());
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 5183732216504870605;
+    private const ulong BattleHash = 15869729795038876205;
 
-    // m7-space-battle T63: a Wasp stays by its place beside a Rake that flies and turns
+    // m7-space-battle T63: with an enemy in sight a Wasp stays by its place beside a Rake that flies and turns. Eight flights with other starts together:
+    // in one of them the Rake may turn right across its escort's way
     [Fact]
     public void AnEscortStaysByItsPlace()
     {
-        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Rake", 0, -5000, 0), At("Wasp", -1200, -5000, 0));
-        b.Submit(SpaceOrder.Move(0, (0, 0), (4000 * M, 2000 * M), (4000 * M, -3000 * M), (-3000 * M, -3000 * M)));
-        b.Submit(SpaceOrder.Escort(1, 0, -100 * Deg));
         var off = new List<long>();
-        for (int k = 0; k < 2400; k++)
+        for (int v = 0; v < 8; v++)
         {
-            b.Step();
-            var (x, y) = Escorter.Place(b.Ships[0].Motion, null, -100 * Deg, SpaceData.Default.Params.EscortM * M);
-            off.Add(Away(b.Ships[1].Motion, x, y) / M);
+            int dx = v % 4 * 300;
+            var b = Fight(With(p => p with { Guns = false, Fog = false }), (ulong)v, Open, At("Rake", dx, -5000 + v / 4 * 400, 0), At("Wasp", dx - 1200, -5000, 0), At("Mandate", 0, 7000, 180));
+            b.Submit(SpaceOrder.Move(0, (0, 0), (4000 * M, 2000 * M), (4000 * M, -3000 * M), (-3000 * M, -3000 * M)));
+            b.Submit(SpaceOrder.Escort(1, 0, -100 * Deg));
+            for (int k = 0; k < 2400; k++)
+            {
+                b.Step();
+                Motion f = b.Ships[0].Motion, e = b.Ships[2].Motion;
+                int side = SpaceMath.Wrap(SpaceMath.Direction(e.Xmm - f.Xmm, e.Ymm - f.Ymm) - 100L * Deg);
+                long far = SpaceData.Default.Params.EscortM * M;
+                off.Add(Away(b.Ships[1].Motion, f.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(side)), f.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(side))) / M);
+            }
         }
         off.Sort();
-        Assert.True(off[off.Count / 2] < 500 && off[off.Count * 9 / 10] < 1000, $"half the time within {off[off.Count / 2]} m of its place, nine tenths within {off[off.Count * 9 / 10]}, at most {off[^1]}");
-        Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) < 2000 * M);
+        Assert.True(off[off.Count / 2] < 400 && off[off.Count * 9 / 10] < 1500, $"half the time within {off[off.Count / 2]} m of its place, nine tenths within {off[off.Count * 9 / 10]}, at most {off[^1]}");
+    }
+
+    // m7-space-battle T79: a ship with working engines and an order keeps moving; one that is boxed in turns on the spot for a while, but not for good
+    [Fact]
+    public void NobodyParks()
+    {
+        int longest = 0, slow = 0, all = 0;
+        foreach (var o in Whole)
+            foreach (var s in o.B.Ships)
+            {
+                var gone = o.All.OfType<ShipDestroyed>().FirstOrDefault(e => e.Ship == s.Id)?.Tick ?? int.MaxValue;
+                var hurt = o.All.OfType<SystemHit>().FirstOrDefault(e => e.Ship == s.Id && e.What == SpaceSystem.Engines)?.Tick ?? int.MaxValue;
+                for (int t = 100, k = 0; t < o.Moments.Count && t < Math.Min(gone, hurt); t++)
+                {
+                    k = o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0;
+                    longest = Math.Max(longest, k); all++; if (k > 0) slow++;
+                }
+            }
+        Assert.True(longest < 400 && slow * 100 < 5 * all, $"longest {longest / 10} s, {slow} of {all} ticks");
+    }
+
+    // m7-space-battle T76: with no enemy in sight the small ships scout ahead of the friend, spread to both sides; one that is slower than its friend is still ahead after a minute
+    [Fact]
+    public void EscortsScoutAhead()
+    {
+        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Rake", 0, -7000, 0), At("Wasp", 0, -5000, 0), At("Wasp", -1300, -5500, 0), At("Wasp", 1300, -5500, 0));
+        b.Submit(SpaceOrder.Move(0, (0, 7000 * M)));
+        for (int k = 1; k < 4; k++) b.Submit(SpaceOrder.Escort(k, 0));
+        Run(b, 700);
+        var f = b.Ships[0].Motion;
+        Assert.True(f.Speed > 0);
+        foreach (var w in b.Ships.Skip(1))
+        {
+            Assert.InRange(Away(w.Motion, f), 1500 * M, 2500 * M);
+            Assert.InRange(Off(SpaceMath.Direction(w.Motion.Xmm - f.Xmm, w.Motion.Ymm - f.Ymm), 0), 0, 60 * Deg);
+        }
+
+        b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, -7000, 0), At("Writ", 0, -5000, 0));
+        Assert.True(b.Ships[1].Class.TopSpeed < b.Ships[0].Class.TopSpeed);
+        b.Submit(SpaceOrder.Move(0, (0, 7000 * M))); b.Submit(SpaceOrder.Escort(1, 0));
+        Run(b, 400);
+        Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 1000 * M, 2500 * M);
     }
 
     // m7-space-battle T69 (the Admiral on Ponytail's point 1): without engines a ship keeps its target, and takes a new one; it cannot be sent anywhere

@@ -99,8 +99,11 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--hand", "--set", "--log");
-        var b = Fight(SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first")), Data(o.GetValueOrDefault("--set", "")), Seed(o), Hand(o.GetValueOrDefault("--hand", "script")), true);
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--set", "--log");
+        var data = Data(o.GetValueOrDefault("--set", ""));
+        var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
+        if (o.GetValueOrDefault("--starts", "fixed") == "moved") scene = Shifted(scene, data, Seed(o));
+        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script")), true);
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
         Console.WriteLine($"{Outcome(b)} after {b.Tick / 10.0:F1} s ({b.Result!.Reason}), longest silence {b.Result.LongestSilence / 10.0:F1} s, hash {b.StateHash():X16}");
         foreach (var s in b.Ships)
@@ -113,29 +116,42 @@ internal static partial class SpaceCmd
 
     // ---- the films
 
-    /// <summary>One battle of the film of battles. Pair: battles with the same name here are played side by side.</summary>
-    private sealed record Battle_(string Pair, string Name, string Note, string Scene, string Set);
-
+    /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--seed");
-        ulong seed = Seed(o);
-        const string press = "Without and with pressing forward";
-        var battles = new Battle_[]
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set");
+        var data = Data(o.GetValueOrDefault("--set", ""));
+        var scene = SpaceScene.Load(DesignDir, o.GetValueOrDefault("--scene", "first"));
+        var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
-            new("", "Our scene", "Mandate and Writ against Rake and Wasp. The same simple script leads both sides. The Writ stays with the Mandate, the Wasp with the Rake, until a shield is down.", "first", ""),
-            new(press, "The Mandate holds its place (PressPercent 0)", "The same battle twice, only the Mandate differs. Look at 'nose off target' in the table.", "first", "PressPercent=0"),
-            new(press, "The Mandate presses forward (PressPercent 40)", "", "first", "PressPercent=40"),
-            new("", "Rake and three Wasps", "The same Mandate and Writ against a Rake with three Wasps.", "three-wasps", ""),
-        };
-        var js = battles.Select(r =>
-        {
-            var b = Fight(SpaceScene.Load(DesignDir, r.Scene), Data(r.Set), seed, new SimpleEnemy(0), true);
-            Console.WriteLine($"{r.Name}: {Outcome(b)} after {b.Tick / 10.0:F1} s");
-            int contact = b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min();
-            return $"{{\"pair\":\"{r.Pair}\",\"name\":\"{r.Name}\",\"note\":\"{r.Note}\",\"contact\":{contact},{Lines(b)}}}";
+            ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
+            var b = Fight(Shifted(scene, data, seed), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true);
+            string story = Story(b);
+            Console.WriteLine($"Battle {n}: {story}");
+            return $"{{\"name\":\"Battle {n}\",\"note\":\"{story}\",\"contact\":{b.FirstSight.Where(t => t >= 0).DefaultIfEmpty(0).Min()},{Lines(b)}}}";
         }).ToList();
         return Page("space-battle-film.html", o.GetValueOrDefault("--out", "space-battle-film.html"), js);
+    }
+
+    /// <summary>What happens in a battle, told from its log: first shot, shields that go down for the first time, ships lost, the end.</summary>
+    private static string Story(SpaceBattle b)
+    {
+        static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:D2}";
+        var told = new List<string>();
+        var down = new HashSet<int>();
+        bool shot = false;
+        foreach (string line in b.Log!.Lines.Skip(1))
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(line);
+            var r = doc.RootElement;
+            if (!r.TryGetProperty("e", out var kind)) continue;
+            int tick = r.GetProperty("t").GetInt32();
+            string Ship() => b.Ships[r.GetProperty("id").GetInt32()].Class.Name;
+            if (kind.GetString() == "fire" && !shot) { shot = true; told.Add($"first shot {At(tick)}"); }
+            if (kind.GetString() == "shield" && r.GetProperty("up").GetInt32() == 0 && down.Add(r.GetProperty("id").GetInt32())) told.Add($"shield of the {Ship()} down {At(tick)}");
+            if (kind.GetString() == "destroyed") told.Add($"{Ship()} lost {At(tick)}");
+        }
+        return $"{string.Join(", ", told)}. {Outcome(b)}{(b.Result!.Reason == SpaceEndReason.Losses ? ", it lost less and nobody can hurt anybody any more" : "")}.";
     }
 
     private static int Film(string[] a)
