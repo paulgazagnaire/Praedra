@@ -12,7 +12,8 @@ uniform vec3 soil = vec3(0.075, 0.058, 0.048);
 uniform vec3 clay = vec3(0.25, 0.19, 0.15);
 uniform vec3 stone = vec3(0.135, 0.130, 0.136);
 uniform vec3 ember = vec3(0.80, 0.060, 0.030);   // what still glows, dark red
-uniform float glows = 1.0;
+uniform float glows = 0.55;
+uniform vec3 straw = vec3(0.40, 0.315, 0.165);   // wheat that nobody cut
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 uniform float fog_far = 0.0018;
@@ -21,6 +22,7 @@ uniform float sink = 0.10;
 uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into the haze: from this many units under them, all gone at the second
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
+uniform float deep_least = 0.4;
 varying vec3 v_p;
 varying vec3 v_world;
 varying vec3 v_albedo;
@@ -47,7 +49,8 @@ void fragment() {
 	// the ground: ash in drifts, dark where the wind has swept it
 	float swept = smoothstep(0.30, 0.68, 0.55 * F.r + 0.45 * texture(steel, p.xz * 0.043 + 0.2).r); vec3 gr = mix(soil * 1.1, ash, 0.16 + 0.76 * swept) * (0.70 + 0.60 * F.g);
 	if (COLOR.g > 0.5) { // the pattern of old fields
-		 vec2 q = mat2(vec2(0.96, 0.28), vec2(-0.28, 0.96)) * p.xz, cell = floor(q / vec2(2.4, 1.5)), e = fract(q / vec2(2.4, 1.5)); float tone_of = h1(cell), line = min(min(e.x, 1.0 - e.x) * 2.4, min(e.y, 1.0 - e.y) * 1.5), rows = 0.5 + 0.5 * sin((tone_of > 0.5 ? q.x : q.y) * 42.0); gr *= mix(1.0, (0.55 + 0.75 * tone_of) * mix(0.55, 1.0, smoothstep(0.03, 0.08 + px, line)) * mix(1.0, 0.86 + 0.24 * rows, clamp(0.05 / px, 0.0, 1.0)), 1.0 - 0.45 * swept); }
+		 vec2 q = mat2(vec2(0.96, 0.28), vec2(-0.28, 0.96)) * p.xz, cell = floor(q / vec2(2.4, 1.5)), e = fract(q / vec2(2.4, 1.5)); float tone_of = h1(cell), sown = step(0.42, h1(cell + 31.0));
+		gr = mix(gr, straw * (0.55 + 0.7 * F.g) * (0.7 + 0.5 * tone_of), sown * (0.78 - 0.55 * swept)); float line = min(min(e.x, 1.0 - e.x) * 2.4, min(e.y, 1.0 - e.y) * 1.5), rows = 0.5 + 0.5 * sin((tone_of > 0.5 ? q.x : q.y) * 42.0); gr *= mix(1.0, (0.55 + 0.75 * tone_of) * mix(0.55, 1.0, smoothstep(0.03, 0.08 + px, line)) * mix(1.0, 0.86 + 0.24 * rows, clamp(0.05 / px, 0.0, 1.0)), 1.0 - 0.45 * swept); }
 	c = mix(c, gr, top); c = mix(c, ash * (0.8 + 0.4 * F.g), 0.62 * (1.0 - top) * smoothstep(0.35, 0.75, n0.y) * swept); // ash on the ledges
 	v_albedo = c;
 	vec3 wn = n0; { float a0 = mix(B.r + 0.6 * B.g, 1.6 * F.r + 0.7 * F.g, top), k = clamp(0.10 / px, 0.0, 1.0); vec2 s = vec2(dFdx(a0), dFdy(a0)); wn = normalize(n0 - (normalize(dFdx(v_world) + 1e-6) * s.x + normalize(dFdy(v_world) + 1e-6) * s.y) * 1.3 * k ); if (cut > 0.5) wn = normalize(wn + (MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz / UNIT * 45.0 * 0.0 + normalize((MODEL_MATRIX * vec4(0.0, 0.35, 1.0, 0.0)).xyz) * cos(g / 0.6) * sign(sin(g / 0.6)) * 0.42 * fade); }
@@ -64,7 +67,7 @@ void fragment() {
 		vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); float cover;
 		gas_colour(eye, d, dark, lit, cover); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
 #ifdef DEEP
-		float gone = smoothstep(deep_from, deep_gone, -v_world.y); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif

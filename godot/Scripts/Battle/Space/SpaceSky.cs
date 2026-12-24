@@ -37,7 +37,7 @@ public sealed record SpacePlanet
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
     public float Towns { get; init; }
     public RingLook Ring { get; init; }
-    /// <summary>What somebody has done to it: asked for every direction from its middle (y is its axis) with the colour and the height the Planet Maker gives there, it says what they are now. Null: nothing.</summary>
+    /// <summary>What somebody has done to it: asked for every direction from its middle (x east, y up, z towards a camera at 0 degrees: the field looks at the side that points up to it) with the colour and the height the Planet Maker gives there, it says what they are now. Null: nothing.</summary>
     public Func<Vector3, Vector3, float, (Vector3 Colour, float High)> Marked { get; init; }
     /// <summary>What is deep red in its colours (red over 0.12 and five times the green) glows by itself, so strongly.</summary>
     public float Embers { get; init; }

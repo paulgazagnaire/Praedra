@@ -42,7 +42,7 @@ public static class SpaceYardParts
                 int what = (int)(k.R() * 8); float py = floor + h * k.R(0.38f, 0.55f); // doors, machines, windows on the inner side
                 if (what < 2) k.Block(new Vector3(s * (hw + 12), floor + h * 0.15f, z), new Vector3(16, h * 0.24f, Bay * 0.5f), Yellow with { Rust = 0.4f }); else if (what < 4) k.Block(new Vector3(s * (hw + 10), py, z), new Vector3(26, h * 0.14f, Bay * 0.6f), Dark); else if (what < 6) for (int q = 0; q < 6; q++) k.Block(new Vector3(s * (hw + 17.6f), floor + h * 0.80f, z + (q - 2.5f) * 10), new Vector3(3, 5, 6), new SpaceKit.Paint(new Color(1f, 0.86f, 0.6f), 0, 0, 0.13f, 0));
                 for (int q = 0; q < 3; q++) if (k.Chance(0.6f)) k.Block(new Vector3(s * (hw + Wall * k.R(0.84f, 0.95f)), floor + h * k.R(0.12f, 0.85f), z + k.R(-20, 20)), new Vector3(k.R(16, 40), k.R(14, 60), k.R(16, 44)), k.Chance(0.25f) ? Light : Dark); // machines outside
-                var lamp = new Vector3(s * (hw - 2), top - 14, z); k.Lamp(lamp, new Vector3(-s, -0.9f, 0), 7, White, 0.9f); k.Shine(lamp, new Vector3(-s * 0.6f, -1, 0), White, 3.4f, 330);
+                var lamp = new Vector3(s * (hw - 2), top - 14, z); k.Lamp(lamp, new Vector3(-s, 0.25f, 0.2f), 11, White, 1); k.Shine(lamp, new Vector3(-s * 0.6f, -1, 0), White, 15f, 380);
             }
             for (int q = 0; q < 3; q++) k.Pipe(new Vector3(s * (hw + Wall * 1.02f), floor + 40 + q * 17, z0 + 10), new Vector3(s * (hw + Wall * 1.02f), floor + 40 + q * 17, -z0), 5.5f, q == 1 ? Bone : Light, 8);
             k.Block(new Vector3(s * (hw + Wall * 0.42f), top - 4, 0), new Vector3(Wall * 0.84f, 8, length), Steel); k.Beam(new Vector3(s * (hw + 14), top + 5, z0), new Vector3(s * (hw + 14), top + 5, -z0), 7, 9, Y, Light); k.Beam(new Vector3(s * (hw + 50), top + 5, z0), new Vector3(s * (hw + 50), top + 5, -z0), 7, 9, Y, Light); // the rails of the gantries
@@ -50,7 +50,7 @@ public static class SpaceYardParts
             { // the towers beside the mouth
                 var t = new Vector3(s * (hw + Wall / 2), floor - 40, z0 - 26); k.Wedge(t, new Vector3(Wall * 1.25f, h + 120, 84), new(0.8f, 0.7f), Steel); k.Block(t + new Vector3(0, h + 132, 0), new Vector3(Wall * 1.35f, 24, 74), Light); k.Block(t + new Vector3(0, h + 152, 0), new Vector3(Wall * 0.7f, 18, 44), Dark);
                 for (int q = 0; q < 5; q++) { float y = floor + 10 + q * h * 0.21f; Hazard(k, t with { Y = y } + new Vector3(-Wall * 0.56f, 0, -40 + q * 2), t with { Y = y } + new Vector3(Wall * 0.56f, 0, -40 + q * 2), 12, 5, Y, 12); }
-                k.Pipe(t + new Vector3(0, h + 160, 0), t + new Vector3(0, h + 230, 0), 2.4f, Light, 6, 1); k.Lamp(t + new Vector3(-s * Wall * 0.4f, h + 118, -44), new Vector3(-s * 0.5f, -0.6f, -1), 13, Cold, 1); k.Shine(t + new Vector3(-s * Wall * 0.4f, h + 118, -44), new Vector3(-s, -1, 0.4f), Cold, 6, 520); k.Lamp(t + new Vector3(0, h + 232, 0), Y, 6, Signal, 0.8f);
+                k.Pipe(t + new Vector3(0, h + 160, 0), t + new Vector3(0, h + 230, 0), 2.4f, Light, 6, 1); k.Lamp(t + new Vector3(-s * Wall * 0.4f, h + 118, -44), new Vector3(-s * 0.5f, -0.6f, -1), 13, Cold, 1); k.Shine(t + new Vector3(-s * Wall * 0.4f, h + 118, -44), new Vector3(-s, -1, 0.4f), Cold, 26, 600); k.Lamp(t + new Vector3(0, h + 232, 0), Y, 6, Signal, 0.8f);
             }
         }
         { // the closed end
@@ -58,7 +58,7 @@ public static class SpaceYardParts
             k.Block(new Vector3(0, floor + h * 0.30f, z - 40), new Vector3(wide * 0.34f, h * 0.55f, 10), Yellow with { Rust = 0.4f }); k.Block(new Vector3(0, floor + h * 0.30f, z - 46), new Vector3(wide * 0.29f, h * 0.48f, 4), Dark); Hazard(k, new Vector3(-hw, top + 2, z - 38), new Vector3(hw, top + 2, z - 38), 12, 6, Y, 20);
             k.Wedge(new Vector3(-wide * 0.28f, top, z), new Vector3(120, 62, 70), new(0.86f, 0.8f), Light); k.Block(new Vector3(-wide * 0.28f, top + 70, z - 6), new Vector3(150, 18, 84), Dark); for (int q = 0; q < 11; q++) k.Block(new Vector3(-wide * 0.28f + (q - 5) * 13, top + 70, z - 49), new Vector3(9, 7, 2), new SpaceKit.Paint(new Color(1f, 0.9f, 0.68f), 0, 0, 0.25f, 0));
             foreach (float x in new[] { 0.05f, 0.22f, 0.39f }) k.Tank(new Vector3(x * wide, top + 34, z - 26), new Vector3(x * wide, top + 34, z + 60), 30, Bone, Steel);
-            foreach (float x in new[] { -0.4f, -0.13f, 0.13f, 0.4f }) { var at = new Vector3(x * wide, top - 12, z - 56); k.Lamp(at, new Vector3(0, -0.8f, -1), 11, White, 1); k.Shine(at, new Vector3(0, -0.7f, -1), White, 5, 460); }
+            foreach (float x in new[] { -0.4f, -0.13f, 0.13f, 0.4f }) { var at = new Vector3(x * wide, top - 12, z - 56); k.Lamp(at, new Vector3(0, -0.8f, -1), 11, White, 1); k.Shine(at, new Vector3(0, -0.7f, -1), White, 22, 520); }
         }
     }
 
@@ -69,7 +69,7 @@ public static class SpaceYardParts
         foreach (int s in new[] { -1, 1 }) { foreach (int e in new[] { -1, 1 }) { k.Beam(new Vector3(s * (hw - 18), top + 10, e * 52), new Vector3(s * hw, y - 18, e * 20), 9, 12, X, Yellow); k.Beam(new Vector3(s * (hw + 18), top + 10, e * 52), new Vector3(s * hw, y - 18, e * 20), 9, 12, X, Yellow); } k.Block(new Vector3(s * hw, top + 12, 0), new Vector3(58, 12, 128), Dark); k.Block(new Vector3(s * (hw + 40), y + 30, 0), new Vector3(60, 28, 44), Light); }
         var c = new Vector3(crab * wide, y + 26, 0); k.Block(c, new Vector3(52, 22, 60), Red); k.Block(c + Y * 18, new Vector3(30, 14, 40), Dark); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) k.Pipe(c + new Vector3(s * 18, -20, e * 18), c + new Vector3(s * (load ? 26 : 8), -118, e * (load ? 40 : 8)), 0.9f, Black, 5);
         if (load) k.Block(c + new Vector3(0, -122, 0), new Vector3(70, 6, 104), Bone); else k.Block(c + new Vector3(0, -124, 0), new Vector3(24, 14, 24), Yellow);
-        for (int i = 0; i < 6; i++) { var at = new Vector3((i / 5f - 0.5f) * wide, y - 24, 0); k.Lamp(at, -Y, 8, White, 0.9f); k.Shine(at, -Y, White, 2.5f, 260); } k.Lamp(new Vector3(-hw - 60, y + 26, 0), Y, 6, Signal, 0.7f); k.Lamp(new Vector3(hw + 60, y + 26, 0), Y, 6, Signal, 0.7f);
+        for (int i = 0; i < 6; i++) { var at = new Vector3((i / 5f - 0.5f) * wide, y - 24, 0); k.Lamp(at, -Y, 8, White, 0.9f); k.Shine(at, -Y, White, 13, 320); } k.Lamp(new Vector3(-hw - 60, y + 26, 0), Y, 6, Signal, 0.7f); k.Lamp(new Vector3(hw + 60, y + 26, 0), Y, 6, Signal, 0.7f);
     }
 
     /// <summary>A piece of the yard's spine along X: a box girder with ring frames, halls, tanks, pipes and cooling fins.</summary>
@@ -85,7 +85,7 @@ public static class SpaceYardParts
             {
                 float id = k.R(); if (id < 0.34f) { k.Block(new Vector3(m, k.R(-30, 40), s * hw * 0.9f), new Vector3(step * 0.86f, k.R(70, 130), 62), id < 0.1f ? Yellow with { Rust = 0.4f } : id < 0.22f ? Light : Steel); for (int q = 0; q < 7; q++) k.Block(new Vector3(m + (q - 3) * step * 0.11f, k.R(-10, 20), s * (hw * 0.9f + 31.5f)), new Vector3(5, 4, 1.4f), new SpaceKit.Paint(new Color(1f, 0.88f, 0.64f), 0, 0, 0.2f, 0)); }
                 else if (id < 0.58f) k.Tank(new Vector3(m - step * 0.28f, 10, s * hw * 0.98f), new Vector3(m + step * 0.28f, 10, s * hw * 0.98f), 36, id < 0.46f ? Bone : Light, Steel); else if (id < 0.74f) for (int q = 0; q < 4; q++) k.Block(new Vector3(m + (q - 1.5f) * step * 0.2f, 20, s * (hw + 40)), new Vector3(2.4f, 120, 110), Light with { Rust = 0.15f });
-                var at = new Vector3(m, 100, s * hw * 0.7f); k.Shine(at + new Vector3(0, 60, s * 50), new Vector3(0, -1, -s * 0.6f), White, 2.6f, 230);
+                var at = new Vector3(m, 100, s * hw * 0.7f); k.Shine(at + new Vector3(0, 60, s * 50), new Vector3(0, -1, -s * 0.6f), White, 12, 260);
             }
             if (k.Chance(0.5f)) { k.Wedge(new Vector3(m, 110, 0), new Vector3(step * 0.7f, k.R(24, 60), 80), new(0.8f, 0.8f), k.Chance(0.3f) ? Light : Dark); }
         }

@@ -64,7 +64,7 @@ void fragment() {
 	float hot = smoothstep(0.55, 0.9, c.r) * smoothstep(0.2, 0.35, c.g); vec3 shines = c * hot * 0.55;
 #endif
 #ifdef EMBERS
-	vec3 shines = c * embers * smoothstep(0.05, 0.14, c.r) * smoothstep(3.5, 5.5, c.r / max(c.g, 0.002)); // what glows deep in the cuts
+	vec3 shines = c * embers * smoothstep(0.08, 0.26, c.r) * smoothstep(3.5, 5.5, c.r / max(c.g, 0.002)); // what glows deep in the cuts
 #endif
 #ifdef CLOUDS
 	vec2 cl = texture(cover, u).rg;

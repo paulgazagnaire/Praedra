@@ -72,7 +72,7 @@ public sealed partial class SpaceBackdrop : Node3D
             for (int x = 0; x < n; x++)
             {
                 float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
-                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (p.Marked != null) (c, high[i]) = p.Marked(q, c, high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
+                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (p.Marked != null) (c, high[i]) = p.Marked(d, c, high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
         });

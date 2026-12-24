@@ -27,6 +27,8 @@ public sealed class SpaceHulk
     public SpaceKit.Paint Skin = new(0.16f, 0.17f, 0.17f, 0.45f), Second = new(0.10f, 0.11f, 0.115f, 0.35f), Bone = new(0.13f, 0.125f, 0.115f, 0.7f), Mark = new(0.32f, 0.09f, 0.05f, 0.5f);
     /// <summary>Places (metres, the hull's own axes) where a faint light still burns on the decks, and how far round.</summary>
     public Blast[] Alive = [];
+    /// <summary>Places where it still burns, slowly.</summary>
+    public Blast[] Fires = [];
     /// <summary>A slip's work in progress: what is not there yet was never burnt or bent.</summary>
     public bool Building;
     public float Length => Shape[^1].Z;
@@ -80,6 +82,7 @@ public sealed class SpaceHulk
         for (int i = 0; i < bays; i++) for (int j = 0; j < m; j++) Plate(k, i, j, P, W, Open(i), m, bays);
         for (int i = 0; i <= bays; i++) if (Open(Math.Min(i, bays - 1))) Rib(k, i, st[i], P, W, m);
         for (int i = 0; i < bays; i++) if (Open(i)) { Longs(k, i, P, W, m); Decks(k, i, st, bays); }
+        foreach (var f in Fires) for (int q = 0; q < 5; q++) k.Shine(f.At + new Vector3(k.R(-0.5f, 0.5f), k.R(-0.35f, 0.35f), k.R(-0.5f, 0.5f)) * f.R, Vector3.Zero, new Color(1, 0.62f, 0.30f), 7, f.R * 1.1f, true);
         if (Engines) Stern(k, st[bays]); Dress(k, st, P, W, m, bays); if (!Building) Loose(k, P, W, m, bays);
     }
 
@@ -92,7 +95,7 @@ public sealed class SpaceHulk
     {
         Vector3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if ((c - a).LengthSquared() < 4 || (d - a).LengthSquared() < 1 && (c - b).LengthSquared() < 1) return;
         var mid = new Vector3(0, (a.Y + b.Y + c.Y + d.Y) / 4 * 0.2f, a.Z); var n = Out(a, b, d.DistanceSquaredTo(a) < 1 ? c : d, mid); float low = Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))); int id = (int)(Hash(i, j, Seed) * 1000); k.Part();
-        var p = id % 11 == 0 ? Second : id % 37 == 5 ? Mark : Skin; p = p with { Colour = p.Colour * (0.82f + 0.36f * Hash(j, i, Seed + 1)) };
+        var p = id % 11 == 0 ? Second : id % 37 == 5 ? Mark : Skin; p = p with { Colour = p.Colour * (0.90f + 0.20f * Hash(j, i, Seed + 1)) };
         if (low > 0.16f)
         {
             float up = (id % 7) switch { 0 => 3.4f, 1 => 1.6f, 2 => -1.4f, _ => 0 }; var o = n * up; float gap = 0.7f; Vector3 Q(Vector3 v) => v + (((a + b + c + d) / 4) - v).Normalized() * gap + o; Vector3 a1 = Q(a), b1 = Q(b), c1 = Q(c), d1 = Q(d), t = n * -Thick; p = Worn(p, low);
@@ -150,7 +153,7 @@ public sealed class SpaceHulk
                 int id = (int)(Hash(i * 7 + x, n, Seed + 3) * 100); if (id < 26) k.Block(mid + new Vector3(0, Deck * 0.2f, 0), new Vector3(step * 0.55f, Deck * 0.4f, (z1 - z0) * 0.55f), Bone with { Burnt = p.Burnt, Colour = Bone.Colour * (0.6f + id * 0.02f) }, 8); else if (id < 40) k.Pipe(mid + new Vector3(0, 0, -(z1 - z0) * 0.4f), mid + new Vector3(0, Deck, -(z1 - z0) * 0.4f), 2.2f, Bone, 6);
                 else if (!Building && Alive.Length > 0)
                 { // the last batteries: a few lamps, and their light on the deck
-                    float near = 0; foreach (var a in Alive) near = Math.Max(near, 1 - mid.DistanceTo(a.At) / a.R); if (near <= 0 || id > 48 + near * 40) continue; var lamp = mid + new Vector3(0, Deck * 0.78f, 0); k.Lamp(lamp, Vector3.Down, 4.5f, new Color(1, 0.86f, 0.58f), 0.35f); k.Shine(lamp, Vector3.Zero, new Color(1, 0.80f, 0.50f), 1.5f, 95);
+                    float near = 0; foreach (var a in Alive) near = Math.Max(near, 1 - mid.DistanceTo(a.At) / a.R); if (near <= 0 || id > 48 + near * 40) continue; var lamp = mid + new Vector3(0, Deck * 0.78f, 0); k.Lamp(lamp, Vector3.Down, 5.5f, new Color(1, 0.86f, 0.58f), 0.5f); k.Shine(lamp, Vector3.Zero, new Color(1, 0.78f, 0.46f), 4.5f, 130);
                 }
             }
             if (i % 4 == 0) for (int x = 0; x < c; x++) { var mid = new Vector3(-w + (x + 0.5f) * step, y + Deck / 2, z0); float whole = Whole(mid); if (whole < DeckAt || Hash(x, n, i + Seed) < 0.22f) continue; k.Block(mid, new Vector3(step, Deck, 2.4f), Worn(Second, whole)); }

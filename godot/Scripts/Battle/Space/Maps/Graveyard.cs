@@ -13,14 +13,15 @@ public sealed class Graveyard : SpaceMap
     public override string Title => "The Graveyard";
     public override string Words => "Dead ships stand like walls and make rooms. Hold a door, or go round and take them from behind.";
 
-    public override SunLook Sun { get; } = new() { From = 305, Up = 24, Colour = new(0.90f, 0.97f, 1.0f), Strength = 1.12f, Above = new(0.085f, 0.105f, 0.115f), Below = new(0.075f, 0.078f, 0.058f) };
-    public override GasLook Gas { get; } = new() { Deep = new(0.0090f, 0.0105f, 0.0085f), Middle = new(0.0330f, 0.0350f, 0.0265f), Bright = new(0.140f, 0.138f, 0.104f), Amount = 0.9f, Open = 0.42f, Banks = 0.8f, Shore = 0.12f, Seed = 21, Veils = 0.7f, VeilColour = new(0.020f, 0.030f, 0.028f) };
+    public override SunLook Sun { get; } = new() { From = 305, Up = 24, Colour = new(0.90f, 0.97f, 1.0f), Strength = 1.25f, Above = new(0.062f, 0.080f, 0.092f), Below = new(0.070f, 0.074f, 0.052f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0042f, 0.0074f, 0.0078f), Middle = new(0.0205f, 0.0320f, 0.0285f), Bright = new(0.235f, 0.218f, 0.155f), Amount = 0.92f, Open = 0.50f, Banks = 0.85f, Shore = 0.11f, Seed = 21, Sunlight = 2.1f, Veils = 0.7f, VeilColour = new(0.020f, 0.030f, 0.028f) };
 
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.020f, 0.024f, 0.020f), new Vector3(0.034f, 0.020f, 0.014f), 17); sky.Far = far; sky.StarsSeen = seen;
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.026f, 0.042f, 0.042f), new Vector3(0.075f, 0.040f, 0.022f), 17, 1.3f); sky.Far = far; sky.StarsSeen = seen;
         sky.Add(new SpacePlanet { At = new Vector3(-30000, -66000, -46000), Radius = 30000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.9f, Mountains = 1, Craters = 0.8f, Clouds = 0, Air = Vector3.Zero, Bright = 0.8f, Colours = [Ink.Of("#1c1512"), Ink.Of("#3f2d22"), Ink.Of("#6b4c36"), Ink.Of("#8d6c4e"), Ink.Of("#b49a78")], Dusk = Ink.Of("#4a2f24") });
-        sky.Add(new SpaceMoon { At = new Vector3(46000, -70000, 30000), Radius = 4200, Seed = 9, Colours = [Ink.Of("#2f302c"), Ink.Of("#6a675a"), Ink.Of("#a19a84")] });
+        sky.Add(new SpaceMoon { At = new Vector3(-46000, -64000, 36000), Radius = 11000, Seed = 9, Bright = 1.3f, Craters = 1, Colours = [Ink.Of("#23241f"), Ink.Of("#6e6a58"), Ink.Of("#b7ae93")] });
+        sky.Add(new SpaceShine { Way = new Vector3(0.45f, -1, 0.62f), Size = 0.5f, Colour = new(1.5f, 1.65f, 1.7f), Reach = 26, Glow = 0.35f, Beams = 0.35f }); // the other sun, small and cold, behind the dust
     }
 
     static readonly BuiltLook Old = new() { Mix = 0.42f }; static readonly System.Func<ShaderMaterial> Skin = Old.Material;
@@ -30,17 +31,17 @@ public sealed class Graveyard : SpaceMap
     static SpaceHulk Flagship() => new()
     {
         Seed = 3, Shape = [new(0, 70, 46), new(220, 130, 86), new(560, 178, 118), new(575, 200, 132), new(1700, 218, 142), new(1715, 186, 130), new(2200, 200, 150), new(2215, 226, 162), new(2700, 212, 150)], Skin = Grey, Second = Dark, Bone = Ribs, Sound = 0.80f, Guns = 9, Ragged = 210,
-        Blasts = [new(new(130, 90, -930), 150), new(new(-170, 40, -420), 190), new(new(60, 130, 420), 170), new(new(-190, 0, 900), 160)], Bare = [(930, 1230, 0.16f), (1480, 1720, 0.12f)], Alive = [new(new(-120, 30, -430), 190), new(new(70, 60, 430), 170)],
+        Blasts = [new(new(130, 90, -930), 150), new(new(-170, 40, -420), 190), new(new(60, 130, 420), 170), new(new(-190, 0, 900), 160)], Bare = [(930, 1230, 0.16f), (1480, 1720, 0.12f)], Alive = [new(new(-120, 30, -430), 230), new(new(70, 40, 380), 230)], Fires = [new(new(-150, 20, 900), 130)],
     };
 
     /// <summary>All shapes, worked out once for as long as the game runs.</summary>
     static readonly System.Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(
         () => SpaceBuilt.Form(5, k => { var h = Flagship(); h.To = 1230; h.Build(k); }),
         () => SpaceBuilt.Form(6, k => { var h = Flagship(); h.From = 1480; h.Build(k); }),
-        () => SpaceBuilt.Form(7, k => new SpaceHulk { Seed = 12, Shape = [new(0, 40, 36), new(160, 96, 80), new(420, 140, 110), new(1500, 150, 118), new(1512, 120, 100), new(1900, 150, 124), new(2100, 140, 116)], Ring = Keel, Skin = Grey with { Colour = Grey.Colour * 0.9f, Rust = 0.7f }, Second = Dark, Bone = Ribs, Sound = 0.62f, Bare = [(380, 1120, 0.10f), (1240, 1400, 0.2f)], Blasts = [new(new(0, 80, 640), 130)], Guns = 5, Alive = [new(new(0, 0, 520), 150)] }.Build(k)),
-        () => SpaceBuilt.Form(8, k => new SpaceHulk { Seed = 8, Shape = [new(0, 84, 84), new(90, 150, 150), new(700, 160, 160), new(712, 134, 134), new(1000, 134, 134), new(1012, 158, 158), new(1700, 150, 150), new(1900, 96, 96)], Ring = Round, Skin = Pale, Second = Ochre, Bone = Ribs, Mark = Ochre, Sound = 0.66f, Bare = [(660, 1050, 0.12f), (1500, 1650, 0.3f)], Blasts = [new(new(90, 100, -500), 150), new(new(-110, 60, 420), 170)], Guns = 0, Towers = false, Alive = [new(new(0, 20, -420), 140)] }.Build(k)),
+        () => SpaceBuilt.Form(7, k => new SpaceHulk { Seed = 12, Shape = [new(0, 40, 36), new(160, 96, 80), new(420, 140, 110), new(1500, 150, 118), new(1512, 120, 100), new(1900, 150, 124), new(2100, 140, 116)], Ring = Keel, Skin = Grey with { Colour = Grey.Colour * 0.9f, Rust = 0.7f }, Second = Dark, Bone = Ribs, Sound = 0.62f, Bare = [(380, 1120, 0.10f), (1240, 1400, 0.2f)], Blasts = [new(new(0, 80, 640), 130)], Guns = 5, Alive = [new(new(0, 0, 420), 200)], Fires = [new(new(0, 40, -560), 110)] }.Build(k)),
+        () => SpaceBuilt.Form(8, k => new SpaceHulk { Seed = 8, Shape = [new(0, 84, 84), new(90, 150, 150), new(700, 160, 160), new(712, 134, 134), new(1000, 134, 134), new(1012, 158, 158), new(1700, 150, 150), new(1900, 96, 96)], Ring = Round, Skin = Pale, Second = Ochre, Bone = Ribs, Mark = Ochre, Sound = 0.66f, Bare = [(660, 1050, 0.12f), (1500, 1650, 0.3f)], Blasts = [new(new(90, 100, -500), 150), new(new(-110, 60, 420), 170)], Guns = 0, Towers = false, Alive = [new(new(30, 30, -470), 220)] }.Build(k)),
         () => SpaceBuilt.Form(9, k => new SpaceHulk { Seed = 31, Shape = [new(0, 50, 34), new(240, 130, 84), new(620, 168, 110), new(900, 170, 112)], Skin = Grey, Second = Dark, Bone = Ribs, Sound = 0.72f, To = 690, Bare = [(480, 700, 0.12f)], Guns = 3, Towers = false, Engines = false }.Build(k)),
-        () => SpaceBuilt.Form(10, k => new SpaceHulk { Seed = 44, Shape = [new(0, 170, 120), new(500, 186, 130), new(512, 210, 150), new(900, 196, 140)], Skin = Dark with { Colour = Dark.Colour * 1.4f }, Second = Grey, Bone = Ribs, Sound = 0.72f, From = 300, Bare = [(300, 460, 0.1f)], Guns = 1, Towers = false, Alive = [new(new(0, 0, 60), 120)] }.Build(k)),
+        () => SpaceBuilt.Form(10, k => new SpaceHulk { Seed = 44, Shape = [new(0, 170, 120), new(500, 186, 130), new(512, 210, 150), new(900, 196, 140)], Skin = Dark with { Colour = Dark.Colour * 1.4f }, Second = Grey, Bone = Ribs, Sound = 0.72f, From = 300, Bare = [(300, 460, 0.1f)], Guns = 1, Towers = false, Alive = [new(new(0, 0, -60), 170)] }.Build(k)),
         () => SpaceBuilt.Form(11, k => new SpaceHulk { Seed = 57, Shape = [new(0, 120, 120), new(700, 130, 130)], Ring = Round, Skin = Pale with { Rust = 0.6f }, Second = Ochre, Bone = Ribs, Sound = 0.42f, From = 90, To = 600, Guns = 0, Towers = false, Engines = false }.Build(k)),
         () => SpaceBuilt.Form(12, k => new SpaceHulk { Seed = 68, Shape = [new(0, 190, 60), new(620, 210, 64)], Skin = Grey with { Rust = 0.7f }, Second = Dark, Bone = Ribs, Sound = 0.52f, From = 40, To = 580, Ragged = 220, Guns = 2, Towers = false, Engines = false }.Build(k))));
 
@@ -54,6 +55,20 @@ public sealed class Graveyard : SpaceMap
         yield return Put(6, -1900, 4300, 60, -10, 12, 6); yield return Put(6, 1900, -4300, 236, -8, 130, -4);
         yield return Put(7, 6050, 100, 14, -6, 28, 0); yield return Put(7, -6050, -100, 196, -10, -22, 2);
     }
+
+    public override void More(Node3D root, SpaceSeen seen)
+    {
+        SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.30f, 0.29f, 0.22f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
+        // the rest of both fleets, farther and farther down in the haze
+        var f = Shapes.Value; var haze = new Vector3(0.0135f, 0.0150f, 0.0118f); float P = seen.Wide ? WidePlaces : 1;
+        foreach (var (w, e, n, deep, size, h, roll, tip) in Lost) SpaceBuilt.Below(root, seen, f[w], Old.Material(), haze, 0.5f, 300, 6800, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll, tip));
+    }
+    /// <summary>Which shape, east, north, how deep, how large, heading, roll, tip.</summary>
+    static readonly (int, float, float, float, float, float, float, float)[] Lost =
+    [
+        (6, -5200, 4300, 900, 1.3f, 35, 60, 10), (7, 2700, 900, 1100, 1.1f, 100, 160, -12), (4, -2000, -900, 1500, 1.2f, 250, 25, 14), (5, 5600, 4400, 1300, 1.4f, 80, 70, 8), (6, 300, -4700, 1000, 1.2f, 150, 10, -20), (7, -5400, -4700, 1800, 1.5f, 310, 35, 9),
+        (4, 3300, 5200, 2300, 1.7f, 205, 110, -9), (5, -7300, 1500, 2600, 1.6f, 15, 40, 12), (6, 7200, -3600, 2200, 1.6f, 65, 80, 0), (3, -1300, 2300, 3400, 1.6f, 290, 60, 6), (2, 5200, -300, 4200, 1.8f, 130, 30, -7), (7, 1500, -7300, 2900, 1.9f, 20, 140, 10), (4, -8300, -2500, 3900, 2.1f, 95, 15, -6),
+    ];
 
     static readonly BodyLook Bits = new() { Dark = new(0.032f, 0.034f, 0.034f), Pale = new(0.17f, 0.17f, 0.155f), Dust = new(0.14f, 0.15f, 0.12f), Dusty = 0.3f, Edge = 0.9f, Bump = 0.6f, Shine = 0.5f };
     public override IEnumerable<StrewnLook> Strewn()

@@ -37,14 +37,24 @@ public static class SpaceBuilt
     public static SpaceBody Body(SpaceForm form, Func<ShaderMaterial> skin, float east, float north, float heading, float lift = 0, float roll = 0, float tip = 0, bool hollow = true, string kind = "large")
         => new(form, BodyStuff.Metal, new Vector3(east, lift, -north), 1, (new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).GetEuler(EulerOrder.Xyz)) { Skin = skin, Hollow = hollow, Kind = kind };
 
-    /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. from, gone: metres under the ships.</summary>
-    public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float from, float gone, params Transform3D[] at)
+    /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. least: how much of them the haze has taken already where it begins (0 to 1); from, gone: metres under the ships.</summary>
+    public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
-        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.SetShaderParameter("deep_from", from / U); m.SetShaderParameter("deep_gone", gone / U); m.SetShaderParameter("deep_ink", haze); seen.Dress(m);
+        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.SetShaderParameter("deep_from", from / U); m.SetShaderParameter("deep_gone", gone / U); m.SetShaderParameter("deep_ink", haze); m.SetShaderParameter("deep_least", least); seen.Dress(m);
         foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
     }
     /// <summary>A place for <see cref="Below"/>: metres to the east and north, metres under the ships, how large, turned to a heading and rolled (degrees).</summary>
     public static Transform3D Under(float east, float north, float deep, float size, float heading, float roll, float tip = 0) => new((new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).Scaled(Vector3.One * size), new Vector3(east, -deep, -north));
+
+    /// <summary>Ash, dust or sparks that drift through the place by themselves: many points, metres wide, strewn over the field between two heights. going: metres a second. They stop nothing, so they stay small.</summary>
+    public static void Motes(Node3D root, SpaceSeen seen, int many, int seed, Vector3 ink, Vector3 going, (float From, float To) heights, (float Least, float Most) size, Vector3 hot = default, float hotShare = 0)
+    {
+        var quad = new ArrayMesh(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0) }; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3 }; quad.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = quad, InstanceCount = many }; var buf = new float[many * 12]; var r = SpaceLook.Rng(seed);
+        for (int i = 0; i < many; i++) { float w = (float)(r() * Math.Tau), far = seen.Radius * 1.25f * MathF.Sqrt((float)r()), s = size.Least + (size.Most - size.Least) * MathF.Pow((float)r(), 4); buf[i * 12] = buf[i * 12 + 5] = buf[i * 12 + 10] = s; buf[i * 12 + 3] = far * MathF.Cos(w); buf[i * 12 + 7] = heights.From + (heights.To - heights.From) * (float)r(); buf[i * 12 + 11] = far * MathF.Sin(w); }
+        mm.Buffer = buf; var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_mote"), RenderPriority = 2 }); m.SetShaderParameter("ink", ink); m.SetShaderParameter("hot", hot); m.SetShaderParameter("hot_share", hotShare); m.SetShaderParameter("going", going); m.SetShaderParameter("heights", new Vector2(heights.From, heights.To));
+        root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-40000, -9000, -40000), new Vector3(80000, 12000, 80000)) });
+    }
 
     /// <summary>The material of <see cref="SpaceCrust"/>.</summary>
     public static ShaderMaterial Crust() { var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_crust") }; m.SetMeta("shader", "space_crust"); m.SetShaderParameter("steel", SpaceLook.Noise); return m; }

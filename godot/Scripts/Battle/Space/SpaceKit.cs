@@ -19,7 +19,7 @@ public sealed class SpaceKit
     }
 
     readonly List<Vector3> _v = new(), _n = new(); readonly List<Color> _c = new(); readonly List<Vector2> _uv = new(), _uv2 = new(); readonly List<byte> _x = new(); readonly List<int> _i = new();
-    readonly Func<double> _rng; int _part; readonly List<(Vector3 At, Vector3 To, Vector3 Colour, float Far)> _lights = new();
+    readonly Func<double> _rng; int _part; readonly List<(Vector3 At, Vector3 To, Vector3 Colour, float Far, bool Fire)> _lights = new();
     /// <summary>Where the next parts go: the kit's own axes to the thing's.</summary>
     public Transform3D At = Transform3D.Identity;
     public SpaceKit(int seed) => _rng = SpaceLook.Rng(seed);
@@ -118,8 +118,8 @@ public sealed class SpaceKit
         Block(at - to * size * 0.3f, x, y, to, new Vector3(0.62f, 0.62f, 0.3f) * size, dark, 16); Block(at + to * size * 0.02f, x, y, to, new Vector3(0.5f, 0.5f, 0.08f) * size, new Paint(colour, 0, 0, strong, 0), 32);
     }
 
-    /// <summary>Light that falls on the thing itself, worked out once with everything that stands in its way. to: where it shines (a wide cone); zero: all round. far: metres until nothing of it is left.</summary>
-    public void Shine(Vector3 at, Vector3 to, Color colour, float strong, float far) => _lights.Add((At * at, to == Vector3.Zero ? to : (At.Basis * to).Normalized(), new Vector3(colour.R, colour.G, colour.B) * strong, far));
+    /// <summary>Light that falls on the thing itself, worked out once with everything that stands in its way. to: where it shines (a wide cone); zero: all round. far: metres until nothing of it is left. fire: it flickers slowly, and what it falls on glows.</summary>
+    public void Shine(Vector3 at, Vector3 to, Color colour, float strong, float far, bool fire = false) => _lights.Add((At * at, to == Vector3.Zero ? to : (At.Basis * to).Normalized(), new Vector3(colour.R, colour.G, colour.B) * strong, far, fire));
 
     /// <summary>A ship's container: long box with corner posts and ribs on its sides.</summary>
     public void Container(Vector3 mid, Vector3 along, Vector3 up, Vector3 size, Paint p)
@@ -152,14 +152,14 @@ public sealed class SpaceKit
                 for (float s = 0; s < far; s += Math.Max(c * 0.8f, s * 0.22f)) { var p = (from + d * s) / c; int x = (int)p.X, y = (int)p.Y, z = (int)p.Z; if (p.X < 0 || p.Y < 0 || p.Z < 0 || x >= nx || y >= ny || z >= nz) break; if (full[(z * ny + y) * nx + x] != 0) { seen = 0.75f * s / far; break; } }
                 sum += k * seen;
             }
-            open[i] = tries == 3 ? 0.3f : all > 0 ? sum / all : 1; if (_lights.Count == 0) return; Vector3 light = default, me = _v[i];
-            foreach (var (at, to, colour, reach) in _lights)
+            open[i] = tries == 3 ? 0.3f : all > 0 ? sum / all : 1; if (_lights.Count == 0) return; Vector3 light = default, me = _v[i]; float burns = 0;
+            foreach (var (at, to, colour, reach, fire) in _lights)
             {
                 var d = at - me; float l = d.Length(); if (l > reach || l < 0.1f) continue; d /= l; float k = d.Dot(n) * 0.9f + 0.1f; if (k <= 0) continue; if (to != Vector3.Zero) k *= Mathf.SmoothStep(0.05f, 0.75f, -d.Dot(to)); float f = 1 - l / reach; k *= f * f / (0.12f + l / reach * 1.4f); if (k < 0.002f) continue; bool hidden = false;
                 for (float s = c * 0.5f; s < l - c * 3.2f; s += c * 0.9f) { var p = (from + d * s) / c; int x = (int)p.X, y = (int)p.Y, z = (int)p.Z; if (p.X < 0 || p.Y < 0 || p.Z < 0 || x >= nx || y >= ny || z >= nz) break; if (full[(z * ny + y) * nx + x] != 0) { hidden = true; break; } }
-                if (!hidden) light += colour * k;
+                if (hidden) continue; light += colour * k; if (fire) burns += colour.X * k;
             }
-            lamps[i * 4] = Root(light.X); lamps[i * 4 + 1] = Root(light.Y); lamps[i * 4 + 2] = Root(light.Z); static byte Root(float v) => (byte)Math.Clamp((int)(MathF.Sqrt(v / 8) * 255 + 0.5f), 0, 255); // space_built squares it again, times 8
+            lamps[i * 4] = Root(light.X); lamps[i * 4 + 1] = Root(light.Y); lamps[i * 4 + 2] = Root(light.Z); lamps[i * 4 + 3] = (byte)(light.X > 0 ? 255 * burns / light.X : 0); static byte Root(float v) => (byte)Math.Clamp((int)(MathF.Sqrt(v / 8) * 255 + 0.5f), 0, 255); // space_built squares it again, times 8
         });
         return open;
     }

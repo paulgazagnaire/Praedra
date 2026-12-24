@@ -22,12 +22,13 @@ uniform float sink = 0.20;         // how fast it fades into the gas below its s
 uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into the haze: from this many units under them, all gone at the second
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
+uniform float deep_least = 0.4;
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_world;
 varying flat vec4 v_part;          // rust, soot, glow, which part
 varying vec3 v_burnt;              // the same as runs from corner to corner
-varying vec3 v_lamps;
+varying vec4 v_lamps;              // their light, and how much of it is fire
 varying vec3 v_albedo;
 varying vec3 v_sky;
 varying vec3 v_gas_dark;
@@ -39,7 +40,7 @@ varying float v_rough;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void vertex() {
-	v_p = VERTEX / UNIT; v_n = NORMAL; v_part = CUSTOM0; v_burnt = CUSTOM0.rgb; v_lamps = CUSTOM1.rgb * CUSTOM1.rgb * 8.0;
+	v_p = VERTEX / UNIT; v_n = NORMAL; v_part = CUSTOM0; v_burnt = CUSTOM0.rgb; v_lamps = vec4(CUSTOM1.rgb * CUSTOM1.rgb * 8.0, CUSTOM1.a);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
 }
 
@@ -58,10 +59,10 @@ void fragment() {
 	float edge = min(min(UV.x, UV2.x - UV.x), min(UV.y, UV2.y - UV.y)) / UNIT; // how far from the rim of its plate
 
 	vec3 c = COLOR.rgb;
-	c *= 1.0 + plain * (0.34 * (id - 0.5) + 0.30 * (A.r - 0.5) + 0.2 * (B.r - 0.5)) + 0.5 * (L.r - 0.5);
+	c *= 1.0 + plain * (0.30 * (id - 0.5) + 0.26 * (A.r - 0.5) + 0.2 * (B.r - 0.5)) + 1.15 * (L.r - 0.5);
 	c *= 1.0 - 0.45 * seam;
-	float rust = clamp(v_burnt.r, 0.0, 1.0), runs = 0.42 * M.r + 0.30 * A.r + 0.28 * B.g + 0.10 * (1.0 - smoothstep(0.0, 0.10, min(sd, edge)));
-	float ru = smoothstep(0.86 - 0.62 * rust, 1.06 - 0.62 * rust, runs + 0.16);
+	float rust = clamp(v_burnt.r, 0.0, 1.0), runs = 0.40 * M.r + 0.24 * L.g + 0.10 * A.r + 0.26 * B.g + 0.10 * (1.0 - smoothstep(0.0, 0.10, min(sd, edge)));
+	float ru = smoothstep(0.84 - 0.56 * rust, 0.98 - 0.56 * rust, runs + 0.16);
 	vec3 rc = mix(rust_a, rust_b, smoothstep(0.62 - rust_mix * 0.5, 0.98 - rust_mix * 0.5, L.g * 0.5 + B.r * 0.35 + 0.15)) * (0.65 + 0.75 * B.r);
 	c = mix(c, rc, 0.88 * ru);
 	float worn = (1.0 - smoothstep(0.010, 0.030 + px, edge + 0.03 * (B.g - 0.5))) * clamp(0.035 / px, 0.0, 1.0) * smoothstep(0.30, 0.62, A.r + 0.2 * B.g);
@@ -73,7 +74,9 @@ void fragment() {
 	v_albedo = c * (1.0 - v_part.b);
 	float open = mix(fill, 1.0, COLOR.a);
 	v_shade = sun_at(v_world, wn) * smoothstep(0.0, 0.10, COLOR.a);
-	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6) + v_lamps;
+	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6);
+	float slow = drift * 0.9 + v_world.x * 0.7, fire = mix(1.0, 0.62 + 0.30 * sin(slow) * sin(slow * 2.3 + 1.0) + 0.16 * sin(slow * 5.1), v_lamps.a); vec3 lamp = v_lamps.rgb * fire;
+	v_sky += lamp;
 #ifndef NO_FIRE_LIGHT
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
@@ -82,13 +85,14 @@ void fragment() {
 		vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); float cover;
 		gas_colour(eye, d, dark, lit, cover); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
 #ifdef DEEP
-		float gone = smoothstep(deep_from, deep_gone, -v_world.y); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif
 	}
 	ALBEDO = vec3(1.0);
-	EMISSION = given(COLOR.rgb * v_part.b * 9.0 * (1.0 - v_sunk));
+	float coals = v_lamps.a * clamp(v_lamps.g * 1.2, 0.0, 1.0) * smoothstep(0.50, 0.72, texture(steel, u / 2.3 + drift * 0.003).g * 0.6 + B.g * 0.5); // what still burns
+	EMISSION = given((COLOR.rgb * v_part.b * 9.0 * mix(1.0, fire, v_part.b * v_lamps.a) + vec3(1.0, 0.42, 0.13) * coals * coals * 3.0 * fire) * (1.0 - v_sunk));
 }
 
 void light() {
