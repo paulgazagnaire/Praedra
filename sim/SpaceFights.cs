@@ -8,7 +8,6 @@ internal static partial class SpaceCmd
 {
     private const int DamageTicks = 2000;        // the damage of each side is counted over this long after the first shot
     private const int WarmUpTicks = 100;         // the first ticks of a run are the compiler's, not the battle's
-    private const int StartShiftM = 300, StartTurnDegrees = 10; // no two battles start from quite the same places
     private const int BowDegrees = 45;           // half the arc of the bow
     private const int RestPercent = 5, RestTicks = 100;  // below this share of its top speed for longer than this a ship "stands"
     private const int SlowPercent = 25;          // a side-on ship below this share of its top speed is "slowed"
@@ -27,17 +26,17 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--battles", "--seed", "--set", "--threads", "--list");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
-        Hand(who); // an unknown name says so here
+        Hand(who, Late(o)); // an unknown name says so here
         var data = Data(o.GetValueOrDefault("--set", ""));
         foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
         {
-            var scene = SpaceScene.Load(DesignDir, name);
+            var scene = Without(SpaceScene.Load(DesignDir, name), o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
-            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Shifted(scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who)));
+            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
             Report(name, who, all, o.ContainsKey("--list"));
         }
         return 0;
@@ -82,25 +81,6 @@ internal static partial class SpaceCmd
         foreach (var g in all.SelectMany(x => x.B.Ships.Where(s => s.Class.Armoured).Select(s => (s.Class.Name, Out: x.Courses[s.Id].EnginesOutAt < 0 ? -1 : x.Courses[s.Id].EnginesOutAt - Math.Max(0, Earliest(x.B.FirstShot))))).GroupBy(q => q.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
             if (g.Where(q => q.Out >= 0).Select(q => q.Out).OrderBy(t => t).ToList() is { Count: > 0 } outs) Console.WriteLine($"  {g.Key} loses its engines in {outs.Count} of {g.Count()}, {outs[outs.Count / 2] / 10} s after the first shot (median)");
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
-    }
-
-    /// <summary>The scene with every ship moved and turned a little, by the seed.</summary>
-    private static SpaceScene Shifted(SpaceScene scene, SpaceData data, ulong seed)
-    {
-        var rng = new GameRng(seed);
-        while (true)
-        {
-            var moved = scene with
-            {
-                Ships = scene.Ships.Select(s => s with
-                {
-                    X = s.X + rng.NextInt(-StartShiftM, StartShiftM) * 1000L, Y = s.Y + rng.NextInt(-StartShiftM, StartShiftM) * 1000L,
-                    Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-StartTurnDegrees, StartTurnDegrees) * (long)SpaceMath.Degree),
-                }).ToImmutableArray(),
-            };
-            try { SpaceBattle.Create(moved, data, seed); return moved; }
-            catch (ArgumentException) { } // two ships too near to each other: draw again
-        }
     }
 
     private static Outcome_ Measure(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand)

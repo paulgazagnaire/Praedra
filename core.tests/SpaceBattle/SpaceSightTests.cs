@@ -145,7 +145,7 @@ public class SpaceSightTests
     // m7-space-battle T54, T50: no cheating. Two battles with the same seed; in the second every Hand ship that the Collective does not see is moved
     // elsewhere. The script gives the same orders, and its ships fly and fire the same, until it sees something different
     [Theory]
-    [InlineData("three-rocks", 0)] [InlineData("three-rocks", 300)] [InlineData("five-wasps", 0)] [InlineData("five-wasps", 200)] [InlineData("two-rakes", 0)] [InlineData("two-rakes", 350)]
+    [InlineData("three-rocks", 0)] [InlineData("three-rocks", 300)] [InlineData("five-wasps", 0)] [InlineData("five-wasps", 100)] [InlineData("two-rakes", 0)] [InlineData("two-rakes", 350)]
     public void TheScriptDoesNotCheat(string scene, int at)
     {
         (SB B, SimpleEnemy Foe, SimpleEnemy Hand) New() => (SB.Create(Scene(scene), Real, 5, false, true), new SimpleEnemy(1), new SimpleEnemy(0));

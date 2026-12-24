@@ -46,19 +46,20 @@ garrison ruleset (default Classic).
 ## `space`: the space battle in free flight
 
 ```
-dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts moved] [--hand script] [--set <Name>=<value>,...] [--log <file>]
-dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--battles 100] [--seed 1] [--set <Name>=<value>,...] [--threads <n>]
+dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
+dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--seed 1] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
 dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
 dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
 
 `run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`) to its end and writes
 its log (§16). The Collective is led by the simple enemy (§18). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy
-with every ship, `script` is the simple enemy on the Hand's side. With `--starts moved` it is battle number `--seed` of `fights`: every ship starts a little
-beside its place and turned a little. `--set` changes numbers and switches of `space-battle.csv` for this run, for example
+with every ship, `big` sends what can break a shield at the biggest enemy as soon as that one is in sight (or `--late` seconds after) and leaves the escorts to escort,
+`script` is the simple enemy on the Hand's side. `five-wasps` is the first fight a player gets; its marks are the tests T136 and T137. With `--starts moved` it is battle
+number `--seed` of `fights`: every ship starts a little beside its place and turned a little (`SpaceScene.Start`, the game's "Another start"). `--set` changes numbers and switches of `space-battle.csv` for this run, for example
 `PressPercent=0,VolleyFire=true`.
 
-`fights` fights many battles, each from slightly different places, and prints who won, how long they took, the longest silence, the damage of each side, ships
+`fights` fights many battles, each from slightly different places (`--starts fixed`: all from the start in the data, with other dice; `--without Writ`: without our Writs), and prints who won, how long they took, the longest silence, the damage of each side, ships
 lost, laps, slowed attacks, how often a ship stood still, how much a big ship flew away from its own target or astern, how much a small ship drifted and
 how often an escort changed its place, how well the bow-on ships kept their nose on the target, and the slowest tick (true only with
 `--threads 1`).
