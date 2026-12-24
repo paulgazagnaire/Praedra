@@ -95,7 +95,7 @@ public sealed class SpaceLog
             + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}]"))}]}}",
         TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
         ShieldChanged e => $"\"shield\",\"id\":{e.Ship},\"up\":{(e.Up ? 1 : 0)}}}",
-        SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits}}}",
+        SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits},\"by\":{e.By}}}",
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
         GasChanged e => $"\"gas\",\"id\":{e.Ship},\"in\":{(e.In ? 1 : 0)}}}",
         ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By}}}",

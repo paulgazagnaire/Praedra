@@ -394,7 +394,7 @@ public sealed partial class SpaceBattle
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
                 if (!Bare(t) || !Behind(t.M, by.M)) continue;
                 engines += hu; t.EngineBite += hu;
-                for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines);
+                for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines, by);
                 continue;
             }
             hull += hu;
@@ -402,6 +402,7 @@ public sealed partial class SpaceBattle
             t.HullLost += hu;
         }
         if (hits > 0) t.LastHit = Tick;
+        if (shield + hull > 0) t.HurtBy = by.Id;
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
         var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : hits > 0 ? t.Class.Armoured ? ShellEnd.Armour : ShellEnd.Hull : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed; // a hit too weak to count is still a hit
@@ -437,7 +438,7 @@ public sealed partial class SpaceBattle
             {
                 // today's roll for the shield generator: the damage in percent of the full shield, 1 at least
                 long roll = _rng.NextInt(0, b.ShieldSides - 1);
-                if (roll < 1 || roll * s.Class.ShieldMilli < 100 * s.ShieldLost) Break(s, SpaceSystem.ShieldGen);
+                if (roll < 1 || roll * s.Class.ShieldMilli < 100 * s.ShieldLost) Break(s, SpaceSystem.ShieldGen, _ships[s.HurtBy]);
             }
             s.HullSinceRoll += s.HullLost;
             long step = Math.Max(1, s.Class.HullMilli * Data.Params.SystemRollHullPercent / 100);
@@ -445,7 +446,7 @@ public sealed partial class SpaceBattle
             {
                 long score = _rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent;
                 if (score > b.Above)
-                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump);
+                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump, _ships[s.HurtBy]);
             }
             s.ShieldLost = s.HullLost = 0;
         }
@@ -461,14 +462,16 @@ public sealed partial class SpaceBattle
         return (n.ShieldRollSides, n.HullRollSides, b.SubsystemScoreAbove, b.ShieldGeneratorUpTo, b.WeaponsUpTo, b.HoldBeamUpTo, b.SubLightUpTo);
     }
 
-    private void Break(SpaceShip s, SpaceSystem what)
+    private void Break(SpaceShip s, SpaceSystem what, SpaceShip by)
     {
         // engine damage counts from the next tick on: the tick that runs has been flown
         int now = what == SpaceSystem.Engines ? Math.Max(s.Struck, s.EngineHits) : s.Hits(what);
         if (now >= SpaceDamage.Broken) return;
         now++;
         if (what == SpaceSystem.Engines) s.Struck = now; else s.Systems[(int)what] = now;
-        Tell(new SystemHit(Tick, s.Id, what, now), Seers(s));
+        if (what == SpaceSystem.Engines) by.Tally.EngineHits++;
+        for (int side = 0; side < 2; side++) if (Seen(side, s)) Tell(new SystemHit(Tick, s.Id, what, now, Seen(side, by) ? by.Id : -1), Bit(side));
+        Tell(new SystemHit(Tick, s.Id, what, now, by.Id), TruthOnly);
     }
 
     private void Die(SpaceShip s)
@@ -514,7 +517,7 @@ public sealed partial class SpaceBattle
     private void AddFight(ref StateMark h, SpaceShip s)
     {
         h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
-        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
+        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)

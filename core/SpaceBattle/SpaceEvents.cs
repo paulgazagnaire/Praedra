@@ -27,7 +27,7 @@ public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : Spac
 /// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), and of a retreat "engines" and "jump" (broken). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
-/// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
+/// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. -2: it waits out of reach until its target's shield has fallen. rule: m7-space-battle §7.9, §19.6</summary>
 public sealed record ShipWaits(int Tick, int Ship, int For) : SpaceEvent(Tick);
 /// <summary>Nothing left to fly.</summary>
 public sealed record PlanDone(int Tick, int Ship, Motion At) : SpaceEvent(Tick);
@@ -47,7 +47,8 @@ public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Ar
 /// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
 public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY) : SpaceEvent(Tick);
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
-public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits) : SpaceEvent(Tick);
+/// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
+public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);
 public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : SpaceEvent(Tick);
 public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
 /// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>
