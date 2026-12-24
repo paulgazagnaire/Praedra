@@ -142,6 +142,8 @@ public sealed record SpaceParams
 
     /// <summary>For the player's screen only: the battle stops once by itself when the first enemy comes into sight. Admiral (57 §2). rule: m7-space-battle §17</summary>
     public bool StopAtFirstContact { get; init; } = true;
+    /// <summary>For the picture only: how many slugs a second leave each close-in gun. No rule counts them. Admiral (order 60). rule: m7-space-battle §17</summary>
+    public int CiwsSlugsPerSecond { get; init; } = 30;
 
     /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
     public static SpaceParams Load(string designDir)

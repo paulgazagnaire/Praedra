@@ -48,7 +48,7 @@ public partial class SpaceCommand : Control
         (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
         AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
-        if (ByHand > 0 && Fought > 0) { var lead = new Rules.SimpleEnemy(Side); _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought) { foreach (var o in lead.Think(_view)) _host.Give(o); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
+        if (ByHand > 0 && Fought > 0) { var lead = new Rules.SimpleEnemy(Side); _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { foreach (var o in lead.Think(_view)) _host.Give(o); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
         _s.Turn = 0; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
         // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)

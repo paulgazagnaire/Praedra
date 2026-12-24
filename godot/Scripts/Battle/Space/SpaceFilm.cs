@@ -19,7 +19,7 @@ public partial class SpaceFilm : Control
     (int From, int To) _cut = (0, int.MaxValue); bool Kept(int picture) => _live && _shoot || _stills.Contains(picture) || _out != null && picture >= _cut.From && picture < _cut.To && Fast(picture); int[] _fast = []; bool Fast(int p) { for (int i = _fast.Length - 2; i >= 0; i -= 2) if (p >= _fast[i]) return (p - _fast[i]) % _fast[i + 1] == 0; return true; }
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
-    const float Dt = 1 / 30f; bool Real => Trial is "live" or "real" or "load" or "quick"; // the battle runs on its own thread and by the clock, as in the game
+    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "live" or "real" or "load" or "quick"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {
@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
@@ -92,6 +92,11 @@ public partial class SpaceFilm : Control
 
     /// <summary>Nobody gives an order: the battle is only started.</summary>
     IEnumerable<int> Watch() { foreach (int i in Wait(F("still", 0.2f))) yield return i; Hit(Key.Space); foreach (int i in Wait(900)) yield return i; }
+    /// <summary>Two ships in the middle of the picture and nobody's hand in it: pair=1,3 across=10000 turn=0; fps=60 for a film of so many pictures a second.</summary>
+    IEnumerable<int> Duel()
+    {
+        var pair = Opt("pair", "1,3").Split(',').Select(int.Parse).ToArray(); _at = new Vector2(-50, -50); Hit(Key.Escape); Hit(Key.Space); for (; ; ) { var p = pair.Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).ToArray(); _c.Eye.Set((p[0] + p[^1]) / 2, F("across", 10000), F("turn", 0)); yield return 0; }
+    }
     /// <summary>The question mark, and back to the battle.</summary>
     IEnumerable<int> Asks() { foreach (int i in Wait(0.4f)) yield return i; foreach (int i in Go(() => _c.Question, 0.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(2)) yield return i; }
 

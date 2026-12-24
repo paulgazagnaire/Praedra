@@ -31,7 +31,7 @@ public sealed partial class SpaceLog
     /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
     public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first)
     {
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = data.Params.CiwsSlugsPerSecond }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
         foreach (var r in scene.Rocks)
         {
             if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }

@@ -40,6 +40,8 @@ public sealed partial class SpaceLog
     public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new();
     public int Last { get; private set; }
     public float Seconds => Last * Tick;
+    /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
+    public float SlugRate { get; init; } = 30;
 
     public static SpaceLog Read(string path)
     {

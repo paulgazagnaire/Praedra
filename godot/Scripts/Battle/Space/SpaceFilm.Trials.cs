@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -151,6 +151,13 @@ public partial class SpaceFilm
     }
 
     Vector2[] Spots(int ship) => Outline(ship).ToArray();
+
+    /// <summary>The close-in guns (order 60): how wide the slugs spread, how smoothly each gun aims once it is on its target, that no gun fires twice at once.</summary>
+    IEnumerable<int> Streams()
+    {
+        Hit(Key.Space); foreach (int i in Wait(F("for", 60))) yield return i; var (circle, jump, twice, many) = _c.Scene.Streams(); GD.Print($"{many} streams: 80% of the slugs within {circle:0.0} m a kilometre away, the aim jumps by {jump:0.00} degrees at most, two turns of one gun at once for {twice:0.00} s");
+        Check("80% within 8 m, give or take 1", circle is > 7 and < 9, $"{circle}"); Check("the aim never jumps by more than 2 degrees from one tick to the next", many > 0 && jump <= 2, $"{jump}, {many} streams"); Check("no gun fires two turns at once", twice < 0.01f, $"{twice}");
+    }
 
     /// <summary>The battle stops once by itself when the first enemy comes into sight, he and the player's nearest ship are in the picture, and it does not stop again.</summary>
     IEnumerable<int> Contact()

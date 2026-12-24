@@ -420,7 +420,7 @@ public partial class SpaceScene : Node3D
             foreach (var g in guns)
             {
                 var a = At(wr, g[0], g[1], g[2]); var d0 = (to - a).Normalized(); float far = a.DistanceTo(to);
-                for (int i = 0; i < 13; i++) { float t = (i + 0.55f * R()) / 12 * 1.12f; const float sp = 0.055f; var d = (d0 + new Vector3((R() - 0.5f) * sp * 2.4f, (R() - 0.5f) * sp, (R() - 0.5f) * sp * 2.4f)).Normalized(); var p = a + d * (U + t * far); Speck(p, d); }
+                for (int i = 0; i < 44; i++) { float t = (i + 0.85f * R()) / 44 * 1.12f; var d = (d0 + new Vector3(R() + R() - 1, (R() + R() - 1) * 0.6f, R() + R() - 1) * 0.0055f).Normalized(); Slug(a + d * (U + t * far), d); }
                 Fx.Glow(a + d0 * 0.35f * U, 0.30f * U, new(1.5f, 1.5f, 1.35f), 1, 13); Fx.Streak(a + d0 * 0.1f * U, a + d0 * 0.75f * U, 0.09f * U, 0.02f * U, new(4, 4, 3.4f));
             }
         }
@@ -435,8 +435,8 @@ public partial class SpaceScene : Node3D
         }
     }
 
-    /// <summary>A CIWS slug in flight (check K1).</summary>
-    public void Speck(Vector3 p, Vector3 d) => Fx.Streak(p - d * 28, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f));
+    /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
+    public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
 
     /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0.</summary>
     public void Muzzle(Vector3 at, Vector3 d, float flash, float puff)

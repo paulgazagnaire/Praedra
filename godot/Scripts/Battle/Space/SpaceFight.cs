@@ -12,7 +12,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed class SpaceFight
 {
-    const float Reload = 20, PulseReload = 10, ShellSpeed = 1100, SlugSpeed = 2000, SlugReach = 1700; // checks G2, P1, G4, K1, K2
+    const float Reload = 20, PulseReload = 10, ShellSpeed = 1100, SlugReach = 1700, SlugRate = 30; // checks G2, P1, G4, K1, K2
     const int Craft = 12; const float CraftShow = 6; // craft in a squadron; drawn six times larger than life (25-ship-specs.md)
     static readonly string[] HandFighters = { "Gleaner", "Sickle", "Thresher", "Winnower" }, CollFighters = { "Swift", "Fang", "Ox", "Breaker" };
 
@@ -101,13 +101,13 @@ public sealed class SpaceFight
             if (since < 0.1f) { fx.Glow(p, 70, new(2.2f, 2.8f, 4), 2, 20); if (_s.Parts.FireLight) _s.Field.Light(p, new Vector3(0.5f, 0.75f, 1) * 7, 260); }
             if (foe.Node.Visible) for (int i = 0; i < 4; i++) { var q = foe.World(new Vector3((H(id + k, i) - 0.5f) * foe.Kind.Size.X, foe.Kind.Size.Y * 0.4f, (H(id + k, i + 9) - 0.5f) * foe.Kind.Length)); fx.Streak(q, q + HV(id + k * 5 + (int)(since * 20), i) * 90, 1, 2.5f, new Vector3(2, 2.6f, 4) * (1 - since * 2)); }
         }
-        // CIWS: ten slugs a second from each gun, fanned over 15 degrees, at the nearest squadron or ship in reach (check K1)
+        // CIWS: a tight stream from each gun at the nearest squadron or ship in reach (check K1, order 60)
         if (g.Slugs == 0) return; Vector3 aimAt = default; float best = 1e12f; Vector3 me = g.S.Node.Position;
         foreach (var q in _squads) if (q.You != g.S.You) { float dd = q.Mid.DistanceSquaredTo(me); if (dd < best) { best = dd; aimAt = q.Mid; } }
         for (int gun = 0; gun < g.Slugs; gun++)
         {
-            var from = g.S.World(g.Ciws[gun % g.Ciws.Length]); var d0 = (aimAt - from).Normalized(); float beat = t * 10 + H(id, gun); int now = (int)MathF.Floor(beat);
-            for (int k = 0; k < 9; k++) { float age = (beat - now + k) / 10; if (age * SlugSpeed > SlugReach) break; var d = (d0 + HV(id + gun * 3, now - k) * 0.26f * new Vector3(1, 0.5f, 1)).Normalized(); _s.Speck(from + d * (age * SlugSpeed + 20), d); }
+            var from = g.S.World(g.Ciws[gun % g.Ciws.Length]); var d0 = (aimAt - from).Normalized(); int now = (int)MathF.Floor(t * SlugRate);
+            for (int k = 0; k < SlugReach / SpaceWar.SlugSpeed * SlugRate; k++) { float age = t - (now - k + 0.85f * H(id + gun * 3, now - k)) / SlugRate; if (age < 0) continue; var d = (d0 + HV(id + gun * 3 + 900, now - k) * 0.011f).Normalized(); _s.Slug(from + d * (age * SpaceWar.SlugSpeed + 20), d); }
             if (gun < g.Ciws.Length) fx.Glow(from + d0 * 14, 14, new(1.5f, 1.5f, 1.35f), 1, 10);
         }
     }
