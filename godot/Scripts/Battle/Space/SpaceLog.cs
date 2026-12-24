@@ -112,7 +112,7 @@ public sealed class SpaceFlight
     readonly List<(float From, float To, float Full)> _burns = new(); // seconds; Full: the last moment it still burned hard
     readonly float _leanMost, _leanSlow, _swingFull;
     /// <summary>When it was destroyed (seconds); from then on it glides, turns and rolls on by itself.</summary>
-    public readonly float Dead = float.PositiveInfinity; readonly float _roll;
+    public readonly float Dead = float.PositiveInfinity; readonly float _roll, _ends = float.NegativeInfinity; // Dead: the last tick with a row of it; _ends: the tick of its end, one later, when the first fire of its death is drawn
 
     public SpaceFlight(SpaceLog log, int ship)
     {
@@ -127,7 +127,7 @@ public sealed class SpaceFlight
         }
         // the lean is for the eye only: up to 20 degrees for a Wasp (215 m), 5 for a Mandate (900 m), soft at both ends, slower on a big ship
         _leanMost = Math.Clamp(4300 / Ship.Length, 2, 20); _leanSlow = 0.22f + Ship.Length / 1000 * 0.55f; _swingFull = 2280 / Ship.Length;
-        foreach (var d in log.Deaths) if (d.Ship == ship) { Dead = last * _dt; _roll = ship % 2 == 0 ? 1 : -1; }
+        foreach (var d in log.Deaths) if (d.Ship == ship) { Dead = last * _dt; _ends = d.At; _roll = ship % 2 == 0 ? 1 : -1; }
     }
 
     /// <summary>How it lies at this moment, lean and all. A dead ship keeps its way and slows over half a minute, its swing dies down, and it rolls over a little.</summary>
@@ -142,7 +142,7 @@ public sealed class SpaceFlight
     public bool Seen(float t) => (At(Tick(t)).Seen & 1) != 0;
 
     public IReadOnlyList<(float From, float To, float Full)> Burns => _burns;
-    public bool There(float t) => At(Tick(t)).There;
+    public bool There(float t) => At(Tick(t)).There || t >= Dead && t < _ends;
     int Tick(float t) => (int)MathF.Ceiling(t / _dt - 1e-3f);
     SpaceLog.Row At(int k) => _r[Math.Clamp(k, 0, _r.Length - 1)];
 

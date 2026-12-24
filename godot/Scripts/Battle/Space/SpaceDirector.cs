@@ -16,6 +16,8 @@ public sealed class SpaceDirector
 
     /// <summary>One place the camera stands still at, from this moment on (seconds after the start of the film).</summary>
     public readonly record struct Stand(float From, Vector3 Look, float Across);
+    /// <summary>So many metres farther south it looks when it has just moved in, and drifts back until the next move: room under a ship at the lower edge for its flame and its name.</summary>
+    public float Lower;
     public readonly List<Stand> Stands = new(); readonly (Vector3 Look, float Across) _whole;
 
     readonly record struct Thing(float T, Vector3 At, float Weight);
@@ -64,7 +66,7 @@ public sealed class SpaceDirector
     public (Vector3 Look, float Across) At(float t)
     {
         var (look, across) = _whole;
-        for (int i = 0; i < Stands.Count; i++) { float x = Soft((t - Stands[i].From) / (i == 0 ? Quick : Slow)); look = look.Lerp(Stands[i].Look, x); across = MathF.Exp(Mathf.Lerp(MathF.Log(across), MathF.Log(Stands[i].Across), x)); }
+        for (int i = 0; i < Stands.Count; i++) { float x = Soft((t - Stands[i].From) / (i == 0 ? Quick : Slow)); var to = Stands[i].Look; if (i == 0 && Lower != 0 && Stands.Count > 1) to.Z += Lower * (1 - Soft((t - Open - Quick) / (Stands[1].From - Open - Quick))); look = look.Lerp(to, x); across = MathF.Exp(Mathf.Lerp(MathF.Log(across), MathF.Log(Stands[i].Across), x)); }
         return (look, across);
     }
 

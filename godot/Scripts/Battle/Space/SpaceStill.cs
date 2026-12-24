@@ -13,15 +13,15 @@ namespace PraedraViewer.Battle.Space;
 /// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
 /// film maker); into FILE.csv: no pictures, but where every ship stands in them (picture, ship, metres east, metres north, degrees of its nose, degrees of its lean). times=SECONDS,SECONDS,...: the same with one picture for each of these moments. across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
 /// slant=89.9: straight from above. hit=SECONDS: how old the hit on the Rake is in the target pictures' moment; with film=N it grows older; look=hit: straight at it.
-/// slide=FROM,TO: with follow=SHIP,SHARE,SHIP the camera starts at the first ship and slides to its place between the two from this second of the film to that one. nearer=FROM,TO,METRES: it moves in to so many metres across.
-/// lead=whole: the camera finds its own way through the film (SpaceDirector): the whole field first, then to where most happens.
+/// slide=FROM,TO: with follow=SHIP,SHARE,SHIP the camera starts at the first ship and slides to its place between the two from this second of the film to that one. nearer=FROM,TO,METRES: it moves in to so many metres across. south=FROM,TO,METRES: it moves its aim so far south; more such threes: and later so far.
+/// lead=whole: the camera finds its own way through the film (SpaceDirector): the whole field first, then to where most happens. lower=600: it looks so many metres farther south at first and drifts back.
 /// events=FILE.csv: beside a film, what each of its pictures shows of the log's events, for the count; twice=guns: every moment twice, the second time without the guns. shot=N: no other shot than this one.
 /// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer; float _across, _pace, _start, _hit; float[] _times; bool _atHit;
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; bool _atHit;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -41,8 +41,8 @@ public partial class SpaceStill : Control
         if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }
         if (Opt("times", "") is { Length: > 0 } times) _times = times.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
         if (Opt("events", "") is { Length: > 0 } events) { _events = new System.IO.StreamWriter(events); _s.Drawn = new(); } _twice = Opt("twice", "") == "guns"; _s.OnlyShot = (int)F("shot", 0);
-        _leadFrom = F("leadfrom", _start); float[] Three(string n) => Opt(n, "") is { Length: > 0 } v ? v.Split(',').Select(q => float.Parse(q, CultureInfo.InvariantCulture)).ToArray() : null; _slide = Three("slide"); _nearer = Three("nearer");
-        if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom, F("leadlong", F("film", 0) * _pace), _s.WholeView()); GD.Print("camera: " + _lead); }
+        _leadFrom = F("leadfrom", _start); float[] Three(string n) => Opt(n, "") is { Length: > 0 } v ? v.Split(',').Select(q => float.Parse(q, CultureInfo.InvariantCulture)).ToArray() : null; _slide = Three("slide"); _nearer = Three("nearer"); _south = Three("south");
+        if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom, F("leadlong", F("film", 0) * _pace), _s.WholeView()) { Lower = F("lower", 0) }; GD.Print("camera: " + _lead); }
         _film = _times == null ? (int)F("film", 0) : _times.Length * (_twice ? 2 : 1); if (_film > 0) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
@@ -51,6 +51,7 @@ public partial class SpaceStill : Control
         var (view, turn, _) = _shots[shot]; _s.Across = _across > 0 ? _across : view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn;
         if (_lead != null) (_s.Look, _s.Across) = _lead.At(_s.Now + dt - _leadFrom);
         if (_follow is var (a, share, b)) { Vector3 At(SpaceShip s) => s.Flight?.Place(_s.Now + dt) ?? s.Home; _s.Look = b == null ? At(a) : At(a).Lerp(At(b), share * Part(_slide)); }
+        if (_south != null) { float far = 0; for (int i = 0; i + 2 < _south.Length; i += 3) far = Mathf.Lerp(far, _south[i + 2], Part([_south[i], _south[i + 1]])); _s.Look.Z += far; }
         if (_nearer != null) _s.Across = MathF.Exp(Mathf.Lerp(MathF.Log(_s.Across), MathF.Log(_nearer[2]), Part(_nearer)));
         float Part(float[] when) => when == null ? 1 : SpaceDirector.Soft((_s.Now + dt - _leadFrom - when[0]) / (when[1] - when[0]));
         _s.Advance(dt, _frozen);
