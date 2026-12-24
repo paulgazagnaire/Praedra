@@ -9,6 +9,8 @@ public partial class SpaceScene
 {
     /// <summary>The colour of fire's own light on hulls and gas.</summary>
     static readonly Vector3 FireLight = new(1.0f, 0.70f, 0.33f);
+    /// <summary>The same light on stone and steel: there it must end up as the pale yellow it is on the gas, because orange is the enemy's colour. FieldReach: how far a light on the gas goes, in its own reach.</summary>
+    static readonly Vector3 FireLit = new(1.0f, 0.91f, 0.53f); const float FieldReach = 1.789f;
     static readonly Vector3 Soot = new(0.022f, 0.021f, 0.018f), Ash = new(0.050f, 0.051f, 0.047f);
 
     internal static float H(int a, int b = 0) { uint h = unchecked((uint)(a * 374761393 + b * 668265263)); h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16; return (h & 0xffffff) / 16777216f; }
@@ -55,7 +57,7 @@ public partial class SpaceScene
         if (light > 0.002f)
         {
             Fx.Glow(at + back * r * 0.3f, wide * 2.4f, new Vector3(1.0f, 0.72f, 0.36f) * light, 0.25f, wide * 0.8f);
-            if (Parts.FireLight) Field.Light(at, FireLight * 21 * light, Math.Max(wide * 3.2f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLight, 32 * light, Math.Max(wide * 8, 700));
+            if (Parts.FireLight) Field.Light(at, FireLight * 21 * light, Math.Max(wide * 3.2f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLit, 42 * light, Math.Max(wide * 3.2f, 300) * FieldReach);
         }
         Field.Hole(at, wide * 1.9f * Curve(age, [0, 0.4f], [0.3f, 1]), Curve(age, [0, 0.1f, 1.5f, 4], [0, 0.9f, 0.6f, 0]), Curve(age, [0, 0.1f, 1.2f, 3], [0, 0.9f, 0.4f, 0]));
         Sparks(at, back, wide, age, seed, 46, 1);

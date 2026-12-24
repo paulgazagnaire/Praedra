@@ -30,7 +30,8 @@ public sealed class SpaceDirector
             things.Add(new(s.Fired - start, flights[s.From].Place(s.Fired), heavy * 0.7f)); if (s.End != SpaceLog.End.Gone) things.Add(new(s.Lands - start, flights[s.At].Place(s.Lands), heavy));
         }
         foreach (var d in log.Deaths) for (float t = -1; t <= 6; t += 1) things.Add(new(d.At - start + t, flights[d.Ship].Place(d.At), 60));
-        for (float t = 0; t < length; t += 1) foreach (var f in flights) if (f.There(t + start)) { float at = t + start; if (f.Ship.Hand || f.Seen(at)) things.Add(new(t, f.Place(at), 0.12f)); else for (float ago = 1; ago <= 10; ago++) if (f.Seen(at - ago)) { things.Add(new(t, f.Place(at - ago), 0.5f)); break; } } // an enemy that got lost: the place where it was seen last
+        for (float t = 0; t < length; t += 1) foreach (var f in flights) if (f.There(t + start)) { float at = t + start; if (f.Ship.Hand || f.Seen(at)) things.Add(new(t, f.Place(at), 1.2f)); // no ship of the fight is cut off by the edge
+                else for (float ago = 1; ago <= 10; ago++) if (f.Seen(at - ago)) { things.Add(new(t, f.Place(at - ago), 0.5f)); break; } } // an enemy that got lost: the place where it was seen last
         things = things.Where(q => q.T >= Open && q.T < length).OrderBy(q => q.T).ToList();
         float best = float.PositiveInfinity; const float Step = 2, Least = 12; // a stand of less than twelve seconds would be a restless film
         for (float a = Open + Least; a <= length; a += Step) for (float b = a + Least; b <= length + Least; b += Step)
@@ -57,7 +58,7 @@ public sealed class SpaceDirector
         return found;
     }
 
-    static float Soft(float x) { x = Math.Clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); }
+    public static float Soft(float x) { x = Math.Clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); }
 
     /// <summary>Where the camera looks and how many metres it sees across, so many seconds after the start.</summary>
     public (Vector3 Look, float Across) At(float t)

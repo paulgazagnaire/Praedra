@@ -12,7 +12,7 @@ void vertex() {
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz), at = MODEL_MATRIX[3].xyz / UNIT;
 	vec3 sky = mix(vec3(0.056, 0.136, 0.116), vec3(0.08, 0.108, 0.12), 0.5 + 0.5 * n.y);
 #ifndef NO_FIRE_LIGHT
-	sky += field_light(at.xz).rgb * 0.12 * (0.5 - 0.5 * n.y);
+	sky += fire_on_stone(field_light(at.xz).rgb) * 0.12 * (0.5 - 0.5 * n.y);
 #endif
 	float sun = sun_strength * mix(1.0, full_face, smoothstep(0.0, 0.7, dot(normalize(CAMERA_POSITION_WORLD - at * UNIT), sun_dir)));
 	v_c = stone * (0.7 + 0.6 * fract(at.x * 3.1 + at.z * 1.7)) * (sun_colour * sun * max(dot(n, sun_dir), 0.0) * shade_at(at) + sky);

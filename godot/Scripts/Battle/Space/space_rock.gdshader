@@ -54,7 +54,7 @@ void fragment() {
 	v_albedo = stone * st.a * 2.5;
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * clamp(1.0 + 1.6 * dot(wn - n, sun_dir), 0.4, 2.2); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
-	v_sky += field_light(v_world.xz + wn.xz * 4.0).rgb * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
+	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif
 	float sunk = 1.0 - exp(-max(GAS_Y + 1.7 - v_world.y, 0.0) * 0.20);
 	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42));
