@@ -25,6 +25,8 @@ public sealed class SpaceHulk
     public float Sound = 0.85f; public (float From, float To, float Sound)[] Bare = [];
     public float Frame = 42, Deck = 34; public float Thick = 5; public bool Towers = true, Engines = true; public int Guns = 6; public float Burnt = 0.5f;
     public SpaceKit.Paint Skin = new(0.16f, 0.17f, 0.17f, 0.45f), Second = new(0.10f, 0.11f, 0.115f, 0.35f), Bone = new(0.13f, 0.125f, 0.115f, 0.7f), Mark = new(0.32f, 0.09f, 0.05f, 0.5f);
+    /// <summary>Places (metres, the hull's own axes) where a faint light still burns on the decks, and how far round.</summary>
+    public Blast[] Alive = [];
     /// <summary>A slip's work in progress: what is not there yet was never burnt or bent.</summary>
     public bool Building;
     public float Length => Shape[^1].Z;
@@ -50,7 +52,7 @@ public sealed class SpaceHulk
     public float Whole(Vector3 p)
     {
         var q = p + Vector3.One * (Seed * 131.7f); float z = p.Z + Length / 2, sound = Sound; foreach (var b in Bare) { float k = Mathf.SmoothStep(b.From - 60, b.From + 60, z) * Mathf.SmoothStep(b.To + 60, b.To - 60, z); sound = Mathf.Lerp(sound, b.Sound, k); }
-        float broad = Noise(q / 210), fine = Noise(q / 58), h = (sound - 0.5f) * 1.5f + (broad - 0.5f) * 1.1f + (fine - 0.5f) * 0.55f; if (sound > 0.95f) h = Math.Max(h, 0.3f);
+        float broad = Noise(q / 210), fine = Noise(q / 58); if (Building) { broad = 0.5f + (broad - 0.5f) * 0.3f; fine = 0.5f; } float h = (sound - 0.5f) * 1.5f + (broad - 0.5f) * 1.1f + (fine - 0.5f) * 0.55f; if (sound > 0.95f) h = Math.Max(h, 0.3f);
         foreach (var b in Blasts) { float d = p.DistanceTo(b.At) / b.R + (fine - 0.5f) * 0.55f + (broad - 0.5f) * 0.4f; h -= 2.2f * Math.Clamp((1.25f - d) / 0.55f, 0, 1); }
         float inFrom = z - From + (broad - 0.5f) * Ragged + (fine - 0.5f) * Ragged * 0.5f, inTo = To - z + (broad - 0.5f) * Ragged + (fine - 0.5f) * Ragged * 0.5f, end = Math.Min(inFrom, inTo); h -= 2.4f * Math.Clamp(1 - end / Math.Max(40, Ragged), 0, 1); return end < 0 ? -9 : h;
     }
@@ -97,16 +99,16 @@ public sealed class SpaceHulk
             k.Face(a1, b1, c1, d1, n, p); var side = p with { Colour = p.Colour * 0.6f }; void Edge(Vector3 u, Vector3 v) => k.Face(u, v, v + t, u + t, (u + v) / 2 - (a1 + b1 + c1 + d1) / 4, side, false); Edge(a1, b1); Edge(b1, c1); Edge(c1, d1); Edge(d1, a1); if (seen) k.Face(a1 + t, b1 + t, c1 + t, d1 + t, -n, Bone with { Colour = Bone.Colour * 0.8f }, false); return;
         }
         if (Math.Max(Math.Max(W(i, j), W(i + 1, j)), Math.Max(W(i, j + 1), W(i + 1, j + 1))) < -0.4f) return;
-        const int S = 4; Span<Vector3> at = stackalloc Vector3[(S + 1) * (S + 1)]; Span<float> h = stackalloc float[(S + 1) * (S + 1)]; Span<bool> there = stackalloc bool[S * S];
-        for (int y = 0; y <= S; y++) for (int x = 0; x <= S; x++) { var v = a.Lerp(b, x / (float)S).Lerp(d.Lerp(c, x / (float)S), y / (float)S); float w = h[y * (S + 1) + x] = Whole(v); float bend = Building ? 0 : MathF.Pow(1 - Math.Clamp(w / 0.22f, 0, 1), 1.6f) * (Noise(v / 37 + Vector3.One * 7) - 0.28f) * 46; at[y * (S + 1) + x] = v + n * bend; }
-        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) there[y * S + x] = (h[y * (S + 1) + x] + h[y * (S + 1) + x + 1] + h[(y + 1) * (S + 1) + x] + h[(y + 1) * (S + 1) + x + 1]) / 4 > 0;
-        if (Building) { bool all = low > -0.1f; for (int q = 0; q < S * S; q++) there[q] = all; } // on a slip a plate is there or not yet
+        if (Building) return; // on a slip a plate is there or not yet
+        const int S = 3; Span<Vector3> at = stackalloc Vector3[(S + 1) * (S + 1)]; Span<float> h = stackalloc float[(S + 1) * (S + 1)]; Span<Vector3> cut = stackalloc Vector3[8]; Span<bool> torn = stackalloc bool[8]; Span<Vector3> four = stackalloc Vector3[4]; Span<float> hs = stackalloc float[4];
+        for (int y = 0; y <= S; y++) for (int x = 0; x <= S; x++) { var v = a.Lerp(b, x / (float)S).Lerp(d.Lerp(c, x / (float)S), y / (float)S); float w = h[y * (S + 1) + x] = Whole(v); float bend = MathF.Pow(1 - Math.Clamp(w / 0.22f, 0, 1), 1.6f) * (Noise(v / 37 + Vector3.One * 7) - 0.28f) * 46; at[y * (S + 1) + x] = v + n * bend; }
         for (int y = 0; y < S; y++) for (int x = 0; x < S; x++)
         {
-            if (!there[y * S + x]) continue; int q = y * (S + 1) + x; Vector3 e = at[q], f = at[q + 1], g = at[q + S + 2], l = at[q + S + 1]; var o = Out(e, f, l, mid); var t = o * -Thick; var pp = Worn(p, (h[q] + h[q + S + 2]) / 2);
-            k.Face(e, f, g, l, o, pp, false); k.Face(e + t, f + t, g + t, l + t, -o, Bone with { Burnt = pp.Burnt }, false); var side = pp with { Colour = new Color(0.20f, 0.19f, 0.17f), Rust = 0.75f, Burnt = pp.Burnt * 0.5f }; var c0 = (e + f + g + l) / 4;
-            if (y == 0 || !there[(y - 1) * S + x]) k.Face(e, f, f + t, e + t, (e + f) / 2 - c0, side, false); if (y == S - 1 || !there[(y + 1) * S + x]) k.Face(l, g, g + t, l + t, (l + g) / 2 - c0, side, false);
-            if (x == 0 || !there[y * S + x - 1]) k.Face(e, l, l + t, e + t, (e + l) / 2 - c0, side, false); if (x == S - 1 || !there[y * S + x + 1]) k.Face(f, g, g + t, f + t, (f + g) / 2 - c0, side, false);
+            int q = y * (S + 1) + x; four[0] = at[q]; four[1] = at[q + 1]; four[2] = at[q + S + 2]; four[3] = at[q + S + 1]; hs[0] = h[q]; hs[1] = h[q + 1]; hs[2] = h[q + S + 2]; hs[3] = h[q + S + 1]; int m2 = 0; // what is left of the scrap: its corners that are still there, and the points where the tear crosses its sides
+            for (int e = 0; e < 4; e++) { int f = (e + 1) % 4; bool side = e == 0 ? y == 0 : e == 1 ? x == S - 1 : e == 2 ? y == S - 1 : x == 0; if (hs[e] > 0) { torn[m2] = side || hs[f] <= 0 && false; cut[m2++] = four[e]; } if (hs[e] > 0 != hs[f] > 0) { torn[m2] = hs[e] > 0 || side; cut[m2++] = four[e].Lerp(four[f], Math.Clamp(hs[e] / (hs[e] - hs[f]), 0.04f, 0.96f)); } }
+            if (m2 < 3) continue; var o = Out(cut[0], cut[1], cut[2], mid); var t = o * -Thick; var pp = Worn(p, (hs[0] + hs[2]) / 2); var under = Bone with { Burnt = pp.Burnt }; var edge = pp with { Colour = new Color(0.20f, 0.19f, 0.17f), Rust = 0.75f, Burnt = pp.Burnt * 0.5f }; var c0 = Vector3.Zero; for (int e = 0; e < m2; e++) c0 += cut[e] / m2;
+            for (int e = 1; e + 1 < m2; e += 2) { var last = cut[Math.Min(e + 2, m2 - 1)]; k.Face(cut[0], cut[e], cut[e + 1], last, o, pp, false); k.Face(cut[0] + t, cut[e] + t, cut[e + 1] + t, last + t, -o, under, false); }
+            for (int e = 0; e < m2; e++) if (torn[e]) { Vector3 u = cut[e], v = cut[(e + 1) % m2]; k.Face(u, v, v + t, u + t, (u + v) / 2 - c0, edge, false); }
         }
     }
 
@@ -117,7 +119,7 @@ public sealed class SpaceHulk
         Vector3 In(Vector3 p) { var o = p - middle; float l = o.Length(); return l < 40 ? p : p - o / l * (Thick + deep / 2); }
         for (int j = 0; j < m; j++)
         {
-            float w = Math.Min(W(i, j), W(i, j + 1)); if (w < FrameAt || w < FrameAt + 0.5f && Hash(i, j / 3, Seed + 9) < 0.35f) continue; Vector3 a = In(P(i, j)), b = In(P(i, j + 1)); if (a.DistanceSquaredTo(b) < 4) continue; var p = Worn(Bone, w); var o = ((a + b) / 2 - middle).Normalized();
+            float w = Math.Min(W(i, j), W(i, j + 1)); if (w < FrameAt || !Building && w < FrameAt + 0.5f && Hash(i, j / 3, Seed + 9) < 0.30f) continue; Vector3 a = In(P(i, j)), b = In(P(i, j + 1)); if (a.DistanceSquaredTo(b) < 4) continue; var p = Worn(Bone, w); var o = ((a + b) / 2 - middle).Normalized();
             k.Beam(a, b, wide, deep, o, p, W(i, j) < 0 || W(i, j + 1) < 0);
         }
     }
@@ -146,7 +148,10 @@ public sealed class SpaceHulk
                 float x0 = -w + x * step, x1 = x0 + step; var mid = new Vector3((x0 + x1) / 2, y, (z0 + z1) / 2); float whole = Whole(mid) - 0.10f; if (whole < DeckAt) continue; k.Part(); var p = Worn(Second with { Colour = Second.Colour * 0.8f, Rust = 0.55f }, whole); float sag = Building ? 0 : MathF.Pow(1 - Math.Clamp((whole - DeckAt) / 0.4f, 0, 1), 2) * -14 * Noise(mid / 60);
                 k.Block(mid + new Vector3(0, sag, 0), Vector3.Right, new Vector3(0, 1, sag * 0.012f).Normalized(), Vector3.Back, new Vector3(step / 2, 1.3f, (z1 - z0) / 2), p);
                 int id = (int)(Hash(i * 7 + x, n, Seed + 3) * 100); if (id < 26) k.Block(mid + new Vector3(0, Deck * 0.2f, 0), new Vector3(step * 0.55f, Deck * 0.4f, (z1 - z0) * 0.55f), Bone with { Burnt = p.Burnt, Colour = Bone.Colour * (0.6f + id * 0.02f) }, 8); else if (id < 40) k.Pipe(mid + new Vector3(0, 0, -(z1 - z0) * 0.4f), mid + new Vector3(0, Deck, -(z1 - z0) * 0.4f), 2.2f, Bone, 6);
-                else if (id < 48 && !Building) k.Lamp(mid + new Vector3(0, Deck * 0.8f, 0), Vector3.Down, 3.2f, new Color(1, 0.9f, 0.66f), 0.10f);
+                else if (!Building && Alive.Length > 0)
+                { // the last batteries: a few lamps, and their light on the deck
+                    float near = 0; foreach (var a in Alive) near = Math.Max(near, 1 - mid.DistanceTo(a.At) / a.R); if (near <= 0 || id > 48 + near * 40) continue; var lamp = mid + new Vector3(0, Deck * 0.78f, 0); k.Lamp(lamp, Vector3.Down, 4.5f, new Color(1, 0.86f, 0.58f), 0.35f); k.Shine(lamp, Vector3.Zero, new Color(1, 0.80f, 0.50f), 1.5f, 95);
+                }
             }
             if (i % 4 == 0) for (int x = 0; x < c; x++) { var mid = new Vector3(-w + (x + 0.5f) * step, y + Deck / 2, z0); float whole = Whole(mid); if (whole < DeckAt || Hash(x, n, i + Seed) < 0.22f) continue; k.Block(mid, new Vector3(step, Deck, 2.4f), Worn(Second, whole)); }
         }

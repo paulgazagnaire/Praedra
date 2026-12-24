@@ -15,6 +15,7 @@ uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
 uniform float bright = 1.0;
 uniform float towns = 0.0;
 uniform float dot_size = 2.0;
+uniform float embers = 0.0;
 #ifdef RING
 uniform vec3 axis = vec3(0.0, 1.0, 0.0);
 uniform vec4 ring = vec4(1.3, 2.2, 0.8, 0.0); // from, to (radii), how thick, another one
@@ -62,6 +63,9 @@ void fragment() {
 #ifdef LAVA
 	float hot = smoothstep(0.55, 0.9, c.r) * smoothstep(0.2, 0.35, c.g); vec3 shines = c * hot * 0.55;
 #endif
+#ifdef EMBERS
+	vec3 shines = c * embers * smoothstep(0.05, 0.14, c.r) * smoothstep(3.5, 5.5, c.r / max(c.g, 0.002)); // what glows deep in the cuts
+#endif
 #ifdef CLOUDS
 	vec2 cl = texture(cover, u).rg;
 	vec3 flat_sun = sun_dir - n * nl;
@@ -79,7 +83,7 @@ void fragment() {
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;
 #endif
 	c += vec3(0.0016, 0.0019, 0.0022) * (0.5 + g.g); // its night is dark, but it is there
-#ifdef LAVA
+#if defined(LAVA) || defined(EMBERS)
 	c += shines;
 #endif
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }

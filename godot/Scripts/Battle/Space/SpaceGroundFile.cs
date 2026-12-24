@@ -53,7 +53,7 @@ public static class SpaceGroundFile
         var kept = File.Exists(to) ? File.ReadAllLines(to).Where(l => l.StartsWith(id + ",side,", StringComparison.Ordinal)).ToArray() : []; rows.AddRange(kept.Length == 2 ? kept : [$"{id},side,0,,0,-6300,,0,\"72-space-itself.md B (as in the first battle)\"", $"{id},side,1,,0,6300,,180,\"72-space-itself.md B (as in the first battle)\""]);
         int n = 0, all = 0; foreach (var b in place.Bodies)
         {
-            var at = b.Place; var (rounds, wide, within) = Fit(b.Form.V.Select(v => at * v).ToArray(), b.Form.Ix);
+            var at = b.Place; var (rounds, wide, within) = Fit(b.Form.V.Select(v => at * v).ToArray(), b.Form.Ix, b.Hollow);
             if (wide < 40) { said.Add($"a {b.Kind} at {b.At.X:0}, {-b.At.Z:0} is {wide:0} m wide at the height of the ships: not in the rules"); continue; }
             foreach (var (x, z, r) in rounds) { rows.Add(string.Create(C, $"{id},rock,{n},{b.Kind},{x:0},{-z:0},{r:0},,{from}{within:0} m\"")); all++; } n++;
         }
@@ -61,8 +61,15 @@ public static class SpaceGroundFile
         Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, string.Join("\n", rows) + "\n"); said.Add($"{map.Title}: {n} bodies in {all} circles{(all > 150 ? " (TOO MANY: 150 at most)" : "")}, {g} clouds, written to {to}"); return string.Join("\n", said);
     }
 
+    /// <summary>Gaps up to twice as wide as reach are filled: first everything grows by it, then all of it shrinks again.</summary>
+    static bool[] Closed(bool[] s, int w, int h, int reach)
+    {
+        bool[] Grown(bool[] from, bool what, bool edge) { var to = (bool[])from.Clone(); System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; x++) { if (from[y * w + x] == what) continue; bool near = false; for (int dy = -reach; dy <= reach && !near; dy++) for (int dx = -reach; dx <= reach && !near; dx++) { if (dx * dx + dy * dy > reach * reach) continue; int a = x + dx, b = y + dy; near = a < 0 || b < 0 || a >= w || b >= h ? edge : from[b * w + a] == what; } if (near) to[y * w + x] = what; } }); return to; }
+        return Grown(Grown(s, true, false), false, false);
+    }
+
     /// <summary>Lays circles over a cut: everything solid lies in a circle or within the tolerance of one, and no circle reaches farther than half of it into free space.</summary>
-    static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix)
+    static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix, bool hollow = false)
     {
         var cuts = new List<(Vector2 A, Vector2 B)>(); for (int t = 0; t + 2 < ix.Length; t += 3)
         {
@@ -76,6 +83,7 @@ public static class SpaceGroundFile
             float z = low.Y + (y + 0.5f) * cell; var hits = new List<(float X, int Way)>(); foreach (var (a, b) in cuts) if (a.Y > z != b.Y > z) hits.Add((a.X + (z - a.Y) / (b.Y - a.Y) * (b.X - a.X), b.Y > a.Y ? 1 : -1)); hits.Sort((a, b) => a.X.CompareTo(b.X)); int round = 0;
             for (int i = 0; i + 1 < hits.Count; i++) { round += hits[i].Way; if (round == 0) continue; int x0 = Math.Max(0, (int)MathF.Ceiling((hits[i].X - low.X) / cell - 0.5f)), x1 = Math.Min(w - 1, (int)MathF.Floor((hits[i + 1].X - low.X) / cell - 0.5f)); for (int x = x0; x <= x1; x++) solid[y * w + x] = true; }
         }
+        if (hollow) { solid = new bool[w * h]; foreach (var (a, b) in cuts) { int n = (int)(a.DistanceTo(b) / cell * 1.5f) + 1; for (int i = 0; i <= n; i++) { var p = (a.Lerp(b, i / (float)n) - low) / cell; solid[Math.Clamp((int)p.Y, 0, h - 1) * w + Math.Clamp((int)p.X, 0, w - 1)] = true; } } solid = Closed(solid, w, h, (int)MathF.Ceiling(75 / cell)); }
         var free = new bool[w * h]; var next = new Stack<int>(); next.Push(0); free[0] = true; while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !solid[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); } // a hollow nobody can fly into is solid
         var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });

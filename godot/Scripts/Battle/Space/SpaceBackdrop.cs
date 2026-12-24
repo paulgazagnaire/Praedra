@@ -72,7 +72,7 @@ public sealed partial class SpaceBackdrop : Node3D
             for (int x = 0; x < n; x++)
             {
                 float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
-                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
+                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (p.Marked != null) (c, high[i]) = p.Marked(q, c, high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
         });
@@ -105,9 +105,9 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.SetShaderParameter("way", s.Way.Normalized()); m.SetShaderParameter("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.SetShaderParameter("colour", s.Colour); m.SetShaderParameter("glow_wide", s.Reach); m.SetShaderParameter("glow", s.Glow); m.SetShaderParameter("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
-            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Kind == PlanetKind.Lava) with.Add("LAVA");
+            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); if (l.Embers > 0) with.Add("EMBERS");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.SetShaderParameter("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.SetShaderParameter("map_x", g.Seen.X); m.SetShaderParameter("map_y", g.Seen.Y); m.SetShaderParameter("map_z", g.Seen.Z); m.SetShaderParameter("span", Span);
-            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("axis", g.Axis);
+            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("axis", g.Axis); m.SetShaderParameter("embers", l.Embers);
             if (l.Ring is { } ring) { m.SetShaderParameter("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.SetShaderParameter("ring_light", ring.Light); m.SetShaderParameter("ring_dark", ring.Dark); m.SetShaderParameter("noise", SpaceLook.Noise); }
         }
     }

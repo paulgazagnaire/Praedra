@@ -5,10 +5,10 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_sun_at.gdshaderinc"
 uniform sampler2D steel : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise: cloud, fine, grain, scratches
 uniform float sun_strength = 6.0;
-uniform vec3 sky_light = vec3(0.10, 0.135, 0.15);
-uniform vec3 gas_light = vec3(0.07, 0.17, 0.145);
+uniform float fill = 0.10;          // how much of the weak light reaches even the deepest corner
 uniform vec3 rust_a = vec3(0.115, 0.185, 0.145); // copper green
 uniform vec3 rust_b = vec3(0.115, 0.062, 0.036);  // iron brown
 uniform float rust_mix = 0.5;      // 0 all green, 1 all brown
@@ -19,6 +19,9 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float sink = 0.20;         // how fast it fades into the gas below its surface
 
+uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into the haze: from this many units under them, all gone at the second
+uniform float deep_gone = 2e6;
+uniform vec3 deep_ink = vec3(0.02);
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_world;
@@ -68,18 +71,24 @@ void fragment() {
 	float lies = dust.a * smoothstep(0.35, 0.92, wn.y) * smoothstep(0.30, 0.66, 0.55 * L.r + 0.45 * A.r + 0.10) * (1.0 - v_part.b); c = mix(c, dust.rgb * (0.8 + 0.4 * B.g), lies);
 	v_rough = clamp(0.5 + 0.3 * ru + 0.4 * lies + 0.2 * soot + 0.2 * (A.g - 0.5), 0.3, 1.0);
 	v_albedo = c * (1.0 - v_part.b);
-	float open = COLOR.a;
-	v_shade = shade_at(v_world) * smoothstep(0.0, 0.10, open);
+	float open = mix(fill, 1.0, COLOR.a);
+	v_shade = sun_at(v_world, wn) * smoothstep(0.0, 0.10, COLOR.a);
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6) + v_lamps;
 #ifndef NO_FIRE_LIGHT
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
-	float sunk = 1.0 - exp(-max(GAS_Y + 1.7 - v_world.y, 0.0) * sink);
-	v_sunk = max(sunk, clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42));
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye);
-	if (v_sunk > 0.004) { gas_colour(eye, d, dark, lit); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((GAS_Y - eye.y) / d.y)).xz)); } else { v_gas_dark = v_gas_lit = vec3(0.0); }
+	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
+		vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); float cover;
+		gas_colour(eye, d, dark, lit, cover); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
+#ifdef DEEP
+		float gone = smoothstep(deep_from, deep_gone, -v_world.y); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+#else
+		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
+#endif
+	}
 	ALBEDO = vec3(1.0);
-	EMISSION = given(COLOR.rgb * v_part.b * 9.0 * (1.0 - sunk));
+	EMISSION = given(COLOR.rgb * v_part.b * 9.0 * (1.0 - v_sunk));
 }
 
 void light() {

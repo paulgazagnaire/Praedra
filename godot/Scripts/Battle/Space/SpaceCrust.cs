@@ -34,7 +34,7 @@ public sealed class SpaceCrust
     }
 
     /// <summary>The slice itself. Colour: red how deep under the old ground (0 the ground, 1 the very bottom), green 1 on the cut side, blue how much of the ground's cover lies there, alpha how open the place is. Green on the ground: 0.6 fields, 0.4 none.</summary>
-    public ArrayMesh Mesh()
+    public SpaceForm Form()
     {
         const int Across = 26, Down = 44; int along = (int)(Length / 13), ring = Across + 2 * Down; var v = new Vector3[(along + 1) * (ring + 1)]; var col = new Color[v.Length];
         Parallel.For(0, along + 1, i =>
@@ -60,7 +60,7 @@ public sealed class SpaceCrust
         {
             for (int j = 0; j <= ring; j++) { int me = i * (ring + 1) + j; float sum = 0; int c = 0; foreach (var (di, dj) in Round) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a > along || b > ring) continue; var d = v[a * (ring + 1) + b] - v[me]; sum += Math.Clamp(d.Normalized().Dot(n[me]) * 1.7f, 0, 1); c++; } col[me].A = Math.Clamp(1.05f - 1.35f * sum / Math.Max(1, c), 0.12f, 1); }
         });
-        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = n; arrays[(int)Godot.Mesh.ArrayType.Color] = col; arrays[(int)Godot.Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays); return m;
+        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = n; arrays[(int)Godot.Mesh.ArrayType.Color] = col; arrays[(int)Godot.Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays); return SpaceForm.Of(m, v, ix);
     }
     static readonly (int, int)[] Round = [(-1, 0), (1, 0), (0, -1), (0, 1), (-3, 0), (3, 0), (0, -3), (0, 3), (-3, -3), (3, 3), (-3, 3), (3, -3), (-7, 0), (7, 0), (0, -6), (0, 6)];
 

@@ -4,10 +4,9 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_sun_at.gdshaderinc"
 uniform sampler2D steel : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise: cloud, fine, grain, scratches
 uniform float sun_strength = 5.0;
-uniform vec3 sky_light = vec3(0.10, 0.11, 0.12);
-uniform vec3 gas_light = vec3(0.13, 0.06, 0.05);
 uniform vec3 ash = vec3(0.275, 0.262, 0.25);
 uniform vec3 soil = vec3(0.075, 0.058, 0.048);
 uniform vec3 clay = vec3(0.25, 0.19, 0.15);
@@ -19,6 +18,9 @@ uniform float dot_levels = 15.0;
 uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float sink = 0.10;
+uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into the haze: from this many units under them, all gone at the second
+uniform float deep_gone = 2e6;
+uniform vec3 deep_ink = vec3(0.02);
 varying vec3 v_p;
 varying vec3 v_world;
 varying vec3 v_albedo;
@@ -50,17 +52,24 @@ void fragment() {
 	v_albedo = c;
 	vec3 wn = n0; { float a0 = mix(B.r + 0.6 * B.g, 1.6 * F.r + 0.7 * F.g, top), k = clamp(0.10 / px, 0.0, 1.0); vec2 s = vec2(dFdx(a0), dFdy(a0)); wn = normalize(n0 - (normalize(dFdx(v_world) + 1e-6) * s.x + normalize(dFdy(v_world) + 1e-6) * s.y) * 1.3 * k ); if (cut > 0.5) wn = normalize(wn + (MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz / UNIT * 45.0 * 0.0 + normalize((MODEL_MATRIX * vec4(0.0, 0.35, 1.0, 0.0)).xyz) * cos(g / 0.6) * sign(sin(g / 0.6)) * 0.42 * fade); }
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	float open = COLOR.a; v_shade = shade_at(v_world);
+	float open = mix(0.08, 1.0, COLOR.a); v_shade = sun_at(v_world, n0);
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.6 * dot(wn, sun_dir), 0.4, 1.7);
 #ifndef NO_FIRE_LIGHT
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif
 	// what still glows: thin cracks, only deep down
 	float crack = 1.0 - smoothstep(0.0, 0.055 + px * 0.06, abs(texture(steel, p.zy * vec2(0.085, 0.16)).r - 0.5)), low = smoothstep(0.10, 0.60, deep) * (0.30 + 0.70 * cut); vec3 hot = ember * (crack * smoothstep(0.42, 0.68, A.g + 0.2 * B.r) * 2.2 + 0.035 * smoothstep(0.3, 0.8, deep)) * low * glows;
-	float sunk = 1.0 - exp(-max(GAS_Y + 1.7 - v_world.y, 0.0) * sink);
-	v_sunk = max(sunk, clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42));
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); gas_colour(eye, d, dark, lit); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((GAS_Y - eye.y) / d.y)).xz));
-	ALBEDO = vec3(1.0); EMISSION = given(hot * (1.0 - sunk));
+	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
+		vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); float cover;
+		gas_colour(eye, d, dark, lit, cover); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
+#ifdef DEEP
+		float gone = smoothstep(deep_from, deep_gone, -v_world.y); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+#else
+		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
+#endif
+	}
+	ALBEDO = vec3(1.0); EMISSION = given(hot * (1.0 - v_sunk));
 }
 
 void light() {

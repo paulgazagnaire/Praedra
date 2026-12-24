@@ -37,6 +37,10 @@ public sealed record SpacePlanet
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
     public float Towns { get; init; }
     public RingLook Ring { get; init; }
+    /// <summary>What somebody has done to it: asked for every direction from its middle (y is its axis) with the colour and the height the Planet Maker gives there, it says what they are now. Null: nothing.</summary>
+    public Func<Vector3, Vector3, float, (Vector3 Colour, float High)> Marked { get; init; }
+    /// <summary>What is deep red in its colours (red over 0.12 and five times the green) glows by itself, so strongly.</summary>
+    public float Embers { get; init; }
 
     /// <summary>A planet of our galaxy as the Planet Maker has it, in its own colours ("Consolatio"); null: it knows none of that name.</summary>
     public static SpacePlanet Of(string system)
