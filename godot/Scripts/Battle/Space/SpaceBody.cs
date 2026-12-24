@@ -25,6 +25,8 @@ public sealed record BodyLook
     public float Tile { get; init; } = 560;
     /// <summary>Light that comes out of it where the shape says so (alpha of its corners).</summary>
     public Vector3 Glow { get; init; }
+    /// <summary>What glows lights the walls beside it: a line of light from A to B in the shape's own measure, its colour, and how far it reaches. Null: none.</summary>
+    public (Vector3 A, Vector3 B, Vector3 Colour, float Reach)? Ember { get; init; }
     /// <summary>Ice: the colour light has once it has gone through it.</summary>
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>

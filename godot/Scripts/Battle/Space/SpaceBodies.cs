@@ -35,6 +35,7 @@ public partial class SpaceBodies : Node3D
         foreach (var s in p.Strewn)
         {
             var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.SetShaderParameter("haze_ink", ink);
+            float wide = s.At.Length == 0 ? 0 : s.At.Max(t => Math.Max(MathF.Abs(t.Origin.X), MathF.Abs(t.Origin.Z))), Patch = Math.Max(5000, wide / 2.5f);
             foreach (var part in s.At.GroupBy(t => (X: (int)MathF.Floor(t.Origin.X / Patch), Z: (int)MathF.Floor(t.Origin.Z / Patch))).OrderBy(g => g.Key)) // in patches: what is out of the picture costs nothing
             {
                 var at = part.ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = at.Length }; var buf = new float[at.Length * 12];
@@ -43,7 +44,6 @@ public partial class SpaceBodies : Node3D
             }
         }
     }
-    const float Patch = 5000;
 
     /// <summary>Lets what drifts drift: t seconds since the battle began.</summary>
     public void Move(float t) { foreach (var (node, drift) in _drifting) node.Position = drift * t; }
@@ -53,7 +53,8 @@ public partial class SpaceBodies : Node3D
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
         m.SetShaderParameter("grain", SpaceGrain.Of(stuff)); m.SetShaderParameter("tone_dark", l.Dark); m.SetShaderParameter("tone_pale", l.Pale); m.SetShaderParameter("tone_dust", l.Dust); m.SetShaderParameter("dusty", l.Dusty); m.SetShaderParameter("edge_light", l.Edge); m.SetShaderParameter("bump", l.Bump);
-        m.SetShaderParameter("shine", l.Shine); m.SetShaderParameter("tile", l.Tile); m.SetShaderParameter("glow", l.Glow); m.SetShaderParameter("inside", l.Inside); m.SetShaderParameter("layers", l.Layers); return m;
+        m.SetShaderParameter("shine", l.Shine); m.SetShaderParameter("tile", l.Tile); m.SetShaderParameter("glow", l.Glow); m.SetShaderParameter("inside", l.Inside); m.SetShaderParameter("layers", l.Layers);
+        if (l.Ember is var (a, b, ink, reach)) { m.SetShaderParameter("ember_a", a); m.SetShaderParameter("ember_b", b); m.SetShaderParameter("ember_ink", ink); m.SetShaderParameter("ember_reach", reach); } return m;
     }
 
     // ---------------------------------------------------------------- the field as the sun sees it

@@ -15,6 +15,10 @@ uniform float bump = 1.0;
 uniform float shine = 0.0;
 uniform float tile = 560.0;       // metres
 uniform vec3 glow = vec3(0.0);
+uniform vec3 ember_a = vec3(0.0); // what glows lights the walls beside it: a line of light in the shape's own measure (BodyLook.Ember)
+uniform vec3 ember_b = vec3(0.0);
+uniform vec3 ember_ink = vec3(0.0);
+uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
 uniform float sun_strength = 4.8;
@@ -33,6 +37,7 @@ varying vec3 v_world;  // units
 varying vec4 v_kind;   // open, edge, thin, bed
 #ifdef GLOW
 varying float v_hot;
+varying vec3 v_form;
 #endif
 varying flat mat3 v_turn;
 varying vec3 v_albedo;
@@ -51,7 +56,7 @@ void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
 	v_kind = COLOR;
 #ifdef GLOW
-	v_hot = UV.x;
+	v_hot = UV.x; v_form = VERTEX;
 #endif
 }
 
@@ -96,9 +101,10 @@ void fragment() {
 #ifdef LAYERS
 	float bed = v_kind.a * 20.0, which = floor(bed), in_bed = bed - which; // the shape counts its beds from 0 to 20
 	float kind = fract(sin(which * 12.9898) * 43758.5453); c *= mix(vec3(0.60, 0.58, 0.62), vec3(1.50, 1.36, 1.24), kind); c *= mix(0.40, 1.0, smoothstep(0.0, 0.20, in_bed)); // each bed its own tone, a dark joint under it
+	c *= mix(0.34, 1.0, smoothstep(6.0, 17.0, bed)); // the deeper, the darker: only the skin is pale
 #endif
 #ifdef ICE
-	float swept = v_kind.a; c = mix(c, inside * (0.16 + 0.5 * tone) + tone_dark * 0.25, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
+	float swept = v_kind.a; c = mix(c, inside * (0.05 + 0.32 * tone) + tone_dark * 0.12, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
 #else
 	const float swept = 0.0;
 #endif
@@ -116,10 +122,12 @@ void fragment() {
 #endif
 	v_sky *= c;
 #ifdef ICE
-	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_thin) + sun_colour * sun_strength * 0.050 * v_thin * (0.35 + 0.65 * v_shade)) * mix(0.35, 1.0, crack); // light that wanders about in it
+	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_thin) + sun_colour * sun_strength * 0.050 * v_thin * (0.35 + 0.65 * v_shade)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
 #endif
 #ifdef GLOW
-	v_sky += glow * v_hot * v_hot * v_hot * mix(1.0, 0.10, smoothstep(0.30, 0.62, low)); // brightest in the cracks
+	float hot = v_hot * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
+	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form; float away = length(to);
+	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
 #endif
 	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 #ifdef STREWN
