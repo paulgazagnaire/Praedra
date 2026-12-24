@@ -55,7 +55,7 @@ public sealed partial class SpaceLog
         for (int i = 0; i < Ships.Length; i++)
         {
             var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
-            if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy)); _gone[i] = 0; } // seen, or it would not be here
+            if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, view.Side == 0 ? s.SeenBy : (s.SeenBy & 1) << 1 | s.SeenBy >> 1 & 1)); _gone[i] = 0; } // seen, or it would not be here; in this log 1 is always the player's side
             else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }

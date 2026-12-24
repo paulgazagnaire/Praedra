@@ -1,0 +1,123 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>What a place looks like on a chart: its name, one line for the player, and its own colours: the ground's, the one against it, the stones' and the clouds'.</summary>
+public sealed record PlaceLook(string Id, string Name, string Line, Color Ground, Color Against, Color Stone, Color Gas);
+
+/// <summary>
+/// A place drawn as a chart, from its ground file and in its own colours (70-the-battle-screen, D1): what stops a ship is solid and stands in the sun, what only hides it is dots, and the ground below says where we are.
+/// All of it is worked out in code, dot by dot with the 8 by 8 pattern of the map, beside the window; one unit of the picture is one or more whole pixels of the screen, so no dot is ever wider than its neighbour.
+/// </summary>
+public static class SpaceChart
+{
+    /// <summary>Where words stand: there the ground stays dark, and that dissolves over Fade.</summary>
+    public readonly record struct Quiet(Rect2 At, float Fade);
+
+    /// <summary>The chart. mid and radius: where the field lies in the picture; dot: how wide a dot of the ground is; beyond: how far the ground goes on past the field, in radii (0: it ends there).</summary>
+    public static Image Paint(PlaceLook look, Rules.SpaceGround ground, Vector2I size, Vector2 mid, float radius, int dot, float beyond, params Quiet[] quiet)
+    {
+        int w = size.X, h = size.Y; var px = new byte[w * h * 4]; float k = radius / (ground.RadiusMm / 1000f); var high = new float[w * h]; var cloud = new float[w * h]; float most = 0; const float Rise = 0.62f, SunX = -0.72f, SunY = -0.69f, Slope = 0.62f;
+        // the stones: every circle a dome, the highest counts, then grain on it
+        foreach (var rock in ground.Rocks) foreach (var c in rock.Circles)
+        {
+            float r = Math.Max(0.8f, c.R / 1000f * k), cx = mid.X + c.X / 1000f * k, cy = mid.Y - c.Y / 1000f * k; for (int y = Math.Max(0, (int)(cy - r)); y <= Math.Min(h - 1, (int)(cy + r + 1)); y++) for (int x = Math.Max(0, (int)(cx - r)); x <= Math.Min(w - 1, (int)(cx + r + 1)); x++)
+            {
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = r * r - dx * dx - dy * dy; if (d <= 0) continue; float v = MathF.Sqrt(d) * Rise + 0.5f; int i = y * w + x; if (v > high[i]) high[i] = v;
+            }
+        }
+        var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); most = Math.Max(most, high[i]); }
+        foreach (var gas in ground.Gas) foreach (var c in gas.Circles)
+        {
+            float r = c.R / 1000f * k, cx = mid.X + c.X / 1000f * k, cy = mid.Y - c.Y / 1000f * k; for (int y = Math.Max(0, (int)(cy - r)); y <= Math.Min(h - 1, (int)(cy + r + 1)); y++) for (int x = Math.Max(0, (int)(cx - r)); x <= Math.Min(w - 1, (int)(cx + r + 1)); x++)
+            {
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, v = 1 - (dx * dx + dy * dy) / (r * r); int i = y * w + x; if (v > cloud[i]) cloud[i] = v;
+            }
+        }
+        float lump = 7.5f / radius; for (int i = 0; i < cloud.Length; i++) if (cloud[i] > 0) { float n = Fbm(i % w * lump + 31, i / w * lump + 17, 4); cloud[i] = Math.Clamp(cloud[i] * 1.5f, 0, 1) * (0.35f + 1.15f * n); }
+        var back = new Color("07080d"); var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.14f, 0.30f, 0.54f, 0.82f, 1.1f]); var stone = Ramp(look.Stone, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
+        bool Dark(int x, int y, float from) { for (float s = 1.5f; s * Slope + from < most; s += 1.5f) { int qx = (int)(x + SunX * s), qy = (int)(y + SunY * s); if (qx < 0 || qy < 0 || qx >= w || qy >= h) return false; if (high[qy * w + qx] > from + s * Slope) return true; } return false; }
+        // the ground and the clouds, a dot at a time
+        for (int cy = 0; cy * dot < h; cy++) for (int cx = 0; cx * dot < w; cx++)
+        {
+            float x = (cx + 0.5f) * dot, y = (cy + 0.5f) * dot, u = (x - mid.X) / radius, v = (y - mid.Y) / radius, r = MathF.Sqrt(u * u + v * v), sieve = (SpaceIcons.Sieve(cx, cy) + 0.5f) / 64; int ix = Math.Min(w - 1, (int)x), iy = Math.Min(h - 1, (int)y), at = iy * w + ix;
+            float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r); if (there <= 0.004f) { Put(cx, cy, Star(cx, cy, back)); continue; }
+            foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); there *= 0.16f + 0.84f * Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy)); }
+            var (tone, second) = Below(look.Id, u, v, r, cx, cy); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; var ink = Tone(second ? against : groundInk, tone, sieve, back); if (tone < 0.12f) ink = Star(cx, cy, ink);
+            float here = cloud[at]; if (here > 0.03f)
+            {
+                float lit = here - cloud[Math.Clamp(iy + (int)(SunY * radius * 0.05f), 0, h - 1) * w + Math.Clamp(ix + (int)(SunX * radius * 0.05f), 0, w - 1)], body = Step(0.06f, 0.5f, here); if (body > sieve * 0.9f) ink = Tone(gasInk, Math.Clamp(0.32f + here * 0.34f + lit * 0.95f, 0.1f, 1) * (shadow ? 0.45f : 1), sieve, back);
+            }
+            Put(cx, cy, ink);
+        }
+        // the stones, as fine as the picture is
+        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
+        {
+            int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
+            if (Dark(x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * 0.92f; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.82f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; Set(x, y, Tone(stone, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
+        }
+        // where the field ends: dots, as on the field itself
+        int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
+        return Image.CreateFromData(w, h, false, Image.Format.Rgba8, px);
+
+        void Set(int x, int y, Color c) { int i = (y * w + x) * 4; px[i] = (byte)(Math.Clamp(c.R, 0, 1) * 255); px[i + 1] = (byte)(Math.Clamp(c.G, 0, 1) * 255); px[i + 2] = (byte)(Math.Clamp(c.B, 0, 1) * 255); px[i + 3] = (byte)(c.A * 255); }
+        void Put(int cx, int cy, Color c) { if (beyond <= 0) { float u = ((cx + 0.5f) * dot - mid.X) / radius, v = ((cy + 0.5f) * dot - mid.Y) / radius; if (u * u + v * v > 1.0f) c = Colors.Transparent; } for (int y = cy * dot; y < Math.Min(h, (cy + 1) * dot); y++) for (int x = cx * dot; x < Math.Min(w, (cx + 1) * dot); x++) Set(x, y, c); }
+        static float Slant(float a, float b, float here) => (Math.Max(b, here * 0.4f) - Math.Max(a, here * 0.4f)) / 2;
+        static Color Star(int x, int y, Color c) { uint n = Hash(x * 3 + 1, y * 5 + 2); if (n % 1000 > 2) return c; float how = 0.25f + (n >> 12) % 100 / 160f; return new Color(0.62f * how, 0.70f * how, 0.92f * how); }
+    }
+
+    static Color[] Ramp(Color c, float[] steps) => steps.Select((s, i) => { var d = s <= 1 ? new Color(c.R * s, c.G * s, c.B * s) : c.Lerp(Colors.White, (s - 1) * 1.6f); return i == 0 ? d.Lerp(new Color("0a0d18"), 0.4f) : d; }).ToArray();
+    /// <summary>The tone of the ramp this value stands for, with the dots of the next one between.</summary>
+    static Color Tone(Color[] ramp, float value, float sieve, Color none) { float at = Math.Clamp(value, 0, 1) * ramp.Length; int step = (int)at; if (at - step > sieve) step++; return step <= 0 ? none : ramp[Math.Min(step, ramp.Length) - 1]; }
+    static float Step(float a, float b, float x) { float t = Math.Clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+    static float[] Smooth(float[] of, int w, int h, int r)
+    {
+        var a = of; for (int turn = 0; turn < 2; turn++) { var b = new float[a.Length]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (of[i] <= 0) continue; float sum = 0; int n = 0; for (int dy = -r; dy <= r; dy++) for (int dx = -r; dx <= r; dx++) { int qx = x + dx, qy = y + dy; if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue; sum += a[qy * w + qx]; n++; } b[i] = sum / n; } a = b; } return a;
+    }
+
+    // ---------------------------------------------------------------- noise
+
+    static uint Hash(int x, int y) { uint n = (uint)(x * 374761393 + y * 668265263); n = (n ^ n >> 13) * 1274126177; return n ^ n >> 16; }
+    static float Some(int x, int y) => (Hash(x, y) & 0xffff) / 65535f;
+    static float Noise(float x, float y) { int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y); float fx = x - ix, fy = y - iy; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); return Mathf.Lerp(Mathf.Lerp(Some(ix, iy), Some(ix + 1, iy), fx), Mathf.Lerp(Some(ix, iy + 1), Some(ix + 1, iy + 1), fx), fy); }
+    static float Fbm(float x, float y, int turns) { float sum = 0, much = 0.5f, all = 0; for (int i = 0; i < turns; i++) { sum += Noise(x, y) * much; all += much; much *= 0.5f; (x, y) = (x * 1.6f - y * 1.2f + 11.3f, x * 1.2f + y * 1.6f - 5.7f); } return sum / all; }
+    static float Ridge(float x, float y, int turns) { float f = Fbm(x, y, turns); return 1 - Math.Abs(2 * f - 1); }
+
+    // ---------------------------------------------------------------- what lies below each place
+
+    /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
+    static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy)
+    {
+        switch (place)
+        {
+            case "rings": // fine bands round a giant far to the lower left, a gap, and its shadow across them
+            {
+                float d = MathF.Sqrt((u + 3.1f) * (u + 3.1f) + (v - 2.5f) * (v - 2.5f)), band = Noise(d * 7, 3) * 0.45f + Noise(d * 24, 9) * 0.33f + Noise(d * 71, 5) * 0.22f, a = u * 0.62f - v * 0.78f; float t = 0.10f + 0.86f * MathF.Pow(band, 1.7f); if (d % 1.31f < 0.07f) t *= 0.12f;
+                float dark = Step(0.42f, 0.50f, a) * (1 - Step(0.86f, 0.90f, a)); return dark > 0.5f ? (t * 0.34f, true) : (t, false);
+            }
+            case "ice": { float along = u * 0.88f - v * 0.47f, across = u * 0.47f + v * 0.88f; float stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); bool glint = Some(cx * 7, cy * 3) > 0.9965f; return glint ? (0.95f, true) : (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f); }
+            case "belt": { float along = u * 0.80f + v * 0.60f, across = v * 0.80f - u * 0.60f, lane = Fbm(along * 0.8f, across * 3.1f + 4, 5), shaft = MathF.Pow(Noise(MathF.Atan2(v + 2.4f, u - 2.2f) * 21, 2), 3.2f); bool dust = Some(cx, cy) > 0.985f; return (0.06f + 0.52f * Step(0.42f, 0.8f, lane) + 0.42f * shaft + (dust ? 0.25f : 0), false); }
+            case "moon": { float crack = MathF.Pow(Ridge(u * 2.1f + 5, v * 2.1f + 1, 4), 9), heat = MathF.Exp(-r * 1.35f), dust = Fbm(u * 1.7f + 9, v * 1.7f, 4); return crack * heat > 0.10f ? (0.35f + 1.6f * crack * heat, true) : (0.07f + 0.42f * Step(0.42f, 0.85f, dust) + 0.18f * heat, heat * dust > 0.27f); }
+            case "veil": { float a = Fbm(u * 1.15f + 2.3f + Fbm(u * 2, v * 2, 3) * 0.9f, v * 1.15f + 7.1f, 5), b = Fbm(u * 1.4f + 40, v * 1.4f + 3, 4); return b > 0.53f ? (0.06f + 1.5f * Math.Max(0, a - 0.33f), true) : (0.05f + 1.25f * Math.Max(0, a - 0.36f), false); }
+            case "storm": { float eu = u - 0.46f, ev = v + 0.30f, er = MathF.Sqrt(eu * eu + ev * ev), ea = MathF.Atan2(ev, eu), wave = Fbm(u * 1.8f, v * 1.8f + 5, 3), band = Noise(v * 6.5f + wave * 2.6f + 1.4f / (er + 0.35f) + ea * 0.5f * MathF.Exp(-er * 2.4f), 2); float eye = Step(0.05f, 0.20f, er); return (0.05f + (0.12f + 0.68f * band * (0.45f + 0.9f * wave)) * eye, band > 0.72f && eye > 0.8f); }
+            case "drain": { float a = MathF.Atan2(v, u), arm = 0.5f + 0.5f * MathF.Sin(3 * a + 6.2f * MathF.Log(r + 0.04f)), rough = Fbm(u * 3 + 5, v * 3, 4), hole = Step(0.085f, 0.12f, r), fire = MathF.Exp(-(r - 0.13f) * (r - 0.13f) * 260); return fire > 0.45f ? (0.4f + 0.6f * fire, true) : (hole * (0.05f + 0.95f * MathF.Pow(arm, 1.8f) * rough * MathF.Exp(-r * 0.55f) + 0.35f * MathF.Exp(-r * 3.4f)), false); }
+            case "night":
+            {
+                float land = Fbm(u * 1.5f + 13, v * 1.5f + 6, 5), heart = Step(0.48f, 0.78f, land) * Step(0.35f, 0.75f, Noise(u * 5 + 3, v * 5 + 8)); if (Some(cx * 5 + 2, cy * 9 + 4) < heart * 0.34f) return (0.45f + 0.55f * Some(cx, cy + 77), true); // the cities
+                float way = v + 0.62f - 0.22f * MathF.Sin(u * 2.3f + 0.8f), ray = 0.45f + 0.55f * Noise(u * 26 + way * 3, 4); return (0.05f + 0.10f * land + (way > 0 ? MathF.Exp(-way * 5.5f) : MathF.Exp(way * 26)) * 0.62f * ray, false); // the aurora
+            }
+            case "graveyard": { float dust = Fbm(u * 1.2f + 21, v * 1.9f + 2, 5); bool shard = Some(cx * 3 + 1, cy * 7) > 0.988f; return shard ? (0.42f + 0.35f * Some(cx, cy), false) : (0.05f + 0.85f * Math.Max(0, dust - 0.40f) * 1.5f, dust > 0.60f); }
+            case "yard":
+            {
+                float gx = MathF.Abs((u * 7.5f + 50) % 1 - 0.5f), gy = MathF.Abs((v * 7.5f + 50) % 1 - 0.5f); bool line = Math.Min(gx, gy) < 0.028f; int bx = (int)MathF.Floor(u * 7.5f), by = (int)MathF.Floor(v * 7.5f); bool lamp = gx < 0.06f && gy < 0.06f && Some(bx * 3 + 5, by * 5 + 1) > 0.35f; float smog = Fbm(u * 1.4f + 3, v * 1.4f + 30, 4);
+                return lamp ? (0.95f, true) : (0.07f + 0.55f * Math.Max(0, smog - 0.38f) + (line ? 0.16f : 0) + 0.30f * MathF.Exp(-(gx * gx + gy * gy) * 40) * (Some(bx * 3 + 5, by * 5 + 1) > 0.35f ? 1 : 0), false);
+            }
+            case "harvested": { float across = u * 0.42f + v * 0.91f, along = u * 0.91f - v * 0.42f, saw = MathF.Abs((across * 3.6f + 40) % 1 - 0.5f), ash = Fbm(along * 1.3f, across * 4.2f + 8, 5); if (saw < 0.045f && Fbm(along * 3 + 60, across, 3) > 0.40f) return (0.55f + 0.45f * ash, true); return (0.06f + 0.75f * Math.Max(0, ash - 0.34f) * Step(0.05f, 0.30f, saw), false); }
+            default: { float bend = Fbm(u * 1.1f + 1.7f, v * 1.1f + 9.2f, 4), shoal = Fbm(u * 1.35f + bend * 1.7f, v * 1.35f + 4 - bend, 5), rim = MathF.Pow(Ridge(u * 1.35f + bend * 1.7f, v * 1.35f + 4 - bend, 5), 14); return (0.05f + 0.72f * Step(0.36f, 0.82f, shoal) + 0.22f * rim, false); }
+        }
+    }
+}

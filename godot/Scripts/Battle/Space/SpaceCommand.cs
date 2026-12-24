@@ -14,7 +14,8 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand : Control
 {
     /// <summary>The set-up in space-scenes.csv, the battle's dice, and the number of the start: 0 is the one in the file, with every other number the ships stand a little elsewhere (65-first-fight-without-fighters, C5).</summary>
-    public string Setup = "first"; public ulong Seed = 1, Start;
+    public string Setup = "first"; public ulong Seed = 1, Start; /// <summary>What the page before the battle has put together; null: the set-up of that name.</summary>
+    public SpaceChosen FromPage;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -26,7 +27,7 @@ public partial class SpaceCommand : Control
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
-    const int Side = 0; const float BarHigh = 118; // the Hand; the buttons and the line over them, points
+    int Side => FromPage?.Side ?? 0; const float BarHigh = 118; // the Hand, unless the player chose otherwise; the buttons and the line over them, points
     SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
@@ -36,10 +37,10 @@ public partial class SpaceCommand : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(FromPage?.Name ?? Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? Rules.RaidEnemy.Leads(scene), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = FromPage?.Data(data) ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = FromPage?.Scene(design, rules, Start) ?? Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? FromPage?.Enemy(scene, Seed) ?? Rules.RaidEnemy.Leads(scene), byHand) { Keeps = file, Speed = FromPage?.Pace ?? 1 };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
