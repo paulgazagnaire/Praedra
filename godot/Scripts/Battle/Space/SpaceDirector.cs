@@ -30,13 +30,13 @@ public sealed class SpaceDirector
             things.Add(new(s.Fired - start, flights[s.From].Place(s.Fired), heavy * 0.7f)); if (s.End != SpaceLog.End.Gone) things.Add(new(s.Lands - start, flights[s.At].Place(s.Lands), heavy));
         }
         foreach (var d in log.Deaths) for (float t = -1; t <= 6; t += 1) things.Add(new(d.At - start + t, flights[d.Ship].Place(d.At), 60));
-        for (float t = 0; t < length; t += 1) foreach (var f in flights) if (f.There(t + start)) things.Add(new(t, f.Place(t + start), 0.12f));
+        for (float t = 0; t < length; t += 1) foreach (var f in flights) if (f.There(t + start)) { float at = t + start; if (f.Ship.Hand || f.Seen(at)) things.Add(new(t, f.Place(at), 0.12f)); else for (float ago = 1; ago <= 10; ago++) if (f.Seen(at - ago)) { things.Add(new(t, f.Place(at - ago), 0.5f)); break; } } // an enemy that got lost: the place where it was seen last
         things = things.Where(q => q.T >= Open && q.T < length).OrderBy(q => q.T).ToList();
         float best = float.PositiveInfinity; const float Step = 2, Least = 12; // a stand of less than twelve seconds would be a restless film
         for (float a = Open + Least; a <= length; a += Step) for (float b = a + Least; b <= length + Least; b += Step)
         {
             float[] cuts = a > length - Least ? [Open] : b > length - Least ? [Open, a] : [Open, a, b]; var way = new List<Stand>(); float cost = 0.6f * cuts.Length;
-            for (int i = 0; i < cuts.Length; i++) { float to = i + 1 < cuts.Length ? cuts[i + 1] : length; var part = things.Where(q => q.T >= cuts[i] && q.T < to).ToList(); var (look, across, lost) = Frame(part, i == 0); way.Add(new(cuts[i], look, across)); cost += lost + (across - Near) / 1000 * (to - cuts[i]) * 0.03f; }
+            for (int i = 0; i < cuts.Length; i++) { float to = i + 1 < cuts.Length ? cuts[i + 1] : length; var part = things.Where(q => q.T >= cuts[i] && q.T < to).ToList(); var (look, across, lost) = Frame(part, i == 0); way.Add(new(cuts[i], look, across)); cost += lost + (across - Near) / 1000 * (to - cuts[i]) * 0.06f; }
             if (cost < best - 1e-4f) { best = cost; Stands.Clear(); Stands.AddRange(way); }
             if (cuts.Length < 3) break;
         }
@@ -51,7 +51,7 @@ public sealed class SpaceDirector
             for (int i = 0; i <= 12; i++) for (int k = 0; k <= 12; k++)
             {
                 var look = new Vector3(Mathf.Lerp(x0, x1, i / 12f), 0, Mathf.Lerp(z0, z1, k / 12f)); float lost = 0;
-                foreach (var q in part) { float dx = Math.Abs(q.At.X - look.X) / (across * 0.5f * Edge), dz = Math.Abs(q.At.Z - look.Z) / (across * 0.5f * Tall * Edge), far = Math.Max(dx, dz); lost += q.Weight * (far > 1 ? 1 : 0.02f * far * far); }
+                foreach (var q in part) { float dx = Math.Abs(q.At.X - look.X) / (across * 0.5f * Edge), dz = Math.Abs(q.At.Z - look.Z) / (across * 0.5f * Tall * Edge), far = Math.Max(dx, dz); lost += q.Weight * (far > 1 ? 1 : far > 0.6f ? 0.5f * (far - 0.6f) * (far - 0.6f) : 0); } // well inside, not at the edge
                 lost += (across - Near) / 1000 * 0.01f * part.Count; if (lost < found.Item3) found = (look, across, lost);
             }
         return found;

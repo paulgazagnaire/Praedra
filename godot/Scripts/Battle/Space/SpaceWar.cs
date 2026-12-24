@@ -35,11 +35,11 @@ public sealed class SpaceWar
     /// <summary>How a ship dies, by its size (the table under check L20): how long fires run along it, how many pods leave, how wide the burst is, in how many seconds the hole in the gas closes. Cut: where it breaks, metres astern of its middle.</summary>
     public sealed record Death(float At, float Burn, int Pods, float Wide, float Closes, float Cut) { public float Bursts => At + Burn; }
 
-    readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k;
+    readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships;
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _f = flights; _k = kinds; int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
+        _f = flights; _k = kinds; _ships = log.Ships; int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Ships[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots) Turns.Add(Make(log, s));
         foreach (var turn in Turns) Swings(turn);
@@ -59,17 +59,20 @@ public sealed class SpaceWar
             rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? 9 : 0);
             for (int k = 0; k < rounds.Length; k++)
             {
-                var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, strikes = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed); Vector3 local = default, to;
+                var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
-                else if (strikes) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
+                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = _k[s.At].Length * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
-                rounds[k] = new Round(from, to, local, s.Fired, s.Lands, strikes ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7);
-                if (strikes && s.Gun == SpaceLog.Gun.Heavy && s.End == SpaceLog.End.Hull) Wounds[s.At].Add(new Wound(s.Lands, local, SpaceScene.BurstWide(_k[s.At].Length)));
+                rounds[k] = new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7);
+                if (told && s.Gun == SpaceLog.Gun.Heavy && s.End == SpaceLog.End.Hull) Wounds[s.At].Add(new Wound(s.Lands, local, SpaceScene.BurstWide(_k[s.At].Length)));
             }
             until = s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3);
         }
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until);
     }
+
+    /// <summary>Whether the Hand sees what a shell does to a ship. If not (the ship is deep in the gas), the shell is gone where it lands: no light, no fire and no smoke gives the place away.</summary>
+    bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
 
     /// <summary>One second of a gun: ten slugs, fanned out (check K1). When the burst hits, every third one meets the hull around the spot the rules name; the others fly on past it.</summary>
     Round[] Slugs(SpaceLog.Shot s, Vector3 muzzle, int seed)
@@ -82,7 +85,7 @@ public sealed class SpaceWar
             if (hits && i % 3 == 0)
             {
                 var local = _k[s.At].Strike(-(q.Along + (H(own, 1) - 0.5f) * 0.10f) * _k[s.At].Length, then.Basis.Transposed() * (from - then.Origin) + Vector3.Up * far * 0.7f, true); // on the upper edge of the side it comes from: a spark behind the hull would be a hit nobody sees
-                all[i] = new Round(from, then * local, local, leaves, lands, lands, true, own); continue;
+                all[i] = new Round(from, then * local, local, leaves, lands, lands, Known(s.At, lands), own); continue;
             }
             float off = q.Hit ? 0 : (q.Miss > 0 ? -1 : 1) * (_k[s.At].Length * 0.5f + Math.Abs(q.Miss)); var d = (then * new Vector3(0, 0, off) - from).Normalized().Rotated(Vector3.Up, ((hits ? ((i / 3 * 2 + i % 3) * 5 % 6 + H(own, 2)) / 3 : (i * 3 % 10 + H(own, 2)) / 5) - 1) * half); // all over the fan, but not one after the other
             d.Y += (H(own, 4) - 0.5f) * half * 0.8f;

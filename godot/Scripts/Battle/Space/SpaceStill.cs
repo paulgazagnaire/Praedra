@@ -20,7 +20,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _across, _pace, _start, _hit; float[] _times; bool _atHit;
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float _across, _pace, _start, _hit; float[] _times; bool _atHit;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -40,14 +40,14 @@ public partial class SpaceStill : Control
         if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }
         if (Opt("times", "") is { Length: > 0 } times) _times = times.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
         if (Opt("events", "") is { Length: > 0 } events) { _events = new System.IO.StreamWriter(events); _s.Drawn = new(); } _twice = Opt("twice", "") == "guns"; _s.OnlyShot = (int)F("shot", 0);
-        if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _start, F("film", 0) * _pace, _s.WholeView()); GD.Print("camera: " + _lead); }
+        if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom = F("leadfrom", _start), F("leadlong", F("film", 0) * _pace), _s.WholeView()); GD.Print("camera: " + _lead); }
         _film = _times == null ? (int)F("film", 0) : _times.Length * (_twice ? 2 : 1); if (_film > 0) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
     void Show(int shot, float dt)
     {
         var (view, turn, _) = _shots[shot]; _s.Across = _across > 0 ? _across : view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn;
-        if (_lead != null) (_s.Look, _s.Across) = _lead.At(_s.Now + dt - _start);
+        if (_lead != null) (_s.Look, _s.Across) = _lead.At(_s.Now + dt - _leadFrom);
         if (_follow is var (a, share, b)) { Vector3 At(SpaceShip s) => s.Flight?.Place(_s.Now + dt) ?? s.Home; _s.Look = b == null ? At(a) : At(a).Lerp(At(b), share); }
         _s.Advance(dt, _frozen);
     }

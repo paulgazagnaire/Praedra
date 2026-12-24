@@ -18,14 +18,16 @@ public partial class SpaceBurst : MultiMeshInstance3D
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
     }
 
-    public void Begin() => _n = 0;
+    /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
+    public float Fade = 1;
+    public void Begin() { _n = 0; Fade = 1; }
     public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
 
     /// <summary>r: its radius. smoke: the colour of what does not burn, in the light of the sun. thick: 1 as dense as fire, 0 nothing. heat: 1.6 white all through, 1 a white heart, 0.5 yellow in the folds, 0 smoke only.
     /// shape: 0 to 1, no two look alike. gone: 0 whole, 1 all in tatters.</summary>
     public void Ball(Vector3 at, float r, Vector3 smoke, float thick, float heat, float shape, float gone = 0, float turn = 0)
     {
-        if (_n >= Most || thick <= 0.004f || r <= 0) return; int k = _n++ * Stride; var b = _buf; Array.Clear(b, k, 12);
+        thick *= Fade; if (_n >= Most || thick <= 0.004f || r <= 0) return; int k = _n++ * Stride; var b = _buf; Array.Clear(b, k, 12);
         b[k] = r; b[k + 5] = r; b[k + 10] = r; b[k + 3] = at.X; b[k + 7] = at.Y; b[k + 11] = at.Z;
         b[k + 12] = smoke.X; b[k + 13] = smoke.Y; b[k + 14] = smoke.Z; b[k + 15] = thick; b[k + 16] = heat; b[k + 17] = shape; b[k + 18] = gone; b[k + 19] = turn;
     }

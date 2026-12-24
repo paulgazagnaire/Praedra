@@ -29,6 +29,7 @@ uniform vec4 scars[16];                 // where shells tore it open (units, in 
 uniform float scar_heat[16];            // 1 fresh, 0 cold and black
 uniform int scar_n = 0;
 uniform vec4 ripples[4];                // a shield that is hit: where, and how far the ripple has run (units)
+uniform float ripple_far = 3.0;         // the light of a shell on the shield stays this close to the spot, a quarter of the ship, and falls off from there (units)
 uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse gun)
 uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
 uniform float there = 1.0;              // 0 to 1: it fades into sight
@@ -124,9 +125,9 @@ void fragment() {
 		shine += (vec3(3.4, 2.6, 1.35) * rim * smoothstep(0.35, 0.75, B.g) + vec3(3.2, 2.3, 1.1) * cracks + vec3(0.30, 0.19, 0.08) * hole) * scar_heat[i] * scar_heat[i];
 	}
 	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
-		if (ripple_how[i].x <= 0.0) continue; float d = length(p - ripples[i].xyz) - ripples[i].w, w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.22;
+		if (ripple_how[i].x <= 0.0) continue; float off = length(p - ripples[i].xyz), d = off - ripples[i].w, near = mix(1.0 - 0.35 * min(off / ripple_far, 1.0) - 0.65 * smoothstep(ripple_far * 0.8, ripple_far * 1.7, off), 1.0, ripple_how[i].y), w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.06;
 		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about
-		shine += vec3(0.62, 0.90, 1.12) * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
+		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
 	}
 	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
 #endif
