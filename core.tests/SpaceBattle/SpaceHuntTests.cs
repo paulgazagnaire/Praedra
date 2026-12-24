@@ -107,6 +107,70 @@ public class SpaceHuntTests
         Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 3 });
     }
 
+    // m7-space-battle T115b: a small ship that has fought and sees nobody it can hurt goes back to its nearest big friend as an escort, by itself. From there it strikes at an enemy
+    // within 4 km whose shield is down, a thin one before a nearer armoured one, and goes back when that shield is half up again. A second one takes another place beside the friend
+    [Fact]
+    public void ASmallShipThatCanHurtNobodyGoesBack()
+    {
+        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Mandate", -6000, -3000, 0), At("Wasp", 0, 3000, 0), At("Wasp", 1500, 4000, 0), At("Rake", -1500, 3500, 90));
+        SpaceShip writ = b.Ships[1], prey = b.Ships[5], rake = b.Ships[6];
+        void Go(int ticks, int shield, bool bare = false) => Run(b, ticks, () => { prey.Shield = prey.Class.ShieldMilli * shield / 100; prey.LastHit = b.Tick; rake.Shield = bare ? 0 : rake.Class.ShieldMilli; rake.LastHit = b.Tick; });
+        Go(5, 100);
+        b.Submit(SpaceOrder.Attack(1, 4)); b.Submit(SpaceOrder.Attack(2, 4));
+        Go(20, 100);
+        Kill(b.Ships[4]);
+        b.DrainEvents();
+        var all = Run(b, 20);
+        Assert.Equal(new[] { (1, 0, 180), (2, 0, 120) }, all.OfType<OrderTaken>().Where(e => e.OwnWill && e.Order.Kind == SpaceOrderKind.Escort).Select(e => (e.Order.Ship, e.Order.Target, e.Order.Bearing / SpaceMath.Degree)));
+        void Does(SpaceOrderKind kind, int target) => Assert.Equal((kind, target), (writ.CurrentOrder!.Kind, writ.CurrentOrder.Target));
+
+        Put(prey, 0, 5500); Go(20, 0); Does(SpaceOrderKind.Escort, 0);      // too far off
+        Put(prey, 0, 3500); Go(20, 0, true); Does(SpaceOrderKind.Attack, 5); // the thin one, though the bare engines of the Rake are nearer
+        Go(20, 40); Does(SpaceOrderKind.Attack, 5);
+        Go(20, 60); Does(SpaceOrderKind.Escort, 0);
+        Go(20, 60, true); Does(SpaceOrderKind.Attack, 6);
+        Go(20, 60); Does(SpaceOrderKind.Escort, 0);
+        Assert.True(b.View(0).Ship(1)!.Order is { Kind: SpaceOrderKind.Escort, Target: 0 });
+
+        // its friend dies: the same beside the next one. Without any it takes the nearest enemy, shield or not
+        Kill(b.Ships[0]);
+        Go(20, 60); Does(SpaceOrderKind.Escort, 3);
+        Put(prey, 0, 3000); Go(20, 0); Does(SpaceOrderKind.Attack, 5);
+        Kill(b.Ships[3]); Kill(prey);
+        Go(20, 60); Does(SpaceOrderKind.Attack, 6);
+
+        // an order ends it
+        b.Submit(SpaceOrder.Move(1, (0, 0)));
+        Go(600, 0, true);
+        Assert.Equal(SpaceOrderKind.Move, writ.CurrentOrder!.Kind);
+    }
+
+    // m7-space-battle T115c: passive ends that too, and the ship lies still. One that only ever got a Move never begins; a big ship that can hurt nobody goes for the nearest all the same
+    [Fact]
+    public void WhoDoesNotGoBack()
+    {
+        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Wasp", 0, 3000, 0), At("Rake", -1500, 3500, 90));
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(1, 3)); b.Submit(SpaceOrder.Move(2, (1500 * M, 900 * M)));
+        Run(b, 20);
+        Kill(b.Ships[3]);
+        Run(b, 20);
+        Assert.True(b.Ships[1].CurrentOrder is { Kind: SpaceOrderKind.Escort });
+        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive));
+        Run(b, 400);
+        Assert.Null(b.Ships[1].CurrentOrder);
+        Assert.Equal(SpaceOrderKind.Move, b.Ships[2].CurrentOrder!.Kind);
+
+        b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 2500, 0), At("Rake", 0, 3500, 90));
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        b.Ships[0].Systems[(int)SpaceSystem.Weapons] = 3; // whatever is left of its guns
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        Run(b, 20);
+        Assert.Equal(b.Ships[0].Armed, b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 2 });
+    }
+
     // m7-space-battle T116: what ends that: Stop, Move, Back, Escort and passive. After a Move it holds its place. A ship that never had such an order never begins
     [Fact]
     public void WhatEndsTheFight()

@@ -56,7 +56,7 @@ internal static partial class SpaceCmd
         {
             var start = scene.Start(n, data);
             if (n > 0 && FirstFight.FarOff(start, data) is { } why) { Console.WriteLine($"{n}: {why}"); continue; }
-            var fight = FirstFight.From(start, data);
+            var fight = FirstFight.From(start, data, false);
             Console.WriteLine($"{n}: {fight}");
             if (best == null || fight.Room > best.Value.Fight.Room) best = (start, fight);
         }

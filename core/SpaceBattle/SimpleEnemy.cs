@@ -14,14 +14,9 @@ public sealed class SimpleEnemy : ISpaceCommander
 {
     private const int ThinkTicks = 10;            // no order more often than once a second. rule: m7-space-battle §18
     private const int QuietTicks = 200;           // nothing seen for this long: to the last mark, then to the middle
-    private const long JoinMm = 4_000_000;        // a small ship joins in when an enemy without a shield is this near
     private const long ArrivedMm = 1_500_000;     // a place it searches is done with from here on: it flies on without a stop
     private const int SweepPercent = 70;          // of the way out to where it started
     private const int LeaveStep = 15, LeaveWithin = 90; // degrees: the ways out it looks at, and how far off straight away from the nearest enemy they may be
-    private const int StayPercent = 50;           // it goes on with its attack until the enemy's shield is back to this share
-    // the places of the small ships round the big one, degrees from the direction to its nearest enemy: behind it, where that enemy's bow does not reach, and
-    // for several on different sides. 60 degrees is the least that keeps two of them apart. rule: m7-space-battle §18.3
-    private static readonly int[][] Places = { new[] { 180 }, new[] { 140, -140 }, new[] { 120, -120, 180 }, new[] { 150, -150, 90, -90 }, new[] { 120, -120, 180, 60, -60 } };
 
     private readonly int _side;
     private int _seen = -1, _leg;                 // the last tick with an enemy in sight, the leg of the search
@@ -131,10 +126,9 @@ public sealed class SimpleEnemy : ISpaceCommander
     /// <summary>A small ship: joins in on an enemy without a shield, a thin one first, then the engines of an armoured one; else it stays by a big one; alone it attacks what it can. rule: m7-space-battle §18.3</summary>
     private void Follow(SpaceView v, ShipView s, int nth, int of, List<ShipView> big, List<ShipView> enemies, List<SpaceOrder> orders)
     {
-        var now = s.Order?.Kind == SpaceOrderKind.Attack ? enemies.FirstOrDefault(e => e.Id == s.Order.Target) : null;
-        var prey = enemies.Where(e => e.Shield == 0 && Far(s, e) < JoinMm).OrderBy(Worth).ThenBy(e => Far(s, e)).ThenBy(e => e.Id).FirstOrDefault();
-        if (now != null && (now.Shield * 100 < now.Class.ShieldMilli * StayPercent || big.Count == 0) && (prey == null || Worth(prey) >= Worth(now))) return;
-        if (prey != null) { orders.Add(SpaceOrder.Attack(s.Id, prey.Id)); return; }
+        int now = s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
+        int prey = SmallShips.Goes(s.Motion, now, big.Count == 0, enemies.Select(e => new Foe(e.Id, e.Class, e.Motion, e.Shield, Drifts(e))).ToList());
+        if (prey >= 0) { if (prey != now) orders.Add(SpaceOrder.Attack(s.Id, prey)); return; }
         if (Drifts(s)) return;
         if (big.Count == 0)
         {
@@ -145,14 +139,11 @@ public sealed class SimpleEnemy : ISpaceCommander
         }
         var lead = big[nth % big.Count];
         int round = nth / big.Count, all = (of - nth % big.Count + big.Count - 1) / big.Count; // the how manieth of how many beside this big one
-        var places = Places[Math.Min(all, Places.Length) - 1];
+        var places = SmallShips.Places[Math.Min(all, SmallShips.Places.Length) - 1];
         int place = places[round % places.Length] * SpaceMath.Degree;
         if (s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == lead.Id && o.Bearing == place) return;
         orders.Add(SpaceOrder.Escort(s.Id, lead.Id, place));
     }
-
-    /// <summary>What CIWS can do to a ship whose shield is down, best first: shoot a thin hull to pieces, shoot out the engines, only keep the shield down. rule: m7-space-battle §12.10, §18.3</summary>
-    private static int Worth(ShipView e) => !e.Class.Armoured ? 0 : !Drifts(e) ? 1 : 2;
 
     private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
 }

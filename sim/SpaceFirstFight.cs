@@ -5,19 +5,31 @@ using Praedra.Core.SpaceBattle;
 /// `space pick` count the same way. From one start the opening decides nearly everything, so most starts give 0 or 40 for one of them: a start is picked, and picked again when a rule of
 /// flight or damage has changed. The marks that say whether the fight is good are those of T137, from varied starts. rule: m7-space-battle §2.3 (65-first-fight-without-fighters B2)
 /// </summary>
-internal sealed record FirstFight(int Nobody, int Nearest, int Big, int Late10, int Late20, int Alone)
+internal sealed record FirstFight(int? Nobody, int? Nearest, int? Big, int? Late10, int? Late20, int? Alone)
 {
     public const string Scene = "five-wasps";
     private const int Dice = 40, Look = 8; // battles for each; and so many first, to pass over a start that is far off
 
-    /// <summary>So many battles the mark that is met most narrowly could lose or win more; below 0 it is not met.</summary>
-    public int Room => new[] { 8 - Nobody, Nearest - 3, 25 - Nearest, Big - 32, Late10 - 32, Late20 - 24, Big - 8 - Alone }.Min();
-    public override string ToString() => $"nobody {Nobody}, the nearest {Nearest}, the big one {Big}, 10 s late {Late10}, 20 s late {Late20}, without the Writ {Alone} of {Dice}; room {Room}";
+    /// <summary>So many battles the mark that is met most narrowly could lose or win more; below 0 it is not met. What is not counted counts for nothing.</summary>
+    public int Room => new[] { 8 - Nobody, Nearest - 3, 25 - Nearest, Big - 32, Late10 - 32, Late20 - 24, Big - 8 - Alone }.Min() ?? 0;
+    public override string ToString() => string.Join(", ", new[] { ("nobody", Nobody), ("the nearest", Nearest), ("the big one", Big), ("10 s late", Late10), ("20 s late", Late20), ("without the Writ", Alone) }
+        .Where(x => x.Item2 != null).Select(x => $"{x.Item1} {x.Item2}")) + $" of {Dice}; room {Room}";
 
-    public static FirstFight From(SpaceScene start, SpaceData data)
+    /// <summary>All six counts, or only until the first mark that this start does not meet.</summary>
+    public static FirstFight From(SpaceScene start, SpaceData data, bool all = true)
     {
         int Of(Func<ISpaceCommander?> hand, bool writ = true) => Wins(start, data, 1, Dice, false, hand, writ);
-        return new(Of(() => null), Of(() => new NearestPlayer()), Of(() => new BigPlayer()), Of(() => new BigPlayer(100)), Of(() => new BigPlayer(200)), Of(() => new BigPlayer(), false));
+        var fight = new FirstFight(null, null, null, null, null, null);
+        foreach (var count in new Func<FirstFight, FirstFight>[] // the one that most starts fail at first
+        {
+            f => f with { Nearest = Of(() => new NearestPlayer()) }, f => f with { Big = Of(() => new BigPlayer()) }, f => f with { Alone = Of(() => new BigPlayer(), false) },
+            f => f with { Late20 = Of(() => new BigPlayer(200)) }, f => f with { Nobody = Of(() => null) }, f => f with { Late10 = Of(() => new BigPlayer(100)) },
+        })
+        {
+            fight = count(fight);
+            if (!all && fight.Room < 0) break;
+        }
+        return fight;
     }
 
     /// <summary>Why this start is not worth the whole count, from a few battles; null when it may be one.</summary>

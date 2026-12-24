@@ -80,6 +80,7 @@ public sealed class SpaceShip
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
     internal bool FightsOn;         // it had an attack or escort order that ended by itself: it goes on fighting until it is told something else. rule: m7-space-battle §9
+    internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
@@ -350,10 +351,44 @@ public sealed partial class SpaceBattle
         if (Tick % ThinkTicks != 0) return;
         foreach (var s in _ships)
         {
-            if (s.Gone || s.EnginesOut || s.Told || s.Order != null && !GoesHome(s) || !(s.FightsOn || s.Behaviour == SpaceBehaviour.Aggressive)) continue;
-            if (s.Guarded is int bearing && NextFriend(s) is { } f) Take(s, SpaceOrder.Escort(s.Id, f.Id, bearing), true);
-            else if (Prey(s) is { } t) Take(s, SpaceOrder.Attack(s.Id, t.Id), true);
+            if (s.Gone || s.EnginesOut || s.Told) continue;
+            if (s.FightsOn) FightOn(s);
+            else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, SpaceOrder.Attack(s.Id, t.Id), true);
         }
+    }
+
+    private static bool Free(SpaceShip s) => s.Order == null || GoesHome(s);
+
+    /// <summary>
+    /// A ship that has fought gives itself the next order: the nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
+    /// stays with it, but for attacks on enemies near by whose shield is down; every other ship takes the nearest enemy all the same. rule: m7-space-battle §9
+    /// </summary>
+    private void FightOn(SpaceShip s)
+    {
+        if (Free(s) && s.Guarded is int bearing && NextFriend(s) is { } next) { Take(s, SpaceOrder.Escort(s.Id, next.Id, bearing), true); return; }
+        int now = s.OwnWill && s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
+        if (!Free(s) && now < 0 && !(s.Returned && s.OwnWill)) return;
+        if (now >= 0 && !Seen(s.Side, _ships[now])) return; // the attack itself looks for one that is lost
+        var friend = s.Class.Small ? NextFriend(s) : null;
+        if (friend == null || !s.Returned || s.Behaviour == SpaceBehaviour.Aggressive)
+        {
+            if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
+            var prey = Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
+            if (prey != null) { Take(s, SpaceOrder.Attack(s.Id, prey.Id), true); return; }
+            if (friend == null) return;
+            s.Returned = true;
+        }
+        int goes = SmallShips.Goes(s.M, now, false, _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => new Foe(x.Id, x.Class, x.M, x.Shield, x.EnginesOut)).ToList());
+        if (goes >= 0 && s.Armed) { if (goes != now) Take(s, SpaceOrder.Attack(s.Id, goes), true); }
+        else if (s.Order?.Kind != SpaceOrderKind.Escort) Take(s, SpaceOrder.Escort(s.Id, friend.Id, PlaceBeside(s, friend)), true);
+    }
+
+    /// <summary>Behind its big friend, or where nobody else escorts that one yet. rule: m7-space-battle §9, §18.3</summary>
+    private int PlaceBeside(SpaceShip s, SpaceShip friend)
+    {
+        var taken = _ships.Where(x => x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id).Select(x => x.Order!.Bearing).ToList();
+        return SmallShips.Places[^1].Select(p => p * SpaceMath.Degree).Prepend(SpaceMath.HalfTurn)
+            .FirstOrDefault(p => taken.All(t => Math.Abs(SpaceMath.Delta(p, t)) >= SmallShips.ApartDegrees * SpaceMath.Degree), SpaceMath.HalfTurn);
     }
 
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
@@ -365,12 +400,14 @@ public sealed partial class SpaceBattle
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
-            if (s.Behaviour == SpaceBehaviour.Passive) { s.FightsOn = false; s.Guarded = null; }
-            if (s.OwnWill && s.Order?.Kind == SpaceOrderKind.Attack && s.Behaviour != SpaceBehaviour.Aggressive && !s.FightsOn) { DropOrder(s); Landfall(s); }
+            bool passive = s.Behaviour == SpaceBehaviour.Passive;
+            if (passive) { s.FightsOn = false; s.Guarded = null; }
+            if (s.OwnWill && (passive && s.Returned || s.Order?.Kind == SpaceOrderKind.Attack && s.Behaviour != SpaceBehaviour.Aggressive && !s.FightsOn)) { DropOrder(s); Landfall(s); }
+            if (passive) s.Returned = false;
             return;
         }
         s.Guarded = null;
-        if (!ownWill) s.FightsOn = false;
+        if (!ownWill) s.FightsOn = s.Returned = false;
         if (order.Kind == SpaceOrderKind.Stop) { DropOrder(s); s.Told = true; Landfall(s); return; }
         s.OwnWill = ownWill;
         Begins(s, order);
@@ -413,11 +450,13 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The nearest seen enemy it can hurt now.</summary>
-    private SpaceShip? Prey(SpaceShip s)
+    private SpaceShip? Prey(SpaceShip s) => Nearest(s, x => CanHurt(s, x));
+
+    private SpaceShip? Nearest(SpaceShip s, Func<SpaceShip, bool> fits)
     {
         SpaceShip? best = null;
         long least = long.MaxValue;
-        foreach (var x in _ships) if (Seen(s.Side, x) && x.Side != s.Side && CanHurt(s, x) && Apart(s.M, x.M) is var d && d < least) { least = d; best = x; }
+        foreach (var x in _ships) if (Seen(s.Side, x) && x.Side != s.Side && fits(x) && Apart(s.M, x.M) is var d && d < least) { least = d; best = x; }
         return best;
     }
 
