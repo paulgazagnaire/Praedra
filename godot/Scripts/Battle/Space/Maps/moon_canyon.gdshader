@@ -19,5 +19,5 @@ void fragment() {
 		float hot = exp(-pow(length(p.xz / half_size * vec2(2.6, 2.1)), 2.0));
 		light += much * (mix(vec3(0.16, 0.012, 0.010), vec3(1.10, 0.085, 0.036), hot) * hot * 1.5 + vec3(0.21, 0.165, 0.150) * sun_colour * shade_at(p) * 0.55 * (1.0 - hot));
 	}
-	ALBEDO = dots_stored(light * 0.62, FRAGCOORD.xy, dot_size, 15.0); ALPHA = 1.0;
+	ALBEDO = dots_stored(light * 0.40, FRAGCOORD.xy, dot_size, 15.0); ALPHA = 1.0;
 }

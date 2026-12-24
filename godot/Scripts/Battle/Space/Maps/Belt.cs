@@ -13,7 +13,7 @@ public sealed class Belt : SpaceMap
     public override string Title => "The Belt";
     public override string Words => "Cover everywhere, never more than a mile away, and three wide lanes for the big ships.";
     public override SunLook Sun => new() { From = 304, Up = 17, Colour = new(1.0f, 0.80f, 0.50f), Strength = 3.0f, Above = new(0.060f, 0.064f, 0.080f), Below = new(0.075f, 0.055f, 0.032f) };
-    public override GasLook Gas => new() { Deep = new(0.0050f, 0.0046f, 0.0052f), Middle = new(0.030f, 0.0235f, 0.0150f), Bright = new(0.330f, 0.225f, 0.090f), Open = 0.86f, Banks = 0.8f, Shore = 0.18f, Low = 420, Amount = 0.42f, Seed = 8, Veils = 0.14f, VeilColour = new(0.022f, 0.020f, 0.026f), Fade = 0.0050f };
+    public override GasLook Gas => new() { Deep = new(0.0050f, 0.0046f, 0.0052f), Middle = new(0.030f, 0.0235f, 0.0150f), Bright = new(0.330f, 0.225f, 0.090f), Open = 0.86f, Banks = 0.8f, Shore = 0.18f, Low = 420, Amount = 0.30f, Seed = 8, Veils = 0.14f, VeilColour = new(0.022f, 0.020f, 0.026f), Fade = 0.0050f };
 
     public override void Sky(SpaceSky sky)
     {
@@ -22,8 +22,8 @@ public sealed class Belt : SpaceMap
         sky.Far = d =>
         {
             var p = new Vector2(d.X, d.Z) / -d.Y; float along = p.X * on.X + p.Y * on.Z, across = p.X * side.X + p.Y * side.Z + 0.10f * MathF.Sin(along * 1.7f), wide = 0.42f + 0.10f * along, band = MathF.Exp(-MathF.Pow(across / wide, 2)), sunward = Mathf.SmoothStep(-1.3f, 1.3f, along); var q = new Vector3(along * 0.8f, across * 2.4f, 7);
-            float cloud = SpaceNoise.Cloud(q * 1.7f, 6), dark = Mathf.SmoothStep(0.50f, 0.72f, SpaceNoise.Ridge(q * 1.3f + Vector3.One * 4, 5)); var lit = new Vector3(0.520f, 0.335f, 0.110f) * (0.03f + 2.2f * sunward * sunward * sunward);
-            return new Vector3(0.0010f, 0.0010f, 0.0013f) + new Vector3(0.0055f, 0.0048f, 0.0075f) * MathF.Pow(SpaceNoise.Cloud(q * 0.9f + Vector3.One * 11, 5), 2) * 2 + lit * band * MathF.Pow(cloud, 2.2f) * 1.3f * (1 - 0.8f * dark);
+            float cloud = SpaceNoise.Cloud(q * 1.7f, 6), dark = Mathf.SmoothStep(0.50f, 0.72f, SpaceNoise.Ridge(q * 1.3f + Vector3.One * 4, 5)); var lit = new Vector3(0.560f, 0.340f, 0.095f) * (0.015f + 2.0f * sunward * sunward * sunward);
+            return new Vector3(0.0010f, 0.0010f, 0.0013f) + new Vector3(0.0055f, 0.0048f, 0.0075f) * MathF.Pow(SpaceNoise.Cloud(q * 0.9f + Vector3.One * 11, 5), 2) * 2 + lit * band * MathF.Pow(cloud, 3.0f) * 1.6f * (1 - 0.8f * dark);
         };
         sky.Stars = new StarsLook { Bright = 1.1f };
         sky.Add(new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 8, Colours = [Ink.Of("#2b2b31"), Ink.Of("#63605f"), Ink.Of("#a8a196")] });
@@ -39,7 +39,7 @@ public sealed class Belt : SpaceMap
         foreach (var b in big) yield return b;
         // the rest: thrown in pairs, one north and one south, never into a lane
         var taken = big.Select(b => (At: new Vector2(b.At.X, b.At.Z), R: b.Size)).ToList(); var r = SpaceLook.Rng(77); int k2 = 0;
-        foreach (var (many, low, high, room, kind) in new[] { (9, 330f, 620f, 900f, "medium"), (17, 90f, 200f, 420f, "small") })
+        foreach (var (many, low, high, room, kind) in new[] { (9, 330f, 620f, 900f, "medium"), (20, 90f, 200f, 420f, "small") })
             for (int i = 0; i < many; i++) for (int tries = 0; tries < 900; tries++)
             {
                 float x = (float)(r() * 2 - 1) * 6900, z = -(float)r() * 6300, size = low + (high - low) * (float)Math.Pow(r(), 1.6), e = 0.88f + 0.24f * (float)r(); var a = new Vector2(x, z); var b = new Vector2(x + ((float)r() - 0.5f) * 500, -z + ((float)r() - 0.5f) * 500);
@@ -78,5 +78,5 @@ public sealed class Belt : SpaceMap
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1500, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.55f), Haze = haze, HazeInk = ink };
     }
 
-    public override void More(Node3D root, SpaceSeen seen) => root.AddChild(new SpaceShafts(seen, new Vector3(0.300f, 0.195f, 0.070f), 0.30f, 160, 1, 2200));
+    public override void More(Node3D root, SpaceSeen seen) => root.AddChild(new SpaceShafts(seen, new Vector3(0.330f, 0.215f, 0.072f), 0.13f, 160, 1, 1700));
 }

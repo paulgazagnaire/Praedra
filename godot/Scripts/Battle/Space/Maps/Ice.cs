@@ -40,7 +40,7 @@ public sealed class Ice : SpaceMap
     static float Shore(Vector2 whole, Piece k)
     {
         float r = whole.Length(), a = MathF.Atan2(whole.Y, whole.X); var ring = new Vector3(MathF.Cos(a), MathF.Sin(a), 0);
-        float outer = 4.05f + 0.55f * MathF.Cos(a * 2) + 0.45f * SpaceForm.Wave(ring * 1.6f + Vector3.One * 5, 411) + 0.16f * SpaceForm.Wave(ring * 5 + Vector3.One * 5, 412), inner = 1.35f + 0.30f * SpaceForm.Wave(ring * 1.9f + Vector3.One * 9, 413); // the plate's rim, and the middle that went to pieces
+        float outer = 4.05f + 0.55f * MathF.Cos(a * 2) + 0.45f * SpaceForm.Wave(ring * 1.6f + Vector3.One * 5, 411) + 0.10f * SpaceForm.Wave(ring * 5 + Vector3.One * 5, 412), inner = 1.35f + 0.30f * SpaceForm.Wave(ring * 1.9f + Vector3.One * 9, 413); // the plate's rim, and the middle that went to pieces
         return Math.Max(Math.Max(r - outer, inner - r), Math.Max(-IceForms.Crack(whole, k.From, (int)k.From), IceForms.Crack(whole, k.To, (int)k.To % 360)));
     }
 

@@ -101,7 +101,7 @@ void fragment() {
 #ifdef LAYERS
 	float bed = v_kind.a * 20.0, which = floor(bed), in_bed = bed - which; // the shape counts its beds from 0 to 20
 	float kind = fract(sin(which * 12.9898) * 43758.5453); c *= mix(vec3(0.60, 0.58, 0.62), vec3(1.50, 1.36, 1.24), kind); c *= mix(0.40, 1.0, smoothstep(0.0, 0.20, in_bed)); // each bed its own tone, a dark joint under it
-	c *= mix(0.34, 1.0, smoothstep(6.0, 17.0, bed)); // the deeper, the darker: only the skin is pale
+	c *= mix(0.24, 1.0, smoothstep(11.0, 18.8, bed)); // the deeper, the darker: only the skin is pale
 #endif
 #ifdef ICE
 	float swept = v_kind.a; c = mix(c, inside * (0.05 + 0.32 * tone) + tone_dark * 0.12, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors

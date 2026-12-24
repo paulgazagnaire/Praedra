@@ -16,7 +16,7 @@ public sealed class Moon : SpaceMap
     public override GasLook Gas => new() { Deep = new(0.0030f, 0.0030f, 0.0044f), Middle = new(0.022f, 0.022f, 0.029f), Bright = new(0.120f, 0.112f, 0.128f), Open = 0.93f, Banks = 0.70f, Shore = 0.20f, Fade = 0.0052f, Low = 420, Amount = 0.26f, Seed = 5, Veils = 0.12f, VeilColour = new(0.032f, 0.026f, 0.040f) };
 
     static readonly BodyLook Crust = BodyLook.Of(BodyStuff.Crust) with { Glow = new Vector3(2.4f, 0.17f, 0.070f), Dark = new(0.058f, 0.052f, 0.056f), Pale = new(0.20f, 0.18f, 0.172f), Dust = new(0.17f, 0.155f, 0.15f) };
-    static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(44, 3.6f, 1.9f), 0.40f) };
+    static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(40, 3.0f, 1.5f), 0.36f) };
 
     public override void Sky(SpaceSky sky)
     {
@@ -34,10 +34,10 @@ public sealed class Moon : SpaceMap
         SpaceBody B(SpaceForm f, float x, float z, float size, float rx, float ry, float rz, string kind, float y = -40) => new(f, BodyStuff.Crust, new Vector3(x, y, z), size, new Vector3(rx, ry, rz)) { Look = Crust, Kind = kind };
         yield return B(west, -1050, 0, 1750, 0, 0.05f, 0.50f, "large", -380) with { Look = Burst }; yield return B(east, 1000, 60, 1400, 0, Mathf.Pi - 0.12f, 0.55f, "large", -330) with { Look = Burst };
         // two arms, the same way round: each begins at a half and swings out past the front of the other
-        (float x, float z, float size, int f)[] arm = [(-3150, -1500, 640, 0), (-2850, -3050, 520, 1), (-1500, -3850, 430, 2), (150, -3700, 330, 3)]; int k = 0;
+        (float x, float z, float size, int f)[] arm = [(-3500, -1500, 820, 0), (-4000, -3300, 640, 1), (-3150, -4900, 500, 2), (-1750, -3650, 330, 3)]; int k = 0;
         foreach (var (x, z, size, f) in arm) { yield return B(slabs[f], x, z, size, 0.38f + 0.22f * MathF.Sin(k * 2.1f + 1), k * 1.9f, 0.30f * MathF.Cos(k * 1.7f), "medium"); k++; }
         foreach (var (x, z, size, f) in arm) { yield return B(slabs[(f + 2) % 4], -x * 0.97f, -z * 1.03f, size * (f % 2 == 0 ? 0.92f : 1.08f), 0.35f * MathF.Sin(k * 2.1f + 1), k * 1.9f, 0.40f * MathF.Cos(k * 1.7f), "medium"); k++; }
-        (float x, float z, float size, int f)[] far = [(-5400, 1100, 420, 1), (5300, -1300, 460, 0), (-4300, 3400, 260, 3), (4200, -3500, 250, 2), (3300, -5000, 150, 1), (-3400, 5100, 160, 2), (-5300, -3300, 190, 0), (5200, 3400, 180, 3)];
+        (float x, float z, float size, int f)[] far = [(-6100, 900, 420, 1), (6000, -1000, 460, 0), (-4700, 3900, 270, 3), (4600, -4000, 260, 2), (2900, -5700, 140, 1), (-3000, 5800, 150, 2), (-6300, -3000, 200, 0), (6200, 3200, 190, 3)];
         foreach (var (x, z, size, f) in far) { yield return B(slabs[f], x, z, size, 0.5f * MathF.Sin(k * 1.3f), k * 2.3f, 0.5f * MathF.Cos(k * 1.1f), size > 250 ? "medium" : "small", -10); k++; }
     }
 

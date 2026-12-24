@@ -88,7 +88,7 @@ void fragment() {
 	{ // the thin line of air, on the day side only
 		float up = max(off - 1.0, 0.0) / (0.011 * air_wide); vec3 e = near / max(off, 1e-4);
 		float glow = exp(-up * 1.5) * smoothstep(-0.25, 0.45, dot(e, sun_dir)) * (1.0 - disc) * step(up, 6.0);
-		c = mix(c, air * light * 0.85, 1.0 - disc); a = max(a, glow * 0.85);
+		a = disc + glow * 0.85 * (1.0 - disc); c = (c * disc + air * light * 0.85 * glow * 0.85 * (1.0 - disc)) / max(a, 1e-4); // on the night side the ball's edge stays dark
 	}
 #endif
 #ifdef RING

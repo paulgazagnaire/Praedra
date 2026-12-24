@@ -37,7 +37,7 @@ public static class MoonForms
         {
             float far = p.Length(), broken = Soft(0.10f, 0.02f, -p.X - 0.55f * Math.Max(0, 1 - far) - 0.22f) * Soft(1.0f, 0.95f, far); bool inner = far < Core * 1.18f;
             float heat = Soft(Core * 2.1f, Core * 0.9f, far); var (c1, c2, _) = Cells(p * 7 + Vector3.One * 3, s + 31); float veins = Soft(0.10f, 0.0f, MathF.Abs(Wave(p * 3.4f, s + 40))) * Soft(0.92f, 0.45f, far);
-            float glow = inner ? 0.35f + 0.65f * Soft(0.20f, 0, c2 - c1) : Math.Max(heat * 0.45f, veins * 0.9f); return (Math.Clamp(Bed(far) * 0.95f, 0, 0.95f), glow * broken);
+            float glow = inner ? 0.35f + 0.65f * Soft(0.20f, 0, c2 - c1) : Math.Max(heat * 0.45f, veins * 0.9f); return (Math.Clamp(Bed(far) * 0.95f * (1 - 0.36f * broken), 0, 0.95f), glow * broken); // broken stone is darker than the skin
         }
         return Make(F, new Vector3(1.12f, 1.12f, 1.12f), 1 / fine, 0.30f, 0.05f, Own);
     }

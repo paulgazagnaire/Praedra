@@ -15,7 +15,7 @@ public static class IceForms
     public static float Crack(Vector2 whole, float degrees, int seed)
     {
         float a = Mathf.DegToRad(degrees); var out_ = new Vector2(MathF.Cos(a), MathF.Sin(a)); float along = whole.Dot(out_), beside = out_.Cross(whole);
-        return beside + 0.30f * Wave(new Vector3(along * 0.8f, seed, 3.3f), 401) + 0.13f * Wave(new Vector3(along * 2.3f, seed, 7.1f), 402) + 0.045f * Wave(new Vector3(along * 7, seed, 1.7f), 403);
+        return beside + 0.30f * Wave(new Vector3(along * 0.8f, seed, 3.3f), 401) + 0.10f * Wave(new Vector3(along * 2.3f, seed, 7.1f), 402) + 0.028f * Wave(new Vector3(along * 7, seed, 1.7f), 403);
     }
 
     /// <summary>
