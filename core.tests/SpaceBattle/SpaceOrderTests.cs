@@ -192,4 +192,22 @@ public class SpaceOrderTests
         });
         Assert.True(off.Count <= 1, string.Join("; ", off));
     }
+
+    // m7-space-battle T156: with a second point the way on is not kept waiting by that: all of it is there after 40 looks, but for one list in ten whose way on is hard to find
+    [Fact]
+    public void AListIsShownToItsEndSoon()
+    {
+        var late = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(1, 41, n =>
+        {
+            var rng = new GameRng((ulong)n);
+            var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
+            var order = SpaceOrder.Move(0, RandomPlace(rng, 5500), RandomPlace(rng, 5500));
+            var p = b.Preview(order);
+            int looks = 1;
+            for (; looks < 40 && (p?.Plan == null || p.WayAhead.Length > 0); looks++) p = b.Preview(order, p);
+            if (p?.Plan is not { } plan || p.WayAhead.Length > 0 && plan.Arrive - b.Tick < b.Data.Params.StretchTicks) late.Add($"{n}: {p?.Plan?.Kind}, {p?.WayAhead.Length} to go");
+        });
+        Assert.True(late.Count <= 4, string.Join("; ", late));
+    }
 }
