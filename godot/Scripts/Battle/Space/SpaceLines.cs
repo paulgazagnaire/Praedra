@@ -149,5 +149,5 @@ public partial class SpaceLines : Node3D
     }
 
     /// <summary>The names as they lie now, for the checks: the corners of each on the field, and the ship it belongs to.</summary>
-    public IEnumerable<(string ship, Vector2[] spots, float half)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship.Name, w.Spots, w.High * w.Grow * 0.36f); }
+    public IEnumerable<(Node3D ship, Vector2[] spots, float half)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship, w.Spots, w.High * w.Grow * 0.36f); }
 }

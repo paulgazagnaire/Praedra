@@ -21,11 +21,22 @@ vec3 untone(vec3 y) { y = clamp(y, 0.0, 0.985); vec3 b = 1.0 - y; return (sqrt(b
 // colour. So there (and in Forward+) the tone curve is worked out here, and the store holds the finished picture's light times this. SpaceScene sets the
 // environment to match: no curve, half the brightness.
 const float STORE = 2.0;
-vec3 stored(vec3 c) { // what light() adds up
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+// The order view (check O3): the picture turns grey while the battle stands still. It is worked out where the light is, because the light of a picture is added up in pieces and a sum of greys is grey. Yours are blue, enemies orange (grey_as);
+// lines and names keep their colour (KEEPS_COLOUR).
+global uniform float space_grey;
+uniform vec3 grey_as = vec3(0.70, 0.74, 0.78);
+vec3 grey(vec3 c) {
+#ifdef KEEPS_COLOUR
 	return c;
 #else
-	return tone(c) * STORE;
+	return mix(c, dot(c, vec3(0.30, 0.55, 0.15)) * grey_as, space_grey);
+#endif
+}
+vec3 stored(vec3 c) { // what light() adds up
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	return grey(c);
+#else
+	return grey(tone(c)) * STORE;
 #endif
 }
 
@@ -34,7 +45,7 @@ vec3 stored(vec3 c) { // what light() adds up
 vec3 given(vec3 c) {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	c = max(c, vec3(0.0));
-	vec3 x = pow(c + 1e-7, vec3(0.42));
+	c = grey(c); vec3 x = pow(c + 1e-7, vec3(0.42));
 	for (int i = 0; i < 2; i++) x -= (x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878) - c) / (x * (x * 0.915918033 + 1.364342222) + 0.012522878);
 	return max(x, vec3(0.0));
 #else
@@ -58,9 +69,9 @@ vec3 dots_toned(vec3 c, vec2 px, float size, float levels) {
 vec3 dots(vec3 c, vec2 px, float size, float levels) { return untone(dots_toned(c, px, size, levels)); }
 vec3 dots_stored(vec3 c, vec2 px, float size, float levels) { // the same, ready for light()
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	return dots(c, px, size, levels);
+	return grey(dots(c, px, size, levels));
 #else
-	return dots_toned(c, px, size, levels) * STORE;
+	return grey(dots_toned(c, px, size, levels)) * STORE;
 #endif
 }
 
@@ -68,15 +79,15 @@ vec3 dots_stored(vec3 c, vec2 px, float size, float levels) { // the same, ready
 // added is turned here into what has to be added there to get the same result. stored_on: for light(). given_on: for unlit surfaces.
 vec3 stored_on_toned(vec3 c, vec3 b, vec3 toned) { // b: the light that is there already, and tone(b)
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	return untone(to_linear(to_srgb(tone(b + c)) - to_srgb(toned)));
+	return grey(untone(to_linear(to_srgb(tone(b + c)) - to_srgb(toned))));
 #else
-	return (tone(b + c) - toned) * STORE;
+	return grey(tone(b + c) - toned) * STORE;
 #endif
 }
 vec3 stored_on(vec3 c, vec3 b) { return stored_on_toned(c, b, tone(b)); }
 vec3 given_on(vec3 c, float over) { // over a dark place, over: how much of it still shows
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	return given(stored_on(c, vec3(0.022) * over));
+	return given(stored_on(c, vec3(0.022) * over)); // grey twice is grey once
 #else
 	return stored_on(c, vec3(0.022) * over);
 #endif

@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// A battle that is being fought: the same log, but it grows with every tick of the rules engine, and it holds only what the player's side may know (sheet m7-space-battle §17.2). The scene draws it with the same code as a finished
+/// battle. An enemy that gets lost has no more rows: for the second in which it fades it flies straight on, which is no news to anybody.
+/// </summary>
+public sealed partial class SpaceLog
+{
+    /// <summary>It is being fought: it grows, and the player's own screen draws the lines of the guns.</summary>
+    public bool Live { get; private set; }
+    /// <summary>A turret begins to swing to a target (a live battle: the shot is not known yet).</summary>
+    public readonly List<(float At, int Ship, string Mount, int Target)> Aims = new();
+    /// <summary>The place in Ships of whoever fired without being seen.</summary>
+    public const int Nobody = -1;
+    const float Fades = 1.1f; // seconds
+    const int Guess = 60; // ticks: longer than any shell flies
+    readonly Dictionary<int, Shot> _open = new(); int[] _gone;
+
+    /// <summary>Millimetres of the rules to metres of the scene, and back.</summary>
+    public static Vector3 Place(long xMm, long yMm) => new(xMm / 1000f, 0, -yMm / 1000f);
+    public static (long X, long Y) Mm(Vector3 at) => ((long)MathF.Round(at.X * 1000), (long)MathF.Round(-at.Z * 1000));
+
+    /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
+    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first)
+    {
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
+        foreach (var r in scene.Rocks)
+        {
+            if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
+            foreach (var c in r.Circles) log.Rocks.Add((r.Size, Round(c), null));
+        }
+        foreach (var g in scene.Gas) log.Gas.Add(g.Circles.Select(Round).ToArray());
+        log.Ships = scene.Ships.Select((s, i) =>
+        {
+            var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
+            foreach (var t in c.Turrets) ship.Turrets[t.Id] = (t.AlongMm / 1000f, t.AcrossMm / 1000f, t.On.ToString().Equals("belly", StringComparison.OrdinalIgnoreCase)); return ship;
+        }).ToArray();
+        log.Rows = log.Ships.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Ships.Length]; log.Add(first, []); return log;
+    }
+
+    static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), before + Mathf.PosMod(m.H / 1e6f - before + 180, 360) - 180, m.W / 1e5f,
+        (float)t.Main / s.Class.Push, Math.Min(1, (float)t.Jet / s.Class.Push), t.Jet == 0 ? 0 : Rules.SpaceMath.Direction(t.JetX, t.JetY) / 1e6f, s.Hull / 1000f, s.Shield / 1000f, seen);
+
+    /// <summary>One tick more: what the player's side knows after it, and what happened in it.</summary>
+    public void Add(Rules.SpaceView view, IEnumerable<Rules.SpaceEvent> events)
+    {
+        for (int i = 0; i < Ships.Length; i++)
+        {
+            var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
+            if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy)); _gone[i] = 0; } // seen, or it would not be here
+            else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
+            else l.Add(default);
+        }
+        Last = Rows[0].Count - 1; foreach (var e in events) Happened(e);
+        for (int i = 0; i < Ships.Length; i++) if (_gone[i] == 1 && Deaths.Any(d => d.Ship == i)) Rows[i][^1] = default;
+    }
+    Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
+
+    /// <summary>How a ship will probably fly on: its own plan if the Hand knows it, or straight ahead.</summary>
+    public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
+    {
+        var l = Rows[ship]; if (!l[^1].There) yield break; var s = view.Ship(ship); var r = l[^1]; var plan = s?.Plan; int k = plan == null ? 0 : view.Tick - plan.Start;
+        for (int n = 0; n < Guess; n++) { r = plan != null && k + n >= 0 && k + n < plan.Frames.Length ? Of(s, plan.Frames[k + n].M, plan.Frames[k + n].T, r.Nose, r.Seen) : plan != null ? r with { Speed = default, Swing = 0, Main = 0, Jet = 0 } : On(r); yield return r; }
+    }
+
+    void Happened(Rules.SpaceEvent what)
+    {
+        float t = what.Tick * Tick;
+        switch (what)
+        {
+            case Rules.TurretAims e when e.Ship >= 0: Aims.Add((t, e.Ship, e.Mount, e.Target)); break;
+            case Rules.TurnFired e:
+                var s = new Shot
+                {
+                    N = e.N, From = e.Ship, At = e.Target, Fired = e.Ship >= 0 ? t : e.FromTick * Tick, Lands = e.Land * Tick, Gun = Enum.Parse<Gun>(e.Gun.ToString(), true), Mount = e.Mount, Arc = e.Arc.ToString().ToLowerInvariant(), To = Place(e.ToX, e.ToY),
+                    Out = Place(e.FromX, e.FromY), Shells = e.Shots.Select(q => new Shell(q.Hit, q.Along / 1000f, q.MissM)).ToArray(),
+                };
+                for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == s.From && Aims[i].Mount == s.Mount && Aims[i].Target == s.At) { s.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
+                _open[s.N] = s; Shots.Add(s); break;
+            case Rules.TurnLanded e:
+                if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Enum.Parse<End>(e.End.ToString(), true); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
+            case Rules.ShieldChanged e: Shields.Add((t, e.Ship, e.Up)); break;
+            case Rules.ShipDestroyed e: Deaths.Add((t, e.Ship)); break;
+        }
+    }
+}

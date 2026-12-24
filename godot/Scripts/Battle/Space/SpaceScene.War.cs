@@ -21,23 +21,26 @@ public partial class SpaceScene
     public int OnlyShot;
 
     /// <summary>The two halves of a ship that has blown up.</summary>
-    sealed class Wreckage { public SpaceShip S; public Node3D[] Half = new Node3D[2]; public ShaderMaterial[] Hull = new ShaderMaterial[2], Lit = new ShaderMaterial[2]; }
+    sealed class Wreckage { public SpaceShip S; public float Cut = float.NaN; public Node3D[] Half = new Node3D[2]; public ShaderMaterial[] Hull = new ShaderMaterial[2], Lit = new ShaderMaterial[2]; }
 
     static readonly Vector3 PaleShield = new(0.62f, 0.90f, 1.12f), PulseLight = new(0.5f, 0.75f, 1f), Hot = new(7.5f, 7.4f, 7.0f);
 
     /// <summary>Two halves for every ship of the log, out of sight until it dies.</summary>
     void MakeWreckage(SpaceShip s)
     {
-        var w = new Wreckage { S = s }; float cut = (_war.Dies[s.Index]?.Cut ?? 0) / SpaceLook.Unit;
+        var w = new Wreckage { S = s };
         for (int h = 0; h < 2; h++)
         {
             w.Hull[h] = (ShaderMaterial)s.Hull.Duplicate(); w.Lit[h] = (ShaderMaterial)s.Lit.Duplicate(); w.Half[h] = SpaceShips.Spawn(s.Kind, w.Hull[h], w.Lit[h]); w.Half[h].Visible = false; _firstShips.AddChild(w.Half[h]);
-            foreach (var m in new[] { w.Hull[h], w.Lit[h] }) { m.SetShaderParameter("cut", cut); m.SetShaderParameter("half_side", h == 0 ? -1f : 1f); } w.Lit[h].SetShaderParameter("power", 0f); w.Hull[h].SetShaderParameter("engines_on", 0f); w.Lit[h].SetShaderParameter("engines_on", 0f);
+            foreach (var m in new[] { w.Hull[h], w.Lit[h] }) m.SetShaderParameter("half_side", h == 0 ? -1f : 1f); w.Lit[h].SetShaderParameter("power", 0f); w.Hull[h].SetShaderParameter("engines_on", 0f); w.Lit[h].SetShaderParameter("engines_on", 0f);
         }
         _wreckage.Add(w);
     }
 
     IEnumerable<ShaderMaterial> Hulls => _all.Select(q => q.Hull).Concat(_wreckage.SelectMany(w => w.Hull));
+
+    /// <summary>A battle that is being fought: the log has one tick more.</summary>
+    public void Grow() => _war.Grow(_log);
 
     void War(float t)
     {
@@ -57,15 +60,15 @@ public partial class SpaceScene
     /// <summary>A heavy gun (checks G2 to G8): flash and puff at the muzzle, one white-hot streak for every shell, a thin tinted trail that hangs, and what the shell does at its end.</summary>
     void Heavy(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; float age = t - s.Fired; var tint = (Ships[s.From].You ? SpaceLook.You : SpaceLook.Foe) * 0.55f + Vector3.One * 0.05f;
-        if (age < 0.6f)
+        var s = turn.Shot; float age = t - s.Fired; bool unseen = s.From < 0 || !_war.Known(s.From, s.Fired); var tint = (!unseen && Ships[s.From].You ? SpaceLook.You : SpaceLook.Foe) * 0.55f + Vector3.One * 0.05f;
+        if (age < 0.6f && !unseen) // whoever fires is seen from then on; a shell without a shooter comes from somewhere out of sight, and nothing may flash there
         {
             var at = turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
             Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f));
         }
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            var r = turn.Rounds[shell];
+            var r = turn.Rounds[shell]; if (s.End == SpaceLog.End.Flying && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(r.From, p, 15 * w, 6 * w, tint, 0.85f * left, H(r.Seed, 3), 0.35f + 0.25f * gone + 0.35f * Math.Max(0, hang)); }
@@ -94,8 +97,9 @@ public partial class SpaceScene
     /// <summary>A pulse gun (check P1): no bolt. A hard blue-white flash at the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
     void Pulse(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; float age = t - s.Fired; var ship = Ships[s.From]; var p = ship.World(turn.Muzzle);
-        if (age < 0.1f)
+        var s = turn.Shot; float age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
+        if (ship == null) { }
+        else if (age < 0.1f)
         {
             float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
             if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
@@ -128,7 +132,7 @@ public partial class SpaceScene
         for (int i = 0; i < turn.Rounds.Length; i++)
         {
             var r = turn.Rounds[i]; float since = t - r.Leaves; if (since < 0) break; var line = r.To - r.From; float far = line.Length(); var d = line / far;
-            if (since < 0.05f || i == 0 && since < 0.15f) { float k = i == 0 ? 1 - since / 0.15f * 0.7f : 0.5f; var p = Ships[s.From].World(turn.Muzzle); if (i == 0) { Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, new Vector3(1, 0.95f, 0.8f) * 1.2f * k, 170); } Fx.Glow(p, i == 0 ? 30 : 17, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(p, p + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
+            if (s.From >= 0 && _war.Known(s.From, s.Fired) && (since < 0.05f || i == 0 && since < 0.15f)) { float k = i == 0 ? 1 - since / 0.15f * 0.7f : 0.5f; var p = Ships[s.From].World(turn.Muzzle); if (i == 0) { Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, new Vector3(1, 0.95f, 0.8f) * 1.2f * k, 170); } Fx.Glow(p, i == 0 ? 30 : 17, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(p, p + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
             if (t < r.Ends) { float at = since * SpaceWar.SlugSpeed; if (at > 24) Fx.Streak(r.From + d * (at - Math.Min(28, at)), r.From + d * at, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * Math.Clamp((r.Ends - t) / 0.1f + (r.Strikes ? 1 : 0), 0, 1)); continue; }
             float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 0.45f) continue; float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
             var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q); float left = 1 - hit / 0.45f; var c = shield ? new Vector3(1.6f, 2.4f, 3.0f) : new Vector3(3.6f, 2.9f, 1.7f);
@@ -287,7 +291,7 @@ public partial class SpaceScene
     /// <summary>The burst that breaks a ship in two, and its halves (checks L16, L18 to L20).</summary>
     void Wreck(Wreckage w, float t)
     {
-        var s = w.S; var die = _war.Dies[s.Index]; float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; float len = s.Kind.Length, wide = die.Wide; int seed = s.Index * 71 + 29;
+        var s = w.S; var die = _war.Dies[s.Index]; float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; if (w.Cut != die.Cut) { w.Cut = die.Cut; foreach (var m in w.Hull.Concat(w.Lit)) m.SetShaderParameter("cut", die.Cut / SpaceLook.Unit); } float len = s.Kind.Length, wide = die.Wide; int seed = s.Index * 71 + 29;
         for (int h = 0; h < 2; h++)
         {
             var at = HalfAt(s, die, h, t); w.Half[h].Transform = at; var m = w.Hull[h]; m.SetShaderParameter("glow_edge", 0.7f * MathF.Exp(-age / 3.5f)); m.SetShaderParameter("burnt", 0.6f + 0.25f * Soft(0, 4, age)); m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_n", 0);

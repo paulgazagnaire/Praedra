@@ -131,7 +131,7 @@ public partial class SpaceScene : Node3D
             foreach (var s in first) Enter(s, _firstShips, _lines);
             if (place.Walled) foreach (var s in More) Enter(s, _moreShips, _linesAll);
         }
-        if (_all.Find(s => s.You && s.Kind.Name == "Writ") is SpaceShip writ) _lines.Reach(writ.Node, "CIWS", true, 1700);
+        if (log is not { Live: true } && _all.Find(s => s.You && s.Kind.Name == "Writ") is SpaceShip writ) _lines.Reach(writ.Node, "CIWS", true, 1700);
 
         _speckMat = new ShaderMaterial(); AddChild(_speckRoot = new Node3D());
         float deck = log == null ? 0 : _all.Max(s => s.Kind.Size.Y) / 2 + 40; // ships fly through here: a pebble lies over or under their way, never on it
@@ -156,7 +156,7 @@ public partial class SpaceScene : Node3D
     void Enter(SpaceLog log, int i, SpaceFlight flight)
     {
         var s = log.Ships[i]; var k = SpaceShips.Get(s.Class); var hull = (ShaderMaterial)k.Hull.Duplicate(); var lit = (ShaderMaterial)k.Lit.Duplicate();
-        lit.SetShaderParameter("long_half", k.Length / SpaceLook.Unit / 2);
+        lit.SetShaderParameter("long_half", k.Length / SpaceLook.Unit / 2); foreach (var m in new[] { hull, lit }) m.SetShaderParameter("grey_as", s.Hand ? new Vector3(0.50f, 0.95f, 1.75f) : new Vector3(1.85f, 0.72f, 0.36f)); // in the order view yours are blue, enemies orange (check O3)
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 
@@ -220,10 +220,10 @@ public partial class SpaceScene : Node3D
 
     // ---------------------------------------------------------------- every picture
 
-    /// <summary>Lets the scene's clock run and draws the moment. frozen: the ships lie exactly as in the target pictures (stills).</summary>
-    public void Advance(float dt, bool frozen = false)
+    /// <summary>Lets the scene's clock run and draws the moment. frozen: the ships lie exactly as in the target pictures (stills). eye: seconds since the last picture for the player, when they are not the battle's (it stands still, the camera does not).</summary>
+    public void Advance(float dt, bool frozen = false, float eye = -1)
     {
-        Now += dt; Place(); float t = Now;
+        if (eye < 0) eye = dt; Now += dt; Place(); float t = Now;
         float dot = Math.Max(2, MathF.Round(2 * Wide / 1920f * Parts.Sharp)); foreach (var m in _gasSeen) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("drift", t); }
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
@@ -234,7 +234,7 @@ public partial class SpaceScene : Node3D
         Hang();
         Fx.End(); Bursts.End(); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
-        _lines.Follow(Mathf.DegToRad(Turn), scale, metre, dt, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, dt, Ships, _lines);
+        _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
     }
 
     /// <summary>For stills that are only a cut from a bigger picture: how many pixels wide that one is, so that lines and dots are as thick as there (0: the picture is whole).</summary>
@@ -322,6 +322,9 @@ public partial class SpaceScene : Node3D
         foreach (var (_, on) in names) { var mine = Geometry2D.ConvexHull(on); if (hulls.Any(h => Geometry2D.IntersectPolygons(mine, h).Count > 0) || names.Any(o => o.on != on && Geometry2D.IntersectPolygons(mine, Geometry2D.ConvexHull(o.on)).Count > 0)) over++; }
         return $"{names.Length} shown, {over} over a hull or a name";
     }
+
+    /// <summary>The names in this picture: whose, and where they lie on the field (x, z), with half their height.</summary>
+    public IEnumerable<(int Ship, Vector2[] Spots, float Half)> Names() { foreach (var (node, spots, half) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half); }
 
     readonly List<(float Worth, Vector3 At, Vector3 Colour, float Power, float Range)> _wanted = new();
     /// <summary>Real light on the hulls near a fire. The eight most important ones of the moment get one; the gas hears of all of them (SpaceField).</summary>
