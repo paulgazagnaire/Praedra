@@ -15,6 +15,7 @@ public sealed class Night : SkyPlace
     /// <summary>The light of a moon, and of the cities below.</summary>
     public override SunLook Sun => new() { From = 38, Up = 34, Colour = new(0.62f, 0.70f, 0.74f), Above = new(0.036f, 0.052f, 0.064f), Below = new(0.095f, 0.080f, 0.070f) };
     public override GasLook Gas => new() { Deep = new(0.0022f, 0.0040f, 0.0050f), Middle = new(0.0080f, 0.0140f, 0.0160f), Bright = new(0.040f, 0.066f, 0.070f), Open = 0.80f, Amount = 0.5f, Shore = 0.16f, Veils = 0, Seed = 5 };
+    public override bool Pebbles => false;
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= Five().ToArray();
     static IEnumerable<SpaceBody> Five()

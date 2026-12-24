@@ -13,7 +13,7 @@ public sealed class Drain : SkyPlace
     public override string Title => "The Drain";
     public override string Words => "Three arms of torn rock lead into the middle. Nobody sees far, and everybody meets in the same place.";
     public override SunLook Sun => new() { From = 346, Up = 22, Colour = new(1.0f, 0.86f, 0.80f), Above = new(0.055f, 0.060f, 0.085f), Below = new(0.160f, 0.045f, 0.045f) };
-    public override GasLook Gas => new() { Deep = new(0.0040f, 0.0030f, 0.0062f), Middle = new(0.0150f, 0.0105f, 0.0200f), Bright = new(0.085f, 0.055f, 0.080f), Open = 0.66f, Amount = 0.7f, Shore = 0.12f, Veils = 0, Seed = 2, Drift = 2 };
+    public override GasLook Gas => new() { Deep = new(0.0040f, 0.0030f, 0.0062f), Middle = new(0.0150f, 0.0105f, 0.0200f), Bright = new(0.085f, 0.055f, 0.080f), Open = 0.78f, Amount = 0.5f, Shore = 0.12f, Veils = 0, Seed = 2, Drift = 2 };
 
     const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
     const float From = 36, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back

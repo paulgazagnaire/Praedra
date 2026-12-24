@@ -59,11 +59,12 @@ void fragment() {
 		float q = (v.r - 0.5) * 2.5;
 		if (q <= -0.15) { t += max(v.a * SKIP, ds); continue; }
 		vec2 f2 = textureLod(fine_map, p * 0.083, 0.0).rg;
-		float fine = mix(f2.r, f2.g, threads * 0.4);
-		q = clamp((q + (fine - 0.42) * 0.30) * hard, 0.0, 1.0);
+		float fine = mix(f2.r, f2.g, threads * 0.45);
+		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, p * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
+		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
 		t += ds;
 		if (q <= 0.004) continue;
-		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.20, 1.35, smoothstep(-0.8, 0.8, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
+		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
 		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);
 		float g = v.b * v.b;
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));

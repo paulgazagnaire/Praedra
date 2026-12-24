@@ -14,6 +14,7 @@ public sealed class Storm : SkyPlace
     public override string Words => "Two walls of thundercloud with a channel between them. They hide a ship; they do not stop a shell.";
     public override SunLook Sun => new() { From = 302, Up = 21, Colour = new(1.0f, 0.90f, 0.78f), Above = new(0.105f, 0.092f, 0.120f), Below = new(0.150f, 0.100f, 0.090f) };
     public override GasLook Gas => new() { Deep = new(0.0100f, 0.0068f, 0.0078f), Middle = new(0.040f, 0.028f, 0.028f), Bright = new(0.150f, 0.108f, 0.092f), Open = 0.70f, Amount = 0.65f, Shore = 0.17f, Veils = 0, Seed = 7, Drift = 9 };
+    public override bool Pebbles => false;
 
     static CloudLook Wall(params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Tower, High = 470, Hard = 1.9f, Thick = 1.5f, Uneven = 0.45f, Lightning = 7, Bolt = new(0.86f, 0.80f, 1.0f), Lit = new(0.72f, 0.56f, 0.44f), Edge = new(0.42f, 0.27f, 0.24f), Body = new(0.040f, 0.024f, 0.032f), Deep = new(0.007f, 0.0042f, 0.0075f) };
     public override IEnumerable<CloudLook> Clouds() =>
@@ -47,11 +48,12 @@ public sealed class Storm : SkyPlace
     static (ImageTexture Deck, ImageTexture Flow) Bake(Vector3 sun, int n)
     {
         var winds = Winds(); float[] high = new float[n * n], tone = new float[n * n], tint = new float[n * n];
+        int c = n / 3 + 1; var from = new Vector2[c * c]; Parallel.For(0, c, j => { for (int i = 0; i < c; i++) { var q = new Vector2((float)i / (c - 1) - 0.5f, (float)j / (c - 1) - 0.5f) * Span; const float dt = 0.17f; for (int s = 0; s < 44; s++) { var w = Wind(winds, q.X, q.Y); q -= Wind(winds, q.X - w.X * dt * 0.5f, q.Y - w.Y * dt * 0.5f) * dt; } from[j * c + i] = q; } }); // where every cloud came from
         Parallel.For(0, n, j =>
         {
             for (int i = 0; i < n; i++)
             {
-                float x = ((i + 0.5f) / n - 0.5f) * Span, z = ((j + 0.5f) / n - 0.5f) * Span; var q = new Vector2(x, z); const float dt = 0.17f; for (int s = 0; s < 44; s++) { var w = Wind(winds, q.X, q.Y); q -= Wind(winds, q.X - w.X * dt * 0.5f, q.Y - w.Y * dt * 0.5f) * dt; } // where this cloud came from
+                float x = ((i + 0.5f) / n - 0.5f) * Span, z = ((j + 0.5f) / n - 0.5f) * Span, ci = (i + 0.5f) / n * (c - 1), cj = (j + 0.5f) / n * (c - 1); int i0 = Math.Min((int)ci, c - 2), j0 = Math.Min((int)cj, c - 2), k0 = j0 * c + i0; ci -= i0; cj -= j0; var q = from[k0].Lerp(from[k0 + 1], ci).Lerp(from[k0 + c].Lerp(from[k0 + c + 1], ci), cj);
                 float far = new Vector2(x - Eye.X, z - Eye.Y).Length(), storm = MathF.Exp(-far * far / 70);
                 float bend = SkyNoise.Layers(q.X * 0.11f, q.Y * 0.16f, 1.1f, 4) - 0.5f, band = 0.5f + 0.36f * MathF.Sin(q.Y * 0.47f + 5 * bend + 0.6f) + 0.24f * MathF.Sin(q.Y * 1.13f + 7 * bend), broad = SkyNoise.Layers(q.X * 0.34f, q.Y * 0.50f, 7.3f, 3), rough = SkyNoise.Layers(q.X * 0.55f, q.Y * 0.75f, 2.3f, 6, 0.55f), hair = SkyNoise.Threads(q.X * 0.7f, q.Y * 1.0f, 6.1f, 6, 0.55f);
                 float heap = SkyNoise.Step(0.52f, 0.66f, SkyNoise.Layers(x * 0.22f, z * 0.22f, 3.7f, 3) + 0.06f * storm), puff = 1 - SkyNoise.Threads(x * 0.9f + 0.8f * rough, z * 0.9f, 5.5f, 4, 0.5f); // heaps that boil up

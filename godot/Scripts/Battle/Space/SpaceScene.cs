@@ -86,7 +86,7 @@ public partial class SpaceScene : Node3D
     public void Build(SpaceLog log) => Build(Bake(SpacePlace.Of(log), log), null);
 
     /// <summary>All of a battle's scene that takes long to work out: shadows, stone, clouds, gas, ship models.</summary>
-    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceClouds.Block[] Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, SpaceFlight[] Flights, SpaceWar War);
+    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceClouds.Prepared Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, SpaceFlight[] Flights, SpaceWar War);
     static readonly object OneBake = new();
     /// <summary>The place of the last battle: "Again" is the same one, and it takes ten of its twelve seconds.</summary>
     static Baked _last;
@@ -107,7 +107,7 @@ public partial class SpaceScene : Node3D
                 var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade = bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                var clouds = SpaceClouds.Make(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
+                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
                 kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
             }
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
@@ -163,7 +163,7 @@ public partial class SpaceScene : Node3D
         _speckMat = new ShaderMaterial(); AddChild(_speckRoot = new Node3D());
         float deck = log == null ? 0 : _all.Max(s => s.Kind.Size.Y) / 2 + 40; // ships fly through here: a pebble lies over or under their way, never on it
         bool Taken(Vector3 p) => log != null ? Math.Abs(p.Y) < deck || rocks.Any(q => new Vector2(p.X - q.At.X * SpaceLook.Unit, p.Z - q.At.Z * SpaceLook.Unit).Length() < q.R * SpaceLook.Unit * 0.8f) : _all.Any(s => { var e = p - s.Home; float a = Math.Clamp(e.Dot(s.Forward), -s.Kind.Length * 0.55f, s.Kind.Length * 0.55f); return (e - s.Forward * a).Length() < s.Kind.Length * 0.16f + 160; });
-        var few = place.Specks; if (place.Strewn.Count == 0) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, few.dense, few.upTo, few.scale)) _speckRoot.AddChild(m);
+        var few = place.Specks; if (place.Strewn.Count == 0 && place.Map.Pebbles) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, few.dense, few.upTo, few.scale)) _speckRoot.AddChild(m);
         yield return "specks";
 
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
@@ -179,7 +179,7 @@ public partial class SpaceScene : Node3D
     /// <summary>The place this battle is fought in.</summary>
     public SpaceMap Map => _place.Map;
     /// <summary>Every material that asks the shared includes for the gas, the shadows or the light of fire.</summary>
-    IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_speckMat).Concat(_clouds.Mats).Concat(_seen.Dressed);
+    IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_speckMat).Concat(_clouds.Told).Concat(_seen.Dressed);
 
     /// <summary>Draws everything the battle will ever draw once, one piece a picture and very small, so that no picture of the battle has to wait until the graphics chip is ready for something new. The caller hides it behind its own picture.</summary>
     public IEnumerable<string> Warm()
