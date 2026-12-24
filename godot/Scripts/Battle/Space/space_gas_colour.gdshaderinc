@@ -10,6 +10,7 @@ uniform vec4 cloud_at = vec4(0.0, 0.0, 0.0, 0.0);                  // the thick 
 uniform float drift = 0.0;                                         // seconds, the gas moves slowly
 uniform float sunlight = 2.0;                                      // on the gas (check L1)
 uniform float haze = 0.90;
+uniform float wall_at = 1e6;                                       // where the wall of haze around the field begins (units from its middle)
 
 const float PLANET_ROOM = 1.02; // SpaceBake.PlanetRoom
 const vec2 GAS_TILE = vec2(260.0);
@@ -33,11 +34,13 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit) {
 	// far below: the planet
 	vec2 pp = (eye + d * ((planet.w - eye.y) / d.y)).xz, e = pp - planet.xy;
 	float r = length(e), s = r - planet.z, disc = smoothstep(0.35, -0.35, s);
+	float seen = smoothstep(wall_at - 2.0, wall_at - 24.0, length((eye + d * ((GAS_Y - eye.y) / d.y)).xz)); // near the wall the haze swallows the planet: gone before the wall begins (check L9)
 	vec3 c = gas_deep * 0.6;
 	vec2 pm = texture(planet_map, e / (planet.z * PLANET_ROOM) * 0.5 + 0.5).rg;
 	vec3 land = mix(gas_mid * 0.8, gas_hi * 1.9, pm.g) * pm.r * 1.8 * 2.1 * mix(1.0, 0.22, smoothstep(0.10, 0.45, -s / planet.z)); // bright at its rim, as the target pictures show it; deeper in the gas swallows its light, or it would outshine the field when the camera stands on the far side
 	float rim_lit = clamp(dot(e / max(r, 1e-3), sd) * 0.62 + 0.38, 0.0, 1.0);
 	float air = exp(-abs(s) / (s > 0.0 ? 3.4 : 1.3)) * rim_lit;
+	disc *= seen; air *= seen;
 	c = land * disc + c * (1.0 - disc) + (gas_hi * 3.2 + vec3(0.13, 0.21, 0.19)) * air * air * 1.5;
 	dark = c; lit = c;
 #ifndef NO_GAS

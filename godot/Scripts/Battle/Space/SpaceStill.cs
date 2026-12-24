@@ -11,7 +11,8 @@ namespace PraedraViewer.Battle.Space;
 /// Several views or turns with commas (fight and field share a scene, close has one of its own) make several stills, FILE-view-turn.png. sweep=N: N pictures a thirtieth of a second apart while the camera
 /// turns slowly from there (check L13). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
 /// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
-/// film maker). across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames.
+/// film maker). across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
+/// slant=89.9: straight from above.
 /// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
 /// </summary>
@@ -32,8 +33,8 @@ public partial class SpaceStill : Control
         _frozen = step < 7; _s.Now = F("time", 30.9f); GD.Print(_s.Measured());
         _s.Set(new SpaceParts(step, !off.Contains("gas"), !off.Contains("dots"), !off.Contains("specks"), !off.Contains("shadows"), !off.Contains("glow"), !off.Contains("edges"), !off.Contains("firelight"), F("sharp", 1)));
         if (off.Contains("ships")) _s.Bare = true;
-        if (Opt("paint", "") is { Length: > 0 } paint) _s.Paint(paint == "2");
-        _across = F("across", 0); _pace = F("pace", 1 / 30f); _start = _s.Now; if (Opt("look", "") is { Length: > 0 } look) { var l = look.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); _s.Look = new Vector3(l[0], 0, l[1]); }
+        if (Opt("paint", "") is { Length: > 0 } paint) if (paint == "3") _s.PaintCloud(); else _s.Paint(paint == "2");
+        _across = F("across", 0); _s.Slant = F("slant", SpaceLook.Slant); _pace = F("pace", 1 / 30f); _start = _s.Now; if (Opt("look", "") is { Length: > 0 } look) { var l = look.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); _s.Look = new Vector3(l[0], 0, l[1]); }
         if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }
         if ((_film = (int)F("film", 0)) > 0) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }

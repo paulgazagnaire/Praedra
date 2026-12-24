@@ -24,7 +24,10 @@ public sealed record SpacePlace
 
     const float Foot = SpaceLook.GasY / SpaceLook.Unit + 0.6f; // where a cloud's middle stands
 
-    public static SpacePlace Field() => new() { Rocks = SpaceRocks.Field(), Cloud = [(new Vector3(-84, Foot, 38), new Vector3(27, 7.5f, 19))] };
+    /// <summary>A round piece of a cloud: its circle in metres, x to the right, y away from a camera at 0 degrees.</summary>
+    static (Vector3 at, Vector3 radii) Puff(float x, float y, float r) => (new Vector3(x, 0, -y) / SpaceLook.Unit + Vector3.Up * Foot, new Vector3(r / SpaceLook.Unit, 7.5f, r / SpaceLook.Unit));
+
+    public static SpacePlace Field() => new() { Rocks = SpaceRocks.Field(), Cloud = [Puff(-4030, -1960, 1100), Puff(-3030, -1560, 900), Puff(-4630, -1160, 800)] };
 
     public static SpacePlace CloseUp() => new()
     {
@@ -47,6 +50,6 @@ public sealed record SpacePlace
             turn.Y += n++ * 1.9f; var rock = new SpaceRocks.Rock(shape, Vector3.Zero, 1, stretch, turn, s); float r = round.R / U / SpaceRocks.Wide(rock);
             rocks.Add(rock with { R = r, At = new Vector3(round.At.X / U, -sunk * r, round.At.Y / U) });
         }
-        return new() { Rocks = rocks, Cloud = log.Gas.Take(1).SelectMany(g => g).Select(c => (new Vector3(c.At.X / U, Foot, c.At.Y / U), new Vector3(c.R / U, 7.5f, c.R / U))).ToArray(), Planet = new(125, 255, 150, -34), Target = false };
+        return new() { Rocks = rocks, Cloud = log.Gas.Take(1).SelectMany(g => g).Select(c => Puff(c.At.X, -c.At.Y, c.R)).ToArray(), Planet = new(125, 255, 150, -34), Target = false };
     }
 }

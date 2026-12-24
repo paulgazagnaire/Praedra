@@ -169,7 +169,7 @@ public static class SpaceRocks
                 p = new Vector3((float)(d * Math.Cos(a)), SpaceLook.GasY / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
                 if (!taken(p * SpaceLook.Unit)) break;
             }
-            double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.8 + 0.7 * r()) * scale;
+            double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules
             var b = Basis.FromEuler(new Vector3((float)(r() * 6), (float)(r() * 6), (float)(r() * 6))).Scaled(Vector3.One * size * SpaceLook.Unit);
             sets[i % 3 * 2 + (q < 0.88 ? 0 : 1)].list.Add(new Transform3D(b, p * SpaceLook.Unit));
         }

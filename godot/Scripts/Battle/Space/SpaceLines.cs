@@ -102,7 +102,7 @@ public partial class SpaceLines : Node3D
         foreach (var w in _words)
         {
             if (!w.Ship.Visible) { w.Node.Visible = false; w.At = float.NaN; continue; }
-            w.Grow = Math.Max(1, Math.Max(17 * scale, 21) / Math.Max(1e-6f, w.High * metre)); // in the widest view, and in a small window, a name stays large enough to read
+            w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(17 * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
             if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
             else if (w.Next == w.At) { if (w.At == Nowhere || !Free(w, w.At, cameraYaw, 20, out _)) { float p = Pick(w, cameraYaw); if (p != w.At) { w.Next = p; if (w.At == Nowhere) { w.At = p; w.Fade = 0; } } } }
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
@@ -112,6 +112,7 @@ public partial class SpaceLines : Node3D
         }
     }
 
+    const float Playing = 0.192f; // screen pixels in a metre at the playing distance, 10 km across a picture 1,920 wide
     const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Name> _laid = new();
     static readonly float[] Slides = { 0, 0.14f, -0.14f, 0.28f, -0.28f, 0.42f, -0.42f, 0.56f, -0.56f, 0.72f, -0.72f, 0.9f, -0.9f, 1.08f, -1.08f };
 

@@ -40,6 +40,8 @@ public partial class SpaceScene : Node3D
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
+    /// <summary>How steep it looks down, in degrees: always the same in a battle, straight down only for measuring.</summary>
+    public float Slant = SpaceLook.Slant;
     /// <summary>The place on the field the camera looks at (metres; the middle at first).</summary>
     public Vector3 Look;
     public bool Painted { get; private set; }
@@ -56,11 +58,11 @@ public partial class SpaceScene : Node3D
     // where the four ships of the first scene lie in the target pictures: x, z, yaw, bank
     static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] First = { ("Mandate", true, -46, 17, 24, 2), ("Writ", true, -22, 27, 30, -3), ("Rake", false, 30, -14, 112, 3), ("Wasp", false, 14, 9, 192, -16) };
     static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] FirstClose = { ("Mandate", true, -19, 8.5f, 31, 2), ("Writ", true, -3.5f, 15.5f, 37, -3), ("Rake", false, 27, -16.5f, 118, 3), ("Wasp", false, 19.5f, 9.5f, 196, -16) };
-    // the other twelve of the worst case: eight a side with an Edict and a Barricade among them
+    // the other twelve of the worst case: eight a side with an Edict and a Barricade among them; nobody sways into a rock or into another ship
     static readonly (string cls, bool you, float x, float z, float yaw, float bank)[] More =
     {
-        ("Edict", true, -34, 52, 26, 0), ("Mandate II", true, -20, -2, 18, 2), ("Decree", true, 14, 46, 52, -2), ("Warrant", true, -44, -12, 12, 4), ("Injunction", true, 2, 26, 40, 0), ("Writ", true, 34, 58, 60, -4),
-        ("Barricade", false, 66, -22, 196, 2), ("Homeward", false, 46, -44, 214, -2), ("Jubilee", false, 18, -32, 224, 3), ("Nest", false, 92, -36, 205, 0), ("Rake", false, 50, 6, 172, -3), ("Wasp", false, 34, 14, 214, 12),
+        ("Edict", true, -49, 57, 25, 0), ("Mandate II", true, -21, -2, 8, 2), ("Decree", true, 14, 46, 52, -2), ("Warrant", true, -44, -12, 12, 4), ("Injunction", true, 2, 26, 40, 0), ("Writ", true, 34, 58, 60, -4),
+        ("Barricade", false, 66, -21, 189, 2), ("Homeward", false, 46, -49, 223, -2), ("Jubilee", false, 12, -31, 234, 3), ("Nest", false, 92, -36, 196, 0), ("Rake", false, 52, 3, 162, -3), ("Wasp", false, 34, 14, 205, 12),
     };
 
     /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
@@ -156,7 +158,7 @@ public partial class SpaceScene : Node3D
         {
             m.SetShaderParameter("planet_map", SpaceBake.Planet);
             m.SetShaderParameter("field_map", light); m.SetShaderParameter("field_span", SpaceField.Span / SpaceLook.Unit);
-            m.SetShaderParameter("planet", _place.Planet); m.SetShaderParameter("sun_fade", _place.SunFade); m.SetShaderParameter("sunlight", _place.Sunlight); m.SetShaderParameter("haze", _place.Haze);
+            m.SetShaderParameter("planet", _place.Planet); m.SetShaderParameter("sun_fade", _place.SunFade); m.SetShaderParameter("sunlight", _place.Sunlight); m.SetShaderParameter("haze", _place.Haze); m.SetShaderParameter("wall_at", _place.Walled ? SpaceEdge.Foot : 1e6f);
             if (m != _cloud.Mat && m != _edge.Mat && m != _edge.Far) m.SetShaderParameter("cloud_at", n >= 6 ? _cloudAt : Vector4.Zero);
         }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
@@ -181,6 +183,9 @@ public partial class SpaceScene : Node3D
         Painted = true; Vector3[] c = [new(1, 0, 0), new(0, 1, 0), new(1, 0, 1), new(1, 1, 0)]; _env.GlowEnabled = false; _gas.Visible = _edge.Visible = _rockRoot.Visible = _speckRoot.Visible = _lines.Visible = _linesAll.Visible = _cloud.Visible = false; Fx.Visible = flames;
         for (int i = 0; i < _all.Count; i++) { var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_paint") }; m.SetShaderParameter("colour", c[i % c.Length]); foreach (var n in _all[i].Node.GetChildren()) if (n is GeometryInstance3D g) g.MaterialOverride = m; }
     }
+
+    /// <summary>For the checks: only the thick cloud, white where it hides everything, on black.</summary>
+    public void PaintCloud() { Paint(); _firstShips.Visible = _moreShips.Visible = false; _cloud.Visible = true; _cloud.Mat.Shader = SpaceLook.Shader("space_cloud", "NO_DOTS", "NO_FIRE_LIGHT", "WHITE"); }
 
     /// <summary>When the scene leaves, the screen's own settings go back to what the game had.</summary>
     public override void _ExitTree() { var vp = GetViewport(); vp.Msaa3D = Viewport.Msaa.Disabled; vp.Scaling3DScale = 1; }
@@ -209,7 +214,7 @@ public partial class SpaceScene : Node3D
     void Place()
     {
         var size = Size(); float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), dist = Across > 0 ? Across / (2 * half * aspect) : WholeField(aspect, half);
-        float s = Mathf.DegToRad(SpaceLook.Slant), a = Mathf.DegToRad(Turn);
+        float s = Mathf.DegToRad(Slant), a = Mathf.DegToRad(Turn);
         Cam.Near = dist * 0.42f; Cam.Far = dist * 3.2f; _far = dist; var aim = Across > 0 ? Look : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer; Cam.Position = aim + new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)) * dist; Cam.LookAt(aim, Vector3.Up);
         _sun.DirectionalShadowMaxDistance = dist * (Across > 0 ? 1.55f : 1.5f);
         float unit = dist / SpaceLook.Unit; // haze: what is far away fades a little (scene.js "composite")

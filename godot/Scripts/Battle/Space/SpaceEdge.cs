@@ -12,7 +12,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceEdge : Node3D
 {
     public const float Foot = SpaceLook.FieldRadius / SpaceLook.Unit - 4, High = 13f, Tile = 230f; // where it starts, how high it gets over the gas, how far its billows go before they repeat
-    const int N = 1024; const float Cell = Tile / N, Deep = 6.5f;                                    // the billows' own relief, from the deepest crease to the highest dome
+    const int N = 1024; const float Cell = Tile / N, Deep = 6.2f, Bold = 3f;                                    // the billows' own relief, from the deepest crease to the highest dome
     public ShaderMaterial Mat { get; } = new() { RenderPriority = 1 };
     public ShaderMaterial Far { get; } = new();
 
@@ -39,18 +39,18 @@ public partial class SpaceEdge : Node3D
     static void MakeDeck()
     {
         var h = _relief = new float[N * N]; static float V(float x, float y, int n, int seed) => SpaceLook.Value(x * n, y * n, n, n, seed); 
-        static float Dome(float x, float y, int n, int seed) // round tops side by side, one to a cell, with creases where they meet
+        static float Dome(float x, float y, int n, int seed) // round tops side by side, one to a cell, softly run together: with sharp creases the haze looks like moss
         {
-            x *= n; y *= n; int xi = (int)MathF.Floor(x), yi = (int)MathF.Floor(y); float near = 9;
-            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cx = Mathf.PosMod(xi + i, n), cy = Mathf.PosMod(yi + j, n); float dx = xi + i + 0.1f + 0.8f * SpaceLook.Hash(cx, cy, seed) - x, dy = yi + j + 0.1f + 0.8f * SpaceLook.Hash(cx, cy, seed + 1) - y; near = Math.Min(near, dx * dx + dy * dy); }
-            return Math.Max(0, 1 - near);
+            x *= n; y *= n; int xi = (int)MathF.Floor(x), yi = (int)MathF.Floor(y); float near = 0;
+            for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { int cx = Mathf.PosMod(xi + i, n), cy = Mathf.PosMod(yi + j, n); float dx = xi + i + 0.1f + 0.8f * SpaceLook.Hash(cx, cy, seed) - x, dy = yi + j + 0.1f + 0.8f * SpaceLook.Hash(cx, cy, seed + 1) - y; near += MathF.Exp(-5 * (dx * dx + dy * dy)); }
+            return Math.Clamp(1 + MathF.Log(near + 1e-9f) / 5, 0, 1.2f);
         }
         Parallel.For(0, N, y =>
         {
             for (int x = 0; x < N; x++)
             {
                 float u = (x + 0.5f) / N, v = (y + 0.5f) / N, wx = (V(u, v, 11, 81) - 0.5f) * 0.055f, wy = (V(u, v, 11, 82) - 0.5f) * 0.055f; u += wx; v += wy;
-                h[y * N + x] = Math.Clamp((V(u, v, 7, 83) * 0.40f + Dome(u, v, 12, 84) * 0.36f + Dome(u, v, 26, 86) * 0.20f + Dome(u, v, 57, 88) * 0.10f + Dome(u, v, 121, 90) * 0.045f - 0.38f) * 1.75f, 0, 1);
+                h[y * N + x] = Math.Clamp((V(u, v, 5, 83) * 0.42f + Dome(u, v, 7, 84) * 0.36f + Dome(u, v, 14, 86) * 0.17f + Dome(u, v, 29, 88) * 0.05f - 0.34f) * 1.75f, 0, 1);
             }
         });
         var s = SpaceLook.Sun; float flat = MathF.Sqrt(s.X * s.X + s.Z * s.Z); var d = new byte[N * N * 2];
@@ -62,7 +62,7 @@ public partial class SpaceEdge : Node3D
                 for (int k = 0; k < 16; k++) { float t = 0.35f + 0.8f * k; float over = Relief(px + s.X * t, pz + s.Z * t) * Deep - (me - 0.25f + s.Y * t); od += Math.Clamp(over * 0.75f, 0, 1) * 0.8f; }
                 for (int k = 0; k < 8; k++) { float a = k * Mathf.Pi / 4; sky += Math.Clamp((Relief(px + 3 * MathF.Cos(a), pz + 3 * MathF.Sin(a)) * Deep - me) * 0.30f, 0, 1); }
                 float gx = (h[y * N + ((x + 1) & (N - 1))] - h[y * N + ((x - 1) & (N - 1))]) * Deep / (2 * Cell), gz = (h[((y + 1) & (N - 1)) * N + x] - h[((y - 1) & (N - 1)) * N + x]) * Deep / (2 * Cell);
-                float face = Math.Clamp((s.Y - gx * s.X - gz * s.Z) / MathF.Sqrt(1 + gx * gx + gz * gz) * 0.62f + 0.38f, 0, 1); // fog glows a little on the side it turns away
+                gx *= Bold; gz *= Bold; float face = Math.Clamp((s.Y - gx * s.X - gz * s.Z) / MathF.Sqrt(1 + gx * gx + gz * gz) * 0.62f + 0.38f, 0, 1); // fog glows a little on the side it turns away
                 float light = (MathF.Exp(-od * 0.85f) * 0.78f + MathF.Exp(-od * 0.20f) * 0.22f) * (0.30f + 0.70f * face) * (1 - 0.45f * sky / 8);
                 int i = (y * N + x) * 2; d[i] = (byte)Math.Clamp(light * 255 + 0.5f, 0, 255); d[i + 1] = (byte)Math.Clamp(h[y * N + x] * 255 + 0.5f, 0, 255);
             }

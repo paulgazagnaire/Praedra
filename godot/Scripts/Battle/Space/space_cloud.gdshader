@@ -58,6 +58,9 @@ void fragment() {
 #ifndef NO_DOTS
 	c = dots(c, FRAGCOORD.xy, dot_size, dot_levels);
 #endif
+#ifdef WHITE
+	c = vec3(100.0); // for measuring: how much it hides and nothing else
+#endif
 	ALBEDO = given(c);
 	ALPHA = k;
 }
