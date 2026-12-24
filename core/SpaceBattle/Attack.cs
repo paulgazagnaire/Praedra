@@ -44,7 +44,7 @@ internal sealed class AttackFlights
         var t = q.Movers.First(m => m.Id == target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
-        s.Work = Ways(s).GetEnumerator();
+        s.Work = _planner.RoundTheGas(s, () => Ways(s)).GetEnumerator();
         return s;
     }
 
@@ -157,6 +157,7 @@ internal sealed class AttackFlights
             long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
             if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
             if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
+            if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
             spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), k, x, y));
         }
         spots.Sort();

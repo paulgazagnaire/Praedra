@@ -52,6 +52,27 @@ internal sealed class Planner
         return s;
     }
 
+    /// <summary>The same for an attack whose target is out of sight: to the place where it looks for it. rule: m7-space-battle §10.5, §10.9</summary>
+    public Search Look(PlanRequest q, PlanReason why)
+    {
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why };
+        s.Work = RoundTheGas(s, () => To(s, new[] { q.Points })).GetEnumerator();
+        return s;
+    }
+
+    /// <summary>An attack goes through the gas only when there is no way round it. rule: m7-space-battle §10.9</summary>
+    public IEnumerable<bool> RoundTheGas(Search s, Func<IEnumerable<bool>> ways)
+    {
+        s.RoundGas = _p.Fog && _scene.Gas.Length > 0;
+        LayRooms(s);
+        foreach (var w in ways()) yield return w;
+        if (s.Best != null || s.OnlyClear || !s.RoundGas) yield break;
+        s.RoundGas = false;
+        LayRooms(s);
+        s.Attack = new AttackState { PassSide = s.Attack.PassSide, Flow = s.Attack.Flow };
+        foreach (var w in ways()) yield return w;
+    }
+
     /// <summary>A search for the way on from a plan. rule: m7-space-battle §7.7</summary>
     public Search Onward(PlanRequest q, Plan on, bool rests)
     {
@@ -87,8 +108,8 @@ internal sealed class Planner
     public void Renew(Search s, PlanRequest q)
     {
         s.Q = q; s.Fresh = false;
-        s.Rooms = Rooms(q.Class, q.Movers, q.From);
         if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
+        LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
     }
 
@@ -630,6 +651,9 @@ internal sealed class Planner
 
     // ---- places and ways
 
+    private const long GasSpareMm = 50_000, GasStepMm = 100_000; // a ship that looks for its target stops so far outside a cloud; it looks for that place in rings so far apart
+    private const int GasTurn = 10 * SpaceMath.Degree;           // and in so many directions
+
     /// <summary>The rooms the ship's middle must stay out of: rocks, and places where other ships lie or will come to lie. rule: m7-space-battle §6.1, §6.2</summary>
     public List<Circle> Rooms(SpaceClass c, IReadOnlyList<Mover> movers, in Motion from, bool spare = true)
     {
@@ -647,6 +671,41 @@ internal sealed class Planner
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
         }
         return rooms;
+    }
+
+    /// <summary>The rooms of this search from where the ship is now.</summary>
+    public void LayRooms(Search s)
+    {
+        s.Rooms = Rooms(s.Q.Class, s.Q.Movers, s.Q.From);
+        if (!s.RoundGas) return;
+        (long X, long Y)? to = s.Target is { } t ? (t.At(0).Xmm, t.At(0).Ymm) : s.Q.Points.Count > 0 ? s.Q.Points[^1] : null;
+        foreach (var g in _scene.Gas) if (FliesRound(g, s.Q, to)) s.Rooms.AddRange(g.Circles);
+    }
+
+    /// <summary>
+    /// In the gas a ship sees next to nothing. An attack flies round a cloud, but not when its target is in there, nor when the ship is in it itself or cannot stop
+    /// before it any more. rule: m7-space-battle §10.9
+    /// </summary>
+    private static bool FliesRound(SpaceShape gas, in PlanRequest q, (long X, long Y)? target)
+    {
+        long v = q.From.Speed, slide = Flight.Slide(q.Class, v), x = q.From.Xmm, y = q.From.Ymm;
+        long ex = v == 0 ? x : x + q.From.VX * slide / v, ey = v == 0 ? y : y + q.From.VY * slide / v;
+        foreach (var c in gas.Circles) if (Routes.Near(x, y, ex, ey, c.X, c.Y) <= c.R || target is { } t && SpaceMath.Length(t.X - c.X, t.Y - c.Y) < c.R) return false;
+        return true;
+    }
+
+    /// <summary>The nearest place to this one that is out of the gas, off the rocks and on the field. rule: m7-space-battle §10.9</summary>
+    public (long X, long Y) OutOfGas(SpaceClass c, long x, long y)
+    {
+        bool Out(long px, long py) => !_scene.Gas.Any(g => g.Circles.Any(o => SpaceMath.Length(px - o.X, py - o.Y) < o.R + GasSpareMm));
+        if (Out(x, y)) return (x, y);
+        for (long r = GasStepMm; r < _scene.RadiusMm; r += GasStepMm)
+            for (int a = 0; a < SpaceMath.Turn; a += GasTurn)
+            {
+                long px = x + SpaceMath.Scale(r, SpaceMath.Sin(a)), py = y + SpaceMath.Scale(r, SpaceMath.Cos(a));
+                if (Out(px, py) && SpaceMath.Length(px, py) < _scene.RadiusMm - 2000 && _scene.RockCircles.All(o => SpaceMath.Length(px - o.X, py - o.Y) >= o.R + c.RockRoomMm + RockSpareMm)) return (px, py);
+            }
+        return (x, y);
     }
 
     /// <summary>The point itself or, off the field, the nearest one on it; for any two whole numbers. rule: m7-space-battle §8 (Move)</summary>
@@ -1108,7 +1167,8 @@ internal sealed class Planner
         if (_p.WayPercent == 0) return null;
         var from = s.Q.From;
         var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(from.H)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(from.H)) * 1000 };
-        var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target };
+        var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target, RoundGas = _p.Fog && _scene.Gas.Length > 0 }; // nor does it drift into the gas. rule: m7-space-battle §10.9
+        LayRooms(w);
         foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
         return w.Best?.Plan;
     }
