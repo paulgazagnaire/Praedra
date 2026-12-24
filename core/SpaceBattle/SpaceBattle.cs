@@ -3,12 +3,13 @@ using Praedra.Core.Clock;
 
 namespace Praedra.Core.SpaceBattle;
 
-public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat }
+/// <summary>Launch and Recall are for a carrier (all of its squadrons) or for one squadron. rule: m7-space-battle §8, §14.5</summary>
+public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Launch, Recall }
 
 /// <summary>What a ship does by itself. rule: m7-space-battle §9</summary>
 public enum SpaceBehaviour { Defensive, Aggressive, Passive }
 
-/// <summary>An order to one ship. Places in millimetres, facing in millionths of a degree. rule: m7-space-battle §8</summary>
+/// <summary>An order to one ship or squadron. Places in millimetres, facing in millionths of a degree. rule: m7-space-battle §8</summary>
 public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
 {
     public ImmutableArray<(long X, long Y)> Points { get; init; } = ImmutableArray<(long X, long Y)>.Empty;
@@ -34,6 +35,10 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     /// <summary>Through these places, or straight on, to the edge of the field, and off it 15 s later. rule: m7-space-battle §19.1</summary>
     public static SpaceOrder Retreat(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Retreat) { Points = points.ToImmutableArray() };
     public static SpaceOrder Behave(int ship, SpaceBehaviour how) => new(ship, SpaceOrderKind.Behaviour) { Behaviour = how };
+    /// <summary>Out with the squadrons of this carrier, or with this one. rule: m7-space-battle §14.3, §14.5</summary>
+    public static SpaceOrder Launch(int unit) => new(unit, SpaceOrderKind.Launch);
+    /// <summary>Home with the squadrons of this carrier, or with this one. rule: m7-space-battle §14.3, §14.5</summary>
+    public static SpaceOrder Recall(int unit) => new(unit, SpaceOrderKind.Recall);
 }
 
 /// <summary>Why a ship got a new plan; Onward: the next stretch of a long list of waypoints. rule: m7-space-battle §7.6, §16.5</summary>
@@ -101,6 +106,8 @@ public sealed class SpaceShip
     internal long ShieldLost, HullLost;
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
+    internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
+    internal int BayFreeAt;         // a carrier: the next squadron comes out in this tick at the earliest. rule: m7-space-battle §14.3
 
     public required int Id { get; init; }
     public required SpaceClass Class { get; init; }
@@ -118,6 +125,8 @@ public sealed class SpaceShip
     public ShipFate Fate => Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
+    /// <summary>It is on the field: not a squadron aboard its carrier. rule: m7-space-battle §14.3</summary>
+    public bool Out => !Gone && Squadron is not { Home: true };
     public SpaceBehaviour Behaviour { get; internal set; }
     /// <summary>Thousandths of a point.</summary>
     public long Hull { get; internal set; }
@@ -186,6 +195,8 @@ public sealed partial class SpaceBattle
     private const int AnswerTicks = 1; // an order that has found no way after this many ticks more brakes the ship: the first answer comes within 0.2 s. rule: m7-space-battle §7.9
 
     private readonly SpaceShip[] _ships;
+    private readonly SpaceShip[] _units;    // the ships, then the squadrons: a unit's number is its place here. rule: m7-space-battle §14.1
+    private readonly SpaceShip[] _fighters;
     private readonly List<SpaceOrder> _inbox = new();
     private readonly Planner _planner;
     private readonly AttackFlights _attacks;
@@ -198,6 +209,8 @@ public sealed partial class SpaceBattle
     private int _done; // the last tick whose step is over: the ships stand where it left them
     public ulong Seed { get; }
     public IReadOnlyList<SpaceShip> Ships => _ships;
+    /// <summary>The squadrons, aboard or outside; the first has the number that comes after the last ship's. rule: m7-space-battle §14.1</summary>
+    public IReadOnlyList<SpaceShip> Fighters => _fighters;
     public long PlanTrials => _planner.Trials;
     public long PlanSteps => _planner.Steps;
     /// <summary>Plans made, by how far down the list the planner had to go. rule: m7-space-battle §7.4</summary>
@@ -213,6 +226,7 @@ public sealed partial class SpaceBattle
         Scene = scene; Data = data; Seed = seed;
         _planner = new Planner(scene, data.Params);
         _attacks = new AttackFlights(_planner, scene, data.Params);
+        _helm = new FighterHelm(scene, data.Params);
         _rng = new GameRng(seed);
         _apart = data.Params.ClearSpaceM * 1000L;
         Sight = new Sight(scene, data.Params);
@@ -223,6 +237,8 @@ public sealed partial class SpaceBattle
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
+        _fighters = Muster(scene, data);
+        _units = _ships.Concat(_fighters).ToArray();
         Record = SpaceRecord.Of(this);
         for (int i = 0; i < _ships.Length; i++) if (scene.Ships[i].Escorts >= 0) _inbox.Add(SpaceOrder.Escort(i, scene.Ships[i].Escorts));
     }
@@ -266,6 +282,9 @@ public sealed partial class SpaceBattle
         if (Result != null) return;
         _inbox.Add(order); Record.Tell(Tick, order);
     }
+
+    /// <summary>One order for several units, ships and squadrons mixed: each gets it as its own. An order to some squadrons of a wing splits it. rule: m7-space-battle §14.4, §14.5</summary>
+    public void Submit(IEnumerable<int> units, SpaceOrder order) { foreach (int unit in units) Submit(order with { Ship = unit }); }
 
     /// <summary>Damages a ship's engines (up to 4 hits in all) from the next tick on, for tests. Nothing is ever repaired: fewer hits than it has change nothing. rule: m7-space-battle §4.8</summary>
     public void SetEngineHits(int ship, int hits) => _ships[ship].Struck = Math.Clamp(hits, _ships[ship].EngineHits, Flight.EnginesOut);
@@ -313,6 +332,7 @@ public sealed partial class SpaceBattle
         PlanAhead();
         KeepMoving();
         MoveAll();
+        FlyFighters();
         foreach (var s in _ships)
         {
             PassWaypoints(s);
@@ -362,6 +382,7 @@ public sealed partial class SpaceBattle
         foreach (var told in _inbox) if (told.Shown is { } p) { _told.Add(told.Ship); Record.Keep(p); } // as in their preview. rule: m7-space-battle §17.3
         foreach (var told in _inbox)
         {
+            if (FighterOrder(told)) continue;
             var order = OnField(told, told.Shown);
             if (Refusal(order) is string why) { Tell(new OrderRefused(Tick, order, why), order.Ship < 0 || order.Ship >= _ships.Length ? AllSides : Own(_ships[order.Ship])); continue; }
             Take(_ships[order.Ship], order, false, told.Shown is { } shown && shown.Shows(told) ? shown : null);
@@ -495,12 +516,14 @@ public sealed partial class SpaceBattle
     /// <summary>Why an order is not taken, or null. rule: m7-space-battle §8</summary>
     private string? Refusal(SpaceOrder o)
     {
+        if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return FighterRefusal(o);
         if (o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone) return "gone";
         if (o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) return null;
         var s = _ships[o.Ship];
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
         if (o.Goes) return o.Points.IsDefaultOrEmpty ? "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
+        if (o.Target >= _ships.Length && o.Target < _units.Length) return "squadron"; // CIWS takes squadrons by itself; no ship can hunt or guard one. rule: m7-space-battle §14.5
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
         if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : null;
@@ -1455,6 +1478,7 @@ public sealed partial class SpaceBattle
             if (s.Search is { } w) { h.Add(w.Since); h.Add(w.Trials); h.Add((int)w.Why); h.Add(w.Best?.Plan.Mark ?? 0); }
             if (Data.Params.Fog || Data.Params.Guns) AddFight(ref h, s);
         }
+        AddFighters(ref h);
         foreach (var order in _inbox) { h.Add(order); h.Add(order.Ship); h.Add(0); }
         return h.Value;
     }
