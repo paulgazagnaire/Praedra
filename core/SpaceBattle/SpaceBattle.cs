@@ -189,6 +189,8 @@ public sealed partial class SpaceBattle
     private readonly int[] _plansByKind = new int[Enum.GetValues<PlanKind>().Length];
     /// <summary>The log of the battle, when one is kept. rule: m7-space-battle §16</summary>
     public SpaceLog? Log { get; init; }
+    /// <summary>What it takes to fight this battle again; to be read and written between two steps, on the thread that calls <see cref="Step"/>. rule: m7-space-battle §16.12</summary>
+    public SpaceRecord Record { get; }
 
     private SpaceBattle(SpaceScene scene, SpaceData data, ulong seed)
     {
@@ -205,6 +207,7 @@ public sealed partial class SpaceBattle
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
+        Record = SpaceRecord.Of(this);
         for (int i = 0; i < _ships.Length; i++) if (scene.Ships[i].Escorts >= 0) _inbox.Add(SpaceOrder.Escort(i, scene.Ships[i].Escorts));
     }
 
@@ -242,7 +245,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Gives an order; it counts from the next tick. rule: m7-space-battle §8</summary>
-    public void Submit(SpaceOrder order) => _inbox.Add(order);
+    public void Submit(SpaceOrder order) { _inbox.Add(order); Record.Tell(Tick, order); }
 
     /// <summary>Damages a ship's engines (up to 4 hits in all) from the next tick on, for tests. Nothing is ever repaired: fewer hits than it has change nothing. rule: m7-space-battle §4.8</summary>
     public void SetEngineHits(int ship, int hits) => _ships[ship].Struck = Math.Clamp(hits, _ships[ship].EngineHits, Flight.EnginesOut);
@@ -307,6 +310,7 @@ public sealed partial class SpaceBattle
         CheckEnd();
         _done = Tick;
         CloseTick();
+        Record.Stepped(this);
     }
 
     /// <summary>Nothing left to fly.</summary>
@@ -334,7 +338,7 @@ public sealed partial class SpaceBattle
             }
             else if (s.Plan != null || s.Search != null) MakePlan(s, PlanReason.Engines);
         }
-        foreach (var told in _inbox) if (told.Shown != null) _told.Add(told.Ship); // as in their preview. rule: m7-space-battle §17.3
+        foreach (var told in _inbox) if (told.Shown is { } p) { _told.Add(told.Ship); Record.Keep(p); } // as in their preview. rule: m7-space-battle §17.3
         foreach (var told in _inbox)
         {
             var order = OnField(told);

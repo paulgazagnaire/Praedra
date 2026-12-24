@@ -188,6 +188,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         {
             var moved = this with
             {
+                Number = n,
                 Ships = Ships.Select(s => s with
                 {
                     X = s.X + rng.NextInt(-StartShiftM, StartShiftM) * 1000L, Y = s.Y + rng.NextInt(-StartShiftM, StartShiftM) * 1000L,
@@ -198,6 +199,9 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         }
         throw new InvalidOperationException($"Scene {Name}: no other start with number {n} in {StartDraws} draws.");
     }
+
+    /// <summary>Which start of the scene this is, see <see cref="Start"/>.</summary>
+    public ulong Number { get; init; }
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 
