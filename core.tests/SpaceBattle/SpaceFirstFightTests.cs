@@ -84,5 +84,8 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
                 SB.Create(it, Real, n);
             }
         }
+        // two ships 100 m apart are never 1,000 m apart after 300 m each: it says so instead of drawing for ever
+        var tight = Scene("first") with { Name = "tight", Ships = ImmutableArray.Create(At("Rake", 0, -6000, 0), At("Writ", 100, -6000, 0)) };
+        Assert.Contains("tight", Assert.Throws<InvalidOperationException>(() => tight.Start(1, Real)).Message);
     }
 }
