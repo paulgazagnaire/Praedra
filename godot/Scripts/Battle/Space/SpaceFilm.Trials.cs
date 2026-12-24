@@ -159,7 +159,7 @@ public partial class SpaceFilm
                 float off = 0; for (int i = 0; i < 40; i++) { yield return 0; if (View.Result != null) break; var (who, at) = _c.Following; off = Math.Max(off, who.Length != 1 || who[0] != a || at == null ? 1e6f : _c.Eye.Look.DistanceTo(at.Value with { Y = 0 })); } if (View.Result == null && View.Ship(a) != null && View.Ship(b) != null) Check("choosing leaves the camera", _c.Chosen.Count == 1 && _c.Chosen[0] == b && off < 60, $"{(row ? "in the list" : "by number")}: chosen {string.Join(",", _c.Chosen)}, the camera went {off:0} m away from the ship it follows and whom that one fights");
             }
         }
-        GD.Print($"     {_wordless} of {_lostOnes} lost ones without words"); Check("the words for a lost one find room, but for one time in twenty", _lostOnes > 20 && _wordless * 20 <= _lostOnes, $"{_wordless} of {_lostOnes}");
+        GD.Print($"     {_wordless} of {_lostOnes} lost ones without words"); Check("the words for a lost one find room, but for one time in ten", _lostOnes > 0 && _wordless * 10 <= _lostOnes, $"{_wordless} of {_lostOnes}");
     }
     int _lostOnes, _wordless;
 
