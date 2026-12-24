@@ -26,18 +26,18 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
         Hand(who, Late(o)); // an unknown name says so here
         var data = Data(o.GetValueOrDefault("--set", ""));
-        foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
+        foreach (var whole in Scenes(o, data))
         {
-            var scene = SpaceScene.Load(DesignDir, name).Without(o.GetValueOrDefault("--without", ""));
+            var scene = whole.Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
             Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
-            Report(name, who, all, o.ContainsKey("--list"));
+            Report(scene.Name, who, all, o.ContainsKey("--list"));
         }
         return 0;
     }
