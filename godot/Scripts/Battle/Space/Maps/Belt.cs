@@ -33,7 +33,7 @@ public sealed class Belt : SpaceMap
 
     public override IEnumerable<SpaceBody> Bodies()
     {
-        SpaceForm twins = null, gate = null, mountain = null; var few = new SpaceForm[9]; System.Threading.Tasks.Parallel.For(0, 12, i => { if (i == 0) twins = BeltForms.Twins(1, 66); else if (i == 1) gate = BeltForms.Gate(1, 66); else if (i == 2) mountain = SpaceForms.Rock(7, 70, new Vector3(1.15f, 0.72f, 0.80f)); else { int k = i - 3; few[k] = (k % 3) switch { 0 => SpaceForms.Rock(20 + k, 26), 1 => SpaceForms.Metal(20 + k, 26), _ => SpaceForms.Rubble(20 + k, 28) }; } });
+        SpaceForm twins = null, gate = null, mountain = null; var few = new SpaceForm[9]; var little = new SpaceForm[9]; System.Threading.Tasks.Parallel.For(0, 21, i => { if (i == 0) twins = BeltForms.Twins(1, 66); else if (i == 1) gate = BeltForms.Gate(1, 66); else if (i == 2) mountain = SpaceForms.Rock(7, 70, new Vector3(1.15f, 0.72f, 0.80f)); else { int k = (i - 3) % 9; float fine = i < 12 ? 26 : 13; (i < 12 ? few : little)[k] = (k % 3) switch { 0 => SpaceForms.Rock(20 + k, fine), 1 => SpaceForms.Metal(20 + k, fine), _ => SpaceForms.Rubble(20 + k, fine) }; } });
         BodyStuff Stuff(int k) => (k % 3) switch { 0 => BodyStuff.Stone, 1 => BodyStuff.Metal, _ => BodyStuff.Rubble }; BodyLook Look(int k) => (k % 3) switch { 0 => Stone, 1 => Metal, _ => Rubble };
         var big = new[] { new SpaceBody(twins, BodyStuff.Rubble, new(-2900, -90, 100), 1450, new(0.1f, 1.15f, 0.08f)) { Kind = "large", Look = Rubble }, new SpaceBody(gate, BodyStuff.Metal, new(2150, -60, -2050), 1250, new(0.05f, 0.35f, 0)) { Kind = "large", Look = Metal }, new SpaceBody(mountain, BodyStuff.Stone, new(1950, -120, 2300), 1200, new(0.15f, -0.5f, 0.1f)) { Kind = "large", Look = Stone } };
         foreach (var b in big) yield return b;
@@ -44,7 +44,7 @@ public sealed class Belt : SpaceMap
             {
                 float x = (float)(r() * 2 - 1) * 6900, z = -(float)r() * 6300, size = low + (high - low) * (float)Math.Pow(r(), 1.6), e = 0.88f + 0.24f * (float)r(); var a = new Vector2(x, z); var b = new Vector2(x + ((float)r() - 0.5f) * 500, -z + ((float)r() - 0.5f) * 500);
                 bool Free(Vector2 p) => p.Length() < 7000 && taken.All(t => (t.At - p).Length() > t.R + size + room) && !Lane(p, size); if (!Free(a) || !Free(b) || (a - b).Length() < size * 2 + room) continue;
-                foreach (var (p, s) in new[] { (a, size), (b, size * e) }) { taken.Add((p, s)); int f = (k2 * 5 + 1) % 9; yield return new SpaceBody(few[f], Stuff(f), new Vector3(p.X, -0.12f * s + 20 * MathF.Sin(k2), p.Y), s, new Vector3(k2 * 1.3f, k2 * 2.1f, k2 * 0.7f)) { Kind = kind, Look = Look(f) }; k2++; } break;
+                foreach (var (p, s) in new[] { (a, size), (b, size * e) }) { taken.Add((p, s)); int f = (k2 * 5 + 1) % 9; yield return new SpaceBody((s > 250 ? few : little)[f], Stuff(f), new Vector3(p.X, -0.12f * s + 20 * MathF.Sin(k2), p.Y), s, new Vector3(k2 * 1.3f, k2 * 2.1f, k2 * 0.7f)) { Kind = kind, Look = Look(f) }; k2++; } break;
             }
     }
     /// <summary>Three lanes for big ships, 1.5 km wide: straight through the middle, and one round each side.</summary>
@@ -67,7 +67,7 @@ public sealed class Belt : SpaceMap
         var on = new Vector2(Sun.Way.X, Sun.Way.Z).Normalized(); var side = new Vector2(-on.Y, on.X); SpaceForm[] far = [SpaceForms.Rock(45, 1.5f), SpaceForms.Rubble(46, 1.5f), SpaceForms.Metal(47, 1.6f)], large = [SpaceForms.Rock(48, 7), SpaceForms.Rubble(49, 7), SpaceForms.Metal(50, 7)];
         for (int part = 0; part < 5; part++)
         {
-            float t = part / 4f; int many = 700 + 560 * part; var dust = new Vector3(0.0022f, 0.0020f, 0.0024f).Lerp(new Vector3(0.062f, 0.040f, 0.014f), t * t);
+            float t = part / 4f; int many = 520 + 400 * part; var dust = new Vector3(0.0022f, 0.0020f, 0.0024f).Lerp(new Vector3(0.062f, 0.040f, 0.014f), t * t);
             foreach (bool great in new[] { false, true })
                 yield return new StrewnLook((great ? large : far)[part % 3], part % 3 == 2 ? BodyStuff.Metal : BodyStuff.Stone, StrewnLook.Strew(great ? many / 14 : many, 70 + part + (great ? 9 : 0), r =>
                 {
