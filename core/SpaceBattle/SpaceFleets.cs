@@ -16,7 +16,7 @@ public sealed record FleetShip(string Class)
 }
 
 /// <summary>The ships of one side. rule: m7-space-battle §20.3</summary>
-public sealed record SpaceFleet(ImmutableArray<FleetShip> Ships)
+public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
 {
     public const int MostShips = 8;
     public static SpaceFleet Of(params string[] classes) => new(classes.Select(c => new FleetShip(c)).ToImmutableArray());

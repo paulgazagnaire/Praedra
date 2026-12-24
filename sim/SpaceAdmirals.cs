@@ -11,22 +11,28 @@ internal static partial class SpaceCmd
     /// <summary>What one battle came to, for whoever compares heads.</summary>
     private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships);
 
-    private static ISpaceCommander? Lead(string who, int side, ulong seed) => who switch
+    private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
     {
-        "idle" => null,
-        "simple" => new SimpleEnemy(side),
-        "raid" => new RaidEnemy(side),
-        _ when who.StartsWith("adm") => new ComputerAdmiral(side, seed, Dials(who)),
-        _ => throw new ArgumentException($"Unknown leader '{who}'."),
-    };
+        string head = who.Split(';')[0];
+        if (Enum.TryParse<AdmiralGrade>(head, true, out var grade)) return new ComputerAdmiral(side, Dials(who, data.Admirals[(int)grade]), seed);
+        return head switch
+        {
+            "idle" => null,
+            "simple" => new SimpleEnemy(side),
+            "raid" => new RaidEnemy(side),
+            _ => throw new ArgumentException($"Unknown leader '{who}'."),
+        };
+    }
 
-    private static AdmiralDials Dials(string who)
+    /// <summary>"hard;AheadS=60;Plans=off": a grade with some of its numbers changed.</summary>
+    private static AdmiralDials Dials(string who, AdmiralDials of)
     {
-        var d = new AdmiralDials();
+        var d = of with { };
         foreach (string set in who.Split(';').Skip(1))
         {
             var kv = set.Split('=');
-            (typeof(AdmiralDials).GetProperty(kv[0]) ?? throw new ArgumentException($"No dial '{kv[0]}'.")).SetValue(d, int.Parse(kv[1]));
+            var dial = typeof(AdmiralDials).GetProperty(kv[0]) ?? throw new ArgumentException($"No dial '{kv[0]}'.");
+            dial.SetValue(d, kv[1] switch { "on" => true, "off" => false, var n => int.Parse(n) });
         }
         return d;
     }
@@ -62,7 +68,7 @@ internal static partial class SpaceCmd
             ulong n = seed + (ulong)start;
             var fleets = (SpaceFleet.Of(Classes(hand).ToArray()), SpaceFleet.Of(Classes(coll).ToArray()));
             var scene = start / 2 % 2 == 0 ? SpaceScene.Of(ground, fleets.Item1, fleets.Item2, -1, n, data) : SpaceScene.Of(ground, fleets.Item2, fleets.Item1, -1, n, data);
-            all[k] = BoutOf(scene, data, n, Lead(seat == 0 ? first : second, 0, n), Lead(seat == 0 ? second : first, 1, n + 1_000_003));
+            all[k] = BoutOf(scene, data, n, Lead(seat == 0 ? first : second, 0, n, data), Lead(seat == 0 ? second : first, 1, n + 1_000_003, data));
         });
         string Line(IEnumerable<int> ks)
         {
@@ -73,6 +79,9 @@ internal static partial class SpaceCmd
         var t = all.Select(b => b.Ticks).Order().ToList();
         Console.WriteLine($"{first} v {second}: {Line(jobs)}; {t[t.Count / 10] / 10}/{t[t.Count / 2] / 10}/{t[t.Count * 9 / 10] / 10} s, no end {all.Count(b => b.Why == SpaceEndReason.Cap)}; stands over 25 s in {all.Where((b, k) => b.LongestStand > StandTicks).Count()}; "
             + $"thinks {jobs.Average(k => all[k].ThinkMs[k % 2]):F2} ms a tick, worst {all.Max(b => b.SlowestThink):F0}; refused {jobs.Sum(k => all[k].Refused[k % 2])}; {watch.Elapsed.TotalSeconds:F0} s");
+        // what it began with, how often, how often it won with that, and how often it changed its mind
+        foreach (var g in jobs.Where(k => all[k].Plans[k % 2] != "").GroupBy(k => all[k].Plans[k % 2].Split(", ")[0].Split(' ')[^1]).OrderByDescending(g => g.Count()))
+            Console.WriteLine($"  {g.Key}: {g.Count()} times, wins {g.Count(k => all[k].Winner == k % 2)}, changed to another plan in {g.Count(k => all[k].Plans[k % 2].Contains(','))}");
         if (each)
         {
             for (int p = 0; p < pairs.Length; p++) if (battles / 2 > p) Console.WriteLine($"   {pairs[p].Hand} v {pairs[p].Coll} ({Cost(data, pairs[p].Hand)} v {Cost(data, pairs[p].Coll)}): {Line(jobs.Where(k => k / 2 % pairs.Length == p))}; the Hand wins {jobs.Count(k => k / 2 % pairs.Length == p && all[k].Winner == 0)}");
@@ -101,13 +110,13 @@ internal static partial class SpaceCmd
                 {
                     var g = SpaceGround.Load(Path.Combine(dir, "design"), ground);
                     var led = leads.Split(':');
-                    if (o.TryGetValue("--trace", out var trace)) { BoutOf(Meet(g, data, hand, coll, first, first % 2 == 1), data, first, Lead(led[0], 0, first), Lead(led[1], 1, first + 1_000_003), trace); return 0; }
+                    if (o.TryGetValue("--trace", out var trace)) { BoutOf(Meet(g, data, hand, coll, first, first % 2 == 1), data, first, Lead(led[0], 0, first, data), Lead(led[1], 1, first + 1_000_003, data), trace); return 0; }
                     var all = new Bout[battles];
                     var watch = Stopwatch.StartNew();
                     Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
                     {
                         ulong n = first + (ulong)k;
-                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n), Lead(led[1], 1, n + 1_000_003));
+                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n, data), Lead(led[1], 1, n + 1_000_003, data));
                     });
                     Console.WriteLine($"{ground} {hand} v {coll} ({Cost(data, hand)} v {Cost(data, coll)}), {leads}: {Tell(all)}; {watch.Elapsed.TotalSeconds:F0} s");
                     if (o.ContainsKey("--ships")) Console.WriteLine("   " + string.Join(", ", all.SelectMany(b => b.Ships).GroupBy(s => s.Class).Select(q => $"{q.Key} x{q.Count() / all.Length}: does {q.Average(s => s.Done):F0}, takes {q.Average(s => s.Taken):F0}, lost {q.Count(s => s.Gone >= 0) * 100 / q.Count()}%")));

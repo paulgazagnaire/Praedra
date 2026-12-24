@@ -78,7 +78,7 @@ public sealed partial class ComputerAdmiral
         {
             case { Kind: SpaceOrderKind.Attack } o:
                 int k = foes.FindIndex(f => f.Id == o.Target);
-                return k >= 0 ? new Job(Errand.Attack, own.Count + k) : new Job(Errand.Hold);
+                return k >= 0 ? new Job(Errand.Attack, own.Count + k, Manner: o.Manner) : new Job(Errand.Hold);
             case { Kind: SpaceOrderKind.Escort } o:
                 int j = own.FindIndex(x => x.Id == o.Target);
                 return j >= 0 ? new Job(Errand.Follow, j) : new Job(Errand.Hold);
@@ -148,6 +148,17 @@ public sealed partial class ComputerAdmiral
     {
         foreach (var f in Near(s, foes)) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id));
         if (Picture.Drifts(s)) yield break;
+        // the other manners only at the one it is at already, or at the nearest: they are ways to go about it, not other targets. rule: m7-space-battle §23
+        if (_d.Manners && !s.Class.Small)
+        {
+            var at = s.Order is { Kind: SpaceOrderKind.Attack } o && foes.Find(f => f.Id == o.Target && f.Seen) is { } had ? had : Near(s, foes).FirstOrDefault();
+            if (at != null)
+            {
+                var job = new Job(Errand.Attack, own.Count + foes.IndexOf(at));
+                yield return (job with { Manner = AttackManner.KeepAway }, SpaceOrder.Attack(s.Id, at.Id, AttackManner.KeepAway));
+                if (!s.TooSlow && s.Class.TopSpeed > at.Class.TopSpeed) yield return (job with { Manner = AttackManner.FromBehind }, SpaceOrder.Attack(s.Id, at.Id, AttackManner.FromBehind));
+            }
+        }
         if (s.Class.Small)
         {
             for (int j = 0; j < own.Count; j++) if (!own[j].Class.Small) yield return (new Job(Errand.Follow, j), SpaceOrder.Escort(s.Id, own[j].Id, Place(s, own[j])));

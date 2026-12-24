@@ -1,0 +1,117 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>This part: nobody is in sight. Its ships spread out over what nobody has looked at, where the enemy could have got to; after a while the big ones go to the middle. rule: m7-space-battle §30.8</summary>
+public sealed partial class ComputerAdmiral
+{
+    private const long GridMm = 1_800_000;         // the field in squares of this size
+    private const int SightPercent = 80;           // a place this near, of what the ship sees at the most, has been looked at
+    private const int MiddleS = 60, SweepS = 100;  // so long after nobody was seen: to the middle; and on from there
+    private const long MiddleMm = 1_800_000;       // the middle is reached
+    private const long ApartMm = 3_500_000;        // two that search keep so far apart
+    private const int StaleS = 200;                // longer ago than this makes no difference
+    private const long LookRockMm = 150_000;       // behind a rock of this size a ship is not seen
+    private const int PerKm = 9, NotThere = 60;    // points: what a kilometre of way costs, and a place where nobody can be yet
+
+    private int _quietSince;
+    private (long X, long Y)[] _squares = Array.Empty<(long, long)>();
+    private int[] _lookedAt = Array.Empty<int>();
+    private readonly SortedDictionary<int, int> _square = new(); // by ship: the square it goes to
+
+    private void Search()
+    {
+        if (_p.Tick % StepTicks != 1) return;
+        if (_p.Seen.Count > 0 && Quiet == 0) { Chase(); return; }
+        if (_squares.Length == 0) Squares();
+        LookAround();
+        var sent = new List<(long X, long Y)>();
+        bool middle = Quiet >= MiddleS && _p.Big.Count > 0;
+        if (middle && Quiet >= SweepS && _p.Big.Exists(s => Picture.Far(s.Motion, (0, 0)) < MiddleMm)) _middleDone = true;
+        int nth = 0;
+        foreach (var s in middle ? _p.Big.Concat(_p.Small) : _p.Small.Concat(_p.Big))
+        {
+            if (Picture.Drifts(s)) continue;
+            if (middle && !_middleDone && !s.Class.Small)
+            {
+                int h = SpaceMath.Turn / Math.Max(1, _p.Big.Count) * nth++;
+                long r = _p.Big.Count == 1 ? 0 : BesideMm;
+                var to = Spot(s.Class, (SpaceMath.Scale(r, SpaceMath.Sin(h)), SpaceMath.Scale(r, SpaceMath.Cos(h))));
+                Send(s, to, null); sent.Add(to);
+                continue;
+            }
+            int q = Square(s, sent);
+            _square[s.Id] = q; sent.Add(_squares[q]);
+            Send(s, Spot(s.Class, _squares[q]), null);
+        }
+    }
+
+    private bool _middleDone;
+
+    /// <summary>For so many seconds nobody has been in sight.</summary>
+    private int Quiet => (_p.Tick - Math.Max(_seenAt, 0)) / 10;
+
+    /// <summary>Somebody is in sight but not in reach: everybody who has nothing better to do goes there.</summary>
+    private void Chase()
+    {
+        _square.Clear(); _middleDone = false;
+        foreach (var s in _p.Own)
+        {
+            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Attack && _p.Foe(s.Order.Target) is { Seen: true }) continue;
+            if (Nearest(s) is { } f) { _sentTo.Remove(s.Id); Give(SpaceOrder.Attack(s.Id, f.Id)); }
+        }
+    }
+
+    private void Squares()
+    {
+        long most = _p.View.Scene.RadiusMm - 2 * EdgeSpareMm;
+        var all = new List<(long, long)>();
+        for (long x = -most / GridMm * GridMm; x <= most; x += GridMm)
+            for (long y = -most / GridMm * GridMm; y <= most; y += GridMm)
+                if (SpaceMath.Length(x, y) <= most && _p.View.Scene.RockCircles.All(r => SpaceMath.Length(r.X - x, r.Y - y) > r.R)) all.Add((x, y));
+        _squares = all.ToArray();
+        _lookedAt = new int[_squares.Length];
+        Array.Fill(_lookedAt, -StaleS * 10);
+    }
+
+    private void LookAround()
+    {
+        for (int i = 0; i < _squares.Length; i++)
+            foreach (var s in _p.Own)
+            {
+                if (Picture.Far(s.Motion, _squares[i]) * 100 > (long)s.Class.SightMm * SightPercent || Behind(s.Motion, _squares[i])) continue;
+                _lookedAt[i] = _p.Tick;
+                break;
+            }
+    }
+
+    /// <summary>A rock lies between the two.</summary>
+    private bool Behind(in Motion m, (long X, long Y) p)
+    {
+        long dx = p.X - m.Xmm, dy = p.Y - m.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+        foreach (var r in _p.View.Scene.RockCircles)
+        {
+            if (r.R < LookRockMm) continue;
+            long rx = r.X - m.Xmm, ry = r.Y - m.Ymm, along = (rx * (dx / 1000) + ry * (dy / 1000)) / (d / 1000);
+            if (along <= 0 || along >= d) continue;
+            if (Math.Abs(rx * (dy / 1000) - ry * (dx / 1000)) / (d / 1000) < r.R) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The square this ship looks at next: long not seen, near, where an enemy could be by now, and not where a friend goes. rule: m7-space-battle §30.8</summary>
+    private int Square(ShipView s, List<(long X, long Y)> sent)
+    {
+        if (_square.TryGetValue(s.Id, out int had) && _p.Tick - _lookedAt[had] > StepTicks * 2 && s.Order?.Kind == SpaceOrderKind.Move) return had;
+        int best = 0; long most = long.MinValue;
+        for (int i = 0; i < _squares.Length; i++)
+        {
+            var q = _squares[i];
+            long points = Math.Min(StaleS, (_p.Tick - _lookedAt[i]) / 10) - Picture.Far(s.Motion, q) / 1_000_000 * PerKm;
+            bool there = _p.Foes.Count == 0;
+            foreach (var f in _p.Foes) there |= Picture.Far(f.M, q) < GridMm + (_p.Tick - f.SeenAt) * f.Class.TopSpeed / 1000;
+            if (!there) points -= NotThere;
+            foreach (var o in sent) if (SpaceMath.Length(o.X - q.X, o.Y - q.Y) < ApartMm) points -= StaleS;
+            if (points > most) (best, most) = (i, points);
+        }
+        return best;
+    }
+}

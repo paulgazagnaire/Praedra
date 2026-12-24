@@ -39,7 +39,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         _p = new Picture(side);
     }
 
-    internal ComputerAdmiral(int side, AdmiralDials dials, ulong number) : this(side, AdmiralGrade.Hard, number) => _d = dials;
+    public ComputerAdmiral(int side, AdmiralDials dials, ulong number) : this(side, AdmiralGrade.Hard, number) => _d = dials;
 
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
@@ -60,6 +60,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         _left = false;
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
+        if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
         return _orders.ToArray();
     }
@@ -72,8 +73,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         foreach (var s in _p.Spent) if (s.Order?.Kind != SpaceOrderKind.Retreat) Away(s); // a ship without a gun has nothing to do here
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         if (!_planned) { _planned = true; ChoosePlan(); }
-        if (_stage != Stage.Fight && Contact()) _stage = Stage.Fight;
+        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
+        if (Plan == AdmiralPlan.Raid) return;
         if (_stage == Stage.Approach) Approach();
         else if (_stage == Stage.Search) Search();
         else Told();

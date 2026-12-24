@@ -30,6 +30,8 @@ public sealed record AdmiralDials
     public int CollectiveKeepTicks { get; init; } = 100;
     /// <summary>Another order must be better by this much, in hundredths of a point of cost, or the old one stands.</summary>
     public int Margin { get; init; } = 60;
+    /// <summary>It also keeps away, and works its way to a stern. rule: m7-space-battle §23</summary>
+    public bool Manners { get; init; } = true;
     /// <summary>It knows more than one plan.</summary>
     public bool Plans { get; init; } = true;
     /// <summary>It uses what single classes can do: fields, hold beams, squadrons on orders of their own.</summary>
