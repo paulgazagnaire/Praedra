@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
@@ -27,14 +28,22 @@ public class SpaceAttackTests
         }
         Assert.InRange(off, 0, 3);
         Assert.InRange(longest, 0, 100);
-        Assert.InRange(near, 1550 * M, 1750 * M); // pressed on to about 70% of good range
+        Assert.InRange(near, 1180 * M, 1400 * M); // pressed on to about 55% of good range
+    }
 
-        // T47: the Rake comes to 1.5 km; the Mandate backs away with its bow on it
+    // m7-space-battle T47: with a back-off limit of 70% the Rake comes to 1.5 km; the Mandate backs away with its bow on it
+    [Fact]
+    public void TheMandateBacksAwayWithItsBowOnTheTarget()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(new SpaceStart("Mandate", 0, -3 * Km, 40 * Deg), new SpaceStart("Rake", 0, 3 * Km, 90 * Deg)) }, SpaceFights.With(p => p with { BackOffPercent = 70, Guns = false, Fog = false }), 1);
+        SpaceShip hand = b.Ships[0], enemy = b.Ships[1];
+        b.Submit(SpaceOrder.Attack(0, 1));
+        for (int t = 1; t <= 1500; t++) b.Step();
         b.Submit(SpaceOrder.Move(1, (0, hand.Motion.Ymm + 1500 * M)));
         long nearest = long.MaxValue;
         for (int t = 1; t <= 1200; t++) { b.Step(); nearest = Math.Min(nearest, Away(hand.Motion, enemy.Motion)); Assert.InRange(NoseOff(hand, enemy), 0, 10); }
         Assert.True(nearest < 1700 * M);
-        Assert.InRange(Away(hand.Motion, enemy.Motion), 1630 * M, 2333 * M);
+        Assert.InRange(Away(hand.Motion, enemy.Motion), 1500 * M, 2333 * M);
         Assert.InRange(NoseOff(hand, enemy), 0, 1);
     }
 
@@ -115,7 +124,7 @@ public class SpaceAttackTests
         Assert.True(met[2] && met[3]);
     }
 
-    // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene
+    // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene. A small ship flies at its target, breaks off and comes in again
     [Theory]
     [InlineData("Mandate", "Rake")]
     [InlineData("Writ", "Rake")]
@@ -124,6 +133,7 @@ public class SpaceAttackTests
     public void ToldApartByTheWayTheyMove(string name, string target)
     {
         var c = Sheet[name];
+        bool small = name == "Writ";
         var rng = new GameRng(51);
         int inReach = 0, asItShould = 0;
         for (int k = 0; k < 50; k++)
@@ -138,10 +148,10 @@ public class SpaceAttackTests
                 if (Away(s.Motion, b.Ships[1].Motion) > c.GoodRangeMm) continue;
                 inReach++;
                 int off = NoseOff(s, b.Ships[1]);
-                if (c.SideOn ? off > 45 && s.Motion.Speed > c.TopSpeed / 2 : off <= 20) asItShould++;
+                if (c.SideOn ? off > 45 && s.Motion.Speed > c.TopSpeed / 2 : small ? s.Motion.Speed > c.TopSpeed / 2 : off <= 20) asItShould++;
             }
         }
-        Assert.True(inReach > 50 * 300, $"{inReach} ticks in range");
+        Assert.True(inReach > 50 * (small ? 150 : 300), $"{inReach} ticks in range");
         Assert.True(asItShould * 100 >= 80 * inReach, $"{asItShould * 100 / inReach}% of {inReach} ticks");
     }
 

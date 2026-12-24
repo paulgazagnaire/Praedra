@@ -41,6 +41,8 @@ public sealed class SpaceClass
     public required ImmutableArray<SpaceTurret> Turrets { get; init; }
     /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
     public required ImmutableArray<SpaceBattery> Batteries { get; init; }
+    /// <summary>A small ship: none of its guns hurts a shield. rule: m7-space-battle §10.7</summary>
+    public bool Small => Batteries.All(b => b.Gun == GunKind.Ciws);
 }
 
 /// <summary>The classes that have flight data, by name. rule: m7-space-battle §3, §Numbers</summary>

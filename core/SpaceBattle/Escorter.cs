@@ -49,17 +49,29 @@ internal struct Escorter
     private const int JetTime = 10;             // the jets take an error out in a second
     private const int RollBelowPercent = 60;    // of the way it keeps in a turn: slower than this the engines light for it
     private const long CircleMm = 400_000;      // beside a friend that hardly moves it circles round its place this far from it
+    private const int BendBelowPercent = 150;   // of its least speed: faster than this a small ship brakes in a turn,
+    private const int BendAbovePercent = 70;    // slower than this it has no way to bend: it gets under way first
+    private const int BendPercent = 100;        // slower it pushes across its way, with this share of its speed as the error to take out
+    private const int DartOverPercent = 105;    // of its least speed: so fast a small ship circles round its place
+    private const int WeavePercent = 5;         // of that speed: when its place moves faster than this it does not circle, it flies with it and weaves,
+    private const int WithPercent = 45;         // and with a place faster than this part of its top speed it flies straight
+    private const int TurnBackPercent = 200;    // of a quarter turn of its nose: so long before it is abeam of its place it turns back
+    private const int DartTurnPercent = 80;     // of the room that its nose needs for a turn at that speed: the circle
 
     private readonly SpaceClass _c;
     private readonly SpaceParams _p;
-    private readonly long _top, _push, _way;
+    private readonly long _top, _push, _way, _circle;
+    private readonly bool _darts;
     private readonly Post _post;
     public Burners B;
 
-    public Escorter(SpaceClass c, SpaceParams p, int engineHits, Post post, Burners b)
+    public Escorter(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, Post post, Burners b)
     {
         _c = c; _p = p; B = b; _post = post;
-        _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits); _way = _top * p.WayPercent / 100;
+        _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits); _way = _top * wayPercent / 100;
+        _darts = wayPercent > p.WayPercent;
+        // a quarter turn of the nose on a quarter of the circle: two thirds of the speed times the time
+        _circle = _darts ? Math.Max(CircleMm, _way * DartOverPercent / 100 * c.QuarterTicks * 2 / 3 / 1000 * DartTurnPercent / 100) : CircleMm;
     }
 
     public void Steer(in Motion m, Mover escorted, Mover? threat, int k, out Thrust thrust, out int nose)
@@ -73,29 +85,28 @@ internal struct Escorter
         if (Math.Abs(round) > RoundStep * SpaceMath.Degree) { side = SpaceMath.Wrap((long)here + Math.Sign(round) * RoundStep * SpaceMath.Degree); far = far * WidePercent / 100; }
         long dx = friend.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(side)) - m.Xmm, dy = friend.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(side)) - m.Ymm, d = SpaceMath.Length(dx, dy);
         long wx, wy;
-        if (friend.Speed * 2 < _way && far == _post.FarMm && d < 2 * CircleMm && escorted.At(k + SoonTicks).Speed * 2 < _way)
+        if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), far == _post.FarMm, dx, dy, d, out wx, out wy);
+        else if (friend.Speed * 2 < _way && far == _post.FarMm && d < 2 * CircleMm && escorted.At(k + SoonTicks).Speed * 2 < _way)
         {
             // clockwise round its place, and out or in to the circle
             long off0 = Math.Max(1, d), tight = Math.Clamp(CircleMm - d, -CircleMm, CircleMm) * _way / CircleMm;
             wx = friend.VX + (-dy * _way - dx * tight) / off0; wy = friend.VY + (dx * _way - dy * tight) / off0;
         }
+        else if (threat == null && _top < escorted.Class.TopSpeed)
+        {
+            // slower than its friend: to where its place will be in a minute, else the friend overtakes it
+            var (lx, ly) = _post.At(escorted, null, k + LeadTicks);
+            wx = (lx - m.Xmm) * 1000 / LeadTicks; wy = (ly - m.Ymm) * 1000 / LeadTicks;
+        }
         else
         {
-            if (threat == null && _top < escorted.Class.TopSpeed)
-            {
-                // slower than its friend: to where its place will be in a minute, else the friend overtakes it
-                var (lx, ly) = _post.At(escorted, null, k + LeadTicks);
-                wx = (lx - m.Xmm) * 1000 / LeadTicks; wy = (ly - m.Ymm) * 1000 / LeadTicks;
-            }
-            else
-            {
             // as fast as its place moves, and on top of that as much toward it as the brakes can take back in time
             long close = Math.Min(_top, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * d * 1000));
             var (ax, ay) = _post.At(escorted, threat, k);
             var (bx, by) = _post.At(escorted, threat, k + PaceTicks);
             wx = (bx - ax) * 1000 / PaceTicks + (d == 0 ? 0 : dx * close / d); wy = (by - ay) * 1000 / PaceTicks + (d == 0 ? 0 : dy * close / d);
-            }
         }
+        if (_darts && threat != null) Bend(m, ref wx, ref wy);
         long w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; }
         long ex = wx - m.VX, ey = wy - m.VY, off = SpaceMath.Length(ex, ey), v = m.Speed;
@@ -126,5 +137,54 @@ internal struct Escorter
         if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!aimed || lack * 100 < _top * OffPercent)) Pilot.Dark(ref B.Main, ref B.MainTicks); }
         else if (aimed && lack * 100 > _top * OnPercent && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
         if (B.Main) thrust = thrust with { Main = Math.Clamp(lack / 5, _push / 10, _push) };
+    }
+
+    /// <summary>
+    /// The speed a small ship wants in a fight: toward its place as fast as it can, and once there round it in a circle that moves with the place. It never asks
+    /// for less than its least speed: what the place itself does not need goes into the circle. rule: m7-space-battle §8 (Escort), §10.7
+    /// </summary>
+    private readonly void Dart(in Motion m, (long X, long Y) a, (long X, long Y) b, bool there, long dx, long dy, long d, out long wx, out long wy)
+    {
+        long px = (b.X - a.X) * 1000 / PaceTicks, py = (b.Y - a.Y) * 1000 / PaceTicks, p = SpaceMath.Length(px, py), v = _way * DartOverPercent / 100;
+        d = Math.Max(1, d);
+        if (there && d < 2 * _circle && p * 100 > v * WeavePercent)
+        {
+            // its place moves on: with it, and what that leaves of its least speed goes to and fro across the way
+            long ux = px * 1000 / p, uy = py * 1000 / p, ahead = (dx * ux + dy * uy) / 1000, right = (dx * uy - dy * ux) / 1000, over = (m.VX * uy - m.VY * ux) / 1000;
+            long along = Math.Clamp(p + Close(ahead), v / 2, _top), across = along >= v ? 0 : SpaceMath.Root(v * v - along * along);
+            // it turns back in time: its nose needs that long to come round
+            if (p * 100 >= _top * WithPercent) across = Close(right);
+            else across = right - over * (_c.QuarterTicks * TurnBackPercent / 100) / 1000 >= 0 ? across : -across;
+            wx = (ux * along + uy * across) / 1000; wy = (uy * along - ux * across) / 1000;
+            return;
+        }
+        long gx = dx * 1000 / d, gy = dy * 1000 / d;
+        if (there && d < 2 * _circle)
+        {
+            // the way round that it is on already
+            int turn = dx * (m.VY - py) - dy * (m.VX - px) > 0 ? 1 : -1;
+            long tight = Math.Clamp(_circle - d, -_circle, _circle) * 1000 / _circle;
+            gx = (turn * -dy - dx * tight / 1000) * 1000 / d; gy = (turn * dx - dy * tight / 1000) * 1000 / d;
+            long g = Math.Max(1, SpaceMath.Length(gx, gy));
+            gx = gx * 1000 / g; gy = gy * 1000 / g;
+        }
+        else v = Math.Max(v, Math.Min(_top, SpaceMath.Length(px + gx * _top / 1000, py + gy * _top / 1000)));
+        // so much along the way round that the whole is as fast as wanted
+        long with = (px * gx + py * gy) / 1000, more = p >= v ? 0 : SpaceMath.Root(with * with + v * v - p * p) - with;
+        wx = px + gx * more / 1000; wy = py + gy * more / 1000;
+    }
+
+    /// <summary>So fast toward a place that the brakes can take it back in time.</summary>
+    private readonly long Close(long mm) => Math.Sign(mm) * Math.Min(_top / 2, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Abs(mm) * 1000));
+
+    /// <summary>A small ship turns round without slowing down to a stop: it asks for a push across its way until that leads where it wants to go. rule: m7-space-battle §10.7</summary>
+    private readonly void Bend(in Motion m, ref long wx, ref long wy)
+    {
+        long v = m.Speed, w = SpaceMath.Length(wx, wy);
+        if (w == 0 || v * 100 > _way * BendBelowPercent || v * 100 < _way * BendAbovePercent) return;
+        long along = (wx * m.VX + wy * m.VY) / v, across = (wx * m.VY - wy * m.VX) / v; // plus = to the right
+        if (along * 2 > w) return; // within 60 degrees
+        long side = (across >= 0 ? 1 : -1) * Math.Min(v * BendPercent / 100, _top);
+        wx = m.VX + m.VY * side / v; wy = m.VY - m.VX * side / v;
     }
 }

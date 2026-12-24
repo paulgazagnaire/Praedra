@@ -80,9 +80,9 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 15869729795038876205;
+    private const ulong BattleHash = 8000265807847035157;
 
-    // m7-space-battle T63: with an enemy in sight a Wasp stays by its place beside a Rake that flies and turns. Eight flights with other starts together:
+    // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
     [Fact]
     public void AnEscortStaysByItsPlace()
@@ -104,7 +104,7 @@ public class SpaceEndTests
             }
         }
         off.Sort();
-        Assert.True(off[off.Count / 2] < 400 && off[off.Count * 9 / 10] < 1500, $"half the time within {off[off.Count / 2]} m of its place, nine tenths within {off[off.Count * 9 / 10]}, at most {off[^1]}");
+        Assert.True(off[off.Count / 2] < 650 && off[off.Count * 9 / 10] < 1500, $"half the time within {off[off.Count / 2]} m of its place, nine tenths within {off[off.Count * 9 / 10]}, at most {off[^1]}");
     }
 
     // m7-space-battle T79: a ship with working engines and an order keeps moving; one that is boxed in turns on the spot for a while, but not for good
