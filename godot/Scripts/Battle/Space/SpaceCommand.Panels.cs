@@ -42,7 +42,7 @@ public partial class SpaceCommand
                 var mid = Mid + away * (from + 7 + n * 7); Line(1, Look.AccentDeep); if (left < 1) { var gone = left <= 0 ? Ui.Danger : Ui.Warn; Line(1, gone); Line(left, Look.AccentDeep); } Line(left * ready, aims ? Ui.You : Look.Accent);
                 void Line(float share, Color ink) { if (share > 0.01f) DrawLine(mid - along * (Bar / 2 * share), mid + along * (Bar / 2 * share), ink, wide); }
             }
-            float y = 4; foreach (var (name, state) in Parts) { DrawRect(new Rect2(184, y, 152, 32), Look.Band); DrawRect(new Rect2(184.5f, y + 0.5f, 151, 31), state == 0 ? Look.Line : state == 1 ? Ui.Warn : Ui.Danger, false, 1); DrawString(Ui.WinFace, new Vector2(194, y + 24), name, HorizontalAlignment.Left, -1, Letters, state == 0 ? Look.Muted : state == 1 ? Ui.Warn : Ui.Danger); y += 37; }
+            float y = 4; foreach (var (name, state) in Parts) { var lamp = state == 0 ? Look.AccentDeep : state == 1 ? Ui.Warn : Ui.Danger; DrawRect(new Rect2(188, y + 11, 10, 10), lamp); DrawString(Ui.WinFace, new Vector2(208, y + 24), name, HorizontalAlignment.Left, -1, Letters, state == 0 ? Look.Muted : lamp); y += 37; } // a word with a lamp: nothing to press
         }
     }
 
@@ -61,6 +61,8 @@ public partial class SpaceCommand
 
     /// <summary>What the field shows (check O7): three switches.</summary>
     bool _sights = true, _circles = true, _ways = true;
+    /// <summary>For the check: the field without a single line.</summary>
+    public void Bare() => _sights = _circles = _ways = false;
 
     void Panels()
     {
@@ -74,7 +76,7 @@ public partial class SpaceCommand
         var box = new VBoxContainer { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(PanelWide, 0) }; box.AddThemeConstantOverride("separation", 0); _panel = Framed(box); AddChild(_panel);
         var head = new MarginContainer(); head.AddThemeConstantOverride("margin_left", 12); head.AddThemeConstantOverride("margin_top", 6); var words = new VBoxContainer(); words.AddThemeConstantOverride("separation", 0); words.AddChild(_name = Look.Words("", 32, Look.Text)); words.AddChild(_state = Look.Words("", Letters, Look.Muted)); head.AddChild(words); box.AddChild(head);
         box.AddChild(_marks = new SystemMarks { CustomMinimumSize = new Vector2(PanelWide, 122), MouseFilter = MouseFilterEnum.Ignore });
-        var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys);
+        var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 8); var room2 = new MarginContainer(); foreach (string side in new[] { "left", "right", "bottom" }) room2.AddThemeConstantOverride("margin_" + side, 12); room2.AddChild(keys); box.AddChild(room2);
         Order("Stop", Key.X, () => Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray())); Order("Back up", Key.B, () => _backing = !_backing); Order("Defensive", Key.V, Behave);
         var shows = new HBoxContainer(); shows.AddThemeConstantOverride("separation", 0); box.AddChild(shows); Switch("Sight", () => _sights = !_sights, () => _sights); Switch("Guns", () => _circles = !_circles, () => _circles); Switch("Ways", () => _ways = !_ways, () => _ways);
         _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 306;
@@ -88,14 +90,20 @@ public partial class SpaceCommand
         }
         void Order(string text, Key key, Action press)
         {
-            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2(PanelWide / 3f, 64), MouseDefaultCursorShape = CursorShape.PointingHand, ToggleMode = false }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters);
-            foreach (var (state, bg, ink) in new[] { ("normal", Look.Bg, Look.Muted), ("hover", Look.CellHover, Look.Text), ("pressed", Look.Band, Look.Text), ("hover_pressed", Look.Band, Look.Text) }) { b.AddThemeStyleboxOverride(state, Look.Box(bg, Look.Line, 0, 1, 1, 0)); b.AddThemeColorOverride(state == "normal" ? "font_color" : "font_" + state + "_color", ink); } b.Pressed += press; keys.AddChild(b); _buttons[text] = b;
+            var b = new Button { Text = text + "\n" + TacticalLook.KeyLabel(key), FocusMode = FocusModeEnum.None, CustomMinimumSize = new Vector2((PanelWide - 40) / 3f, 60), ClipText = true, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeConstantOverride("line_spacing", -2); b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters);
+            Lit(b, false); b.Pressed += press; keys.AddChild(b); _buttons[text] = b;
         }
         Control Framed(Control inside) { var p = new PanelContainer { MouseFilter = MouseFilterEnum.Stop }; p.AddThemeStyleboxOverride("panel", Look.Box(Look.Bg, Look.Line, 1, 1, 1, 1)); p.AddChild(inside); return p; }
     }
 
+    /// <summary>A square button as in the other windows; lit: in blue, because this is what is on.</summary>
+    static void Lit(Button b, bool lit)
+    {
+        foreach (var (state, bg, ink, edge) in new[] { ("normal", Look.ButtonFill, Look.Muted, Look.Soft), ("hover", Look.Line, Look.Text, Look.Muted), ("pressed", Look.Band, Look.Text, Look.Text), ("hover_pressed", Look.Band, Look.Text, Look.Text) }) { b.AddThemeStyleboxOverride(state, Look.Box(bg, lit ? Ui.You : edge, 1, 1, 1, 1)); b.AddThemeColorOverride(state == "normal" ? "font_color" : "font_" + state + "_color", lit ? Ui.You : ink); }
+    }
+
     /// <summary>Everything written grows with the height of the picture, so that it stays as large as on 810 points.</summary>
-    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _list.Scale = _panel.Scale = _strip.Scale = Vector2.One * k; }
+    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _list.Scale = _panel.Scale = _strip.Scale = Vector2.One * k; var w = GetWindow().Size; _s.Readable(73f * w.Y / w.X, Open); } // 73: letters are 0.44 of a name's line, a sixtieth of the picture's height at least
     float Tall => Math.Max(0.5f, GetViewportRect().Size.Y / 810);
 
     void Lists()
@@ -107,29 +115,41 @@ public partial class SpaceCommand
         }
         var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null; if (one != null)
         {
-            Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  Shield {one.Shield / 1000}/{one.Class.ShieldMilli / 1000}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
-            string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; if (_backs != _backing) { _backs = _backing; _buttons["Back up"].AddThemeColorOverride("font_color", _backing ? Ui.You : Look.Muted); }
+            Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  {ShieldWords(one)}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
+            string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; bool backs = _backing || OrderOf(one.Id)?.Kind == Rules.SpaceOrderKind.Back; if (_backs != backs) Lit(_buttons["Back up"], _backs = backs);
         }
-        string help = Help(); if (_help.Text != help) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; _strip.Position = new Vector2((Size.X - _strip.Size.X * _strip.Scale.X) / 2, 16);
+        string help = Help(); if (_help.Text != help) { _help.Text = help; _strip.Size = Vector2.Zero; } _strip.Visible = help != ""; Under();
+        // between the list and the panel; when there is no room for one line, it takes two
+        void Under()
+        {
+            float k = Tall, from = 16 + (ListWide + 2) * k + 12, to = Size.X - 16 - (PanelWide + 2) * k - 12, most = (to - from) / k - 34, wide = Ui.WinFace.GetStringSize(help, HorizontalAlignment.Left, -1, Letters).X; var mode = wide > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+            if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round();
+        }
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
-    const string Tap = "Tap with two fingers (or right click)";
+    const string Tap = "Two-finger tap (or right click)";
     string Help()
     {
-        if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
-        if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !Mine(_under)) return $"{Tap}: attack the {_log.Ships[_under].Class}."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
+        if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (_overPanel) return ""; if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : $" {Tap}: attack it.")}";
+        if (!_host.Paused) return _real < _hintUntil && !_right ? "Press with two fingers and hold to see the way first." : ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
+        if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
-        return !_begun ? $"{Tap} where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. With Shift: one more waypoint.";
+        return !_begun ? $"Tap with two fingers (or right click) where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. Shift: one more waypoint.";
     }
     bool _backs;
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
 
     int _marked = -1;
+    /// <summary>The shield in the panel: how much there is, or in how many seconds it comes back if nothing hits the ship until then. That is what a rock is good for (review 56).</summary>
+    string ShieldWords(Rules.ShipView s) => s.Shield > 0 || s.Class.ShieldMilli == 0 ? $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}" : s.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken ? "Shield gone" : BackAt(s.Id) is int t ? $"Shield back in {Math.Max(1, (t - _view.Tick + 9) / 10)} s" : "Shield down";
+    /// <summary>Until ShipView says it: the tick in which a shield begins to come back, from the last hit that was seen. rule: m7-space-battle §12.7</summary>
+    int? BackAt(int ship) { if (!_hit.TryGetValue(ship, out int t)) return null; var p = _view.Data.Params; t = Math.Max(t + (p.VolleyFire ? p.ShieldPauseVolleyTicks : p.ShieldPauseTicks), _view.Tick + 1); return (t + 9) / 10 * 10; }
+    readonly Dictionary<int, int> _hit = new();
     static (string, int)[] Systems(Rules.ShipView s)
     {
         int Of(Rules.SpaceSystem w) => s.Systems[(int)w]; int State(int hits, bool gone) => gone ? 2 : hits > 0 ? 1 : 0;
-        return [("Shield", State(Of(Rules.SpaceSystem.ShieldGen), s.Shield == 0)), ("Engines", State(Of(Rules.SpaceSystem.Engines), (s.State & 4) != 0)), ("Jump drive", State(Of(Rules.SpaceSystem.Jump), false))];
+        return [("Shield", State(Of(Rules.SpaceSystem.ShieldGen), Of(Rules.SpaceSystem.ShieldGen) >= Rules.SpaceDamage.Broken)), ("Engines", State(Of(Rules.SpaceSystem.Engines), (s.State & 4) != 0)), ("Jump drive", State(Of(Rules.SpaceSystem.Jump), false))];
     }
 
     /// <summary>For every battery the share of its shells that is left and how near the next shot is. A side's guns fire one after the other, so its bar fills and empties with every turn.</summary>

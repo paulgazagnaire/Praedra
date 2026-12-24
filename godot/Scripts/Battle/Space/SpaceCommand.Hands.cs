@@ -19,12 +19,13 @@ public partial class SpaceCommand
     bool _backing; // the next click gives the order to back up
     /// <summary>What the left button has taken hold of.</summary>
     enum Grip { None, Box, End, Look, Point }
-    Grip _grip; int _gripShip, _gripPoint;
+    Grip _grip; int _gripShip, _gripPoint; Vector3 _gripOff;
 
     public IReadOnlyList<int> Chosen => _chosen;
     /// <summary>For the checks: what the pointer rests on, the place on the field under a point of the picture, where the end of a ship's way, its chevron and its waypoints are, and the way that is shown for it.</summary>
-    public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public float Metres => Pixel(); public bool Covered(Vector2 p) => _list.GetGlobalRect().Grow(4).HasPoint(p) || _panel.Visible && _panel.GetGlobalRect().Grow(4).HasPoint(p); public Vector2 ButtonAt(string name) => _buttons[name].GetGlobalRect().GetCenter(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
-    void Choose(IEnumerable<int> ids, bool add = false) { if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Mine(i)) _chosen.Add(i); _backing = false; if (_eye.Follows) Follow(); }
+    public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public bool Covered(Vector2 p) => _list.GetGlobalRect().Grow(4).HasPoint(p) || _panel.Visible && _panel.GetGlobalRect().Grow(4).HasPoint(p); public Vector2 ButtonAt(string name) => _buttons[name].GetGlobalRect().GetCenter(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
+    void Choose(IEnumerable<int> ids, bool add = false) { if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Mine(i)) _chosen.Add(i); _backing = false; if (_eye.Follows) Follow(); if (_begun && !_host.Paused && _chosen.Count > 0 && _hints < 3) { _hints++; _hintUntil = _real + 6; } }
+    int _hints; float _hintUntil; // the first three ships chosen in a running battle: how to see the way before the order
     bool Mine(int ship) => _log.Ships[ship].Hand && _view.Ship(ship) != null;
 
     // ---------------------------------------------------------------- what lies under the pointer
@@ -32,6 +33,11 @@ public partial class SpaceCommand
     /// <summary>The place on the field under a point of the picture.</summary>
     Vector3 Ground(Vector2 p) { var from = _s.Cam.ProjectRayOrigin(p); var way = _s.Cam.ProjectRayNormal(p); return from + way * (-from.Y / Math.Min(-1e-3f, way.Y)); }
     Vector2 Screen(Vector3 at) => _s.Cam.UnprojectPosition(at);
+    /// <summary>In the picture and not under a panel.</summary>
+    bool Open(Vector3 at)
+    {
+        var size = GetViewportRect().Size; var p = Screen(at); var on = p * Size / size; return p.X > 8 && p.Y > 8 && p.X < size.X - 8 && p.Y < size.Y - 8 && !_list.GetGlobalRect().HasPoint(on) && !(_panel.Visible && _panel.GetGlobalRect().HasPoint(on)) && !(_strip.Visible && _strip.GetGlobalRect().HasPoint(on));
+    }
     Vector3 Towards(Vector3 at) => _s.Cam.Position - at;
     /// <summary>A ship can be touched while the player's side sees it, and not longer: a fading picture of a lost enemy is no ship.</summary>
     bool Here(SpaceShip s) => s.Node.Visible && _view.Ship(s.Index) != null;
@@ -106,10 +112,10 @@ public partial class SpaceCommand
     /// <summary>The left button goes down: on the end of a way, its chevron or a waypoint of a chosen ship it takes hold of it, elsewhere it begins a box.</summary>
     (Grip Grip, int Ship, int Point) Hold(Vector2 p)
     {
-        const float Room = 15; foreach (int s in _chosen)
+        _gripOff = default; foreach (int s in _chosen)
         {
-            if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (Screen(end.At).DistanceTo(p) < Room && Under(p) < 0) return (Grip.End, s, -1);
-            if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
+            if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
+            if (Under(p) is int on && (on < 0 || on == s) && OnEnd(s, end, p)) { _gripOff = end.At - Ground(p); return (Grip.End, s, -1); } // anywhere on the outline; it does not jump to the pointer
         }
         return (Grip.Box, -1, -1);
     }
@@ -133,7 +139,13 @@ public partial class SpaceCommand
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (_s == null || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (!Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+        if (_s == null || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
+    bool Sign(Key k)
+    {
+        if (k is Key.Minus or Key.KpSubtract) _eye.Go(across: _eye.Across * 1.5f); else if (k is Key.Equal or Key.Plus or Key.KpAdd) _eye.Go(across: _eye.Across / 1.5f); else return false; return true;
     }
 
     bool Key1(Key k, bool shift)
@@ -145,8 +157,6 @@ public partial class SpaceCommand
             case Key.H or Key.Home: _eye.ShowWhole(); return true;
             case Key.Q: _eye.Go(turn: 55); return true;
             case Key.E: _eye.Go(turn: -55); return true;
-            case Key.Minus: _eye.Go(across: _eye.Across * 1.5f); return true;
-            case Key.Equal: _eye.Go(across: _eye.Across / 1.5f); return true;
             case Key.X: Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); return true;
             case Key.B: _backing = !_backing && _chosen.Count > 0; return true;
             case Key.V: Behave(); return true;

@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (!_c.Ready) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "view" => Looks(), "arrow" => Arrow(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0) { var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         if (!_play.MoveNext() || _picture + 1 >= (_out == null ? _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
         _seen = _c.Pointer.X < 0 ? _at : _c.Pointer; _picture++; _now += Dt; GetViewport().Disable3D = !Kept(_picture); // only the pictures that are kept are drawn
@@ -87,6 +87,21 @@ public partial class SpaceFilm : Control
         var hide = Cover(small, 2, 430); foreach (int i in All(Go(There(hide + new Vector3(700, 0, -300)), 1.0f), Wait(0.7f), Go(There(hide), 0.9f), Wait(0.9f), Click(MouseButton.Right), Wait(0.5f))) yield return i;
         foreach (int i in Go(() => _c.ChevronAt(1), 0.7f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in All(Go(There(hide + new Vector3(900, 0, -500)), 0.9f), Wait(0.4f))) yield return i; Mouse(MouseButton.Left, false); foreach (int i in Wait(0.7f)) yield return i;
         Hit(Key.Space); foreach (int i in All(Wait(2.2f), Pinch(1 / 1.6f, 1.0f), Go(On(0), 0.9f), Click(MouseButton.Left), Wait(0.3f))) yield return i; var lee = Cover(big, 2, 1050); foreach (int i in All(Go(There(lee), 1.2f), Hold(1.6f), Wait(3), Pan(new Vector2(4, 2), 0.8f), Wait(2.5f), Go(On(3), 1), Wait(1.4f), Go(There(Middle()), 1), Pinch(1.35f, 1.2f), Wait(12))) yield return i;
+    }
+
+    /// <summary>One still of the order view: across=2000|10000|15000, ship=0|1 chosen, the pointer on x=,y= of the field (metres) or on ship on=.</summary>
+    IEnumerable<int> Looks()
+    {
+        int ship = (int)F("ship", 0), on = (int)F("on", -1); var at = new Vector3(F("x", 0), 0, -F("y", 0)); foreach (int i in Choose(ship)) yield return i; float across = F("across", 10000); _c.Eye.Set(across < 5000 ? _c.Scene.Ships[ship].Flight.Place(_c.Clock) + new Vector3(F("dx", 0), 0, -F("dy", 0)) : across > 12000 ? Vector3.Zero : Middle(), across, F("turn", 0)); yield return 0; foreach (int i in Go(on >= 0 ? On(on) : There(at), 0.5f)) yield return i; foreach (int i in Wait(4)) yield return i;
+    }
+
+    /// <summary>For review 56: a place is looked for with a hand that does not hurry, a two-finger tap, then the arrow is taken hold of and turned, then the outline is moved. Once in a grey picture.</summary>
+    IEnumerable<int> Arrow()
+    {
+        IEnumerable<int> All(params IEnumerable<int>[] parts) { foreach (var p in parts) foreach (int i in p) yield return i; } var small = new Vector3(-206, 0, 2083); _at = new Vector2(640, 420); foreach (int i in Choose(1)) yield return i; _c.Eye.Set(Middle() + new Vector3(-300, 0, 500), 8000, 0); var hide = Cover(small, 2, 430);
+        foreach (int i in All(Wait(0.3f), Go(There(hide + new Vector3(900, 0, -300)), 0.9f), Go(There(hide + new Vector3(500, 0, 500)), 0.9f), Go(There(hide), 0.9f), Wait(0.4f), Click(MouseButton.Right), Wait(0.5f), Go(() => _c.ChevronAt(1), 0.9f), Wait(0.3f))) yield return i;
+        Mouse(MouseButton.Left, true); yield return 0; foreach (int i in All(Go(There(hide + new Vector3(900, 0, -500)), 1.0f), Wait(0.3f))) yield return i; Mouse(MouseButton.Left, false); foreach (int i in All(Wait(0.4f), Go(() => _c.EndAt(1) + new Vector2(10, 4), 0.6f), Wait(0.2f))) yield return i;
+        Mouse(MouseButton.Left, true); yield return 0; foreach (int i in All(Go(There(hide + new Vector3(-700, 0, 300)), 0.9f), Wait(0.3f))) yield return i; Mouse(MouseButton.Left, false); foreach (int i in Wait(1.2f)) yield return i;
     }
 
     /// <summary>The first look for the Admiral: the way on the screen before the click, the answer to the click, waypoints, the start, an order in the running battle.</summary>
