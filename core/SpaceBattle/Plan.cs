@@ -53,7 +53,7 @@ public sealed class Plan
         {
             Frames = frames, Burners = burners, Start = now, LastBurn = on.LastBurn >= 0 ? keep + on.LastBurn : Array.FindLastIndex(frames, Math.Max(0, keep - 1), f => f.T.Main != 0),
             Astern = keep > 0 ? Astern : on.Astern, Kind = on.Kind, GoalX = on.GoalX, GoalY = on.GoalY, Bold = pieces.Any(p => p.Bold) || keep > 0 && Pieces.IsEmpty && Bold,
-            FirstPoint = before > 0 ? FirstPoint : on.FirstPoint, Passes = Passes[..before].Concat(on.Passes).ToArray(),
+            FirstPoint = before > 0 ? FirstPoint : on.FirstPoint, Passes = Passes[..before].Select(t => Math.Min(t, on.Passes[0])).Concat(on.Passes).ToArray(), // two waypoints in one place: it is never past the first of them later than past the second
             Pieces = pieces,
         };
     }
@@ -213,6 +213,8 @@ internal sealed class Search
     /// <summary>From where the next trial starts; new in every tick.</summary>
     public required PlanRequest Q { get; set; }
     public required List<Circle> Rooms { get; set; }
+    /// <summary>An attack: the clouds in which neither the ship nor its target is count among the rooms. rule: m7-space-battle §10.9</summary>
+    public bool RoundGas { get; set; }
     /// <summary>The trials still to fly; each step flies one at most.</summary>
     public IEnumerator<bool> Work { get; set; } = null!;
     public PlanReason Why { get; init; }

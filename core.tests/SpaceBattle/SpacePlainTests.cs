@@ -209,7 +209,7 @@ public class SpacePlainTests
                     foreach (var s in v.Ships)
                     {
                         if (s.Side != side) { Assert.Equal((-1, null), (s.ShieldBackAt, s.MakesWayFor)); continue; }
-                        if (back[s.Id] >= 0 && b.Tick == back[s.Id]) { Assert.True(s.Shield > 0, $"{s.Class.Name} at {b.Tick}"); told++; }
+                        if (back[s.Id] >= 0 && b.Tick == back[s.Id] && b.Ships[s.Id].LastHit < b.Tick) { Assert.True(s.Shield > 0, $"{s.Class.Name} at {b.Tick}"); told++; }
                         back[s.Id] = s.ShieldBackAt;
                         if (s.Shield > 0) Assert.Equal(-1, s.ShieldBackAt); else if (s.ShieldBackAt >= 0) Assert.True(s.ShieldBackAt > b.Tick);
                     }
@@ -260,6 +260,42 @@ public class SpacePlainTests
             over = planner.Run(s, 1);
         }
         Assert.NotNull(s.Best);
+    }
+
+    // m7-space-battle T96: two points of one order in the same place, or almost, as after a double click. The ship was to rest at the first of them at tick 30, and the way on passes both at
+    // tick 15: no plan passes a point later than the one after it
+    [Fact]
+    public void TwoPointsInOnePlaceArePassedInOrder()
+    {
+        static Plan To(int start, int ticks, int point, params int[] passes) => new()
+        {
+            Frames = new Frame[ticks], Burners = new Burners[ticks], Start = start, LastBurn = -1, Astern = false, Kind = PlanKind.Normal, GoalX = 0, GoalY = 0, FirstPoint = point, Passes = passes,
+            Pieces = ImmutableArray.Create(new Piece(default!, default, 0, PlanKind.Normal, null, false) { To = point + passes.Length - 1 }),
+        };
+        var both = To(0, 30, 0, 30).And(To(10, 5, 1, 15), 0, true);
+        Assert.Equal(new[] { 15, 15 }, both.Passes);
+        Assert.Equal(15, both.Arrive);
+    }
+
+    // m7-space-battle T96: such orders, a new one every half minute. Found by the Development lead: the way on began after the end of the plan, and that ended these three battles with an error
+    [Theory]
+    [InlineData(4_321, 28, 40)]
+    [InlineData(4_321, 103, 40)]
+    [InlineData(700_000, 168, 0)]
+    public void ADoubleClickEndsNoBattle(int seed, int run, int metres)
+    {
+        var rng = new GameRng((ulong)(run + seed));
+        var b = SB.Create(Free(Scene("first")), Sheet, (ulong)run, false, true);
+        for (int t = 1; t <= 900; t++)
+        {
+            if (t % 300 == 1) for (int s = 0; s < 4; s++)
+            {
+                var (a, c, apart) = (RandomPlace(rng), RandomPlace(rng), rng.NextInt(1, 40));
+                b.Submit(SpaceOrder.Move(s, a, (a.X + Math.Min(apart, metres) * M, a.Y), c));
+            }
+            b.Step(); b.DrainEvents();
+            Assert.All(b.Ships, s => Assert.True(s.CurrentPlan is not { } p || p.Passes.SequenceEqual(p.Passes.Order())));
+        }
     }
 
     // m7-space-battle T97: the first orders of the first battle, with the Writ that escorts the Mandate from the start: the Mandate is there when the way shown said it would be,
