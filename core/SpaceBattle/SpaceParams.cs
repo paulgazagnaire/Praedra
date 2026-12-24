@@ -189,6 +189,14 @@ public sealed record SpaceParams
     public int BeamDragToM { get; init; } = 1000;
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
+    /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>
+    public int ContactPercent { get; init; } = 150;
+    /// <summary>A contact is drawn no further than this from where the ship is. Admiral. rule: m7-space-battle §24.2</summary>
+    public int ContactBlurM { get; init; } = 250;
+    /// <summary>So long after its engines were seen last a contact is still taken to glide on. DEFAULT. rule: m7-space-battle §24.3</summary>
+    public int ContactStaysTicks { get; init; } = 100;
+    /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
+    public int QuietPercent { get; init; } = 75;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>
     public int BeamSizePercent { get; init; } = 200;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>
