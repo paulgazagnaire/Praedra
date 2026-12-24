@@ -44,11 +44,14 @@ public sealed class SpaceEye
     void Grab() { if (_follow == null) Take(); }
     void Take() { if (_t < 1) { _t = 1; _look = Look; _across = Across; _turn = Turn; } }
 
-    /// <summary>It never leaves the field: the wider the picture, the nearer its middle stays to the middle of the field.</summary>
+    /// <summary>The field's, in metres.</summary>
+    public float Radius = SpaceLook.FieldRadius;
+    const float Past = 1500; // so many metres over the edge it may look: nobody runs into a wall
+    /// <summary>It never gets lost: the wider the picture, the nearer its middle stays to the middle of the field.</summary>
     void Keep() => _look = Within(_look, _across);
     public Vector3 Within(Vector3 look, float across)
     {
-        float wide = Math.Clamp((across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = SpaceLook.FieldRadius * (1 - wide); var middle = Whole.Look * wide; var off = look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; return middle + off;
+        float wide = Math.Clamp((across - Fighting) / Math.Max(1, Whole.Across - Fighting), 0, 1), most = (Radius + Past) * (1 - wide); var middle = Whole.Look * wide; var off = look - middle; off.Y = 0; if (off.Length() > most) off = off.Normalized() * most; return middle + off;
     }
 
     public void Step(float dt)
