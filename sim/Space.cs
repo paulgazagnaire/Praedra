@@ -8,7 +8,7 @@ internal static partial class SpaceCmd
 {
     public const string Usage = """
           dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>] [--record <file>]
-          dotnet run --project sim -- space run    --ground shallows --fleets Mandate,Writ/Rake,Wasp [--attacker none] [...]    (fights and battle take these too)
+          dotnet run --project sim -- space run    --ground shallows --fleets Mandate,Writ/Rake,Wasp [--attacker none] [--orders <orders>] [...]    (fights and battle take these too)
           dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
@@ -23,6 +23,8 @@ internal static partial class SpaceCmd
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
         --ground is a place of data/design/space-maps instead of a scene, --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
         Mandate:40 has 40% of its hull left. --attacker is hand, collective or none.
+        --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
+        30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), retreat, stop.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
@@ -103,10 +105,11 @@ internal static partial class SpaceCmd
     };
 
     /// <summary>One battle to its end; the Collective is led by the script, in the raid by the raid's head. rule: m7-space-battle §18, §19.7</summary>
-    private static SpaceBattle Fight(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, bool log, Action<SpaceBattle>? stepped = null, Action? before = null)
+    private static SpaceBattle Fight(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, bool log, Action<SpaceBattle>? stepped = null, Action? before = null, string orders = "")
     {
         var b = SpaceBattle.Create(scene, data, seed, log);
         var leaders = new[] { hand, RaidEnemy.Leads(scene) };
+        if (ByHands(orders) is { Count: > 0 } told) for (int side = 0; side < 2; side++) leaders[side] = new WithOrders(leaders[side], told);
         while (b.Result == null)
         {
             before?.Invoke();
@@ -147,11 +150,11 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
-        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true);
+        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true, orders: o.GetValueOrDefault("--orders", ""));
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
         if (o.TryGetValue("--record", out var record)) { b.Record.Version = "sim space run"; b.Record.Write(record); }
         Tell(b);
@@ -194,13 +197,13 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
-            var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true);
+            var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true, orders: o.GetValueOrDefault("--orders", ""));
             Console.WriteLine($"Battle {n}: {Story(b)}");
             return FilmRow($"Battle {n}", b);
         }).ToList();

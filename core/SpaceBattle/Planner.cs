@@ -1272,7 +1272,7 @@ internal sealed class Planner
     private bool FliesAway(SpaceClass c, in Motion m, in Motion t, long top)
     {
         long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = SpaceMath.Length(dx, dy);
-        return d * 100 > (long)c.GoodRangeMm * _p.PressToPercent && (dx * m.VX + dy * m.VY) / d * 100 > top * AwayPercent && !ComesAbout(m, t);
+        return d * 100 > c.PressTo100(_p) && (dx * m.VX + dy * m.VY) / d * 100 > top * AwayPercent && !ComesAbout(m, t);
     }
 
     /// <summary>Its nose is far off the target and swings to it: meanwhile it may glide on, wherever that leads. rule: m7-space-battle §10.6</summary>
