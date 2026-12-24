@@ -65,6 +65,21 @@ public class SpaceHuntTests
         Assert.Equal(!hunts, clears);
     }
 
+    // m7-space-battle T119: a Mandate with a rock close beside it and a clear line to its target: it cannot press on, turns on the spot after 15 s and is on its way within 80 s (QA-175)
+    [Theory]
+    [InlineData(-6013, 1418, 226, -6147, -2250, -5494, -3125, 184)]
+    [InlineData(-6402, 1443, 144, -3333, -2525, -4162, -3178, 168)]
+    [InlineData(641, 2148, 80, 5469, 2309, 5898, 155, 28)]
+    public void ARockBesideItDoesNotHoldItForGood(int x, int y, int h, int friendX, int friendY, int foeX, int foeY, int foeH)
+    {
+        var b = Fight(Quiet, 1, Free(Scene("first")), At("Mandate", x, y, h), At("Writ", friendX, friendY, 0), At("Rake", foeX, foeY, foeH));
+        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive));
+        Run(b, 1);
+        b.Submit(SpaceOrder.Attack(0, 2));
+        Run(b, 800);
+        Assert.True(SpaceMath.Length(b.Ships[0].M.Xmm - x * M, b.Ships[0].M.Ymm - y * M) > 600 * M || b.Ships[0].M.Speed * 4 > b.Ships[0].Class.TopSpeed, "it is still where it was");
+    }
+
     // m7-space-battle T115: the target is dead: the ship goes for the nearest enemy that it can hurt, by itself, and for the next one after that. With nobody in sight it holds
     // its place and takes the first that comes into sight. The same on both sides
     [Theory]
