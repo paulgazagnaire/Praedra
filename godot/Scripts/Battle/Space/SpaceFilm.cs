@@ -23,7 +23,7 @@ public partial class SpaceFilm : Control
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") == "lines" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
@@ -36,7 +36,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (Trial == "load") { Loads(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "game" => Game(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
@@ -88,6 +88,17 @@ public partial class SpaceFilm : Control
         var hide = Cover(small, 2, 430); foreach (int i in All(Go(There(hide + new Vector3(700, 0, -300)), 1.0f), Wait(0.7f), Go(There(hide), 0.9f), Wait(0.9f), Click(MouseButton.Right), Wait(0.5f))) yield return i;
         foreach (int i in Go(() => _c.ChevronAt(1), 0.7f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in All(Go(There(hide + new Vector3(900, 0, -500)), 0.9f), Wait(0.4f))) yield return i; Mouse(MouseButton.Left, false); foreach (int i in Wait(0.7f)) yield return i;
         Hit(Key.Space); foreach (int i in All(Wait(2.2f), Pinch(1 / 1.6f, 1.0f), Go(On(0), 0.9f), Click(MouseButton.Left), Wait(0.3f))) yield return i; var lee = Cover(big, 2, 1050); foreach (int i in All(Go(There(lee), 1.2f), Hold(1.6f), Wait(3), Pan(new Vector2(4, 2), 0.8f), Wait(2.5f), Go(On(3), 1), Wait(1.4f), Go(There(Middle()), 1), Pinch(1.35f, 1.2f), Wait(12))) yield return i;
+    }
+
+    /// <summary>A whole battle as somebody plays it who watches it (68-camera-and-last-points): from a second before the first contact to a few seconds after the card. One order, the Mandate at the Rake as soon as it is seen; the camera is never touched.</summary>
+    IEnumerable<int> Game()
+    {
+        _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); bool sent = false; while (_c.View.Result == null)
+        {
+            yield return 0; if (!_c.Paused) continue; GD.Print($"stopped at picture {_picture}"); int rake = Enemy("Rake"); if (rake >= 0 && !sent) { sent = true; foreach (int i in Wait(1.6f)) yield return i; foreach (int i in Choose(Own(0))) yield return i; foreach (int i in Go(On(rake), 0.7f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.7f)) yield return i; foreach (int i in Go(() => Size * new Vector2(0.7f, 0.96f), 0.7f)) yield return i; } else foreach (int i in Wait(2.2f)) yield return i;
+            Hit(Key.Space); yield return 0; yield return 0;
+        }
+        while (!_c.Ended) yield return 0; GD.Print($"the card comes with picture {_picture}: {_c.CardSays}"); foreach (int i in Wait(6)) yield return i;
     }
 
     /// <summary>Nobody gives an order: the battle is only started.</summary>

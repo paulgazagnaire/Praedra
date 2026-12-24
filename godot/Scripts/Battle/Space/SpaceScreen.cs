@@ -1,0 +1,34 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using Praedra.Core.Data;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// What the player's screen of the space battle needs to know and no rule counts: data/design/space-screen.csv (key, value, tag, source). The rules' own numbers are in space-battle.csv.
+/// Every row must be there exactly once, with its tag, as there.
+/// </summary>
+public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond)
+{
+    const string File = "space-screen.csv";
+
+    // the camera during the fight and at the kill that decides it (68-camera-and-last-points, part A): metres, thousandths of a second, percent of the picture's width
+    public int CameraNearest { get; private init; } public int CameraWidest { get; private init; } public int CameraReach { get; private init; } public int CameraDriftMs { get; private init; } public int CameraFastestPercent { get; private init; } public int CameraLooksMs { get; private init; } public int CameraRestsMs { get; private init; } public int TouchPercent { get; private init; }
+    public int KillJustNowMs { get; private init; } public int HandRestsMs { get; private init; } public int KillWaitsMs { get; private init; } public int KillLastsMs { get; private init; }
+
+    public static SpaceScreen Load(string designDir)
+    {
+        var t = CsvTable.Load(System.IO.Path.Combine(designDir, File)); t.Require("key", "value", "tag", "source"); var rows = Enumerable.Range(0, t.RowCount).ToDictionary(r => t.Get(r, "key").Trim(), r => r);
+        string Of(string key) => rows.Remove(key, out int r) ? t.Get(r, "tag").Trim() != "" ? t.Get(r, "value").Trim() : throw new DataLoadException($"{t.Where(r)}: '{key}' has no tag.") : throw new DataLoadException($"{File}: no row for '{key}'.");
+        var s = new SpaceScreen(Of(nameof(StopAtFirstContact)) switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{File}: '{nameof(StopAtFirstContact)}' must be on or off.") },
+            Number(nameof(CiwsSlugsPerSecond)))
+        {
+            CameraNearest = Number(nameof(CameraNearest)), CameraWidest = Number(nameof(CameraWidest)), CameraReach = Number(nameof(CameraReach)), CameraDriftMs = Number(nameof(CameraDriftMs)), CameraFastestPercent = Number(nameof(CameraFastestPercent)), CameraLooksMs = Number(nameof(CameraLooksMs)), CameraRestsMs = Number(nameof(CameraRestsMs)), TouchPercent = Number(nameof(TouchPercent)),
+            KillJustNowMs = Number(nameof(KillJustNowMs)), HandRestsMs = Number(nameof(HandRestsMs)), KillWaitsMs = Number(nameof(KillWaitsMs)), KillLastsMs = Number(nameof(KillLastsMs)),
+        };
+        int Number(string key) => int.TryParse(Of(key), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw new DataLoadException($"{File}: '{key}' must be a whole number above 0.");
+        if (s.CameraWidest < s.CameraNearest) throw new DataLoadException($"{File}: '{nameof(CameraWidest)}' is nearer than '{nameof(CameraNearest)}'.");
+        return rows.Count == 0 ? s : throw new DataLoadException($"{File}: unknown key '{rows.Keys.Order(StringComparer.Ordinal).First()}'.");
+    }
+}
