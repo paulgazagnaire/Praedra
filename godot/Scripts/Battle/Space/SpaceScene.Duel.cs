@@ -71,7 +71,8 @@ public partial class SpaceScene
                 int best = 0; for (int i = 1; i < 4; i++) if (score[i] > score[best]) best = i; score[best] = -9; bool ahead = Math.Abs(local.Z) > Math.Abs(local.X);
                 var from = new Vector3((best % 2 == 0 ? 1 : -1) * k.Size.X * (ahead ? 0.30f : 0.46f), 0, (best < 2 ? 1 : -1) * k.Length * (ahead ? 0.46f : 0.36f));
                 var p = was * from + way * (far * (1 - MathF.Exp(-old * 2.6f))) + fl.Speed(then) * (0.6f * (t - then));
-                Fx.Puff(p, size * (0.6f + 2.2f * old), new(0.20f, 0.215f, 0.22f), 0.34f * (0.35f + 0.65f * power) * (1 - old) * (1 - old), Frac(n * 0.37f + two * 0.5f + s.Phase), 0, n * 0.7f, 18);
+                Fx.Puff(p, size * (0.32f + 1.55f * old), new(0.24f, 0.255f, 0.26f), 0.46f * (0.35f + 0.65f * power) * (1 - old) * (1 - old), Frac(n * 0.37f + two * 0.5f + s.Phase), 0, n * 0.7f, 18);
+                if (t - then < Tenth) { var mouth = s.Node.Transform * from; Fx.Streak(mouth, mouth + way * far * 0.34f, size * 0.16f, size * 0.42f, new Vector3(0.34f, 0.38f, 0.41f) * (0.35f + 0.65f * power), 0.5f); } // the jet itself, narrow where it leaves the hull
             }
         }
     }

@@ -379,15 +379,15 @@ public partial class SpaceScene : Node3D
         }
         { // an older wound on the Rake that still smokes
             var w = At(rk, -5.0f, 1.2f, -2.2f); var dr = (-rk.Forward + new Vector3(0.15f, 0.25f, 0.1f)).Normalized();
-            for (int i = 0; i < 11; i++) Fx.Puff(w + dr * i * 1.05f * U + V((R() - 0.5f) * 0.175f * i, 0.12f * i, (R() - 0.5f) * 0.175f * i), (0.65f + 0.17f * i) * U, new(0.020f, 0.022f, 0.023f), 0.62f * (1 - i / 12.5f), R(), i == 0 ? 0.9f : 0, 0, 27);
-            Fx.Glow(w, 0.8f * U, new(0.9f, 0.6f, 0.25f), 0.8f, 18);
+            for (int i = 0; i < 11; i++) Fx.Puff(w + dr * i * 1.05f * U + V((R() - 0.5f) * 0.175f * i, 0.12f * i, (R() - 0.5f) * 0.175f * i), (0.65f + 0.17f * i) * U, new(0.020f, 0.022f, 0.023f), 0.62f * (1 - i / 12.5f), R(), 0, 0, 27);
+            Burning(w - dr * 0.2f * U, 17, 3 + HitAge, 4);
         }
     }
 
     /// <summary>A CIWS slug in flight (check K1).</summary>
     public void Speck(Vector3 p, Vector3 d) => Fx.Streak(p - d * 28, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f));
 
-    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then a grey puff that drifts for a second. flash 1 to 0, puff 1 to 0.</summary>
+    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0.</summary>
     public void Muzzle(Vector3 at, Vector3 d, float flash, float puff)
     {
         const float U = SpaceLook.Unit; var p = at + d * 0.35f * U;
@@ -396,6 +396,10 @@ public partial class SpaceScene : Node3D
             Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);
             if (Parts.FireLight) Field.Light(p, new Vector3(0.62f, 0.8f, 1.0f) * 4 * flash, 6.5f * U); Lamp(p, new(0.62f, 0.8f, 1.0f), 9 * flash, 8.5f * U);
         }
-        if (puff > 0) Fx.Puff(p + d * (1.6f - 0.7f * puff) * U, (1.9f - 0.9f * puff) * U, new(0.13f, 0.15f, 0.16f), 0.45f * puff * (1 - 0.8f * flash), 0.4f, 0, 0, 27);
+        for (int i = 0; i < 5 && puff > 0; i++) // smoke, torn and drawn out along the shot, lit by the flash at first
+        {
+            float x = 1 - puff, run = (0.4f + 0.62f * i) * U * (0.5f + 0.8f * MathF.Sqrt(x)); int seed = (int)(at.X * 3 + at.Z * 7); var o = p + d * run + HV(seed, i) * (0.5f * U * (0.3f + x)); float r = (0.86f - 0.11f * i) * U * (0.55f + 0.6f * MathF.Sqrt(x));
+            Bursts.Ball(o, r, new Vector3(0.13f, 0.135f, 0.14f) + new Vector3(0.5f, 0.68f, 0.9f) * flash, 0.8f * puff, 0, H(seed, i + 7), 0.16f + 0.55f * x, x * 0.3f);
+        }
     }
 }

@@ -55,8 +55,9 @@ void fragment() {
 		if (d.x > 0.0) {
 			if (!in_it) { in_it = true; float back = t - dt * 0.5; vec2 e = thick(way * back - c, off, v_d.z); if (e.x > 0.0) { t = back; p = way * t - c; d = e; } go = dt * 0.6; } // its skin, sharper than a step
 			float r = length(p), lit = clamp((d.x - thick(p + v_sun * 0.30, off, v_d.z).x) * 1.3 + 0.45, 0.0, 1.0); // the side towards the sun
-			float h = v_d.x * (0.10 + 0.92 * exp(-r * r * 3.0)) * (0.06 + 1.45 * smoothstep(0.44, 0.76, d.y) + 0.42 * min(d.x, 0.8)); // hottest at the heart; bright billows, dark creases
-			vec3 e = v_c.rgb * (0.16 + 2.3 * lit * lit) + vec3(1.0, 0.72, 0.36) * max(v_d.x, 0.0) * 0.10 * exp(-r * 1.5) + burning(h);
+			// it burns out from the outside in: fresh, its billows are bright and its creases dark; later the crust is black and the light stays in the cracks and in a heart that shrinks
+			float fresh = smoothstep(0.42, 1.02, v_d.x), h = v_d.x * (0.10 * fresh + 0.92 * exp(-r * r * mix(6.5, 3.0, fresh))) * mix(1.55 * smoothstep(0.60, 0.46, d.y) + 0.30 * min(d.x, 0.8), 0.06 + 1.45 * smoothstep(0.44, 0.76, d.y) + 0.42 * min(d.x, 0.8), fresh);
+			vec3 e = v_c.rgb * (0.16 + 2.3 * lit * lit) + vec3(1.0, 0.72, 0.36) * max(v_d.x, 0.0) * mix(0.03, 0.10, fresh) * exp(-r * 1.5) + burning(h);
 			float a = 1.0 - exp(-min(d.x * 6.5, 3.6) * go * 4.0 * v_c.a); o += e * a * left; left *= 1.0 - a;
 		} else in_it = false;
 		t += go;

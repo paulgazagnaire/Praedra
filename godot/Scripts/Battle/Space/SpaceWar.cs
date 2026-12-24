@@ -23,8 +23,8 @@ public sealed class SpaceWar
     const float Fan = 15; // degrees (check K1)
 
     public readonly List<Turn> Turns = new();
-    /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds and below one third; how it dies.</summary>
-    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken; public readonly Vector3[][] Fires; public readonly Death[] Dies;
+    /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third and below a sixth; how it dies.</summary>
+    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
     float _longest = 1;
@@ -36,7 +36,7 @@ public sealed class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _f = flights; _k = kinds; int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
+        _f = flights; _k = kinds; int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; Sight = new List<(float, float)>[n];
         foreach (var s in log.Shots) Turns.Add(Make(log, s));
         for (int i = 0; i < n; i++) Judge(log, i);
     }
@@ -93,10 +93,13 @@ public sealed class SpaceWar
     void Judge(SpaceLog log, int i)
     {
         var f = _f[i]; var k = _k[i]; float below(float part) { for (int t = 0; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
-        Hurt[i] = below(2 / 3f); Broken[i] = below(1 / 3f);
+        Hurt[i] = below(2 / 3f); Broken[i] = below(1 / 3f); Lost[i] = below(1 / 6f);
         // it burns where it was hit: the smoke comes from the wound that took it below two thirds, the fires from that one and from another a good way off
         var by = Wounds[i].Where(w => w.At <= Math.Min(Hurt[i], 1e6f) + 0.05f).ToList(); var first = by.Count > 0 ? by[^1].Local : k.Strike(k.Length * 0.12f, Vector3.Right); var later = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f && Math.Abs(w.Local.Z - first.Z) > k.Length * 0.18f).ToList();
-        Fires[i] = [first, later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right)];
+        var second = later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right);
+        // two more places at the very end: the middles of the two longest stretches that do not burn yet
+        float[] ends = [-k.Length * 0.46f, Math.Min(first.Z, second.Z), Math.Max(first.Z, second.Z), k.Length * 0.46f]; var free = Enumerable.Range(0, 3).OrderByDescending(q => ends[q + 1] - ends[q]).Take(2).Select(q => (ends[q] + ends[q + 1]) / 2).ToArray();
+        Fires[i] = [first, second, k.Strike(free[0], first.X > 0 ? Vector3.Left : Vector3.Right), k.Strike(free[1], first.X > 0 ? Vector3.Right : Vector3.Left)];
         foreach (var d in log.Deaths) if (d.Ship == i)
         {
             float l = k.Length; var (burn, pods, wide, closes) = l > 1500 ? (20f, 12, 1200f, 15f) : l > 600 ? (6f, 6, 700f, 10f) : l > 350 ? (3f, 4, l, 7f) : (1.5f, 2, l, 5f); // Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small

@@ -108,7 +108,8 @@ void fragment() {
 	vec3 shine = vec3(0.0);
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
-	shine = vec3(6.0, 3.6, 1.3) * glow_edge * (1.0 - smoothstep(0.0, 0.28, edge));
+	vec3 embers = texture(steel, p.xy * 0.21 + p.z * 0.17).rgb; // the torn edge: black and burnt, glowing only here and there
+	shine = vec3(6.0, 4.1, 1.9) * glow_edge * (1.0 - smoothstep(0.0, 0.10 + 0.22 * embers.g, edge)) * smoothstep(0.42, 0.66, embers.r); c *= mix(0.12, 1.0, smoothstep(0.1, 1.5 + embers.b, edge));
 #endif
 #ifdef WAR
 	c *= 1.0 - 0.72 * burnt;
@@ -116,12 +117,12 @@ void fragment() {
 		float d = length(p - scars[i].xyz) / scars[i].w; if (d > 1.6) continue; d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
 		c *= mix(0.05, 1.0, smoothstep(0.30, 1.05, d)); float hole = smoothstep(0.50, 0.30, d);
 		float cracks = smoothstep(0.10, 0.02, abs(B.r - 0.5)) * smoothstep(0.75, 0.35, d), rim = smoothstep(0.14, 0.0, abs(d - 0.44)); // hot edges and cracks, a dark hole
-		shine += (vec3(4.6, 3.3, 1.5) * rim * (0.25 + B.g) + vec3(3.2, 2.2, 0.95) * cracks + vec3(0.30, 0.19, 0.08) * hole) * scar_heat[i] * scar_heat[i];
+		shine += (vec3(3.4, 2.6, 1.35) * rim * smoothstep(0.35, 0.75, B.g) + vec3(3.2, 2.3, 1.1) * cracks + vec3(0.30, 0.19, 0.08) * hole) * scar_heat[i] * scar_heat[i];
 	}
 	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
 		if (ripple_how[i].x <= 0.0) continue; float d = length(p - ripples[i].xyz) - ripples[i].w, w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.22;
 		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about
-		shine += vec3(0.62, 0.90, 1.12) * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, (ring + veil) * 0.35 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
+		shine += vec3(0.62, 0.90, 1.12) * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
 	}
 	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
 #endif

@@ -57,14 +57,15 @@ public partial class SpaceField : SubViewport
     }
 
     /// <summary>A wake along the way a ship came, newest place first: where, which way it moved there, how old that is (in widths of the wake), how strong. half: metres to each side.</summary>
+    const int Across = 12; // in so many strips, or a tight bend would show ribs
     public void Band(ReadOnlySpan<(Vector3 at, Vector3 way, float x, float strong)> band, float half)
     {
         int from = _bv.Count;
         for (int i = 0; i < band.Length; i++)
         {
             var (at, way, x, strong) = band[i]; var mid = At(at, true); var side = new Vector2(-way.Z, way.X) * (half / Span * Px); var c = new Color(strong, 0, 0);
-            foreach (int s in new[] { -1, 1 }) { var p = mid + side * s; _bv.Add(new Vector3(p.X, p.Y, 0)); _bu.Add(new Vector2(x, s)); _bc.Add(c); }
-            if (i > 0) { int k = from + i * 2; _bi.AddRange([k - 2, k - 1, k + 1, k - 2, k + 1, k]); }
+            for (int s = 0; s <= Across; s++) { float y = s * 2f / Across - 1; var p = mid + side * y; _bv.Add(new Vector3(p.X, p.Y, 0)); _bu.Add(new Vector2(x, y)); _bc.Add(c); }
+            if (i > 0) for (int s = 0; s < Across; s++) { int k = from + i * (Across + 1) + s, o = k - Across - 1; _bi.AddRange([o, o + 1, k + 1, o, k + 1, k]); }
         }
     }
 
