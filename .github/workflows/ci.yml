@@ -14,11 +14,18 @@ on:
         required: false
         default: ''
 
+# A new push to a pull request stops the checks of the one before it: GitHub runs only so many jobs at once, and in a night of forty pull requests everybody waits for them.
+# Runs on main are never stopped: each one checks what its own merge changed.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pull-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   # What a change can break decides what runs (Dev lead 2026-12-24, for the night of forty pull requests):
   #   all      something the campaign reads, or these checks themselves: everything
   #   battle   only the space battle's rules, their data and tests: its own tests, short and long. Nothing in the campaign calls core/SpaceBattle
   #            (the step below fails as soon as something does), so the AI games cannot tell the difference
+  #   places   only the space battle's places, the list of its fights and its screen's numbers: its short tests and the battle screen
   #   neither  only screens, tools or docs: the build, the playtest and the battle screen
   # The same on main after a merge. Everything also runs every night, by hand (workflow_dispatch) and with the label "play".
   scope:
@@ -38,6 +45,7 @@ jobs:
           FULL: ${{ (github.event_name != 'pull_request' && github.event_name != 'push') || contains(github.event.pull_request.labels.*.name, 'play') }}
         run: |
           battle='^(core/SpaceBattle/|core\.tests/SpaceBattle/|sim/Space|data/design/space-)'
+          places='^data/design/(space-maps/|space-fights\.csv$|space-screen\.csv$)'
           screen='^(godot/|tools/|docs/|sim/README\.md$|data/README\.md$|[^/]*\.md$)'
           files=$(git diff --name-only "$BASE...HEAD") || FULL=true
           echo "$files"
@@ -45,7 +53,7 @@ jobs:
           if [ "$FULL" = true ] || [ -z "$files" ] || grep -qvE "$battle|$screen" <<< "$files" || grep -q '^godot/art/ships/' <<< "$files"; then all=true; fi
           if [ $all = true ] || grep -qE "$battle" <<< "$files"; then rules=true; fi
           if [ $rules = true ] || grep -q '^godot/' <<< "$files"; then look=true; else look=false; fi
-          if [ $all = true ]; then parts='["marks","battle","starts","harvesters","long","rest"]'; elif [ $rules = true ]; then parts='["marks","battle"]'; else parts='[]'; fi
+          if [ $all = true ]; then parts='["marks","battle","rocks","starts","harvesters","long","rest"]'; elif grep -vE "$places" <<< "$files" | grep -qE "$battle"; then parts='["marks","battle","rocks"]'; else parts='[]'; fi
           { echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
       - name: the campaign does not call the space battle
         run: |
@@ -88,8 +96,8 @@ jobs:
           python3 tools/doc-check/doc_check.py "$RUNNER_TEMP/doccheck/Praedra.Core.xml" core
 
   # The play tests (Category=Play): whole AI-against-AI games and hundreds of space battles, 10 s to 8 min each. Which parts run says the scope above.
-  # In parts side by side (Dev lead 2026-12-24: one job had grown to 48 minutes). "marks" is who wins the first fight of the space battle, "battle" every
-  # other long test of it; the others are lists of names, and "rest" is every play test that no list names, so a new test is never left out. When one part
+  # In parts side by side (Dev lead 2026-12-24: one job had grown to 48 minutes). "marks" is who wins the first fight of the space battle, "rocks" its
+  # longest test of ways (9 minutes alone), "battle" every other long test of it; the others are lists of names, and "rest" is every play test that no list names, so a new test is never left out. When one part
   # takes much longer than the others, move a name.
   play:
     needs: scope
@@ -112,7 +120,8 @@ jobs:
       - run: |
           case "$part" in
             marks) filter="Category=Play&FullyQualifiedName~SpaceFirstFightTests" ;;
-            battle) filter="Category=Play&FullyQualifiedName~.SpaceBattle.&FullyQualifiedName!~SpaceFirstFightTests" ;;
+            rocks) filter="Category=Play&FullyQualifiedName~FiveHundredRandomRunsAmongAllTheRocks" ;;
+            battle) filter="Category=Play&FullyQualifiedName~.SpaceBattle.&FullyQualifiedName!~SpaceFirstFightTests&FullyQualifiedName!~FiveHundredRandomRunsAmongAllTheRocks" ;;
             rest) filter="Category=Play&FullyQualifiedName!~.SpaceBattle."; for name in $starts $harvesters $long; do filter="$filter&FullyQualifiedName!~$name"; done ;;
             *) filter=""; for name in ${!part}; do filter="$filter|Category=Play&FullyQualifiedName~$name"; done; filter="${filter#|}" ;;
           esac
