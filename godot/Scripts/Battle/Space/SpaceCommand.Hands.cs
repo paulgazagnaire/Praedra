@@ -70,7 +70,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; }
+        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture or InputEventKey { Pressed: true, Echo: false }) Skip(); AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
