@@ -6,7 +6,7 @@ namespace Praedra.Core.SpaceBattle;
 internal enum Errand { Attack, Go, Follow, Hold }
 
 /// <summary>An errand and whom or where it is about; the place in decimetres.</summary>
-internal readonly record struct Task_(Errand Do, int Who = -1, int X = 0, int Y = 0);
+internal readonly record struct Task_(Errand Do, int Who = -1, int X = 0, int Y = 0, int Nose = -1);
 
 /// <summary>
 /// The table on which an admiral plays a battle ahead before it gives an order: the ships it knows of as plain pieces that fly, turn and fire once a second, by the same guns, shields and speeds as
@@ -17,7 +17,7 @@ internal sealed class SandTable
     /// <summary>A ship on the table: decimetres, decimetres a second, 4096 parts of a turn, thousandths of a point.</summary>
     internal struct Piece
     {
-        public int Id, Kind, Side, X, Y, VX, VY, H, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
+        public int Id, Kind, Side, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
         public bool Gone;
         public Task_ Task;
     }
@@ -26,13 +26,14 @@ internal sealed class SandTable
     private sealed class Kind
     {
         public required SpaceClass Class;
-        public int Top, Gain, Turn, Good, Long, Room, Hull, Shield, Regen, HalfLength;
+        public int Top, Gain, Turn, TurnGain, Good, Long, Room, Hull, Shield, Regen, HalfLength;
         public int CiwsReach;
         public bool Small, SideOn;
     }
 
     public const int Parts = 4096;                 // of a turn
-    private const int Quarter = Parts / 4, Eighth = Parts / 8;
+    private const int Quarter = Parts / 4, Eighth = Parts / 8, Twelfth = Parts / 12;
+    private const int AsternDm = 30_000;           // a place behind it no further than this it reaches stern first
     private const int BandDm = 2000, Bands = 27;   // the guns by distance, in steps of 200 m
     private const int SinShift = 14;
     private static readonly int[] Sine = Enumerable.Range(0, Parts).Select(i => (int)(SpaceMath.Sin((int)((long)i * SpaceMath.Turn / Parts)) >> (SpaceMath.UnitShift - SinShift))).ToArray();
@@ -67,7 +68,7 @@ internal sealed class SandTable
         for (int i = 0; i < _kinds.Count; i++) if (_kinds[i].Class == c) return i;
         _kinds.Add(new Kind
         {
-            Class = c, Top = (int)(c.TopSpeed / 10_000), Gain = (int)(c.Push / 1000), Turn = Math.Max(1, Quarter * 10 / c.QuarterTicks), Good = c.GoodRangeMm / 100, Long = c.LongReachMm / 100, Room = c.RockRoomMm / 100,
+            Class = c, Top = (int)(c.TopSpeed / 10_000), Gain = (int)(c.Push / 1000), Turn = Math.Max(1, (int)((long)c.SwingRate * 10 * Parts / SpaceMath.Turn)), TurnGain = Math.Max(1, (int)((long)c.SwingGain * 100 * Parts / SpaceMath.Turn)), Good = c.GoodRangeMm / 100, Long = c.LongReachMm / 100, Room = c.RockRoomMm / 100,
             Hull = (int)c.HullMilli, Shield = (int)c.ShieldMilli, Regen = (int)c.RegenMilli, HalfLength = c.LengthMm / 400, Small = c.Small, SideOn = c.SideOn,
             CiwsReach = c.Batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm / 100).DefaultIfEmpty(0).Max(),
         });
@@ -113,7 +114,7 @@ internal sealed class SandTable
         int k = KindOf(c);
         return new Piece
         {
-            Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = (int)((long)m.H * Parts / SpaceMath.Turn),
+            Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = Part(m.H), W = (int)((long)m.W * 10 * Parts / SpaceMath.Turn),
             Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = c.Cost, Task = new(Errand.Hold),
         };
     }
@@ -201,6 +202,7 @@ internal sealed class SandTable
 
     private static int Far(long dx, long dy) => (int)SpaceMath.Root(dx * dx + dy * dy);
     private static int Way(long dx, long dy) => (int)((long)SpaceMath.Direction(dx, dy) * Parts / SpaceMath.Turn) & (Parts - 1);
+    public static int Part(int heading) => (int)((long)heading * Parts / SpaceMath.Turn) & (Parts - 1);
     private static int Turn(int from, int to) { int d = (to - from) & (Parts - 1); return d > Parts / 2 ? d - Parts : d; }
 
     private bool Clear(long x1, long y1, long x2, long y2)
@@ -219,73 +221,55 @@ internal sealed class SandTable
     private void Fly(ref Piece p)
     {
         var k = _kinds[p.Kind];
-        int nose = p.H, speed = 0, top = k.Top * (4 - p.EngineHits) / 4;
+        int top = k.Top * (4 - p.EngineHits) / 4, nose = p.H, wx = 0, wy = 0; // the speed it wants, and where its nose goes
         switch (p.Task.Do)
         {
             case Errand.Attack:
             {
                 ref var t = ref _now[p.Task.Who];
-                long dx = t.X - p.X, dy = t.Y - p.Y; int d = Far(dx, dy);
-                if (k.Small)
-                {
-                    bool armoured = _kinds[t.Kind].Class.Armoured;
-                    if (t.Shield > 0 && armoured) // it waits out of its reach
-                    {
-                        int keep = _kinds[t.Kind].Long + 2000;
-                        nose = Way(dx, dy); speed = d > keep ? top : 0;
-                        if (d < keep - 3000) { nose = (nose + Parts / 2) & (Parts - 1); speed = top; }
-                        break;
-                    }
-                    // behind it, where the engines are
-                    long bx = t.X - (12000L * Sine[t.H] >> SinShift), by = t.Y - (12000L * Sine[(t.H + Quarter) & (Parts - 1)] >> SinShift);
-                    if (!armoured) (bx, by) = (t.X, t.Y);
-                    int left = Far(bx - p.X, by - p.Y);
-                    if (left > 4000) { nose = Way(bx - p.X, by - p.Y); speed = top; }
-                    else { nose = Way(dx, dy); speed = Math.Min(top, Far(t.VX, t.VY)); }
-                    break;
-                }
+                long dx = t.X - p.X, dy = t.Y - p.Y; int d = Math.Max(1, Far(dx, dy));
+                if (k.Small) { Stalk(ref p, k, ref t, dx, dy, d, top, out nose, out wx, out wy); break; }
                 int way = Way(dx, dy);
                 if (!k.SideOn)
                 {
                     nose = way;
-                    speed = d > k.Good ? top : d * 100L > k.Good * 75L ? top * 40 / 100 : d * 100L > k.Good * 55L ? top * 20 / 100 : -top * 40 / 100;
-                    if (Math.Abs(Turn(p.H, nose)) > Eighth) speed = Math.Min(speed, top * 20 / 100);
+                    if (d > k.Good) { Toward(p, k, dx, dy, d, d - k.Good * 9 / 10, top, way, out nose, out wx, out wy); break; }
+                    int along = d * 100L > k.Good * 75L ? top * 40 / 100 : d * 100L > k.Good * 55L ? top * 20 / 100 : -top * 50 / 100;
+                    if (Math.Abs(Turn(p.H, way)) > Twelfth) along = top * 20 / 100;
+                    Ahead(p.H, along, out wx, out wy);
                 }
-                else if (d * 100L > k.Good * 135L) { nose = way; speed = top; }
+                else if (d * 100L > k.Good * 135L) Toward(p, k, dx, dy, d, d, top, -1, out nose, out wx, out wy);
                 else
                 {
-                    // round it at four fifths of good range, on the side on which it already goes
-                    int side = Turn(p.H, way) >= 0 ? 1 : -1, pass = k.Good * 80 / 100;
-                    int lean = Math.Clamp((int)((d - (long)pass) * (Eighth * 3 / 2) / Math.Max(1, pass)), -Eighth * 3 / 4, Eighth * 3 / 4);
-                    nose = (way - side * (Quarter - lean)) & (Parts - 1);
-                    speed = top * 80 / 100;
+                    // round it at four fifths of good range, on the side on which it already goes: the way leads past it, the flank stays on it
+                    long pass = k.Good * 80 / 100, cross = dx * (p.VY - t.VY) - dy * (p.VX - t.VX);
+                    int side = Math.Abs(cross) > (long)d * 100 ? cross > 0 ? 1 : -1 : Turn(p.H, way) >= 0 ? 1 : -1; // plus: it keeps the target to starboard
+                    int off = d > pass ? Way(pass, SpaceMath.Root(d * (long)d - pass * pass)) : Quarter + (int)Math.Min(Parts * 35 / 360, (pass - d) * (Parts * 115 / 360) / pass);
+                    int want = way - side * off, flank = way - side * Quarter, v = Far(p.VX, p.VY);
+                    bool fits = v * 100 > top * 60 && Math.Abs(Turn(Way(p.VX, p.VY), want)) < Parts / 24;
+                    nose = fits ? flank : flank + Math.Clamp(Turn(flank, want), -Twelfth, Twelfth);
+                    Ahead(want, fits ? v : top * 85 / 100, out wx, out wy);
                 }
                 break;
             }
             case Errand.Go:
             {
-                long dx = p.Task.X - p.X, dy = p.Task.Y - p.Y; int d = Far(dx, dy), stop = (int)((long)top * top / (2 * Math.Max(1, k.Gain)));
-                if (d > stop + 1000) { nose = Way(dx, dy); speed = Math.Abs(Turn(p.H, nose)) > Quarter ? top * 20 / 100 : top; }
-                else nose = Facing(p, k);
+                long dx = p.Task.X - p.X, dy = p.Task.Y - p.Y; int d = Far(dx, dy);
+                if (d < 700) nose = p.Task.Nose >= 0 ? p.Task.Nose : p.H; else Toward(p, k, dx, dy, d, d, top, p.Task.Nose, out nose, out wx, out wy);
                 break;
             }
             case Errand.Follow:
             {
                 ref var f = ref _now[p.Task.Who];
                 long dx = f.X - p.X, dy = f.Y - p.Y; int d = Far(dx, dy);
-                if (d > 16000) { nose = Way(dx, dy); speed = top; } else { nose = f.H; speed = Math.Min(top, Far(f.VX, f.VY)); }
+                if (d > 18_000) Toward(p, k, dx, dy, d, d, top, -1, out nose, out wx, out wy);
+                else { nose = Far(f.VX, f.VY) > 100 ? Way(f.VX, f.VY) : f.H; Ahead(nose, Math.Min(top, Far(f.VX, f.VY)), out wx, out wy); }
                 break;
             }
-            default: nose = Facing(p, k); break;
+            default: nose = p.Task.Nose >= 0 ? p.Task.Nose : p.H; break;
         }
-        p.H = (p.H + Math.Clamp(Turn(p.H, nose), -k.Turn, k.Turn)) & (Parts - 1);
-        if (p.EngineHits < 4)
-        {
-            int sin = Sine[p.H], cos = Sine[(p.H + Quarter) & (Parts - 1)], wx = speed * sin >> SinShift, wy = speed * cos >> SinShift;
-            int ax = wx - p.VX, ay = wy - p.VY, a = Far(ax, ay), most = Math.Max(1, k.Gain);
-            if (a > most) { ax = ax * most / a; ay = ay * most / a; }
-            p.VX += ax; p.VY += ay;
-        }
+        Swing(ref p, k, nose & (Parts - 1));
+        if (p.EngineHits < 4) Push(ref p, k, wx, wy);
         p.X += p.VX; p.Y += p.VY;
         // rocks: it slides along them
         foreach (var (cx, cy, r) in _rocks)
@@ -298,6 +282,82 @@ internal sealed class SandTable
         }
         long c2 = (long)p.X * p.X + (long)p.Y * p.Y;
         if (c2 > (long)_radius * _radius) { int d = Far(p.X, p.Y); p.X = (int)((long)p.X * _radius / d); p.Y = (int)((long)p.Y * _radius / d); }
+    }
+
+    /// <summary>The nose comes round: slowly at first, at the class's own rate, and in time to stop on the mark.</summary>
+    private static void Swing(ref Piece p, Kind k, int nose)
+    {
+        int e = Turn(p.H, nose), rate = Math.Min(k.Turn, (int)SpaceMath.Root(2L * k.TurnGain * Math.Abs(e)));
+        if (Math.Abs(e) <= k.TurnGain) rate = Math.Abs(e);
+        if (e < 0) rate = -rate;
+        p.W += Math.Clamp(rate - p.W, -k.TurnGain, k.TurnGain);
+        p.H = (p.H + p.W) & (Parts - 1);
+    }
+
+    /// <summary>The main engines push along the nose, the jets brake with the same force and lean only weakly to the side.</summary>
+    private static void Push(ref Piece p, Kind k, int wx, int wy)
+    {
+        int ax = wx - p.VX, ay = wy - p.VY, a = Far(ax, ay);
+        if (a == 0) return;
+        bool brakes = (long)ax * p.VX + (long)ay * p.VY < 0;
+        int off = Math.Abs(Turn(p.H, Way(ax, ay))), most = Math.Max(1, brakes || off < Eighth || off > Parts / 2 - Eighth ? k.Gain : k.Gain / 3);
+        if (a > most) { ax = (int)((long)ax * most / a); ay = (int)((long)ay * most / a); }
+        p.VX += ax; p.VY += ay;
+    }
+
+    private static void Ahead(int way, int speed, out int wx, out int wy)
+    {
+        way &= Parts - 1;
+        wx = (int)((long)speed * Sine[way] >> SinShift); wy = (int)((long)speed * Sine[(way + Quarter) & (Parts - 1)] >> SinShift);
+    }
+
+    /// <summary>
+    /// A flight straight there, to stand still after <paramref name="left"/>: a near place behind it stern first at half speed; else the nose comes round, then the engines burn, then it glides with the nose
+    /// already where it is to be at the end, and brakes.
+    /// </summary>
+    private static void Toward(in Piece p, Kind k, long dx, long dy, int d, int left, int top, int last, out int nose, out int wx, out int wy)
+    {
+        int way = Way(dx, dy), turn = Math.Abs(Turn(p.H, way)), v = Far(p.VX, p.VY);
+        long stop = (long)v * v / (2 * Math.Max(1, k.Gain));
+        if (turn > Parts / 2 - Eighth && d < AsternDm)
+        {
+            nose = last >= 0 ? last : p.H;
+            int back = left <= stop + v / 2 ? 0 : top / 2;
+            Ahead(way, back, out wx, out wy);
+            return;
+        }
+        bool onWay = v * 100 >= top * 85 && Math.Abs(Turn(Way(p.VX, p.VY), way)) < Parts / 36;
+        nose = onWay && last >= 0 && left * 10L / Math.Max(1, v) < k.Class.QuarterTicks * 5L / 4 + stop * 10 / Math.Max(1, v) ? last : way;
+        if (left <= stop + v / 2) Ahead(way, Math.Max(0, Math.Min(v, left) - k.Gain), out wx, out wy);
+        else if (onWay) Ahead(way, Math.Max(v, top), out wx, out wy);
+        else if (turn < Twelfth) Ahead(way, top, out wx, out wy);
+        else Ahead(p.H, Math.Min(v, top / 10), out wx, out wy);
+    }
+
+    /// <summary>A small ship at its prey: it waits out of reach while an armoured one has its shield, goes for its stern when it is down, and flies at a thin one.</summary>
+    private void Stalk(ref Piece p, Kind k, ref Piece t, long dx, long dy, int d, int top, out int nose, out int wx, out int wy)
+    {
+        var tk = _kinds[t.Kind];
+        if (t.Shield > 0 && tk.Class.Armoured)
+        {
+            int keep = tk.Long + 2000;
+            nose = Way(dx, dy);
+            if (d < keep - 3000) { nose = (nose + Parts / 2) & (Parts - 1); Ahead(p.H, top, out wx, out wy); }
+            else if (d > keep) Toward(p, k, dx, dy, d, d - keep + 1000, top, -1, out nose, out wx, out wy);
+            else { nose = (nose + Quarter) & (Parts - 1); Ahead(p.H, top * 60 / 100, out wx, out wy); }
+            return;
+        }
+        if (tk.Class.Armoured)
+        {
+            long bx = dx - (12_000L * Sine[t.H] >> SinShift), by = dy - (12_000L * Sine[(t.H + Quarter) & (Parts - 1)] >> SinShift);
+            int left = Far(bx, by);
+            if (left > 3000) Toward(p, k, bx, by, left, left + 4000, top, -1, out nose, out wx, out wy);
+            else { nose = Way(dx, dy); (wx, wy) = (t.VX, t.VY); }
+            return;
+        }
+        nose = Way(dx, dy);
+        if (d > k.Good * 9 / 10 || (long)dx * p.VX + (long)dy * p.VY > 0 && d > k.Good / 2) Ahead(p.H, top, out wx, out wy);
+        else { nose = (nose + Quarter * 5 / 3) & (Parts - 1); Ahead(p.H, top, out wx, out wy); }
     }
 
     /// <summary>Two ships never come nearer to each other than the clear space: both give way, a small one all of it.</summary>
@@ -323,22 +383,6 @@ internal sealed class SandTable
     }
 
     private const int ClearDm = 10_000;
-
-    /// <summary>Its strong side to the nearest enemy.</summary>
-    private int Facing(in Piece p, Kind k)
-    {
-        int best = -1; long near = long.MaxValue;
-        for (int j = 0; j < _n; j++)
-        {
-            if (_now[j].Gone || _now[j].Side == p.Side) continue;
-            long dx = _now[j].X - p.X, dy = _now[j].Y - p.Y, d = dx * dx + dy * dy;
-            if (d < near) (best, near) = (j, d);
-        }
-        if (best < 0) return p.H;
-        int way = Way(_now[best].X - p.X, _now[best].Y - p.Y);
-        if (!k.SideOn) return way;
-        return Turn(p.H, way) >= 0 ? (way - Quarter) & (Parts - 1) : (way + Quarter) & (Parts - 1);
-    }
 
     private void FireAll()
     {
@@ -382,8 +426,11 @@ internal sealed class SandTable
                 if (p.Task.Do == Errand.Attack && p.Task.Who == j) s = long.MaxValue;
                 if (best[arc] < 0 || s > score[arc]) { best[arc] = j; score[arc] = s; dps[arc] = v; }
             }
+            // turrets serve more than one side: the best side has all of its own, the others what is left of them
+            int most = 0;
+            for (int arc = 1; arc < 4; arc++) if (dps[arc] > dps[most]) most = arc;
             for (int arc = 0; arc < 4; arc++)
-                if (best[arc] >= 0) _loss[best[arc]] += (int)((long)dps[arc] * p.Hull / k.Hull * (4 - p.WeaponHits) / 4);
+                if (best[arc] >= 0) _loss[best[arc]] += (int)((long)dps[arc] * p.Hull / k.Hull * (4 - p.WeaponHits) / (arc == most ? 4 : 8));
         }
         for (int i = 0; i < _n; i++)
         {

@@ -94,7 +94,7 @@ public sealed class ComputerAdmiral : ISpaceCommander, IPlansAloud
             {
                 { Kind: SpaceOrderKind.Attack } when Index(o.Target) >= n => new Task_(Errand.Attack, Index(o.Target)),
                 { Kind: SpaceOrderKind.Escort } when Index(o.Target) >= 0 => new Task_(Errand.Follow, Index(o.Target)),
-                { Kind: SpaceOrderKind.Move } => new Task_(Errand.Go, -1, (int)(o.Points[^1].X / 100), (int)(o.Points[^1].Y / 100)),
+                { Kind: SpaceOrderKind.Move } => new Task_(Errand.Go, -1, (int)(o.Points[^1].X / 100), (int)(o.Points[^1].Y / 100), o.Facing is int nose ? SandTable.Part(nose) : -1),
                 _ => new Task_(Errand.Hold),
             };
         }
@@ -157,12 +157,29 @@ public sealed class ComputerAdmiral : ISpaceCommander, IPlansAloud
                     int a = (int)((long)w * SpaceMath.Turn / _d.Moves);
                     long x = s.Motion.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(a)), y = s.Motion.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(a));
                     if (SpaceMath.Length(x, y) > _p.View.Scene.RadiusMm - 300_000 || _p.View.Scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm)) continue;
-                    yield return (new Task_(Errand.Go, -1, (int)(x / 100), (int)(y / 100)), SpaceOrder.Move(s.Id, (x, y)));
+                    int nose = Nose(s, x, y);
+                    yield return (new Task_(Errand.Go, -1, (int)(x / 100), (int)(y / 100), SandTable.Part(nose)), SpaceOrder.Move(s.Id, (x, y)) with { Facing = nose });
                 }
             yield break;
         }
         var place = Shelter(s);
         yield return (new Task_(Errand.Go, -1, (int)(place.X / 100), (int)(place.Y / 100)), SpaceOrder.Move(s.Id, place));
+    }
+
+    /// <summary>The heading that has its strong side on the enemies from there, the near ones most.</summary>
+    private int Nose(ShipView s, long x, long y)
+    {
+        long sx = 0, sy = 0;
+        foreach (var f in _p.Foes)
+        {
+            if (f.Class.Small) continue;
+            long dx = f.M.Xmm - x, dy = f.M.Ymm - y, d = Math.Max(500_000, SpaceMath.Length(dx, dy)), w = 4_000_000L * 1000 / d;
+            sx += dx * 1000 / d * w / 1000 * w / 1000; sy += dy * 1000 / d * w / 1000 * w / 1000;
+        }
+        if (sx == 0 && sy == 0) return s.Motion.H;
+        int way = SpaceMath.Direction(sx, sy);
+        if (!s.Class.SideOn) return way;
+        return SpaceMath.Wrap((long)way + (SpaceMath.Delta(s.Motion.H, way) >= 0 ? -SpaceMath.QuarterTurn : SpaceMath.QuarterTurn));
     }
 
     private void Give(SpaceOrder o) { _orders.Add(o); _toldAt[o.Ship] = _p.Tick; }
