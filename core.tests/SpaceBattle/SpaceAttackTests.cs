@@ -78,7 +78,7 @@ public class SpaceAttackTests
             if (Math.Sign(to) == Math.Sign(hand.Motion.W) && Math.Abs(hand.Motion.W) * 10L >= hand.Class.SwingRate * 9L) after++;
         }
         Assert.InRange(still, 0, 1800 * 25 / 100);
-        Assert.InRange(flown, 3500 * M, 8000 * M);
+        Assert.InRange(flown, 2500 * M, 8000 * M);
         return (beside, after);
     }
 

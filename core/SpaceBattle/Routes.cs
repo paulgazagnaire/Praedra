@@ -21,6 +21,20 @@ internal static class Routes
         return true;
     }
 
+    /// <summary>Where a line from a to b first meets one of the circles; null when it passes them all. rule: m7-space-battle §17.5</summary>
+    public static (long X, long Y)? Ends(long ax, long ay, long bx, long by, IReadOnlyList<Circle> circles)
+    {
+        long dx = bx - ax, dy = by - ay, len = Math.Max(1, SpaceMath.Length(dx, dy)), first = long.MaxValue;
+        foreach (var c in circles)
+        {
+            long off = Near(ax, ay, dx, dy, len, c.X, c.Y);
+            if (off >= c.R) continue;
+            long along = (long)(((Int128)(c.X - ax) * dx + (Int128)(c.Y - ay) * dy) / len), aside = (long)(((Int128)(c.X - ax) * dy - (Int128)(c.Y - ay) * dx) / len);
+            first = Math.Min(first, Math.Clamp(along - SpaceMath.Root(Math.Max(0, c.R * c.R - aside * aside)), 0, len));
+        }
+        return first == long.MaxValue ? null : (ax + (long)((Int128)dx * first / len), ay + (long)((Int128)dy * first / len));
+    }
+
     /// <summary>Shortest distance from a point to a line piece, millimetres.</summary>
     public static long Near(long ax, long ay, long bx, long by, long px, long py)
     {
@@ -83,6 +97,21 @@ internal static class Routes
         long sum = 0;
         for (int i = 0; i < r.X.Length; i++) { sum += SpaceMath.Length(r.X[i] - sx, r.Y[i] - sy); sx = r.X[i]; sy = r.Y[i]; }
         return sum;
+    }
+
+    private const long StretchMm = 1_000_000; // the last stretch of a route: its last kilometre
+
+    /// <summary>The direction in which a route comes to its goal: from the place a kilometre before it, or from the start.</summary>
+    public static int LastStretch(long sx, long sy, Route r)
+    {
+        long gx = r.X[^1], gy = r.Y[^1], left = StretchMm, x = gx, y = gy;
+        for (int i = r.Last - 1; i >= -1 && left > 0; i--)
+        {
+            long nx = i < 0 ? sx : r.X[i], ny = i < 0 ? sy : r.Y[i], d = SpaceMath.Length(nx - x, ny - y), step = Math.Min(d, left);
+            if (d > 0) { x += (nx - x) * step / d; y += (ny - y) * step / d; }
+            left -= d;
+        }
+        return SpaceMath.Direction(gx - x, gy - y);
     }
 
     /// <summary>The corners on the rings of the circles that count so far, corner 0 the start and corner 1 the goal, and the lines between them.</summary>

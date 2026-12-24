@@ -20,6 +20,10 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public ImmutableArray<(long X, long Y)> WayAhead { get; init; } = ImmutableArray<(long X, long Y)>.Empty;
     /// <summary>It cannot move at all because of this ship; -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
     public int? WaitsFor { get; init; }
+    /// <summary>It leaves its order or its place for a while to clear the way of this friend. rule: m7-space-battle §7.10, §10.8</summary>
+    public int? MakesWayFor { get; init; }
+    /// <summary>The tick in which its shield, which is down, begins to come back when nothing hits it before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7</summary>
+    public int ShieldBackAt { get; init; } = -1;
     public SpaceBehaviour? Behaviour { get; init; }
     public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
@@ -43,7 +47,7 @@ public sealed partial class SpaceBattle
         {
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray());
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, ShieldBackAt = ShieldBackAt(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result);

@@ -6,11 +6,13 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 internal sealed class AttackFlights
 {
+    private const int RockSteps = 20;          // looked at so many ticks apart, whether the target would be inside a rock
     private const int PointsRound = 24, PointsFlown = 4; // of the points round the target, the nearest are flown ahead. rule: m7-space-battle §10.3
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const long NearMm = 300_000;                   // the flight round the target is laid out from this much further off than it needs
 
     private const int MostAhead = 100_000;                 // ticks; more than any flight takes
+    private const int EscortAhead = 1800, AheadStep = 30;  // an escort looks so far ahead for the time it can be at its place. rule: m7-space-battle §8 (Escort)
 
     private readonly Planner _planner;
     private readonly SpaceScene _scene;
@@ -25,12 +27,15 @@ internal sealed class AttackFlights
     public long BackOffMm(SpaceClass c) => c.GoodRangeMm * _p.BackOffPercent / 100;
     public long PassMm(SpaceClass c) => c.GoodRangeMm * _p.PassPercent / 100;
 
-    /// <summary>Where the target is likely to be once this ship has flown <paramref name="far"/> millimetres less than their distance.</summary>
-    private static Motion Expected(in PlanRequest q, Mover target, long far)
+    /// <summary>Where the target is likely to be once this ship has flown <paramref name="far"/> millimetres less than their distance: straight on, but not into a rock.</summary>
+    private Motion Expected(in PlanRequest q, Mover target, long far)
     {
         var t = target.At(0);
         long d = Math.Max(0, SpaceMath.Length(t.Xmm - q.From.Xmm, t.Ymm - q.From.Ymm) - far);
-        return target.At((int)Math.Min(MostAhead, d * 1000 / q.Class.TopSpeed));
+        int until = (int)Math.Min(MostAhead, d * 1000 / q.Class.TopSpeed), k = 0;
+        for (; k < until; k += RockSteps)
+            if (target.At(k + RockSteps) is var m && _scene.RockCircles.Any(r => SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R)) return target.At(k);
+        return target.At(until);
     }
 
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
@@ -56,12 +61,28 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Beside(Search s)
     {
         foreach (var w in _planner.Escort(s)) yield return w;
-        if (s.Best != null) yield break;
-        // where its place will be when the escort gets there
-        var q = s.Q;
-        var t = s.Target!.At(0);
-        int k = (int)Math.Min(MostAhead, SpaceMath.Length(t.Xmm - q.From.Xmm, t.Ymm - q.From.Ymm) * 1000 / q.Class.TopSpeed);
-        foreach (var w in _planner.To(s, new[] { new[] { s.Attack.Post.At(s.Target, s.Attack.Threat, k) } })) yield return w;
+        if (s.Best is { } b && (s.Attack.Threat != null || b.Plan.Frames.Length >= Planner.EscortTicks(null))) yield break;
+        // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
+        if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
+        foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
+    }
+
+    /// <summary>Where its place will be when the escort gets there: the first time that it can be there and the friend does not run over that spot afterwards.</summary>
+    private (long X, long Y) WhenItGetsThere(Search s)
+    {
+        var (m, friend, top) = (s.Q.From, s.Target!, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits));
+        (long X, long Y) place;
+        int k = 0;
+        do place = s.Attack.Post.At(friend, s.Attack.Threat, k += AheadStep);
+        while (k < EscortAhead && (SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) * 1000 > top * k || RunsOver(friend, place, k)));
+        return place;
+    }
+
+    private bool RunsOver(Mover friend, (long X, long Y) place, int from)
+    {
+        for (int k = from; k < from + EscortAhead; k += AheadStep)
+            if (friend.At(k) is var f && SpaceMath.Length(f.Xmm - place.X, f.Ymm - place.Y) < _p.ClearSpaceM * 1000L) return true;
+        return false;
     }
 
     private IEnumerable<bool> Ways(Search s)
@@ -72,7 +93,7 @@ internal sealed class AttackFlights
         if (!c.SideOn)
         {
             s.Attack.BackingOff = d < BackOffMm(c);
-            return _p.PressPercent > 0 && CanPress(c, s.Q.From, t) ? PressOn(s) : HoldOrBackOff(s);
+            return _p.PressPercent > 0 && CanPress(c, s.Q.From, t) ? PressOn(s) : HoldOrPress(s);
         }
         s.Attack.Approaching = !Near(c, d);
         return s.Attack.Approaching ? Hold(s, c.LongReachMm) : RoundOrHold(s);
@@ -83,6 +104,16 @@ internal sealed class AttackFlights
         && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
     private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Hold(s, HoldMm(s.Q.Class));
+
+    /// <summary>With no way to a place at good range, close by a rock for example, it goes slowly along its nose or turns aside, as it does near its target: it does not lie there. rule: m7-space-battle §10.6</summary>
+    private IEnumerable<bool> HoldOrPress(Search s)
+    {
+        foreach (var w in HoldOrBackOff(s)) yield return w;
+        if (s.Best != null || s.OnlyClear || _p.PressPercent == 0) yield break;
+        s.Attack.Pressing = true;
+        foreach (var w in _planner.Press(s)) yield return w;
+        if (s.Best == null) s.Attack.Pressing = false;
+    }
 
     private IEnumerable<bool> PressOn(Search s)
     {

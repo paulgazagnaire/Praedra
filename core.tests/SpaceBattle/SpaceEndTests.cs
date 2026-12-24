@@ -85,7 +85,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 8635750164835916238;
+    private const ulong BattleHash = 3188623931562890068;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
@@ -117,6 +117,7 @@ public class SpaceEndTests
     public void NobodyParks()
     {
         int longest = 0, slow = 0, all = 0;
+        string who = "";
         foreach (var o in Whole)
             foreach (var s in o.B.Ships)
             {
@@ -125,13 +126,14 @@ public class SpaceEndTests
                 for (int t = 100, k = 0; t < o.Moments.Count && t < Math.Min(gone, hurt); t++)
                 {
                     k = o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0;
-                    longest = Math.Max(longest, k); all++; if (k > 0) slow++;
+                    if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {o.B.Seed} at {t}");
+                    all++; if (k > 0) slow++;
                 }
             }
-        Assert.True(longest < 400 && slow * 100 < 5 * all, $"longest {longest / 10} s, {slow} of {all} ticks");
+        Assert.True(longest < 400 && slow * 100 < 5 * all, $"longest {longest / 10} s ({who}), {slow} of {all} ticks");
     }
 
-    // m7-space-battle T76: with no enemy in sight the small ships scout ahead of the friend, spread to both sides; one that is slower than its friend is still ahead after a minute
+    // m7-space-battle T76: with no enemy in sight the small ships scout ahead of the friend, spread to both sides; one that is slower than its friend stays ahead as long as it can and then lets it pass
     [Fact]
     public void EscortsScoutAhead()
     {
@@ -147,11 +149,24 @@ public class SpaceEndTests
             Assert.InRange(Off(SpaceMath.Direction(w.Motion.Xmm - f.Xmm, w.Motion.Ymm - f.Ymm), 0), 0, 60 * Deg);
         }
 
+        // a Writ is slower than its Mandate: over five kilometres it stays ahead,
         b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, -7000, 0), At("Writ", 0, -5000, 0));
         Assert.True(b.Ships[1].Class.TopSpeed < b.Ships[0].Class.TopSpeed);
-        b.Submit(SpaceOrder.Move(0, (0, 7000 * M))); b.Submit(SpaceOrder.Escort(1, 0));
-        Run(b, 400);
-        Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 1000 * M, 2500 * M);
+        b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(SpaceOrder.Move(0, (0, -2000 * M)));
+        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step())
+        {
+            Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= 1000 * M);
+            Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 600 * M, 2500 * M);
+        }
+        Assert.InRange(b.Tick, 500, 800);
+        // over fourteen it lets the Mandate pass at its side, clear of it, and the Mandate loses no time
+        b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, -7000, 0), At("Writ", 0, -5000, 0));
+        var o = SpaceOrder.Move(0, (0, 7000 * M));
+        var shown = b.Preview(o)!;
+        b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(o with { Shown = shown });
+        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step()) Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= 1000 * M);
+        Assert.InRange(b.Tick, shown.Plan!.Arrive - 100, shown.Plan!.Arrive + 50);
+        Assert.True(b.Ships[1].Motion.Ymm < b.Ships[0].Motion.Ymm);
     }
 
     // m7-space-battle T69 (the Admiral on Ponytail's point 1): without engines a ship keeps its target, and takes a new one; it cannot be sent anywhere
