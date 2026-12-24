@@ -8,7 +8,7 @@ uniform float count = 1536.0;    // dots all round, a whole number: a dot has a 
 uniform float first = 0.0;       // the number of the first one drawn
 uniform float between = 1.0;     // how much is seen of every second dot: they come and go softly while the picture zooms
 uniform float wide = 1.0;        // pixels
-uniform float strength = 0.12;  // a quarter of white for the eye: the light behind is added up in light, not in the picture's colours
+uniform float strength = 0.32;  // a quarter of white for the eye: the light behind is added up in light, not in the picture's colours
 uniform vec4 calls[8];           // x, z of a place on the circle that calls (metres), and how loudly
 uniform int call_n = 0;
 varying float v_seen;
