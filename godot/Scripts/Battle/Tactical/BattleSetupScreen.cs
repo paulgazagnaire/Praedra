@@ -18,7 +18,7 @@ public partial class BattleSetupScreen : Control
 {
     public event Action Back;
     public event Action<BattleTestSetup> Fight;
-    public event Action DrawingTest, LightTest;
+    public event Action DrawingTest, LightTest, NewBattle;
 
     BattleTestSetup _s;
 
@@ -77,6 +77,7 @@ public partial class BattleSetupScreen : Control
         go.AddThemeFontSizeOverride("font_size", 22);
         if (ok) Lit(go, Ui.You);
         head.AddChild(go);
+        var door = Ui.Button("The new battle", () => NewBattle?.Invoke(), "The new space battle: four ships, free flight, rocks to hide behind (Scripts/Battle/Space)."); door.CustomMinimumSize = new Vector2(220, 52); door.AddThemeFontSizeOverride("font_size", 22); Lit(door, Ui.You); head.AddChild(door);
         head.AddChild(Ui.Button("Main menu", () => Back?.Invoke()));
         _root.AddChild(head);
 

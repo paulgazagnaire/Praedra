@@ -18,6 +18,15 @@ public partial class SpaceFilm
         _now += Trial == "live" ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
+    // the loading picture: how long the window stands still, from the first picture to the tenth of the battle. Software drawing makes the battle's own pictures slow here; what counts is until it is there.
+    ulong _then; int _after; readonly List<(double Ms, string At)> _stood = new();
+    void Loads()
+    {
+        ulong now = Time.GetTicksUsec(); if (_then > 0) _stood.Add(((now - _then) / 1000.0, _c.Stage)); _then = now; if (!_c.Ready || _after++ < 3 || _over) return; _over = true; var load = _stood.Take(_stood.Count - 4).ToArray();
+        foreach (var (ms, at) in load.OrderByDescending(s => s.Ms).Take(12)) GD.Print($"     {ms:0} ms: {at}"); GD.Print($"     the first pictures of the battle: {string.Join(", ", _stood.TakeLast(4).Select(s => $"{s.Ms:0} ms"))}"); double most = load.Max(s => s.Ms);
+        GD.Print($"{(most <= 200 ? "ok  " : "no  ")} loading: {load.Length} pictures in {load.Sum(s => s.Ms) / 1000:0.0} s, the longest took {most:0} ms (200 allowed)"); GetTree().Quit(most <= 200 ? 0 : 1);
+    }
+
     float Any(float a, float b) => _dice.RandfRange(a, b);
     Rules.SpaceView View => _c.View;
     IEnumerable<int> Mine() => View.Ships.Where(s => s.Side == 0).Select(s => s.Id);
@@ -34,7 +43,7 @@ public partial class SpaceFilm
     void Over(Vector3 at, float across, float turn) => _c.Eye.Set(at, across, turn);
     Vector3 Middle() { var all = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); return all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; }
 
-    IEnumerable<int> Choose(int ship) { Hit(Key.Escape); yield return 0; Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
+    IEnumerable<int> Choose(int ship) { if (_c.Chosen.Count > 0) Hit(Key.Escape); yield return 0; Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
     int Own(int n) => Mine().ElementAtOrDefault(n);
     IEnumerable<int> Press(string button) { foreach (int i in Go(() => _c.ButtonAt(button), 0.15f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; }
 

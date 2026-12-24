@@ -11,7 +11,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const int Row = 62, ListWide = 324, PanelWide = 348, Letters = 24; // at 810 high: nothing that is written is smaller than a sixtieth of the picture
-    Control _list, _panel; PanelContainer _strip; Label _help; readonly List<ShipRow> _rows = new(); Label _name, _state; readonly Dictionary<string, Button> _buttons = new(); SystemMarks _marks;
+    Control _list, _panel; Button _question; PanelContainer _strip; Label _help; readonly List<ShipRow> _rows = new(); Label _name, _state; readonly Dictionary<string, Button> _buttons = new(); SystemMarks _marks;
 
     /// <summary>One ship in the list: its number, its name, hull and shield, what it is doing.</summary>
     sealed partial class ShipRow : Control
@@ -80,6 +80,7 @@ public partial class SpaceCommand
         _panel.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); _panel.OffsetRight = -16; _panel.OffsetLeft = -16 - PanelWide - 2; _panel.OffsetBottom = -16; _panel.OffsetTop = -16 - 306;
 
         AddChild(_strip = new PanelContainer { MouseFilter = MouseFilterEnum.Ignore }); _strip.AddThemeStyleboxOverride("panel", Look.Box(new Color(Look.Bg, 0.88f), Look.Line, 1, 1, 1, 1)); var room = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; room.AddThemeConstantOverride("margin_left", 16); room.AddThemeConstantOverride("margin_right", 16); room.AddThemeConstantOverride("margin_top", 6); room.AddThemeConstantOverride("margin_bottom", 6); room.AddChild(_help = Look.Words("", Letters, Look.Text)); _strip.AddChild(room);
+        AddChild(_question = SpaceHelp.Square("?", ToggleControls)); _question.TooltipText = "Controls, and the way out"; _question.AddThemeStyleboxOverride("normal", Look.Box(Look.Bg, Look.Line, 1, 1, 1, 1)); _question.SetAnchorsAndOffsetsPreset(LayoutPreset.TopRight); _question.OffsetLeft = -16 - 52; _question.OffsetRight = -16; _question.OffsetTop = 16; _question.OffsetBottom = 16 + 52;
         Resized += Fit; Fit();
 
         void Switch(string text, Action press, Func<bool> on)
@@ -95,7 +96,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>Everything written grows with the height of the picture, so that it stays as large as on 810 points.</summary>
-    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _list.Scale = _panel.Scale = _strip.Scale = Vector2.One * k; }
+    void Fit() { float k = Tall; _list.PivotOffset = new Vector2(0, _list.Size.Y); _panel.PivotOffset = _panel.Size; _question.PivotOffset = new Vector2(_question.Size.X, 0); _list.Scale = _panel.Scale = _strip.Scale = _question.Scale = Vector2.One * k; }
     float Tall => Math.Max(0.5f, GetViewportRect().Size.Y / 810);
 
     void Lists()
@@ -105,7 +106,7 @@ public partial class SpaceCommand
             var s = _view.Ship(r.Ship); float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; string doing = s == null ? "Lost" : Doing(s); bool chosen = _chosen.Contains(r.Ship);
             if (r.Hull != hull || r.Shield != shield || r.Doing != doing || r.Chosen != chosen) { r.Hull = hull; r.Shield = shield; r.Doing = doing; r.Chosen = chosen; r.QueueRedraw(); }
         }
-        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null; if (one != null)
+        var one = _chosen.Count > 0 ? _view.Ship(_chosen[0]) : null; _panel.Visible = one != null && !Over; _list.Visible = _question.Visible = !Ended; if (one != null)
         {
             Set(_name, _chosen.Count == 1 ? one.Class.Name : $"{_chosen.Count} ships"); Set(_state, _chosen.Count == 1 ? $"Hull {one.Hull / 1000}/{one.Class.HullMilli / 1000}  Shield {one.Shield / 1000}/{one.Class.ShieldMilli / 1000}" : Doing(one)); var parts = Systems(one); var guns = Reloads(one); if (_marked != one.Id) { _marked = one.Id; _marks.Hull = SpaceOutline.Of(_s.Ships[one.Id].Kind, Transform3D.Identity, Vector3.Up).Select(p => new Vector2(p.X, p.Z) / _s.Ships[one.Id].Kind.Length).ToArray(); _marks.QueueRedraw(); } if (!parts.SequenceEqual(_marks.Parts) || !guns.SequenceEqual(_marks.Guns)) { _marks.Parts = parts; _marks.Guns = guns; _marks.QueueRedraw(); }
             string how = $"{one.Behaviour}\n{TacticalLook.KeyLabel(Key.V)}"; if (_buttons["Defensive"].Text != how) _buttons["Defensive"].Text = how; if (_backs != _backing) { _backs = _backing; _buttons["Back up"].AddThemeColorOverride("font_color", _backing ? Ui.You : Look.Muted); }
@@ -117,7 +118,7 @@ public partial class SpaceCommand
     const string Tap = "Tap with two fingers (or right click)";
     string Help()
     {
-        if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
+        if (_backing && !Over) return "Tap where it should back up to. Its bow stays where it looks."; if (!_host.Paused || _overPanel || Over || _page != null) return ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
         if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !Mine(_under)) return $"{Tap}: attack the {_log.Ships[_under].Class}."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
         return !_begun ? $"{Tap} where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. With Shift: one more waypoint.";
@@ -153,6 +154,7 @@ public partial class SpaceCommand
 
     void Write(Overlay on)
     {
+        if (!_ready) return; WriteNews(on);
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         if (_no.Text != null && _real < _no.Until) Words(_no.At + new Vector2(18, -8), _no.Text, Orange, false);

@@ -69,6 +69,7 @@ public partial class SpaceScene
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
             var r = turn.Rounds[shell]; if (s.End == SpaceLog.End.Flying && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
+            else if (s.End == SpaceLog.End.Flying && t >= r.Lands + 0.4f) continue; // the battle ended while it was in the air: nobody knows what it did
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(r.From, p, 15 * w, 6 * w, tint, 0.85f * left, H(r.Seed, 3), 0.35f + 0.25f * gone + 0.35f * Math.Max(0, hang)); }

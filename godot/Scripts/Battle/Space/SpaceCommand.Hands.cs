@@ -64,7 +64,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (_s == null) return; if (e is InputEventMouse m) _mouse = m.Position;
+        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position;
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
@@ -133,7 +133,7 @@ public partial class SpaceCommand
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (_s == null || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (!Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode != Key.Escape) return; if (!Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
     }
 
     bool Key1(Key k, bool shift)
@@ -150,7 +150,7 @@ public partial class SpaceCommand
             case Key.X: Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); return true;
             case Key.B: _backing = !_backing && _chosen.Count > 0; return true;
             case Key.V: Behave(); return true;
-            case Key.Escape: if (_backing) _backing = false; else Choose([]); return true;
+            case Key.Escape: if (_page != null || !_backing && _chosen.Count == 0) ToggleControls(); else if (_backing) _backing = false; else Choose([]); return true;
             case >= Key.Key1 and <= Key.Key9: { var own = Own(); int n = (int)(k - Key.Key1); if (n >= own.Count) return false; if (_chosen.Count == 1 && _chosen[0] == own[n].Id && !shift) Follow(); else Choose([own[n].Id], shift); return true; }
         }
         return false;

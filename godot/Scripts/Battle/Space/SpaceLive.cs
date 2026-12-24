@@ -21,6 +21,7 @@ public sealed partial class SpaceLog
     public const int Nobody = -1;
     const float Fades = 1.1f; // seconds
     const int Guess = 60; // ticks: longer than any shell flies
+    const int After = 3000; // ticks: when the battle is over there is no next tick; the ships go on behind the card until the player leaves
     readonly Dictionary<int, Shot> _open = new(); int[] _gone;
 
     /// <summary>Millimetres of the rules to metres of the scene, and back.</summary>
@@ -67,7 +68,7 @@ public sealed partial class SpaceLog
     public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
     {
         var l = Rows[ship]; if (!l[^1].There) yield break; var s = view.Ship(ship); var r = l[^1]; var plan = s?.Plan; int k = plan == null ? 0 : view.Tick - plan.Start;
-        for (int n = 0; n < Guess; n++) { r = plan != null && k + n >= 0 && k + n < plan.Frames.Length ? Of(s, plan.Frames[k + n].M, plan.Frames[k + n].T, r.Nose, r.Seen) : plan != null ? r with { Speed = default, Swing = 0, Main = 0, Jet = 0 } : On(r); yield return r; }
+        for (int n = 0; n < (view.Result == null ? Guess : After); n++) { r = plan != null && k + n >= 0 && k + n < plan.Frames.Length ? Of(s, plan.Frames[k + n].M, plan.Frames[k + n].T, r.Nose, r.Seen) : plan != null ? r with { Speed = default, Swing = 0, Main = 0, Jet = 0 } : On(r); if (view.Result != null && plan == null) r = r with { Speed = r.Speed * 0.985f, Swing = 0 }; yield return r; }
     }
 
     void Happened(Rules.SpaceEvent what)

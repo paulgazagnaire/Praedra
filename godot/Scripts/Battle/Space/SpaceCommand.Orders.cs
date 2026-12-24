@@ -83,6 +83,7 @@ public partial class SpaceCommand
 
     void Give(Rules.SpaceOrder[] orders)
     {
+        if (Over) return;
         if (orders.Length == 0) { if (_chosen.Count == 0) Refuse("Choose a ship first", _mouse); return; }
         foreach (var o in orders)
         {
@@ -152,7 +153,7 @@ public partial class SpaceCommand
     /// <summary>What the player is doing decides what is bright: placing a move, its way, the ship's outline and the lines of fire; pointing at an enemy, that enemy's guns and the lines to it; neither, only the thin ways of the player's ships.</summary>
     void DrawOrders()
     {
-        float scale = GetWindow().Size.X / 1920f, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0; var asked = _want.Select(o => o.Ship).ToHashSet();
+        float scale = GetWindow().Size.X / 1920f, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); if (Over) { _ink.End(); _over.End(); return; } bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0; var asked = _want.Select(o => o.Ship).ToHashSet();
         foreach (var s in _view.Ships.Where(s => s.Side == Side)) { bool chosen = _chosen.Contains(s.Id); if (chosen || still) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? 0.75f : 0.45f); }
         if (_shown != null) foreach (var w in _shown.Ways) if (w.Plan != null) { float lit = places ? _lit : Back * _lit; Path(w.Plan, w.Order.Ship, lit); if (places && _shown.Ways.Length == 1) Aids(w, lit); }
         foreach (var o in _want) Points(o.Points, o.Ship, places);
