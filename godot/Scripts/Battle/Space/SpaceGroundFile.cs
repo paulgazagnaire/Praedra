@@ -79,7 +79,14 @@ public static class SpaceGroundFile
         var free = new bool[w * h]; var next = new Stack<int>(); next.Push(0); free[0] = true; while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !solid[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); } // a hollow nobody can fly into is solid
         var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });
-        var rounds = new List<(float, float, float)>(); var open = new HashSet<int>(inside); while (open.Count > 0) { int at = open.MaxBy(i => (deep[i], -i)); float r = deep[at] + within * 0.45f, reach = (r + within * 0.5f) / cell; var m = new Vector2(at % w, at / w); rounds.Add((low.X + (m.X + 0.5f) * cell, low.Y + (m.Y + 0.5f) * cell, r)); open.RemoveWhere(i => new Vector2(i % w, i / w).DistanceTo(m) <= reach); }
+        // always the circle that covers the most of what is still bare; a circle may stand anywhere inside, as large as its place allows
+        var rounds = new List<(float, float, float)>(); var open = inside.Select(i => new Vector2(i % w, i / w)).ToList(); int each = Math.Max(1, inside.Count / 2400); var may = inside.Where((_, n) => n % each == 0).Select(i => (At: new Vector2(i % w, i / w), R: deep[i] + within * 0.45f)).ToArray(); var covers = new int[may.Length];
+        while (open.Count > 0)
+        {
+            var bare = open.ToArray(); System.Threading.Tasks.Parallel.For(0, may.Length, c => { float reach = (may[c].R + within * 0.5f) / cell; reach *= reach; int n = 0; foreach (var q in bare) if (q.DistanceSquaredTo(may[c].At) <= reach) n++; covers[c] = n; });
+            int best = 0; for (int c = 1; c < covers.Length; c++) if (covers[c] > covers[best] || covers[c] == covers[best] && may[c].R > may[best].R) best = c; var (m, r) = may[best]; if (covers[best] == 0) { m = bare[0]; r = deep[(int)m.Y * w + (int)m.X] + within * 0.45f; }
+            rounds.Add((low.X + (m.X + 0.5f) * cell, low.Y + (m.Y + 0.5f) * cell, r)); float far = (r + within * 0.5f) / cell; open.RemoveAll(q => q.DistanceTo(m) <= far);
+        }
         return (rounds, wide, within);
     }
 }

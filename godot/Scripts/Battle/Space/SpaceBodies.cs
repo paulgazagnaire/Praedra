@@ -34,12 +34,16 @@ public partial class SpaceBodies : Node3D
         }
         foreach (var s in p.Strewn)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = s.At.Length }; var buf = new float[s.At.Length * 12];
-            for (int i = 0; i < s.At.Length; i++) { var t = s.At[i]; for (int row = 0; row < 3; row++) { buf[i * 12 + row * 4] = t.Basis.X[row]; buf[i * 12 + row * 4 + 1] = t.Basis.Y[row]; buf[i * 12 + row * 4 + 2] = t.Basis.Z[row]; buf[i * 12 + row * 4 + 3] = t.Origin[row]; } }
-            mm.Buffer = buf; var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone);
-            var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
+            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.SetShaderParameter("haze_ink", ink);
+            foreach (var part in s.At.GroupBy(t => (X: (int)MathF.Floor(t.Origin.X / Patch), Z: (int)MathF.Floor(t.Origin.Z / Patch))).OrderBy(g => g.Key)) // in patches: what is out of the picture costs nothing
+            {
+                var at = part.ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = at.Length }; var buf = new float[at.Length * 12];
+                for (int i = 0; i < at.Length; i++) { var t = at[i]; for (int row = 0; row < 3; row++) { buf[i * 12 + row * 4] = t.Basis.X[row]; buf[i * 12 + row * 4 + 1] = t.Basis.Y[row]; buf[i * 12 + row * 4 + 2] = t.Basis.Z[row]; buf[i * 12 + row * 4 + 3] = t.Origin[row]; } }
+                mm.Buffer = buf; var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
+            }
         }
     }
+    const float Patch = 5000;
 
     /// <summary>Lets what drifts drift: t seconds since the battle began.</summary>
     public void Move(float t) { foreach (var (node, drift) in _drifting) node.Position = drift * t; }

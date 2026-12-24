@@ -13,11 +13,11 @@ public sealed class Belt : SpaceMap
     public override string Title => "The Belt";
     public override string Words => "Cover everywhere, never more than a mile away, and three wide lanes for the big ships.";
     public override SunLook Sun => new() { From = 304, Up = 18, Colour = new(1.0f, 0.90f, 0.74f), Strength = 1.2f, Above = new(0.090f, 0.075f, 0.098f), Below = new(0.095f, 0.066f, 0.052f) };
-    public override GasLook Gas => new() { Deep = new(0.0120f, 0.0078f, 0.0096f), Middle = new(0.052f, 0.034f, 0.026f), Bright = new(0.200f, 0.142f, 0.092f), Open = 0.40f, Banks = 1.1f, Shore = 0.20f, Low = 260, Amount = 0.95f, Seed = 8, Veils = 0.8f, VeilColour = new(0.040f, 0.026f, 0.040f) };
+    public override GasLook Gas => new() { Deep = new(0.0120f, 0.0078f, 0.0096f), Middle = new(0.052f, 0.034f, 0.026f), Bright = new(0.200f, 0.142f, 0.092f), Open = 0.60f, Banks = 0.9f, Shore = 0.13f, Low = 260, Amount = 0.95f, Seed = 8, Veils = 0.75f, VeilColour = new(0.034f, 0.019f, 0.050f), Fade = 0.0050f };
 
     public override void Sky(SpaceSky sky)
     {
-        sky.Far = SpaceSky.Plain(new Vector3(0.040f, 0.024f, 0.017f), new Vector3(0.022f, 0.012f, 0.030f), 14, 1.2f).Far;
+        sky.Far = SpaceSky.Plain(new Vector3(0.040f, 0.024f, 0.017f), new Vector3(0.024f, 0.012f, 0.044f), 14, 1.2f).Far;
         sky.Add(new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 8, Colours = [Ink.Of("#3a2c2c"), Ink.Of("#7a6152"), Ink.Of("#b79c7c")] });
     }
 
@@ -48,11 +48,15 @@ public sealed class Belt : SpaceMap
 
     public override IEnumerable<StrewnLook> Strewn()
     {
-        BodyLook Dim(BodyLook l, float k) => l with { Dark = l.Dark * k, Pale = l.Pale * k, Dust = l.Dust * k }; SpaceForm a = SpaceForms.Rock(41, 9), b = SpaceForms.Rubble(42, 9), c = SpaceForms.Metal(43, 9), d = SpaceForms.Rock(44, 4);
-        (Vector3, float) Deep(Func<double> r, float big) => (new Vector3((float)(r() * 2 - 1) * 15000, -260 - big * 0.8f - 5200 * (float)Math.Pow(r(), 1.6), (float)(r() * 2 - 1) * 15000), 40 + big * (float)Math.Pow(r(), 2.6));
-        yield return new StrewnLook(a, BodyStuff.Stone, StrewnLook.Strew(170, 61, r => Deep(r, 420))) { Look = Dim(Stone, 0.7f), Haze = (300, 6500) };
-        yield return new StrewnLook(b, BodyStuff.Rubble, StrewnLook.Strew(110, 62, r => Deep(r, 420))) { Look = Dim(Rubble, 0.6f), Haze = (300, 6500) };
-        yield return new StrewnLook(c, BodyStuff.Metal, StrewnLook.Strew(80, 63, r => Deep(r, 300))) { Look = Dim(Metal, 0.7f), Haze = (300, 6500) };
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1200, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -120 - 700 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 5 + 28 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.7f), Haze = (300, 6500) };
+        BodyLook Dim(BodyLook l, float k) => l with { Dark = l.Dark * k, Pale = l.Pale * k, Dust = l.Dust * k }; SpaceForm a = SpaceForms.Rock(41, 6), b = SpaceForms.Rubble(42, 6), c = SpaceForms.Metal(43, 6), d = SpaceForms.Rock(44, 1.8f);
+        // nothing down there may look as if it stood in a ship's way: pebbles close under the ships, big rocks only where they are already half gone in the dust
+        (Vector3, float) Deep(Func<double> r, float big) { float down = 700 + 7000 * (float)Math.Pow(r(), 1.3), most = big * Mathf.Clamp((down - 400) / 2600, 0.15f, 1); return (new Vector3((float)(r() * 2 - 1) * (11000 + down * 0.9f), -down, (float)(r() * 2 - 1) * (11000 + down * 0.9f)), 30 + most * (float)Math.Pow(r(), 2.2)); }
+        var ink = new Vector3(0.020f, 0.0125f, 0.021f); var haze = (200f, 6500f);
+        yield return new StrewnLook(a, BodyStuff.Stone, StrewnLook.Strew(170, 61, r => Deep(r, 480))) { Look = Dim(Stone, 0.45f), Haze = haze, HazeInk = ink };
+        yield return new StrewnLook(b, BodyStuff.Rubble, StrewnLook.Strew(110, 62, r => Deep(r, 480))) { Look = Dim(Rubble, 0.35f), Haze = haze, HazeInk = ink };
+        yield return new StrewnLook(c, BodyStuff.Metal, StrewnLook.Strew(70, 63, r => Deep(r, 420))) { Look = Dim(Metal, 0.5f), Haze = haze, HazeInk = ink };
+        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1500, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.55f), Haze = haze, HazeInk = ink };
     }
+
+    public override void More(Node3D root, SpaceSeen seen) => root.AddChild(new SpaceShafts(seen, new Vector3(0.150f, 0.104f, 0.066f), 0.6f, 160, 1, 2400));
 }

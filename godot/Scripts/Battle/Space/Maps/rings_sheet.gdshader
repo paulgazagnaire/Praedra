@@ -8,18 +8,19 @@ render_mode blend_mix, cull_disabled, ambient_light_disabled, specular_disabled,
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // how much there is, how light it is, how warm, how clumped
-uniform vec2 bands_from = vec2(44.0, 98.0);
+uniform vec2 bands_from = vec2(44.0, 116.0);
 uniform vec3 giant = vec3(0.0, -40.0, -80.0);  // its middle
 uniform float giant_wide = 38.0;
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
 uniform float low = -0.16;                     // the flat part's height
 uniform vec3 falls = vec3(0.6, 0.3, 0.8);      // the way the giant's shadow falls
 uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
-uniform vec3 pale = vec3(0.60, 0.50, 0.39);
-uniform vec3 dim = vec3(0.23, 0.185, 0.19);
+uniform vec3 pale = vec3(0.74, 0.60, 0.47);
+uniform vec3 dim = vec3(0.150, 0.108, 0.122);
 uniform vec3 shine = vec3(0.020, 0.014, 0.016); // the giant's own light on the ring's dark part
 uniform float gap = 90.2;                      // the moon's gap: its middle and half its width
 uniform float gap_half = 0.55;
+uniform vec4 fords = vec4(-3.15, 1.9, 0.62, 0.0); // where the river is open: two places along it, half their width
 
 varying vec3 v_at;
 varying vec3 v_dark;
@@ -50,9 +51,11 @@ void fragment() {
 	float run = s + drift * 0.006; // everything goes the same way round
 	vec4 c1 = texture(gas_map, vec2(run / 23.0, r / 3.1)), c2 = texture(gas_map, vec2(run / 5.3 + 0.37, r / 0.83));
 	float clump = mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.75, 0.6 * c1.x + 0.4 * c2.x), b.a), fine = 0.82 + 0.36 * c2.y;
+	float ford = min(abs(s - fords.x), abs(s - fords.y)) - fords.z + 0.5 * (c2.x - 0.5) + 0.15 * (c2.y - 0.5); // the shores of the two fords are frayed
+	open *= mix(1.0, mix(0.10, 1.0, smoothstep(-0.18, 0.30, ford)), smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(93.7, 93.2, r));
 	float slant = clamp(-dot(d, n), 0.12, 1.0), much = b.r * clump * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
 	v_cover = 1.0 - exp(-much * 2.6 / slant);
-	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.90, 0.95, 1.10), vec3(1.10, 0.99, 0.86), b.b);
+	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.74, 0.84, 1.10), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	// the giant's shadow
 	float past = dot(q, falls), beside = length(q - falls * past) - giant_wide, sun = past > 0.0 ? smoothstep(-0.10, 0.22, beside) : 1.0;
 	float glow = exp(-pow((beside - 0.15) / 0.35, 2.0)) * step(0.0, past); // light that went through the giant's air: a thin rose seam

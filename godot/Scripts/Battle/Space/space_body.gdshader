@@ -25,6 +25,7 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
 varying vec3 v_own;    // its own place, metres
 varying vec3 v_on;     // its own normal
@@ -94,9 +95,14 @@ void fragment() {
 	vec3 c = mix(tone_dark, tone_pale, smoothstep(0.12, 0.88, tone));
 #ifdef LAYERS
 	float bed = v_kind.a * 20.0, which = floor(bed), in_bed = bed - which; // the shape counts its beds from 0 to 20
-	c *= 0.72 + 0.56 * fract(sin(which * 12.9898) * 43758.5453); c *= mix(0.55, 1.0, smoothstep(0.0, 0.14, in_bed));
+	float kind = fract(sin(which * 12.9898) * 43758.5453); c *= mix(vec3(0.60, 0.58, 0.62), vec3(1.50, 1.36, 1.24), kind); c *= mix(0.40, 1.0, smoothstep(0.0, 0.20, in_bed)); // each bed its own tone, a dark joint under it
 #endif
-	c = mix(c, tone_dust * (0.8 + 0.4 * tone), dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
+#ifdef ICE
+	float swept = v_kind.a; c = mix(c, inside * (0.16 + 0.5 * tone) + tone_dark * 0.25, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
+#else
+	const float swept = 0.0;
+#endif
+	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
 	v_albedo = c; v_thin = v_kind.b;
@@ -113,7 +119,7 @@ void fragment() {
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_thin) + sun_colour * sun_strength * 0.050 * v_thin * (0.35 + 0.65 * v_shade)) * mix(0.35, 1.0, crack); // light that wanders about in it
 #endif
 #ifdef GLOW
-	v_sky += glow * v_hot * v_hot * mix(1.0, 0.12, smoothstep(0.30, 0.62, low)); // brightest in the cracks
+	v_sky += glow * v_hot * v_hot * v_hot * mix(1.0, 0.10, smoothstep(0.30, 0.62, low)); // brightest in the cracks
 #endif
 	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 #ifdef STREWN
@@ -128,7 +134,7 @@ void fragment() {
 		v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
 		float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
 #ifdef STREWN
-		v_sunk = max(v_sunk, sunk * cover);
+		vec3 ink = haze_ink.r < 0.0 ? gas_mid * 0.7 : haze_ink; sunk *= cover; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, v_gas_lit, cover); v_sunk = max(v_sunk, sunk);
 #else
 		v_sunk = max(sunk, far_off) * cover;
 #endif
