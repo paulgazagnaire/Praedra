@@ -129,7 +129,7 @@ internal sealed class AttackFlights
             s.Attack.Post = s.Q.Stern;
             return Chase(s);
         }
-        if (Hounds(c, s.Target.Class))
+        if (s.Q.ToPost || Hounds(c, s.Target.Class))
         {
             s.Attack.Post = s.Q.Stern;
             return Beside(s);

@@ -149,7 +149,7 @@ public sealed partial class SpaceBattle
     /// rule: m7-space-battle §10.7, §10.10
     /// </summary>
     private bool TooSlow(SpaceShip s, SpaceOrder? o) => o is { Kind: SpaceOrderKind.Attack } && _ships[o.Target] is var t && Faster(s, t)
-        && (AttackFlights.Hounds(s.Class, t.Class) || Seen(s.Side, t) && AttackFlights.Meets(s.M, Flight.TopSpeed(s.Class, s.EngineHits), AsSeenBy(s, t), s.Class.LongReachMm) == null);
+        && (o.Manner == AttackManner.FromBehind || AttackFlights.Hounds(s.Class, t.Class) || Seen(s.Side, t) && AttackFlights.Meets(s.M, Flight.TopSpeed(s.Class, s.EngineHits), AsSeenBy(s, t), s.Class.LongReachMm) == null);
 
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);

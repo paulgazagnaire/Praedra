@@ -32,9 +32,9 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
 
     public static SpaceOrder Move(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Move) { Points = points.ToImmutableArray() };
     public static SpaceOrder Back(int ship, long x, long y) => new(ship, SpaceOrderKind.Back) { Points = ImmutableArray.Create((x, y)) };
-    public static SpaceOrder Attack(int ship, int target) => new(ship, SpaceOrderKind.Attack) { Target = target };
+    public static SpaceOrder Attack(int ship, int target, AttackManner manner = AttackManner.Close) => new(ship, SpaceOrderKind.Attack) { Target = target, Manner = manner };
     /// <summary>An attack that takes hold of its target. rule: m7-space-battle §22</summary>
-    public static SpaceOrder Hold(int ship, int target) => Attack(ship, target) with { Manner = AttackManner.Hold };
+    public static SpaceOrder Hold(int ship, int target) => Attack(ship, target, AttackManner.Hold);
     public static SpaceOrder Stop(int ship) => new(ship, SpaceOrderKind.Stop);
     public static SpaceOrder Escort(int ship, int friend, int bearing = 0) => new(ship, SpaceOrderKind.Escort) { Target = friend, Bearing = bearing };
     /// <summary>Through these places, or straight on, to the edge of the field, and off it 15 s later. rule: m7-space-battle §19.1</summary>
@@ -384,7 +384,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Gone || s.EnginesOut || s.Told) continue;
             if (s.FightsOn) FightOn(s);
-            else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, SpaceOrder.Attack(s.Id, t.Id), true);
+            else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, AsBefore(s, t.Id), true);
         }
     }
 
@@ -405,12 +405,12 @@ public sealed partial class SpaceBattle
         {
             if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
             var prey = Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
-            if (prey != null) { Take(s, SpaceOrder.Attack(s.Id, prey.Id), true); return; }
+            if (prey != null) { Take(s, AsBefore(s, prey.Id), true); return; }
             if (friend == null) return;
             s.Returned = true;
         }
         int goes = SmallShips.Goes(s.M, now, false, _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => new Foe(x.Id, x.Class, x.M, x.Shield, x.EnginesOut)).ToList());
-        if (goes >= 0 && s.Armed) { if (goes != now) Take(s, SpaceOrder.Attack(s.Id, goes), true); }
+        if (goes >= 0 && s.Armed) { if (goes != now) Take(s, AsBefore(s, goes), true); }
         else if (s.Order?.Kind != SpaceOrderKind.Escort) Take(s, SpaceOrder.Escort(s.Id, friend.Id, PlaceBeside(s, friend)), true);
     }
 
@@ -439,7 +439,7 @@ public sealed partial class SpaceBattle
         }
         if (order.Kind == SpaceOrderKind.Field) { s.FieldSwitch = order.Switch; return; }
         s.Guarded = null;
-        if (!ownWill) s.FightsOn = s.Returned = false;
+        if (!ownWill) { s.FightsOn = s.Returned = false; s.Habit = order.Manner; }
         if (order.Kind == SpaceOrderKind.Stop) { DropOrder(s); s.Told = true; Landfall(s); return; }
         s.OwnWill = ownWill;
         Begins(s, order);
@@ -449,7 +449,7 @@ public sealed partial class SpaceBattle
 
     private void Begins(SpaceShip s, SpaceOrder order)
     {
-        s.Helm = HelmOf(s, order); s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
+        s.Helm = HelmOf(s, order); s.RoundSince = _done; s.RoundOff = 180; s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
     }
 
     /// <summary>No order and nothing to fly: the ship brakes.</summary>
@@ -616,14 +616,16 @@ public sealed partial class SpaceBattle
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
         int to = o == s.Order ? s.Leg : 0;
         var points = o == s.Order && s.Attack.Lost ? new[] { (s.Attack.LastX, s.Attack.LastY) } : o.Points.IsDefaultOrEmpty ? Array.Empty<(long, long)>() : new[] { o.Points[to] };
-        bool chases = o.Kind == SpaceOrderKind.Attack && Closes(s, _ships[o.Target]);
+        var behind = PostBehind(s, o);
+        bool chases = o.Kind == SpaceOrderKind.Attack && behind == null && Closes(s, _ships[o.Target]);
         return new PlanRequest(o == s.Order ? s.Flies : HelmOf(s, o) ?? s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
             PlansTo = to, Plain = o.Goes, Hint = s.Hint,
             Facing = FacingAt(o, to), Astern = SternFirst(s, o), Movers = movers,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
-            Stern = o.Kind != SpaceOrderKind.Attack ? default : WaitsForShield(s, _ships[o.Target], o == s.Order && s.Waiting) ? WaitOf(s, _ships[o.Target]) : chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target]),
+            ToPost = behind != null,
+            Stern = o.Kind != SpaceOrderKind.Attack ? default : WaitsForShield(s, _ships[o.Target], o == s.Order && s.Waiting) ? WaitOf(s, _ships[o.Target]) : behind ?? (chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target])),
         };
     }
 
@@ -956,6 +958,8 @@ public sealed partial class SpaceBattle
         bool waits = WaitsForShield(s, t, s.Waiting);
         if (waits != s.Waiting) { s.Waiting = waits; if (waits) Tell(new ShipWaits(Tick, s.Id, ForShield), Own(s)); MakePlan(s, PlanReason.Target); return; }
         if (waits) { s.LookAt = Tick + ThinkTicks; KeepPost(s, t, WaitOf(s, t), null); return; }
+        if (ThinkBehind(s, t)) return;
+        KeepRange(s);
         bool closes = Closes(s, t);
         if (closes || AttackFlights.Hounds(s.Class, t.Class))
         {

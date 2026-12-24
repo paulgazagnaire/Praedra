@@ -24,6 +24,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public bool Waits { get; init; }
     /// <summary>It leaves its order or its place for a while to clear the way of this friend. rule: m7-space-battle §7.10, §10.8</summary>
     public int? MakesWayFor { get; init; }
+    /// <summary>It attacks from behind and is still on its way round its target. rule: m7-space-battle §23.3</summary>
+    public bool GoesRound { get; init; }
     /// <summary>It is to get behind a ship that is faster than it is: it tries. rule: m7-space-battle §10.10</summary>
     public bool TooSlow { get; init; }
     /// <summary>The tick in which its shield, which is down, begins to come back when nothing hits it before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7</summary>
@@ -71,7 +73,7 @@ public sealed partial class SpaceBattle
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
                 { Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless, Trapped = side is int kept ? TrapOf(kept) : null };

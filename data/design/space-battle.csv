@@ -82,6 +82,7 @@ BeamLetsGoPercent,110,DEFAULT,"m7-space-battle §22.5 (so that it does not blink
 BeamHoldTicks,30,Admiral,"m7-space-battle §22.2 (77-ground-and-specials C: 3 s)"
 BeamDragMps,30,Admiral,"m7-space-battle §22.3 (77-ground-and-specials C)"
 BeamDragToM,1000,Admiral,"m7-space-battle §22.3 (77-ground-and-specials C: until 1 km off)"
+BehindTicks,300,DEFAULT,"m7-space-battle §23.4 (77-ground-and-specials H: as long as it can; a target that keeps its nose on it would make it go round for ever)"
 BeamSizePercent,200,Admiral,"m7-space-battle §22.1 (77-ground-and-specials C: never a ship twice its own size)"
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
 EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in between its escort and the rocks)"

@@ -146,11 +146,10 @@ public sealed partial class SpaceBattle
     /// <summary>Goes on to the one distance, middle to middle, and backs away below the other. A place it flies to round a rock is at the first one.</summary>
     private SpaceClass Ranged(SpaceClass c, long near, long back) => c with { GoodRangeMm = (int)(near * 100 / Data.Params.HoldPercent), PressToMm = (int)near, BackOffMm = (int)back };
 
-    /// <summary>The class of a ship as its helm takes it for this attack: with the ranges that its manner asks for; null = its own. rule: m7-space-battle §22.6, §23</summary>
-    private SpaceClass? HelmOf(SpaceShip s, SpaceOrder o)
+    /// <summary>Its class with the ranges of a ship that holds another one. rule: m7-space-battle §22.6</summary>
+    private SpaceClass ToHold(SpaceClass c)
     {
-        if (o.Kind != SpaceOrderKind.Attack || o.Manner != AttackManner.Hold) return null;
-        var (c, p) = (s.Class, Data.Params);
+        var p = Data.Params;
         // near enough for the beam wherever on the hull of the target it ends, but no further off than its guns like it, and no nearer than it drags
         long nose = c.LengthMm / 2, near = Math.Max(Math.Min(c.PressTo100(p) / 100, p.BeamReachM * 10L * HoldAtPercent + nose), p.BeamDragToM * 1000L + nose);
         long back = Math.Min(near - BandMm, Math.Max(_apart * LeastApartPercent / 100, p.BeamDragToM * 10L * HoldBackPercent + nose));
