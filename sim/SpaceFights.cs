@@ -1,0 +1,143 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+
+// `sim space fights`: many battles of one scene, and what came of them. Only measures; every rule is the core's. rule: m7-space-battle §18
+internal static partial class SpaceCmd
+{
+    private const int DamageTicks = 2000;        // the damage of each side is counted over this long after the first shot
+    private const int WarmUpTicks = 100;         // the first ticks of a run are the compiler's, not the battle's
+    private const int StartShiftM = 300, StartTurnDegrees = 10; // no two battles start from quite the same places
+    private const int BowDegrees = 45;           // half the arc of the bow
+    private const int SlowPercent = 25;          // a side-on ship below this share of its top speed is "slowed"
+
+    /// <summary>What one battle came to. HalfLaps: how often a side-on ship went half way round its target. By ship. Attacks, Slowed: side-on attacks, and those that were ever slowed in reach.
+    /// Bow: for a bow-on ship and its target, the ticks with it in reach, and those with the nose within half the bow's arc of it.</summary>
+    private sealed record Outcome_(SpaceBattle B, int SeenToShot, int ShotToEnd, long[] Damage, int[] HalfLaps, int Attacks, int Slowed, long Near, long NearSlow, SortedDictionary<string, (long All, long On)> Bow, double SlowestMs);
+
+    private static int Fights(string[] a)
+    {
+        var o = Options(a, "--scene", "--hand", "--battles", "--seed", "--set", "--threads");
+        int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
+        ulong first = Seed(o);
+        string who = o.GetValueOrDefault("--hand", "nearest");
+        Hand(who); // an unknown name says so here
+        var data = Data(o.GetValueOrDefault("--set", ""));
+        foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
+        {
+            var scene = SpaceScene.Load(DesignDir, name);
+            var all = new Outcome_[battles];
+            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Shifted(scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who)));
+            Report(name, who, all);
+        }
+        return 0;
+    }
+
+    private static void Report(string scene, string who, Outcome_[] all)
+    {
+        int Wins(int side) => all.Count(x => x.B.Result!.Winner == side);
+        string Seconds(IEnumerable<int> ticks) { var t = ticks.Order().ToList(); return t.Count == 0 ? "-" : $"{At(.1)}/{At(.5)}/{At(.9)} s"; string At(double q) => (t[Math.Min(t.Count - 1, (int)(t.Count * q))] / 10.0).ToString("F0"); }
+        Console.WriteLine($"{scene}, Hand {who}: {all.Length} battles, Hand {Wins(0)}, Collective {Wins(1)}, nobody {Wins(-1)}");
+        Console.WriteLine($"  first sight to first shot {Seconds(all.Select(x => x.SeenToShot))}, first shot to the end {Seconds(all.Select(x => x.ShotToEnd))} (10%/50%/90%), longest silence {all.Max(x => x.B.Result!.LongestSilence) / 10.0:F1} s");
+        Console.WriteLine($"  damage in the {DamageTicks / 10} s after the first shot: Hand {all.Average(x => x.Damage[0]) / 1000:F0}, Collective {all.Average(x => x.Damage[1]) / 1000:F0} points a battle");
+        Console.WriteLine($"  ships lost a battle: {string.Join(", ", all[0].B.Ships.GroupBy(s => s.Class.Name).Select(g => $"{g.Key} {all.Average(x => x.B.Ships.Count(s => s.Gone && s.Class.Name == g.Key)):F2} of {g.Count()}"))}");
+        foreach (var g in all[0].B.Ships.Where(s => s.Class.SideOn).GroupBy(s => s.Class.Name))
+        {
+            var laps = all.SelectMany(x => g.Select(s => x.HalfLaps[s.Id])).Order().ToList();
+            Console.WriteLine($"  half laps of a {g.Key} round its target in a battle: {laps.Average():F1}, none in {laps.Count(n => n == 0)} of {laps.Count}, at most {laps[^1]}");
+        }
+        Console.WriteLine($"  side-on attacks below {SlowPercent}% speed at least once: {all.Sum(x => x.Slowed)} of {all.Sum(x => x.Attacks)}, {100.0 * all.Sum(x => x.NearSlow) / Math.Max(1, all.Sum(x => x.Near)):F0}% of their time");
+        var bows = all.SelectMany(x => x.Bow).GroupBy(x => x.Key).OrderBy(g => g.Key, StringComparer.Ordinal);
+        Console.WriteLine($"  nose within {BowDegrees} degrees of the target in reach: {string.Join(", ", bows.Select(g => $"{g.Key} {100.0 * g.Sum(x => x.Value.On) / g.Sum(x => x.Value.All):F0}%"))} of the time");
+        Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
+    }
+
+    /// <summary>The scene with every ship moved and turned a little, by the seed.</summary>
+    private static SpaceScene Shifted(SpaceScene scene, SpaceData data, ulong seed)
+    {
+        var rng = new GameRng(seed);
+        while (true)
+        {
+            var moved = scene with
+            {
+                Ships = scene.Ships.Select(s => s with
+                {
+                    X = s.X + rng.NextInt(-StartShiftM, StartShiftM) * 1000L, Y = s.Y + rng.NextInt(-StartShiftM, StartShiftM) * 1000L,
+                    Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-StartTurnDegrees, StartTurnDegrees) * (long)SpaceMath.Degree),
+                }).ToImmutableArray(),
+            };
+            try { SpaceBattle.Create(moved, data, seed); return moved; }
+            catch (ArgumentException) { } // two ships too near to each other: draw again
+        }
+    }
+
+    private static Outcome_ Measure(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand)
+    {
+        long[] damage = { 0, 0 };
+        int attacks = 0, slowed = 0, shot = -1;
+        long near = 0, nearSlow = 0;
+        var bow = new SortedDictionary<string, (long All, long On)>(StringComparer.Ordinal);
+        double slowest = 0;
+        var laps = scene.Ships.Select(_ => new Lap()).ToArray();
+        long start = Stopwatch.GetTimestamp();
+        var b = Fight(scene, data, seed, hand, false, b =>
+        {
+            if (b.Tick > WarmUpTicks) slowest = Math.Max(slowest, Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            if (shot < 0) shot = Earliest(b.FirstShot);
+            if (shot >= 0 && b.Tick == shot + DamageTicks) damage = Done(b);
+            foreach (var s in b.Ships)
+            {
+                if (s.Gone) continue;
+                if (s.Class.SideOn) Watch(b, s, laps[s.Id]);
+                else if (Aim(b, s) is { } off)
+                {
+                    string who = $"{s.Class.Name} on {b.Ships[s.CurrentOrder!.Target].Class.Name}";
+                    var (ticks, on) = bow.GetValueOrDefault(who);
+                    bow[who] = (ticks + 1, on + (off <= BowDegrees * SpaceMath.Degree ? 1 : 0));
+                }
+            }
+        }, () => start = Stopwatch.GetTimestamp());
+        if (shot < 0 || b.Tick < shot + DamageTicks) damage = Done(b);
+        int seen = Earliest(b.FirstSight);
+        foreach (var l in laps) { l.Close(); attacks += l.Attacks; slowed += l.Slowed; near += l.Near; nearSlow += l.NearSlow; }
+        return new(b, shot < 0 ? 0 : shot - seen, shot < 0 ? 0 : b.Tick - shot, damage, laps.Select(l => l.Halves).ToArray(), attacks, slowed, near, nearSlow, bow, slowest);
+    }
+
+    private static int Earliest(IReadOnlyList<int> ticks) => ticks.Where(t => t >= 0).DefaultIfEmpty(-1).Min();
+    private static long[] Done(SpaceBattle b) => new[] { 0, 1 }.Select(side => b.Ships.Where(s => s.Side == side).Sum(s => s.Tally.ShieldDone + s.Tally.HullDone)).ToArray();
+
+    /// <summary>One side-on ship on its way round its target.</summary>
+    private sealed class Lap
+    {
+        public int Halves, Attacks, Slowed, Target = -1, Last;
+        public long Near, NearSlow, Round;
+        public bool WasSlow, InReach;
+        public void Close() { if (InReach) { Attacks++; if (WasSlow) Slowed++; } InReach = WasSlow = false; Round = 0; Target = -1; }
+    }
+
+    /// <summary>How far the nose is off the target, null without a target in reach.</summary>
+    private static long? Aim(SpaceBattle b, SpaceShip s)
+    {
+        if (s.CurrentOrder is not { Kind: SpaceOrderKind.Attack } o || b.Ships[o.Target].Gone) return null;
+        long dx = b.Ships[o.Target].Motion.Xmm - s.Motion.Xmm, dy = b.Ships[o.Target].Motion.Ymm - s.Motion.Ymm;
+        return SpaceMath.Length(dx, dy) > s.Class.LongReachMm ? null : Math.Abs(SpaceMath.Delta(s.Motion.H, SpaceMath.Direction(dx, dy)));
+    }
+
+    private static void Watch(SpaceBattle b, SpaceShip s, Lap l)
+    {
+        int target = s.CurrentOrder is { Kind: SpaceOrderKind.Attack } o && !b.Ships[o.Target].Gone && !s.EnginesOut ? o.Target : -1;
+        if (target != l.Target) { l.Close(); l.Target = target; }
+        if (target < 0) return;
+        long dx = s.Motion.Xmm - b.Ships[target].Motion.Xmm, dy = s.Motion.Ymm - b.Ships[target].Motion.Ymm;
+        if (SpaceMath.Length(dx, dy) > s.Class.LongReachMm) return;
+        int at = SpaceMath.Direction(dx, dy);
+        if (l.InReach)
+        {
+            l.Round += SpaceMath.Delta(l.Last, at);
+            if (Math.Abs(l.Round) >= 180L * SpaceMath.Degree) { l.Halves++; l.Round = 0; }
+        }
+        l.InReach = true; l.Last = at; l.Near++;
+        if (s.Motion.Speed * 100 < s.Class.TopSpeed * SlowPercent) { l.NearSlow++; l.WasSlow = true; }
+    }
+}
