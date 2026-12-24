@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// What the player must not miss (57-played-by-hand, points 2 and 4): a mark at the edge for every ship he sees and that the picture does not show, the stop at the first contact, and how badly each enemy is hurt.
+public partial class SpaceCommand
+{
+    // ---------------------------------------------------------------- marks at the edge
+
+    readonly List<(int Ship, Vector2 At, Vector2 Way, Rect2 Box)> _edge = new(); int _edgeOver = -1; const float Inset = 26, Head = 13; // at 810 high
+    /// <summary>For the checks and whoever plays: the marks that stand at the edge now.</summary>
+    public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public Vector2 RowAt(int ship) => _rows.First(r => r.Ship == ship).GetGlobalRect().GetCenter(); public bool Shows(Vector3 at) => Open(at);
+
+    /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
+    IEnumerable<Rect2> Taken()
+    {
+        if (_list.Visible) yield return _list.GetGlobalRect(); if (_panel.Visible) yield return _panel.GetGlobalRect(); if (_strip.Visible) yield return _strip.GetGlobalRect(); if (_question.Visible) yield return _question.GetGlobalRect(); if (_newsBox.Size.Y > 0) yield return _newsBox;
+    }
+
+    /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, has an arrowhead with its name at the nearest free place of the edge.</summary>
+    void EdgeOf()
+    {
+        _edge.Clear(); if (Over || _page != null) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Append(_helpPlace).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
+        foreach (var s in _view.Ships)
+        {
+            var place = _s.Ships[s.Id].Flight.Place(_clock); var on = OnScreen(place); if (new Rect2(Vector2.Zero, size).HasPoint(on) && !Hides(on)) continue;
+            // along the line from the middle of the picture to the ship, as far out as the edge
+            var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
+            var ideal = frame.HasPoint(on) ? on : mid + way * far; Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = s.Class.Name; float text = f.GetStringSize(name, HorizontalAlignment.Left, -1, letters).X;
+            foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
+            if (least < 1e9f) _edge.Add((s.Id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
+        }
+        // the place itself, the picture's edge all round, and the edges of whatever lies in the way
+        IEnumerable<Vector2> Round(Vector2 ideal)
+        {
+            yield return ideal; foreach (var r in taken.Append(frame)) { float step = 12 * k; for (float x = r.Position.X; x <= r.End.X; x += step) { yield return In(new Vector2(x, r.Position.Y - 1)); yield return In(new Vector2(x, r.End.Y + 1)); } for (float y = r.Position.Y; y <= r.End.Y; y += step) { yield return In(new Vector2(r.Position.X - 1, y)); yield return In(new Vector2(r.End.X + 1, y)); } yield return In(new Vector2(ideal.X, r.Position.Y - 1)); yield return In(new Vector2(ideal.X, r.End.Y + 1)); yield return In(new Vector2(r.Position.X - 1, ideal.Y)); yield return In(new Vector2(r.End.X + 1, ideal.Y)); }
+        }
+        Vector2 In(Vector2 p) => p.Clamp(frame.Position, frame.End);
+        bool Hides(Vector2 p) => _list.Visible && _list.GetGlobalRect().HasPoint(p) || _panel.Visible && _panel.GetGlobalRect().HasPoint(p);
+        // arrowhead and name together: the name lies on the inner side
+        Rect2 Box(Vector2 p, float text) { float h = Head * k; bool left = p.X < size.X * 0.5f; return new Rect2(left ? p.X - h : p.X + h - text - 3 * h, p.Y - h * 1.1f, text + 3 * h, 2.2f * h); }
+    }
+
+    /// <summary>Where a place of the field lies on the screen, also far outside and behind the camera, where the lens gives no answer.</summary>
+    Vector2 OnScreen(Vector3 at)
+    {
+        var local = _s.Cam.GlobalTransform.AffineInverse() * at; if (local.Z < local.Length() * -0.2f) return Screen(at); var size = GetViewportRect().Size; var d = at - _eye.Look; float turn = Mathf.DegToRad(_eye.Turn); return size / 2 + new Vector2(d.X * Mathf.Cos(turn) - d.Z * Mathf.Sin(turn), d.Z * Mathf.Cos(turn) + d.X * Mathf.Sin(turn)).Normalized() * size.Length() * 2;
+    }
+
+    /// <summary>The mark under the pointer; a click on it brings the camera there.</summary>
+    int EdgeAt(Vector2 p) { int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); return i < 0 ? -1 : _edge[i].Ship; }
+
+    void DrawEdge(Overlay on)
+    {
+        float k = Tall; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
+        {
+            bool you = _log.Ships[ship].Hand, over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
+            on.DrawColoredPolygon([at + way * h, at - way * h * 0.7f + side * h * 0.8f, at - way * h * 0.7f - side * h * 0.8f], ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), _view.Ship(ship)?.Class.Name ?? "", HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+        }
+    }
+
+    // ---------------------------------------------------------------- the first contact
+
+    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; bool _contact; float _contactUntil = -9;
+    /// <summary>The battle stops once by itself when the first enemy comes into sight. The checks and the films that know what comes switch it off.</summary>
+    public bool StopsAtContact = true;
+
+    /// <summary>An enemy comes into sight: news the first time, and again when nobody has seen it for twenty seconds. Several at once are one line.</summary>
+    void Sighted(int ship, bool seen)
+    {
+        if (!seen) { _lastSeen[ship] = _clock; return; } bool news = !_lastSeen.TryGetValue(ship, out float last) || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!news) return;
+        if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
+        var kinds = _justSeen.GroupBy(i => _log.Ships[i].Class).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); Put(ship, _sightLine = $"Enemy {(kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1])} in sight", false); if (!_contact) Contact(ship);
+    }
+
+    const float Appears = 0.9f; int _meets = -1; float _meetsAt; // seconds: the enemy has faded in when the battle stops
+    void Contact(int ship) { _contact = true; if (StopsAtContact && _view.Data.Params.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
+
+    /// <summary>In every picture until the first enemy stands there: then the battle stops, and the camera shows him and the player's nearest ship.</summary>
+    void Meet()
+    {
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = false; return; } if (!_host.Paused) { _host.Paused = true; _contactUntil = _real + 6; }
+        var foe = _s.Ships[ship].Flight.Place(_clock); var near = Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).OrderBy(p => p.DistanceTo(foe)).First();
+        if (!Open(foe) || !Open(near)) _eye.Go(look: (foe + near) / 2, across: Math.Max(_eye.Across, foe.DistanceTo(near) * 2.4f)); // the lists take a part of the picture, and it is lower than wide
+    }
+
+    // ---------------------------------------------------------------- how badly it is hurt
+
+    readonly HashSet<int> _hurt = new();
+    /// <summary>For the checks: the enemies whose bars stand in the picture, and those whose names do.</summary>
+    public IReadOnlySet<int> Barred => _hurt; public int[] NamesSeen => _s.Names().Select(n => n.Ship).ToArray(); public IEnumerable<Rect2> Panelled => Taken();
+    /// <summary>Under the name of every enemy that has lost hull or shield: two thin bars as in the list, the hull and the shield.</summary>
+    void DrawHurt(Overlay on)
+    {
+        _hurt.Clear(); float k = Tall, wide = 62 * k; foreach (var (ship, spots, half) in _s.Names())
+        {
+            if (_log.Ships[ship].Hand || _view.Ship(ship) is not { } s || s.Hull >= s.Class.HullMilli && s.Shield >= s.Class.ShieldMilli) continue; var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
+            _hurt.Add(ship); float hull = s.Hull / (float)s.Class.HullMilli, shield = s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), Look.AccentDeep); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), hull < 1 / 3f ? Ui.Danger : hull < 2 / 3f ? Ui.Warn : Look.Accent);
+            on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), Look.Line); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), Orange);
+        }
+        static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }
+    }
+}

@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 // In the look of the Fleet window: its fonts, its colours, square buttons.
 public partial class SpaceCommand
 {
-    const int Row = 62, ListWide = 324, PanelWide = 348, Letters = 24; // at 810 high: nothing that is written is smaller than a sixtieth of the picture
+    const int Row = 62, ListWide = 344, PanelWide = 348, Letters = 24; // at 810 high: nothing that is written is smaller than a sixtieth of the picture
     Control _list, _panel; Button _question; PanelContainer _strip; Label _help; readonly List<ShipRow> _rows = new(); Label _name, _state; readonly Dictionary<string, Button> _buttons = new(); SystemMarks _marks;
 
     /// <summary>One ship in the list: its number, its name, hull and shield, what it is doing.</summary>
@@ -124,18 +124,20 @@ public partial class SpaceCommand
         void Under()
         {
             float k = Tall, from = 16 + (ListWide + 2) * k + 12, to = Size.X - 16 - (PanelWide + 2) * k - 12, most = (to - from) / k - 34, wide = Ui.WinFace.GetStringSize(help, HorizontalAlignment.Left, -1, Letters).X; var mode = wide > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-            if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round();
+            if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
         }
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
     const string Tap = "Two-finger tap (or right click)";
+    /// <summary>Where the help line can stand. Marks at the edge keep out of it for good: else the line that a mark brings up would push the mark from under the pointer.</summary>
+    Rect2 _helpPlace;
     bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
     string Help()
     {
-        if (Over || _page != null) return ""; if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (_overPanel) return OnPanel(); if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field."; if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : $" {Tap}: attack it.")}";
+        if (Over || _page != null) return ""; if (_backing) return "Tap where it should back up to. Its bow stays where it looks."; if (_overPanel) return OnPanel(); if (_edgeOver >= 0) return $"Click: go to the {_log.Ships[_edgeOver].Class}."; if (_chosen.Count > 0 && !_view.Ships.Any(v => Mine(v.Id) && Seen(v.Id))) return $"None of your ships is in the picture. {TacticalLook.KeyLabel(Key.F)}: to the {Named()}. {TacticalLook.KeyLabel(Key.H)}: the whole field."; if (_under >= 0 && !Mine(_under) && _grip == Grip.None && _view.Ship(_under) is { } foe) return $"{foe.Class.Name}: hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%, {(foe.Class.ShieldMilli == 0 ? "no shield" : foe.Shield == 0 ? "shield down" : $"shield {Math.Max(1, foe.Shield * 100 / foe.Class.ShieldMilli)}%")}.{(_chosen.Count == 0 ? "" : $" {Tap}: attack it.")}";
         if (!_host.Paused) return _real < _hintUntil && !_right ? "Press with two fingers and hold to see the way first." : !_ordered && _clock > Quiet ? $"{Tap}: the {Named()} goes there, or attacks that enemy. The space bar stops the battle." : ""; if (_grip is Grip.End or Grip.Point && _drawn) return "Let go where it should be."; if (_right && _drawn || _grip == Grip.Look && _drawn) return "Let go: it will look this way.";
-        if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
+        if (_real < _contactUntil) return "The battle waits for your orders. The space bar goes on."; if (_chosen.Count == 0) return "Click one of your ships."; if (_under >= 0 && !_chosen.Contains(_under)) return $"Click: choose the {_log.Ships[_under].Class}. {Tap}: escort it.";
         if (_under < 0) switch (Hold(_mouse).Grip) { case Grip.End: return "Drag: change where it goes."; case Grip.Look: return "Drag: which way it looks when it is there."; case Grip.Point: return $"Drag: move this waypoint. {Tap}: take it away."; }
         if (Ground(_mouse).Length() > SpaceLook.FieldRadius) return $"The field ends here. The {Named()} goes as far as its edge."; return !_begun ? $"Tap with two fingers (or right click) where the {Named()} should go. The space bar starts the battle." : Input.IsKeyPressed(Key.Shift) ? $"{Tap}: one more waypoint." : $"{Tap}: go there. Shift: one more waypoint.";
     }
@@ -181,7 +183,8 @@ public partial class SpaceCommand
         if ((s.State & 4) != 0) return "Engines shot out"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if (s.WaitsFor != null && !_newest.ContainsKey(s.Id)) return "Waiting for room"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
         return o?.Kind switch
         {
-            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
+            Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
+            Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", hull {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}%" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
             _ => s.Motion.Speed == 0 ? "Holding its place" : "Stopping",
         };
     }
@@ -190,10 +193,11 @@ public partial class SpaceCommand
 
     void Write(Overlay on)
     {
-        if (!_ready) return; WriteNews(on);
+        if (!_ready) return; if (!Over && _page == null) DrawHurt(on);
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         if (_no.Text != null && _real < _no.Until) Words(_no.At + new Vector2(18, -8), _no.Text, Orange, false);
+        DrawEdge(on); WriteNews(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
             var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); if (middle) at.X -= f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X / 2; at = at.Round(); on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, 6, new Color(0, 0.01f, 0.02f, 0.85f * ink.A)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);

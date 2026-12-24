@@ -72,8 +72,8 @@ public partial class SpaceCommand : Control
         if (!_ready) { Load((float)delta); if (!_ready) return; }
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>What a picture costs on the main thread, in milliseconds: the battle's news, the scene, the pointer, the question, the lines, the lists; on average and at most.</summary>
@@ -92,7 +92,7 @@ public partial class SpaceCommand : Control
     {
         if (ByHand > 0)
         {
-            _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } Take(); return;
+            for (int i = 0; i < 3 && (i == 0 || _host.More); i++) _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } Take(); return;
         }
         Take(); float edge = _view.Tick * SpaceLog.Tenth, goal = edge + Math.Clamp((float)(_host.Ran - _beat) * _host.Speed - 0.03f, 0, Slack); // a tick that comes late: the ships go on along their ways for a moment, then the picture waits for the battle
         if (_host.Paused) { _clock = _clock > edge ? _clock : Math.Min(edge, _clock + dt * _host.Speed); return; }

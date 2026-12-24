@@ -15,8 +15,8 @@ public sealed class SpaceHost : IDisposable
 {
     /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
     public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At);
-    /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: the ship cannot take the order.</summary>
-    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick);
+    /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
+    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } public string Why { get; init; } /* waypoints the way does not reach yet */ public int Ahead { get; init; } }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now);
 
@@ -67,7 +67,7 @@ public sealed class SpaceHost : IDisposable
             {
                 lock (_wake)
                 {
-                    while (!_stop && _ask == null && _orders.IsEmpty && (_paused || Seconds < _due)) { if (_paused) Monitor.Wait(_wake); else Monitor.Wait(_wake, Math.Max(1, (int)((_due - Seconds) * 1000))); }
+                    while (!_stop && !More && _ask == null && _orders.IsEmpty && (_paused || Seconds < _due)) { if (_paused) Monitor.Wait(_wake); else Monitor.Wait(_wake, Math.Max(1, (int)((_due - Seconds) * 1000))); }
                     if (_stop) return;
                 }
                 Work(!Paused && Seconds >= _due);
@@ -76,29 +76,56 @@ public sealed class SpaceHost : IDisposable
         catch (Exception e) { Broken = e; }
     }
 
-    /// <summary>One round of the battle's thread: orders in, a tick if it is due, then the newest question.</summary>
+    readonly List<(SpaceOrder Order, SpacePreview Shown, Way Told)> _waits = new(); // orders the battle takes with its next tick; in the pause their ways are looked for here
+    int _n; SpaceOrder[] _asked = []; SpacePreview[] _shown = []; int[] _now = []; Way[] _ways = [];
+    /// <summary>Somebody is still looking for a way: there is work without a tick.</summary>
+    public bool More { get; private set; }
+
+    /// <summary>One round of the battle's thread: orders in, a tick if it is due, then as much looking for ways as fits into a tick (sheet §17.3).</summary>
     public void Work(bool step)
     {
-        while (_orders.TryDequeue(out var o)) { _b.Submit(o); _taken.Enqueue(Of(o)); }
+        bool took = false; while (_orders.TryDequeue(out var o))
+        {
+            if (_b.WhyNot(o) is string why) { _taken.Enqueue(new Way(o, null, [], [], _b.Tick) { Why = why }); continue; }
+            if (o.Kind != SpaceOrderKind.Behaviour) _waits.RemoveAll(w => w.Order.Ship == o.Ship && w.Order.Kind != SpaceOrderKind.Behaviour); int k = Array.FindIndex(_asked, a => Same(a, o)); _waits.Add((o, k < 0 ? null : _shown[k], null)); took |= k >= 0; // what the pointer was looking for goes on being looked for
+        }
+        if (took) (_asked, _shown, _ways) = ([], [], []);
         if (step && _b.Result == null)
         {
-            double from = Seconds; _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
+            double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
             _tocks.Enqueue(new Tock(_b.View(_side), _b.DrainEvents(_side), Ran));
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
-        (int N, SpaceOrder[] Orders, int[] Now)? ask; lock (_wake) { ask = _ask; _ask = null; }
-        if (ask is var (n, orders, now))
-        {
-            double from = Seconds; var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(n, orders.Select(Of).ToArray(), now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray())); LongestAnswer = Math.Max(LongestAnswer, (Seconds - from) * 1000);
-        }
+        double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
     }
 
-    Way Of(SpaceOrder o)
+    /// <summary>The ways of the orders that wait for the next tick. True: there is more to look for.</summary>
+    bool Given()
     {
-        var plan = _b.Preview(o); if (plan == null) return new Way(o, null, [], [], _b.Tick);
-        var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick);
+        var seen = _b.Preview(_waits.Select(w => w.Order).ToArray(), _waits.Select(w => w.Shown).ToArray()); bool more = false; for (int i = 0; i < seen.Count; i++)
+        {
+            var (o, _, told) = _waits[i]; if (seen[i] is not { } p) continue; more |= p.Searching; if (told == null || !ReferenceEquals(told.Plan, p.Plan) || told.Searching != p.Searching) _taken.Enqueue(told = Of(o, p, told)); _waits[i] = (o, p, told);
+        }
+        return more;
     }
+
+    /// <summary>The newest question, and the last one again while there may be a better answer to it. The orders that wait come first: the new way keeps clear of theirs.</summary>
+    bool Asked()
+    {
+        (int N, SpaceOrder[] Orders, int[] Now)? ask; lock (_wake) { ask = _ask; _ask = null; } if (ask == null && !_ways.Any(w => w.Searching)) return false;
+        if (ask is var (n, orders, now)) { _shown = orders.Select(o => Array.FindIndex(_asked, a => Same(a, o)) is int k and >= 0 ? _shown[k] : null).ToArray(); _ways = new Way[orders.Length]; (_n, _asked, _now) = (n, orders, now); }
+        var first = _waits.TakeWhile(w => _asked.All(a => a.Ship != w.Order.Ship)).Where(w => w.Shown != null).ToArray(); var seen = _b.Preview([.. first.Select(w => w.Order), .. _asked], [.. first.Select(w => w.Shown), .. _shown]);
+        for (int i = 0; i < _asked.Length; i++) { var p = _shown[i] = seen[first.Length + i]; _ways[i] = p == null ? new Way(_asked[i], null, [], [], _b.Tick) { Why = _b.WhyNot(_asked[i]) } : Of(_asked[i], p, _ways[i]); }
+        var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray())); return _ways.Any(w => w.Searching);
+    }
+
+    Way Of(SpaceOrder o, SpacePreview p, Way before)
+    {
+        if (p.Plan is not { } plan) return new Way(o, null, [], [], _b.Tick) { Searching = p.Searching, Ahead = o.Points.Length }; if (before != null && ReferenceEquals(before.Plan, plan) && before.Tick == _b.Tick) return before with { Searching = p.Searching };
+        var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick) { Searching = p.Searching, Ahead = p.WayAhead.Length };
+    }
+    public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Points.SequenceEqual(b.Points);
 
     public void Dispose() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
 }

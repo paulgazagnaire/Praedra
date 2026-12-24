@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const float NewsStays = 6, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds until the same line about the same ship may come again, seconds, lines
-    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); readonly HashSet<int> _met = new(); Control _card; bool _told, _aim;
+    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; Control _card; bool _told, _aim;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
@@ -26,7 +26,7 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Say(s.Ship, _view.Ship(s.Ship) is { } v && (v.State & 4) != 0 ? "engines shot out" : "engines hit"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
-            case Rules.SightChanged { Seen: true } s when s.Side == Side && !_log.Ships[s.Ship].Hand && _met.Add(s.Ship): Say(s.Ship, "in sight"); break; // the first time only: behind the rocks it comes and goes
+            case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); break;
         }
         void Say(int ship, string what, bool lost = false)
@@ -34,20 +34,21 @@ public partial class SpaceCommand
             if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost) _news.RemoveAll(n => n.Ship == ship);
             Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
-        void Put(int ship, string text, bool lost)
-        {
-            _news.Add((ship, text, _clock, lost)); if (_news.Count > NewsMost) { int k = _news.FindIndex(n => !n.Lost); _news.RemoveAt(Math.Max(0, k)); } // the oldest goes, a lost ship last
-        }
+    }
+    void Put(int ship, string text, bool lost)
+    {
+        _news.Add((ship, text, _clock, lost)); if (_news.Count > NewsMost) { int k = _news.FindIndex(n => !n.Lost); _news.RemoveAt(Math.Max(0, k)); } // the oldest goes, a lost ship last
     }
 
     void WriteNews(Overlay on)
     {
-        if (!_aim) { _aim = true; if (_view.Tick == 0) _news.Add((Own().First().Id, "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > NewsStays); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16;
+        if (!_aim) { _aim = true; if (_view.Tick == 0) _news.Add((Own().First().Id, "Find the enemy ships ahead of you and destroy them.", _clock, false)); } _news.RemoveAll(n => _clock - n.At > NewsStays); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
         foreach (var n in _news)
         {
             float left = Math.Clamp((NewsStays - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;
-            on.DrawRect(new Rect2(at, new Vector2(wide, high)), new Color(Look.Bg, 0.88f * left)); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall;
+            on.DrawRect(new Rect2(at, new Vector2(wide, high)), new Color(Look.Bg, 0.88f * left)); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall; most = Math.Max(most, wide);
         }
+        _newsBox = new Rect2(16, 16, most, y - 16);
     }
 
     // ---------------------------------------------------------------- the end
