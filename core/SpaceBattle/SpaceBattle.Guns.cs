@@ -34,16 +34,20 @@ public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunA
     public (long X, long Y)? OutStop { get; init; }
     /// <summary>The same for the shots of the enemy.</summary>
     public (long X, long Y)? BackStop { get; init; }
-    public FireAnswer Out => Of(With, Hurts, OutStop);
-    public FireAnswer Back => Of(BackWith, HurtsBack, BackStop);
-    private static FireAnswer Of(GunArc? with, bool hurts, (long X, long Y)? stop) => with != null ? hurts ? FireAnswer.Hurts : FireAnswer.BouncesOff : stop != null ? FireAnswer.Covered : FireAnswer.OutOfReach;
+    /// <summary>The guns that reach that far are all CIWS, and armour without a shield stops them. rule: m7-space-battle §12.10</summary>
+    public bool Glances { get; init; }
+    public bool GlancesBack { get; init; }
+    public FireAnswer Out => Of(With, Hurts, Glances, OutStop);
+    public FireAnswer Back => Of(BackWith, HurtsBack, GlancesBack, BackStop);
+    private static FireAnswer Of(GunArc? with, bool hurts, bool glances, (long X, long Y)? stop) =>
+        with != null ? hurts ? FireAnswer.Hurts : glances ? FireAnswer.Armour : FireAnswer.BouncesOff : stop != null ? FireAnswer.Covered : FireAnswer.OutOfReach;
 }
 
 /// <summary>
 /// What the shells of a ship do to another from there: they do not get there (too far, or no gun on that side), they reach it and do nothing to its shield, they
-/// hurt it, or they are near enough and a rock stops them. rule: m7-space-battle §17.5
+/// hurt it, or they are near enough and a rock stops them. Armour: they reach the hull, and it is too thick for them. rule: m7-space-battle §17.5
 /// </summary>
-public enum FireAnswer { OutOfReach, BouncesOff, Hurts, Covered }
+public enum FireAnswer { OutOfReach, BouncesOff, Hurts, Covered, Armour }
 
 /// <summary>This part: guns, shells and damage. rule: m7-space-battle §11, §12</summary>
 public sealed partial class SpaceBattle
@@ -106,8 +110,24 @@ public sealed partial class SpaceBattle
     /// <summary>One of its shells now: weaker with the hull it has lost, down to a shell that only bounces off a shield. rule: m7-space-battle §12.3, §12.6</summary>
     private long Shot(SpaceShip s, SpaceBattery b) => b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000;
 
-    private bool CanShoot(SpaceShip s, SpaceBattery b, int mount, SpaceShip t) => Seen(s.Side, t) && t.Side != s.Side
-        && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0
+    /// <summary>Within 45 degrees of straight astern of this ship. rule: m7-space-battle §12.10</summary>
+    public static bool Behind(in Motion ship, in Motion from) =>
+        Math.Abs(SpaceMath.Delta(ship.H, SpaceMath.Direction(from.Xmm - ship.Xmm, from.Ymm - ship.Ymm))) >= SpaceMath.HalfTurn - SpaceMath.QuarterTurn / 2;
+
+    /// <summary>An armoured ship without a shield whose engines still run: CIWS from behind breaks them. rule: m7-space-battle §12.10</summary>
+    private static bool Bare(SpaceShip t) => t.Class.Armoured && t.Shield == 0 && Math.Max(t.Struck, t.EngineHits) < SpaceDamage.Broken;
+
+    /// <summary>
+    /// What these shells are good for there: 3 they hurt it, 2 they are CIWS at its engines, 1 they are CIWS and only keep its shield from coming back, 0 they
+    /// do nothing, and it does not fire. rule: m7-space-battle §11.7, §12.10
+    /// </summary>
+    private int Good(SpaceShip s, SpaceBattery b, SpaceShip t)
+    {
+        bool bites = b.Gun == GunKind.Ciws && Bare(t) && Behind(t.M, s.M);
+        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
+    }
+
+    private bool CanShoot(SpaceShip s, SpaceBattery b, int mount, SpaceShip t) => Seen(s.Side, t) && t.Side != s.Side && Good(s, b, t) > 0
         && Reaches(b, s.Class, s.M, ArcTo(s.Fighting, s.M, t.Fighting, t.M), Gap(s.Class, s.M, t.Class, t.M), t.Class, t.M, mount);
 
     /// <summary>
@@ -124,18 +144,18 @@ public sealed partial class SpaceBattle
             bool seen = Seen(s.Side, e);
             if (e.Side == s.Side || !seen && !(_marks[s.Side].Length > 0 && _marks[s.Side][e.Id].Shown)) continue;
             var t = seen ? e : Whole(e.Id, e.Class, _marks[s.Side][e.Id].M); // nothing is told of what has happened to it since
-            var (with, hurts, stop) = FireLine(s, there, t, t.M);
-            var (back, hurtsBack, backStop) = FireLine(t, t.M, s, there);
-            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack) { LastSeen = !seen, OutStop = stop, BackStop = backStop });
+            var (with, hurts, glances, stop) = FireLine(s, there, t, t.M);
+            var (back, hurtsBack, glancesBack, backStop) = FireLine(t, t.M, s, there);
+            lines.Add(new FireLine(e.Id, with, hurts, back, hurtsBack) { LastSeen = !seen, OutStop = stop, BackStop = backStop, Glances = glances, GlancesBack = glancesBack });
         }
         return lines;
     }
 
-    private (GunArc? With, bool Hurts, (long X, long Y)? Stop) FireLine(SpaceShip s, in Motion m, SpaceShip t, in Motion at)
+    private (GunArc? With, bool Hurts, bool Glances, (long X, long Y)? Stop) FireLine(SpaceShip s, in Motion m, SpaceShip t, in Motion at)
     {
         var arc = ArcTo(s.Fighting, m, t.Fighting, at);
         long gap = Gap(s.Class, m, t.Class, at);
-        bool any = false, hurts = false;
+        bool any = false, hurts = false, behind = Behind(at, m), armour = t.Class.Armoured && t.Shield == 0;
         (long X, long Y)? stop = null;
         foreach (var b in s.Class.Batteries)
         {
@@ -146,9 +166,9 @@ public sealed partial class SpaceBattle
                 stop = Routes.Ends(x, y, at.Xmm, at.Ymm, Scene.RockCircles);
             }
             foreach (int mount in b.Mounts)
-                if (Reaches(b, s.Class, m, arc, gap, t.Class, at, mount)) { any = true; hurts |= SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0; break; }
+                if (Reaches(b, s.Class, m, arc, gap, t.Class, at, mount)) { any = true; hurts |= SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, behind && Bare(t)) > 0; armour &= b.Gun == GunKind.Ciws; break; }
         }
-        return (any ? arc : null, hurts, any ? null : stop);
+        return (any ? arc : null, hurts, any && armour, any ? null : stop);
     }
 
     // ---- turns. rule: m7-space-battle §11.3 to §11.8
@@ -256,24 +276,25 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// Who gets shot at: the ordered target, the target of the last turn for a while, then the best score. A passive ship fires at its ordered target only.
-    /// rule: m7-space-battle §11.7, §9
+    /// CIWS that only strikes a shield or armour goes to another ship that it can hurt. rule: m7-space-battle §11.7, §9
     /// </summary>
     private int Pick(SpaceShip s, SpaceBattery b, GunState g, int mount)
     {
-        if (s.Order is { Kind: SpaceOrderKind.Attack } o && CanShoot(s, b, mount, _ships[o.Target])) return o.Target;
-        if (s.Behaviour == SpaceBehaviour.Passive) return -1;
-        if (g.Target >= 0 && Tick - g.TargetSince < Data.Params.KeepTargetTicks && CanShoot(s, b, mount, _ships[g.Target])) return g.Target;
-        int best = -1;
-        long most = -1;
+        int ordered = s.Order is { Kind: SpaceOrderKind.Attack } o && CanShoot(s, b, mount, _ships[o.Target]) ? o.Target : -1;
+        if (s.Behaviour == SpaceBehaviour.Passive || ordered >= 0 && Good(s, b, _ships[ordered]) > 1) return ordered;
+        int kept = g.Target >= 0 && Tick - g.TargetSince < Data.Params.KeepTargetTicks && CanShoot(s, b, mount, _ships[g.Target]) ? g.Target : -1;
+        if (kept >= 0 && Good(s, b, _ships[kept]) > 1) return kept;
+        var best = (Good: 0, Score: 0L, Bare: false, Near: long.MinValue, Id: -1);
         foreach (var e in _ships)
         {
             if (!CanShoot(s, b, mount, e)) continue;
             long gap = Gap(s.Class, s.M, e.Class, e.M);
             long threat = SpaceDamage.Threat(Data, e.Fighting, _ships.Where(x => !x.Gone && x.Side == s.Side).Select(x => x.Fighting));
-            long score = SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap), e.Fighting);
-            if (score > most) { most = score; best = e.Id; }
+            int good = Good(s, b, e);
+            var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 2), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
+            if (best.Id < 0 || (it.good, it.Item2, it.Item3, it.Item4).CompareTo((best.Good, best.Score, best.Bare, best.Near)) > 0) best = it;
         }
-        return best;
+        return best.Good > 1 ? best.Id : ordered >= 0 ? ordered : kept >= 0 ? kept : best.Id;
     }
 
     // ---- shells. rule: m7-space-battle §12.3, §12.4
@@ -355,8 +376,8 @@ public sealed partial class SpaceBattle
         int struck = v.Shots.Count(q => q.Hit);
         if (t.Gone) { by.Tally.OnWreck += struck; Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0), who); return; }
         var w = Data.Weapon(v.Gun);
-        int hits = 0, bounced = 0, rock = -1;
-        long shield = 0, hull = 0, atX = 0, atY = 0;
+        int hits = 0, bounced = 0, glanced = 0, rock = -1;
+        long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
         foreach (var q in v.Shots)
         {
             if (!q.Hit) continue;
@@ -366,6 +387,14 @@ public sealed partial class SpaceBattle
             var (sh, hu, off) = SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
             if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); }
+            if (v.Gun == GunKind.Ciws && t.Class.Armoured)
+            {
+                // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
+                if (!Bare(t) || !Behind(t.M, by.M)) { glanced++; continue; }
+                engines += hu; t.EngineBite += hu;
+                for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines);
+                continue;
+            }
             hull += hu;
             if (t.LastBy < 0 && t.Hull - t.HullLost > 0 && t.Hull - t.HullLost - hu <= 0) t.LastBy = by.Id; // the shell that finished it
             t.HullLost += hu;
@@ -373,7 +402,7 @@ public sealed partial class SpaceBattle
         if (hits > 0) t.LastHit = Tick;
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
-        var end = hull > 0 ? ShellEnd.Hull : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed;
+        var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : glanced > 0 ? ShellEnd.Armour : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed;
         Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY), who);
     }
 
@@ -483,7 +512,7 @@ public sealed partial class SpaceBattle
     private void AddFight(ref StateMark h, SpaceShip s)
     {
         h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Gone ? 1 : 0); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
-        h.Add((int)s.Behaviour); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0)); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
+        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0)); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)

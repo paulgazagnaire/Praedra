@@ -31,6 +31,8 @@ public sealed class SpacePreview
     /// once. rule: m7-space-battle §17.3
     /// </summary>
     public (int Heading, int Ticks) Turn { get; internal set; }
+    /// <summary>The ship is to get behind one that is faster than it is: it will try. rule: m7-space-battle §10.10</summary>
+    public bool TooSlow { get; internal set; }
     /// <summary>The waypoints the plan does not reach yet.</summary>
     public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
@@ -104,8 +106,13 @@ public sealed partial class SpaceBattle
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
+        p.TooSlow = TooSlow(s, o);
         return p;
     }
+
+    /// <summary>An attack from behind on a ship that flies faster, as far as this side can see. rule: m7-space-battle §10.10</summary>
+    private bool TooSlow(SpaceShip s, SpaceOrder? o) => o is { Kind: SpaceOrderKind.Attack } && _ships[o.Target] is var t && AttackFlights.Hounds(s.Class, t.Class)
+        && Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
     /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend" or "unseen". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));

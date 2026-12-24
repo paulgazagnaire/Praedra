@@ -1,5 +1,5 @@
-name,burn_ticks,quarter_turn_ticks,length_m,width_m,source
-Mandate,150,400,900,216,"25-ship-specs.md (push, turning, length); hull width from the approved model, m7-space-battle §3"
-Writ,80,150,300,91,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3"
-Rake,120,250,480,175,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3"
-Wasp,60,100,215,85,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3"
+name,burn_ticks,quarter_turn_ticks,length_m,width_m,armoured,source
+Mandate,150,400,900,216,on,"25-ship-specs.md (push, turning, length); hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
+Writ,80,150,300,91,off,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
+Rake,120,250,480,175,on,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
+Wasp,60,100,215,85,off,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"

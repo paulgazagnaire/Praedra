@@ -105,7 +105,7 @@ public sealed partial class SpaceBattle
     private bool CanHurt(SpaceShip s, SpaceShip t)
     {
         foreach (var b in s.Class.Batteries)
-            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0) > 0) return true;
+            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, Bare(t)) > 0) return true;
         return false;
     }
 

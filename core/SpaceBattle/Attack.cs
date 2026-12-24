@@ -12,6 +12,9 @@ internal sealed class AttackFlights
     private const long NearMm = 300_000;                   // the flight round the target is laid out from this much further off than it needs
 
     private const int MostAhead = 100_000;                 // ticks; more than any flight takes
+    private const int SternPercent = 75;                   // behind a target: at this share of its longest reach,
+    private const int SternSpread = 33;                    // several of them so many degrees apart: their clear space, and a little more,
+    private const long SternSpareMm = 300_000;             // and so much further off than the clear space at least
     private const int EscortAhead = 1800, AheadStep = 30;  // an escort looks so far ahead for the time it can be at its place. rule: m7-space-battle §8 (Escort)
 
     private readonly Planner _planner;
@@ -61,7 +64,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Beside(Search s)
     {
         foreach (var w in _planner.Escort(s)) yield return w;
-        if (s.Best is { } b && (s.Attack.Threat != null || b.Plan.Frames.Length >= Planner.EscortTicks(null))) yield break;
+        if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
         foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
@@ -85,10 +88,23 @@ internal sealed class AttackFlights
         return false;
     }
 
+    /// <summary>
+    /// A ship that has only CIWS goes to the stern quarter of an armoured target, where the engines are bare, and stays there on the move. rule: m7-space-battle §10.10
+    /// </summary>
+    public static bool Hounds(SpaceClass c, SpaceClass target) => c.Small && target.Armoured;
+
+    /// <summary>Straight astern, well within the reach of its guns and clear of the target. rule: m7-space-battle §10.10</summary>
+    public Post Stern(SpaceClass c, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * SternSpread * SpaceMath.Degree, Math.Max(_p.ClearSpaceM * 1000L + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
+
     private IEnumerable<bool> Ways(Search s)
     {
         var c = s.Q.Class;
         var t = s.Target!.At(0);
+        if (Hounds(c, s.Target.Class))
+        {
+            s.Attack.Post = s.Q.Stern;
+            return Beside(s);
+        }
         long d = SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm);
         if (!c.SideOn)
         {

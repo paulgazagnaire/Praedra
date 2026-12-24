@@ -96,12 +96,12 @@ public sealed class SimpleEnemy : ISpaceCommander
 
     private static bool Near(ShipView s, (long X, long Y) p) => SpaceMath.Length(s.Motion.Xmm - p.X, s.Motion.Ymm - p.Y) < ArrivedMm;
 
-    /// <summary>A small ship: joins in on an enemy without a shield, else stays by a big one; alone it attacks what it can. rule: m7-space-battle §18.3</summary>
+    /// <summary>A small ship: joins in on an enemy without a shield, a thin one first, then the engines of an armoured one; else it stays by a big one; alone it attacks what it can. rule: m7-space-battle §18.3</summary>
     private void Follow(SpaceView v, ShipView s, int nth, int of, List<ShipView> big, List<ShipView> enemies, List<SpaceOrder> orders)
     {
         var now = s.Order?.Kind == SpaceOrderKind.Attack ? enemies.FirstOrDefault(e => e.Id == s.Order.Target) : null;
-        if (now != null && (now.Shield * 100 < now.Class.ShieldMilli * StayPercent || big.Count == 0)) return;
-        var prey = enemies.Where(e => e.Shield == 0 && Far(s, e) < JoinMm).OrderBy(e => Far(s, e)).ThenBy(e => e.Id).FirstOrDefault();
+        var prey = enemies.Where(e => e.Shield == 0 && Far(s, e) < JoinMm).OrderBy(Worth).ThenBy(e => Far(s, e)).ThenBy(e => e.Id).FirstOrDefault();
+        if (now != null && (now.Shield * 100 < now.Class.ShieldMilli * StayPercent || big.Count == 0) && (prey == null || Worth(prey) >= Worth(now))) return;
         if (prey != null) { orders.Add(SpaceOrder.Attack(s.Id, prey.Id)); return; }
         if (Drifts(s)) return;
         if (big.Count == 0)
@@ -118,6 +118,9 @@ public sealed class SimpleEnemy : ISpaceCommander
         if (s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == lead.Id && o.Bearing == place) return;
         orders.Add(SpaceOrder.Escort(s.Id, lead.Id, place));
     }
+
+    /// <summary>What CIWS can do to a ship whose shield is down, best first: shoot a thin hull to pieces, shoot out the engines, only keep the shield down. rule: m7-space-battle §12.10, §18.3</summary>
+    private static int Worth(ShipView e) => !e.Class.Armoured ? 0 : !Drifts(e) ? 1 : 2;
 
     private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
 }

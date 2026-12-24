@@ -196,6 +196,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public int? WayPercent { get; init; }
     /// <summary>Escort: the enemy that decides on which side of the friend the place is, as far as its side knows. rule: m7-space-battle §8 (Escort)</summary>
     public Mover? Threat { get; init; }
+    /// <summary>A small ship that attacks an armoured one: its place behind it. rule: m7-space-battle §10.10</summary>
+    public Post Stern { get; init; }
     /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>
     public bool Plain { get; init; }
     /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>

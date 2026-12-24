@@ -1292,9 +1292,11 @@ internal sealed class Planner
     // ---- an escort
 
     /// <summary>An escort's flight is laid out this far ahead: half a minute in a fight, a minute while no enemy is in sight.</summary>
-    public static int EscortTicks(Mover? threat) => threat != null ? 300 : 600;
+    public static int EscortTicks(in AttackState a) => a.Fights ? 300 : 600;
 
     private const int OvertakeTicks = 900, OvertakeStep = 10; // so far ahead an escort looks whether its friend overtakes it
+    private const int LoopTicks = 180;         // a flight behind a stern that is free for so long is flown: it is laid out on in good time
+    private const int AsideTicks = 150;        // a helm flies round the place where another ship is so much later at most
     private const int OvertakePercent = 115;   // of the clear space: that near is too near
     private const int MostOffM = 9_999;        // metres off its place count up to here
     private static readonly int[][] Places = { new[] { 0 }, new[] { 30, -30 }, new[] { 60, -60 }, new[] { 90, -90 }, new[] { 135, -135 }, new[] { 180 } }; // degrees round the friend from its place
@@ -1302,13 +1304,24 @@ internal sealed class Planner
     /// <summary>Flies beside the friend, and where the way to its place is blocked, to the nearest free place on the same ring. rule: m7-space-battle §8 (Escort), §10.6</summary>
     public IEnumerable<bool> Escort(Search s)
     {
-        if (s.Attack.Threat == null && Overtaken(s) is int side and not 0)
+        if (!s.Attack.Fights && Overtaken(s) is int side and not 0)
             foreach (int aside in new[] { side, -side })
             {
                 bool passes = Along(s, s.Attack.Post, aside);
                 yield return true;
                 if (passes) yield break;
             }
+        if (s.Attack.Post is { Kind: PostKind.Astern } stern)
+        {
+            // round one way or the other; and where there is no room for a circle behind the stern, to and fro
+            bool loops = stern.Alone && _p.SternLoopPercent > 0;
+            foreach (var post in new[] { stern with { Loops = loops }, stern with { Loops = loops, Other = true }, stern, stern with { Other = true } }.Skip(loops ? 0 : 2))
+            {
+                bool passes = Along(s, post) || _frames.Count >= LoopTicks && SpaceBattle.Behind(s.Target!.At(0), s.Q.From);
+                yield return true;
+                if (passes) yield break;
+            }
+        }
         foreach (var pair in Places)
         {
             // of the two sides the one that ends nearer to its place
@@ -1348,20 +1361,34 @@ internal sealed class Planner
         Mover friend = s.Target!;
         Mover? threat = s.Attack.Threat;
         var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners, aside);
-        long top = Flight.TopSpeed(q.Class, q.EngineHits);
+        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners);
+        bool hounds = post.Kind != PostKind.Beside;
+        long top = Math.Max(1, Flight.TopSpeed(q.Class, q.EngineHits));
         var m = q.From;
         var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
+        var moving = q.Movers.Where(o => o != friend && !o.Settled).ToList();
+        var near = new List<Circle>(s.Rooms);
+        foreach (var o in moving) near.Add(default);
+        if (hounds) { moving.Add(friend); near.Add(default); } // round this one too, and not so near
         _frames.Clear(); _burners.Clear();
         int k = 0;
-        int all = EscortTicks(threat);
+        int all = EscortTicks(s.Attack);
         for (; k < all; k++)
         {
             Steps++;
-            helm.Steer(m, friend, threat, k, out var thrust, out int nose);
+            Thrust thrust; int nose;
+            for (int j = 0; j < moving.Count; j++)
+            {
+                // where that ship will be when this one gets there
+                var o = moving[j].At(k);
+                o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
+                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearSpaceM * 1000L + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+            }
+            if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);
             Flight.Swing(q.Class, ref m, nose);
             if (!look.Safe(m, k + 1)) break;
-            _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
+            _frames.Add(new Frame(m, thrust)); _burners.Add(hounds ? hound.B : helm.B);
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);

@@ -10,6 +10,8 @@ internal static class Routes
     private const int RingPoints = 16;
     private const long CosRing = 1053110176; // cos(11.25 degrees) x 2^30: the sides of the ring stay outside the circle
     private const int MostChoices = 3;       // up to three rocks in the way, left or right each: 8 routes
+    private const int PastSteps = 5;         // a helm looks past so many rooms, one after the other,
+    private const long PastSpareMm = 60_000; // and keeps so far off each
     private const int PairsPerLine = 4;      // the work: so many pairs of corners count as one look at a line and a circle
 
     /// <summary>True when the straight line stays out of every circle.</summary>
@@ -19,6 +21,34 @@ internal static class Routes
         for (int i = 0; i < circles.Count; i++)
             if (Near(ax, ay, dx, dy, len, circles[i].X, circles[i].Y) < circles[i].R) return false;
         return true;
+    }
+
+    /// <summary>
+    /// A helm that wants to fly this way: when a room lies in it, nearer than <paramref name="ahead"/>, the wish is turned to pass the room on the side that needs the smaller
+    /// turn, and every other one that then lies in the way on the same side; the last of the rooms on the given one (1 = to its right). rule: m7-space-battle §8 (Escort), §10.10
+    /// </summary>
+    public static void Past(long x, long y, long ahead, IReadOnlyList<Circle> rooms, ref long wx, ref long wy, int last = 0)
+    {
+        int side = 0; // 1 = past on the right
+        long w = SpaceMath.Length(wx, wy);
+        if (w == 0) return;
+        for (int n = 0; n < PastSteps; n++)
+        {
+            long ux = wx * 1000 / w, uy = wy * 1000 / w, first = long.MaxValue, cx = 0, cy = 0, cr = 0;
+            int at = 0;
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                var r = rooms[i];
+                long ox = r.X - x, oy = r.Y - y, along = (ox * ux + oy * uy) / 1000, off = (ox * uy - oy * ux) / 1000, wide = r.R + PastSpareMm;
+                if (along <= 0 || Math.Abs(off) >= wide || along - wide > ahead || along >= first) continue;
+                (first, cx, cy, cr, at) = (along, ox, oy, wide, i);
+            }
+            if (first == long.MaxValue) return;
+            if (side == 0) side = cx * uy - cy * ux > 0 ? -1 : 1;
+            int to = last != 0 && at == rooms.Count - 1 ? last : side;
+            long d = Math.Max(1, SpaceMath.Length(cx, cy)), sin = Math.Min(1000, cr * 1000 / d), cos = SpaceMath.Root(1_000_000 - sin * sin);
+            wx = (cx * cos + to * cy * sin) / d * w / 1000; wy = (cy * cos - to * cx * sin) / d * w / 1000;
+        }
     }
 
     /// <summary>Where a line from a to b first meets one of the circles; null when it passes them all. rule: m7-space-battle §17.5</summary>

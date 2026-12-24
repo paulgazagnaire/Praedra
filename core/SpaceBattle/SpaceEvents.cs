@@ -5,8 +5,8 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>The systems that take damage, in the order of today's roll. rule: m7-space-battle §12.8</summary>
 public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 
-/// <summary>How a turn of shells ended. rule: m7-space-battle §12.5, §16.5</summary>
-public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone }
+/// <summary>How a turn of shells ended. Armour: CIWS that glanced off; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
+public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
 
 public enum SpaceEndReason { Destroyed, Cap, Losses }
 

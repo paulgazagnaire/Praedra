@@ -81,7 +81,7 @@ public class SpaceWayTests
     [Fact]
     public void SmallShipsDart()
     {
-        int slow = 0, all = 0, longest = 0, stands = 0;
+        int slow = 0, all = 0, longest = 0, stands = 0, atStern = 0, slowThere = 0;
         string who = "";
         foreach (var (b, at) in _fights.Value)
             foreach (var s in b.Ships.Where(s => s.Class.Small))
@@ -90,13 +90,15 @@ public class SpaceWayTests
                 for (int t = Math.Max(0, b.FirstSight[s.Side]) + 100, k = 0; t < end; t++)
                 {
                     long v = at[t].Where[s.Id].Speed;
-                    all++; if (v * 2 < s.Class.TopSpeed) slow++;
+                    bool there = b.Ships.Any(x => x.Class.Armoured && (x.Tally.GoneAt < 0 || t < x.Tally.GoneAt) && SB.Behind(at[t].Where[x.Id], at[t].Where[s.Id]) && Away(at[t].Where[x.Id], at[t].Where[s.Id]) < 2500 * M);
+                    if (there) { atStern++; if (v * 2 < s.Class.TopSpeed) slowThere++; }
+                    else { all++; if (v * 2 < s.Class.TopSpeed) slow++; }
                     k = v * 50 < s.Class.TopSpeed ? k + 1 : 0;
                     if (k == 101) stands++;
                     if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {b.Seed} at {t}");
                 }
             }
-        Assert.True(all > 10_000 && slow * 100 <= 13 * all && stands <= 1 && longest <= 250, $"{slow} of {all} ticks below half speed, {stands} at rest for more than 10 s, the longest {longest}: {who}");
+        Assert.True(all > 10_000 && slow * 100 <= 13 * all && stands <= 1 && longest <= 250, $"{slow} of {all} ticks below half speed, at a stern {slowThere} of {atStern}, {stands} at rest for more than 10 s, the longest {longest}: {who}");
     }
 
     // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way: from 100 m short of the clear space it takes two quarter turns and a
