@@ -108,8 +108,7 @@ public static class SpaceBake
         {
             var place = SpaceRocks.Place(rocks[i]); var v = meshes[i].Item1.Select(p => place * p / SpaceLook.Unit).ToArray(); solid[i] = new Solid(rocks[i], v, meshes[i].Item2, new Blocker(v, meshes[i].Item2));
         });
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); var shade = OnGas(solid.Select(s => s.Seen).ToArray()); long t1 = System.Diagnostics.Stopwatch.GetTimestamp(); var skins = solid.Select(s => Stone(s, solid)).ToArray();
-        GD.Print($"shade {(t1 - t0) / 1e6:0} ms, skins {(System.Diagnostics.Stopwatch.GetTimestamp() - t1) / 1e6:0} ms"); return (shade, skins);
+        return (OnGas(solid.Select(s => s.Seen).ToArray()), solid.Select(s => Stone(s, solid)).ToArray());
     }
 
     static ImageTexture Finish(int n, Image.Format format, byte[] d) { var im = Image.CreateFromData(n, n, false, format, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im); }
@@ -117,7 +116,7 @@ public static class SpaceBake
     static Shade OnGas(Blocker[] rocks)
     {
         const int Tile = 64, Many = ShadePx / Tile, Few = ShadePx / TopPx; var light = new byte[ShadePx * ShadePx]; var top = new byte[TopPx * TopPx];
-        float cell = Span / ShadePx; SpaceEdge.Shadow(light, ShadePx, Span); // the wall of haze throws one too; ships fly over it
+        float cell = Span / ShadePx; Array.Fill(light, (byte)255);
         Parallel.For(0, Many * Many, k =>
         {
             int tx = k % Many * Tile, ty = k / Many * Tile; Vector3 At(float x, float y) => new((x + 0.5f) * cell - Span / 2, Gas, (y + 0.5f) * cell - Span / 2);
