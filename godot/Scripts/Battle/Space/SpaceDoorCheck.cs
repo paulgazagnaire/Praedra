@@ -30,28 +30,28 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); while (!there() && Time.GetTicksMsec() - from < most * 1000) yield return true; }
     SpaceDoor.Row First => Find<SpaceDoor>(_ => true)?.FindChildren("*", "", true, false).OfType<SpaceDoor.Row>().FirstOrDefault();
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
-    static void Space() { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = Key.Space, Keycode = Key.Space, Pressed = down }); }
+    static void Key(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
+    /// <summary>The battle is there, and Escape has ended the way in.</summary>
+    IEnumerable<bool> There()
+    {
+        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); foreach (bool b in Until(() => !Battle.Opening, 20)) yield return b; Check("Escape ends the way in", !Battle.Opening); yield return true;
+    }
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
     {
-        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; foreach (bool b in WayIn()) yield return b; GetViewport().Disable3D = true;
-        Space(); Battle.Host.Speed = 40; _until = 0.5; yield return true; int starts = 1; foreach (bool b in Until(() => Battle.Ended, 100)) { if (Battle.Paused && starts < 4) { starts++; Space(); _until = 0.5; } yield return b; } Check("it ends with the card", Battle.Ended); // it stops by itself at the first contact
-    }
-
-    /// <summary>The way in is left with a key, as a player in a hurry does; until it is over there are no buttons, and a key only ends it.</summary>
-    IEnumerable<bool> WayIn()
-    {
-        _until = 1; yield return true; Space(); foreach (bool b in Until(() => Find<Button>(q => q.Text == "?") != null, 20)) yield return b; Check("the way in ends with a key", Find<Button>(q => q.Text == "?") != null); _until = 1.5; yield return true;
+        foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; GetViewport().Disable3D = true; Engine.MaxFps = 10; /* the battle gets the computer, not the picture */ Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 240000; while (!Battle.Ended && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); } /* it stops when the first enemy comes in sight, and again for the first that can break a shield */ Check("it ends with the card", Battle.Ended); Engine.MaxFps = 0; GD.Print($"     {Battle.View.Tick} ticks in {(Time.GetTicksMsec() - from) / 1000:0} s");
     }
 
     IEnumerable<bool> Steps()
     {
         IEnumerable<bool> All(params IEnumerable<bool>[] parts) { foreach (var p in parts) foreach (bool b in p) yield return b; } _until = 1; yield return true;
-        foreach (bool b in All(Click("Battle test mode"), Shot("Battle test mode"), Click("The new battle"), Shot("the door"))) yield return b; Check("the door lists the set-ups", Find<SpaceDoor>(_ => true) != null && SpaceDoor.SetUps(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data")).Length > 1);
+        foreach (bool b in All(Click("Battle test mode"), Shot("Battle test mode"), Click("The new battle"), Shot("the door"))) yield return b; Check("the door lists the fights", Find<SpaceDoor>(_ => true) is { } door && door.FindChildren("*", "", true, false).OfType<SpaceDoor.Row>().Count() is int rows and > 0 && rows == SpaceDoor.Fights(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data")).Length);
         foreach (bool b in All(Click("?  Controls"), Shot("its controls"), Click("Close"), Click("Back"))) yield return b; Check("Back leads to Battle test mode", Find<SpaceDoor>(_ => true) == null); foreach (bool b in Click("The new battle")) yield return b;
         Check("a fight can be clicked", First != null); if (First == null) yield break; Press(First); _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
-        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; foreach (bool b in All(WayIn(), Click("?"), Shot("the question mark in the battle"), Click("Back to the battle"), Click("?"), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to Battle test mode", Battle == null && Find<Button>(b => b.Text == "The new battle") != null);
-        foreach (bool b in Click("The new battle")) yield return b; Press(First); _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0;
-        foreach (bool b in Click("Again")) yield return b; Check("Again starts the same fight with other dice", Battle is { Setup: "first" } again && again.Seed == seed + 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Click("Another fight")) yield return b; Check("Another fight leads to the door", Find<SpaceDoor>(_ => true) != null);
+        foreach (bool b in There()) yield return b; foreach (bool b in All(Click("?"), Shot("the question mark in the battle"), Click("Back to the battle"), Click("?"), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to Battle test mode", Battle == null && Find<Button>(b => b.Text == "The new battle") != null);
+        foreach (bool b in Click("The new battle")) yield return b; Press(First); _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0; string setup = Battle?.Setup;
+        foreach (bool b in Click("Again")) yield return b; Check("Again starts the same fight with other dice", Battle is { } again && again.Setup == setup && again.Seed == seed + 1 && again.Start == 0); foreach (bool b in ToTheEnd()) yield return b;
+        foreach (bool b in Click("Another start")) yield return b; Check("Another start puts the ships elsewhere", Battle is { } other && other.Setup == setup && other.Start == 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Click("Leave")) yield return b; Check("Leave leads to Battle test mode", Battle == null && Find<Button>(b => b.Text == "The new battle") != null);
+        var files = System.IO.Directory.Exists(SpaceRecords.Folder) ? System.IO.Directory.GetFiles(SpaceRecords.Folder).OrderDescending(StringComparer.Ordinal).ToArray() : []; Check($"three battles are written down, {files.Length} files", files.Length is >= 3 and <= 20); foreach (string file in files.Take(3)) { var (same, what) = SpaceFilm.Again(file); Check($"fought again: {what}", same); yield return true; }
     }
 }

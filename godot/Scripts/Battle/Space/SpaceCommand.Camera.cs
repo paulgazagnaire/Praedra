@@ -26,13 +26,14 @@ public partial class SpaceCommand
     }
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
-    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most) => Frame(ships, most, 32) ?? Frame(ships, most, 10);
-    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, float most, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
+    (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Kind.Length * RingWide)).ToArray(), from, most, Taken().Append(_helpPlace).ToArray());
+    (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, 32) ?? Frame(all, from, most, blocks, 10);
+    (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
-        var all = ships.Select(i => (At: _s.Ships[i].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[i].Kind.Length * RingWide)).ToArray(); var size = GetViewportRect().Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); var picture = new Rect2(Vector2.Zero, size); var blocks = Taken().Append(_helpPlace).ToArray();
+        var size = GetViewportRect().Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant));
         if (all.Length == 0) return null; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60;
-        if (Room(From(_eye.Across, _eye.Turn), _eye.Look, _eye.Across) >= enough * k) return (_eye.Look, _eye.Across);
-        for (float across = Math.Min(_eye.Across, most); ; across = Math.Min(most, across * 1.06f))
+        if (Room(From(from.Across, _eye.Turn), from.Look, from.Across) >= enough * k) return from;
+        for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f))
         {
             var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
             for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
@@ -94,11 +95,11 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there.</summary>
+    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); float most = Math.Max(Most, _eye.Across);
-        var to = Frame([.. own, .. foes], most) ?? Frame([.. own, foe], most) ?? Frame([one, foe], most) ?? Frame([one, foe], _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
+        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Max(Most, from.Across);
+        var to = Frame([.. own, .. foes], from, most) ?? Frame([.. own, foe], from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
 

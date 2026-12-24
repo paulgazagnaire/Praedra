@@ -139,15 +139,15 @@ public partial class Main : Control
         Swap(test);
     }
 
-    /// <summary>The new space battle (Scripts/Battle/Space): its door, then the battle, then back to one of the two. Every "Again" has other dice.</summary>
+    /// <summary>The new space battle (Scripts/Battle/Space): its door, then the battle, then back. "Again" has the same start and other dice, "Another start" puts the ships elsewhere.</summary>
     void ShowSpaceDoor()
     {
         var door = new Battle.Space.SpaceDoor(); door.Back += ShowBattleSetup; door.Fight += name => ShowSpaceBattle(name, 1); Swap(door);
     }
 
-    void ShowSpaceBattle(string name, ulong seed)
+    void ShowSpaceBattle(string name, ulong seed, ulong start = 0)
     {
-        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed }; battle.Leave += ShowBattleSetup; battle.Another += ShowSpaceDoor; battle.Again += () => ShowSpaceBattle(name, seed + 1); Swap(battle);
+        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed, Start = start }; battle.Leave += ShowBattleSetup; battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1); battle.Again += () => ShowSpaceBattle(name, seed + 1, start); Swap(battle);
     }
 
     void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)

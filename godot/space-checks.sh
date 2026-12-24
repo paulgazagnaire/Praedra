@@ -2,7 +2,7 @@
 # The checks of the new space battle's player screen (order 38 part 2, review 56), all of them with one command:
 #   GODOT=/path/to/godot godot/space-checks.sh [quick]
 # It builds, copies the built project (so that work can go on meanwhile), plays with real mouse, trackpad and key events, and prints one line for each check. Leaves with 1 if a line failed.
-# quick: one run of everything instead of three, about six minutes on four cores.
+# quick: one run of everything instead of three, about a quarter of an hour on four cores; all three take three quarters of one. Run nothing beside its last part, which measures real time.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd); godot=${GODOT:-godot}; runs=3; [ "${1:-}" = quick ] && runs=1
 work=$(mktemp -d); trap 'rm -rf "$work/godot" "$work/core" "$work/data"' EXIT
@@ -13,6 +13,7 @@ screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvf
 trial() { local name=$1; shift; (cd "$work/godot" && screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
 # up to three at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way
 beside() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; trial "$@" & sleep 5; }
+fight=$(sed -n 2p "$root/data/design/space-fights.csv" | cut -d, -f1) # the first fight a player is offered
 for r in $(seq $runs); do
   beside "orders-$r-a" orders from=86 pads=0 "dice=$r"; beside "orders-$r-b" orders from=86 pads=1 "dice=$r"
   beside "choose-$r" choose "dice=$r"
@@ -20,9 +21,10 @@ for r in $(seq $runs); do
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
-  beside "seen-$r" seen "seed=$r" "dice=$r"
-  beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"
-  beside "open-$r" open "dice=$r" "seed=$r"
+  beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
+  beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"
+  beside "open-$r" open "dice=$r" "seed=$r"; beside "open-$r-b" open "setup=$fight" "dice=$r" "seed=$r"
+  beside "words-$r" words "setup=$fight" from=80 rounds=12 "seed=$r" "dice=$r"
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
@@ -36,7 +38,7 @@ shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-be
 shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
 # what is measured in real time runs alone
-for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
+for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "setup=$fight" "start=$r" "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
 bad=0; for f in "$work"/*.log; do
   name=$(basename "$f" .log); if grep -q "left with 0" "$f" && ! grep -q "Exception:" "$f"; then said="passed"; else said="FAILED"; bad=1; fi
   printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no \|Exception:' "$f" | head -3 | cut -c1-240

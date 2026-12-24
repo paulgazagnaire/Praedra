@@ -13,8 +13,8 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceCommand : Control
 {
-    /// <summary>The set-up in space-scenes.csv, and the battle's dice.</summary>
-    public string Setup = "first"; public ulong Seed = 1;
+    /// <summary>The set-up in space-scenes.csv, the battle's dice, and the number of the start: 0 is the one in the file, with every other number the ships stand a little elsewhere (65-first-fight-without-fighters, C5).</summary>
+    public string Setup = "first"; public ulong Seed = 1, Start;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -35,12 +35,12 @@ public partial class SpaceCommand : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0;
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), Setup); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand);
+            var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); return (SpaceScene.BakeAway(log).Result, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
         });
     }
 
@@ -59,13 +59,13 @@ public partial class SpaceCommand : Control
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true;
+        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     int FirstShip() => _view.Ships.Where(s => s.Side == Side).OrderByDescending(s => s.Class.LengthMm).First().Id;
 
     /// <summary>The scene stands and the battle can be played.</summary>
     public bool Raised => _ready;
-    public SpaceScene Scene => _s; public SpaceEye Eye => _eye; public SpaceHost Host => _host; public Rules.SpaceView View => _view; public float Clock => _clock;
+    public SpaceScene Scene => _s; public SpaceLog Log => _log; public SpaceEye Eye => _eye; public SpaceHost Host => _host; public Rules.SpaceView View => _view; public float Clock => _clock;
     public bool Paused => _host.Paused;
     /// <summary>For the checks: what the player's screen did for the last picture (milliseconds on the main thread, drawing not counted), and how many rings stand on the field.</summary>
     public double LastPicture { get; private set; } public int Rings => _rings.Count;
@@ -118,7 +118,7 @@ public partial class SpaceCommand : Control
         while (_host.Taken(out var way)) Took(way);
     }
 
-    readonly Dictionary<int, int> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); // whose shells are on their way, and what each ship has done so far (thousandths): as far as the player's side saw who fired
+    readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); // whose shells are on their way, and what each ship has done so far (thousandths): as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); }
@@ -128,8 +128,8 @@ public partial class SpaceCommand : Control
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
-                case Rules.TurnFired { Ship: >= 0 } f: _shotBy[f.N] = f.Ship; break;
-                case Rules.TurnLanded l: if (_shotBy.Remove(l.N, out int by)) _dealt[by] = _dealt.GetValueOrDefault(by) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) _hit[l.Target] = l.Tick; break;
+                case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); break;
+                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
         foreach (var e in events) Tell(e);
