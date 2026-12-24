@@ -29,6 +29,7 @@ public class SpaceGunTests
         foreach (string name in SpaceData.Default.Names)
         {
             var c = SpaceData.Default[name];
+            if (c.Fighter != null) continue; // a squadron fires with everything it has at what lies ahead (T121 to T133)
             int batteries = 0;
             for (int r = 0; r < guns.RowCount; r++)
             {
