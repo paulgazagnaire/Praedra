@@ -1,0 +1,161 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using static Praedra.Core.Tests.SpaceBattle.SpaceSpecials;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Three manners of attack: close, keep away, from behind. rule: m7-space-battle §23 (77-ground-and-specials part H)</summary>
+public class SpaceMannerTests
+{
+    private static readonly SpaceData Foggy = SpaceSpecials.With(p => p with { Guns = false });
+    private static readonly SpaceData Seen = SpaceSpecials.With(p => p with { Guns = false, Fog = false, GoInShieldPercent = 100 }); // no shield falls: no small ship waits for that
+
+    private static SB Of(SpaceData data, params SpaceStart[] ships) => Fight(data, 1, Empty, ships);
+    private static void Steps(SB b, int n) { for (int k = 0; k < n; k++) b.Step(); }
+    private static long Apart(SB b) => Away(b.Ships[0].Motion, b.Ships[1].Motion);
+    /// <summary>Degrees between the stern of ship 1 and the direction in which ship 0 lies from it.</summary>
+    private static int OffStern(SB b, int by = 0, int of = 1) => Off(SpaceMath.Wrap(b.Ships[of].Motion.H + 180L * Deg), SpaceMath.Direction(b.Ships[by].Motion.Xmm - b.Ships[of].Motion.Xmm, b.Ships[by].Motion.Ymm - b.Ships[of].Motion.Ymm)) / Deg;
+
+    // m7-space-battle T230: with everybody in sight a bow-on ship that keeps away stays between 84 and 96% of its longest reach from a target that lies still; close it goes to less than 80% of good range. A side-on one goes round further out as well
+    [Theory]
+    [InlineData("Mandate", "Rake")]
+    [InlineData("Barricade", "Mandate")]
+    [InlineData("Rake", "Mandate")]
+    public void KeepAwayIsFurtherOff(string who, string whom)
+    {
+        var mean = new long[2]; var least = new long[2];
+        foreach (var manner in new[] { AttackManner.Close, AttackManner.KeepAway })
+        {
+            var b = Of(Seen, At(who, 0, -3000, 0), At(whom, 0, 2500, 90));
+            b.Submit(SpaceOrder.Attack(0, 1, manner)); b.Submit(SpaceOrder.Stop(1));
+            Steps(b, 600);
+            least[(int)manner] = long.MaxValue;
+            for (int k = 0; k < 1200; k++) { b.Step(); mean[(int)manner] += Apart(b) / 1200; least[(int)manner] = Math.Min(least[(int)manner], Apart(b)); }
+            var c = b.Ships[0].Class;
+            if (!c.SideOn) Assert.InRange(mean[(int)manner] * 100, manner == AttackManner.Close ? 0 : c.LongReachMm * 84L, manner == AttackManner.Close ? c.GoodRangeMm * 85L : c.LongReachMm * 96L);
+        }
+        Assert.True(mean[1] > mean[0] * 125 / 100, $"{mean[0]} {mean[1]}");
+        Assert.True(least[1] > least[0] * 125 / 100, $"{least[0]} {least[1]}");
+    }
+
+    // m7-space-battle T231: it gives way when its target comes nearer: a Mandate that flies at a Rake which keeps its distance; the nose stays on the target, and it is further off all the time than one that attacks close
+    [Fact]
+    public void ItGivesWay()
+    {
+        long Nearest(AttackManner manner)
+        {
+            var b = Of(Seen, At("Mandate", 0, 2000, 0), At("Barricade", 0, 6000, 180));
+            b.Submit(SpaceOrder.Attack(0, 1, manner));
+            b.Submit(SpaceOrder.Move(1, (0, -6000 * M)));
+            long least = long.MaxValue;
+            for (int k = 0; k < 500; k++) { b.Step(); least = Math.Min(least, Apart(b)); }
+            if (manner == AttackManner.KeepAway) Assert.True(Off(b.Ships[0].Motion.H, SpaceMath.Direction(b.Ships[1].Motion.Xmm - b.Ships[0].Motion.Xmm, b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm)) < 45 * Deg);
+            return least;
+        }
+        Assert.True(Nearest(AttackManner.KeepAway) > Nearest(AttackManner.Close) + 300 * M);
+    }
+
+    // m7-space-battle T232: alone in the fog it stays as near as it can see, and does not lose its target; as soon as a friend sees it as well it goes out to the end of its reach
+    [Fact]
+    public void GunsReachFurtherThanEyes()
+    {
+        var b = Of(Foggy, At("Mandate", 0, -2000, 0), At("Barricade", 0, 0, 90), At("Writ", 6500, 0, 270));
+        b.Submit(SpaceOrder.Attack(0, 1, AttackManner.KeepAway)); b.Submit(SpaceOrder.Stop(1));
+        Steps(b, 300);
+        int lost = 0;
+        for (int k = 0; k < 900; k++) { b.Step(); if (b.View(0).Ship(1) == null) lost++; }
+        Assert.Equal(0, lost);
+        Assert.InRange(Apart(b), b.Ships[0].Class.SightMm * 80L / 100, b.Ships[0].Class.SightMm * 97L / 100);
+        b.Submit(SpaceOrder.Move(2, (2000 * M, 0)));
+        Steps(b, 1200);
+        Assert.InRange(Apart(b), b.Ships[0].Class.LongReachMm * 84L / 100, b.Ships[0].Class.LongReachMm * 96L / 100);
+    }
+
+    // m7-space-battle T233: from behind: a ship that starts before the bow of a target which is busy with a friend goes round it, out of the reach of its guns until it is off its bow and flanks, and then stays behind it
+    [Theory]
+    [InlineData("Rake", "Mandate", "Barricade")]
+    [InlineData("Wasp", "Mandate", "Barricade")]
+    [InlineData("Mandate", "Barricade", "Edict")]
+    [InlineData("Writ", "Barricade", "Mandate")]
+    public void ItComesFromBehind(string who, string whom, string friend)
+    {
+        var b = Of(Seen, At(who, 300, 6300, 180), At(whom, 0, 0, 0), At(friend, 0, 1100, 180)); // the friend keeps the nose of the target busy
+        b.Submit(SpaceOrder.Attack(0, 1, AttackManner.FromBehind)); b.Submit(SpaceOrder.Stop(1)); b.Submit(SpaceOrder.Stop(2));
+        Steps(b, 1);
+        int there = -1, before = 0;
+        for (int k = 0; k < 2400; k++)
+        {
+            b.Step();
+            Assert.True(Off(b.Ships[1].Motion.H, 0) < 5 * Deg);
+            if (there < 0 && OffStern(b) <= 45) there = b.Tick;
+            if (there < 0 && OffStern(b) > 90 && Apart(b) < b.Ships[1].Class.GoodRangeMm) before++;
+            if (there > 0 && b.Tick > there + 100) Assert.True(OffStern(b) <= 80, $"{b.Tick}: {OffStern(b)}");
+        }
+        Assert.InRange(there, 200, 2000);
+        Assert.Equal(0, before);
+        Assert.True(Apart(b) <= b.Ships[0].Class.LongReachMm);
+    }
+
+    // m7-space-battle T234: a target that keeps its nose on it: when it has got no nearer to the stern for 30 s it goes in from where it is, and fights as in any attack
+    [Fact]
+    public void ItDoesNotGoRoundForEver()
+    {
+        var b = Of(Seen, At("Rake", 0, 5000, 180), At("Mandate", 0, 0, 0));
+        b.Submit(SpaceOrder.Attack(0, 1, AttackManner.FromBehind)); b.Submit(SpaceOrder.Attack(1, 0));
+        int round = 0, near = 0;
+        for (int k = 0; k < 1500; k++) { b.Step(); if (b.View(1).Ship(0)!.GoesRound) round = b.Tick; if (Apart(b) < b.Ships[0].Class.GoodRangeMm) near++; }
+        Assert.InRange(round, Seen.Params.BehindTicks, 900);
+        Assert.True(near > 200, $"{near}");
+    }
+
+    // m7-space-battle T235: a ship whose target is gone takes the next one in the same manner; an order of another kind ends that
+    [Fact]
+    public void ItKeepsItsManner()
+    {
+        var b = Of(Seen, At("Mandate", 0, 0, 0), At("Rake", 0, 4000, 0), At("Wasp", 1500, 5500, 0));
+        b.Submit(SpaceOrder.Attack(0, 2, AttackManner.KeepAway));
+        Steps(b, 5);
+        b.Submit(SpaceOrder.Retreat(2)); // it leaves
+        while (!b.Ships[2].Gone && b.Tick < 2000) b.Step();
+        Steps(b, 20);
+        Assert.Equal((1, AttackManner.KeepAway, true), (b.Ships[0].CurrentOrder!.Target, b.Ships[0].CurrentOrder!.Manner, b.Ships[0].FightsOn));
+        b.Submit(SpaceOrder.Stop(0)); b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Aggressive));
+        Steps(b, 3);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Steps(b, 3);
+        Assert.Equal(AttackManner.Close, b.Ships[0].CurrentOrder!.Manner);
+    }
+
+    // m7-space-battle T236: the preview shows a way of its own for each manner, the ship flies it, and the record of the battle replays all three
+    [Fact]
+    public void EachHasItsWay()
+    {
+        var data = SpaceSpecials.With(p => p with { Fog = false });
+        var ends = new List<(long X, long Y)>();
+        foreach (var manner in new[] { AttackManner.Close, AttackManner.KeepAway, AttackManner.FromBehind })
+        {
+            string design = Path.Combine(TestData.RepoRoot, "data", "design");
+            var b = SB.Create(SpaceScene.Of(SpaceGround.Load(design, "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Rake"), 0, 1, data), data, 5);
+            var o = SpaceOrder.Attack(0, 2, manner);
+            Steps(b, 300);
+            Assert.Null(b.WhyNot(o));
+            var p = b.Preview(o);
+            for (int k = 0; k < 40 && p!.Searching; k++) p = b.Preview(o, p);
+            ends.Add((p!.Plan!.Rest.Xmm, p.Plan.Rest.Ymm));
+            long way = p.Plan.Mark;
+            b.Submit(o with { Shown = p });
+            b.Step();
+            Assert.Equal(way, b.Ships[0].CurrentPlan!.Mark);
+            Steps(b, 900);
+            var again = SpaceRecord.Of(b.Record.Lines());
+            var c = again.Again(design, data);
+            Assert.Null(again.PartsAt);
+            Assert.Equal(b.StateHash(), c.StateHash());
+            if (manner != AttackManner.Close) Assert.Contains(b.Record.Lines(), l => l.StartsWith("order") && l.EndsWith("+" + manner));
+        }
+        for (int i = 0; i < 3; i++) for (int j = 0; j < i; j++) Assert.True(SpaceMath.Length(ends[i].X - ends[j].X, ends[i].Y - ends[j].Y) > 300 * M, $"{i} {j}");
+    }
+}

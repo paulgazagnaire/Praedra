@@ -39,7 +39,7 @@ public sealed class Belt : SpaceMap
         foreach (var b in big) yield return b;
         // the rest: thrown in pairs, one north and one south, never into a lane
         var taken = big.Select(b => (At: new Vector2(b.At.X, b.At.Z), R: b.Size)).ToList(); var r = SpaceLook.Rng(77); int k2 = 0;
-        foreach (var (many, low, high, room, kind) in new[] { (9, 330f, 620f, 900f, "medium"), (20, 90f, 200f, 420f, "small") })
+        foreach (var (many, low, high, room, kind) in new[] { (9, 330f, 620f, 900f, "medium"), (19, 70f, 150f, 420f, "small") })
             for (int i = 0; i < many; i++) for (int tries = 0; tries < 900; tries++)
             {
                 float x = (float)(r() * 2 - 1) * 6900, z = -(float)r() * 6300, size = low + (high - low) * (float)Math.Pow(r(), 1.6), e = 0.88f + 0.24f * (float)r(); var a = new Vector2(x, z); var b = new Vector2(x + ((float)r() - 0.5f) * 500, -z + ((float)r() - 0.5f) * 500);

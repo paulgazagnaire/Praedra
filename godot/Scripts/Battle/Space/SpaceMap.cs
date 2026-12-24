@@ -33,6 +33,8 @@ public abstract class SpaceMap
     public virtual IEnumerable<CloudLook> Clouds() { yield break; }
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
+    /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
+    public virtual bool Pebbles => true;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
     public virtual void More(Node3D root, SpaceSeen seen) { }
     /// <summary>The worn stones of the target pictures, with their finished skins: only the first place has them.</summary>

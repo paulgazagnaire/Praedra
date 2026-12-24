@@ -1,0 +1,93 @@
+namespace Praedra.Core.SpaceBattle;
+
+public sealed partial class SpaceShip
+{
+    internal AttackManner Habit;  // how it was told to attack last: what it takes on by itself afterwards it attacks the same way. rule: m7-space-battle §23.5
+    internal int RoundOff, RoundSince; // from behind: the nearest to the stern that it has come, degrees off it, and since when it has got no nearer. rule: m7-space-battle §23.4
+}
+
+// Three manners of attack: close, as always; from as far off as its guns reach; and from behind. rule: m7-space-battle §23
+public sealed partial class SpaceBattle
+{
+    // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §23
+    private const int KeepAtPercent = 94, GiveWayPercent = 86; // of the reach of its longest gun: it goes on to the one and backs away below the other
+    private const int InSightPercent = 92;                     // of its own sight: no further off when nobody else sees the target
+    private const int BehindDegrees = 45, NotBehindDegrees = 75; // off the stern of its target: so near to it the ship goes in, and so far off it has to go round again
+    private const int NearerDegrees = 10, RimPercent = 120;     // it gets on when it has come so much nearer to the stern, or is still so much further off than it goes round
+    private const int RimOfFieldPercent = 60;                  // it goes round no further off than this share of the field's radius
+
+    /// <summary>The class of a ship as its helm takes it for this attack: with the ranges that its manner asks for; null = its own. rule: m7-space-battle §22.6, §23.2</summary>
+    private SpaceClass? HelmOf(SpaceShip s, SpaceOrder o) => o.Kind != SpaceOrderKind.Attack ? null : o.Manner switch
+    {
+        AttackManner.Hold => ToHold(s.Class),
+        AttackManner.KeepAway when !AttackFlights.Hounds(s.Class, _ships[o.Target].Class) => FarOff(s, _ships[o.Target]),
+        _ => null,
+    };
+
+    /// <summary>At the end of its reach; but when nobody else of its side sees the target it stays near enough to see it itself: guns reach further than eyes. rule: m7-space-battle §23.2</summary>
+    private SpaceClass FarOff(SpaceShip s, SpaceShip t)
+    {
+        long reach = s.Class.LongReachMm, near = reach * KeepAtPercent / 100, band = reach * (KeepAtPercent - GiveWayPercent) / 100;
+        if (Data.Params.Fog && !SeenByAnother(s, t)) near = Math.Min(near, s.Class.SightMm * (long)InSightPercent / 100);
+        return Ranged(s.Class, near, near - band);
+    }
+
+    private bool SeenByAnother(SpaceShip s, SpaceShip t)
+    {
+        foreach (var f in _ships) if (f.Id != s.Id && f.Side == s.Side && !f.Gone && Sight.Sees(ToSee(t, Sight.From(f.Class, f.M.Xmm, f.M.Ymm)), t.Class, t.M)) return true;
+        return false;
+    }
+
+    /// <summary>Who sees the target changes all the time, and with it the distance it keeps.</summary>
+    private void KeepRange(SpaceShip s) { if (s.Order is { Manner: AttackManner.KeepAway } o) s.Helm = HelmOf(s, o); }
+
+    /// <summary>
+    /// The place that a ship which attacks from behind flies to. Not behind its target yet: round it, outside the reach of its guns, to its stern. Behind it: a small ship and one that
+    /// fights with its flank stay there on the move; null for a bow-on ship, which turns its nose on it and presses on from there as in every attack, and for everybody who does not get
+    /// any nearer to it. rule: m7-space-battle §23.3, §23.4
+    /// </summary>
+    private Post? PostBehind(SpaceShip s, SpaceOrder o)
+    {
+        if (o.Kind != SpaceOrderKind.Attack || o.Manner != AttackManner.FromBehind) return null;
+        var t = _ships[o.Target];
+        bool mine = o == s.Order, goesRound = mine && s.Attack.Post.Kind == PostKind.Waiting;
+        var (nth, of) = Behind(s, t);
+        if (OffStern(s, t) > (goesRound ? BehindDegrees : NotBehindDegrees))
+            return mine && _done - s.RoundSince >= Data.Params.BehindTicks ? null : Hounder.Round(s.Class, Data.Params, t.Class, SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn), nth, Scene.RadiusMm * RimOfFieldPercent / 100);
+        if (AttackFlights.Hounds(s.Class, t.Class)) return SternOf(s, t);
+        return s.Class.SideOn ? _attacks.Stern(s.Class, nth, of) with { FarMm = _attacks.PassMm(s.Class) } : null;
+    }
+
+    /// <summary>So many degrees off straight astern of the target.</summary>
+    private static int OffStern(SpaceShip s, SpaceShip t) => Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn), SpaceMath.Direction(s.M.Xmm - t.M.Xmm, s.M.Ymm - t.M.Ymm))) / SpaceMath.Degree;
+
+    /// <summary>The how manieth of how many ships of its side it is that go for the stern of the same target.</summary>
+    private (int Nth, int Of) Behind(SpaceShip s, SpaceShip t)
+    {
+        int nth = 0, of = 1;
+        foreach (var f in _ships)
+        {
+            if (f.Id == s.Id || f.Side != s.Side || f.Gone || f.Adrift || f.Order is not { Kind: SpaceOrderKind.Attack, Manner: AttackManner.FromBehind } o || o.Target != t.Id) continue;
+            of++;
+            if (f.Id < s.Id) nth++;
+        }
+        return (nth, of);
+    }
+
+    /// <summary>True when the attack is flown to a place behind the target, or the place has changed its kind. rule: m7-space-battle §23.3</summary>
+    private bool ThinkBehind(SpaceShip s, SpaceShip t)
+    {
+        if (s.Order!.Manner != AttackManner.FromBehind) return false;
+        int off = OffStern(s, t);
+        if (off <= s.RoundOff - NearerDegrees) { s.RoundOff = off; s.RoundSince = _done; }
+        else if (s.Attack.Post is { Kind: PostKind.Waiting } way && Apart(s.M, t.M) * 100 > way.FarMm * RimPercent) s.RoundSince = _done;
+        var post = PostBehind(s, s.Order);
+        if (post == null && s.Attack.Post.Kind is not (PostKind.Waiting or PostKind.Astern)) return false;
+        s.LookAt = Tick + ThinkTicks;
+        if (post is { } p && p.Kind == s.Attack.Post.Kind) KeepPost(s, t, p, null); else MakePlan(s, PlanReason.Target);
+        return true;
+    }
+
+    /// <summary>What a ship takes on by itself it attacks as it was told to attack last. rule: m7-space-battle §23.5</summary>
+    private SpaceOrder AsBefore(SpaceShip s, int target) => SpaceOrder.Attack(s.Id, target, s.Habit == AttackManner.Hold && CannotHold(s, _ships[target]) != null ? AttackManner.Close : s.Habit);
+}

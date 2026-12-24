@@ -221,6 +221,9 @@ internal struct Hounder
         return new(SpaceMath.Wrap(side + (nth % 2 == 1 ? 1L : -1L) * ((nth + 1) / 2) * apart * SpaceMath.Degree), far, PostKind.Waiting) { Loops = true };
     }
 
+    /// <summary>The same place for a ship that goes round to the stern of its target and does not wait there: with less room round the target on a small field. rule: m7-space-battle §23.3</summary>
+    public static Post Round(SpaceClass c, SpaceParams p, SpaceClass target, int stern, int nth, long most) => Wait(c, p, target, stern, nth) is var post && post.FarMm > most ? post with { FarMm = most } : post;
+
     /// <summary>A circle behind a stern is not too wide for the reach of its guns. rule: m7-space-battle §10.10</summary>
     private static bool Fits(SpaceClass c, SpaceParams p, long loop) => p.SternLoopPercent > 0 && p.ClearSpaceM * 1000L + LoopSpareMm + 2 * loop <= c.LongReachMm * LoopReachPercent / 100;
     private readonly bool Loops => _post.Loops && Fits(_c, _p, _loop);
