@@ -47,6 +47,7 @@ garrison ruleset (default Classic).
 
 ```
 dotnet run --project sim -- space run    [--scene first] [--seed 1] [--starts fixed] [--hand script] [--late <s>] [--set <Name>=<value>,...] [--log <file>]
+dotnet run --project sim -- space run    --ground shallows --fleets Mandate:40,Writ/Rake,Wasp [--attacker hand|collective|none] [--orders 0:0:keepaway:2,30:1:retreat] [...]
 dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--seed 1] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
 dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
 dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]

@@ -24,6 +24,7 @@ public sealed partial class SpaceBackdrop : Node3D
     /// <summary>Beside the window, under the bake's lock.</summary>
     public static Prepared Prepare(SpaceSky sky)
     {
+        if (sky.Own) return new Prepared(null, null, [], []);
         var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
         return new Prepared(FarSky(far), StarField(sky.Stars, through), sky.Planets.Select(p => Ball(p, sky.Sun.Way)).ToArray(), sky.Shines.ToArray());
     }
@@ -100,6 +101,7 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var (_, n) in Pieces) AddChild(n); var box = new Aabb(Vector3.One * -HugeBox, Vector3.One * HugeBox * 2);
         ShaderMaterial Piece(Node3D root, Mesh mesh, string shader, int at, params string[] with) { var m = new ShaderMaterial { Shader = SpaceLook.Shader(shader, with), RenderPriority = at }; Mats.Add(m); root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box, IgnoreOcclusionCulling = true }); return m; }
         var whole = new QuadMesh { Size = Vector2.One * 2 };
+        if (p.Far == null) return; // the place draws its own
         var sky = Piece(_far, whole, "space_sky", -100); sky.SetShaderParameter("far_map", p.Far); sky.SetShaderParameter("reach", Reach); sky.SetShaderParameter("most", FarMost);
         Piece(_stars, p.Stars, "space_star", -95);
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.SetShaderParameter("way", s.Way.Normalized()); m.SetShaderParameter("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.SetShaderParameter("colour", s.Colour); m.SetShaderParameter("glow_wide", s.Reach); m.SetShaderParameter("glow", s.Glow); m.SetShaderParameter("beams", s.Beams); }
