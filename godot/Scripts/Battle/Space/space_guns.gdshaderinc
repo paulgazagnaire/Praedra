@@ -1,6 +1,6 @@
 // A ship's turrets turn and their barrels kick back (checks G1 and G3; SpaceGuns.cs): which turret a corner belongs to stands in the alpha of its colour.
-uniform vec4 gun_at[12];   // metres: what it turns around (x, z), then the cosine and the sine of how far it has turned
-uniform vec2 gun_kick[12]; // metres: how far its barrels have slid back
+uniform vec4 gun_at[20];   // metres: what it turns around (x, z), then the cosine and the sine of how far it has turned
+uniform vec2 gun_kick[20]; // metres: how far its barrels have slid back
 uniform int gun_n = 0;
 void swing(inout vec3 p, inout vec3 n, float mark) {
 	int code = int(mark * 255.0 + 0.5); if (code >= gun_n * 2) return;
