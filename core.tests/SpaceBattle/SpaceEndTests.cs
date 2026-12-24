@@ -151,7 +151,7 @@ public class SpaceEndTests
                     all++; if (k > 0) slow++;
                 }
             }
-        Assert.True(longest < 400 && slow * 100 < 5 * all, $"longest {longest / 10} s ({who}), {slow} of {all} ticks");
+        Assert.True(longest < 250 && slow * 100 < 6 * all, $"longest {longest / 10} s ({who}), {slow} of {all} ticks");
     }
 
     // m7-space-battle T76: with no enemy in sight the small ships scout ahead of the friend, spread to both sides; one that is slower than its friend stays ahead as long as it can and then lets it pass

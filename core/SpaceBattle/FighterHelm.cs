@@ -103,12 +103,12 @@ internal sealed class FighterHelm
 
     /// <summary>
     /// One tick towards this place at this speed, round what stands in the way. <paramref name="hulls"/> are the ships where they are after this tick;
-    /// <paramref name="danger"/>: circles it goes round when there is a way, the reach of enemy CIWS; it may be in one. <paramref name="notId"/> is the ship it comes out of or flies into, <paramref name="atId"/> the one it flies at: that one it does not go round, but it still turns off in time. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
+    /// <paramref name="danger"/>: circles it goes round when there is a way: the places in which its long friends turn, <paramref name="friends"/> of them, then the reach of enemy CIWS; it may be in one. <paramref name="notId"/> is the ship it comes out of or flies into, <paramref name="atId"/> the one it flies at: that one it does not go round, but it still turns off in time. <paramref name="side"/>: to which side it can turn away. rule: m7-space-battle §14.2
     /// </summary>
-    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, int atId, IReadOnlyList<Circle> danger, ref int side, ref int round)
+    public Motion Fly(SpaceClass c, Motion m, long toX, long toY, long speed, IReadOnlyList<HullLine> hulls, int notId, int atId, IReadOnlyList<Circle> danger, int friends, ref int side, ref int round)
     {
         LookRound(c, m, hulls, notId);
-        int want = Heading(c, m, toX, toY, atId, danger, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
+        int want = Heading(c, m, toX, toY, atId, danger, friends, ref round), turn = Math.Clamp(SpaceMath.Delta(m.H, want), -c.SwingRate, c.SwingRate);
         long v = Toward(c, m.Speed, speed), slow = Toward(c, m.Speed, 0);
         var next = m;
         Step(c, ref next, turn, v);
@@ -129,14 +129,15 @@ internal sealed class FighterHelm
     }
 
     /// <summary>The heading nearest to the straight way on which nothing stands in its way for a while; one outside of the danger, when there is one.</summary>
-    private int Heading(SpaceClass c, in Motion m, long toX, long toY, int atId, IReadOnlyList<Circle> danger, ref int round)
+    private int Heading(SpaceClass c, in Motion m, long toX, long toY, int atId, IReadOnlyList<Circle> danger, int friends, ref int round)
     {
         long x = m.Xmm, y = m.Ymm, far = SpaceMath.Length(toX - x, toY - y);
         int straight = far == 0 ? m.H : SpaceMath.Direction(toX - x, toY - y);
         long look = Math.Min(far, c.TopSpeed / 1000 * LookTicks);
-        // who has its goal in there has to go in
+        // who has its goal in the reach of CIWS has to go in
         _danger.Clear();
-        foreach (var d in danger) if (SpaceMath.Length(d.X - toX, d.Y - toY) >= d.R && SpaceMath.Length(d.X - x, d.Y - y) < d.R + look) _danger.Add(d);
+        for (int i = 0; i < danger.Count; i++)
+            if (danger[i] is var d && (i < friends || SpaceMath.Length(d.X - toX, d.Y - toY) >= d.R) && SpaceMath.Length(d.X - x, d.Y - y) < d.R + look) _danger.Add(d);
         if (_danger.Count > 0 && Nearest(m, straight, look, atId, ref round) is int quiet) return quiet;
         _danger.Clear();
         return Nearest(m, straight, look, atId, ref round) ?? straight;

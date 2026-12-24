@@ -202,8 +202,8 @@ public sealed partial class SpaceBattle
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
     private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side);
 
-    /// <summary>It has a bomber with torpedoes, or one that can take on new ones, and there is a ship for them. rule: m7-space-battle §14.11</summary>
-    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side);
+    /// <summary>It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. rule: m7-space-battle §14.11</summary>
+    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && s.Shield == 0);
 
     private void Finish(int winner, SpaceEndReason reason)
     {
