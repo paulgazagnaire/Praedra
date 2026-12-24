@@ -10,11 +10,14 @@ namespace PraedraViewer.Battle.Space;
 /// Stills of the new space battle for review: `-- --space-still FILE.png [view=fight|close|field] [turn=DEGREES] [step=1..7] [time=SECONDS] [off=gas,dots,specks,shadows,glow,edges,firelight,ships] [paint=1: only the hulls, in flat colours, for measuring] [sharp=0.75]`.
 /// Several views or turns with commas (fight and field share a scene, close has one of its own) make several stills, FILE-view-turn.png. sweep=N: N pictures a thirtieth of a second apart while the camera
 /// turns slowly from there (check L13). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
+/// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
+/// film maker). across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames.
+/// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new();
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; float _across, _pace, _start;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -24,18 +27,33 @@ public partial class SpaceStill : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var views = Opt("view", "fight").Split(','); var turns = Opt("turn", "0").Split(',').Select(t => float.Parse(t, CultureInfo.InvariantCulture)).ToArray(); int step = (int)F("step", 6), sweep = (int)F("sweep", 0); var off = Opt("off", "").Split(','); _measure = (int)F("measure", 0); _sweeping = sweep > 0;
         string stem = Path.EndsWith(".png") ? Path[..^4] : Path; bool many = views.Length * turns.Length > 1;
         foreach (string v in views) foreach (float t in turns) if (sweep > 0) for (int i = 0; i < sweep; i++) _shots.Add((v, t + i * SlowTurn, $"{stem}-{i:000}.png")); else _shots.Add((v, t, many ? $"{stem}-{v}-{t:0}.png" : stem + ".png"));
-        AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
+        AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) _s.Build(SpaceLog.Read(log)); else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
+        if (Opt("outlines", "") is { Length: > 0 } outlines) { System.IO.File.WriteAllText(outlines, _s.Outlines()); System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(outlines, "json"), _s.Looks()); GetTree().Quit(); SetProcess(false); return; }
         _frozen = step < 7; _s.Now = F("time", 30.9f); GD.Print(_s.Measured());
         _s.Set(new SpaceParts(step, !off.Contains("gas"), !off.Contains("dots"), !off.Contains("specks"), !off.Contains("shadows"), !off.Contains("glow"), !off.Contains("edges"), !off.Contains("firelight"), F("sharp", 1)));
         if (off.Contains("ships")) _s.Bare = true;
-        if (Opt("paint", "") != "") _s.Paint();
+        if (Opt("paint", "") is { Length: > 0 } paint) _s.Paint(paint == "2");
+        _across = F("across", 0); _pace = F("pace", 1 / 30f); _start = _s.Now; if (Opt("look", "") is { Length: > 0 } look) { var l = look.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); _s.Look = new Vector3(l[0], 0, l[1]); }
+        if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }
+        if ((_film = (int)F("film", 0)) > 0) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
-    void Show(int shot, float dt) { var (view, turn, _) = _shots[shot]; _s.Across = view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn; _s.Advance(dt, _frozen); }
+    void Show(int shot, float dt)
+    {
+        var (view, turn, _) = _shots[shot]; _s.Across = _across > 0 ? _across : view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn;
+        if (_follow is var (a, share, b)) { var p = a.Flight.Place(_s.Now + dt); _s.Look = b == null ? p : p.Lerp(b.Flight.Place(_s.Now + dt), share); }
+        _s.Advance(dt, _frozen);
+    }
     void Save(int shot) { var im = GetViewport().GetTexture().GetImage(); im.SavePng(_shots[shot].file); if (!_sweeping) GD.Print("Saved " + _shots[shot].file + " " + im.GetWidth() + "x" + im.GetHeight() + ", " + Counts() + ", names: " + _s.NamesOver()); }
 
     public override void _Process(double delta)
     {
+        if (_film > 0)
+        {
+            if (_frame > 5) { var im = GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); if (_frame - 5 >= _film) { _out.Dispose(); GetTree().Quit(); SetProcess(false); return; } }
+            int n = Math.Max(0, _frame - 5); float dt = n > 0 ? _pace : 0; _s.Now = (float)(_start + (double)_pace * n) - dt; // counted, not added up: after minutes a sum would be off
+            Show(0, dt); _frame++; return;
+        }
         if (_sweeping) // one picture after the other: the last one is finished when the next one starts
         {
             if (_frame > 5) { Save(_shot); _shot++; } if (_shot == _shots.Count) { GetTree().Quit(); SetProcess(false); return; }

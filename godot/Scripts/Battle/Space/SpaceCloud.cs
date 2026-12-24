@@ -13,11 +13,16 @@ public partial class SpaceCloud : MeshInstance3D
     const int Nx = 160, Ny = 60, Nz = 120; const float Room = 1.5f; // the block reaches this many radii out
     readonly ShaderMaterial _mat;
 
-    /// <summary>at and radii in units (scene.js: a soft ball around at, three radii); coarse: 0.62 for the big one of the wide picture.</summary>
-    public SpaceCloud(Vector3 at, Vector3 radii, float coarse, float hard)
+    /// <summary>What it covers: x, z and the two radii (units).</summary>
+    public Vector4 Over { get; }
+
+    /// <summary>balls: middles and radii in units, running into one another (scene.js has one: a soft ball, three radii); coarse: 0.62 for the big one of the wide picture.</summary>
+    public SpaceCloud((Vector3 at, Vector3 radii)[] balls, float coarse, float hard)
     {
+        Vector3 low = balls[0].at - balls[0].radii, high = balls[0].at + balls[0].radii; foreach (var (a, r) in balls) { low = low.Min(a - r); high = high.Max(a + r); }
+        Vector3 at = (low + high) / 2, radii = (high - low) / 2; Over = new Vector4(at.X, at.Z, radii.X, radii.Z);
         var den = new float[Nx * Ny * Nz]; var q = radii * Room;
-        Parallel.For(0, Nz, z => { for (int y = 0; y < Ny; y++) for (int x = 0; x < Nx; x++) den[(z * Ny + y) * Nx + x] = Thick(at + new Vector3((x + 0.5f) / Nx * 2 - 1, (y + 0.5f) / Ny * 2 - 1, (z + 0.5f) / Nz * 2 - 1) * q, at, radii, coarse); });
+        Parallel.For(0, Nz, z => { for (int y = 0; y < Ny; y++) for (int x = 0; x < Nx; x++) den[(z * Ny + y) * Nx + x] = Thick(at + new Vector3((x + 0.5f) / Nx * 2 - 1, (y + 0.5f) / Ny * 2 - 1, (z + 0.5f) / Nz * 2 - 1) * q, balls, coarse); });
         float Read(Vector3 p)
         {
             var u = ((p - at) / q + Vector3.One) * 0.5f; int x = (int)(u.X * Nx), y = (int)(u.Y * Ny), z = (int)(u.Z * Nz);
@@ -53,9 +58,10 @@ public partial class SpaceCloud : MeshInstance3D
     static float Puffs(Vector3 p) => Math.Min(MathF.Abs(2 * N3(p) - 1) * 1.75f, 1);
 
     /// <summary>How thick the cloud is at a place, before it is cut off at 0: a flattened ball with cauliflower bulges on it.</summary>
-    static float Thick(Vector3 p, Vector3 at, Vector3 radii, float coarse)
+    static float Thick(Vector3 p, (Vector3 at, Vector3 radii)[] balls, float coarse)
     {
-        var q = (p - at) / radii; float r = new Vector3(q.X, q.Y > 0 ? q.Y : q.Y * 0.6f, q.Z).Length(); if (r > 1.6f) return -1.2f;
+        float r = 9; foreach (var (at, radii) in balls) { var q = (p - at) / radii; r = Math.Min(r, new Vector3(q.X, q.Y > 0 ? q.Y : q.Y * 0.6f, q.Z).Length()); }
+        if (r > 1.6f) return -1.2f;
         p *= coarse; var w = p * 0.15f + 0.5f * new Vector3(N3(p * 0.21f), N3(p * 0.21f + Vector3.One * 3), N3(p * 0.21f + Vector3.One * 7));
         float n = N3(w * 0.8f + Vector3.One * 11) * 0.34f + Puffs(w * 1.35f) * 0.30f + Puffs(w * 2.9f + Vector3.One * 4) * 0.19f + Puffs(w * 6 + Vector3.One * 9) * 0.10f + Puffs(w * 12.3f + Vector3.One * 2) * 0.05f;
         return 0.92f - r + (n - 0.50f) * 1.75f;

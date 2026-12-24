@@ -1,0 +1,93 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// Ships that fly as a battle log says: engines, trails, jets, wakes. All of it is worked out from the moment alone (SpaceFlight), so a picture does not depend on the pictures before it.
+/// The log decides when an engine burns and how hard; how that looks is decided here (checks M2, M7, L15, L20 of 24-the-bar.md and 26-the-look.md).
+/// </summary>
+public partial class SpaceScene
+{
+    const float Tenth = 0.1f; // seconds between two puffs of a trail or a jet
+
+    /// <summary>Where a ship stood, and how it was turned, at a moment; without its lean.</summary>
+    static Transform3D Stood(SpaceFlight f, float t) => new(new Basis(Vector3.Up, -Mathf.DegToRad(f.Nose(t))), f.Place(t));
+
+    void Fly(SpaceShip s, float t)
+    {
+        const float U = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float power = fl.Main(t), on = fl.Burning(t), part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
+        var (_, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (0, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f); var f = s.Forward;
+        float light = on < 0 ? 0 : power * (0.8f + 0.7f * flare); s.Hull.SetShaderParameter("engines_on", light); s.Lit.SetShaderParameter("engines_on", on < 0 ? 0 : 0.35f + 0.65f * power);
+        if (on >= 0)
+        {
+            float len = part * k.Length / Seen, wide = half * U * (1 + 0.6f * flare);
+            for (int i = 0; i < k.Engines.Length; i++)
+            {
+                var p = s.World(k.Engines[i]);
+                Fx.Flame(p + f * 0.12f * U, p - f * (len + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
+            }
+            float w = k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) };
+            if (Parts.FireLight) Field.Light(s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f) * light, Math.Max(4.5f, w * 2.1f) * U * (1 + 0.5f * flare));
+        }
+        if (Painted) return;
+        Trail(s, t, half * U, b); Jets(s, t); Wake(s, t);
+    }
+
+    /// <summary>How much of a flame's drawn length the eye sees (measured on a black ground, check M7).</summary>
+    const float Seen = 0.93f;
+
+    /// <summary>What the engines leave behind: a thin line of glowing gas from each, which hangs where it was blown out, widens and fades. When they stop, nothing new is added and the ship flies away from it
+    /// (check M7, last sentence).</summary>
+    void Trail(SpaceShip s, float t, float half, float bright)
+    {
+        const float Lasts = 7; var fl = s.Flight; var engines = s.Kind.Engines; float wide = half * 1.5f, apart = Math.Clamp(wide * 0.8f / Math.Max(1, fl.Ship.TopSpeed), 0.1f, 0.6f); // seconds between two spots of it: they run into one another
+        foreach (var (from, to, full) in fl.Burns)
+        {
+            if (from > t || full < t - Lasts) continue;
+            for (int n = (int)MathF.Ceiling(Math.Max(from, t - Lasts) / apart); n * apart <= Math.Min(full, t); n++)
+            {
+                float then = n * apart, old = t - then, left = 1 - old / Lasts, power = fl.Main(then + 0.01f); var was = Stood(fl, then); var back = was.Basis.Z * (s.Kind.Length * 0.12f * (1 - MathF.Exp(-old * 1.4f)));
+                float r = wide * (1 + old * 0.40f); var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f));
+                foreach (var e in engines) Fx.Glow(was * e + back, r, c, 0, 0);
+            }
+        }
+    }
+
+    /// <summary>The jets that turn, brake and hold a ship: thin grey puffs that leave on the side away from the push.</summary>
+    void Jets(SpaceShip s, float t)
+    {
+        const float Lasts = 0.95f; var fl = s.Flight; var k = s.Kind; float size = 7 + k.Length * 0.020f, far = 45 + k.Length * 0.16f;
+        for (int n = (int)MathF.Ceiling(Math.Max(0, t - Lasts) / Tenth); n * Tenth <= t; n++)
+        {
+            float then = n * Tenth, old = (t - then) / Lasts; var (power, push) = fl.Jet(then); if (power < 0.04f) continue;
+            float a = Mathf.DegToRad(push + 180); var way = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)); var was = Stood(fl, then); var local = was.Basis.Transposed() * way;
+            // the two of the four corners that look that way: both on one side when it is pushed sideways, both at the bow when it brakes
+            Span<float> score = stackalloc float[4]; for (int i = 0; i < 4; i++) score[i] = (i % 2 == 0 ? 1 : -1) * local.X + (i < 2 ? 1 : -1) * local.Z;
+            for (int two = 0; two < 2; two++)
+            {
+                int best = 0; for (int i = 1; i < 4; i++) if (score[i] > score[best]) best = i; score[best] = -9; bool ahead = Math.Abs(local.Z) > Math.Abs(local.X);
+                var from = new Vector3((best % 2 == 0 ? 1 : -1) * k.Size.X * (ahead ? 0.30f : 0.46f), 0, (best < 2 ? 1 : -1) * k.Length * (ahead ? 0.46f : 0.36f));
+                var p = was * from + way * (far * (1 - MathF.Exp(-old * 2.6f))) + fl.Speed(then) * (0.6f * (t - then));
+                Fx.Puff(p, size * (0.6f + 2.2f * old), new(0.20f, 0.215f, 0.22f), 0.34f * (0.35f + 0.65f * power) * (1 - old) * (1 - old), Frac(n * 0.37f + two * 0.5f + s.Phase), 0, n * 0.7f, 18);
+            }
+        }
+    }
+    static float Frac(float x) => x - MathF.Floor(x);
+
+    /// <summary>The wake follows the way the ship came, not the way it looks: it is strong where the ship was fast and closes with time. Slow: a moving ship's wake closes more slowly than the one
+    /// in the target pictures, because its length is what shows how fast the ship goes.</summary>
+    void Wake(SpaceShip s, float t)
+    {
+        const float U = SpaceLook.Unit; const int N = 40; const float Slow = 0.6f; var k = s.Kind; var fl = s.Flight; float w = (k.Name switch { "Mandate" => 3.6f, "Wasp" => 2.0f, "Writ" => 1.5f, _ => Math.Clamp(k.Size.X / U * 0.4f, 1.4f, 7) }) * U, top = Math.Max(20, fl.Ship.TopSpeed), most = 22 * w / top / Slow;
+        Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; var way = s.Forward;
+        for (int i = 0; i < N; i++)
+        {
+            float old = most * i / (N - 1), then = Math.Max(0, t - old); var v = fl.Speed(then); float fast = v.Length() / top; if (fast > 0.02f) way = v / v.Length();
+            band[i] = (fl.Place(then) - way * (k.Length * 0.3f), way, old * top / w * Slow, Mathf.SmoothStep(0.03f, 0.55f, fast) * (then > 0 ? 1 : 0));
+        }
+        Field.Band(band, w * 9);
+    }
+}

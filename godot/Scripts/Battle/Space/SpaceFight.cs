@@ -54,7 +54,7 @@ public sealed class SpaceFight
             var ship = all.First(x => x.Kind.Name == cls); var k = ship.Kind; var w = new Wreck { S = ship, Burst = k.Length > 600 || cls == "Jubilee" ? 700 : k.Length, Mats = new ShaderMaterial[4] };
             for (int h = 0; h < 2; h++)
             {
-                var hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull", "WRECK") }; foreach (string p in new[] { "steel", "sun_dir", "sun_strength", "paint", "hot", "dark_from", "dark_to", "dark_n", "sky_light", "gas_light", "shade_map", "shade_top" }) hull.SetShaderParameter(p, k.Hull.GetShaderParameter(p));
+                var hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull", "WRECK") }; foreach (string p in new[] { "steel", "sun_dir", "sun_strength", "paint", "hot", "dark_from", "dark_to", "dark_n", "sky_light", "gas_light", "shade_map", "shade_top", "shade_span", "shade_high" }) hull.SetShaderParameter(p, k.Hull.GetShaderParameter(p));
                 var lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit", "WRECK") }; lit.SetShaderParameter("power", 0.05f); hull.SetShaderParameter("engines_on", 0f);
                 foreach (var m in new[] { hull, lit }) { m.SetShaderParameter("cut", 0.06f * k.Length / SpaceLook.Unit); m.SetShaderParameter("half_side", h == 0 ? -1f : 1f); }
                 w.Mats[h * 2] = hull; w.Mats[h * 2 + 1] = lit; var node = SpaceShips.Spawn(k, hull, lit); node.Visible = false; root.AddChild(node); if (h == 0) w.Bow = node; else w.Stern = node;

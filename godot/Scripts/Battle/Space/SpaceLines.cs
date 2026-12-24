@@ -102,7 +102,7 @@ public partial class SpaceLines : Node3D
         foreach (var w in _words)
         {
             if (!w.Ship.Visible) { w.Node.Visible = false; w.At = float.NaN; continue; }
-            w.Grow = Math.Max(1, 17 * scale / Math.Max(1e-6f, w.High * metre)); // in the widest view a name stays large enough to read
+            w.Grow = Math.Max(1, Math.Max(17 * scale, 21) / Math.Max(1e-6f, w.High * metre)); // in the widest view, and in a small window, a name stays large enough to read
             if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
             else if (w.Next == w.At) { if (w.At == Nowhere || !Free(w, w.At, cameraYaw, 20, out _)) { float p = Pick(w, cameraYaw); if (p != w.At) { w.Next = p; if (w.At == Nowhere) { w.At = p; w.Fade = 0; } } } }
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
