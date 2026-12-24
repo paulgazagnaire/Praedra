@@ -8,8 +8,8 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// The ships of the new space battle. The Mandate, the Writ, the Rake and the Wasp are the models Paul approved for this battle (2026-12-23), in files of
-/// their own (godot/art/ships-battle/, tools/ship-models `node convert.js --battle`); every other class still uses the game's model of today. Unlike
+/// The ships of the new space battle: the Ship Designer's rebuilt models, in files of their own (godot/art/ships-battle/, tools/ship-models `node convert.js --battle`). Paul approved the Mandate,
+/// the Writ, the Rake and the Wasp on 2026-12-23 and all others for battles on 2026-12-24; the map and the windows keep today's models. Unlike
 /// <see cref="ShipModels"/> the meshes carry normals, so that they can take real light and throw real shadows.
 /// </summary>
 public static class SpaceShips
@@ -23,6 +23,12 @@ public static class SpaceShips
         public ArrayMesh[] Meshes;
         public Vector3 Size;                       // metres: beam, height, length
         public Vector3[] Engines;                  // in game axes from the ship's middle
+        /// <summary>By engine: half the width of its flame (units), and how long its flame is beside the ship's longest.</summary>
+        public float[] Wide, Reach; public float Glare;
+        /// <summary>The nozzles that turn and brake it: where, and how big (metres). Empty: the four corners of the hull.</summary>
+        public (Vector3 At, float Size)[] Jets = [];
+        /// <summary>A ring that turns about the ship's long axis (the Subpoena), its far models too, and the middle it turns about.</summary>
+        public ArrayMesh[] Ring; public Vector3 RingAt;
         public SpaceGuns.Gun[] Turrets;
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
@@ -45,28 +51,40 @@ public static class SpaceShips
     }
 
     static JsonDocument _index;
-    static JsonElement? Approved(string cls)
+    static IEnumerable<JsonElement> Listed()
     {
         if (_index == null)
         {
             using var f = Godot.FileAccess.Open(Dir + "index.json", Godot.FileAccess.ModeFlags.Read) ?? throw new IOException("cannot open " + Dir + "index.json: " + Godot.FileAccess.GetOpenError());
             _index = JsonDocument.Parse(f.GetAsText());
         }
-        foreach (var c in _index.RootElement.GetProperty("classes").EnumerateArray()) if (c.GetProperty("class").GetString() == cls) return c;
+        return _index.RootElement.GetProperty("classes").EnumerateArray();
+    }
+    /// <summary>Every class with a model for these battles: 29 ships, then 8 fighters.</summary>
+    public static IEnumerable<string> All { get { lock (_kinds) return Listed().Select(c => c.GetProperty("class").GetString()).ToArray(); } }
+    static JsonElement? Approved(string cls)
+    {
+        foreach (var c in Listed()) if (c.GetProperty("class").GetString() == cls) return c;
         return null;
     }
 
     static Kind Load(string cls)
     {
         var own = Approved(cls); var old = ShipModels.Find(cls) ?? throw new InvalidDataException("no ship model for " + cls);
-        var parts = ShipModels.ReadParts(own is JsonElement e ? Dir + e.GetProperty("model").GetString() : ShipModels.Dir + old.Model).Where(p => p.Kind < 2).ToList();
+        var all = ShipModels.ReadParts(own is JsonElement e ? Dir + e.GetProperty("model").GetString() : ShipModels.Dir + old.Model); var parts = all.Where(p => p.Kind < 2).ToList(); var ring = all.Where(p => p.Kind >= 2).ToList();
         var mn = new Vector3(1e9f, 1e9f, 1e9f); var mx = -mn;
-        foreach (var p in parts) foreach (var v in p.V) { mn = mn.Min(v); mx = mx.Max(v); }
-        var mid = (mn + mx) / 2; var k = new Kind { Name = cls, Hand = old.Side == "Hand", Size = mx - mn, Triangles = parts.Sum(p => p.Idx.Length / 3) };
+        foreach (var p in all) foreach (var v in p.V) { mn = mn.Min(v); mx = mx.Max(v); }
+        var mid = (mn + mx) / 2; var k = new Kind { Name = cls, Hand = old.Side == "Hand", Size = mx - mn, Triangles = all.Sum(p => p.Idx.Length / 3) };
         // the file's axes (bow +X, up +Y, starboard +Z) to the game's (bow -Z, up +Y, starboard +X), from the middle of the model
         Vector3 G(double x, double y, double z) => new Vector3((float)z, (float)y, -(float)x) - mid;
         double[] D(JsonElement a) => a.EnumerateArray().Select(v => v.GetDouble()).ToArray();
-        byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(t => { var d = D(t.GetProperty("box")); return (t.GetProperty("kind").GetString(), G(d[1], d[2], d[4]), G(d[0], d[3], d[5])); }).ToArray(), mid, out marks);
+        Vector3 G3(JsonElement a) { var d = D(a); return G(d[0], d[1], d[2]); }
+        SpaceGuns.Box Turret(JsonElement t)
+        {
+            var d = D(t.GetProperty("box")); bool Has(string what, out JsonElement x) => t.TryGetProperty(what, out x);
+            return new(Has("id", out var id) ? id.GetString() : null, t.GetProperty("kind").GetString(), G(d[1], d[2], d[4]), G(d[0], d[3], d[5]), Has("pivot", out var pivot) ? G3(pivot) : null, Has("ahead", out var ahead) ? G3(ahead) + mid : null, Has("fixed", out var built) && built.GetBoolean(), Has("barrels", out var many) ? many.GetInt32() : 0);
+        }
+        byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(Turret).ToArray(), mid, out marks);
         else { k.Turrets = GuessTurrets(k); marks = new byte[parts.Count][]; }
         int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
         for (int l = 0; l <= far; l++)
@@ -74,20 +92,28 @@ public static class SpaceShips
             k.Meshes[l] = new ArrayMesh();
             for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i]);
         }
+        if (ring.Count > 0)
+        {
+            k.RingAt = ring[0].Pivot - mid; k.Ring = new ArrayMesh[Math.Min(far, ring.Min(p => p.Lods.Length)) + 1];
+            for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null); }
+        }
         k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
         k.Hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull") }; k.Lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit") };
-        foreach (var m in k.Meshes) for (int s = 0; s < m.GetSurfaceCount(); s++) m.SurfaceSetMaterial(s, m.SurfaceGetName(s) == "lit" ? k.Lit : k.Hull);
+        foreach (var m in k.Meshes.Concat(k.Ring ?? [])) for (int s = 0; s < m.GetSurfaceCount(); s++) m.SurfaceSetMaterial(s, m.SurfaceGetName(s) == "lit" ? k.Lit : k.Hull);
         k.DarkFrom = new Vector4[8]; k.DarkTo = new Vector4[8]; int dark = 0; k.Hot = new Vector2(1e5f, 1e6f); k.Paint = new Vector4(k.Hand ? 0.62f : 0.46f, 0.68f, 1, k.Hand ? 0 : 0.1f);
         if (own is JsonElement o)
         {
             var light = o.GetProperty("light");
-            k.Engines = light.GetProperty("engines").EnumerateArray().Select(a => { var d = D(a); return G(d[0], d[1], d[2]); }).ToArray();
+            k.Engines = light.GetProperty("engines").EnumerateArray().Select(G3).ToArray(); var bells = light.GetProperty("engines").EnumerateArray().Select(a => a.GetArrayLength() > 3 ? (float)a[3].GetDouble() : 0).ToArray();
+            if (bells.Length > 0 && bells.All(b => b > 0)) { float big = bells.Max(); k.Wide = bells.Select(b => Math.Min(b * 0.62f, 40) / SpaceLook.Unit).ToArray(); k.Reach = bells.Select(b => MathF.Pow(b / big, 0.7f)).ToArray(); } // a flame is as wide as its engine; the small ones burn shorter
+            if (light.TryGetProperty("jets", out var jets)) k.Jets = jets.EnumerateArray().Select(a => (G3(a), (float)a[3].GetDouble())).ToArray();
             foreach (var b in light.GetProperty("dark").EnumerateArray()) { var d = D(b); Vector3 p = G(d[1], d[2], d[4]) / SpaceLook.Unit, q = G(d[0], d[3], d[5]) / SpaceLook.Unit; k.DarkFrom[dark] = new Vector4(p.X, p.Y, p.Z, (float)d[6]); k.DarkTo[dark++] = new Vector4(q.X, q.Y, q.Z, 0); }
             if (light.GetProperty("hot").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("hot")); k.Hot = new Vector2(-(float)h[0] - mid.Z, -(float)h[1] - mid.Z) / SpaceLook.Unit; }
             if (light.GetProperty("paint").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("paint")); k.Paint = new Vector4((float)h[0], (float)h[1], (float)h[2], (float)h[3]); } else k.Paint = new Vector4(0.44f, 0.7f, 1, 0);
         }
         else k.Engines = FindEngines(parts, mid, k.Size);
+        var (_, half, glare) = Burn(k); k.Wide ??= Enumerable.Repeat(half, k.Engines.Length).ToArray(); k.Reach ??= Enumerable.Repeat(1f, k.Engines.Length).ToArray(); k.Glare = glare;
         // a class with no number of its own yet: a hull of the same brightness gets the same sun as the four approved ones (their law: a light hull 3, a dark one 20)
         k.SunStrength = Sunlight.TryGetValue(cls, out float s0) ? s0 : Math.Clamp(0.30f / Math.Max(0.012f, k.Mean.G), 2.8f, 16f);
         k.Hull.SetShaderParameter("steel", SpaceLook.Noise); k.Hull.SetShaderParameter("sun_dir", SpaceLook.Sun);
@@ -102,6 +128,13 @@ public static class SpaceShips
         k.Hull.SetShaderParameter("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.SetShaderParameter("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
         return k;
     }
+
+    /// <summary>Flame length and half width (units) and brightness of the four approved ships, as in the target pictures; the others by their size.</summary>
+    internal static (float Long, float Half, float Bright) Burn(Kind k) => k.Name switch
+    {
+        "Mandate" => (4.6f, 0.62f, 1.5f), "Wasp" => (3.4f, 0.36f, 1.7f), "Writ" => (1.7f, 0.24f, 1.3f), "Rake" => (2.6f, 0.46f, 1.4f),
+        _ => (Math.Clamp(k.Length * 0.17f, 60, 420) / SpaceLook.Unit, Math.Clamp(k.Size.X * 0.055f, 9, 46) / SpaceLook.Unit, 1.4f),
+    };
 
     /// <summary>One surface. Corners are split where faces meet at an angle, so every face stays flat.</summary>
     static void Add(ArrayMesh target, ShipModels.Part p, int[] ix, Vector3 mid, byte[] marks)
@@ -205,8 +238,22 @@ public static class SpaceShips
             float to = i + 1 < k.Meshes.Length ? k.Length * 1080 / (FarPixels[i] * 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2))) : 0;
             var mi = new MeshInstance3D { Mesh = k.Meshes[i], VisibilityRangeBegin = from, VisibilityRangeEnd = to };
             if (hull != null) for (int s = 0; s < k.Meshes[i].GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, k.Meshes[i].SurfaceGetName(s) == "lit" ? lit : hull);
-            root.AddChild(mi); from = to;
+            root.AddChild(mi);
+            if (i < (k.Ring?.Length ?? 0))
+            {
+                bool last = i == k.Ring.Length - 1; var turns = new MeshInstance3D { Name = "Ring" + i, Mesh = k.Ring[i], VisibilityRangeBegin = from, VisibilityRangeEnd = last ? 0 : to };
+                if (hull != null) for (int s = 0; s < k.Ring[i].GetSurfaceCount(); s++) turns.SetSurfaceOverrideMaterial(s, k.Ring[i].SurfaceGetName(s) == "lit" ? lit : hull);
+                root.AddChild(turns);
+            }
+            from = to;
         }
         return root;
+    }
+
+    /// <summary>Turns the ring of a ship that has one (radians about its long axis).</summary>
+    public static void TurnRing(Kind k, Node3D ship, float angle)
+    {
+        if (k.Ring == null) return; var b = new Basis(Vector3.Back, angle); var at = new Transform3D(b, k.RingAt - b * k.RingAt); // the corners stay in the ship's own axes, for the plates and the lamps
+        for (int i = 0; i < k.Ring.Length; i++) ship.GetNode<Node3D>("Ring" + i).Transform = at;
     }
 }

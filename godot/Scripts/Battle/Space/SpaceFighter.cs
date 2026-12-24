@@ -36,7 +36,7 @@ public partial class SpaceWing : Node3D
     public readonly List<SpaceSquadron> All = [];
     /// <summary>Whatever else belongs to a made-up wing.</summary>
     public Action<float> Extra;
-    sealed class Craft { public MultiMesh Mesh; public float[] Buffer = []; public int Many; }
+    sealed class Craft { public SpaceShips.Kind Kind; public MultiMesh Mesh; public float[] Buffer = []; public int Many; }
     readonly Dictionary<string, Craft> _craft = new(StringComparer.Ordinal);
 
     const float TrailLasts = 1.2f, SmokeLasts = 1.5f, SmokeEvery = 0.04f, BurstLasts = 1.7f; const int Pieces = 12; // seconds; straight pieces the trail is drawn in
@@ -51,15 +51,21 @@ public partial class SpaceWing : Node3D
             if (t < q.Since) continue; foreach (var o in q.Torpedoes) if (t >= o.At) Torpedo(s, q, o, t); if (t > q.Dead + BurstLasts) continue;
             if (q.Flies(t)) Body(q, t); Behind(s.Fx, q, t, s.Metre); Smoke(s, q, t); foreach (var b in q.Fired(t)) Dots(s, q, b, t); if (t >= q.Dead) Bursts(s, q, t - q.Dead);
         }
-        foreach (var c in _craft.Values) { c.Mesh.VisibleInstanceCount = c.Many; if (c.Many > 0) c.Mesh.Buffer = c.Buffer; }
+        foreach (var c in _craft.Values)
+        {
+            c.Mesh.VisibleInstanceCount = c.Many; if (c.Many == 0) continue; c.Mesh.Buffer = c.Buffer; float pixels = (90 + 3 * c.Kind.Length) / s.Metre; var model = c.Kind.Meshes[pixels > Near ? 0 : Math.Min(c.Kind.Meshes.Length - 1, pixels > Middle ? 1 : 2)]; if (c.Mesh.Mesh != model) c.Mesh.Mesh = model;
+        }
     }
+
+    /// <summary>So many pixels long (in a picture 1,080 high) a fighter needs its full model, and the one with its smallest parts left out.</summary>
+    const float Near = 110, Middle = 45;
 
     /// <summary>It leans into its turn, and grows to its drawn size as it comes out of its carrier.</summary>
     void Body(SpaceSquadron q, float t)
     {
         if (!_craft.TryGetValue(q.Kind.Name, out var c))
         {
-            _craft[q.Kind.Name] = c = new Craft { Mesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = q.Kind.Meshes[0] } };
+            _craft[q.Kind.Name] = c = new Craft { Kind = q.Kind, Mesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = q.Kind.Meshes[^1] } };
             AddChild(new MultiMeshInstance3D { Multimesh = c.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a fighter is too small to throw one (check L5: from the Wasp up)
         }
         if (c.Many * 12 == c.Buffer.Length) { c.Mesh.InstanceCount = All.Count(o => o.Kind == q.Kind); Array.Resize(ref c.Buffer, c.Mesh.InstanceCount * 12); }

@@ -87,7 +87,7 @@ public sealed partial class SpaceWar
         if (s.Gun == SpaceLog.Gun.Ciws) { stream = old?.Stream ?? Begin(s); rounds = Slugs(s, gun, stream, before, now); until = rounds.Length == 0 ? s.Fired : rounds.Max(r => r.Ends) + 0.5f; }
         else
         {
-            rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? 9 : 0);
+            rounds = new Round[s.Shells.Length]; var side = aim.Cross(Vector3.Up) * (s.Gun == SpaceLog.Gun.Heavy ? gun.Apart : 0);
             for (int k = 0; k < rounds.Length; k++)
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
@@ -104,10 +104,10 @@ public sealed partial class SpaceWar
     /// <summary>Whether the Hand sees what a shell does to a ship. If not (the ship is deep in the gas), the shell is gone where it lands: no fire and no smoke gives the place away. A heavy one leaves a dull glow in the gas (Deep).</summary>
     public bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
 
-    /// <summary>Which turret of the model each turret of the log is: the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
+    /// <summary>Which turret of the model each turret of the log is: the one of the same name, or for the first four models, whose turrets have none, the nearest one. The log may have the whole set a few metres to one side, so both sets are laid over one another by their middles first.</summary>
     static Dictionary<string, int> Guns(SpaceLog.Ship ship, SpaceShips.Kind k)
     {
-        var map = new Dictionary<string, int>(StringComparer.Ordinal); if (ship.Turrets.Count == 0 || k.Turrets.Length == 0) return map; Vector2 a = default, b = default; foreach (var t in ship.Turrets.Values) a += new Vector2(t.Across, -t.Along) / ship.Turrets.Count; foreach (var g in k.Turrets) b += new Vector2(g.At.X, g.At.Z) / k.Turrets.Length; if (ship.Turrets.Count != k.Turrets.Length) b = a;
+        var map = new Dictionary<string, int>(StringComparer.Ordinal); if (ship.Turrets.Count == 0 || k.Turrets.Length == 0) return map; if (k.Turrets.All(g => g.Id != null)) { for (int i = 0; i < k.Turrets.Length; i++) map[k.Turrets[i].Id] = i; return map; } Vector2 a = default, b = default; foreach (var t in ship.Turrets.Values) a += new Vector2(t.Across, -t.Along) / ship.Turrets.Count; foreach (var g in k.Turrets) b += new Vector2(g.At.X, g.At.Z) / k.Turrets.Length; if (ship.Turrets.Count != k.Turrets.Length) b = a;
         float middle = k.Turrets.Average(g => g.At.Y); foreach (var (id, t) in ship.Turrets.OrderBy(q => q.Key, StringComparer.Ordinal)) map[id] = Enumerable.Range(0, k.Turrets.Length).MinBy(i => (new Vector2(k.Turrets[i].At.X, k.Turrets[i].At.Z) - b - new Vector2(t.Across, -t.Along) + a).Length() + (k.Turrets[i].At.Y < middle == t.Belly ? 0 : 20) + (map.ContainsValue(i) ? 5 : 0));
         return map;
     }
