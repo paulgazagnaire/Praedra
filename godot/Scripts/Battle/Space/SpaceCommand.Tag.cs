@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// At the pointer: the verb and the one number that matters (70-the-battle-screen, B7), two to six words. In orange when it is a bad idea.
+public partial class SpaceCommand
+{
+    /// <summary>What a click there does, a number, and whether it is a bad idea; null: nothing worth a word.</summary>
+    (string Verb, string Word, bool Bad)? AtPointer()
+    {
+        if (_no.Text != null && _real < _no.Until) return (_no.Text, "", true); if (_mouse.X < 0 || _overPanel || _wreck >= 0 && _edgeOver < 0) return null; if (_balance.At(Pointer) is { Name: "clock" or "help" } top) return top.Name == "help" ? ("Controls", "", false) : _host.Paused ? null : ("Stop", "space bar", false);
+        if (_edgeOver >= 0) return _view.Ship(_edgeOver) == null ? ("Go there", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "its wreck" : "seen there last", false) : ("Go there", _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? "two fingers: escort" : "two fingers: attack", false);
+        if (_left && _drawn && _grip == Grip.Box) return null; if (_grip is Grip.End or Grip.Point && _drawn) return ("Move", Seconds(), false); if (_grip == Grip.Look && _drawn) return ("Look there", Seconds(), false);
+        if (_backing) return ("Back up", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe);
+        if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", $"the {_log.Ships[_under].Class}", false);
+        if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > SpaceLook.FieldRadius;
+        if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : (Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move", far ? "as far as the edge" : Seconds(), far);
+        if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
+        return !_ordered && _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
+        string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => w.Plan.Arrive - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s"; }
+    }
+
+    (string, string, bool)? OnFoe(Rules.ShipView foe)
+    {
+        if (_chosen.Count == 0) return null; bool already = _chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe.Id); string verb = already ? "Attacking" : "Attack"; bool slow = _shown?.Ways.Any(w => w.TooSlow && w.Order.Target == foe.Id) == true || already && _chosen.Any(c => _view.Ship(c)?.TooSlow == true);
+        if (StaysOut(foe.Id)) return (verb, "waits until its shield is down", true); if (foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return (verb, "only CIWS: no harm to its hull", true); if (slow) return (verb, "it is faster than you", true);
+        // the guns that reach it from where they are now, the heavy ones first; else how long it takes until they do
+        var kinds = new Dictionary<Rules.GunKind, int>(); foreach (var (ship, lines) in _shown?.Now ?? []) if (_view.Ship(ship) is { } s) foreach (var l in lines) if (l.Enemy == foe.Id && l.With is { } arc) for (int i = 0; i < s.Guns.Length; i++) if (s.Guns[i].Arc == arc && s.Class.Batteries[i].ReachMm >= Gap(s, foe)) kinds[s.Guns[i].Gun] = kinds.GetValueOrDefault(s.Guns[i].Gun) + s.Guns[i].ShellsLeft;
+        foreach (var (gun, name) in new[] { (Rules.GunKind.Heavy, "heavy"), (Rules.GunKind.Pulse, "pulse"), (Rules.GunKind.Ciws, "CIWS") }) if (kinds.GetValueOrDefault(gun) is > 0 and int n) return (verb, $"{n} {name} in reach", false);
+        var me = _chosen.Select(c => _view.Ship(c)).Where(s => s != null).MinBy(s => Gap(s, foe)); if (me == null) return (verb, "", false); float more = Math.Max(0, Gap(me, foe) - me.Class.LongReachMm) / 1e6f; return (verb, more < 0.05f ? "turns its guns there" : $"{more.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} km too far yet", false);
+    }
+    /// <summary>From hull to hull, as reach is counted, in millimetres; roughly: both seen as round at half their length.</summary>
+    static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.LengthMm + b.Class.LengthMm) / 4f);
+
+    void WriteTag(SpacePane p, (string Verb, string Word, bool Bad) t)
+    {
+        const float Pad = 8, High2 = 25; float wide = SpacePane.Wide(t.Verb) + (t.Word == "" ? 0 : 8 + SpacePane.Wide(t.Word)) + 2 * Pad; var size = Wide; var at = (Pointer + new Vector2(22, 18)).Round(); if (at.X + wide > size.X - 4) at.X = Pointer.X - 14 - wide; if (at.Y + High2 > size.Y - 4) at.Y = Pointer.Y - 14 - High2; at = at.Round();
+        p.Fill(at.X, at.Y, wide, High2, new Color(Look.Band, 0.84f)); float x = at.X + Pad; x += p.Words(x, at.Y + 2, t.Verb, t.Bad && t.Word == "" ? Ui.Enemy : Bright); if (t.Word != "") p.Words(x + 8, at.Y + 2, t.Word, t.Bad ? Ui.Enemy : Look.Muted); p.Box = new Rect2(at, new Vector2(wide, High2));
+    }
+}

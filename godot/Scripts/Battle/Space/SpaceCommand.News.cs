@@ -67,19 +67,22 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16, most = 0;
-        foreach (var n in _news) { float wide = Ui.WinFace.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; _newsRows.Add((n.Ship, new Rect2(new Vector2(16, y).Round(), new Vector2(wide, high)))); y += high + 4 * Tall; most = Math.Max(most, wide); }
-        _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = new Rect2(16, 16, most, y - 16);
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        foreach (var n in _news) { var lines = Broken(n.Text, NewsWide).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
+        _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
     static float Stays((int, string, float, bool Lost) n) => n.Lost ? LostStays : NewsStays;
 
-    void WriteNews(Overlay on)
+    const float NewsWide = 296; // points a line of news may be wide before it breaks: the icons of the fleets begin beside it
+    /// <summary>The icon of the ship it is about, and what happened to it: the newest and the gravest bright, the others quiet.</summary>
+    void WriteNews(SpacePane p)
     {
-        int size = Mathf.RoundToInt(Letters * Tall); foreach (var (n, (_, row)) in _news.Zip(_newsRows))
+        foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1), high = row.Size.Y; var at = row.Position; var whose = n.Ship < 0 || _log.Ships[n.Ship].Hand ? Ui.You : Orange; bool over = n.Ship >= 0 && n.Ship == _edgeOver;
-            on.DrawRect(row, new Color(Look.Bg, 0.88f * left)); if (over) on.DrawRect(row, new Color(whose, left), false, 1); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(Ui.WinFace, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(over ? Colors.White : n.Lost ? whose : Look.Text, left));
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && _log.Ships[n.Ship].Hand; var ink = over || _clock - n.At < 2.5f || n.Lost ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            float y = row.Position.Y + 2; foreach (string line in Broken(n.Text, NewsWide)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
+        p.Box = _newsBox; p.Dark = new Rect2(-10, -10, Math.Max(280, _newsBox.End.X + 4), _newsBox.End.Y + 8); p.Fades = new Vector4(0, 0, 130, 46);
     }
 
     // ---------------------------------------------------------------- the end
@@ -132,7 +135,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the question mark
 
-    bool _ranOn; Control _page; public bool Reading => _page != null; public Vector2 Question => _question.GetGlobalRect().GetCenter();
+    bool _ranOn; Control _page; public bool Reading => _page != null; public Vector2 Question => _balance.Named("help")?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {

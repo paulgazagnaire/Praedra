@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Praedra.Core.Data;
@@ -17,6 +18,13 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
     public int CameraNearest { get; private init; } public int CameraWidest { get; private init; } public int CameraReach { get; private init; } public int CameraDriftMs { get; private init; } public int CameraFastestPercent { get; private init; } public int CameraLooksMs { get; private init; } public int CameraRestsMs { get; private init; } public int TouchPercent { get; private init; }
     public int KillJustNowMs { get; private init; } public int HandRestsMs { get; private init; } public int KillWaitsMs { get; private init; } public int KillLastsMs { get; private init; } public int WeakSideTellsMs { get; private init; }
 
+    /// <summary>One line for each class: what it is good at and where it is weak (70-the-battle-screen, B6), from data/design/space-class-words.csv.</summary>
+    public IReadOnlyDictionary<string, string> ClassWords { get; private init; }
+    static Dictionary<string, string> Lines(string designDir)
+    {
+        var t = CsvTable.Load(System.IO.Path.Combine(designDir, "space-class-words.csv")); t.Require("class", "words", "source"); return Enumerable.Range(0, t.RowCount).ToDictionary(r => t.Get(r, "class").Trim(), r => t.Get(r, "words").Trim(), StringComparer.Ordinal);
+    }
+
     public static SpaceScreen Load(string designDir)
     {
         var t = CsvTable.Load(System.IO.Path.Combine(designDir, File)); t.Require("key", "value", "tag", "source"); var rows = Enumerable.Range(0, t.RowCount).ToDictionary(r => t.Get(r, "key").Trim(), r => r);
@@ -24,7 +32,7 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
         var s = new SpaceScreen(Of(nameof(StopAtFirstContact)) switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{File}: '{nameof(StopAtFirstContact)}' must be on or off.") },
             Number(nameof(CiwsSlugsPerSecond)))
         {
-            CameraNearest = Number(nameof(CameraNearest)), CameraWidest = Number(nameof(CameraWidest)), CameraReach = Number(nameof(CameraReach)), CameraDriftMs = Number(nameof(CameraDriftMs)), CameraFastestPercent = Number(nameof(CameraFastestPercent)), CameraLooksMs = Number(nameof(CameraLooksMs)), CameraRestsMs = Number(nameof(CameraRestsMs)), TouchPercent = Number(nameof(TouchPercent)),
+            ClassWords = Lines(designDir), CameraNearest = Number(nameof(CameraNearest)), CameraWidest = Number(nameof(CameraWidest)), CameraReach = Number(nameof(CameraReach)), CameraDriftMs = Number(nameof(CameraDriftMs)), CameraFastestPercent = Number(nameof(CameraFastestPercent)), CameraLooksMs = Number(nameof(CameraLooksMs)), CameraRestsMs = Number(nameof(CameraRestsMs)), TouchPercent = Number(nameof(TouchPercent)),
             KillJustNowMs = Number(nameof(KillJustNowMs)), HandRestsMs = Number(nameof(HandRestsMs)), KillWaitsMs = Number(nameof(KillWaitsMs)), KillLastsMs = Number(nameof(KillLastsMs)), WeakSideTellsMs = Number(nameof(WeakSideTellsMs)),
         };
         int Number(string key) => int.TryParse(Of(key), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw new DataLoadException($"{File}: '{key}' must be a whole number above 0.");

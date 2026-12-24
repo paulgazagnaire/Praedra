@@ -20,7 +20,7 @@ public partial class SpaceCommand
     Rules.SpaceOrder[] LeaveOrders(bool after) => _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).Select(i => Rules.SpaceOrder.Retreat(i, after ? [.. Set(i)] : [])).ToArray();
     void Retreat(bool after)
     {
-        if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), _overPanel ? _panel.GetGlobalRect().Position + new Vector2(0, -20 * Tall) : _mouse); return; }
+        if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), Pointer); return; }
         _backing = false; Give(orders);
     }
     bool Retreats(int ship) => OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat;
@@ -34,12 +34,12 @@ public partial class SpaceCommand
     /// <summary>The line about the button: what it does, and how long that takes, before the click.</summary>
     string OnLeave()
     {
-        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"{Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving. Stop, or any other order, keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
+        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
         int last = _shown == null || _shown.Ways.Length < can.Length ? -1 : _shown.Ways.Any(w => w.LeavesAt < 0) ? -1 : _shown.Ways.Max(w => w.LeavesAt); string gone = last < 0 ? "" : $" {(can.Length == 1 ? "Gone" : "The last one is gone")} in {Mathf.CeilToInt(last * SpaceLog.Tenth - _clock)} s.";
-        return $"Retreat: to the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
+        return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
-    bool OnRetreat => _ready && !Over && _overPanel && _panel.Visible && _buttons["Retreat"].GetGlobalRect().HasPoint(Pointer);
+    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
 
     // ---------------------------------------------------------------- who is leaving
 
@@ -77,7 +77,7 @@ public partial class SpaceCommand
     public string LeaveWords(int ship) => Goes(ship)?.Words; public float LeaveSeconds(int ship) => Goes(ship)?.Seconds ?? float.NaN;
     readonly Dictionary<int, Rect2> _leaveAt = new(); /// <summary>For the checks: where it stands on the field in this picture.</summary>
     public IReadOnlyDictionary<int, Rect2> LeaveBoxes => _leaveAt; readonly Dictionary<int, float> _closed = new(); /// <summary>For the checks: how far the ring round a ship has closed whose jump drive counts, and what the list says of a ship.</summary>
-    public IReadOnlyDictionary<int, float> Closed => _closed; public string RowSays(int ship) => _rows.First(r => r.Ship == ship).Doing;
+    public IReadOnlyDictionary<int, float> Closed => _closed;
 
     /// <summary>The seconds at every ship that leaves, and once its jump drive counts a thin ring that closes with the count.</summary>
     void DrawLeaving()

@@ -52,7 +52,7 @@ public partial class SpaceCommand
     /// <summary>The orders a right click there gives. look: the button is held and has been dragged to there: the ship will look that way.</summary>
     Rules.SpaceOrder[] OrdersAt(Vector2 p, bool add, Vector2? look)
     {
-        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || look != null ? -1 : Under(p); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
+        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Under(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
         if (on >= 0) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on)).ToArray();
         var goal = Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : null;
@@ -90,9 +90,9 @@ public partial class SpaceCommand
         foreach (var o in orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship)) // the biggest first: the others lay their ways round it
         {
             _host.Give(o); Given++; if (_grip == Grip.None || _backing) Did(o.Kind switch { Rules.SpaceOrderKind.Attack => "attack", Rules.SpaceOrderKind.Escort => "escort", Rules.SpaceOrderKind.Back => "back", Rules.SpaceOrderKind.Move => o.Points.Length > 1 ? "more" : "move", Rules.SpaceOrderKind.Retreat => "retreat", _ => "" }); if (o.Kind == Rules.SpaceOrderKind.Behaviour) { _behaves[o.Ship] = (o.Behaviour, _view.Tick); continue; } _given[o.Ship] = _view.Tick; _newest[o.Ship] = o; _held.Remove(o.Ship); if (_shown?.Ways.FirstOrDefault(w => Same(w.Order, o)) is { Plan: not null } way) _held[o.Ship] = way; if (_noses.TryGetValue(o.Ship, out float nose)) _lie[o.Ship] = nose; else _lie.Remove(o.Ship); _sent[o.Ship] = _real; // what was on the screen at the click stays there
-            if (!o.Points.IsEmpty) _rings.Add((SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), _real, false, -1)); else if (o.Target >= 0) _rings.Add((default, _real, o.Kind == Rules.SpaceOrderKind.Attack, o.Target));
+            if (!o.Points.IsEmpty) _rings.Add((SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), _real, false, -1)); else if (o.Target >= 0) _rings.Add((default, _real, o.Kind == Rules.SpaceOrderKind.Attack, o.Target)); _rings.Add((default, _real, false, o.Ship)); // the ship that takes the order answers
         }
-        _backing = false; _gaveAt = _real; Restores(true);
+        _backing = _turns = false; _gaveAt = _real; Restores(true);
     }
     /// <summary>How a ship behaves as the player set it last. The battle takes that with its next tick, and while it is stopped there is none.</summary>
     Rules.SpaceBehaviour? BehaviourOf(Rules.ShipView s) => s == null ? null : _behaves.TryGetValue(s.Id, out var b) ? b.Now : s.Behaviour; readonly Dictionary<int, (Rules.SpaceBehaviour Now, int Tick)> _behaves = new();
@@ -126,8 +126,8 @@ public partial class SpaceCommand
     /// <summary>What the player could order with the pointer where it is: in the order view it follows the pointer, in the running battle it shows as long as the right button is down.</summary>
     Rules.SpaceOrder[] Wanted()
     {
-        if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (_overPanel || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
-        if (_right) return OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
+        if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
+        if (_right) return OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
     }
 
     const float Room = 15; // pixels round a thing on the field that still count as the thing
@@ -183,7 +183,7 @@ public partial class SpaceCommand
         foreach (var o in _want) { var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship); if (o.Kind == Rules.SpaceOrderKind.Retreat) Points(o, way?.Plan, way?.Ahead ?? o.Points.Length + 1, places); else Points(o.Points, o.Ship, places, way?.Ahead ?? o.Points.Length); }
         foreach (var (ship, at, nose) in _ghosts)
         {
-            var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship); var plan = way?.Plan; bool leaves = way?.Order.Kind == Rules.SpaceOrderKind.Retreat; Lies(ship, at, nose, plan == null || way.Ahead > 0 ? null : leaves ? LeavesIn(way.LeavesAt) : Arrives(plan), places, places ? 1 : Back);
+            var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship); var plan = way?.Plan; bool leaves = way?.Order.Kind == Rules.SpaceOrderKind.Retreat; Lies(ship, at, nose, plan == null || way.Ahead > 0 ? null : leaves ? LeavesIn(way.LeavesAt) : null, places, places ? 1 : Back);
             if (places && !leaves && _circles && _ghosts.Count == 1) Guns(_view.Ship(ship).Class, at, nose, Way * Back, Fires(plan == null ? null : _shown.Ways[0].Lines)); if (_late) _turning.Add(Beside(ship, at));
         }
         if (aim >= 0)
@@ -197,7 +197,7 @@ public partial class SpaceCommand
         }
         if (!Opening) { DrawLeaving(); LastSeen(); }
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
-        CloseIn(); DrawFighterRing(); _ink.End(); _over.End();
+        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End();
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
     public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost; /// <summary>The same for everything else that is written on the field: seconds, names of guns.</summary>
@@ -210,7 +210,7 @@ public partial class SpaceCommand
     void LastSeen()
     {
         foreach (var m in _view.Marks) { var at = Place(m.Motion); _over.Line(SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)), Foe * 0.30f, 1.1f, true); }
-        float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Taken().Append(_helpPlace).ToArray(); var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
+        float k = Tall; _lost.Clear(); var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var blocks = Taken().ToArray(); var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).ToArray(); var all = _view.Marks.Where(m => !_s.Ships[m.Id].Node.Visible && frame.HasPoint(On(m))).ToArray(); if (all.Length == 0) return; var lines = all.Select(m => Of([m])).ToList(); float alone = lines.Max(l => l.Box.Size.X);
         for (int i = 0; i < lines.Count; i++) for (int j = lines.Count - 1; j > i; j--) if (lines[i].Box.Intersects(lines[j].Box) || lines[i].Of.Any(a => lines[j].Of.Any(b => On(a).DistanceTo(On(b)) < alone))) { lines[i] = Of([.. lines[i].Of, .. lines[j].Of]); lines.RemoveAt(j); j = lines.Count; } // the longer line may touch the next one
         var on = all.Where(m => On(m).DistanceTo(_mouse) < Math.Max(16 * k, m.Class.LengthMm / 2000f / Pixel())).MinBy(m => On(m).DistanceTo(_mouse)); if (on != null && !_overPanel && lines.FindIndex(l => l.Of.Length > 1 && l.Of.Contains(on)) is >= 0 and int shared) lines[shared] = Of([on], true);
         foreach (var (of, text, box) in lines.Where(l => l.Box.HasArea())) { Say(new Vector2(box.GetCenter().X, box.End.Y - 10 * k), text, Orange); _lost.Add((of.Select(m => m.Id).ToArray(), text, box)); }
@@ -263,11 +263,11 @@ public partial class SpaceCommand
     Rect2[] _nameBoxes = []; public IReadOnlyList<Rect2> NamesAt => _nameBoxes;
     /// <summary>Where the names of the ships lie in the picture, and the bars under them: notes and marks give way to them (65-first-fight-without-fighters, C8).</summary>
     Rect2[] NameBoxes() => _s.Names().Where(n => n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y)))).Select(n => { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); return box.Grow(n.Half / Pixel()); }).Concat(_hurt.Values).ToArray();
-    string Number(int ship) => (Own().FindIndex(s => s.Id == ship) + 1).ToString();
+    string Number(int ship) => (Array.IndexOf(_numbered, ship) + 1).ToString();
     /// <summary>So many metres up in the picture, on the field.</summary>
     Vector3 Up(float metres) { float a = Mathf.DegToRad(_eye.Turn); return new Vector3(-Mathf.Sin(a), 0, -Mathf.Cos(a)) * metres; }
 
-    const float Fades = 0.25f; // seconds
+    const float Fades = 0.25f, Grows = 0.2f; // seconds: a better way takes over; a new way is drawn
     sealed class Drawn { public Rules.SpaceOrder Order; public Rules.Plan Plan, Old; public float Since = -9; public long Picture; }
     readonly Dictionary<(int Ship, bool Asked), Drawn> _drawnWays = new();
     /// <summary>The way of an order. The rules engine goes on looking while the player rests: a better way to the same place takes over softly, not with a jump.</summary>
@@ -285,6 +285,7 @@ public partial class SpaceCommand
     void Path(Rules.Plan plan, int ship, float strong)
     {
         int k = Math.Max(0, (int)(_clock / SpaceLog.Tenth) - plan.Start), n = plan.Frames.Length; if (k >= n - 1) return; var run = new List<Vector3> { _s.Ships[ship].Flight.Place(_clock) }; bool burns = plan.Frames[k].T.Main != 0; int step = Math.Max(2, (int)(3 * Pixel() / Math.Max(1, _log.Ships[ship].TopSpeed) / SpaceLog.Tenth));
+        n = Math.Min(n, k + 2 + (int)((n - k - 2) * Math.Clamp((_real - _sent.GetValueOrDefault(ship, -9)) / Grows, 0, 1))); // an order is felt: its way runs from the ship to its end (70-the-battle-screen, C6)
         void Flush() { var p = run.ToArray(); _ink.Line(p, (burns ? Way * 1.25f : Way * 0.55f) * strong, burns ? 3.4f : 1.5f); while (p.Length > 0 && p[0].DistanceTo(_s.Ships[ship].Flight.Place(_clock)) < _s.Ships[ship].Kind.Length * 0.55f) p = p[1..]; _over.Line(p, (burns ? Way * 0.30f : Way * 0.16f) * strong, burns ? 2.6f : 1.4f); }
         for (int i = k + 1; i < n; i++) { bool b = plan.Frames[i].T.Main != 0; if (b != burns || (i - k) % step == 0 || i == n - 1) run.Add(Place(plan.Frames[i].M)); if (b != burns) { Flush(); run = [run[^1]]; burns = b; } } Flush();
     }

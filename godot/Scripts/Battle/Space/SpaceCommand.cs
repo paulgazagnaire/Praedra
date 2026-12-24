@@ -26,7 +26,7 @@ public partial class SpaceCommand : Control
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
-    const int Side = 0; const float HelpHigh = 130; // the Hand; two lines of help and a name over them, at 810 high
+    const int Side = 0; const float BarHigh = 118; // the Hand; the buttons and the line over them, points
     SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
@@ -41,7 +41,7 @@ public partial class SpaceCommand : Control
         {
             string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Rules.SpaceScene.Load(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? Rules.RaidEnemy.Leads(scene), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
     }
 
@@ -56,7 +56,7 @@ public partial class SpaceCommand : Control
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
         _s.Turn = 0; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
         // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)
-        var last = _s.Ships.Where(s => s.You).MaxBy(s => s.Flight.Place(_clock).Z); var size = GetViewportRect().Size; float up = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), room = (size.Y / 2 - HelpHigh * Tall) * SpaceEye.Fighting / size.X / up * 0.92f - last.Kind.Length * RingWide; mid.Z = Math.Max(mid.Z, last.Flight.Place(_clock).Z - room); _eye.Set(mid, SpaceEye.Fighting, 0);
+        var last = _s.Ships.Where(s => s.You).MaxBy(s => s.Flight.Place(_clock).Z); var size = GetViewportRect().Size; float up = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), room = (size.Y / 2 - BarHigh) * SpaceEye.Fighting / size.X / up * 0.92f - last.Kind.Length * RingWide; mid.Z = Math.Max(mid.Z, last.Flight.Place(_clock).Z - room); _eye.Set(mid, SpaceEye.Fighting, 0);
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
@@ -82,7 +82,7 @@ public partial class SpaceCommand : Control
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) { if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); ShowKill(); KeepClose(_clock - was); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; Appear(dt); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); LayNews(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>An enemy fades in with the battle's clock. When the battle stops in that second, it goes on appearing all the same: it is in sight, so it can be seen and pointed at.</summary>
@@ -131,7 +131,7 @@ public partial class SpaceCommand : Control
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
-                case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); break;
+                case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
                 case Rules.SystemHit { What: Rules.SpaceSystem.Engines, By: >= 0 } lamed: _lamed[lamed.By] = _lamed.GetValueOrDefault(lamed.By) + 1; break;
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
