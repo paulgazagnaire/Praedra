@@ -38,13 +38,13 @@ public sealed class SpaceEye
     {
         _takes = takes; _arc = arc; _drift = default; _widens = 0; _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
     }
-    /// <summary>It drifts there by itself, soft at both ends, for as long as this is called: quick is how fast, in 1 a second. Nowhere to go: it comes to rest at once, but without a jerk.</summary>
-    public void Drift((Vector3 Look, float Across)? to, float quick, float dt)
+    /// <summary>It drifts there by itself, soft at both ends, for as long as this is called: quick is how fast, in 1 a second; it never goes faster than fastest, a share of the picture a second, coming nearer included. Nowhere to go: it comes to rest at once, but without a jerk.</summary>
+    public void Drift((Vector3 Look, float Across)? to, float quick, float fastest, float dt)
     {
         if (_t < 1 || _follow != null) return; float wide = MathF.Log(_across); const float Brakes = 0.1f, Fine = 0.02f; // seconds
         for (float left = dt; left > 0; left -= Fine)
         {
-            float step = Math.Min(left, Fine); if (to is { } goal) { _drift += ((goal.Look - _look) * quick * quick - _drift * 2 * quick) * step; _widens += ((MathF.Log(goal.Across) - wide) * quick * quick - _widens * 2 * quick) * step; } else { float k = MathF.Exp(-step / Brakes); _drift *= k; _widens *= k; } _look += _drift * step; wide += _widens * step;
+            float step = Math.Min(left, Fine); if (to is { } goal) { _drift += ((goal.Look - _look) * quick * quick - _drift * 2 * quick) * step; _widens += ((MathF.Log(goal.Across) - wide) * quick * quick - _widens * 2 * quick) * step; } else { float k = MathF.Exp(-step / Brakes); _drift *= k; _widens *= k; } float fast = _drift.Length() / MathF.Exp(wide) + Math.Abs(_widens); if (fast > fastest) { _drift *= fastest / fast; _widens *= fastest / fast; } _look += _drift * step; wide += _widens * step;
         }
         _across = Math.Min(MathF.Exp(wide), Whole.Across); Keep();
     }

@@ -5,6 +5,7 @@ CameraNearest,5000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: 
 CameraWidest,12000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: and this many at the widest)"
 CameraReach,3800,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: an enemy so many metres from one of the player's ships belongs to the fight)"
 CameraDriftMs,1800,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: in this time it has come two thirds of the way, in thousandths of a second of the battle)"
+CameraFastestPercent,30,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: it never hurries: so many hundredths of the picture a second at the most, coming nearer or going back included)"
 CameraLooksMs,400,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: how often it works out anew where to be)"
 CameraRestsMs,500,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: so long after the pointer has moved it stands still)"
 TouchPercent,2,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: a slide or pinch of less than this part of the picture's width is a tap that slipped, not a hand on the camera)"
