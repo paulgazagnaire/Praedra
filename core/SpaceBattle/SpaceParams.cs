@@ -189,7 +189,7 @@ public sealed record SpaceParams
         get
         {
             var m = new StateMark();
-            foreach (var prop in Props()) m.Add(prop.GetValue(this) switch { bool on => on ? 1 : 0, int n => n, var other => throw new InvalidOperationException($"{prop.Name}: {other}") });
+            foreach (var prop in Props()) m.Add(prop.GetValue(this) switch { bool on => on ? 1 : 0, int n => n, var other => throw new InvalidOperationException($"{prop.Name} is {other}: the number of the rules knows bool and int only") });
             return m.Value;
         }
     }

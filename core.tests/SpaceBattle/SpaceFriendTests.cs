@@ -145,4 +145,61 @@ public class SpaceFriendTests
         Assert.Equal(2, leg);
         Assert.InRange(Away(b.Ships[0].Motion, 0, 3 * Km), 0, 25 * M);
     }
+
+    /// <summary>The first fight, the Mandate told after 15 s to fly to a place this far from it: when it is there, in ticks, how long it lay on one spot for more than 10 s, and how much of that the player can see why: it turns, or it says who holds it up.</summary>
+    private static (int Ticks, int Still, int Told) GetsAway(SpaceScene start, ulong seed, long east, long north, bool enemies)
+    {
+        var b = SB.Create(start, SpaceData.Default, seed, false, true);
+        var foe = new SimpleEnemy(1);
+        var m = b.Ships[0];
+        (long X, long Y) to = default, spot = default;
+        int since = 0, still = 0, told = 0;
+        while (b.Result == null && b.Tick < 2000 && !m.EnginesOut && !m.Gone)
+        {
+            if (enemies) foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+            if (b.Tick == 150) b.Submit(SpaceOrder.Move(0, to = (m.Motion.Xmm + east * M, m.Motion.Ymm + north * M)));
+            b.Step(); b.DrainEvents();
+            if (b.Tick <= 151) continue;
+            if (SpaceMath.Length(m.Motion.Xmm - to.X, m.Motion.Ymm - to.Y) < 350 * M) return (b.Tick - 150, still, told);
+            if (SpaceMath.Length(m.Motion.Xmm - spot.X, m.Motion.Ymm - spot.Y) > 150 * M) { spot = (m.Motion.Xmm, m.Motion.Ymm); since = b.Tick; }
+            else if (b.Tick - since > 100) { still++; if (m.WaitsFor != null || m.Motion.W != 0) told++; }
+        }
+        return (int.MaxValue, still, told);
+    }
+
+    /// <summary>The same from eight starts of the first fight: how many need more than twice as long as alone or never get there, the ticks on one spot, and those of them with a reason.</summary>
+    private static (int Late, int Still, int Told) GetsAway(long east, long north)
+    {
+        var all = Enumerable.Range(1, 8).AsParallel().Select(k =>
+        {
+            var start = Scene("five-wasps").Start((ulong)k, SpaceData.Default);
+            return (Alone: GetsAway(start, (ulong)k, east, north, false).Ticks, Real: GetsAway(start, (ulong)k, east, north, true));
+        }).ToList();
+        return (all.Count(a => a.Real.Ticks > 2L * a.Alone), all.Sum(a => a.Real.Still), all.Sum(a => a.Real.Told));
+    }
+
+    // m7-space-battle T153 (QA-183): Wasps that turn about a Mandate do not hold it up. Told to get away to the south-west in the first fight, it is there in less than twice the time it takes alone
+    [Fact]
+    public void SmallEnemiesDoNotHoldABigShipUp() => Assert.Equal(0, GetsAway(-3031, -1750).Late);
+
+    // m7-space-battle T153: the same in the five directions in which the enemy is. The Rake comes through some of these ways: then the ship lets it pass, and says so. A ship at rest turns before it leaves: that is seen
+    [Fact, Trait("Category", "Play")]
+    public void ABigShipGetsAway()
+    {
+        var all = new[] { (-1750L, -3031L), (-3031, -1750), (-3500, 0), (-3031, 1750), (-1750, 3031) }.Select(d => GetsAway(d.Item1, d.Item2)).ToList();
+        string found = string.Join("; ", all.Select(a => $"late {a.Late} of 8, {a.Still / 10} s on one spot, {a.Told / 10} s of that with a reason"));
+        Assert.True(all.Sum(a => a.Late) <= 7 && all.Sum(a => a.Still) <= 7000, found);
+        Assert.True(all.Sum(a => a.Told) * 10 >= all.Sum(a => a.Still) * 9, found);
+    }
+
+    // m7-space-battle T153: one that lies still is gone round, as anything else that does
+    [Fact]
+    public void ASmallEnemyAtRestIsGoneRound()
+    {
+        var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 3000, 90));
+        b.Submit(SpaceOrder.Move(0, (0, 7000 * M)));
+        for (int k = 0; k < 2000 && b.Ships[0].Motion.Ymm < 6900 * M; k++) { b.Step(); Assert.True(b.Tick < 20 || b.Ships[0].WaitsFor == null, $"held up at {b.Tick}"); }
+        Assert.True(b.Ships[0].Motion.Ymm >= 6900 * M);
+        Assert.Equal((0, 3000 * M), (b.Ships[1].Motion.Xmm, b.Ships[1].Motion.Ymm));
+    }
 }

@@ -85,7 +85,7 @@ public sealed partial class SpaceBattle
                     if (plain) break;
                     if (s.Gone || s.Side != side) continue;
                     plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
-                    fire |= !plain && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
+                    fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
@@ -93,6 +93,7 @@ public sealed partial class SpaceBattle
                 if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
                 else if (before) _marks[side][x.Id].Shown = true;
                 if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
+                if (now && !before && x.JumpAt >= 0) Tell(new ShipJumps(Tick, x.Id, x.JumpAt), Bit(side));
             }
             // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
             for (int i = 0; i < _ships.Length; i++)
@@ -103,11 +104,15 @@ public sealed partial class SpaceBattle
     // ---- the end. rule: m7-space-battle §15
 
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
-    internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true)
+    internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines) > 0;
+
+    /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true)
     {
+        int reach = 0;
         foreach (var b in s.Class.Batteries)
-            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) return true;
-        return false;
+            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) reach = b.ReachMm;
+        return reach;
     }
 
     /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>

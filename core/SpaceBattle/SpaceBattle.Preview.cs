@@ -22,6 +22,8 @@ public sealed class SpacePreview
     internal bool Given { get; set; }
     /// <summary>The calls that made it what it is, for the record of the battle. rule: m7-space-battle §16.12</summary>
     internal List<SpaceRecord.Asked> Asked { get; } = new();
+    /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
+    internal int SoonerThan { get; set; } = -1;
     /// <summary>The last call did some work.</summary>
     internal bool Worked { get; set; }
 
@@ -107,7 +109,7 @@ public sealed partial class SpaceBattle
             if (p != before || !(HasWay(s) ? o.Goes && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
-                s.Plan = null;
+                s.Plan = null; p.SoonerThan = -1;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
             }
@@ -116,6 +118,8 @@ public sealed partial class SpaceBattle
         if (s.Search == null && GoesOn(s)) LookOnward(s, false);
         if (s.Search != null) Work(s, s.Search, steps);
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
+        // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
+        else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
         var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
@@ -135,7 +139,7 @@ public sealed partial class SpaceBattle
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
-    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen", "jump" or "burnt". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen" or "jump". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
 
     /// <summary>

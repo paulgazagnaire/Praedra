@@ -167,8 +167,6 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
 {
     /// <summary>The friend it escorts from the start, -1 for none. rule: m7-space-battle §8 (Escort), §2.3</summary>
     public int Escorts { get; init; } = -1;
-    /// <summary>False: its jump drive is burnt out, it cannot retreat from this battle. rule: m7-space-battle §19.3</summary>
-    public bool MayLeave { get; init; } = true;
 }
 
 /// <summary>A field and who stands where. rule: m7-space-battle §2</summary>
@@ -179,7 +177,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
     private const int StartDraws = 1000;          // so often it draws for one number; a scene with no room for its ships is an error, not an endless search. rule: m7-space-battle §2.3
 
     /// <summary>
-    /// The same fight from start n: 0 is the one in the data, any other number has every ship up to 300 m to each side and 10 degrees off, always the same for the same number.
+    /// The same fight from start n: 0 is the one in the data, any other number has every ship up to 300 m to each side and 10 degrees off its place in <see cref="About"/>, always the same for the same number.
     /// Where two ships would stand too near to each other or a ship in a rock, it draws again. rule: m7-space-battle §2.3
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
@@ -191,7 +189,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             var moved = this with
             {
                 Number = n,
-                Ships = Ships.Select(s => s with
+                Ships = (About.IsDefaultOrEmpty ? Ships : About).Select(s => s with
                 {
                     X = s.X + rng.NextInt(-StartShiftM, StartShiftM) * 1000L, Y = s.Y + rng.NextInt(-StartShiftM, StartShiftM) * 1000L,
                     Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-StartTurnDegrees, StartTurnDegrees) * (long)SpaceMath.Degree),
@@ -202,8 +200,22 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         throw new InvalidOperationException($"Scene {Name}: no other start with number {n} in {StartDraws} draws.");
     }
 
+    /// <summary>The scene without the ships of a class, whatever the start; whoever escorted one of them escorts nobody.</summary>
+    public SpaceScene Without(string cls)
+    {
+        var stay = Enumerable.Range(0, Ships.Length).Where(i => Ships[i].Class != cls).ToList();
+        ImmutableArray<SpaceStart> Of(ImmutableArray<SpaceStart> all) => all.IsDefaultOrEmpty ? all : stay.Select(i => all[i] with { Escorts = stay.IndexOf(all[i].Escorts) }).ToImmutableArray();
+        return this with { Ships = Of(Ships), About = Of(About) };
+    }
+
     /// <summary>Which start of the scene this is, see <see cref="Start"/>.</summary>
     public ulong Number { get; init; }
+
+    /// <summary>
+    /// The places that the other starts are drawn round, when these are not the ones it is fought from first: that one start is picked, and must not take the others along. Empty = the ships' own
+    /// places. rule: m7-space-battle §2.3
+    /// </summary>
+    public ImmutableArray<SpaceStart> About { get; init; }
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 
@@ -227,7 +239,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
         var rocks = new SortedDictionary<int, (string Size, List<Circle> C)>();
         var gas = new SortedDictionary<int, (string Size, List<Circle> C)>();
         var looks = new SortedDictionary<int, string>();
-        var ships = new SortedDictionary<int, SpaceStart>();
+        SortedDictionary<int, SpaceStart> ships = new(), about = new();
         var escorts = new List<(int Ship, int Friend)>();
         SpaceScene? like = null;
         for (int r = 0; r < t.RowCount; r++)
@@ -244,7 +256,7 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
                 case "field": radius = t.GetInt(r, "radius_m") * 1000L; break;
                 case "rock": Add(rocks); break;
                 case "gas": Add(gas); break;
-                case "ship": if (!ships.TryAdd(id, new SpaceStart(name, x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree)))) throw new DataLoadException($"{t.Where(r)}: ship {id} twice."); break;
+                case "ship" or "about": if (!(kind == "ship" ? ships : about).TryAdd(id, new SpaceStart(name, x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree)))) throw new DataLoadException($"{t.Where(r)}: {kind} {id} twice."); break;
                 default: throw new DataLoadException($"{t.Where(r)}: unknown kind '{kind}'.");
             }
             void Add(SortedDictionary<int, (string Size, List<Circle> C)> d)
@@ -261,7 +273,9 @@ public sealed record SpaceScene(string Name, long RadiusMm, ImmutableArray<Space
             if (!ships.ContainsKey(ship) || !ships.ContainsKey(friend)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {ship} or {friend}.");
             ships[ship] = ships[ship] with { Escorts = friend };
         }
+        if (about.Count > 0 && !about.Select(a => (a.Key, a.Value.Class)).SequenceEqual(ships.Select(s => (s.Key, s.Value.Class)))) throw new DataLoadException($"{File}: scene '{scene}' has other ships in `about` than in `ship`.");
+        foreach (int id in about.Keys.ToList()) about[id] = about[id] with { Escorts = ships[id].Escorts };
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray());
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { About = about.Values.ToImmutableArray() };
     }
 }

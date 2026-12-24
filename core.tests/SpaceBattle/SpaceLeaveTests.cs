@@ -100,11 +100,10 @@ public class SpaceLeaveTests(ITestOutputHelper output)
     [Theory]
     [InlineData("engines")]
     [InlineData("jump")]
-    [InlineData("burnt")]
     [InlineData(null)]
     public void WhoCannotLeaveSaysSo(string? why)
     {
-        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Writ", 0, 7400, 0) with { MayLeave = why != "burnt" }, At("Mandate", 0, 0, 0), At("Rake", 0, -5000, 0)) }, Peace, 1, false, true);
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Writ", 0, 7400, 0), At("Mandate", 0, 0, 0), At("Rake", 0, -5000, 0)) }, Peace, 1, false, true);
         if (why == "engines") b.SetEngineHits(0, Flight.EnginesOut);
         if (why == "jump") b.Ships[0].Systems[(int)SpaceSystem.Jump] = 4;
         for (int t = 0; t < 400; t++) b.Step();
@@ -126,8 +125,9 @@ public class SpaceLeaveTests(ITestOutputHelper output)
     [InlineData(false)]
     public void WhoSeesItLeaveKnows(bool sees)
     {
-        // the Rake looks on from 3 km, or lies on the far side of the field
-        var b = Fight(With(p => p with { Guns = false, Fog = true }), 1, Open, At("Writ", 0, 6500, 0), At("Mandate", 0, -6500, 0), sees ? At("Rake", 0, 3500, 0) : At("Rake", 0, 3500, 0));
+        // the Rake looks on from 3 km, or lies on the far side of the field behind a rock, which hides even a jump
+        var field = sees ? Open : Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "large", ImmutableArray.Create(new Circle(-3500 * M, 3300 * M, 1000 * M)))) };
+        var b = Fight(With(p => p with { Guns = false, Fog = true }), 1, field, At("Writ", 0, 6500, 0), At("Mandate", 0, -6500, 0), At("Rake", 0, 3500, 0));
         b.Step(); b.DrainEvents(1);
         if (sees) b.Submit(SpaceOrder.Attack(2, 0));
         else { b.Ships[2].M = b.Ships[2].M with { X = -7_000_000_000, Y = 0 }; b.Step(); Assert.Null(b.View(1).Ship(0)); Assert.Single(b.View(1).Marks.Where(m => m.Id == 0)); }
@@ -210,5 +210,56 @@ public class SpaceLeaveTests(ITestOutputHelper output)
         });
         output.WriteLine(string.Join("\n", slow));
         Assert.True(slow.Count <= 4, string.Join("\n", slow));
+    }
+
+    // m7-space-battle T154: the way out leads away from the guns. In the first fight, as soon as the Rake is in sight, a plain Retreat of the Mandate from 20 starts comes into the reach
+    // of the Rake's guns, from where that one is, on at most 1 of 20; with a Rake that has no shells left it flies to the soonest edge, and that way does in many. Waypoints overrule it
+    [Fact]
+    public void TheWayOutLeadsAwayFromTheGuns()
+    {
+        System.Collections.Concurrent.ConcurrentBag<string> off = new(), into = new(), before = new();
+        Parallel.For(1, 21, n =>
+        {
+            var b = SB.Create(Scene("five-wasps").Start((ulong)n, Peace), Peace, (ulong)n, false, true);
+            b.Step();
+            (long X, long Y) Out(SpaceOrder o) => b.Preview(o)!.Ship.Order!.Points[^1];
+            var (m, rake) = (b.Ships[0].M, b.Ships[2].M);
+            bool InReach((long X, long Y) to) => Enumerable.Range(0, 101).Any(k => Away(new Motion { X = (m.Xmm + (to.X - m.Xmm) * k / 100) * 1000, Y = (m.Ymm + (to.Y - m.Ymm) * k / 100) * 1000 }, rake) <= b.Ships[2].Class.LongReachMm);
+            if (InReach(Out(SpaceOrder.Retreat(0)))) into.Add($"start {n}");
+            var past = Out(SpaceOrder.Retreat(0, new[] { (rake.Xmm, rake.Ymm + 2000 * M) }));
+            b.Ships[2].Systems[(int)SpaceSystem.Weapons] = 4;
+            if (InReach(Out(SpaceOrder.Retreat(0)))) before.Add($"start {n}");
+            if (SpaceMath.Length(past.X - rake.Xmm, past.Y - rake.Ymm) > SpaceMath.Length(past.X - m.Xmm, past.Y - m.Ymm)) off.Add($"start {n}: the waypoint behind the Rake does not count");
+        });
+        Assert.True(off.IsEmpty, string.Join("\n", off));
+        output.WriteLine($"the soonest way in reach of the Rake {before.Count} of 20, the way that is taken {into.Count}");
+        Assert.True(into.Count <= 1 && before.Count >= 5, $"the soonest way in reach of the Rake {before.Count} of 20, the way that is taken {into.Count}: {string.Join(", ", into)}");
+    }
+
+    // m7-space-battle T155: from the tick in which its drive counts down a ship is seen at any distance, and the other side is told when it will be gone; a rock in between hides it
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AJumpIsSeen(bool rock)
+    {
+        var data = With(p => p with { Guns = false, Fog = true });
+        var field = rock ? Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "large", ImmutableArray.Create(new Circle(0, 0, 1500 * M)))) } : Open;
+        var b = Fight(data, 1, field, At("Mandate", 0, -6500, 0), At("Rake", 0, 6500, 0));
+        b.Step(); b.DrainEvents(0);
+        Assert.Null(b.View(0).Ship(1));
+        b.Submit(SpaceOrder.Retreat(1));
+        var all = new List<SpaceEvent>();
+        int seen = 0;
+        while (!b.Ships[1].Gone && b.Tick < 2000)
+        {
+            b.Step(); all.AddRange(b.DrainEvents(0));
+            bool counts = b.Ships[1].JumpAt >= 0 && b.Tick > b.Ships[1].JumpAt - data.Params.JumpTicks;
+            if (b.Ships[1].Gone) break;
+            Assert.Equal(counts && !rock, b.View(0).Ship(1) != null);
+            if (b.View(0).Ship(1) is { } it) { seen++; Assert.Equal(b.Ships[1].JumpAt, it.LeavesAt); }
+        }
+        Assert.True(b.Ships[1].Left);
+        Assert.Equal(rock ? 0 : data.Params.JumpTicks - 1, seen);
+        Assert.Equal(rock ? (0, 0) : (1, 1), (all.OfType<ShipJumps>().Count(), all.OfType<ShipLeft>().Count()));
     }
 }

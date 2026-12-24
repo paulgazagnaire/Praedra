@@ -11,11 +11,13 @@ public sealed partial class SpaceBattle
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §19.1
     private const int EdgeWays = 24;                // so many directions to the edge are weighed against each other
     private const long EdgeRestMm = 50_000;         // the ship comes to rest so far inside the edge
+    private const long LookEveryMm = 100_000;       // so often on the way it is asked who has the ship in reach
     private const int EdgeRoomPercent = 110;        // of the clear space: so far from where a friend comes to rest
 
     /// <summary>
-    /// The waypoints of a retreat, and after them the place at the edge that the ship reaches soonest: by the length of the way round the rocks at top speed, and the turn at its
-    /// start. An order whose preview is on the screen goes where that one shows. rule: m7-space-battle §19.1
+    /// The waypoints of a retreat, and after them the place at the edge that costs least: the ticks until it is gone from there, by the length of the way round the rocks at top speed and
+    /// the turn at its start, and once more those of them in which an enemy in sight that can hurt it now has it in reach, from where that one is now. An order whose preview is on the
+    /// screen goes where that one shows. rule: m7-space-battle §19.1
     /// </summary>
     private SpaceOrder ToEdge(SpaceOrder o, SpacePreview? shown)
     {
@@ -26,6 +28,7 @@ public sealed partial class SpaceBattle
         int nose = by.IsEmpty ? s.M.H : by.Length > 1 ? SpaceMath.Direction(by[^1].X - by[^2].X, by[^1].Y - by[^2].Y) : SpaceMath.Direction(by[0].X - s.M.Xmm, by[0].Y - s.M.Ymm);
         long room = _apart * EdgeRoomPercent / 100, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
         var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm)).ToList(); // where friends lie or will lie
+        var guns = _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => (x.M, Reach: (long)HurtsFrom(x, s))).Where(g => g.Reach > 0).ToArray();
         (long X, long Y)? best = null;
         long least = long.MaxValue;
         for (int i = 0; i < EdgeWays; i++)
@@ -34,20 +37,49 @@ public sealed partial class SpaceBattle
             long x = from.Xmm, y = from.Ymm, along = SpaceMath.Scale(x, SpaceMath.Sin(way)) + SpaceMath.Scale(y, SpaceMath.Cos(way));
             long far = Math.Max(0, SpaceMath.Root(Math.Max(0, along * along + radius * radius - x * x - y * y)) - along);
             (long X, long Y) p = (x + SpaceMath.Scale(far, SpaceMath.Sin(way)), y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
-            if (rests.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < room) || _planner.WayLength(s.Class, from, p) is not { } length) continue;
+            if (rests.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < room) || _planner.ShortestWay(s.Class, from, p) is not { } route) continue;
+            var (length, exposed) = Along(from, route);
+            bool here = InReach(x, y);
+            long counts = InReach(p.X, p.Y) ? Data.Params.JumpTicks : 0;
             int turn = Math.Abs(SpaceMath.Delta(nose, SpaceMath.Direction(p.X - x, p.Y - y)));
-            long ticks = Takes(length, top, turn);
-            if (Planner.IsStepBack(new Motion { X = from.X, Y = from.Y, H = nose }, p)) ticks = Math.Min(ticks, Takes(length, top * Data.Params.BackSpeedPercent / 100, SpaceMath.HalfTurn - turn));
+            long ticks = Costs(top, turn);
+            if (Planner.IsStepBack(new Motion { X = from.X, Y = from.Y, H = nose }, p)) ticks = Math.Min(ticks, Costs(top * Data.Params.BackSpeedPercent / 100, SpaceMath.HalfTurn - turn));
             if (ticks < least) (least, best) = (ticks, p);
+
+            long Costs(long speed, int toTurn)
+            {
+                long turns = s.Class.QuarterTicks * (long)toTurn / SpaceMath.QuarterTurn, flies = Takes(length, speed);
+                return turns + flies + (here ? turns : 0) + flies * exposed / Math.Max(1, length) + counts;
+            }
         }
         // shut in on all sides, or friends all round: straight out, and the planner finds the nearest free place
         return o with { Points = by.Add(best ?? _planner.Reachable(s.Class, Outward(from, radius), from)) };
 
-        // to where the count begins: the turn, then from rest up to this speed, and on at it
-        long Takes(long length, long speed, int turn)
+        bool InReach(long x, long y)
+        {
+            foreach (var (m, reach) in guns) if (SpaceMath.Length(m.Xmm - x, m.Ymm - y) <= reach) return true;
+            return false;
+        }
+
+        // how long the way is, and how much of it lies in reach of such an enemy
+        (long Length, long Exposed) Along(in Motion m, Route r)
+        {
+            long x = m.Xmm, y = m.Ymm, length = 0, exposed = 0;
+            for (int i = 0; i < r.X.Length; i++)
+            {
+                long dx = r.X[i] - x, dy = r.Y[i] - y, d = SpaceMath.Length(dx, dy);
+                long parts = guns.Length == 0 ? 0 : d / LookEveryMm + 1;
+                for (int k = 0; k < parts; k++) if (InReach(x + dx * (2 * k + 1) / (2 * parts), y + dy * (2 * k + 1) / (2 * parts))) exposed += d / parts;
+                length += d; (x, y) = (r.X[i], r.Y[i]);
+            }
+            return (length, exposed);
+        }
+
+        // to where the count begins: from rest up to this speed, and on at it
+        long Takes(long length, long speed)
         {
             long flies = Math.Max(0, length - Data.Params.EdgeM * 1000L + EdgeRestMm) * 1000, gains = speed * s.Class.BurnTicks / 2;
-            return (flies < gains ? SpaceMath.Root(2 * flies / speed * s.Class.BurnTicks) : flies / speed + s.Class.BurnTicks / 2) + s.Class.QuarterTicks * (long)turn / SpaceMath.QuarterTurn;
+            return flies < gains ? SpaceMath.Root(2 * flies / speed * s.Class.BurnTicks) : flies / speed + s.Class.BurnTicks / 2;
         }
     }
 
@@ -57,8 +89,8 @@ public sealed partial class SpaceBattle
         return (SpaceMath.Scale(radius, SpaceMath.Sin(way)), SpaceMath.Scale(radius, SpaceMath.Cos(way)));
     }
 
-    /// <summary>Why this ship can never leave this battle, as things stand: "burnt" (its jump drive is spent from the start), "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
-    private static string? CannotLeave(SpaceShip s) => !s.MayLeave ? "burnt" : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
+    /// <summary>Why this ship can never leave this battle, as things stand: "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
+    private static string? CannotLeave(SpaceShip s) => s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now. Here an interdiction field and a Hold beam will hold it. rule: m7-space-battle §19.2</summary>
     private static bool CountsDown(SpaceShip s) => true;
@@ -97,7 +129,7 @@ public sealed partial class SpaceBattle
             if (!leaves) continue;
             if (s.JumpAt < 0 && s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M) && CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
-            // a friend lay where it was going, and its way ended short of the edge: to the place that is the soonest now. rule: m7-space-battle §19.1
+            // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
             else if (s.JumpAt < 0 && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
         }
     }

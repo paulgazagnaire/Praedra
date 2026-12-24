@@ -284,7 +284,7 @@ internal sealed class Planner
         long line = Routes.Length(from.Xmm, from.Ymm, routes[0]), least = from.Speed == 0 || after.Count == 0 ? line : Math.Max(line, Flight.Slide(c, from.Speed) + Routes.Length(stop.Xmm, stop.Ymm, after[0]));
         s.MostWay = 1000 * (least * (!strict ? AtMostPercent : routes[0].Last < goal.Count ? StraightPercent : RoundPercent) / 100 + LittleMm);
         s.NoseAlong = strict && s.Q.Facing == null;
-        foreach (bool astern in s.Q.Astern is bool a ? new[] { a } : BothEnds)
+        foreach (bool astern in s.Told is bool a ? new[] { a } : BothEnds)
         {
             bool here = !astern || s.Q.Astern == true || goal.Count == 1 && IsStepBack(from, goal[0]), there = here || goal.Count == 1 && IsStepBack(stop, goal[0]);
             s.End = astern;
@@ -740,15 +740,13 @@ internal sealed class Planner
         return way;
     }
 
-    /// <summary>How long the shortest way round the rocks to a place is; null when none leads there. rule: m7-space-battle §19.1</summary>
-    public long? WayLength(SpaceClass c, in Motion from, (long X, long Y) to)
+    /// <summary>The corners of the shortest way round the rocks to a place, with that place; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public Route? ShortestWay(SpaceClass c, in Motion from, (long X, long Y) to)
     {
-        long lines = 0, x = from.Xmm, y = from.Ymm, length = 0;
+        long lines = 0, x = from.Xmm, y = from.Ymm;
         var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
         Steps += lines / LinesPerStep;
-        if (found.Count == 0) return null;
-        for (int i = 0; i < found[0].X.Length; i++) { length += SpaceMath.Length(found[0].X[i] - x, found[0].Y[i] - y); (x, y) = (found[0].X[i], found[0].Y[i]); }
-        return length;
+        return found.Count == 0 ? null : found[0];
     }
 
     /// <summary>
@@ -1051,7 +1049,7 @@ internal sealed class Planner
         s.Best = new Found(new Plan
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = lastBurn < 0 ? -1 : lead + lastBurn, Astern = style.Astern, Kind = kind,
-            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
+            GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
             Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
         s.Fresh = true;
