@@ -8,8 +8,8 @@ public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 /// <summary>How a turn of shells ended. Armour: CIWS that glanced off; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
 public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
 
-/// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. rule: m7-space-battle §15</summary>
-public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless }
+/// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. Left: the last ship of a side has left the field. rule: m7-space-battle §15, §19.5</summary>
+public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless, Left }
 
 /// <summary>
 /// Something that happened in a tick. The log writes these, and a live battle hands them to the screen (<see cref="SpaceBattle.DrainEvents"/>), each side only
@@ -24,7 +24,7 @@ public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : S
     public bool OwnWill { get; init; }
 }
 public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
-/// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again). rule: m7-space-battle §8, §10.5</summary>
+/// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), and of a retreat "engines" and "jump" (broken). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
 /// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
@@ -55,6 +55,12 @@ public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick
 /// <summary>From now on this side has nothing left that could hurt an enemy, wherever they stand, and the other side has: when it stays so, it has lost in <see cref="SpaceParams.HelplessTicks"/>.
 /// On false: that is over, it can hurt somebody again. Both sides are told. rule: m7-space-battle §15.3</summary>
 public sealed record SideHelpless(int Tick, int Side, bool On) : SpaceEvent(Tick);
+/// <summary>It has the order to leave the field, or has it no more. Told to its own side and to an enemy that sees it. rule: m7-space-battle §19.4</summary>
+public sealed record ShipLeaving(int Tick, int Ship, bool On) : SpaceEvent(Tick);
+/// <summary>It has come to the edge and its jump drive counts down: at At it is gone. rule: m7-space-battle §19.2</summary>
+public sealed record ShipJumps(int Tick, int Ship, int At) : SpaceEvent(Tick);
+/// <summary>It has left the field by its order. It is not destroyed and not lost. rule: m7-space-battle §19.2</summary>
+public sealed record ShipLeft(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>
 public sealed record ShipGotAway(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Winner 0 the Hand, 1 the Collective, -1 nobody.</summary>

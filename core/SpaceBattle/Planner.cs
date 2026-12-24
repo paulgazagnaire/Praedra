@@ -473,7 +473,7 @@ internal sealed class Planner
         rooms.Select(c => c with { R = Math.Clamp(Math.Min(SpaceMath.Length(c.X - x, c.Y - y), goal.Min(g => SpaceMath.Length(c.X - g.X, c.Y - g.Y))), c.R, c.R + (Easy(c.R) - c.R) * share / 100) }).ToList();
 
     /// <summary>A place close behind the stern.</summary>
-    private static bool IsStepBack(in Motion m, (long X, long Y) p)
+    internal static bool IsStepBack(in Motion m, (long X, long Y) p)
     {
         long dx = p.X - m.Xmm, dy = p.Y - m.Ymm;
         return SpaceMath.Length(dx, dy) < StepBackMm && Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn), SpaceMath.Direction(dx, dy))) <= StepBackDegrees * SpaceMath.Degree;
@@ -738,6 +738,17 @@ internal sealed class Planner
         }
         Steps += lines / LinesPerStep;
         return way;
+    }
+
+    /// <summary>How long the shortest way round the rocks to a place is; null when none leads there. rule: m7-space-battle §19.1</summary>
+    public long? WayLength(SpaceClass c, in Motion from, (long X, long Y) to)
+    {
+        long lines = 0, x = from.Xmm, y = from.Ymm, length = 0;
+        var found = Routes.Find(x, y, to.X, to.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000, RingPercent, true, ref lines);
+        Steps += lines / LinesPerStep;
+        if (found.Count == 0) return null;
+        for (int i = 0; i < found[0].X.Length; i++) { length += SpaceMath.Length(found[0].X[i] - x, found[0].Y[i] - y); (x, y) = (found[0].X[i], found[0].Y[i]); }
+        return length;
     }
 
     /// <summary>

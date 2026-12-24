@@ -63,6 +63,8 @@ CiwsThinPercent,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-wo
 EngineBitePoints,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-work-order-armour 3)"
 NoFightTicks,300,Today,"m7-space-battle §15.2 (old sheet 17.3)"
 HelplessTicks,150,Admiral,"m7-space-battle §15.3 (63-attack-orders 5; 0 = to the last ship)"
+EdgeM,300,Admiral,"m7-space-battle §19.2 (67-the-raid C1)"
+JumpTicks,150,Brief,"m7-space-battle §19.2 (67-the-raid C1; brief: about 15 s)"
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
 EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in between its escort and the rocks)"
 EscortAheadM,2000,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
