@@ -71,7 +71,16 @@ public static class SpaceGroundFile
         var free = new bool[w * h]; var next = new Stack<int>(); next.Push(0); free[0] = true; while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !solid[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); } // a hollow nobody can fly into is solid
         var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });
-        var rounds = new List<(float, float, float)>(); var open = new HashSet<int>(inside); while (open.Count > 0) { int at = open.MaxBy(i => (deep[i], -i)); float r = deep[at] + within * 0.45f, reach = (r + within * 0.5f) / cell; var m = new Vector2(at % w, at / w); rounds.Add((low.X + (m.X + 0.5f) * cell, low.Y + (m.Y + 0.5f) * cell, r)); open.RemoveWhere(i => new Vector2(i % w, i / w).DistanceTo(m) <= reach); }
+        // from one end of its length to the other: the outermost place that still lies open, and of all circles that cover it the one that covers most. Half as many as with the deepest place first.
+        var rounds = new List<(float, float, float)>(); var tries = inside.Where(i => i % w % 2 == 0 && i / w % 2 == 0).ToArray(); double mx = inside.Average(i => i % w), my = inside.Average(i => i / w), xx = 0, xy = 0, yy = 0; foreach (int i in inside) { double x = i % w - mx, y = i / w - my; xx += x * x; xy += x * y; yy += y * y; }
+        double lean = 0.5 * Math.Atan2(2 * xy, xx - yy); float ax = (float)Math.Cos(lean), ay = (float)Math.Sin(lean); var thick = inside.Where(i => deep[i] >= 20).ToArray(); if (thick.Length == 0) thick = inside.ToArray(); // what is thinner than 40 m stops nobody: the tips of splinters need no circle
+        var open = inside.AsParallel().Where(i => thick.Any(j => { int x = i % w - j % w, y = i / w - j / w; return (x * x + y * y) * cell * cell <= deep[j] * deep[j]; })).OrderBy(i => i % w * ax + i / w * ay).ThenBy(i => i).ToList();
+        bool Covers(int at, int i) { float reach = (deep[at] + within * 0.95f) / cell; int x = i % w - at % w, y = i / w - at / w; return x * x + y * y <= reach * reach; }
+        while (open.Count > 0)
+        {
+            int first = open[0]; var can = tries.Where(k => Covers(k, first)).Append(first).ToArray(); var gain = new int[can.Length]; System.Threading.Tasks.Parallel.For(0, can.Length, k => { int n = 0; foreach (int i in open) if (Covers(can[k], i)) n++; gain[k] = n; });
+            int best = can[Enumerable.Range(0, can.Length).MaxBy(k => (gain[k], deep[can[k]], -k))]; rounds.Add((low.X + (best % w + 0.5f) * cell, low.Y + (best / w + 0.5f) * cell, deep[best] + within * 0.45f)); open.RemoveAll(i => Covers(best, i));
+        }
         return (rounds, wide, within);
     }
 }

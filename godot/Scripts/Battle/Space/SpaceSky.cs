@@ -81,6 +81,8 @@ public sealed class SpaceSky
     /// <summary>The place's sun and gas, for whoever wants to match them.</summary>
     public SunLook Sun { get; init; } public GasLook Gas { get; init; }
     public StarsLook Stars { get; set; } = new();
+    /// <summary>The place draws its whole sky itself (<see cref="SkyPlace"/>): no far sky, no stars, no planets of the common kind.</summary>
+    public bool Own { get; set; }
     /// <summary>The colour of the far sky in a direction (normalised, y below 0), as light: 0.002 is nearly black, 0.02 a faint cloud, 0.1 a bright one. Null: faint clouds in the gas's colours with dark lanes. It is asked four
     /// million times on several threads: it may use nothing but its argument and <see cref="SpaceNoise"/>.</summary>
     public Func<Vector3, Vector3> Far { get; set; }
