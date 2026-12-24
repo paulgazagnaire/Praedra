@@ -26,6 +26,8 @@ public static class SpaceShips
         public (string Kind, Vector3 At)[] Turrets;
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
+        /// <summary>The hull's faces, three corners each, in metres from its middle, without its smallest parts: to find where a shell strikes it.</summary>
+        public Vector3[] Skin;
         public Vector4[] DarkFrom, DarkTo; public Vector2 Hot; public Vector4 Paint;
         public float Length => Size.Z;
         /// <summary>How wide its wake is on the gas (units).</summary>
@@ -67,6 +69,7 @@ public static class SpaceShips
             k.Meshes[l] = new ArrayMesh();
             foreach (var p in parts) Add(k.Meshes[l], p, l == 0 ? p.Idx : p.Lods[l - 1], mid);
         }
+        k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
         k.Hull = new ShaderMaterial { Shader = SpaceLook.Shader("space_hull") }; k.Lit = new ShaderMaterial { Shader = SpaceLook.Shader("space_lit") };
         foreach (var m in k.Meshes) for (int s = 0; s < m.GetSurfaceCount(); s++) m.SurfaceSetMaterial(s, m.SurfaceGetName(s) == "lit" ? k.Lit : k.Hull);
@@ -156,6 +159,36 @@ public static class SpaceShips
         for (int i = 0; i < rows; i++) foreach (int s in new[] { -1, 1 })
             l.Add((i % 2 == 0 ? "heavy" : "ciws", new Vector3(s * k.Size.X * 0.36f, k.Size.Y * 0.28f, -k.Length * (0.38f - 0.7f * i / Math.Max(1, rows - 1)))));
         return l.ToArray();
+    }
+
+    static readonly Dictionary<(string, int, int), Vector3> _struck = new();
+
+    /// <summary>Where on its hull a shell strikes: z metres astern of the middle, coming from there (a direction in the ship's own axes). rough: near enough for one slug of a burst (to a fiftieth of the length).</summary>
+    public static Vector3 Strike(this Kind k, float z, Vector3 from, bool rough = false)
+    {
+        from = new Vector3(from.X, Math.Max(from.Y, 0) + 0.42f * new Vector2(from.X, from.Z).Length(), from.Z).Normalized(); // it comes in a little from above, so that what it does can be seen
+        if (rough)
+        {
+            int a = Mathf.PosMod((int)MathF.Round(Mathf.Atan2(from.X, from.Z) / Mathf.Tau * 24), 24), b = (int)MathF.Round(z / k.Length * 50); float w = a * Mathf.Tau / 24, flat = new Vector2(from.X, from.Z).Length();
+            lock (_struck) { if (_struck.TryGetValue((k.Name, a, b), out var known)) return known; var p = Cast(k, b * k.Length / 50, new Vector3(Mathf.Sin(w) * flat, from.Y, Mathf.Cos(w) * flat).Normalized()); return _struck[(k.Name, a, b)] = p; }
+        }
+        return Cast(k, z, from);
+    }
+
+    static Vector3 Cast(Kind k, float z, Vector3 from)
+    {
+        z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0), new(0, 0, 0.02f), new(0, 0, -0.02f)]; var s = k.Skin;
+        foreach (var o in tries)
+        {
+            var at = new Vector3(o.X * k.Size.X, o.Y * k.Size.Y, z + o.Z * k.Length); float best = -1e9f; // how far up the way it came: the first face it meets
+            for (int t = 0; t < s.Length; t += 3)
+            {
+                Vector3 a = s[t], e = s[t + 1] - a, f = s[t + 2] - a, p = from.Cross(f); float det = e.Dot(p); if (det is < 1e-6f and > -1e-6f) continue; float inv = 1 / det; var q = at - a; float u = q.Dot(p) * inv; if (u < 0 || u > 1) continue;
+                var r = q.Cross(e); float v = from.Dot(r) * inv; if (v < 0 || u + v > 1) continue; float far = f.Dot(r) * inv; if (far > best) best = far;
+            }
+            if (best > -k.Length) return at + from * best;
+        }
+        var near = new Vector3(0, 0, z); float least = 1e9f; foreach (var v in s) { float d = v.DistanceSquaredTo(new Vector3(0, 0, z)); if (d < least) { least = d; near = v; } } return near;
     }
 
     // A ship swaps to the model with small parts left out when it gets shorter than this on a screen 1,080 pixels high (as ShipModels.FarPixels, but earlier:

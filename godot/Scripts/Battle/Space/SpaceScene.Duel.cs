@@ -18,7 +18,7 @@ public partial class SpaceScene
 
     void Fly(SpaceShip s, float t)
     {
-        const float U = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float power = fl.Main(t), on = fl.Burning(t), part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
+        const float U = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float power = fl.Main(t) * s.Power * s.Shown, on = power > 0 ? fl.Burning(t) : -1, part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
         var (_, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (0, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f); var f = s.Forward;
         float light = on < 0 ? 0 : power * (0.8f + 0.7f * flare); s.Hull.SetShaderParameter("engines_on", light); s.Lit.SetShaderParameter("engines_on", on < 0 ? 0 : 0.35f + 0.65f * power);
         if (on >= 0)
