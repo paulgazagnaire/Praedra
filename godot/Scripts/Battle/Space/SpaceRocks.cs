@@ -130,18 +130,19 @@ public static class SpaceRocks
         foreach (var k in need) Mesh(k.Shape, k.Stretch, k.Item3);
     }
 
-    /// <summary>Specks and pebbles, 8 to 65 m, strewn over the whole field and a little beyond, thicker towards the middle. Never inside a ship.
+    /// <summary>Specks and pebbles, 8 to 65 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
-    public static List<MultiMeshInstance3D> Specks(int count, Material mat, Func<Vector3, bool> taken, float reach = 190f, float upTo = 18f, float scale = 1f)
+    public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
     {
         var r = SpaceLook.Rng(5); var sets = new List<(int shape, int detail, List<Transform3D> list)>();
         foreach (int s in new[] { 101, 102, 103 }) { sets.Add((s, 1, new())); sets.Add((s, 3, new())); }
+        int inner = (int)(dense * Mathf.Pi * near * near), count = inner + (int)(dense * 0.36f * Mathf.Pi * (reach * reach - near * near));
         for (int i = 0; i < count; i++)
         {
             Vector3 p = default;
             for (int k = 0; k < 20; k++)
             {
-                double a = r() * Math.Tau, d = reach * Math.Pow(r(), 0.62);
+                double a = r() * Math.Tau, d = i < inner ? near * Math.Sqrt(r()) : near + (reach - near) * Math.Pow(r(), 1.25);
                 p = new Vector3((float)(d * Math.Cos(a)), SpaceLook.GasY / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
                 if (!taken(p * SpaceLook.Unit)) break;
             }

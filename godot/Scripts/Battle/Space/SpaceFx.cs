@@ -18,7 +18,7 @@ public partial class SpaceFx : MultiMeshInstance3D
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
     }
 
-    public void Begin() => _n = 0;
+    public void Begin(float clock) { _n = 0; _mat.SetShaderParameter("clock", clock % 1000); }
     public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
 
     void Put(Vector3 at, Vector3 along, float w0, float w1, Vector3 c, float a, float kind, float seed, float z, float soft)

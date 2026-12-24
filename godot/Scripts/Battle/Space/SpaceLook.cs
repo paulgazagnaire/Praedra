@@ -50,10 +50,9 @@ public static class SpaceLook
 
     // ---------------------------------------------------------------- noise pictures
 
-    static ImageTexture _gas, _noise, _rock;
+    static ImageTexture _gas, _noise;
     public static ImageTexture GasMap => _gas ??= Picture(2048, MakeGas());
     public static ImageTexture Noise => _noise ??= Picture(512, MakeNoise());
-    public static ImageTexture RockSkin => _rock ??= Picture(1024, MakeRock());
 
     static ImageTexture Picture(int n, byte[] rgba)
     {
@@ -62,7 +61,7 @@ public static class SpaceLook
         return ImageTexture.CreateFromImage(im);
     }
 
-    static float Hash(int x, int y, int seed)
+    internal static float Hash(int x, int y, int seed)
     {
         uint h = unchecked((uint)(x * 374761393 + y * 668265263 + seed * 1274126177));
         h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16;
@@ -70,7 +69,7 @@ public static class SpaceLook
     }
 
     /// <summary>Smooth value noise that repeats after px by py cells.</summary>
-    static float Value(float x, float y, int px, int py, int seed)
+    internal static float Value(float x, float y, int px, int py, int seed)
     {
         float fx = MathF.Floor(x), fy = MathF.Floor(y); int xi = (int)fx, yi = (int)fy; float u = x - fx, v = y - fy;
         u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10);
@@ -138,34 +137,6 @@ public static class SpaceLook
                 d[i * 4 + 1] = B(Wide((Value(u * 64, v * 64, 64, 64, 21) * 0.6f + Value(u * 128, v * 128, 128, 128, 22) * 0.8f + Value(u * 256, v * 256, 256, 256, 23)) / 2.4f));
                 d[i * 4 + 2] = B(Wide((Value(u * 5, v * 128, 5, 128, 31) + Value(u * 9, v * 256, 9, 256, 32) * 0.9f + Value(u * 18, v * 256, 18, 256, 33) * 0.6f) / 2.5f));
                 d[i * 4 + 3] = B(scr[i]);
-            }
-        });
-        return d;
-    }
-
-    /// <summary>The skin of an asteroid: slope across, slope along, height, mottling.</summary>
-    static byte[] MakeRock()
-    {
-        const int N = 1024; var h = new float[N * N]; var d = new byte[N * N * 4];
-        Parallel.For(0, N, y =>
-        {
-            for (int x = 0; x < N; x++)
-            {
-                float u = x / (float)N, v = y / (float)N;
-                float w = Layers(u * 4, v * 4, 4, 4, 4, 41) - 0.5f, q = Layers(u * 4, v * 4, 4, 4, 4, 42) - 0.5f;
-                float ridge = 1 - MathF.Abs(2 * Layers(u * 5 + 1.4f * w, v * 5 + 1.4f * q, 5, 5, 6, 43) - 1);
-                float lump = Layers(u * 9 + 1.0f * q, v * 9, 9, 9, 7, 44);
-                h[y * N + x] = 0.55f * ridge * ridge + 0.45f * lump;
-            }
-        });
-        Parallel.For(0, N, y =>
-        {
-            for (int x = 0; x < N; x++)
-            {
-                float c = h[y * N + x], sx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], sy = h[(y + 1) % N * N + x] - h[(y + N - 1) % N * N + x];
-                int i = (y * N + x) * 4; const float K = N / 2f * 0.030f;
-                d[i] = B(0.5f + 0.5f * Math.Clamp(sx * K, -1, 1)); d[i + 1] = B(0.5f + 0.5f * Math.Clamp(sy * K, -1, 1));
-                d[i + 2] = B((c - 0.25f) * 1.7f); d[i + 3] = B((Layers(x / 64f, y / 64f, 16, 16, 5, 45) - 0.5f) * 1.8f + 0.5f);
             }
         });
         return d;

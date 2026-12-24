@@ -14,6 +14,6 @@ void vertex() {
 }
 void fragment() {
 	float d = abs(v_across), w = v_half * 2.0 - 10.0;
-	ALBEDO = given(added(colour * COLOR.a * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.15 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0));
+	ALBEDO = given_on(colour * COLOR.a * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.15 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
 	ALPHA = 0.0;
 }
