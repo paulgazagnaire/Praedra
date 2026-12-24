@@ -88,7 +88,7 @@ public partial class SpaceCommand
         _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse("Choose a ship first", _mouse); return; }
         foreach (var o in orders)
         {
-            _host.Give(o); Given++; if (o.Kind == Rules.SpaceOrderKind.Behaviour) continue; _given[o.Ship] = _view.Tick; _newest[o.Ship] = o; _held.Remove(o.Ship); if (_shown?.Ways.FirstOrDefault(w => Same(w.Order, o)) is { Plan: not null } way) _held[o.Ship] = way; if (_noses.TryGetValue(o.Ship, out float nose)) _lie[o.Ship] = nose; else _lie.Remove(o.Ship); _sent[o.Ship] = _real; // what was on the screen at the click stays there
+            _host.Give(o); Given++; if (_grip == Grip.None || _backing) Did(o.Kind switch { Rules.SpaceOrderKind.Attack => "attack", Rules.SpaceOrderKind.Escort => "escort", Rules.SpaceOrderKind.Back => "back", Rules.SpaceOrderKind.Move => o.Points.Length > 1 ? "more" : "move", _ => "" }); if (o.Kind == Rules.SpaceOrderKind.Behaviour) continue; _given[o.Ship] = _view.Tick; _newest[o.Ship] = o; _held.Remove(o.Ship); if (_shown?.Ways.FirstOrDefault(w => Same(w.Order, o)) is { Plan: not null } way) _held[o.Ship] = way; if (_noses.TryGetValue(o.Ship, out float nose)) _lie[o.Ship] = nose; else _lie.Remove(o.Ship); _sent[o.Ship] = _real; // what was on the screen at the click stays there
             if (!o.Points.IsEmpty) _rings.Add((SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), _real, false, -1)); else if (o.Target >= 0) _rings.Add((default, _real, o.Kind == Rules.SpaceOrderKind.Attack, o.Target));
         }
         _backing = false;
@@ -194,7 +194,7 @@ public partial class SpaceCommand
         }
         foreach (var m in _view.Marks) // an enemy that went out of sight: where it was then
         {
-            var at = Place(m.Motion); var line = SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)); _over.Line(line, Foe * 0.30f, 1.1f, true); Say(Screen(at) + new Vector2(0, 32), $"{m.Class.Name}, seen {Math.Max(0, (_view.Tick - m.Tick) / 10)} s ago", new Color(Orange, 0.75f));
+            var at = Place(m.Motion); var line = SpaceOutline.Of(SpaceShips.Get(m.Class.Name), Pose(at, Deg(m.Motion.H)), Towards(at)); _over.Line(line, Foe * 0.30f, 1.1f, true); Say(Screen(at) + new Vector2(0, 32), $"{m.Class.Name}, seen {Math.Max(0, (_view.Tick - m.Tick) / 10)} s ago", Orange);
         }
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
         _ink.End(); _over.End();

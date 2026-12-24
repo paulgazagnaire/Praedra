@@ -53,8 +53,8 @@ public partial class SpaceCommand
         var local = _s.Cam.GlobalTransform.AffineInverse() * at; if (local.Z < local.Length() * -0.2f) return Screen(at); var size = GetViewportRect().Size; var d = at - _eye.Look; float turn = Mathf.DegToRad(_eye.Turn); return size / 2 + new Vector2(d.X * Mathf.Cos(turn) - d.Z * Mathf.Sin(turn), d.Z * Mathf.Cos(turn) + d.X * Mathf.Sin(turn)).Normalized() * size.Length() * 2;
     }
 
-    /// <summary>The mark under the pointer; a click on it brings the camera there.</summary>
-    int EdgeAt(Vector2 p) { int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); return i < 0 ? -1 : _edge[i].Ship; }
+    /// <summary>The mark under the pointer; a click on it brings the camera there. The end of a way, its arrow and its waypoints go first: a hand that reaches for them means them.</summary>
+    int EdgeAt(Vector2 p) { if (_edge.Count == 0 || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); return i < 0 ? -1 : _edge[i].Ship; }
 
     void DrawEdge(Overlay on)
     {

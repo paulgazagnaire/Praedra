@@ -65,24 +65,24 @@ public partial class BattleSetupScreen : Control
         // the title, Play and the way back stay at the top, always in view
         var head = Ui.HBox(12);
         head.AddChild(Ui.Label("Battle test mode", null, Look.Text, 32, wrap: false));
-        var blurb = Ui.Label("The played space battle on its own. Pick a battle, then Play.", null, Look.Muted, 14);
+        var blurb = Ui.Label("The new battle opens a page of its own. All settings below are for the old battle.", null, Look.Muted, 14);
         blurb.SizeFlagsVertical = SizeFlags.ShrinkCenter;
         blurb.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         head.AddChild(blurb);
         // a side of squadrons only is allowed, but somebody must bring a ship (m7-battle-tactical §13.1)
         bool ok = _s.ShipTotal(Side.Hand) + _s.SquadronTotal(Side.Hand) > 0 && _s.ShipTotal(Side.Collective) + _s.SquadronTotal(Side.Collective) > 0
             && _s.ShipTotal(Side.Hand) + _s.ShipTotal(Side.Collective) > 0;
-        var go = Ui.Button("Play", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs a ship or a squadron, and one side a ship.", "Primary", !ok);
+        // the new battle first and big: that is what this page is for now (57-played-by-hand, point 14)
+        var door = Ui.Button("The new battle", () => NewBattle?.Invoke(), "Free flight, rocks to hide behind."); door.CustomMinimumSize = new Vector2(320, 64); door.AddThemeFontSizeOverride("font_size", 32); Lit(door, Ui.You); head.AddChild(door);
+        var go = Ui.Button("The old battle", () => Fight?.Invoke(_s.Copy()), ok ? "Start this battle." : "Each side needs a ship or a squadron, and one side a ship.", "", !ok);
         go.CustomMinimumSize = new Vector2(220, 52);
         go.AddThemeFontSizeOverride("font_size", 22);
-        if (ok) Lit(go, Ui.You);
         head.AddChild(go);
-        var door = Ui.Button("The new battle", () => NewBattle?.Invoke(), "The new space battle: four ships, free flight, rocks to hide behind (Scripts/Battle/Space)."); door.CustomMinimumSize = new Vector2(220, 52); door.AddThemeFontSizeOverride("font_size", 22); Lit(door, Ui.You); head.AddChild(door);
         head.AddChild(Ui.Button("Main menu", () => Back?.Invoke()));
         _root.AddChild(head);
 
         // the battle: three cards, the picked one lit
-        _root.AddChild(Ui.Label("Pick a battle", null, Look.Text, 16, wrap: false));
+        _root.AddChild(Ui.Label("Pick an old battle", null, Look.Text, 16, wrap: false));
         var cards = Ui.HBox(12);
         foreach (var (name, line) in Cards) cards.AddChild(Card(name, line));
         _root.AddChild(cards);

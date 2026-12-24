@@ -286,7 +286,7 @@ public partial class FirstFiveFilm : CanvasLayer
         // seed runs (Admiral on #610: First battle across 10 seeds): the same preset on field and battle seed N
         if (int.TryParse(System.Environment.GetEnvironmentVariable("FIRST_FIVE_SEED"), out int seedN) && Screen() is BattleSetupScreen setupScreen)
         { setupScreen.FfSeed(seedN); Log($"SEED RUN: field and battle seed {seedN}"); }
-        await ClickButton("Play", "LEFT CLICK Play (nothing changed)");
+        await ClickButton("The old battle", "LEFT CLICK The old battle (nothing changed)");
         await Frames(20); _lastScreen = Screen();
 
         var b = Battle;
@@ -390,7 +390,7 @@ public partial class FirstFiveFilm : CanvasLayer
         if (!await ClickButton("Defend", "LEFT CLICK the switch 'You: Defend'")) return;
         await Frames(10); _lastScreen = Screen();
         await Shot("after picking Defend");
-        await ClickButton("Play", "LEFT CLICK Play");
+        await ClickButton("The old battle", "LEFT CLICK The old battle");
         await Frames(20); _lastScreen = Screen();
         var d = Battle;
         if (d == null) return;

@@ -14,12 +14,15 @@ trial() { local name=$1; shift; (cd "$work/godot" && screen timeout 900 "$godot"
 # up to three at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way
 beside() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; trial "$@" & sleep 5; }
 for r in $(seq $runs); do
-  beside "orders-$r" orders from=86 "dice=$r"
+  beside "orders-$r-a" orders from=86 pads=0 "dice=$r"; beside "orders-$r-b" orders from=86 pads=1 "dice=$r"
   beside "choose-$r" choose "dice=$r"
   beside "grab-$r-a" grab from=60 first=0 last=34 "dice=${r}1"; beside "grab-$r-b" grab from=60 first=34 last=67 "dice=${r}2"; beside "grab-$r-c" grab from=60 first=67 last=100 "dice=${r}3"
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
+  beside "seen-$r" seen "seed=$r" "dice=$r"
+  beside "contact-$r" contact "seed=$r"
+  beside "quick-$r" quick "seed=$r" "dice=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }

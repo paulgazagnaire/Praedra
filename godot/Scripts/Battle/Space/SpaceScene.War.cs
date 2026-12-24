@@ -31,7 +31,8 @@ public partial class SpaceScene
     public int OnlyShot;
 
     /// <summary>The two halves of a ship that has blown up.</summary>
-    sealed class Wreckage { public SpaceShip S; public float Cut = float.NaN; public Node3D[] Half = new Node3D[2]; public ShaderMaterial[] Hull = new ShaderMaterial[2], Lit = new ShaderMaterial[2]; }
+    static readonly Vector3 NoSide = new(0.70f, 0.74f, 0.78f);
+    sealed class Wreckage { public SpaceShip S; public bool Dead; public float Cut = float.NaN; public Node3D[] Half = new Node3D[2]; public ShaderMaterial[] Hull = new ShaderMaterial[2], Lit = new ShaderMaterial[2]; }
 
     static readonly Vector3 PaleShield = new(0.62f, 0.90f, 1.12f), PulseLight = new(0.5f, 0.75f, 1f), Hot = new(7.5f, 7.4f, 7.0f);
 
@@ -206,7 +207,7 @@ public partial class SpaceScene
     /// <summary>What the fight has done to a ship: scars, dark sections, smoke, fires, engines that stutter (checks H3, L14), the ripple over its shield and the flicker when that fails (H2), how much of it is in sight.</summary>
     void State(SpaceShip s, float t)
     {
-        const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = _war.Shown(i, Math.Min(t, fl.Dead - 0.01f)), dying = die == null ? -1 : t - die.At;
+        const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = Math.Max(s.Least, _war.Shown(i, Math.Min(t, fl.Dead - 0.01f))), dying = die == null ? -1 : t - die.At;
         s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         // scars: the newest sixteen
         int n = 0; var wounds = _war.Wounds[i]; for (int k = wounds.Count - 1; k >= 0 && n < 16; k--) { var w = wounds[k]; if (w.At > t) continue; float age = t - w.At; _scars[n] = new Vector4(w.Local.X / U, w.Local.Y / U, w.Local.Z / U, w.Wide * 0.20f / U * Soft(0, 0.3f, age)); _scarHeat[n++] = MathF.Exp(-age / 2.6f); }
@@ -302,7 +303,7 @@ public partial class SpaceScene
     /// <summary>The burst that breaks a ship in two, and its halves (checks L16, L18 to L20).</summary>
     void Wreck(Wreckage w, float t)
     {
-        var s = w.S; var die = _war.Dies[s.Index]; float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; if (w.Cut != die.Cut) { w.Cut = die.Cut; foreach (var m in w.Hull.Concat(w.Lit)) m.SetShaderParameter("cut", die.Cut / SpaceLook.Unit); } float len = s.Kind.Length, wide = die.Wide; int seed = s.Index * 71 + 29;
+        var s = w.S; var die = _war.Dies[s.Index]; bool dead = die != null && t >= die.At; if (dead != w.Dead) { w.Dead = dead; foreach (var m in new[] { s.Hull, s.Lit, w.Hull[0], w.Hull[1], w.Lit[0], w.Lit[1] }) m.SetShaderParameter("grey_as", dead ? NoSide : GreyAs(s.You)); } /* in the order view a wreck is nobody's any more */ float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; if (w.Cut != die.Cut) { w.Cut = die.Cut; foreach (var m in w.Hull.Concat(w.Lit)) m.SetShaderParameter("cut", die.Cut / SpaceLook.Unit); } float len = s.Kind.Length, wide = die.Wide; int seed = s.Index * 71 + 29;
         for (int h = 0; h < 2; h++)
         {
             var at = HalfAt(s, die, h, t); w.Half[h].Transform = at; var m = w.Hull[h]; m.SetShaderParameter("glow_edge", 0.7f * MathF.Exp(-age / 3.5f)); m.SetShaderParameter("burnt", 0.6f + 0.25f * Soft(0, 4, age)); m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_n", 0);

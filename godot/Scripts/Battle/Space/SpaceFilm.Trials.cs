@@ -51,15 +51,15 @@ public partial class SpaceFilm
     IEnumerable<int> Orders()
     {
         string[] rows = ["move", "attack", "escort", "waypoint more", "waypoint gone", "facing", "end dragged", "waypoint dragged", "stop", "back up", "behaviour"];
-        foreach (bool pad in new[] { false, true }) for (int n = 0; n < 40; n++)
+        foreach (bool pad in F("pads", 2) switch { 0 => [false], 1 => [true], _ => new[] { false, true } }) for (int n = (int)F("first", 0); n < (int)F("last", 40); n++)
         {
-            string row = rows[n % rows.Length], name = (pad ? "trackpad, " : "mouse, ") + row; bool running = n / rows.Length % 2 == 1; if (_c.Paused == running) Hit(Key.Space); yield return 0;
+            string row = rows[n % rows.Length], name = (pad ? "trackpad, " : "mouse, ") + row; bool running = n / rows.Length % 2 == 1; yield return 0; yield return 0; if (_c.Paused == running) Hit(Key.Space); yield return 0; yield return 0; // the last space bar has to have arrived before this one is thought about
             int ship = Own(n % 2), other = Own(1 - n % 2); if (Mine().Count() < 2) { Check(name, false, "a ship of the player is gone: take another seed"); yield break; }
             if (row == "attack" && !Foes().Any()) { Check(name, false, "no enemy in sight: take another moment"); continue; }
             int on = row == "attack" ? Foes().ElementAt(n % Foes().Count()) : row == "escort" ? other : -1; for (int k = 0; k < 30; k++) { Over(Middle(), Any(6000, 14000), Any(-180, 180)); foreach (int i in Wait(0.2f)) yield return i; if (on < 0 || Clear(Spot(on)) && _c.Nearest(Spot(on)) == on) break; } // a ship under a panel or behind another one is no fair target
             if (pad && on < 0) { foreach (int i in Pinch(Any(0.8f, 1.25f), 0.2f)) yield return i; foreach (int i in Pan(new Vector2(Any(-6, 6), Any(-6, 6)), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; }
             foreach (int i in Choose(ship)) yield return i; if (_c.Chosen.Count != 1 || _c.Chosen[0] != ship) { Check(name, false, "the ship was not chosen by its number"); continue; }
-            Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour; int count = 0; string why = null; int foe = -1;
+            Vector3 goal = default; Rules.SpaceBehaviour? was = View.Ship(ship).Behaviour; int count = 0; int foe = -1;
             if (row is "waypoint more" or "waypoint gone" or "facing" or "end dragged" or "waypoint dragged") // these need a way to work on
             {
                 var a = Free(); foreach (int i in Go(() => a, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
@@ -70,7 +70,7 @@ public partial class SpaceFilm
             switch (row)
             {
                 case "move": { var p = Free(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; break; }
-                case "attack": foe = on; foreach (int i in Go(On(foe), go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
+                case "attack": { foe = on; foreach (int i in Go(On(foe), go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break; }
                 case "escort": foreach (int i in Go(On(other), go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
                 case "waypoint more": { count = _c.PointsAt(ship).Length; Shift(true); var p = Free(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; Shift(false); break; }
                 case "waypoint gone": count = _c.PointsAt(ship).Length; foreach (int i in Go(() => _c.PointsAt(ship)[0], go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
@@ -98,7 +98,7 @@ public partial class SpaceFilm
                 "back up" => o?.Kind == Rules.SpaceOrderKind.Back && Apart(o.Points[^1], goal) < near,
                 _ => s.Behaviour != was,
             };
-            Check(name, good, $"{(running ? "running" : "standing still")}, {_c.Eye.Across:0} m across, ship {ship}: wanted ({goal.X:0},{-goal.Z:0}) {why}, got {told}; refused: {_c.Refused ?? "no"}");
+            Check(name, good, $"{(running ? "running" : "standing still")}, {_c.Eye.Across:0} m across, ship {ship}: wanted ({goal.X:0},{-goal.Z:0}), got {told}; refused: {_c.Refused ?? "no"}");
         }
         static float Toward(Vector3 a, Vector3 b) => Mathf.Atan2(b.X - a.X, -(b.Z - a.Z));
     }

@@ -22,7 +22,7 @@ public partial class SpaceCommand : Control
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
-    const int Side = 0; // the Hand
+    const int Side = 0; const float HelpHigh = 130; // the Hand; two lines of help and a name over them, at 810 high
     SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
@@ -50,7 +50,9 @@ public partial class SpaceCommand : Control
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { var lead = new Rules.SimpleEnemy(Side); _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought) { foreach (var o in lead.Think(_view)) _host.Give(o); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
-        _s.Turn = 0; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length; _eye.Set(mid + Vector3.Forward * 1000, SpaceEye.Fighting, 0);
+        _s.Turn = 0; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
+        // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)
+        var last = _s.Ships.Where(s => s.You).MaxBy(s => s.Flight.Place(_clock).Z); var size = GetViewportRect().Size; float up = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), room = (size.Y / 2 - HelpHigh * Tall) * SpaceEye.Fighting / size.X / up * 0.92f - last.Kind.Length * 0.6f; mid.Z = Math.Max(mid.Z, last.Flight.Place(_clock).Z - room); _eye.Set(mid, SpaceEye.Fighting, 0);
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
@@ -72,9 +74,12 @@ public partial class SpaceCommand : Control
         if (!_ready) { Load((float)delta); if (!_ready) return; }
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) throw new InvalidOperationException("the battle's own thread broke: " + _host.Broken.Message, _host.Broken);
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); Run(dt); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; Appear(dt); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
         Pointing(dt); Cost(3); if (!Over && _page == null) Ask(); Cost(4); DrawOrders(); Cost(5); Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
+
+    /// <summary>An enemy fades in with the battle's clock. When the battle stops in that second, it goes on appearing all the same: it is in sight, so it can be seen and pointed at.</summary>
+    void Appear(float dt) { foreach (var s in _s.Ships) s.Least = _view.Ship(s.Index) == null || s.You ? 0 : _host.Paused ? Math.Min(1, Math.Max(s.Shown, s.Least) + dt) : s.Shown > s.Least ? 0 : s.Least; }
 
     /// <summary>What a picture costs on the main thread, in milliseconds: the battle's news, the scene, the pointer, the question, the lines, the lists; on average and at most.</summary>
     public string Costs => string.Join(", ", new[] { "news", "scene", "pointer", "question", "lines", "lists" }.Select((n, i) => $"{n} {_sum[i] / Math.Max(1, _many):0.0} ({_most[i]:0.0})")) + $"; longest step {_host.LongestStep:0} ms, longest answer {_host.LongestAnswer:0} ms";
@@ -92,7 +97,7 @@ public partial class SpaceCommand : Control
     {
         if (ByHand > 0)
         {
-            for (int i = 0; i < 3 && (i == 0 || _host.More); i++) _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } Take(); return;
+            for (int i = 0; i < 3 && (i == 0 || _host.More); i++) _host.Work(false); if (!_host.Paused) { _clock += dt; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null) { _host.Work(true); Take(); } } else _clock = Math.Max(_clock, Math.Min(_clock + dt, _view.Tick * SpaceLog.Tenth)); Take(); return; // a battle that stands is drawn as it stands: an enemy of this very tick too
         }
         Take(); float edge = _view.Tick * SpaceLog.Tenth, goal = edge + Math.Clamp((float)(_host.Ran - _beat) * _host.Speed - 0.03f, 0, Slack); // a tick that comes late: the ships go on along their ways for a moment, then the picture waits for the battle
         if (_host.Paused) { _clock = _clock > edge ? _clock : Math.Min(edge, _clock + dt * _host.Speed); return; }
@@ -109,6 +114,7 @@ public partial class SpaceCommand : Control
         while (_host.Taken(out var way)) Took(way);
     }
 
+    readonly Dictionary<int, int> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); // whose shells are on their way, and what each ship has done so far (thousandths): as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); }
@@ -118,7 +124,8 @@ public partial class SpaceCommand : Control
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
-                case Rules.TurnLanded { Hits: > 0, Target: >= 0 } h: _hit[h.Target] = h.Tick; break;
+                case Rules.TurnFired { Ship: >= 0 } f: _shotBy[f.N] = f.Ship; break;
+                case Rules.TurnLanded l: if (_shotBy.Remove(l.N, out int by)) _dealt[by] = _dealt.GetValueOrDefault(by) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) _hit[l.Target] = l.Tick; break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
         foreach (var e in events) Tell(e);
@@ -131,7 +138,7 @@ public partial class SpaceCommand : Control
         _grey = Mathf.MoveToward(_grey, _host.Paused ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet("space_grey", _s.Calm);
     }
 
-    public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; _begun = true; }
+    public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;

@@ -12,7 +12,7 @@ public sealed class SpaceShip
     /// <summary>Its own way out of a battle log; null: it lies at Home and sways.</summary>
     public SpaceFlight Flight; public ShaderMaterial Hull, Lit;
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
-    public int Index = -1; public float Shown = 1, Power = 1;
+    public int Index = -1; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     public Vector3 Forward => -Node.Basis.Z.Normalized();
     public Vector3 World(Vector3 local) => Node.Transform * local;
     /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
@@ -82,6 +82,8 @@ public partial class SpaceScene : Node3D
     /// <summary>All of a battle's scene that takes long to work out: shadows, stone, clouds, gas, ship models.</summary>
     public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceCloud.Block Cloud, SpaceFlight[] Flights, SpaceWar War);
     static readonly object OneBake = new();
+    /// <summary>The field of the last battle: "Again" is the same rocks, and they take ten of its twelve seconds.</summary>
+    static (List<SpaceRocks.Rock> Rocks, (Vector3, Vector3)[] Cloud, float Coarse, float Hard, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceCloud.Block Block)? _field;
     /// <summary>How far the work on the other thread is, 0 to 1: for a loading picture.</summary>
     public static volatile float Baking;
 
@@ -95,7 +97,11 @@ public partial class SpaceScene : Node3D
             var clock = System.Diagnostics.Stopwatch.StartNew(); var said = new System.Text.StringBuilder("ready after"); Baking = 0; void Say(string what) { said.Append($" {what} {clock.ElapsedMilliseconds}"); Baking = what switch { "gas" => 0.2f, "planet" => 0.25f, "haze" => 0.3f, "ships" => 0.35f, "rocks" => 0.9f, "cloud" => 0.97f, _ => 1 }; }
             _ = SpaceLook.GasMap; _ = SpaceLook.Noise; _ = SpaceBurst.Billows; Say("gas"); _ = SpaceBake.Planet; Say("planet"); if (place.Walled) SpaceEdge.Prepare(); Say("haze");
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
-            SpaceRocks.Prepare(place.Rocks); var (shade, skins) = SpaceBake.Rocks(place.Rocks); Say("rocks"); var cloud = place.Cloud.Length == 0 ? null : SpaceCloud.Make(place.Cloud, place.Coarse, place.Hard); Say("cloud");
+            if (log == null || _field is not { } kept || !kept.Rocks.SequenceEqual(place.Rocks) || !kept.Cloud.SequenceEqual(place.Cloud) || kept.Coarse != place.Coarse || kept.Hard != place.Hard)
+            {
+                SpaceRocks.Prepare(place.Rocks); var made = SpaceBake.Rocks(place.Rocks); Say("rocks"); kept = (place.Rocks, place.Cloud, place.Coarse, place.Hard, made.Item1, made.Item2, place.Cloud.Length == 0 ? null : SpaceCloud.Make(place.Cloud, place.Coarse, place.Hard)); if (log != null) _field = kept;
+            }
+            var (_, _, _, _, shade, skins, cloud) = kept; Say("cloud");
             var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return new Baked(place, log, shade, skins, cloud, flights, war);
         }
@@ -180,11 +186,13 @@ public partial class SpaceScene : Node3D
         Join(ship, root, lines);
     }
 
+    /// <summary>In the order view yours are blue, enemies orange (check O3).</summary>
+    static Vector3 GreyAs(bool you) => you ? new(0.50f, 0.95f, 1.75f) : new(1.85f, 0.72f, 0.36f);
     /// <summary>A ship of a log. Its engines burn by themselves, so it needs materials of its own.</summary>
     void Enter(SpaceLog log, int i, SpaceFlight flight)
     {
         var s = log.Ships[i]; var k = SpaceShips.Get(s.Class); var hull = (ShaderMaterial)k.Hull.Duplicate(); var lit = (ShaderMaterial)k.Lit.Duplicate();
-        lit.SetShaderParameter("long_half", k.Length / SpaceLook.Unit / 2); foreach (var m in new[] { hull, lit }) m.SetShaderParameter("grey_as", s.Hand ? new Vector3(0.50f, 0.95f, 1.75f) : new Vector3(1.85f, 0.72f, 0.36f)); // in the order view yours are blue, enemies orange (check O3)
+        lit.SetShaderParameter("long_half", k.Length / SpaceLook.Unit / 2); foreach (var m in new[] { hull, lit }) m.SetShaderParameter("grey_as", GreyAs(s.Hand));
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 

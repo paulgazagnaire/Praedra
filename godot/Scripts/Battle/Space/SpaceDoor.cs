@@ -19,10 +19,11 @@ public partial class SpaceDoor : Control
         var all = classes.GroupBy(c => c).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
     }
 
+    const string ForTests = "three-rocks"; // our own test field: no fight for a player
     public static (string Name, string You, string Foe, int Rocks)[] SetUps(string data)
     {
         string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var t = CsvTable.Load(System.IO.Path.Combine(design, Rules.SpaceScene.File)); var names = Enumerable.Range(0, t.RowCount).Select(r => t.Get(r, "scene").Trim()).Distinct();
-        return names.Select(n => { var s = Rules.SpaceScene.Load(design, n); string Of(int side) => Who(s.Ships.Where(q => rules[q.Class].Side == side).OrderByDescending(q => rules[q.Class].LengthMm).Select(q => q.Class)); return (n, Of(0), Of(1), s.Rocks.Length); }).ToArray();
+        return names.Where(n => n != ForTests).Select(n => { var s = Rules.SpaceScene.Load(design, n); string Of(int side) => Who(s.Ships.Where(q => rules[q.Class].Side == side).OrderByDescending(q => rules[q.Class].LengthMm).Select(q => q.Class)); return (n, Of(0), Of(1), s.Rocks.Length); }).ToArray();
     }
 
     /// <summary>One set-up: yours in blue against theirs in orange.</summary>

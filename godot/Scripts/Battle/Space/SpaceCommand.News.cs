@@ -57,30 +57,37 @@ public partial class SpaceCommand
     void End()
     {
         if (!Over || _card != null || _clock < _view.Result.Tick * SpaceLog.Tenth + EndWaits) return; var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(620, 0) }; box.AddThemeConstantOverride("separation", 0);
+        var box = new VBoxContainer { CustomMinimumSize = new Vector2(700, 0) }; box.AddThemeConstantOverride("separation", 0);
         box.AddChild(Room(Look.Words(won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", 48, won ? Ui.You : r.Winner < 0 ? Look.Text : Orange), 12, 0));
         string why = r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
         box.AddChild(Room(Look.Words($"{why} It took {Long(r.Tick * SpaceLog.Tenth)}.", Letters, Look.Muted), 0, 12));
+        box.AddChild(Line(null, "", Look.Muted, "", Look.Muted, "Damage done", Look.Muted));
         foreach (var s in _log.Ships.OrderByDescending(s => s.Hand).ThenByDescending(s => s.Length))
         {
             var now = _view.Ship(s.Id); var dead = _log.Deaths.Where(d => d.Ship == s.Id).Select(d => (float?)d.At).FirstOrDefault(); string how = dead is float at ? $"{(s.Hand ? "Lost" : "Destroyed")} after {Long(at)}" : now == null ? "Out of sight" : $"Hull {Math.Max(1, now.Hull * 100 / now.Class.HullMilli)}%";
-            var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 38) }; row.AddThemeConstantOverride("separation", 12); row.AddChild(new ColorRect { Color = s.Hand ? Ui.You : Orange, CustomMinimumSize = new Vector2(4, 0) }); var name = Look.Words(s.Class, Letters, Look.Text); name.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(name); row.AddChild(Look.Words(how, Letters, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text)); row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) });
+            var row = Line(s.Hand ? Ui.You : Orange, s.Class, Look.Text, how, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text, (_dealt.GetValueOrDefault(s.Id) / 1000).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture), Look.Text);
             box.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(row);
         }
         var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys); foreach (var (text, does) in new (string, Action)[] { ("Again", () => Again?.Invoke()), ("Another fight", () => Another?.Invoke()), ("Leave", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_card = SpaceHelp.Middle(box, () => Tall));
+        static HBoxContainer Line(Color? side, string name, Color ink, string how, Color howInk, string done, Color doneInk)
+        {
+            var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 38) }; row.AddThemeConstantOverride("separation", 12); row.AddChild(new ColorRect { Color = side ?? Colors.Transparent, CustomMinimumSize = new Vector2(4, 0) });
+            void Put(string text, Color c, float wide) { var l = Look.Words(text, Letters, c); if (wide > 0) { l.CustomMinimumSize = new Vector2(wide, 0); l.HorizontalAlignment = HorizontalAlignment.Right; } else l.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(l); }
+            Put(name, ink, 0); Put(how, howInk, 300); Put(done, doneInk, 150); row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) }); return row;
+        }
         static MarginContainer Room(Control c, int above, int below) { var m = new MarginContainer(); m.AddThemeConstantOverride("margin_left", 16); m.AddThemeConstantOverride("margin_right", 16); m.AddThemeConstantOverride("margin_top", above); m.AddThemeConstantOverride("margin_bottom", below); m.AddChild(c); return m; }
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
     // ---------------------------------------------------------------- the question mark
 
-    Control _page; public Vector2 Question => _question.GetGlobalRect().GetCenter();
+    bool _ranOn; Control _page; public Vector2 Question => _question.GetGlobalRect().GetCenter();
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {
-        if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); return; }
-        _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
+        if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; return; } // it goes on if it was running when he opened the page
+        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
     }
 }

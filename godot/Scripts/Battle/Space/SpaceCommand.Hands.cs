@@ -95,14 +95,14 @@ public partial class SpaceCommand
             case MouseButton.WheelUp when b.Pressed: _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); return; }
-            case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: _eye.Go(look: _s.Ships[far].Flight.Place(_clock)); return; // a ship outside the picture
-            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); return;
+            case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); _eye.Go(look: _s.Ships[far].Flight.Place(_clock)); return; // a ship outside the picture
+            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
-            case MouseButton.Right when b.Pressed: _right = true; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
-            case MouseButton.Right when _right: _right = false; if (_drop is var (ship, point)) Drop(ship, point); else Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; return;
+            case MouseButton.Right when b.Pressed: _right = true; _heldSince = _real; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
+            case MouseButton.Right when _right: _right = false; if (_drop is var (ship, point)) Drop(ship, point); else Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; if (_real - _heldSince > 0.7f && !_host.Paused) Did("hold"); return;
         }
     }
-    (int Ship, int Point)? _drop; // the waypoint the right button went down on: it goes when the button comes up
+    float _heldSince; (int Ship, int Point)? _drop; // the waypoint the right button went down on: it goes when the button comes up
 
     void Moved(InputEventMouseMotion d)
     {
@@ -113,20 +113,20 @@ public partial class SpaceCommand
     /// <summary>The left button goes down: on the end of a way, its chevron or a waypoint of a chosen ship it takes hold of it, elsewhere it begins a box.</summary>
     (Grip Grip, int Ship, int Point) Hold(Vector2 p)
     {
-        _gripOff = default; foreach (int s in _chosen)
+        foreach (int s in _chosen)
         {
             if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
-            if (Under(p) is int on && (on < 0 || on == s) && OnEnd(s, end, p)) { _gripOff = end.At - Ground(p); return (Grip.End, s, -1); } // anywhere on the outline; it does not jump to the pointer
+            if (Under(p) is int on && (on < 0 || on == s) && OnEnd(s, end, p)) return (Grip.End, s, -1); // anywhere on the outline
         }
         return (Grip.Box, -1, -1);
     }
 
     void Let(InputEventMouseButton b)
     {
-        if (_grip is Grip.End or Grip.Look or Grip.Point) { if (_drawn) Give(Dragged(b.Position)); return; }
+        if (_grip is Grip.End or Grip.Look or Grip.Point) { if (_drawn) { Give(Dragged(b.Position)); Did(_grip switch { Grip.End => "end", Grip.Look => "look", _ => "point" }); } return; }
         if (_backing && !_drawn) { Give(OrdersAt(b.Position, false, null)); return; }
         if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index), b.ShiftPressed); return; }
-        int on = Under(b.Position); if (on >= 0 && Mine(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else Choose([on], b.ShiftPressed); } else if (on < 0 && !b.ShiftPressed) Choose([]);
+        int on = Under(b.Position); if (on >= 0 && Mine(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed) Choose([]);
     }
 
     // ---------------------------------------------------------------- keys, by their place on the keyboard
@@ -140,7 +140,7 @@ public partial class SpaceCommand
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode != Key.Escape) return; if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
     }
 
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
@@ -153,7 +153,7 @@ public partial class SpaceCommand
     {
         switch (k)
         {
-            case Key.Space: TogglePause(); return true;
+            case Key.Space: if (_page != null) ToggleControls(); else TogglePause(); return true;
             case Key.F: Follow(); return true;
             case Key.H or Key.Home: _eye.ShowWhole(); return true;
             case Key.Q: _eye.Go(turn: 55); return true;
