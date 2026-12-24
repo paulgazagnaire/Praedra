@@ -123,7 +123,7 @@ public partial class GameScreen : Control
         S.Say($"You lead the {S.NameOf(S.Player)} from {home}. F1 explains how to play.", MsgKind.Info, home);   // not news: grey, so green keeps meaning good news (ui-inspo review 2026-11-14)
         foreach (var m in S.Messages) AddLogItem(m, false);
         if (S.Game.Day == 0) _pauseNote = StartNote;
-        if (ShowChase()) _pauseNote = "Paused: the enemy ran";   // a game saved with the choice still open
+        if (ShowChase() && UiSettings.PausePursuit) _pauseNote = "Paused: the enemy ran";   // a game saved with the choice still open
         RefreshTop();
         if (_showHowToOnStart && GameBoot.HowToUnseen()) ShowHowTo();
     }
@@ -197,7 +197,7 @@ public partial class GameScreen : Control
         };
         // the enemy ran: the card on the map is the news, and the battle's report waits behind its link (Paul 2026-12-24). rule: m7-pursuit §1
         _chaseReport = oc.Popup;
-        if (ShowChase())
+        if (ShowChase() && UiSettings.PausePursuit)
         {
             Pause("Paused: the enemy ran");
             return false;
@@ -314,7 +314,7 @@ public partial class GameScreen : Control
             case Key.Tab when _view.SelectedFleet >= 0: CycleFleetHere(k.ShiftPressed ? -1 : 1); break;
             case Key.Slash: FocusSearch(); break;
             case Key.Backspace when _moveFleet >= 0: DropWaypoint(); break;
-            case Key.Enter or Key.KpEnter when ChaseOpen: AcceptChase(); break;
+            case Key.Enter or Key.KpEnter when ChaseOpen && !InMoveMode: AcceptChase(); break;
             case Key.Enter or Key.KpEnter when _moveFleet >= 0 && _waypoints.Count > 0: SendToLastWaypoint(); break;
             case Key.Escape: Escape(); break;
             case Key.Left when SectorViewOpen: StepSector(-1); break;
@@ -340,7 +340,7 @@ public partial class GameScreen : Control
         if (CloseTopModal()) return;
         if (_searchResults.Visible) { CloseSearch(); return; }
         if (_layersCard.Visible) { ToggleLayers(); return; }
-        if (ChaseOpen) { DeclineChase(); return; }   // "Let them go", as the button says
+        if (ChaseOpen && !InMoveMode) { DeclineChase(); return; }   // "Let them go", as the button says
         if (InMoveMode && !_mgLayer.Visible) { CancelMove(); return; }   // the windows stepped aside for a fleet's move: Esc cancels it, as its banner says
         if (_pickMission) { CancelMove(); PlanChanged(); return; }   // a mission's target pick: Esc cancels the pick, the Mission window stays
         if (ClearPicks()) return;   // Escape first lets picked units go, then closes windows

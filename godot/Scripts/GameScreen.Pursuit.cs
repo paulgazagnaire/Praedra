@@ -18,26 +18,34 @@ public partial class GameScreen
 
     PanelContainer _chaseCard;
     PursuitChance _chase;            // the choice on the card
+    List<int> _chasePath;            // the way there
     string _chaseTo;                 // where they fled to, of the places on the card the one picked
     readonly HashSet<string> _chaseSeen = new(); // the choices of today the player has answered, by system; membership only
+    readonly Dictionary<long, string> _chaseOrders = new(); // today's orders to pursue and the system each one sets out from; looked up, never iterated
     int _chaseDay = -1;
     Message _chaseReport;            // the report of today's battle, behind the card's link
 
     internal bool ChaseOpen => _chase != null;
 
-    /// <summary>Opens the card for the first enemy that ran today and is not answered yet. False: there is none, or the player does not want to be stopped for it.</summary>
+    /// <summary>Opens the card for the first enemy that ran today and is not answered yet. False: there is none. With the stop switched off in Settings the card shows all the same,
+    /// for that one day, while the clock runs on.</summary>
     bool ShowChase()
     {
-        if (_chaseDay != S.Game.Day) { _chaseSeen.Clear(); _chaseDay = S.Game.Day; }
+        if (_chaseDay != S.Game.Day)
+        {
+            _chaseDay = S.Game.Day;
+            _chaseSeen.Clear(); _chaseOrders.Clear();
+            foreach (var o in S.Game.Queue.OfType<PursueOrder>().Where(o => o.Side == Me)) { _chaseSeen.Add(o.From); _chaseOrders[o.Sequence] = o.From; } // a game saved after the answer
+        }
         CloseChase();
-        if (!UiSettings.PausePursuit || S.Winner != null) return false;
+        if (S.Winner != null) return false;
         var c = S.Chases.FirstOrDefault(c => !_chaseSeen.Contains(c.From) && c.Refuges.Any(r => S.Host.Pursuits.Plan(Me, c.From, r.To) != null));
         if (c == null) return false;
         if (InMoveMode) CancelMove();
         _chase = c;
         // of several places the one with the most ships first
         _chaseTo = c.Refuges.Where(r => S.Host.Pursuits.Plan(Me, c.From, r.To) != null).OrderByDescending(r => r.Ships.Count).ThenBy(r => r.To, StringComparer.Ordinal).First().To;
-        FrameChase();
+        if (!_playing || UiSettings.PausePursuit) FrameChase();   // the map does not jump about under a running clock
         BuildChase();
         return true;
     }
@@ -104,11 +112,8 @@ public partial class GameScreen
             link.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
             v.AddChild(link);
         }
-        // the way there, while the card is open
-        _view.PathPreview = plan?.Path.Select(n => G.TryFindSystem(n, out int i) ? i : -1).ToList();
-        _view.PathRouteHop = null; _view.PathTraps = null; _view.Waypoints = null;
-        _view.PathColor = new Color(1f, 1f, 1f, 0.9f);
-        _view.NamedSystem = G.TryFindSystem(_chaseTo, out int named) ? named : -1;
+        _chasePath = plan?.Path.Select(n => G.TryFindSystem(n, out int i) ? i : -1).ToList();
+        ShowChaseWay();
         _chaseCard.Visible = true;
         _chaseCard.ResetSize();
         PlaceChase();
@@ -148,10 +153,21 @@ public partial class GameScreen
         return l;
     }
 
+    /// <summary>The way there on the map while the card is open; again after a move was planned meanwhile, which draws its own.</summary>
+    void ShowChaseWay()
+    {
+        _view.PathPreview = _chasePath;
+        _view.PathRouteHop = null; _view.PathTraps = null; _view.Waypoints = null;
+        _view.PathColor = new Color(1f, 1f, 1f, 0.9f);
+        _view.NamedSystem = G.TryFindSystem(_chaseTo, out int named) ? named : -1;
+        _view.QueueRedraw();
+    }
+
     /// <summary>Beside the system, on the side away from where they fled, inside the map. Every frame: the map may be moved under it.</summary>
     void PlaceChase()
     {
         if (_chase == null || _chaseCard is not { Visible: true } || !G.TryFindSystem(_chase.From, out int from) || !G.TryFindSystem(_chaseTo, out int to)) return;
+        if (!InMoveMode && _view.PathPreview == null && _chasePath != null) ShowChaseWay();
         var size = _chaseCard.Size.Max(_chaseCard.GetCombinedMinimumSize());
         Vector2 a = _view.SystemScreen(from), b = _view.SystemScreen(to);
         float right = _mapHolder.Size.X - 8 - (_drawer.Visible ? DrawerWidth : 0);
@@ -167,7 +183,8 @@ public partial class GameScreen
         if (_chase == null) return;
         var plan = S.Host.Pursuits.Plan(Me, _chase.From, _chaseTo);
         if (plan == null) { DeclineChase(); return; }
-        S.Pursue(plan);
+        foreach (int id in plan.Going) ReplaceFleetMove(id);   // a move given to them today gives way: the last order wins
+        _chaseOrders[S.Pursue(plan)] = plan.From;
         S.Say($"Order sent: {S.GoingWords(plan)}", MsgKind.Info, plan.To);
         AddLogItem(S.Messages[^1], false);
         Toast($"After them: {plan.To}, day {plan.ArrivalDay}.", MsgKind.Info);
@@ -203,6 +220,14 @@ public partial class GameScreen
         _view.QueueRedraw();
     }
 
+    /// <summary>The order to pursue was taken back before the clock moved: the choice is open again.</summary>
+    void ChaseCancelled(long seq)
+    {
+        if (!_chaseOrders.Remove(seq, out string from)) return;
+        _chaseSeen.Remove(from);
+        ShowChase();
+    }
+
     string TurnBackTip(Pursuit p) => $"Call off the pursuit: your ships turn round and fly back to {p.From}, and the enemy at {p.To} is free to leave.";
 
     void TurnBack(Fleet f)
@@ -215,7 +240,7 @@ public partial class GameScreen
     /// <summary>The clock waits for the answer: whoever presses Space sees the card once more instead of losing the choice.</summary>
     bool ChaseHoldsClock()
     {
-        if (_chase == null) return false;
+        if (_chase == null || !UiSettings.PausePursuit) return false;
         FrameChase(); PlaceChase();
         Toast("They ran: pursue them, or let them go?", MsgKind.Info);
         return true;

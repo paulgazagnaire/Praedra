@@ -59,7 +59,6 @@ public sealed partial class GameSession
         long seq = Track(Host.Pursuits.SubmitPursue(Player, p.From, p.To), $"Pursue the enemy to {p.To}");
         foreach (int id in p.Going)
         {
-            foreach (var (old, _) in PendingOrdersOf(id).Where(o => PlannedMoveOf(id)?.Seq == o.Seq).ToList()) Withdraw(old); // a move given before the choice (a loaded game)
             PlanMove(id, new PlannedMove(p.To, p.Path, p.Days, p.ArrivalDay, seq));
         }
         _pendingFleet[seq] = p.Going[0]; // shown on the first fleet, with Cancel
@@ -90,10 +89,10 @@ public sealed partial class GameSession
         switch (e)
         {
             case PursuitStarted s when s.Side == Player:
-                yield return new Message(d, $"{NamesOf(s.Fleets.Items)} {(s.Fleets.Items.Count == 1 ? "goes" : "go")} after the enemy and {(s.Fleets.Items.Count == 1 ? "reaches" : "reach")} {s.To} on day {s.ArrivalDay}. It cannot leave before then.", s.To, MsgKind.Info);
+                yield return new Message(d, $"{NamesOf(s.Fleets.Items)} {(s.Fleets.Items.Count == 1 ? "goes" : "go")} after the enemy and will be at {s.To} on day {s.ArrivalDay}. They cannot leave before then.", s.To, MsgKind.Info);
                 break;
             case PursuitStarted s:
-                yield return new Message(d, $"The enemy is after {HuntedNames(s.Ships.Items)}: they reach {s.To} on day {s.ArrivalDay}. It cannot leave before then.", s.To, MsgKind.Bad);
+                yield return new Message(d, $"The enemy is after {HuntedNames(s.Ships.Items)}: they reach {s.To} on day {s.ArrivalDay}. {(HuntedFleets(s.Ships.Items).Count == 1 ? "It" : "They")} cannot leave before then.", s.To, MsgKind.Bad);
                 break;
             case PursuitEnded x:
                 if (x.How == PursuitEnd.Caught) AddToReport(o, d, x.To, EndWords(x));
@@ -115,9 +114,11 @@ public sealed partial class GameSession
         if (o.Popup is { Kind: MsgKind.Battle } p && p.System == system && p.Day == day) o.Popup = with;
     }
 
+    List<int> HuntedFleets(IReadOnlyList<int> ships) => Game.State.Fleets.Values.Where(f => f.Side == Player && f.Ships.Any(ships.Contains)).Select(f => f.Id).ToList();
+
     string HuntedNames(IReadOnlyList<int> ships)
     {
-        var fleets = Game.State.Fleets.Values.Where(f => f.Side == Player && f.Ships.Any(ships.Contains)).Select(f => f.Id).ToList();
+        var fleets = HuntedFleets(ships);
         string s = fleets.Count == 0 ? "your ships" : NamesOf(fleets);
         return s.StartsWith("Your ", StringComparison.Ordinal) ? "your " + s[5..] : s;
     }
@@ -126,13 +127,13 @@ public sealed partial class GameSession
     string EndWords(PursuitEnded x)
     {
         bool mine = x.Side == Player;
-        string ships = x.Hunted == 1 ? "the ship that ran" : $"the {x.Hunted} ships that ran";
-        string caught = x.Destroyed == 0 ? (mine ? "but they got away." : "but it could not stop them.")
+        string ships = x.Hunted == 1 ? "the runaway" : $"the {x.Hunted} runaways";
+        string caught = x.Destroyed == 0 ? (x.Hunted == 1 ? "but it got away." : "but they got away.")
             : x.Destroyed == x.Hunted ? (x.Hunted == 1 ? "and destroyed it." : "and destroyed them all.") : $"and destroyed {x.Destroyed} of them.";
         string lost = x.OwnLost == 0 ? "" : mine ? $" It cost you {Count(x.OwnLost, "ship")}." : $" It cost them {Count(x.OwnLost, "ship")}.";
         return x.How switch
         {
-            PursuitEnd.Caught when mine => $"The chase is over: you caught {ships} at {x.To} {caught}{lost}",
+            PursuitEnd.Caught when mine => $"The chase is over: you caught {ships} at {x.To}{(x.Destroyed == 0 ? "," : "")} {caught}{lost}",
             PursuitEnd.Caught => $"The chase is over: the enemy caught {(x.Hunted == 1 ? "your ship" : $"your {x.Hunted} ships")} at {x.To} {(x.Destroyed == 0 ? "and you got away." : caught)}{lost}",
             PursuitEnd.NotThere when mine => $"The chase is over: nobody was left at {x.To} when you got there.",
             PursuitEnd.NotThere => $"The chase is over: the enemy came to {x.To} too late.",
