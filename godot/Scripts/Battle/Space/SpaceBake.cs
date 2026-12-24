@@ -117,7 +117,7 @@ public static class SpaceBake
     static Shade OnGas(Blocker[] rocks)
     {
         const int Tile = 64, Many = ShadePx / Tile, Few = ShadePx / TopPx; var light = new byte[ShadePx * ShadePx]; var top = new byte[TopPx * TopPx];
-        float cell = Span / ShadePx; SpaceEdge.Shadow(light, ShadePx, Span); // the wall of haze throws one too; ships fly over it
+        float cell = Span / ShadePx; Array.Fill(light, (byte)255);
         Parallel.For(0, Many * Many, k =>
         {
             int tx = k % Many * Tile, ty = k / Many * Tile; Vector3 At(float x, float y) => new((x + 0.5f) * cell - Span / 2, Gas, (y + 0.5f) * cell - Span / 2);
