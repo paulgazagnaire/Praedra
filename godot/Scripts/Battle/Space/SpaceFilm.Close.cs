@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// The camera during the fight (68-camera-and-last-points, part A): `-- --space-trial close setup=five-wasps [part=battle|hand|kill|apart] [seeds=FIRST,LAST] [shots=DIR]`.
+public partial class SpaceFilm
+{
+    IEnumerable<int> Keep(string name) { if (Opt("shots", "") is not { Length: > 0 } dir) yield break; GetViewport().Disable3D = false; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GetViewport().Disable3D = true; }
+    IEnumerable<int> Anew(ulong seed, bool led) { string setup = _c.Setup; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, ByHand = Dt, Led = led, Seed = seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 20; i++) yield return 0; Hit(Key.Space); while (_c.Opening) yield return 0; foreach (int i in Wait(0.5f)) yield return i; }
+    int Enemy(string name) => Foes().FirstOrDefault(f => View.Ship(f).Class.Name == name, -1);
+    float Spread() { var at = Mine().Select(s => _c.Scene.Ships[s].Flight.Place(_c.Clock)).ToArray(); return at.SelectMany(a => at.Select(b => a.DistanceTo(b))).DefaultIfEmpty(0).Max(); }
+
+    IEnumerable<int> Closely()
+    {
+        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i;
+    }
+
+    /// <summary>
+    /// Whole battles in which the camera is touched only before the first contact. From there to the end no ship of the player's is out of the free part of the picture for more than three seconds, as long as they are less than ten kilometres apart; the picture is from 5 to 12 km across and never runs;
+    /// the kill that decides is seen; the card stands over the ship that counted. Even numbers are led by the script, odd ones by the hand: the Mandate is sent at the Rake as soon as it is seen.
+    /// </summary>
+    IEnumerable<int> Battles()
+    {
+        var seeds = Opt("seeds", "1,3").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
+        {
+            foreach (int i in Anew((ulong)seed, seed % 2 == 0)) yield return i; foreach (int i in Pan(new Vector2(Any(-60, 60), Any(-40, 40)), 0.4f)) yield return i; Hit(Key.Space); while (!_c.Paused || !Foes().Any()) { yield return 0; if (_c.Clock > 120) break; } Check("the battle stops at the first contact", _c.Paused, $"seed {seed}"); if (!_c.Paused) continue; bool sent = false;
+            var away = new Dictionary<int, float>(); float worst = 0, near = 1e9f, wide = 0, runs = 0, stands = 0, seconds = 0, sum = 0, shows = -1, since = 0; string where = "", whence = ""; float lost = 0, most = 0; int wreck = -1, kills = 0; bool kept = true, wrong = false, seen = true, quiet = true; var was = _c.Eye.Look; float width = _c.Eye.Across; int shot = 0; bool settled = false;
+            while (View.Result == null && _c.Clock < 900)
+            {
+                if (_c.Paused)
+                {
+                    foreach (int i in Wait(1.4f)) yield return i; int rake = Enemy("Rake"); if (seed % 2 == 1 && rake >= 0 && !sent) { sent = true; foreach (int i in Choose(Own(0))) yield return i; foreach (int i in Go(() => Spot(rake), 0.4f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; Check("the order is given", View.Ship(rake) != null && _c.Given > 0, $"seed {seed}"); foreach (int i in Go(() => Size * new Vector2(0.7f, 0.96f), 0.3f)) yield return i; }
+                    Hit(Key.Space); yield return 0; yield return 0; since = 0; settled = false; was = _c.Eye.Look; width = _c.Eye.Across; continue;
+                }
+                float before = _c.Clock; yield return 0; float dt = _c.Clock - before; since += dt; if (View.Result != null) break; int aim = sent ? Enemy("Rake") : -1; bool holds = aim >= 0 && _c.Wreck < 0 && Mine().All(s => _c.Scene.Ships[s].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[aim].Flight.Place(_c.Clock)) < 5500); lost = holds && !_c.Whole(aim) ? lost + dt : 0; if (lost > most) (most, whence) = (lost, $"at {Spot(aim)} after {_c.Clock:0} s, {_c.Eye.Across:0} m across"); wrong |= !Mine().Any() && _c.News.Any(n => n.StartsWith("You have nothing left"));
+                if (_c.Wreck >= 0)
+                {
+                    if (wreck < 0) { wreck = _c.Wreck; kills++; shows = 0; var fell = _c.Log.Deaths.Where(d => !_c.Log.Ships[d.Ship].Hand && _c.Clock - d.At < 2).Select(d => _c.Log.Ships[d.Ship].Length).DefaultIfEmpty(0).Max(); Check("the biggest that has just fallen is shown", _c.Log.Ships[wreck].Length == fell && !_c.Log.Ships[wreck].Hand, $"seed {seed}: {_c.Log.Ships[wreck].Class}"); }
+                    shows += dt; quiet &= _c.Helps == ""; if (shows > 1.6f) { var p = _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[wreck].Flight.Pose(_c.Clock).Origin); seen &= Math.Abs(p.X / Size.X - 0.5f) < 0.1f && p.Y / Size.Y is > 0.2f and < 0.6f; } if (shows - dt < 2 && shows >= 2) foreach (int i in Keep($"{seed:00}-kill")) yield return i; was = _c.Eye.Look; width = _c.Eye.Across; continue;
+                }
+                kept &= _c.Keeps; float now = _c.Eye.Across, moved = _c.Eye.Look.DistanceTo(was) / now + Math.Abs(MathF.Log(now / width)); was = _c.Eye.Look; width = now; if (dt <= 0) continue; if (since > 1.5f) { runs = Math.Max(runs, moved / dt); if (moved / dt < 0.002f) stands += dt; seconds += dt; sum += now * dt; } settled |= now <= 12000; if (settled) { near = Math.Min(near, now); wide = Math.Max(wide, now); }
+                foreach (int s in Mine()) { float gone = _c.Whole(s) || Spread() > 10000 ? 0 : away.GetValueOrDefault(s) + dt; away[s] = gone; if (gone > worst) { worst = gone; where = $"{_c.Scene.Ships[s].Kind.Name} at {Spot(s)} after {_c.Clock:0} s, {now:0} m across, own ships {Spread():0} m apart"; } if (gone > 3 && gone - dt <= 3) { GD.Print($"     away: {where}"); foreach (int i in Keep($"{seed:00}-away-{++shot}")) yield return i; was = _c.Eye.Look; width = _c.Eye.Across; } }
+                if ((int)(_c.Clock / 25) != (int)(before / 25)) { foreach (int i in Keep($"{seed:00}-{_c.Clock:000}")) yield return i; was = _c.Eye.Look; width = _c.Eye.Across; }
+            }
+            Check("the battle ends", View.Result != null, $"seed {seed}"); if (View.Result == null) continue; float over = View.Result.Tick * SpaceLog.Tenth; GD.Print($"     seed {seed}: {View.Result.Reason}, winner {View.Result.Winner}, after {over:0} s; {sum / Math.Max(1, seconds):0} m across on average, {near:0} to {wide:0}; at the most {runs * 100:0.0}% of the picture a second, it stood still {stands / Math.Max(1, seconds) * 100:0}% of the time; an own ship was away for {worst:0.0} s at the most {where}");
+            Check("the game keeps the camera", kept, $"seed {seed}"); Check("no own ship is out of the free part for more than 3 s", worst <= 3, $"seed {seed}: {worst:0.0} s, {where}"); if (sent) Check("the ship that is attacked is not out of the free part for more than 3 s either", most <= 3, $"seed {seed}: {most:0.0} s, {whence}"); Check("from 5 to 12 km across", near >= 4990 && wide <= 12010, $"seed {seed}: {near:0} to {wide:0}"); Check("it never runs", runs < 0.32f, $"seed {seed}: {runs * 100:0}% of the picture a second"); Check("no wrong word for a side without ships", !wrong, $"seed {seed}"); if (kills > 0) { Check("the wreck stays in the middle", seen, $"seed {seed}"); Check("nobody talks meanwhile", quiet, $"seed {seed}: {_c.Helps}"); }
+            foreach (int i in Ended(seed, over)) yield return i;
+        }
+    }
+
+    /// <summary>The end: over which ship, and whether it stands in the part the card leaves free.</summary>
+    IEnumerable<int> Ended(int seed, float over)
+    {
+        yield return 0; yield return 0; int counted = _c.Log.Deaths.Where(d => over - d.At < 16).OrderByDescending(d => _c.Log.Ships[d.Ship].Length).Select(d => d.Ship).FirstOrDefault(-1); Check("the end shows the ship that counted", _c.LastShip == counted, $"seed {seed}, {View.Result.Reason}: {(_c.LastShip < 0 ? "none" : _c.Log.Ships[_c.LastShip].Class)}, not {(counted < 0 ? "none" : _c.Log.Ships[counted].Class)}");
+        for (int i = 0; i < 30 / Dt && !_c.Ended; i++) yield return 0; Check("then the card", _c.Ended, $"seed {seed}"); yield return 0; if (_c.LastShip >= 0) { var p = _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[_c.LastShip].Flight.Pose(_c.Clock).Origin); Check("the card stands over the wreck", Math.Abs(p.X / Size.X - 0.5f) < 0.1f && p.Y > 0.05f * Size.Y && p.Y < _c.CardTop, $"seed {seed}: {p}, the card begins at {_c.CardTop:0}"); } GD.Print($"     seed {seed}: the card comes {_c.CardAt - over:0.0} s after the end, over {(_c.LastShip < 0 ? "nobody" : _c.Log.Ships[_c.LastShip].Class)}: {_c.CardSays}"); foreach (int i in Wait(0.3f)) yield return i; foreach (int i in Keep($"{seed:00}-card")) yield return i;
+    }
+
+    void Lend(bool game) => typeof(SpaceCommand).GetField("_ours", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).SetValue(_c, game);
+
+    /// <summary>Whose camera it is: what takes it from the game and what does not, and that it rests under a hand.</summary>
+    IEnumerable<int> Handled()
+    {
+        foreach (int i in Anew(1, true)) yield return i; Hit(Key.Space); while (!_c.Paused && _c.Clock < 120) yield return 0; foreach (int i in Wait(1.5f)) yield return i; _at = Size * new Vector2(0.45f, 0.2f); foreach (int i in Choose(Own(0))) yield return i; Hit(Key.Space); foreach (int i in Wait(3)) yield return i; if (_c.Paused) Hit(Key.Space);
+        var hands = new (string Name, bool Takes, Func<IEnumerable<int>> Do)[]
+        {
+            ("a tap that slides a little", false, () => Pan(new Vector2(1.2f, 0.6f), 0.15f)), ("a pinch of one in a hundred", false, () => Pinch(1.005f, 0.15f)), ("an order", false, Ordered), ("choosing", false, () => Choose(Own(1))), ("the pointer", false, () => Go(() => Size * new Vector2(0.5f, 0.35f), 0.4f)),
+            ("two fingers", true, () => Pan(new Vector2(12, 5), 0.3f)), ("a pinch", true, () => Pinch(1.2f, 0.3f)), ("the wheel", true, Wheel), ("W", true, Held), ("plus", true, () => Key1(Key.Equal)), ("Q", true, () => Key1(Key.Q)), ("F", true, () => Key1(Key.F)), ("H", true, () => Key1(Key.H)),
+        };
+        foreach (var (name, takes, act) in hands.Concat(hands))
+        {
+            if (View.Result != null) break; if (_c.Paused) { foreach (int i in Wait(1.4f)) yield return i; Hit(Key.Space); yield return 0; } _c.Eye.Set(_c.Eye.Look, _c.Eye.Across, 0); Lend(true); foreach (int i in Wait(1.2f)) yield return i; if (_c.Paused || _c.Wreck >= 0) continue; if (!_c.Keeps) GD.Print($"     before {name}: not the game's, after {_c.Clock:0.0} s"); if (name is "F" or "an order") foreach (int i in Choose(Mine().First())) yield return i; var was = _c.Eye.Look; float wide = _c.Eye.Across; foreach (int i in act()) yield return i; yield return 0; if (View.Result != null) break;
+            Check(takes ? "a hand takes the camera" : "this is no hand on the camera", _c.Keeps == !takes, $"{name} after {_c.Clock:0} s, wreck {_c.Wreck}, follows {_c.Eye.Follows}, chosen {_c.Chosen.Count}"); if (!takes && name.StartsWith("a ")) Check("and moves next to nothing", _c.Eye.Look.DistanceTo(was) < 0.03f * wide && Math.Abs(_c.Eye.Across / wide - 1) < 0.1f, $"{name}: {_c.Eye.Look.DistanceTo(was):0} m, {wide:0} to {_c.Eye.Across:0}");
+            if (takes) { foreach (int i in Wait(1.4f)) yield return i; if (_c.Paused || _c.Eye.Follows) continue; was = _c.Eye.Look; wide = _c.Eye.Across; foreach (int i in Wait(2)) yield return i; if (!_c.Paused && _c.Wreck < 0) Check("then it stays the player's", !_c.Keeps && _c.Eye.Look.DistanceTo(was) < 5 && Math.Abs(_c.Eye.Across - wide) < 5, $"{name}: {_c.Eye.Look.DistanceTo(was):0} m"); }
+        }
+        // under a hand that moves or holds a button nothing slides away
+        foreach (string how in new[] { "the pointer moves", "a button is held" })
+        {
+            if (View.Result != null) break; if (_c.Paused) { foreach (int i in Wait(1.4f)) yield return i; Hit(Key.Space); yield return 0; } Over(new Vector3(3000, 0, 3000), 9000, 0); Lend(true); foreach (int i in Wait(0.8f)) yield return i; bool drove = _c.Keeps; if (how[0] == 'a') Mouse(MouseButton.Left, true); float off = 0; var was = _c.Eye.Look; for (int i = 0; i < 1.5f / Dt; i++) { if (how[0] == 't') { var p = Size * new Vector2(0.45f, 0.3f) + Vector2.FromAngle(i * 0.3f) * 30; foreach (int k in Go(() => p, Dt)) yield return k; } else yield return 0; if (i * Dt > 0.7f) off = Math.Max(off, _c.Eye.Look.DistanceTo(was) / _c.Eye.Across / Dt); was = _c.Eye.Look; }
+            if (how[0] == 'a') Mouse(MouseButton.Left, false); yield return 0; if (!_c.Paused) Check("it rests under a hand", drove && off < 0.003f, $"{how}: {off * 100:0.0}% of the picture a second"); was = _c.Eye.Look; foreach (int i in Wait(2.5f)) yield return i; if (!_c.Paused && View.Result == null && _c.Wreck < 0) Check("and goes on after it", _c.Eye.Look.DistanceTo(was) > 100, $"{how}: {_c.Eye.Look.DistanceTo(was):0} m");
+        }
+        IEnumerable<int> Key1(Key k) { Hit(k); yield return 0; } IEnumerable<int> Wheel() { Mouse(MouseButton.WheelUp, true); yield return 0; Mouse(MouseButton.WheelUp, false); yield return 0; }
+        IEnumerable<int> Held() { Send(new InputEventKey { PhysicalKeycode = Key.W, Keycode = Key.W, Pressed = true }); foreach (int i in Wait(0.3f)) yield return i; Send(new InputEventKey { PhysicalKeycode = Key.W, Keycode = Key.W, Pressed = false }); yield return 0; }
+        IEnumerable<int> Ordered() { var p = FreeSpot(); foreach (int i in Go(() => p, 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; }
+    }
+
+    /// <summary>The player sends the small ship far away: the picture stays with the fight round the one that is chosen, or round the biggest when nobody is.</summary>
+    IEnumerable<int> Parted()
+    {
+        string setup = _c.Setup; for (int n = 0, tries = 0; n < 2;) // the Writ can fall before the two are far enough apart: then other dice
+        {
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Fought = F("from", 1), Seed = (ulong)(F("seed", 1) + n + 10 * tries) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            int big = Own(0), small = Own(1); Hit(Key.H); foreach (int i in Wait(2)) yield return i; foreach (var (ship, far) in new[] { (big, new Vector3(n == 0 ? 7300 : -7300, 0, 0)), (small, new Vector3(n == 0 ? -7300 : 7300, 0, 0)) }) // to both sides, where no enemy is
+            {
+                foreach (int i in Choose(ship)) yield return i; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(far), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
+            }
+            Check("both are sent away", _c.Given == 2, $"seed {n}"); if (n == 0) foreach (int i in Choose(big)) yield return i; else Hit(Key.Escape); foreach (int i in Go(() => Size * new Vector2(0.7f, 0.96f), 0.3f)) yield return i; Hit(Key.Space); yield return 0; Lend(true);
+            int pictures = 0, whole = 0, foes = 0, seen = 0; for (int i = 0; i < 200 / Dt && View.Result == null && Mine().Count() == 2; i++) { yield return 0; if (Spread() < 10500) continue; pictures++; if (_c.Whole(big)) whole++; foreach (int f in Foes().Where(f => _c.Scene.Ships[f].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[big].Flight.Place(_c.Clock)) < 2500)) { foes++; if (_c.Whole(f)) seen++; } if (pictures == 200) foreach (int k in Keep($"apart-{n}")) yield return k; }
+            GD.Print($"     apart {n}: {pictures} pictures, {whole} with the big one, {seen} of {foes} enemies near it; {_c.Eye.Across:0} m across"); if (pictures < 150) { if (++tries < 4) continue; Check("they come far enough apart", false, $"seed {n}: {pictures} pictures, {Spread():0} m at {_c.Clock:0} s, {Mine().Count()} ships, {View.Result?.Reason}, {View.Ship(small)?.Order}, at {_c.Scene.Ships[small].Flight.Place(_c.Clock)}, sent to {(View.Ship(small)?.Order is { Points.IsEmpty: false } o ? SpaceLog.Place(o.Points[0].X, o.Points[0].Y) : default)}"); n++; tries = 0; continue; } Check("the one that fights stays in the picture", whole >= pictures * 0.9f, $"seed {n}: {whole} of {pictures}"); Check("and the enemies near it", foes == 0 || seen >= foes * 0.9f, $"seed {n}: {seen} of {foes}"); n++; tries = 0;
+        }
+    }
+
+    /// <summary>The kill that decides, and what brings back the picture from before: one battle for each way, half of them with the camera in the player's hands. Battles are fought without a screen first and looked at from 4 s before the end of the last ship that could hurt anybody. `seed=` the first one that is tried, `ways=0,5` only some ways</summary>
+    IEnumerable<int> Kills()
+    {
+        string setup = _c.Setup; var some = Opt("ways", "0,5").Split(',').Select(int.Parse).ToArray(); int seed = (int)F("seed", 1) - 1; for (int way = some[0]; way <= some[1]; way++)
+        {
+            bool Said() => _c.News.Any(n => n.StartsWith("Nothing they have left")); bool restless = way == 5; for (int tries = 0; tries < 20; tries++)
+            {
+                var (_, ends, whose) = Fate(setup, (ulong)++seed); if (whose != 1) continue; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = ends - 19, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+                Over(new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(6000, 14000), 0); if (way == 3 && _c.Chosen.Count > 0) Hit(Key.Escape); /* the number of a ship that is chosen goes to it */ if (way % 2 == 1 && !restless) Lend(true); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space);
+                for (float from = _c.Clock; View.Result == null && _c.Clock < from + 9 && _c.Wreck < 0;) if (restless) foreach (int i in Pan(new Vector2(6, 0), Dt * 1.5f)) yield return i; else yield return 0;
+                if (_c.Wreck >= 0 || restless && _c.Log.Deaths.Any(d => !_c.Log.Ships[d.Ship].Hand && _c.Log.Ships[d.Ship].Length > 100 && _c.Clock - d.At < 9)) break;
+            }
+            Check("the battle says it", Said(), $"way {way}, seed {seed}"); Check(restless ? "a hand that does not rest is not disturbed" : "the kill is shown", _c.Wreck < 0 == restless, $"way {way}, seed {seed}"); if (_c.Wreck < 0) continue;
+            bool game = way % 2 == 1; var before = _before1(); foreach (int i in Wait(2.5f)) yield return i; if (View.Result != null || _c.Wreck < 0) continue; string how = new[] { "an order", "a ship in the list", "two fingers", "a number", "H" }[way];
+            switch (way) { case 0: foreach (int i in Choose(Own(0))) yield return i; if (_c.Wreck >= 0) { var p = FreeSpot(); foreach (int i in Go(() => p, 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; } break; case 1: foreach (int i in Go(() => _c.RowAt(Mine().First()), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; break; case 2: foreach (int i in Pan(new Vector2(15, 5), 0.3f)) yield return i; break; case 3: Hit(Key.Key1); yield return 0; break; case 4: Hit(Key.H); yield return 0; break; }
+            foreach (int i in Wait(1.2f)) yield return i; if (View.Result != null) continue; Check("it lets go of the wreck", _c.Wreck < 0 && !_c.Eye.Follows, $"seed {seed}, {how}"); if (way == 4) Check("H shows the whole field", Math.Abs(_c.Eye.Across - _c.Eye.Whole.Across) < 50, $"seed {seed}: {_c.Eye.Across:0}"); else Check("the picture of before is back", _c.Eye.Look.DistanceTo(before.Look) < (game ? 1500 : 60) && Math.Abs(_c.Eye.Across / before.Across - 1) < (game ? 0.3f : 0.02f), $"seed {seed}, {how}: {_c.Eye.Look.DistanceTo(before.Look):0} m off, {before.Across:0} to {_c.Eye.Across:0}"); Check("the camera belongs to whom it did, or to the hand", _c.Keeps == (game && way != 2 && way != 4), $"seed {seed}, {how}: {_c.Keeps}");
+        }
+        (Vector3 Look, float Across) _before1() { var b = ((Vector3 Look, float Across, bool, bool))typeof(SpaceCommand).GetField("_before", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(_c); return (b.Look, b.Across); }
+    }
+}

@@ -85,7 +85,7 @@ public sealed partial class SpaceBattle
                     if (plain) break;
                     if (s.Gone || s.Side != side) continue;
                     plain = Sight.Sees(eyes[s.Id], x.Class, x.M);
-                    fire |= !plain && Tick <= x.FiredUntil && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // rule: m7-space-battle §13.5
+                    fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
@@ -93,6 +93,7 @@ public sealed partial class SpaceBattle
                 if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
                 else if (before) _marks[side][x.Id].Shown = true;
                 if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
+                if (now && !before && x.JumpAt >= 0) Tell(new ShipJumps(Tick, x.Id, x.JumpAt), Bit(side));
             }
             // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
             for (int i = 0; i < _ships.Length; i++)
@@ -103,11 +104,15 @@ public sealed partial class SpaceBattle
     // ---- the end. rule: m7-space-battle §15
 
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
-    internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true)
+    internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines) > 0;
+
+    /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true)
     {
+        int reach = 0;
         foreach (var b in s.Class.Batteries)
-            if (SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) return true;
-        return false;
+            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) reach = b.ReachMm;
+        return reach;
     }
 
     /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
@@ -128,7 +133,13 @@ public sealed partial class SpaceBattle
         if (!Data.Params.Guns) return; // flights alone have no end
         bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
         if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
-        if (!hand || !collective) { Finish(hand ? 0 : collective ? 1 : -1, SpaceEndReason.Destroyed); return; }
+        if (!hand || !collective)
+        {
+            // the last one of the side that has lost has left: it has given up the field. rule: m7-space-battle §19.5
+            bool left = _ships.Any(s => s.Left && s.Tally.GoneAt == Tick && !(s.Side == 0 ? hand : collective));
+            Finish(hand ? 0 : collective ? 1 : -1, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
+            return;
+        }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
         foreach (var s in _ships)
             foreach (var t in _ships)
@@ -143,17 +154,46 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (Tick - _couldHurt[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
-            foreach (var s in _ships) if (!s.Gone && s.Side == side) Tell(new ShipGotAway(Tick, s.Id), AllSides);
+            foreach (var s in _ships) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(1 - side, SpaceEndReason.Helpless);
             return;
         }
         if (Tick - _couldMeet >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
-            int Lost(int side) => _ships.Where(s => s.Gone && s.Side == side).Sum(s => s.Class.Cost);
+            int Lost(int side) => _ships.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
             Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
         }
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
+    }
+
+    private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), int> _weak = new();
+
+    /// <summary>Counts the big enemies that stand where a ship has few guns. Nothing in the battle asks for it. rule: m7-space-battle §15.6</summary>
+    private void CountWeakSides()
+    {
+        foreach (var s in _ships)
+        {
+            if (s.Gone || s.Class.Small || s.Shield > 0) continue;
+            int most = Enum.GetValues<GunArc>().Max(a => GunsOn(s.Class, a));
+            foreach (var x in _ships)
+            {
+                if (x.Side == s.Side || x.Gone || x.Class.Small || Apart(s.M, x.M) > x.Class.LongReachMm) continue;
+                var arc = ArcTo(s.Fighting, s.M, x.Fighting, x.M);
+                if (GunsOn(s.Class, arc) < most) _weak[(s.Id, x.Id, arc == GunArc.Stern)] = _weak.GetValueOrDefault((s.Id, x.Id, arc == GunArc.Stern)) + 1;
+            }
+        }
+    }
+
+    private static int GunsOn(SpaceClass c, GunArc arc) => c.Batteries.Where(b => b.Arc == arc && b.Gun != GunKind.Ciws).Sum(b => b.Shells);
+
+    /// <summary>What went on for the longest time against a ship of this side; null when nothing did. For the card at the end. rule: m7-space-battle §15.6</summary>
+    public WeakSide? WeakSideOf(int side)
+    {
+        var (at, ticks) = _weak.Where(w => _ships[w.Key.Ship].Side == side).OrderByDescending(w => w.Value).FirstOrDefault(); // the first of the longest, by id
+        if (ticks == 0) return null;
+        var c = _ships[at.Ship].Class;
+        return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
     }
 
     private void Finish(int winner, SpaceEndReason reason)
@@ -170,6 +210,12 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
     public int LongestSilence { get; init; }
 }
 
+/// <summary>
+/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, or
+/// behind it. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
+/// </summary>
+public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of);
+
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
 public sealed class SpaceTally
 {
@@ -183,5 +229,7 @@ public sealed class SpaceTally
     public long ShieldTaken { get; internal set; }
     public long HullTaken { get; internal set; }
     public int Kills { get; internal set; }
+    /// <summary>Hits on the engines of others.</summary>
+    public int EngineHits { get; internal set; }
     public int GoneAt { get; internal set; } = -1;
 }

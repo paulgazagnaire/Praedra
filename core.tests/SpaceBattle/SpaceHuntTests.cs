@@ -257,10 +257,10 @@ public class SpaceHuntTests
         foreach (int i in new[] { 1, 2 })
         {
             var o = b.Ships[i].CurrentOrder!;
-            var p = Assert.Single(o.Points);
-            Assert.True(o.Kind == SpaceOrderKind.Move && SpaceMath.Length(p.X, p.Y) > b.Scene.RadiusMm * 8 / 10 && (p.X - b.Ships[i].M.Xmm) * b.Ships[i].M.Xmm + (p.Y - b.Ships[i].M.Ymm) * b.Ships[i].M.Ymm > 0, $"{i}: {o.Kind} to {p}");
+            var p = o.Points[^1];
+            Assert.True(o.Kind == SpaceOrderKind.Retreat && SpaceMath.Length(p.X, p.Y) > b.Scene.RadiusMm * 9 / 10 && (p.X - b.Ships[i].M.Xmm) * b.Ships[i].M.Xmm + (p.Y - b.Ships[i].M.Ymm) * b.Ships[i].M.Ymm > 0, $"{i}: {o.Kind} to {p}");
         }
-        Assert.True(b.Ships[3].CurrentOrder is not { Kind: SpaceOrderKind.Move }); // no engines
+        Assert.True(b.Ships[3].CurrentOrder is not { Kind: SpaceOrderKind.Retreat }); // no engines
         Go(1000);
         Assert.Equal((from + 149, 0, SpaceEndReason.Helpless), all.OfType<BattleEnded>().Select(e => (e.Tick, e.Winner, e.Reason)).Single());
         foreach (int i in new[] { 1, 2 })
@@ -274,7 +274,7 @@ public class SpaceHuntTests
         b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Writ", 5000, 5000, 0));
         enemy = new SimpleEnemy(1); all.Clear();
         Go(30);
-        Assert.Equal(SpaceOrderKind.Move, b.Ships[1].CurrentOrder!.Kind);
+        Assert.Equal(SpaceOrderKind.Retreat, b.Ships[1].CurrentOrder!.Kind);
         void Bare() { b.Ships[2].Shield = 0; b.Ships[2].LastHit = b.Tick; }
         Go(5, Bare); // from after tick 31
         Assert.Equal(new[] { (1, true), (32, false) }, all.OfType<SideHelpless>().Select(e => (e.Tick, e.On)));

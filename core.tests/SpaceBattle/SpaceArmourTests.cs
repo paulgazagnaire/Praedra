@@ -148,7 +148,7 @@ public class SpaceArmourTests
         Assert.Equal(FireAnswer.Hurts, Ask(136, false));
     }
 
-    // m7-space-battle T108: a Wasp ordered onto a lone Mandate goes to its stern at once, though the shield is up, and stays there, whatever the Mandate does. It never lies still.
+    // m7-space-battle T108: a Wasp ordered onto a lone Mandate, and not waiting for its shield to fall (T157), goes to its stern at once and stays there, whatever the Mandate does. It never lies still.
     // Behind one that flies about it depends on the start by how much: 20 of them, never more than 10 s, and more than 5 s in 3 at most
     [Theory]
     [InlineData("idle", 0, 4000)]

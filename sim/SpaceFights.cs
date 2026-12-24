@@ -26,19 +26,29 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
         Hand(who, Late(o)); // an unknown name says so here
         var data = Data(o.GetValueOrDefault("--set", ""));
-        foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
+        foreach (var whole in Scenes(o, data))
         {
-            var scene = SpaceScene.Load(DesignDir, name).Without(o.GetValueOrDefault("--without", ""));
+            var scene = whole.Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
             Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
-            Report(name, who, all, o.ContainsKey("--list"));
+            Report(scene.Name, who, all, o.ContainsKey("--list"));
         }
+        return 0;
+    }
+
+    /// <summary>What becomes of the raid, one line for each way to play the Hand; the test T161 counts the same way. rule: m7-space-battle §19.8</summary>
+    private static int Raid(string[] a)
+    {
+        var o = Options(a, "--battles", "--seed", "--row", "--set");
+        var data = Data(o.GetValueOrDefault("--set", ""));
+        int first = (int)Seed(o), last = first + Whole(o, "--battles", 100) - 1, only = Whole(o, "--row", 0);
+        for (int row = 0; row < Raids.Rows.Length; row++) if (only == 0 || only == row + 1) Console.WriteLine(Raids.Count(DesignDir, data, row, first, last));
         return 0;
     }
 
