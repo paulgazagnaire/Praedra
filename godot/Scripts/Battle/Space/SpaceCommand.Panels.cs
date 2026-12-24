@@ -133,7 +133,7 @@ public partial class SpaceCommand
                 if (up < _lift && !fresh && _edge.Any(e => e.Box.Intersects(At(0).Grow(40 * k)))) up = _lift; return _lift = fresh || up > _lift ? up : Mathf.MoveToward(_lift, up, (float)GetProcessDeltaTime() * 300 * k);
             }
             if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; int lines = wide > most ? (int)Math.Ceiling(wide / _help.CustomMinimumSize.X) : 1; bool same = lines == _lines; _lines = lines; // a label knows only in the next picture how high its new line makes it
-            var place = _strip.GetGlobalRect(); bool covers = _s.Ships.Any(q => q.Node.Visible && Ring(q) is var (mid, r) && mid.DistanceTo(mid.Clamp(place.Position, place.End)) < r); _stripLit = Mathf.MoveToward(_stripLit, covers ? 1 / 3f : 1, (float)GetProcessDeltaTime() * 4); _strip.Modulate = new Color(1, 1, 1, same ? _stripLit : 0); _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k - Step()).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
+            var place = _strip.GetGlobalRect(); bool covers = _s.Ships.Any(q => q.Node.Visible && Ring(q) is var (mid, r) && mid.DistanceTo(mid.Clamp(place.Position, place.End)) < r); _stripLit = Mathf.MoveToward(_stripLit, covers ? 1 / 3f : 1, (float)GetProcessDeltaTime() * 4); _strip.Modulate = new Color(1, 1, 1, same ? _stripLit : 0); _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k - Step()).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high); (HelpStands, _helpWas) = (_helpWas == _strip.GetGlobalRect(), _strip.GetGlobalRect());
         }
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
@@ -141,6 +141,8 @@ public partial class SpaceCommand
     const string Tap = "Two-finger tap (or right click)";
     /// <summary>Where the help line stands as a rule: the camera keeps the ships it shows out of it.</summary>
     public string Helps => _strip.Visible ? _help.Text : ""; /// <summary>For the checks: where that line stands and in how many lines, where list and panel stand, and what the panel says of the shield, with the room that is left beside it.</summary>
+    /// <summary>For the checks: the line of help stands where it stood in the picture before. What is written on the field makes way for it one picture later.</summary>
+    public bool HelpStands { get; private set; } Rect2 _helpWas;
     public Rect2 HelpBox => _strip.GetGlobalRect(); public int HelpLines => _help.GetLineCount(); public Rect2 ListBox => _list.GetGlobalRect(); public Rect2 PanelBox => _panel.GetGlobalRect(); public string ShieldSays => _state.Text; public float ShieldRoom => PanelWide - 24 - _state.GetMinimumSize().X;
     Rect2 _helpPlace; int _lines = 1; float _stripLit = 1, _lift; // _lift: how far the line has stepped up
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>

@@ -98,7 +98,7 @@ public partial class SpaceFilm : Control
             yield return 0; if (!_c.Paused) continue; GD.Print($"stopped at picture {_picture}"); int rake = Enemy("Rake"); if (rake >= 0 && !sent) { sent = true; foreach (int i in Wait(1.6f)) yield return i; foreach (int i in Choose(Own(0))) yield return i; foreach (int i in Go(On(rake), 0.7f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.7f)) yield return i; foreach (int i in Go(() => Size * new Vector2(0.7f, 0.96f), 0.7f)) yield return i; } else foreach (int i in Wait(2.2f)) yield return i;
             Hit(Key.Space); yield return 0; yield return 0;
         }
-        while (!_c.Ended) yield return 0; foreach (int i in Wait(6)) yield return i;
+        while (!_c.Ended) yield return 0; GD.Print($"the card comes with picture {_picture}: {_c.CardSays}"); foreach (int i in Wait(6)) yield return i;
     }
 
     /// <summary>Nobody gives an order: the battle is only started.</summary>

@@ -12,4 +12,4 @@ TouchPercent,2,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: a sl
 KillJustNowMs,1500,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: the ship that fell so shortly before a side can hurt nobody any more is the one that decided the battle)"
 HandRestsMs,1000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: the camera goes there when the player's hand has rested for so long)"
 KillWaitsMs,3000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: and not at all when it did not rest within this time)"
-KillLastsMs,6000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A3: the battle ends on the biggest ship that fell within this time)"
+KillLastsMs,16000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A7: whatever ends the battle, it ends on the biggest ship that fell within this time)"
