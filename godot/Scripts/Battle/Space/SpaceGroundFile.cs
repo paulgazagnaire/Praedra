@@ -53,7 +53,7 @@ public static class SpaceGroundFile
         var kept = File.Exists(to) ? File.ReadAllLines(to).Where(l => l.StartsWith(id + ",side,", StringComparison.Ordinal)).ToArray() : []; rows.AddRange(kept.Length == 2 ? kept : [$"{id},side,0,,0,-6300,,0,\"72-space-itself.md B (as in the first battle)\"", $"{id},side,1,,0,6300,,180,\"72-space-itself.md B (as in the first battle)\""]);
         int n = 0, all = 0; foreach (var b in place.Bodies)
         {
-            var a = b.Form.Mesh.SurfaceGetArrays(0); var at = b.Place; var (rounds, wide, within) = Fit(a[(int)Mesh.ArrayType.Vertex].AsVector3Array().Select(v => at * v).ToArray(), a[(int)Mesh.ArrayType.Index].AsInt32Array());
+            var at = b.Place; var (rounds, wide, within) = Fit(b.Form.V.Select(v => at * v).ToArray(), b.Form.Ix);
             if (wide < 40) { said.Add($"a {b.Kind} at {b.At.X:0}, {-b.At.Z:0} is {wide:0} m wide at the height of the ships: not in the rules"); continue; }
             foreach (var (x, z, r) in rounds) { rows.Add(string.Create(C, $"{id},rock,{n},{b.Kind},{x:0},{-z:0},{r:0},,{from}{within:0} m\"")); all++; } n++;
         }

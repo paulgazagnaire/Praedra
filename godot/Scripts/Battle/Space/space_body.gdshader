@@ -5,8 +5,6 @@ render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
-uniform vec3 sky_light = vec3(0.08, 0.108, 0.12); // LOCAL
-uniform vec3 gas_light = vec3(0.056, 0.136, 0.116); // LOCAL
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceGrain: slopes, depth, tone
 uniform vec3 tone_dark = vec3(0.055);
 uniform vec3 tone_pale = vec3(0.17);

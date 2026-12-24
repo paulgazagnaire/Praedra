@@ -105,7 +105,7 @@ public partial class SpaceScene : Node3D
             if (kept == null)
             {
                 var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
-                if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn, place.Sun); shade = bodies.Shade; } Say("rocks");
+                if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade = bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
                 kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
             }
@@ -286,7 +286,7 @@ public partial class SpaceScene : Node3D
     {
         if (eye < 0) eye = dt; Now += dt; Place(); float t = Now;
         float dot = Math.Max(2, MathF.Round(2 * Wide / 1920f * Parts.Sharp)); foreach (var m in Grounded) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("drift", t * (_place.Gas?.Drift ?? 1)); }
-        float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); foreach (var m in _back.Mats) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("point", point); } _seen.Now = t; _seen.Across = Across; _seen.Turn = Turn; _seen.Look = Look; _seen.Tell(); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
+        float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); foreach (var m in _back.Mats) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("point", point); } _seen.Now = t; _seen.Across = Across; _seen.Turn = Turn; _seen.Look = Look; _seen.Tell(); _bodies?.Move(t); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
         foreach (var s in Ships) s.Pose(t, frozen ? 0 : 1);

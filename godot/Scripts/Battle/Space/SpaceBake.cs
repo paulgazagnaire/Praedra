@@ -115,9 +115,6 @@ public static class SpaceBake
         GD.Print($"shade {(t1 - t0) / 1e6:0} ms, skins {(System.Diagnostics.Stopwatch.GetTimestamp() - t1) / 1e6:0} ms"); return (shade, skins);
     }
 
-    /// <summary>The shadows of any solid things on the gas and over it: corners in units, triangles.</summary>
-    public static Shade OnGas(IEnumerable<(Vector3[] V, int[] Ix)> things) { var all = things.ToArray(); var seen = new Blocker[all.Length]; Parallel.For(0, all.Length, i => seen[i] = new Blocker(all[i].V, all[i].Ix)); return OnGas(seen); }
-
     static ImageTexture Finish(int n, Image.Format format, byte[] d) { var im = Image.CreateFromData(n, n, false, format, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im); }
 
     static Shade OnGas(Blocker[] rocks)
