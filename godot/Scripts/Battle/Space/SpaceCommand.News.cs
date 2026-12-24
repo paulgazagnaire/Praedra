@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// What the battle says by itself (order 38, part 3): at most three lines at the top, each gone after six seconds, and one card when it is over. No numbers fly over the field.
+// What the battle says by itself (order 38, part 3): at most three lines in the upper left corner, where no ship lies under them for long, each gone after six seconds, and one card when it is over. No numbers fly over the field.
 public partial class SpaceCommand
 {
     const float NewsStays = 6, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds until the same line about the same ship may come again, seconds, lines
@@ -44,7 +44,7 @@ public partial class SpaceCommand
         _news.RemoveAll(n => _clock - n.At > NewsStays); var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float high = 36 * Tall, y = 16;
         foreach (var n in _news)
         {
-            float left = Math.Clamp((NewsStays - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2((Size.X - wide) / 2, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;
+            float left = Math.Clamp((NewsStays - (_clock - n.At)) / 0.4f, 0, 1), wide = f.GetStringSize(n.Text, HorizontalAlignment.Left, -1, size).X + 48 * Tall; var at = new Vector2(16, y).Round(); var whose = _log.Ships[n.Ship].Hand ? Ui.You : Orange;
             on.DrawRect(new Rect2(at, new Vector2(wide, high)), new Color(Look.Bg, 0.88f * left)); on.DrawRect(new Rect2(at, new Vector2(4 * Tall, high)), new Color(whose, left)); on.DrawString(f, at + new Vector2(18, 26) * Tall, n.Text, HorizontalAlignment.Left, -1, size, new Color(n.Lost ? whose : Look.Text, left)); y += high + 4 * Tall;
         }
     }
