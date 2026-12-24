@@ -167,6 +167,35 @@ public sealed partial class SpaceBattle
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
     }
 
+    private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), int> _weak = new();
+
+    /// <summary>Counts the big enemies that stand where a ship has few guns. Nothing in the battle asks for it. rule: m7-space-battle §15.6</summary>
+    private void CountWeakSides()
+    {
+        foreach (var s in _ships)
+        {
+            if (s.Gone || s.Class.Small || s.Shield > 0) continue;
+            int most = Enum.GetValues<GunArc>().Max(a => GunsOn(s.Class, a));
+            foreach (var x in _ships)
+            {
+                if (x.Side == s.Side || x.Gone || x.Class.Small || Apart(s.M, x.M) > x.Class.LongReachMm) continue;
+                var arc = ArcTo(s.Fighting, s.M, x.Fighting, x.M);
+                if (GunsOn(s.Class, arc) < most) _weak[(s.Id, x.Id, arc == GunArc.Stern)] = _weak.GetValueOrDefault((s.Id, x.Id, arc == GunArc.Stern)) + 1;
+            }
+        }
+    }
+
+    private static int GunsOn(SpaceClass c, GunArc arc) => c.Batteries.Where(b => b.Arc == arc && b.Gun != GunKind.Ciws).Sum(b => b.Shells);
+
+    /// <summary>What went on for the longest time against a ship of this side; null when nothing did. For the card at the end. rule: m7-space-battle §15.6</summary>
+    public WeakSide? WeakSideOf(int side)
+    {
+        var (at, ticks) = _weak.Where(w => _ships[w.Key.Ship].Side == side).OrderByDescending(w => w.Value).FirstOrDefault(); // the first of the longest, by id
+        if (ticks == 0) return null;
+        var c = _ships[at.Ship].Class;
+        return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+    }
+
     private void Finish(int winner, SpaceEndReason reason)
     {
         Result = new SpaceResult(winner, reason, Tick) { LongestSilence = _longestSilence };
@@ -181,6 +210,12 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
     public int LongestSilence { get; init; }
 }
 
+/// <summary>
+/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, or
+/// behind it. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
+/// </summary>
+public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of);
+
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
 public sealed class SpaceTally
 {
@@ -194,5 +229,7 @@ public sealed class SpaceTally
     public long ShieldTaken { get; internal set; }
     public long HullTaken { get; internal set; }
     public int Kills { get; internal set; }
+    /// <summary>Hits on the engines of others.</summary>
+    public int EngineHits { get; internal set; }
     public int GoneAt { get; internal set; } = -1;
 }

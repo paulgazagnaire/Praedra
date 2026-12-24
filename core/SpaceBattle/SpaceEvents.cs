@@ -47,7 +47,8 @@ public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Ar
 /// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
 public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY) : SpaceEvent(Tick);
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
-public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits) : SpaceEvent(Tick);
+/// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
+public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);
 public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : SpaceEvent(Tick);
 public sealed record GasChanged(int Tick, int Ship, bool In) : SpaceEvent(Tick);
 /// <summary>By: the ship whose shell did it, -1 when this side did not see it.</summary>

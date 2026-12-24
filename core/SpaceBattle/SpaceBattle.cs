@@ -99,6 +99,7 @@ public sealed class SpaceShip
     internal readonly int[] Systems = new int[Enum.GetValues<SpaceSystem>().Length];
     // of the tick that is running
     internal long ShieldLost, HullLost;
+    internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
 
     public required int Id { get; init; }
@@ -325,7 +326,7 @@ public sealed partial class SpaceBattle
                 if (!p.OnlyStops && p != s.Waits && Unfinished(s)) MakePlan(s, PlanReason.Onward); // it rests on a waypoint and has no way on yet
             }
         Look();
-        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); }
+        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
         Jumps();
         CheckEnd();
         _done = Tick;
@@ -1145,14 +1146,15 @@ public sealed partial class SpaceBattle
     private bool WaitsForShield(SpaceShip s, SpaceShip t, bool waits) => Data.Params.GoInShieldPercent < 100 && AttackFlights.Hounds(s.Class, t.Class)
         && (waits ? t.Shield * 100 > t.Class.ShieldMilli * Data.Params.GoInShieldPercent : t.Shield * 100 >= t.Class.ShieldMilli * Data.Params.WaitShieldPercent);
 
-    /// <summary>Where it waits, several beside each other, by id. rule: m7-space-battle §19.6</summary>
+    /// <summary>
+    /// Where it waits: on the far side of the target from the biggest friend that attacks it, for its bow will point there; with no such friend straight astern of it. Several beside each
+    /// other, by id. rule: m7-space-battle §19.6
+    /// </summary>
     private Post WaitOf(SpaceShip s, SpaceShip t)
     {
-        var friend = Data.Params.WaitPlace != 0 ? null
-            : _ships.Where(f => f.Side == s.Side && !f.Gone && !f.Class.Small && f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == t.Id).OrderByDescending(f => f.Class.LengthMm).ThenBy(f => f.Id).FirstOrDefault();
-        var (from, to) = friend != null ? (friend.M, t.M) : (t.M, s.M);
-        int side = Data.Params.WaitPlace == 1 || friend == null && Data.Params.WaitPlace == 0 ? SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn) : SpaceMath.Direction(to.Xmm - from.Xmm, to.Ymm - from.Ymm);
-        return Hounder.Wait(s.Class, Data.Params, t.Class, side, Data.Params.WaitPlace == 2 ? 0 : Hounds(s, t).Nth);
+        var friend = _ships.Where(f => f.Side == s.Side && !f.Gone && !f.Class.Small && f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == t.Id).OrderByDescending(f => f.Class.LengthMm).ThenBy(f => f.Id).FirstOrDefault();
+        int side = friend == null ? SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn) : SpaceMath.Direction(t.M.Xmm - friend.M.Xmm, t.M.Ymm - friend.M.Ymm);
+        return Hounder.Wait(s.Class, Data.Params, t.Class, side, Hounds(s, t).Nth);
     }
 
     /// <summary>The place behind an armoured target; several small ships of a side that are after the same one spread out, by id. rule: m7-space-battle §10.10</summary>

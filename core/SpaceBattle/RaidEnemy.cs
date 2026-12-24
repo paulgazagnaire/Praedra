@@ -7,6 +7,10 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 public sealed class RaidEnemy(int side = 1) : ISpaceCommander
 {
+    public const string Scene = "raid";
+    /// <summary>Who leads the enemy in this fight. rule: m7-space-battle §19.8</summary>
+    public static ISpaceCommander Leads(SpaceScene scene) => scene.Name == Scene ? new RaidEnemy() : new SimpleEnemy(1);
+
     private const int ThinkTicks = 10;            // no order more often than once a second. rule: m7-space-battle §18
     private const int CrippledHits = 4, NearlyHits = 3; // engine hits: dead; and so many that it is not given up any more
     private const int BehindDegrees = 45;         // off straight astern, and

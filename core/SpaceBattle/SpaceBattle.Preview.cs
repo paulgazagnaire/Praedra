@@ -39,6 +39,8 @@ public sealed class SpacePreview
     public (int Heading, int Ticks) Turn { get; internal set; }
     /// <summary>The ship is to get behind one that is faster than it is: it will try. rule: m7-space-battle §10.10</summary>
     public bool TooSlow { get; internal set; }
+    /// <summary>The ship will wait out of reach until the target's shield is down, as <see cref="ShipView.Waits"/> says when the order runs. rule: m7-space-battle §19.6</summary>
+    public bool Waits { get; internal set; }
     /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; internal set; } = -1;
     /// <summary>The waypoints the plan does not reach yet.</summary>
@@ -125,6 +127,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
+        p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
         p.LeavesAt = LeavesAt(s);
         return p;
     }
