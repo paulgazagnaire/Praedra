@@ -277,7 +277,10 @@ internal sealed class Search
     /// <summary>Which end goes first in the trials that are flown now, when the request leaves it open; null: whichever arrives sooner. rule: m7-space-battle §7.10</summary>
     public bool? End { get; set; }
 
-    public bool? SternFirst => Astern ? true : Q.Astern ?? End;
+    /// <summary>Never stern first, unless the order says so.</summary>
+    public bool BowFirst { get; set; }
+    public bool? Told => Q.Astern ?? (BowFirst ? false : null);
+    public bool? SternFirst => Astern ? true : Told ?? End;
 }
 
 /// <summary>A flight that arrived, and what it is judged by.</summary>

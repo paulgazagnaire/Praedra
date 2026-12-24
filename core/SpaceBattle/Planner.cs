@@ -284,7 +284,7 @@ internal sealed class Planner
         long line = Routes.Length(from.Xmm, from.Ymm, routes[0]), least = from.Speed == 0 || after.Count == 0 ? line : Math.Max(line, Flight.Slide(c, from.Speed) + Routes.Length(stop.Xmm, stop.Ymm, after[0]));
         s.MostWay = 1000 * (least * (!strict ? AtMostPercent : routes[0].Last < goal.Count ? StraightPercent : RoundPercent) / 100 + LittleMm);
         s.NoseAlong = strict && s.Q.Facing == null;
-        foreach (bool astern in s.Q.Astern is bool a ? new[] { a } : BothEnds)
+        foreach (bool astern in s.Told is bool a ? new[] { a } : BothEnds)
         {
             bool here = !astern || s.Q.Astern == true || goal.Count == 1 && IsStepBack(from, goal[0]), there = here || goal.Count == 1 && IsStepBack(stop, goal[0]);
             s.End = astern;

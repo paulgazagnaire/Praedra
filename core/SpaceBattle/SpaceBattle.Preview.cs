@@ -22,6 +22,8 @@ public sealed class SpacePreview
     internal bool Given { get; set; }
     /// <summary>The calls that made it what it is, for the record of the battle. rule: m7-space-battle §16.12</summary>
     internal List<SpaceRecord.Asked> Asked { get; } = new();
+    /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
+    internal int SoonerThan { get; set; } = -1;
     /// <summary>The last call did some work.</summary>
     internal bool Worked { get; set; }
 
@@ -105,7 +107,7 @@ public sealed partial class SpaceBattle
             if (p != before || !(HasWay(s) ? o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
-                s.Plan = null;
+                s.Plan = null; p.SoonerThan = -1;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
             }
@@ -113,6 +115,8 @@ public sealed partial class SpaceBattle
         }
         if (s.Search == null && GoesOn(s)) LookOnward(s, false);
         if (s.Search != null) Work(s, s.Search, steps);
+        // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown
+        if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); }
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
         var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
