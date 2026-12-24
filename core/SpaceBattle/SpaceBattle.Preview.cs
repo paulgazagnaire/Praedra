@@ -110,9 +110,15 @@ public sealed partial class SpaceBattle
         return p;
     }
 
-    /// <summary>An attack from behind on a ship that flies faster, as far as this side can see. rule: m7-space-battle §10.10</summary>
-    private bool TooSlow(SpaceShip s, SpaceOrder? o) => o is { Kind: SpaceOrderKind.Attack } && _ships[o.Target] is var t && AttackFlights.Hounds(s.Class, t.Class)
-        && Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
+    /// <summary>
+    /// An attack on a ship that flies faster: on an armoured one from behind, on any other one that does not come into the reach of its guns by itself.
+    /// rule: m7-space-battle §10.7, §10.10
+    /// </summary>
+    private bool TooSlow(SpaceShip s, SpaceOrder? o) => o is { Kind: SpaceOrderKind.Attack } && _ships[o.Target] is var t && Faster(s, t)
+        && (AttackFlights.Hounds(s.Class, t.Class) || Seen(s.Side, t) && AttackFlights.Meets(s.M, Flight.TopSpeed(s.Class, s.EngineHits), AsSeenBy(s, t), s.Class.LongReachMm) == null);
+
+    /// <summary>The target flies faster, as far as this side can see.</summary>
+    private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
     /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend" or "unseen". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));

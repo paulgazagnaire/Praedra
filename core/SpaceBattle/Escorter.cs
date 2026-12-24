@@ -2,9 +2,10 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// From where a place beside a ship is counted. Beside: from the nearest seen enemy or, with none in sight, from where the ship is going. Astern: from its
-/// stern. Guard: at its stern, on the side of the small enemy that wants to go there. rule: m7-space-battle §8 (Escort), §10.10
+/// stern. Guard: at its stern, on the side of the small enemy that wants to go there. Closing: no place, a small ship flies at its target itself.
+/// rule: m7-space-battle §8 (Escort), §10.7, §10.10
 /// </summary>
-internal enum PostKind { Beside, Astern, Guard }
+internal enum PostKind { Beside, Astern, Guard, Closing }
 
 /// <summary>
 /// The place of an escort beside its friend, or of a small ship behind its target: the direction from that ship, clockwise, and how far off.
@@ -53,6 +54,7 @@ internal readonly record struct Post(int Bearing, long FarMm, PostKind Kind = Po
     public (long X, long Y) At(Mover friend, Mover? threat, int k)
     {
         var f = friend.At(k);
+        if (Kind == PostKind.Closing) return (f.Xmm, f.Ymm);
         int side = Side(friend, threat, k);
         return (f.Xmm + SpaceMath.Scale(FarMm, SpaceMath.Sin(side)), f.Ymm + SpaceMath.Scale(FarMm, SpaceMath.Cos(side)));
     }

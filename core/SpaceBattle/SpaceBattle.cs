@@ -151,6 +151,7 @@ public sealed partial class SpaceBattle
     private const long NearMm = 200_000;  // nearer than this a dodge comes too late
     private const long BetterPlaceMm = 100_000; // a place beside the ordered one is given up for one at least this much nearer to it
     private const int ThinkTicks = 10; // an attack looks at its flight once a second. rule: m7-space-battle §7.6
+    private const int ClosedInPercent = 85; // of the reach of its guns: so near a small ship has come when it stops flying straight at its target. rule: m7-space-battle §10.7
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
     private const int EscortOnTicks = 150;      // an escort's flight is laid out on when no more than this is left of it
@@ -500,13 +501,14 @@ public sealed partial class SpaceBattle
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= Data.Params.LieStillTicks;
         int to = o == s.Order ? s.Leg : 0;
         var points = o == s.Order && s.Attack.Lost ? new[] { (s.Attack.LastX, s.Attack.LastY) } : o.Points.IsDefaultOrEmpty ? Array.Empty<(long, long)>() : new[] { o.Points[to] };
+        bool chases = o.Kind == SpaceOrderKind.Attack && Closes(s, _ships[o.Target]);
         return new PlanRequest(s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
-            PlansTo = to, Plain = o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Hint = s.Hint,
+            PlansTo = to, Plain = chases || o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Hint = s.Hint,
             Facing = FacingAt(o, to), Astern = SternFirst(s, o), Movers = movers,
             MaySpin = waited || o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Back, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
-            Stern = o.Kind == SpaceOrderKind.Attack ? SternOf(s, _ships[o.Target]) : default,
+            Stern = o.Kind != SpaceOrderKind.Attack ? default : chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target]),
         };
     }
 
@@ -634,7 +636,7 @@ public sealed partial class SpaceBattle
         if (f.Side != s.Side || f.EnginesOut || f.Order == null || s.YieldsTo >= 0 || f.YieldsTo >= 0) return;
         bool jam = again && ToPlaces(s, f) || Stuck(s) && Stuck(f) || s.ShutBy == f.Id && f.ShutBy == s.Id;
         if (!jam && s.ShutBy == inWay && Stuck(s) && f.Plan == null && f.Search == null && f.RetryAt < 0 && f.ShutBy < 0 && f.M.Speed == 0) { if (f.BoxedUntil <= Tick) Yield(f, s); return; } // it has nothing to do there but lie in the way
-        if (!jam && !(f.Class.Small && !s.Class.Small)) return;
+        if (!jam && (!(f.Class.Small && !s.Class.Small) || Chases(f) && !Stuck(s))) return;
         var (one, other) = (s.Class.LengthMm != f.Class.LengthMm ? s.Class.LengthMm < f.Class.LengthMm : s.Id > f.Id) ? (s, f) : (f, s);
         if (one.BoxedUntil <= Tick) Yield(one, other);
         else if (jam && other.BoxedUntil <= Tick) Yield(other, one);
@@ -678,6 +680,9 @@ public sealed partial class SpaceBattle
             if (SpaceMath.Length(p.Frames[k].M.Xmm - x, p.Frames[k].M.Ymm - y) is var d && d < least) { least = d; at = k; }
         return (Math.Min(least, SpaceMath.Length(p.Rest.Xmm - x, p.Rest.Ymm - y)), at > from);
     }
+
+    /// <summary>It flies at an enemy: it goes on with that, unless a friend is stuck behind it. rule: m7-space-battle §10.8</summary>
+    private static bool Chases(SpaceShip s) => s.Attack.Post.Kind == PostKind.Closing && HasWay(s);
 
     private bool Stuck(SpaceShip s) => s.StuckSince >= 0 && Tick - s.StuckSince >= StuckTicks;
 
@@ -822,7 +827,14 @@ public sealed partial class SpaceBattle
         if (s.Attack.Lost || s.Attack.UnseenSince > 0) return;
         s.LookAt = Tick + (s.Attack.Holding ? HoldThinkTicks : ThinkTicks);
         var t = _ships[s.Order!.Target];
-        if (AttackFlights.Hounds(s.Class, t.Class)) { s.LookAt = Tick + ThinkTicks; KeepPost(s, t, SternOf(s, t), null); return; }
+        bool closes = Closes(s, t);
+        if (closes || AttackFlights.Hounds(s.Class, t.Class))
+        {
+            s.LookAt = Tick + ThinkTicks;
+            if (closes == (s.Attack.Post.Kind == PostKind.Closing)) KeepPost(s, t, closes ? s.Attack.Post : SternOf(s, t), null); else MakePlan(s, PlanReason.Target);
+            return;
+        }
+        if (s.Attack.Post.Kind == PostKind.Closing) { MakePlan(s, PlanReason.Target); return; } // it has come near enough
         long d = Apart(s.M, t.M);
         if (!s.Class.SideOn && Data.Params.PressPercent > 0) { ThinkPress(s, t, d); return; }
         if (s.Plan == null || s.Plan == s.Waits)
@@ -997,6 +1009,18 @@ public sealed partial class SpaceBattle
     {
         ChooseThreat(s, order);
         return _attacks.Escort(Request(s, order), order, PostOf(s, order), why);
+    }
+
+    /// <summary>
+    /// A small ship flies straight at a target that its guns do not reach. When the target is armoured and no faster than itself, it goes for its stern at once.
+    /// rule: m7-space-battle §10.7, §10.10
+    /// </summary>
+    private bool Closes(SpaceShip s, SpaceShip t)
+    {
+        if (!s.Class.Small || AttackFlights.Hounds(s.Class, t.Class) && !Faster(s, t)) return false;
+        if (Faster(s, t) && (!t.Class.Armoured || t.M.Speed * 100 > Flight.TopSpeed(s.Class, s.EngineHits) * 60)) return true;
+        bool closes = s.Attack.Post.Kind == PostKind.Closing && s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == t.Id;
+        return Apart(s.M, t.M) * 100 > s.Class.LongReachMm * (closes ? ClosedInPercent : 100L);
     }
 
     /// <summary>The place behind an armoured target; several small ships of a side that are after the same one spread out, by id. rule: m7-space-battle §10.10</summary>
