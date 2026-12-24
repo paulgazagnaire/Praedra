@@ -137,7 +137,7 @@ public partial class SpaceFilm
             foreach (int i in Wait(Any(0.2f, 1.2f))) yield return i; if (_c.Ended || Mine().Count() < 2) break; Over(Middle() + new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(2000, 14000), Any(-180, 180)); foreach (int i in Wait(0.15f)) yield return i;
             var marks = _c.EdgeMarks.ToArray(); foreach (int s in View.Ships.Select(s => s.Id))
             {
-                var at = _c.Scene.Ships[s].Flight.Place(_c.Clock); int here = marks.Count(m => m.Ship == s); var p = Spot(s); bool far = p.X < -30 || p.Y < -30 || p.X > Size.X + 30 || p.Y > Size.Y + 30, near = _c.Shows(at); if (far || near) Check("marks at the edge", here == (far ? 1 : 0), $"{View.Ship(s).Class.Name} at {p}: {here} marks");
+                var at = _c.Scene.Ships[s].Flight.Place(_c.Clock); int here = marks.Count(m => m.Ship == s); var p = Spot(s); bool far = p.X < -30 || p.Y < -30 || p.X > Size.X + 30 || p.Y > Size.Y + 30, near = _c.Shows(at); if (far && Spots(s).Any(q => q.X > 0 && q.Y > 0 && q.X < Size.X && q.Y < Size.Y)) continue; /* a part of it is in the picture: with or without a mark */ if (far || near) Check("marks at the edge", here == (far ? 1 : 0), $"{View.Ship(s).Class.Name} at {p}: {here} marks");
             }
             foreach (var m in marks) Check("nothing lies on a mark", !_c.Panelled.Any(r => r.Intersects(m.Box)) && marks.All(o => o.Ship == m.Ship || !o.Box.Intersects(m.Box)) && new Rect2(Vector2.Zero, Size).Encloses(m.Box), $"{m.Box}");
             foreach (int s in Foes().Where(_c.NamesSeen.Contains)) { var v = View.Ship(s); bool hurt = v.Hull < v.Class.HullMilli || v.Shield < v.Class.ShieldMilli; Check("bars of a hurt enemy", _c.Barred.Contains(s) == hurt, $"{v.Class.Name}, hull {v.Hull} of {v.Class.HullMilli}, shield {v.Shield}: bars {_c.Barred.Contains(s)}"); }
@@ -149,6 +149,8 @@ public partial class SpaceFilm
             }
         }
     }
+
+    Vector2[] Spots(int ship) => Outline(ship).ToArray();
 
     /// <summary>The battle stops once by itself when the first enemy comes into sight, he and the player's nearest ship are in the picture, and it does not stop again.</summary>
     IEnumerable<int> Contact()

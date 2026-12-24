@@ -124,14 +124,14 @@ public partial class SpaceCommand
         void Under()
         {
             float k = Tall, from = 16 + (ListWide + 2) * k + 12, to = Size.X - 16 - (PanelWide + 2) * k - 12, most = (to - from) / k - 34, wide = Ui.WinFace.GetStringSize(help, HorizontalAlignment.Left, -1, Letters).X; var mode = wide > most ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
-            if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
+            if (_help.AutowrapMode != mode) { _help.AutowrapMode = mode; _strip.Size = Vector2.Zero; } _help.CustomMinimumSize = new Vector2(wide > most ? Math.Min(most, wide * 0.56f + 40) : 0, 0); _help.HorizontalAlignment = HorizontalAlignment.Center; bool two = wide > most; _strip.Modulate = new Color(1, 1, 1, two == _twoLines ? 1 : 0); _twoLines = two; /* a label knows only in the next picture how high its second line makes it */ _strip.Size = _strip.GetCombinedMinimumSize(); _strip.Position = new Vector2((from + to - _strip.Size.X * k) / 2, Size.Y - 16 - _strip.Size.Y * k).Round(); float high = Math.Max(_helpPlace.Size.Y, _strip.Size.Y * k); _helpPlace = new Rect2(from, Size.Y - 16 - high, to - from, high);
         }
         static void Set(Label l, string t) { if (l.Text != t) l.Text = t; }
     }
     /// <summary>What the buttons do here (check O8): in the order view, one line for what lies under the pointer.</summary>
     const string Tap = "Two-finger tap (or right click)";
     /// <summary>Where the help line can stand. Marks at the edge keep out of it for good: else the line that a mark brings up would push the mark from under the pointer.</summary>
-    Rect2 _helpPlace;
+    Rect2 _helpPlace; bool _twoLines;
     bool _ordered; const float Quiet = 10; // seconds of a battle in which the player has not given a single order: then it says what he could do
     string Help()
     {

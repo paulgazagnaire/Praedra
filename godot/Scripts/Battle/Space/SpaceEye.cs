@@ -18,6 +18,8 @@ public sealed class SpaceEye
     Vector3 _look, _fromLook; float _across = Fighting, _turn, _fromAcross, _fromTurn, _t = 1; Func<Vector3?> _follow;
 
     public bool Follows => _follow != null;
+    /// <summary>How wide the picture will be when the camera has arrived: three quick presses of + are three steps, not one.</summary>
+    public float Wanted => _across;
     public bool Still => _t >= 1 && _follow == null && Look.DistanceTo(_look) < Across * 1e-4f && Math.Abs(Across - _across) < _across * 1e-4f && Math.Abs(Turn - _turn) < 0.01f;
     Vector3 Ahead => new(-Mathf.Sin(Mathf.DegToRad(_turn)), 0, -Mathf.Cos(Mathf.DegToRad(_turn)));
     Vector3 Right => new(Mathf.Cos(Mathf.DegToRad(_turn)), 0, -Mathf.Sin(Mathf.DegToRad(_turn)));

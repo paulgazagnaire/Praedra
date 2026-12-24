@@ -27,13 +27,15 @@ public partial class SpaceCommand
         _edge.Clear(); if (Over || _page != null) return; var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Append(_helpPlace).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k);
         foreach (var s in _view.Ships)
         {
-            var place = _s.Ships[s.Id].Flight.Place(_clock); var on = OnScreen(place); if (new Rect2(Vector2.Zero, size).HasPoint(on) && !Hides(on)) continue;
+            var place = _s.Ships[s.Id].Flight.Place(_clock); var on = OnScreen(place); if (new Rect2(Vector2.Zero, size).HasPoint(on) && !Hides(on) || PartOf(s.Id, place)) continue;
             // along the line from the middle of the picture to the ship, as far out as the edge
             var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
             var ideal = frame.HasPoint(on) ? on : mid + way * far; Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = s.Class.Name; float text = f.GetStringSize(name, HorizontalAlignment.Left, -1, letters).X;
             foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((s.Id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
+        // a good piece of a ship close up is as good as its middle: then it needs no mark
+        bool PartOf(int ship, Vector3 at) { float r = _s.Ships[ship].Kind.Length * 0.35f, n = _s.Ships[ship].Flight.Nose(_clock); var bow = Ahead(n) * r; if (r / Pixel() < 60 * k) return false; foreach (var p in (Vector3[])[at + bow, at - bow]) { var o = OnScreen(p); if (frame.HasPoint(o) && !Hides(o)) return true; } return false; }
         // the place itself, the picture's edge all round, and the edges of whatever lies in the way
         IEnumerable<Vector2> Round(Vector2 ideal)
         {
@@ -74,7 +76,7 @@ public partial class SpaceCommand
     {
         if (!seen) { _lastSeen[ship] = _clock; return; } bool news = !_lastSeen.TryGetValue(ship, out float last) || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!news) return;
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
-        var kinds = _justSeen.GroupBy(i => _log.Ships[i].Class).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); Put(ship, _sightLine = $"Enemy {(kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1])} in sight", false); if (!_contact) Contact(ship);
+        var kinds = _justSeen.GroupBy(i => _log.Ships[i].Class).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); Put(ship, _sightLine = $"Enemy {(kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1])} in sight", false); if (!_contact) Contact(ship); else if (_meets >= 0) _meetsAt = _clock + Appears; // one more just before it stops: he is to stand there as well
     }
 
     const float Appears = 0.9f; int _meets = -1; float _meetsAt; // seconds: the enemy has faded in when the battle stops

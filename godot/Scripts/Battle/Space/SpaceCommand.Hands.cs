@@ -36,7 +36,7 @@ public partial class SpaceCommand
     /// <summary>In the picture and not under a panel.</summary>
     bool Open(Vector3 at)
     {
-        var size = GetViewportRect().Size; var p = Screen(at); var on = p * Size / size; return p.X > 20 && p.Y > 20 && p.X < size.X - 20 && p.Y < size.Y - 20 && !_list.GetGlobalRect().HasPoint(on) && !(_panel.Visible && _panel.GetGlobalRect().HasPoint(on)) && !(_strip.Visible && _strip.GetGlobalRect().HasPoint(on));
+        var size = GetViewportRect().Size; var p = Screen(at); var on = p * Size / size; return p.X > 20 && p.Y > 20 && p.X < size.X - 20 && p.Y < size.Y - 20 && !_list.GetGlobalRect().HasPoint(on) && !(_panel.Visible && _panel.GetGlobalRect().HasPoint(on)) && !_helpPlace.HasPoint(on);
     }
     Vector3 Towards(Vector3 at) => _s.Cam.Position - at;
     /// <summary>A ship can be touched while the player's side sees it, and not longer: a fading picture of a lost enemy is no ship.</summary>
@@ -146,7 +146,7 @@ public partial class SpaceCommand
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
     bool Sign(Key k)
     {
-        if (k is Key.Minus or Key.KpSubtract) _eye.Go(across: _eye.Across * 1.5f); else if (k is Key.Equal or Key.Plus or Key.KpAdd) _eye.Go(across: _eye.Across / 1.5f); else return false; return true;
+        if (k is Key.Minus or Key.KpSubtract) _eye.Go(across: _eye.Wanted * 1.5f); else if (k is Key.Equal or Key.Plus or Key.KpAdd) _eye.Go(across: _eye.Wanted / 1.5f); else return false; return true;
     }
 
     bool Key1(Key k, bool shift)
