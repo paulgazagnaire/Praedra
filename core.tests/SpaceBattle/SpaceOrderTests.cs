@@ -11,12 +11,17 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceOrderTests
 {
     // m7-space-battle T71: random orders for four ships among the 21 rocks, zigzags of up to 16 points and places far off the field among them
+    [Fact] public void EveryOrderIsAnsweredWithinASecond() => EveryOrderIsAnswered(4);
+
     [Fact]
-    public void EveryOrderIsAnsweredWithinASecond()
+    [Trait("Category", "Play")]
+    public void TwelveHundredOrdersAreAnsweredWithinASecond() => EveryOrderIsAnswered(24);
+
+    private static void EveryOrderIsAnswered(int runs)
     {
         var late = new System.Collections.Concurrent.ConcurrentBag<string>();
         int orders = 0;
-        Parallel.For(0, 24, run =>
+        Parallel.For(0, runs, run =>
         {
             var rng = new GameRng((ulong)run + 7100);
             var b = SB.Create(Scene("first"), Sheet, (ulong)run, false, true);
