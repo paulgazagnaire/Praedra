@@ -92,7 +92,7 @@ public partial class SpaceCommand
     bool _overPanel;
     /// <summary>Where the pointer is, also while it is over a panel and the field hears nothing of it.</summary>
     public Vector2 Pointer { get; private set; } = new(-1, -1);
-    public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
+    public override void _Input(InputEvent e) { if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
     void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
 
     void Button(InputEventMouseButton b)
