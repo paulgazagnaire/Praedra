@@ -25,7 +25,7 @@ public sealed partial class SpaceBackdrop : Node3D
     public static Prepared Prepare(SpaceSky sky)
     {
         if (sky.Own) return new Prepared(null, null, [], []);
-        var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
+        var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3, 0.8f); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
         return new Prepared(FarSky(far), StarField(sky.Stars, through), sky.Planets.Select(p => Ball(p, sky.Sun.Way)).ToArray(), sky.Shines.ToArray());
     }
 
@@ -47,7 +47,7 @@ public sealed partial class SpaceBackdrop : Node3D
         {
             float y = -(float)(0.42 + 0.56 * r()), a = (float)(r() * Math.Tau), s = MathF.Sqrt(1 - y * y); var d = new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); float off = d.Dot(pole) + 0.10f * (SpaceNoise.Cloud(d * 3 + Vector3.One * 40, 3) - 0.5f), band = MathF.Exp(-off * off / 0.045f), chance = (1 - look.Band) * 0.35f + look.Band * band; double dice = r(), big = r(), warm = r(), lit = r();
             if (dice > chance || through != null && lit > through(d)) continue;
-            float light = 0.030f / MathF.Pow((float)big + 0.0009f, 0.72f); int size = light > 1.6f ? 3 : light > 0.5f ? 2 : 1; light = Math.Min(light, 2.4f) * look.Bright; // the light of many small ones and few big ones, as it is
+            float light = 0.11f / MathF.Pow((float)big + 0.0009f, 0.68f); int size = light > 2.2f ? 3 : light > 0.8f ? 2 : 1; light = Math.Min(light, 3.2f) * look.Bright; // the light of many small ones and few big ones, as it is
             var tint = warm < 0.34 ? new Vector3(1.0f, 0.90f, 0.76f) : warm < 0.72 ? new Vector3(1, 0.97f, 0.93f) : new Vector3(0.80f, 0.90f, 1.0f); var ink = new Color(tint.X * light, tint.Y * light, tint.Z * light, size);
             for (int q = 0; q < 4; q++) { v[k * 4 + q] = d; uv[k * 4 + q] = new Vector2(q & 1, q >> 1); c[k * 4 + q] = ink; } int o = k * 4; ix[k * 6] = o; ix[k * 6 + 1] = o + 1; ix[k * 6 + 2] = o + 2; ix[k * 6 + 3] = o + 1; ix[k * 6 + 4] = o + 3; ix[k * 6 + 5] = o + 2; k++;
         }
@@ -66,14 +66,14 @@ public sealed partial class SpaceBackdrop : Node3D
 
     static Globe Ball(SpacePlanet p, Vector3 sun)
     {
-        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p);
+        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); bool byNight = p.Towns > 0 || p.Kind == PlanetKind.Lava; // else nobody sees more of the night side than that it is there
         var high = new float[n * n]; var cloud = p.Clouds > 0.01f ? new float[n * n] : null; var way = new Vector3[n * n]; var colour = new byte[n * n * 4];
         Parallel.For(0, n, y =>
         {
             for (int x = 0; x < n; x++)
             {
-                float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
-                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (p.Marked != null) (c, high[i]) = p.Marked(d, c, high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
+                float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.45f) continue; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
+                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; if (!byNight && d.Dot(sun) < -0.16f) { colour[i * 4] = colour[i * 4 + 1] = colour[i * 4 + 2] = 90; colour[i * 4 + 3] = 128; continue; } var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
         });
@@ -84,7 +84,7 @@ public sealed partial class SpaceBackdrop : Node3D
             float flat = way[y * n + x].Dot(sun), steep = m.Dot(sun); return Math.Clamp((Math.Max(steep, 0) + 0.06f) / (Math.Max(flat, 0) + 0.06f), 0, 2);
         }
         var cover = cloud == null ? null : new byte[n * n * 2];
-        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
+        Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; if (way[i] == default || !byNight && way[i].Dot(sun) < -0.16f) continue; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
         return new Globe(p, Finish(n, Image.Format.Rgba8, colour), cover == null ? null : Finish(n, Image.Format.Rg8, cover), seen, axis);
     }
 
@@ -107,9 +107,9 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.SetShaderParameter("way", s.Way.Normalized()); m.SetShaderParameter("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.SetShaderParameter("colour", s.Colour); m.SetShaderParameter("glow_wide", s.Reach); m.SetShaderParameter("glow", s.Glow); m.SetShaderParameter("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
-            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); if (l.Embers > 0) with.Add("EMBERS");
+            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Kind == PlanetKind.Lava) with.Add("LAVA");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.SetShaderParameter("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.SetShaderParameter("map_x", g.Seen.X); m.SetShaderParameter("map_y", g.Seen.Y); m.SetShaderParameter("map_z", g.Seen.Z); m.SetShaderParameter("span", Span);
-            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("axis", g.Axis); m.SetShaderParameter("embers", l.Embers);
+            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("axis", g.Axis);
             if (l.Ring is { } ring) { m.SetShaderParameter("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.SetShaderParameter("ring_light", ring.Light); m.SetShaderParameter("ring_dark", ring.Dark); m.SetShaderParameter("noise", SpaceLook.Noise); }
         }
     }

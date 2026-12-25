@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 uniform vec4 ball = vec4(0.0, -1600.0, 0.0, 600.0); // middle and radius, units
 uniform vec3 map_x; uniform vec3 map_y; uniform vec3 map_z; // the map lies like this: z looks at the field
 uniform float span = 3.0;
@@ -15,7 +16,6 @@ uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
 uniform float bright = 1.0;
 uniform float towns = 0.0;
 uniform float dot_size = 2.0;
-uniform float embers = 0.0;
 #ifdef RING
 uniform vec3 axis = vec3(0.0, 1.0, 0.0);
 uniform vec4 ring = vec4(1.3, 2.2, 0.8, 0.0); // from, to (radii), how thick, another one
@@ -51,6 +51,7 @@ void vertex() {
 vec2 on_map(vec3 n) { vec3 l = vec3(dot(n, map_x), -dot(n, map_y), dot(n, map_z)); return l.xy * sqrt(2.0 / max(1.0 + l.z, 0.05)) / span + 0.5; }
 
 void fragment() {
+	if (gas_hides(FRAGCOORD.xy, dot_size)) discard;
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_at - eye), oc = (eye - ball.xyz) / ball.w; // counted in its radii
 	float b = dot(oc, d); vec3 near = oc - d * b; float off = length(near), px = max(fwidth(off), 1e-6);
 	float disc = clamp((1.0 - off) / px + 0.5, 0.0, 1.0), h = sqrt(max(1.0 - off * off, 0.0));
@@ -63,9 +64,6 @@ void fragment() {
 #ifdef LAVA
 	float hot = smoothstep(0.55, 0.9, c.r) * smoothstep(0.2, 0.35, c.g); vec3 shines = c * hot * 0.55;
 #endif
-#ifdef EMBERS
-	vec3 shines = c * embers * smoothstep(0.08, 0.26, c.r) * smoothstep(3.5, 5.5, c.r / max(c.g, 0.002)); // what glows deep in the cuts
-#endif
 #ifdef CLOUDS
 	vec2 cl = texture(cover, u).rg;
 	vec3 flat_sun = sun_dir - n * nl;
@@ -77,13 +75,13 @@ void fragment() {
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
 #endif
 	float rim = 1.0 - h; // 0 in the middle of the disc, 1 at its edge
-	c = mix(c, c * (dusk * 3.0 + 0.25), exp(-pow((nl - 0.06) / 0.10, 2.0)) * 0.85); // the last light is red
+	c = mix(c, c * (dusk * 2.4 + 0.35), exp(-pow((nl - 0.05) / 0.08, 2.0)) * 0.7); // the last light is red
 #ifdef AIR
 	float seen = smoothstep(-0.18, 0.30, nl);
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;
 #endif
 	c += vec3(0.0016, 0.0019, 0.0022) * (0.5 + g.g); // its night is dark, but it is there
-#if defined(LAVA) || defined(EMBERS)
+#ifdef LAVA
 	c += shines;
 #endif
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }
@@ -91,8 +89,8 @@ void fragment() {
 #ifdef AIR
 	{ // the thin line of air, on the day side only
 		float up = max(off - 1.0, 0.0) / (0.011 * air_wide); vec3 e = near / max(off, 1e-4);
-		float glow = exp(-up * 1.5) * smoothstep(-0.25, 0.45, dot(e, sun_dir)) * (1.0 - disc) * step(up, 6.0);
-		c = mix(c, air * light * 0.85, 1.0 - disc); a = max(a, glow * 0.85);
+		float there = smoothstep(-0.25, 0.45, dot(e, sun_dir)), glow = exp(-up * 1.5) * there * (1.0 - disc) * step(up, 6.0);
+		c = mix(c, air * light * 0.85 * there, 1.0 - disc); a = max(a, glow * 0.85);
 	}
 #endif
 #ifdef RING
