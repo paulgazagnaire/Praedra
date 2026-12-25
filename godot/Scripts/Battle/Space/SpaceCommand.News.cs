@@ -55,8 +55,8 @@ public partial class SpaceCommand
     void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, _still = StillWords(those), false); }
     /// <summary>"Your Statute and your Warrant still hold their fire."</summary>
     string StillWords(int[] those) { var all = those.Select(i => _log.Ships[i]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select(g => g.Count() == 1 ? $"your {g.Key}" : $"your {g.Count()} {g.Key}s").ToArray(); return $"{Capital(all.Length > 3 ? $"{those.Length} of your ships" : all.Length == 1 ? all[0] : string.Join(", ", all[..^1]) + " and " + all[^1])} still {(those.Length == 1 ? "holds its" : "hold their")} fire."; }
-    /// <summary>In every picture: the line names those who are quiet now, and goes with the last of them.</summary>
-    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else _news[at] = _news[at] with { Text = _still = StillWords(those) }; }
+    /// <summary>In every picture: the line names those who are quiet now, and goes with the last of them. It stands above the others: a button must not move away from the hand when an older line goes.</summary>
+    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = _still = StillWords(those) }; _news.RemoveAt(at); _news.Insert(0, line); } }
     /// <summary>The button on that line: exactly those fire again.</summary>
     void Wake() { var those = Still1(); _news.RemoveAll(n => n.Text == _still); _still = null; if (those.Length > 0) Give(those.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray()); }
 
