@@ -43,9 +43,9 @@ public sealed record SpacePlace
         if (!wide) return this with { Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {
-            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = Out(b.At), Size = b.Size * S }).ToArray(),
+            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = b.InWide ?? Out(b.At), Size = b.Size * S, InWide = null }).ToArray(),
             Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
-            Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
+            Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, s.InWide?.Invoke(t.Origin) ?? Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
         };
     }
 

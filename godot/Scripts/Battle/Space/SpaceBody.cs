@@ -15,6 +15,8 @@ public sealed record SpaceBody(SpaceForm Form, BodyStuff Stuff, Vector3 At, floa
     public Func<ShaderMaterial> Skin { get; init; }
     /// <summary>A thing with holes and rooms in it, no closed lump of stone: at the height of the ships it stops everything where its walls and ribs stand and in the rooms between them, but not in a bay wider than 150 m.</summary>
     public bool Hollow { get; init; }
+    /// <summary>Where it stands in the wide field, when that is not simply farther out like everything else: the row `wide` of the ground file.</summary>
+    public Vector3? InWide { get; init; }
     public Transform3D Place => new(Basis.FromEuler(Turn, EulerOrder.Xyz) * Basis.FromScale(Stretch * Size), At);
 }
 
@@ -56,6 +58,8 @@ public sealed record StrewnLook(SpaceForm Form, BodyStuff Stuff, Transform3D[] A
     public (float From, float Gone) Haze { get; init; } = (900, 9000);
     /// <summary>What they fade into (light, dark); null: the gas's own middle colour, darker.</summary>
     public Vector3? HazeInk { get; init; }
+    /// <summary>Where one of them lies in the wide field, or null for one that is simply farther out like everything else.</summary>
+    public Func<Vector3, Vector3?> InWide { get; init; }
 
     /// <summary>Places for many: draw gives one place (metres) and one size (metres to a radius); each is turned its own way.</summary>
     public static Transform3D[] Strew(int count, int seed, Func<Func<double>, (Vector3 At, float Size)> draw, float flat = 1)
