@@ -40,14 +40,19 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- while it runs
 
     const float LineStays = 5, FilmTurns = 1.5f; const int Before1 = 30, BeforeFirst = 10, NotAgain = 20, ShellAgo = 50, ShellSoon = 30; // seconds the line at the bottom stays; as fast as this while nobody fires; ticks: so long before a moment it goes on, before the first shell; a moment that is nearer than this is the one he sees already; so long after the last shell it runs faster, so long before the next one no longer
-    bool _wantsNext, _closes, _goesBack; float _askedAt; SpacePane _filmPane; SpaceShade _filmShade;
+    bool _wantsNext, _closes, _goesBack, _backAlready; float _askedAt; SpacePane _filmPane; SpaceShade _filmShade;
+
+    /// <summary>Once this picture is done: nothing of it is left to be drawn then.</summary>
+    void GoBack() { if (!_backAlready) Callable.From(() => Leave?.Invoke()).CallDeferred(); _backAlready = true; }
+    /// <summary>Esc while it is made ready. The other thread is waited for, so that nothing of it is left behind.</summary>
+    bool LeftEarly() { if (Replays == null || !_goesBack || _making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
 
     /// <summary>In every picture, before anything else moves.</summary>
     void RunFilm()
     {
-        if (Replays == null) return; if (_goesBack) { _goesBack = false; Callable.From(() => Leave?.Invoke()).CallDeferred(); return; }
+        if (Replays == null) return; if (_goesBack) { GoBack(); return; }
         int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
-        if (!_wantsNext) return; if (Over) { _wantsNext = false; Leave?.Invoke(); return; }
+        if (!_wantsNext) return; if (Over) { _wantsNext = false; _goesBack = true; return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet
         _wantsNext = _host.Rerun.Hurries = false;
     }
@@ -64,7 +69,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>The battle is over once more: its last ship is looked after as it was then, and after that the card is there again.</summary>
-    void CloseFilm() { if (!_closes) { _closes = true; Finale(); } else if (_clock >= _cardAt) Leave?.Invoke(); }
+    void CloseFilm() { if (!_closes) { _closes = true; Finale(); } else if (_clock >= _cardAt) _goesBack = true; }
 
     /// <summary>All that a hand can do here: stop it, the next moment, out. Everything else only shows the line again.</summary>
     void FilmHears(InputEvent e)

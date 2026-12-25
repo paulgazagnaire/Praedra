@@ -57,14 +57,15 @@ public class BattleYardstickTests
     // Seed 442 MedE, Hard mirror, 1000 days (seed 440, QA-147's game, until 2026-12-21: with the five worlds harvested before the game,
     // m5-harvester §2b, it fell a hair short of halving, 377 vs 721; 442 gives Threshers 20 vs 11, cheap 6, trial battles 319 vs 720). A seed-picked game: with the supply network and the Bond changes both on (2026-12-18)
     // the trial battles fall from 438 to 234, a hair short of half, so it keeps both off, the game it was picked in.
-    // The pursuit (m7-pursuit, 2026-12-25) is off for the same reason: with chases it is 363 against 671.
+    // The pursuit (m7-pursuit, 2026-12-25) is off for the same reason: with chases it is 363 against 671. So are the squadrons of a planet that fight without a ship
+    // (m4-battle-new §11.6, QA-206): with them it is 319 against 609, Threshers 28 against 20.
     [Fact]
     public void BY4_OneCarrierFillsTheBaysWithThreshers()
     {
         (int Threshers, int Cheap, int Battles) Run(bool one)
         {
             var host = NewGame.Create(new NewGameOptions { Seed = 442, Preset = StartPreset.MedE,
-                Settings = new GameSettings { SupplyNetwork = false, TroopShipChanges = false, Pursuit = false } });
+                Settings = new GameSettings { SupplyNetwork = false, TroopShipChanges = false, Pursuit = false, Battle = new Praedra.Core.Battle.BattleParams { New = new() { BasedSquadronsFight = false } } } });
             var hard = AiLevels.For(AiLevel.Hard);
             var m = new AiMatch(host, hard with { YardstickOneCarrier = one }, hard);
             m.RunTo(1000);

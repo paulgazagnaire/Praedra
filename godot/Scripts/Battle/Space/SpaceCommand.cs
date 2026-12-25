@@ -88,7 +88,7 @@ public partial class SpaceCommand : Control
 
     public override void _Process(double delta)
     {
-        if (!_ready) { Load((float)delta); if (!_ready) return; }
+        if (!_ready) { if (LeftEarly()) return; Load((float)delta); if (!_ready) return; }
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm();
         if (_host.Broken != null) { if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { SettleUp(); return; }
