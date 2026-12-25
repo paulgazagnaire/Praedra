@@ -15,7 +15,8 @@ internal struct Lookout
     private readonly List<Mover> _movers = new();
     private readonly int[] _next; // the tick of the next look at each room, each ship and the edge
     private int _due;             // and at the first of the rooms
-    private readonly long _field, _apart;
+    private readonly long _field;
+    private readonly long[] _apart; // from the middle of each ship, at least
     private readonly long[] _keep; // the spare room there is now, ship by ship
 
     /// <summary>The place of the ship it met.</summary>
@@ -23,17 +24,18 @@ internal struct Lookout
 
     public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm)
     {
-        _c = c; _rooms = rooms; _field = field; _apart = p.ClearSpaceM * 1000L;
+        _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);
-        _keep = new long[_movers.Count];
+        _keep = new long[_movers.Count]; _apart = new long[_movers.Count];
         for (int j = 0; j < _keep.Length; j++)
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
-            _keep[j] = Math.Clamp(d - _apart, 0, spare);
+            _apart[j] = p.ClearMm(c, _movers[j].Class);
+            _keep[j] = Math.Clamp(d - _apart[j], 0, spare);
         }
     }
 
@@ -70,10 +72,10 @@ internal struct Lookout
             if (tick < _next[n]) continue;
             var o = _movers[j].At(tick);
             long d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
-            if (d < _apart + _keep[j]) { Met = (o.Xmm, o.Ymm); return false; }
-            long clear = d - _apart - slide - Flight.Slide(_movers[j].Class, o.Speed);
+            if (d < _apart[j] + _keep[j]) { Met = (o.Xmm, o.Ymm); return false; }
+            long clear = d - _apart[j] - slide - Flight.Slide(_movers[j].Class, o.Speed);
             if (clear > Planner.KeepOffMm) { _next[n] = tick + (int)(clear / (4 * (_c.TopSpeed + _movers[j].Class.TopSpeed) / 1000 + 1)); continue; } // both at their top speed
-            if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
+            if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
             _next[n] = tick + JointEvery;
         }
         return true;

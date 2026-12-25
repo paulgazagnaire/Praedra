@@ -85,6 +85,6 @@ public sealed partial record SpaceFleet
         return new SpaceFleet(best!.OrderBy(c => c.Small).ThenByDescending(c => Full(c, data)).ThenBy(c => c.Name, StringComparer.Ordinal).Select(c => new FleetShip(c.Name) { Squadrons = Wing(c) }).ToImmutableArray());
     }
 
-    /// <summary>Not a ship that only carries troops or squadrons.</summary>
+    /// <summary>Not a squadron, and not a ship that only carries troops or squadrons.</summary>
     private static bool Fights(SpaceClass c) => c.Fighter == null && !c.Batteries.IsEmpty && !(c.Small && c.Hangar + c.Troops > 0);
 }

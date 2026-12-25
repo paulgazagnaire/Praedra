@@ -17,6 +17,7 @@ namespace PraedraViewer.Battle.Space;
 /// lead=whole: the camera finds its own way through the film (SpaceDirector): the whole field first, then to where most happens. lower=600: it looks so many metres farther south at first and drifts back.
 /// sheet=all: every class by itself (see Sheet).
 /// events=FILE.csv: beside a film, what each of its pictures shows of the log's events, for the count; twice=guns: every moment twice, the second time without the guns. shot=N: no other shot than this one.
+/// stops=Nest,1500,0.9;Rake,1200,250;...: one picture for each, raw RGB one after the other as with film: at that ship, so many metres across, at that second of the log.
 /// lame=Mandate,400,1;Mandate,402,2: engine hits that are not in the log, to look at what they do.
 /// field=Subpoena,20,60: a field that lets nobody leave, on from second 20 to 60; beam=Edict,Rake,30: a Hold beam that reaches out at 30 and holds from 33; both not in the log, to look at them.
 /// map=ID [wide=1]: one of the places (SpaceMap) with the four ships of the target picture; off=ships without them. outlines=ID: no picture, but its ground file for the rules is written from what is drawn (to=FILE: there).
@@ -25,7 +26,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; bool _atHit;
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; (SpaceShip Ship, float Across)[] _stops; bool _atHit;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -46,6 +47,7 @@ public partial class SpaceStill : Control
         _across = F("across", 0); _s.CutFrom = F("of", 0); _s.Slant = F("slant", SpaceLook.Slant); _pace = F("pace", 1 / 30f); _s.HitAge = _hit = F("hit", 0.3f); _start = _s.Now; _atHit = Opt("look", "") == "hit"; if (Opt("look", "") is { Length: > 0 } look && !_atHit) { var l = look.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(); _s.Look = new Vector3(l[0], 0, l[1]); }
         if (Opt("follow", "") is { Length: > 0 } follow) { var p = follow.Split(','); SpaceShip Ship(string n) => _s.Ships.First(q => q.Kind.Name == n); _follow = (Ship(p[0]), p.Length > 2 ? float.Parse(p[1], CultureInfo.InvariantCulture) : 0, p.Length > 2 ? Ship(p[2]) : null); }
         if (Opt("times", "") is { Length: > 0 } times) _times = times.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+        if (Opt("stops", "") is { Length: > 0 } stops) { var each = stops.Split(';').Select(v => v.Split(',')).ToArray(); _stops = each.Select(v => (_s.Ships.First(q => q.Kind.Name == v[0]), float.Parse(v[1], CultureInfo.InvariantCulture))).ToArray(); _times = each.Select(v => float.Parse(v[2], CultureInfo.InvariantCulture)).ToArray(); }
         if (Opt("events", "") is { Length: > 0 } events) { _events = new System.IO.StreamWriter(events); _s.Drawn = new(); } _twice = Opt("twice", "") == "guns"; _s.OnlyShot = (int)F("shot", 0);
         _leadFrom = F("leadfrom", _start); float[] Three(string n) => Opt(n, "") is { Length: > 0 } v ? v.Split(',').Select(q => float.Parse(q, CultureInfo.InvariantCulture)).ToArray() : null; _slide = Three("slide"); _nearer = Three("nearer"); _south = Three("south");
         if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom, F("leadlong", F("film", 0) * _pace), _s.WholeView()) { Lower = F("lower", 0) }; GD.Print("camera: " + _lead); }
@@ -97,7 +99,7 @@ public partial class SpaceStill : Control
         if (_film > 0)
         {
             if (_frame > 5) { if (Path.EndsWith(".csv")) Stand(_frame - 6); else { var im = GetViewport().GetTexture().GetImage(); im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } if (_frame - 5 >= _film) { _out.Dispose(); _events?.Dispose(); GetTree().Quit(); SetProcess(false); return; } }
-            int n = Math.Max(0, _frame - 5); float dt = n > 0 ? _pace : 0; _s.Now = (float)(_start + (double)_pace * n) - dt; if (_twice) { dt = 0; _s.Mute = n % 2 == 1; if (_times == null) _s.Now = (float)(_start + (double)_pace * (n / 2)); } if (_times != null) { dt = 0; _s.Now = _times[Math.Min(_twice ? n / 2 : n, _times.Length - 1)]; } // counted, not added up: after minutes a sum would be off
+            int n = Math.Max(0, _frame - 5); float dt = n > 0 ? _pace : 0; _s.Now = (float)(_start + (double)_pace * n) - dt; if (_twice) { dt = 0; _s.Mute = n % 2 == 1; if (_times == null) _s.Now = (float)(_start + (double)_pace * (n / 2)); } if (_times != null) { dt = 0; int m = Math.Min(_twice ? n / 2 : n, _times.Length - 1); _s.Now = _times[m]; if (_stops != null) { _follow = (_stops[m].Ship, 0, null); _across = _stops[m].Across; } } // counted, not added up: after minutes a sum would be off
             _s.HitAge = _hit + (float)((double)_pace * n); if (_atHit) _s.Look = _s.HitAt; _s.Drawn?.Clear(); Show(0, dt); if (_events != null && (n > 0 || _frame == 5)) Told(_twice ? n / 2 : n); _frame++; return;
         }
         if (_sweeping) // one picture after the other: the last one is finished when the next one starts

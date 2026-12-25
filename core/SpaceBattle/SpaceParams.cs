@@ -45,6 +45,11 @@ public sealed record SpaceParams
 
     /// <summary>Clear space of a ship, across. Brief (audit 4). rule: m7-space-battle §6.1</summary>
     public int ClearSpaceM { get; init; } = 1000;
+    /// <summary>
+    /// How far apart the middles of two ships always stay: the clear space, or half of both lengths together when that is more, so that nobody flies through the hull of a very long one however
+    /// the two lie. rule: m7-space-battle §6.1
+    /// </summary>
+    internal long ClearMm(SpaceClass a, SpaceClass b) => Math.Max(ClearSpaceM * 1000L, (a.LengthMm + b.LengthMm) / 2);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
@@ -169,6 +174,8 @@ public sealed record SpaceParams
     public int EdgeM { get; init; } = 300;
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
+    /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
+    public int HotDriveTicks { get; init; } = 2100;
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
