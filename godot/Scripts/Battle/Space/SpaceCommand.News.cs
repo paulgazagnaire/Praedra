@@ -101,8 +101,8 @@ public partial class SpaceCommand
     /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
     string WhyLost(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string guns = w.Guns * 2 == w.Of ? "half its guns" : $"{w.Guns} of its {w.Of} guns";
-        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {_log.Ships[w.Ship].Class} for {Long(w.Ticks * SpaceLog.Tenth)}. {(w.Behind ? "Astern" : "To the side")} it has {guns}.";
+        if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string name = _log.Ships[w.Ship].Class, guns = w.Guns * 2 == w.Of ? "half its guns" : $"{w.Guns} of its {w.Of} guns";
+        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {name} for {Long(w.Ticks * SpaceLog.Tenth)}. {("AEIOU".Contains(name[0]) ? "An" : "A")} {name} has only {guns} {(w.Behind ? "astern" : "to the side")}: keep its {(_view.Data[name].SideOn ? "side to" : "bow on")} the enemy.";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
