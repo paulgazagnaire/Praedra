@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// A place on the picture where something is written, without a box (70-the-battle-screen, A). What stands on it is told anew in every picture; it is drawn again only when it has changed. Its shade is drawn by <see cref="SpaceShade"/>, together with that of the others.
+/// Everything is in points of a picture at least 1,440 wide; the letters are Pixel Operator 16, a ship's name 32.
+/// </summary>
+public sealed partial class SpacePane : Control
+{
+    enum What : byte { Fill, Frame, Words, Picture, Arc, Line, Dots }
+    readonly record struct Piece(What Is, Rect2 At, Color Ink, string Text, object Of, float From, float To, float Wide);
+    /// <summary>Something on it that can be pressed or pointed at: its name, and the ship or the number it stands for.</summary>
+    public readonly record struct Spot(Rect2 Box, string Name, int Of);
+
+    List<Piece> _now = new(64), _drawn = new(64); readonly ShaderMaterial _words; public readonly List<Spot> Spots = new(); float _lit;
+    /// <summary>It is to be there.</summary>
+    public bool On { get; private set; }
+    /// <summary>How much of it is there: it comes and goes within a fifth of a second.</summary>
+    public float Lit => _lit; const float Takes = 0.2f;
+    /// <summary>The place it takes, in points; the shade inside of which it is full, and how far that fades to the left, the top, the right and the bottom.</summary>
+    public Rect2 Box; public Rect2 Dark; public Vector4 Fades;
+    /// <summary>The pointer rests on its place, not on the field. Without it clicks go through to the field.</summary>
+    public bool Holds; /// <summary>Left or right button on it: which one, what lies there (null: nothing), and the event.</summary>
+    public Action<SpacePane, Spot?, InputEventMouseButton> Pressed; /// <summary>The pointer moves with the left button down.</summary>
+    public Action<SpacePane, Spot?> Drawn; /// <summary>Wheel, two fingers and all else: the camera goes on under the words.</summary>
+    public Action<InputEvent> Else;
+
+    public SpacePane() { _words = new ShaderMaterial { Shader = SpaceLook.Shader("space_words") }; Material = _words; TextureFilter = TextureFilterEnum.Nearest; MouseFilter = MouseFilterEnum.Ignore; }
+    public override void _Ready() => SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    public override bool _HasPoint(Vector2 p) => Holds && On && Box.HasPoint(p);
+    public Spot? At(Vector2 p) { if (On) for (int i = Spots.Count - 1; i >= 0; i--) if (Spots[i].Box.HasPoint(p)) return Spots[i]; return null; }
+    public Spot? Named(string name, int of = 0) { foreach (var s in Spots) if (s.Name == name && (of == 0 || s.Of == of)) return s; return null; }
+
+    /// <summary>One picture further. on: it is to be there, and write says what stands on it now; when it goes, what stood there last goes with it.</summary>
+    public void Tell(bool on, float dt, float points, Action<SpacePane> write)
+    {
+        On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
+        Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (Visible) { _words.SetShaderParameter("lit", _lit); _words.SetShaderParameter("points", points); }
+    }
+    bool Same() { if (_now.Count != _drawn.Count) return false; for (int i = 0; i < _now.Count; i++) if (_now[i] != _drawn[i]) return false; return true; }
+
+    // ---------------------------------------------------------------- what can stand on it
+
+    public const int Letters = 16, High = 20; // of the letters, of a line
+    public static float Wide(string text, int size = Letters) => Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    public void Fill(float x, float y, float w, float h, Color ink) => _now.Add(new(What.Fill, new Rect2(x, y, w, h), ink, null, null, 0, 0, 0));
+    public void Frame(Rect2 r, Color ink) => _now.Add(new(What.Frame, r, ink, null, null, 0, 0, 0));
+    /// <summary>A line of words; x, y: its upper left corner, or its upper right one with right, or its middle.</summary>
+    public float Words(float x, float y, string text, Color ink, int size = Letters, bool right = false, bool middle = false) { float wide = Wide(text, size); _now.Add(new(What.Words, new Rect2(MathF.Round(right ? x - wide : middle ? x - wide / 2 : x), y, wide, size), ink, text, null, 0, 0, size)); return wide; }
+    /// <summary>An icon in the four tones of its side.</summary>
+    public void Picture(float x, float y, ImageTexture of, int scale = 1, float strong = 1, bool mirrored = false) { if (of != null) _now.Add(new(What.Picture, new Rect2(MathF.Round(x), MathF.Round(y), of.GetWidth() * scale, of.GetHeight() * scale), new Color(1, 1, 1, strong), null, of, mirrored ? 1 : 0, 0, 0)); }
+    /// <summary>A bar: how full, in what colour.</summary>
+    public void Bar(float x, float y, float w, float h, float full, Color ink) { Fill(x, y, w, h, Look.Line); if (full > 0) Fill(x, y, MathF.Max(1, MathF.Round(w * full)), h, ink); }
+    /// <summary>A piece of an ellipse; from and to in degrees, clockwise from the right. dotted: as round dots so far apart.</summary>
+    public void Arc(Vector2 mid, Vector2 r, float from, float to, float wide, Color ink, bool dotted = false) { if (Math.Abs(to - from) > 0.3f) _now.Add(new(dotted ? What.Dots : What.Arc, new Rect2(mid, r), ink, null, null, from, to, wide)); }
+    public void Line(Vector2 a, Vector2 b, float wide, Color ink) => _now.Add(new(What.Line, new Rect2(a, b - a), ink, null, null, 0, 0, wide));
+
+    public override void _Draw()
+    {
+        foreach (var p in _drawn) switch (p.Is)
+            {
+                case What.Fill: DrawRect(p.At, p.Ink); break;
+                case What.Frame: DrawRect(new Rect2(p.At.Position + Vector2.One * 0.5f, p.At.Size - Vector2.One), p.Ink, false, 1); break;
+                case What.Words: DrawString(Ui.WinFace, p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27), p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
+                case What.Picture: DrawTextureRect((Texture2D)p.Of, p.From > 0 ? new Rect2(p.At.Position, new Vector2(-p.At.Size.X, p.At.Size.Y)) : p.At, false, p.Ink); break;
+                case What.Line: DrawLine(p.At.Position, p.At.End, p.Ink, p.Wide); break;
+                case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, p.Wide, true); break; }
+                case What.Dots: { float far = 0; var at = On1(p, 0); DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); for (int i = 1; i <= 200; i++) { var next = On1(p, i / 200f); far += next.DistanceTo(at); at = next; if (far < p.Wide) continue; far = 0; DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); } break; }
+            }
+        static Vector2 On1(in Piece p, float share) { float a = Mathf.DegToRad(Mathf.Lerp(p.From, p.To, share)); return p.At.Position + new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.At.Size; }
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left or MouseButton.Right } b) Pressed?.Invoke(this, At(b.Position), b); else if (e is InputEventMouseMotion { ButtonMask: MouseButtonMask.Left } m) Drawn?.Invoke(this, At(m.Position)); else if (e is not InputEventMouseMotion) Else?.Invoke(e); AcceptEvent();
+    }
+}
+
+/// <summary>The shades of all these places in one piece: a rectangle for each, so that only the pixels cost something that are darker.</summary>
+public sealed partial class SpaceShade : Control
+{
+    readonly SpacePane[] _all; readonly ShaderMaterial _dark = new() { Shader = SpaceLook.Shader("space_pane") }; readonly Vector4[] _place, _fades; readonly float[] _lit; Rect2[] _drawn = [];
+    public SpaceShade(params SpacePane[] all) { _all = all; Material = _dark; MouseFilter = MouseFilterEnum.Ignore; (_place, _fades, _lit) = (new Vector4[10], new Vector4[10], new float[10]); }
+    SpaceShade() : this([]) { }
+    public override void _Ready() => SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+    public void Lay(float points)
+    {
+        var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var now = new Rect2[_all.Length]; for (int i = 0; i < _all.Length; i++)
+        {
+            var p = _all[i]; var d = p.Dark; _place[i] = new Vector4(d.Position.X, d.Position.Y, d.End.X, d.End.Y); _fades[i] = p.Fades; _lit[i] = d.HasArea() ? p.Lit : 0; now[i] = _lit[i] <= 0 ? default : new Rect2(d.Position - new Vector2(p.Fades.X, p.Fades.Y), d.Size + new Vector2(p.Fades.X + p.Fades.Z, p.Fades.Y + p.Fades.W)).Intersection(frame);
+        }
+        _dark.SetShaderParameter("place", _place); _dark.SetShaderParameter("fades", _fades); _dark.SetShaderParameter("lit", _lit); _dark.SetShaderParameter("many", _all.Length); _dark.SetShaderParameter("points", points); if (!now.AsSpan().SequenceEqual(_drawn)) { _drawn = now; QueueRedraw(); }
+    }
+    public override void _Draw() { for (int i = 0; i < _drawn.Length; i++) if (_drawn[i].HasArea()) DrawRect(_drawn[i], new Color(i / 255f, 0, 0)); }
+    /// <summary>For the check: how much of the picture is more than half covered.</summary>
+    public float Covers() { float all = 0; foreach (var p in _all) if (p.Lit > 0) all += new Rect2(p.Dark.Position - new Vector2(p.Fades.X, p.Fades.Y) / 2, p.Dark.Size + new Vector2(p.Fades.X + p.Fades.Z, p.Fades.Y + p.Fades.W) / 2).Intersection(new Rect2(Vector2.Zero, GetViewportRect().Size)).Area; return all / GetViewportRect().Area; }
+}

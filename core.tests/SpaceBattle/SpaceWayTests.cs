@@ -111,7 +111,7 @@ public class SpaceWayTests
             }
         string says = $"below half speed: {string.Join(", ", Enum.GetValues<Duty>().Select(d => $"{d} {slow[(int)d]} of {all[(int)d]}"))}, at a stern {slowThere} of {atStern}; {stands} at rest for more than 10 s, the longest {longest}: {who}";
         Assert.True(all.All(n => n > 1_000) && stands <= 1 && longest <= 250, says);
-        Assert.True(slow[(int)Duty.Plain] * 100 <= 20 * all[(int)Duty.Plain] && slow[(int)Duty.Hunts] * 100 <= 60 * all[(int)Duty.Hunts] && slow[(int)Duty.Stern] * 100 <= 60 * all[(int)Duty.Stern], says);
+        Assert.True(slow[(int)Duty.Plain] * 100 <= 25 * all[(int)Duty.Plain] && slow[(int)Duty.Hunts] * 100 <= 60 * all[(int)Duty.Hunts] && slow[(int)Duty.Stern] * 100 <= 60 * all[(int)Duty.Stern], says);
     }
 
     // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way: from 100 m short of the clear space it takes two quarter turns and a

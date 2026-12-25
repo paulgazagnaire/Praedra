@@ -22,9 +22,10 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>"map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
-    public static Rules.SpaceScene Scene(string design, string setup)
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
+    public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
+        if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
         var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks

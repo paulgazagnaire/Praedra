@@ -27,7 +27,9 @@ public sealed class SimpleEnemy : ISpaceCommander
     private readonly Dictionary<int, HashSet<int>> _known = new(); // by big ship: the enemies it has chosen between
     private readonly Dictionary<int, int> _target = new(); // by big ship: the enemy it was sent at
 
-    public SimpleEnemy(int side = 1) => _side = side;
+    private readonly WingHead _wings;
+
+    public SimpleEnemy(int side = 1) { _side = side; _wings = new WingHead(side); }
 
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
@@ -42,6 +44,7 @@ public sealed class SimpleEnemy : ISpaceCommander
         foreach (var s in big) Lead(v, s, enemies, orders);
         var small = own.Where(s => !Heavy(s.Class)).ToList();
         for (int i = 0; i < small.Count; i++) Follow(v, small[i], i, small.Count, big, enemies, orders);
+        _wings.Think(v, orders);
         return orders;
     }
 

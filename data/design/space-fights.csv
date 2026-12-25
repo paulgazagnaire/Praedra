@@ -1,2 +1,2 @@
-scene,words,source
-five-wasps,"The Rake ahead of you, the Wasps behind.","65-first-fight-without-fighters.md, C5"
+id,name,line,ground,side,attacker,hand,collective,number,source
+five-wasps,Five Wasps,"The Rake ahead of you, the Wasps behind.",five-wasps,hand,collective,,,0,"65-first-fight-without-fighters.md, C5"
