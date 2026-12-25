@@ -101,6 +101,9 @@ public partial class Main
         gs.MgText(key);   // as the next frame would
     }
 
+    /// <summary>From the home screen into a new game, as a player clicks it: New game, the side, how good the enemy is, Start.</summary>
+    bool ClickNewGame(Side side, string enemy = "Medium") => UiTest.Click(_screen, "New game") && UiTest.Click(_screen, "The " + side) && UiTest.Click(_screen, enemy) && UiTest.Click(_screen, "Start");
+
     void PlaytestSide(Side side)
     {
         GD.Print($"=== PLAYTEST as {side} ===");
@@ -108,12 +111,13 @@ public partial class Main
         ShowMenu();
         var menu = _screen as StartMenu;
         Expect(menu != null, "start screen shows");
-        Expect(UiTest.Click(menu, side.ToString()), $"pick {side}");
+        Expect(UiTest.Click(menu, "New game"), "New game leads to the two sides");
+        Expect(UiTest.Click(menu, "The " + side), $"pick {side}");
         Expect(UiTest.Click(menu, "Medium"), "pick Medium");
         // Space battle rules: New is the default (Paul 2026-10-18); the Collective run picks Classic (m4-battle-new ruleset switch).
         var wantRules = side == Side.Hand ? Praedra.Core.Battle.BattleRuleset.New : Praedra.Core.Battle.BattleRuleset.Classic;
         if (wantRules == Praedra.Core.Battle.BattleRuleset.Classic) Expect(UiTest.Click(menu, "Classic"), "pick the Classic battle rules");
-        Expect(UiTest.Click(menu, "New Game"), "click New Game");
+        Expect(UiTest.Click(menu, "Start"), "click Start");
         var gs = Gs;
         Expect(gs != null, "the game screen opened");
         if (gs == null) return;
@@ -576,13 +580,14 @@ public partial class Main
         PlaytestEnding(gs, true);
         // ---------------------------------------------------------------- defeat screen on a fresh game
         ShowMenu();
-        UiTest.Click(_screen, side.ToString()); UiTest.Click(_screen, "New Game");
+        ClickNewGame(side);
         PlaytestEnding(Gs, false);
         ShowMenu();
-        Expect(UiTest.Click(_screen, "Continue"), "Continue (autosave) is enabled on the start screen");
+        Expect(GameBoot.SlotWorlds(GameBoot.AutoSaveSlot) > 0, "the autosave says how many worlds you held: " + GameBoot.SlotWorlds(GameBoot.AutoSaveSlot));
+        Expect(UiTest.Click(_screen, "Continue"), "Continue (autosave) is on the start screen");
         Expect(Gs != null && Gs.S.Game.Day > 0 && Gs.S.Player == side && !Gs.HowToVisible, $"Continue loads the autosave (day {Gs?.S.Game.Day})");
         ShowMenu();
-        Expect(UiTest.Click(_screen, "Load saved game") && UiTest.Click(_screen, "Load slot 1") && Gs != null && Gs.S.Game.Day > 0, "Load saved game, then a slot, from the start screen");
+        Expect(UiTest.Click(_screen, "Load game") && UiTest.Click(_screen, "Load slot 1") && Gs != null && Gs.S.Game.Day > 0, "Load game, then a slot, from the start screen");
         ShowMenu();
     }
 
@@ -746,7 +751,7 @@ public partial class Main
             // the AI won the long run first (after the 2026-11-16 renames, the Hand wins the Collective run on day 434):
             // the player's victory screen is checked on a fresh game, so it is never skipped
             ShowMenu();
-            UiTest.Click(_screen, me.ToString()); UiTest.Click(_screen, "New Game");
+            ClickNewGame(me);
             gs = Gs; s = gs.S;
         }
         s.Host.Control.DebugOrdersEnabled = true; // test-only path: the core's debug order, off in the real game

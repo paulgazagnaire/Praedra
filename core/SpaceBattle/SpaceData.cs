@@ -95,6 +95,7 @@ public sealed class SpaceData
     /// <summary>All of them, by name.</summary>
     public IEnumerable<SpaceClass> Classes => _byName.Values;
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
+    public bool Has(string name) => _byName.ContainsKey(name);
     public IEnumerable<string> Names => _byName.Keys;
 
     public static SpaceData Load(string dataDir) => Load(dataDir, SpaceParams.Load(Path.Combine(dataDir, "design")));
@@ -264,7 +265,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
     {
-        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data);
+        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data) with { Task = Task }; // the same ships in the same order, so the same task. rule: m7-space-battle §31
         if (n == 0) return this;
         var rng = new GameRng(n);
         for (int draw = 0; draw < StartDraws; draw++)
@@ -291,6 +292,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         return this with
         {
             Ships = Of(Ships), About = Of(About),
+            Task = Task is { } task && (task.Ships.IsEmpty || task.Ships.Any(stay.Contains)) ? task with { Ships = task.Ships.Where(stay.Contains).Select(i => stay.IndexOf(i)).ToImmutableArray() } : null,
             Squadrons = Squadrons.Where(q => q.Carrier < 0 || stay.Contains(q.Carrier)).Select(q => q with { Carrier = q.Carrier < 0 ? -1 : stay.IndexOf(q.Carrier) }).ToImmutableArray(),
         };
     }

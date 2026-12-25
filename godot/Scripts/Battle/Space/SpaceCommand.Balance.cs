@@ -31,6 +31,6 @@ public partial class SpaceCommand
             }
             float full = MathF.Round(wide * left / Math.Max(1, whole)); p.Fill(own ? mid - From1 - wide : mid + From1, 38, wide, 3, Look.Line); if (full > 0) p.Fill(own ? mid - From1 - full : mid + From1, 38, full, 3, own ? Ui.You : Ui.Enemy);
         }
-        p.Box = new Rect2(mid - From1 - most, 6, 2 * (From1 + most), 38); p.Dark = new Rect2(mid - From1 - most + 40, -10, 2 * (From1 + most) - 80, under > 46 ? under - 18 : 20); p.Fades = new Vector4(130, 0, 130, under > 46 ? 50 : 64);
+        p.Box = new Rect2(mid - From1 - most, 6, 2 * (From1 + most), 38); p.Dark = new Rect2(mid - From1 - most + 40, -10, 2 * (From1 + most) - 80, under > 46 ? under + 2 : 20); p.Fades = new Vector4(130, 0, 130, under > 46 ? 40 : 64); // dark to the foot of the last line (QA-203)
     }
 }

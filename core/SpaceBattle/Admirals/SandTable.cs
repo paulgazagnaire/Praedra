@@ -161,7 +161,7 @@ internal sealed class SandTable
     }
 
     /// <summary>The ships the battle is about, by id, and what each of them counts here. rule: m7-space-battle §30.9</summary>
-    public (ImmutableArray<int> Ships, int Worth)? About { get; init; }
+    public (ImmutableArray<int> Ships, int Worth)? About { get; set; }
 
     private int WorthOf(int id, SpaceClass c) => About is { } a && a.Ships.Contains(id) ? Math.Max(a.Worth, c.Cost) : c.Cost;
 

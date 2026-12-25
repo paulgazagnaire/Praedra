@@ -15,7 +15,9 @@ void vertex() {
 void fragment() {
 	// a dark edge, so that it can be read over the bright planet
 	vec2 e = vec2(0.075 * place.z / place.w, 0.075); float dark = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; dark = max(dark, texture(word, UV + vec2(cos(a), sin(a)) * e).r); }
-	dark = max(dark, texture(word, UV).r) * 0.85 * fade;
+	// and a soft shade around the whole word, for a tower, ice or a cloud in the light behind it: over dark space nobody sees it
+	vec2 rim = min(UV, 1.0 - UV) * vec2(place.w / place.z, 1.0); float shade = smoothstep(0.02, 0.30, texture(word, UV, 3.0).r) * smoothstep(0.0, 0.18, min(rim.x, rim.y)) * 0.62;
+	dark = max(shade, max(dark, texture(word, UV).r) * 0.85) * fade;
 	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0 - dark);
 	ALPHA = dark;
 }

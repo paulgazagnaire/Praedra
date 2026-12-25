@@ -116,7 +116,7 @@ public sealed partial class SimpleAi
     /// <summary>The fleet carries fighters: a squadron member or one aboard its ships (only when the New battle's Admiral boost is on).</summary>
     private bool HasFighters(Fleet f)
     {
-        if (_h.Battles.Params.Ruleset != Praedra.Core.Battle.BattleRuleset.New || _h.Battles.Params.New.AdmiralFighterStep <= 0) return false;
+        if (_h.Battles.Params.Ruleset == Praedra.Core.Battle.BattleRuleset.Classic || _h.Battles.Params.New.AdmiralFighterStep <= 0) return false;
         if (f.Squadrons.Count > 0) return true;
         var ships = f.Ships.ToHashSet();
         return _h.Economy.Objects.Any(o => o.Category == ObjectCategory.Fighter && o.AboardShip != 0 && ships.Contains(o.AboardShip));

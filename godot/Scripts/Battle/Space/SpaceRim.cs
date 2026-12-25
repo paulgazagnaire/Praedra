@@ -14,6 +14,10 @@ public partial class SpaceRim : MultiMeshInstance3D
     readonly ShaderMaterial _mat = new() { Shader = SpaceLook.Shader("space_rim"), RenderPriority = 4 }; readonly Vector4[] _calls = new Vector4[8]; int _n; readonly List<Vector3> _leaving = new();
     /// <summary>Metres from the middle.</summary>
     public float Radius { get; }
+    /// <summary>The middle of the circle: that of the field, for the edge. And how bright a dot is that nobody calls.</summary>
+    Vector3 _middle; float _strength = 0.32f; SpaceRim _place;
+    /// <summary>A place in the field that the battle is about gets a circle of the same dots, a little brighter. rule: m7-space-battle §31.9</summary>
+    public void Mark(Vector3 at, float radius) { _place?.QueueFree(); AddChild(_place = new SpaceRim(radius) { _middle = at, _strength = 0.55f }); }
 
     public SpaceRim(float radius)
     {
@@ -28,11 +32,12 @@ public partial class SpaceRim : MultiMeshInstance3D
     /// <summary>For every picture: where the camera looks, metres in a point there, pixels in a point, the ships in sight.</summary>
     public void Follow(Vector3 look, float metres, float pixels, IEnumerable<SpaceShip> ships)
     {
+        _place?.Follow(look, metres, pixels, ships); look -= _middle;
         float ideal = MathF.Log2(Mathf.Tau * Radius / (Apart * metres * Fewest)), level = MathF.Max(0, MathF.Floor(ideal)), part = ideal - level; int count = Fewest << (int)level + 1;
         int shown = Math.Min(count, Most), first = count <= Most ? 0 : (int)MathF.Round(MathF.Atan2(look.X, -look.Z) / Mathf.Tau * count) - Most / 2; // close up only the piece in front of the camera
-        _n = 0; foreach (var s in ships) if (s.Node.Visible) { var p = s.Node.Position; float far = Radius - new Vector2(p.X, p.Z).Length(); Call(p, Mathf.SmoothStep(Near, Near * 0.6f, far) * Math.Min(1, s.Shown)); }
+        _n = 0; foreach (var s in ships) if (s.Node.Visible) { var p = s.Node.Position - _middle; float far = Radius - new Vector2(p.X, p.Z).Length(); Call(p, Mathf.SmoothStep(Near, Near * 0.6f, Math.Abs(far)) * Math.Min(1, s.Shown)); }
         foreach (var p in _leaving) Call(p, 1); _leaving.Clear();
-        Multimesh.VisibleInstanceCount = shown; _mat.Put("radius", Radius); _mat.Put("count", (float)count); _mat.Put("first", (float)first); _mat.Put("between", Mathf.SmoothStep(0.3f, 0.7f, part)); _mat.Put("wide", pixels);
+        Multimesh.VisibleInstanceCount = shown; _mat.Put("radius", Radius); _mat.Put("middle", new Vector2(_middle.X, _middle.Z)); _mat.Put("strength", _strength); _mat.Put("count", (float)count); _mat.Put("first", (float)first); _mat.Put("between", Mathf.SmoothStep(0.3f, 0.7f, part)); _mat.Put("wide", pixels);
         _mat.Put("calls", _calls); _mat.Put("call_n", _n); ShowFront(look, metres, pixels);
     }
 

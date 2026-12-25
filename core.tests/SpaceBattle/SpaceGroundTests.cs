@@ -106,6 +106,19 @@ public class SpaceGroundTests
         Assert.InRange(Away(b.Ships[0].Motion, x, y) / M, 0, 8_000);
     }
 
+    // m7-space-battle T207, order 103: right of the middle an Edict crosses the river of The Rings in less than 150 s, both ways (it was 293 to 442 s, by the left gate); the small field has no stone elsewhere
+    [Theory]
+    [InlineData(2_000, 1)] [InlineData(3_000, 1)] [InlineData(2_000, -1)] [InlineData(3_000, -1)]
+    public void AnEdictTakesTheRightGateOfTheRings(int east, int way)
+    {
+        var wide = SpaceGround.Load(Design, "rings").Wide;
+        long x = east * M, y = 3_200 * M * way;
+        var b = SB.Create(new SpaceScene("wide", wide.RadiusMm, wide.Rocks, wide.Gas, [new SpaceStart("Edict", x, -y, way > 0 ? 0 : 180_000_000)]), Sheet, 1, true);
+        b.Submit(SpaceOrder.Move(0, (x, y)));
+        while (b.Tick < 1500 && Away(b.Ships[0].Motion, x, y) > 500 * M) b.Step();
+        Assert.InRange(b.Tick, 1, 1499);
+    }
+
     // m7-space-battle T202: two fleets of eight in every place, either side at either start, forty numbers: nobody in a rock, in gas or too near to somebody, bows to the enemy; the same number, the same places
     [Fact]
     public void WhereTheShipsStand()
@@ -245,5 +258,19 @@ public class SpaceGroundTests
         Assert.Equal(left.Select(s => (s.Class.Name, s.Hull)), next.Ships.Take(left.Count).Select(s => (s.Class.Name, s.Hull)));
         Assert.All(left.Zip(next.Ships), p => Assert.Equal(p.First.Systems, Enum.GetValues<SpaceSystem>().Select(k => p.Second.Hits(k))));
         Assert.True(left.Any(s => s.Hull < s.Class.HullMilli), "a battle that hurts nobody shows nothing");
+    }
+
+    // m7-space-battle §31.9, T374: a mark lies round something that stands there and goes with it, in the wide field too: the ring of the Tabularium is 2 km from the wall of the moon, 1.8 where a dock sticks out of it
+    [Fact]
+    public void AMarkLiesRoundItsBody()
+    {
+        var charter = SpaceGround.Load(Design, "charter");
+        foreach (var g in new[] { charter, charter.Wide })
+        {
+            var mark = Assert.Single(g.Marks);
+            Assert.Equal("Tabularium", mark.Name);
+            var moon = g.Rocks.MinBy(r => r.Circles.Min(c => SpaceMath.Length(c.X - mark.X, c.Y - mark.Y)))!;
+            Assert.InRange(mark.ReachMm - moon.Circles.Max(c => SpaceMath.Length(c.X - mark.X, c.Y - mark.Y) + c.R), 1_800_000, 2_000_000);
+        }
     }
 }

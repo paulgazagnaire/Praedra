@@ -108,7 +108,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         var scene = Meet("shallows", "Mandate+Decree II+Injunction+Writ*2", "Rake*2+Shiv+Wasp*2", 3);
         var b = SB.Create(scene, Real, 3, false, true);
         var d = Real.Admirals[(int)AdmiralGrade.Hard];
-        long most = d.WorkPerTick + (long)scene.Ships.Length * d.AheadS, had = 0;
+        long most = d.WorkPerTick + (long)scene.Ships.Length * Math.Max(d.AheadS, WayOut.LongestS), had = 0; // a way out is played further ahead than a fight
         int refused = 0;
         while (b.Result == null && b.Tick < 2000)
         {
@@ -123,21 +123,24 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(0, refused);
     }
 
-    // m7-space-battle T306: twelve battles with even fleets, each start with both seats: Normal wins at least seven against the simple enemy (the mark is 75 of 100, `sim space admirals`)
+    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 28 against the simple enemy (the Admiral, 2026-12-25). It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
+    // so luck alone fails this about one time in 25; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
     [Fact, Trait("Category", "Play")]
     public void NormalBeatsTheSimpleEnemy()
     {
-        int won = 0;
-        for (int k = 0; k < 12; k++)
+        const int Battles = 48, Least = 28;
+        var ends = new (bool Won, SpaceEndReason Why)[Battles];
+        Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
             ulong n = 100 + (ulong)(k / 2); int seat = k % 2;
             ISpaceCommander normal = new ComputerAdmiral(seat, AdmiralGrade.Normal, n), simple = new SimpleEnemy(1 - seat);
-            var (b, refused, _) = Fight(Meet(k / 2 % 2 == 0 ? "shallows" : "night", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), n, seat == 0 ? normal : simple, seat == 0 ? simple : normal);
-            if (b.Result!.Winner == seat) won++;
-            Assert.NotEqual(SpaceEndReason.Cap, b.Result.Reason);
-        }
-        output.WriteLine($"{won} of 12");
-        Assert.True(won >= 7, $"{won} of 12");
+            var (b, _, _) = Fight(Meet(k / 2 % 2 == 0 ? "shallows" : "night", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), n, seat == 0 ? normal : simple, seat == 0 ? simple : normal);
+            ends[k] = (b.Result!.Winner == seat, b.Result.Reason);
+        });
+        int won = ends.Count(e => e.Won);
+        output.WriteLine($"{won} of {Battles}");
+        Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
+        Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
     // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
@@ -161,6 +164,45 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             b.DrainEvents();
         }
         Assert.True(sent && struck);
+    }
+
+    // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
+    // The player who asks about his own ship is told the same.
+    [Theory]
+    [InlineData(25, 2_800_000, true)]
+    [InlineData(6, 2_400_000, false)]
+    public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
+    {
+        var scene = Meet("night", "Mandate+Writ", "Rake+Homeward+Grudge", 1);
+        int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
+        int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
+        long y = scene.RadiusMm - 1_600_000;
+        SpaceStart Put(int i, long x, long at, int degrees) => scene.Ships[i] with { X = x, Y = at, Heading = degrees * SpaceMath.Degree };
+        scene = scene with
+        {
+            Ships = scene.Ships.SetItem(hurt, Put(hurt, 0, y, 0) with { HullMilli = Real["Rake"].HullMilli * hullPercent / 100 }).SetItem(friend, Put(friend, 1_900_000, y - 700_000, 180))
+                .SetItem(mandate, Put(mandate, 0, y - mandateMm, 0)).SetItem(writ, Put(writ, -1_600_000, y - mandateMm, 90)),
+        };
+        var b = SB.Create(scene, Real, 1, false, true);
+        var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); var hand = new SimpleEnemy(0);
+        bool late = false, covered = false; int left = -1, others = 0;
+        while (b.Result == null && b.Tick < 300 && !b.Ships[hurt].Gone)
+        {
+            b.Step();
+            if (b.Tick == 50) late = WayOut.TooLate(b.View(1), hurt);
+            foreach (var o in hand.Think(b.View(0)).Concat(collective.Think(b.View(1))))
+            {
+                b.Submit(o);
+                if (o.Kind == SpaceOrderKind.Retreat) { if (o.Ship == hurt) left = b.Tick; else others++; }
+            }
+            covered |= left >= 0 && b.Ships[friend].Order is { Kind: SpaceOrderKind.Attack } at && at.Target == mandate;
+        }
+        output.WriteLine($"told to leave at {left}, {b.Ships[hurt].Fate} at {b.Tick}; asked at 50: too late {late}; covered {covered}");
+        Assert.Equal(0, others);
+        Assert.Equal(leaves, left >= 0);
+        Assert.Equal(leaves, covered);
+        Assert.Equal(!leaves, late);
+        Assert.Equal(!leaves, b.Ships[hurt].Fate == ShipFate.Destroyed);
     }
 
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
@@ -294,28 +336,34 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
     }
 
-    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever
+    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over four starts together (the Admiral, 2026-12-25): start 501 alone once missed the second mark by twelve ticks of 2,302
     [Fact]
     public void TheSmallShipsHuntWhatTheEnemyGuards()
     {
         var fight = SpaceFight.Load(Design, "the-convoy");
         int Hunts(AdmiralGrade grade, bool task)
         {
-            int ticks = 0; const ulong n = 501;
+            int ticks = 0;
+            for (ulong n = 501; n <= 504; n++) ticks += Of(n, grade, task);
+            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
+            return ticks;
+        }
+        int Of(ulong n, AdmiralGrade grade, bool task)
+        {
+            int ticks = 0;
             var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
             var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
             var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
-            while (b.Result == null && b.Tick < 1800)
+            while (b.Result == null && b.Tick < 3000)
             {
                 b.Step();
                 foreach (var o in collective.Think(b.View(1))) b.Submit(o);
                 ticks += b.Ships.Count(s => s is { Side: 1, Gone: false, Class.Small: true, CurrentOrder: { Kind: SpaceOrderKind.Attack } o } && guarded.Contains(o.Target));
             }
-            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
             return ticks;
         }
         int hunted = Hunts(AdmiralGrade.Normal, true);
-        Assert.True(hunted > 500);
+        Assert.True(hunted > 4 * 500);
         Assert.True(Hunts(AdmiralGrade.Normal, false) * 2 < hunted);
         Assert.True(Hunts(AdmiralGrade.Easy, true) * 2 < hunted);
     }

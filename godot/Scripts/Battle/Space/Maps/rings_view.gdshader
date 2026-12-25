@@ -49,8 +49,11 @@ void fragment() {
 	float thread = smoothstep(0.36, 0.66, 0.50 * texture(gas_map, vec2(run / 83.0, r / 0.93)).x + 0.30 * texture(gas_map, vec2(run / 47.0 + 0.4, r / 0.31)).x + 0.20 * texture(gas_map, vec2(run / 29.0 + 0.7, r / 0.12)).y); // the river: fine straight threads, kilometres long
 	float in_it = max(r + wave * smoothstep(3.2, 0.3, abs(shore)) - 90.75, 0.0); thread *= 0.72 + 0.42 * sin(30.0 * pow(in_it, 1.55)) * smoothstep(2.4, 0.4, in_it); // the moon's pull lays waves into it, closer and closer
 	float gaps = smoothstep(0.020, 0.045, abs(in_it - 0.86)) * smoothstep(0.012, 0.034, abs(in_it - 1.42)) * smoothstep(0.030, 0.060, abs(in_it - 2.02)); // and three clean gaps
-	float ford = min(abs(s - fords.x) - fords.z, abs(s - fords.y) - fords.w) + 0.5 * (c2.x - 0.5) + 0.15 * (c2.y - 0.5); // the shores of the two fords are frayed
-	open *= mix(1.0, mix(0.10, 1.0, smoothstep(-0.18, 0.30, ford)), smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(93.7, 93.2, r));
+	// the two fords: nothing lies in them, and what drifted there lies piled up along their shores, so one sees them from above. The inner side runs ahead of the outer one, so the shores lean; every thread ends at another place, and to the south the fords close in a point
+	float lean = 0.24 * (r - 92.2), ends = 0.62 * (texture(gas_map, vec2(0.31 + s * 0.02, r / 0.55)).x - 0.5) + 0.85 * (texture(gas_map, vec2(0.77 + s * 0.03, r / 0.17)).y - 0.5) + 0.16 * (c2.x - 0.5);
+	float ford = min(abs(s + lean - fords.x) - fords.z, abs(s + lean - fords.y) - fords.w) + ends + 1.5 * pow(max(r - 93.1, 0.0) / 1.7, 2.0);
+	float gate = smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(95.6, 94.0, r), shut = smoothstep(-0.10, 0.16, ford), bank = river * shut * exp(-pow(max(ford, 0.0) / 0.50, 2.0));
+	open *= mix(1.0, shut, gate); thread = min(thread + 0.55 * bank * (0.5 + thread), 1.3);
 	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));

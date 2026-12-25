@@ -442,6 +442,9 @@ public sealed partial class FleetModule
         }
     }
 
+    /// <summary>Squadrons on the ground count as presence and keep a blockade off. False with the battle in free flight, where they do not go up against ships alone. rule: m7-campaign-battles §What is a battle</summary>
+    internal bool SquadronsLiftBlockade { get; set; } = true;
+
     /// <summary>Completed squadrons of a side based at a system (on it, not aboard, not flying), by id. rule: m3-fleets §Fighters based at a system.</summary>
     public IEnumerable<EconObject> BasedSquadrons(string system, Side side) =>
         E.Index.At(system).Where(o => o.Category == ObjectCategory.Fighter && o.Completed && o.Side == side && o.AboardShip == 0).ToList(); // a list: callers send them away while looping (Ponytail on #418)
