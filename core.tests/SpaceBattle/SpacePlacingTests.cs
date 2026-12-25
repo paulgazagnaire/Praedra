@@ -79,7 +79,7 @@ public class SpacePlacingTests
         Assert.Throws<ArgumentException>(() => s.Put(ship, 0, 0, 0, Data));
     }
 
-    // m7-space-battle T346: a ship let go too near to the Mandate, or in a rock, stands on the same side of it as the pointer, no further than 700 m from it, or nowhere: then the screen can say what is in the way
+    // m7-space-battle T390: a ship let go too near to the Mandate, or in a rock, stands on the same side of it as the pointer, no further than 700 m from it, or nowhere: then the screen can say what is in the way
     [Fact]
     public void NeverOnTheOtherSide()
     {
