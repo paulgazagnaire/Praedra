@@ -158,7 +158,7 @@ public partial class SpaceCommand
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (Opening || TooLate) { if (Opening) Skip(); GetViewport().SetInputAsHandled(); return; } if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed)) return; GetViewport().SetInputAsHandled();
+        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (Opening || TooLate) { if (Opening) Skip(); GetViewport().SetInputAsHandled(); return; } if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed)) return; GetViewport().SetInputAsHandled();
     }
 
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
@@ -167,7 +167,7 @@ public partial class SpaceCommand
         bool wider = k is Key.Minus or Key.KpSubtract; if (!wider && k is not (Key.Equal or Key.Plus or Key.KpAdd)) return false; if (Watching && !Over) { Faster(!wider); return true; } if (Touches()) _eye.Go(across: wider ? _eye.Wanted * 1.5f : _eye.Wanted / 1.5f); return true;
     }
 
-    bool Key1(Key k, bool shift)
+    bool Key1(Key k, bool shift, bool keep)
     {
         if (Over && k is not (Key.O or Key.Home or Key.Q or Key.E)) return false;
         switch (k)
@@ -191,7 +191,7 @@ public partial class SpaceCommand
             case Key.K: Do("Strike"); return true;
             case Key.Escape when MenuUp: _menu = []; _right = false; _rightMark = -2; return true;
             case Key.Escape: if (_page != null || !_backing && !_turns && !_holds && !_strikes && _chosen.Count == 0) ToggleControls(); else if (_backing || _turns || _holds || _strikes) _backing = _turns = _holds = _strikes = false; else Choose([]); return true;
-            case >= Key.Key1 and <= Key.Key9: { int n = (int)(k - Key.Key1); if (n >= _numbered.Length || !Mine(_numbered[n])) return false; Restores(true); if (_chosen.Count == 1 && _chosen[0] == _numbered[n] && !shift) Follow(); else Choose([_numbered[n]], shift); return true; }
+            case >= Key.Key1 and <= Key.Key9: return Numbered((int)(k - Key.Key1), keep, shift);
         }
         return false;
     }

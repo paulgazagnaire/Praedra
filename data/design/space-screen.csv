@@ -3,6 +3,7 @@ StopAtFirstContact,on,Admiral,"m7-space-battle §17 (57-played-by-hand §2: the 
 CiwsSlugsPerSecond,30,Admiral,"m7-space-battle §17 (60-work-order-ciws: how many slugs a second leave each close-in gun in the picture. Paul may want fewer: 16 still holds together, 10 does not)"
 CameraNearest,5000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: from the first contact on the camera stays with the fight, this many metres across at the nearest)"
 CameraWidest,12000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: and this many at the widest)"
+CameraWidestOwn,14000,DEFAULT,"m7-space-battle §17 (computer admiral lead 2026-12-25: in the Convoy and River of Stone one of the player's own ships stayed out of the picture; so wide only when that brings one more of them into it)"
 CameraReach,3800,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: an enemy so many metres from one of the player's ships belongs to the fight)"
 CameraDriftMs,1800,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: in this time it has come two thirds of the way, in thousandths of a second of the battle)"
 CameraFastestPercent,30,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: it never hurries: so many hundredths of the picture a second at the most, coming nearer or going back included)"
