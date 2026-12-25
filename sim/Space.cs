@@ -13,7 +13,7 @@ internal static partial class SpaceCmd
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
           dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
-          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..5] [--set <Name>=<value>,...]
           dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after

@@ -1,0 +1,9 @@
+name,top_speed_mps,quarter_turn_ticks,sight_m,length_m,source
+Gleaner,616,16,3200,114,"25-ship-specs.md, table of the squadrons (drawn length, speed, turning, sight); m7-space-battle §14.2"
+Sickle,616,10,4000,117,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Thresher,504,20,3200,120,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Winnower,616,13,4500,123,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Fang,672,10,3500,122,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Swift,616,16,3500,134,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Ox,504,20,3200,140,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"
+Breaker,560,27,3500,162,"25-ship-specs.md, table of the squadrons; m7-space-battle §14.2"

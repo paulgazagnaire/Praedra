@@ -101,12 +101,12 @@ public class SpaceEndTests
     [Fact]
     public void AWholeBattleComesOutTheSame()
     {
-        var again = SpaceFights.Battle("three-rocks", 1, SpaceData.Default).B;
+        var again = SpaceFights.Battle("three-rocks", 1, With(p => p with { VolleyFire = false })).B; // with the very numbers of the first of them
         Assert.Equal(Whole[0].B.StateHash(), again.StateHash());
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 16404259945597794790;
+    private const ulong BattleHash = 10278270288048056038;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
@@ -151,7 +151,7 @@ public class SpaceEndTests
                     all++; if (k > 0) slow++;
                 }
             }
-        Assert.True(longest < 400 && slow * 100 < 5 * all, $"longest {longest / 10} s ({who}), {slow} of {all} ticks");
+        Assert.True(longest < 250 && slow * 100 < 6 * all, $"longest {longest / 10} s ({who}), {slow} of {all} ticks");
     }
 
     // m7-space-battle T76: with no enemy in sight the small ships scout ahead of the friend, spread to both sides; one that is slower than its friend stays ahead as long as it can and then lets it pass

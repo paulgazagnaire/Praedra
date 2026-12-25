@@ -19,8 +19,9 @@ public class SpaceClassTests
     [Fact]
     public void EveryClassIsInTheBigScene()
     {
-        Assert.Equal(29, SpaceData.Default.Names.Count());
-        Assert.Equal(SpaceData.Default.Names.Order(StringComparer.Ordinal), Every.Ships.Select(s => s.Class).Order(StringComparer.Ordinal));
+        var ships = SpaceData.Default.Names.Where(n => SpaceData.Default[n].Fighter == null).ToList(); // squadrons have a scene of their own, `wings`
+        Assert.Equal(29, ships.Count);
+        Assert.Equal(ships.Order(StringComparer.Ordinal), Every.Ships.Select(s => s.Class).Order(StringComparer.Ordinal));
         Assert.Equal(11_000 * M, Every.RadiusMm);
         Assert.All(Every.Ships, s => Assert.Equal(s.Y > 0 ? 1 : 0, SpaceData.Default[s.Class].Side)); // the Hand below, the Collective above
     }

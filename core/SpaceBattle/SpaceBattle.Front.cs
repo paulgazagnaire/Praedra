@@ -67,8 +67,8 @@ public sealed partial class SpaceBattle
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
     }
 
-    /// <summary>This side sees or hears an enemy now.</summary>
-    private bool KnowsOne(int side) => _ships.Any(x => x.Side != side && Seen(side, x)) || _traces[side].Any(t => t.On);
+    /// <summary>This side sees or hears an enemy now, a ship or a squadron.</summary>
+    private bool KnowsOne(int side) => _units.Any(x => x.Out && x.Side != side && Seen(side, x)) || _traces[side].Any(t => t.On);
 
     /// <summary>The tick in which the front takes this ship when it flies as it does now; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
     private int FrontAt(SpaceShip s)
