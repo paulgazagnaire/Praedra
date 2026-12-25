@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// moon with the books of everybody's debt.</summary>
 public sealed class Charter : SpaceMap
 {
-    public override string Id => "charter";
+    public override string Id => "charter"; public override bool KeepsWorld => true;
     public override string Title => "Charter";
     public override string Words => "The moon with the books. Everybody's debt is written there.";
     public override Color ChartGas => new("#8d8672"); public override Color ChartSolid => new("#cfc6b2");
