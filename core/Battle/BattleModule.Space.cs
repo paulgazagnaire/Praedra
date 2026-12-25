@@ -56,14 +56,13 @@ public sealed partial class BattleModule
     // ---- the day waits. rule: m7-campaign-battles §How the day waits
 
     /// <summary>
-    /// May the coming Step stop for a battle? True when ships of both sides stand at one system or come there with the coming day: the morning to keep, for the day itself cannot be saved while it
-    /// waits. It may say yes for nothing, never no and then there is one.
+    /// May the coming Step stop for a battle? Asked when all orders of the morning are given: ships of both sides stand at one system, or come there within the day. Then the morning is to be saved,
+    /// for the day itself cannot be while it waits. It may say yes for nothing.
     /// </summary>
     public bool MayWaitToday()
     {
         if (!Space || Asks == null || _game.Waits) return false;
-        var there = new[] { new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal) }; // membership test only
-        foreach (var f in State.Fleets.Values.Where(f => f.Ships.Count > 0)) foreach (string at in _fleets.NextPlaces(f)) there[(int)f.Side].Add(at);
+        var there = Sides.Select(s => _fleets.PlacesOfTheDay(s).Concat(_game.Queue.OfType<PursueOrder>().Where(o => o.Side == s).Select(o => o.To)).ToHashSet(StringComparer.Ordinal)).ToArray(); // membership test only
         return there[0].Overlaps(there[1]);
     }
 
