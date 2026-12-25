@@ -136,7 +136,7 @@ public partial class SpaceCommand : Control
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
-                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
+                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
