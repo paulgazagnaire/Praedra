@@ -55,7 +55,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         _d ??= v.Data.Admirals[(int)_grade];
-        if (v.Helpless == _side || _enough)
+        if (v.Helpless == _side || _enough || _p.View != null && Done())
         {
             // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
             if (!_left) { _p.Look(v); foreach (var s in _p.Own.Concat(_p.Spent)) Away(s); }
@@ -86,6 +86,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         else if (_stage == Stage.Search) Search();
         else Told();
         Hunt();
+        Slip();
         Fields();
         Listen();
     }

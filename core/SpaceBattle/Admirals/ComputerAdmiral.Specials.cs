@@ -19,7 +19,8 @@ public sealed partial class ComputerAdmiral
             if (s.Field is not { } field) continue;
             long own = _p.Own.Sum(x => Left(x.Class, x.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
             bool hunted = _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < HuntedMm) && !_p.Big.Exists(x => x.Id != s.Id && Picture.Far(s.Motion, x.Motion) < HuntedMm);
-            var want = hunted ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
+            bool stops = Cause is { Kind: SpaceTaskKind.Escort } task && !Guards(task); // the task is that nobody leaves
+            var want = stops ? FieldSwitch.On : hunted ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
             if (field.Switch != want) _orders.Add(SpaceOrder.Field(s.Id, want));
         }
     }
@@ -39,7 +40,7 @@ public sealed partial class ComputerAdmiral
         var guard = _p.Big.Where(s => !Rears(s.Class)).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
         foreach (var s in _p.Spent)
         {
-            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat) continue;
+            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || Cause is { Kind: SpaceTaskKind.Raid } dock && dock.Ships.Contains(s.Id)) continue; // that one lies in its dock
             bool hunted = _p.Seen.Exists(f => !Rears(f.Class) && Picture.Far(s.Motion, f.M) < HuntedMm);
             if (guard == null || hunted && Picture.Far(s.Motion, guard.Motion) > HuntedMm || !Rears(s.Class)) Away(s); // whoever has lost its guns goes home
             else if (s.Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != guard.Id) Give(SpaceOrder.Escort(s.Id, guard.Id, SpaceMath.HalfTurn));

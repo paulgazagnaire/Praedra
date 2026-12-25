@@ -303,6 +303,8 @@ public sealed partial class SpaceBattle
     {
         var b = new SpaceBattle(scene, data, seed) { Log = log ? new SpaceLog() : null, _keepEvents = events };
         b.Embark();
+        // whoever came to stop these ships keeps everybody here from the first tick on. rule: m7-space-battle §31.7
+        if (scene.Task is { Kind: SpaceTaskKind.Escort } task) foreach (var s in b._ships) if (s.Class.HasField && s.Side != task.Side) s.FieldSwitch = FieldSwitch.On;
         b.Log?.Header(b);
         b.Look();
         b.CloseTick();
