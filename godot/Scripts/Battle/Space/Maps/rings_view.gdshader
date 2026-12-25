@@ -57,7 +57,12 @@ void fragment() {
 	if (river > 0.0) { // and here and there a single lump of ice in them
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
-	float px = max(length(fwidth(p.xz)), 1e-5), close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y)); // kilometres in one point of the picture
+	float px = max(length(fwidth(p.xz)), 1e-5), grainy = river * open * smoothstep(0.050, 0.022, px); // kilometres in one dot of the picture
+	if (grainy > 0.0) { // the threads are ice and stones by the million: grains one can just tell apart, close together where a thread is thick, and between them the sheet is thin
+		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, 0.10 + 0.85 * thread * gaps, sunny), g2 = stones(on * 1.07 + 8.1, 0.030, 0.06 + 0.90 * thread * gaps, sunny); float solid = max(g1.x, g2.x * 0.9), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
+		v_cover = mix(v_cover, max(v_cover * 0.66, solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * 0.80, pale * (0.22 + 0.62 * lightness), solid), grainy);
+	}
+	float close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y));
 	if (close > 0.0) {
 		vec2 on = vec2(run, r), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 big = stones(on, 0.062, much * 0.50, sunny), small = stones(on + 3.7, 0.023, much * 1.1, sunny); float solid = max(big.x, small.x * 0.9), lightness = mix(small.y, big.y, step(small.x * 0.9, big.x));
 		v_cover = mix(v_cover, max(v_cover * 0.62, solid * clamp(much * 3.0, 0.0, 1.0)), close); col *= mix(1.0, mix(0.60, 1.55 * lightness, solid), close);
