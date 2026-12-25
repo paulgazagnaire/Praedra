@@ -1,9 +1,10 @@
 // The gas sheet under the field and the two thin veils far below it (checks L3 to L6 and L10). One flat plane under the ships; one looks through where it is open. What it looks like comes finished from SpaceGasView;
-// here come the live shadows of the ships and the dots.
+// here come what lies behind it (SpaceBehind), the live shadows of the ships and the dots.
 shader_type spatial;
 render_mode blend_mix, cull_disabled, ambient_light_disabled, specular_disabled, fog_disabled, depth_draw_never;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_behind.gdshaderinc"
 uniform float dot_size = 2.0;     // screen pixels
 uniform float dot_levels = 15.0;
 
@@ -21,9 +22,9 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 dark, lit; gas_in_dot(FRAGCOORD.xy, dot_size, dark, lit); if (dark.a < 0.004) discard;
-	v_dark = dark.rgb / dark.a; v_lit = lit.rgb / dark.a;
-	ALBEDO = vec3(1.0); ALPHA = min(dark.a, 1.0);
+	vec4 dark, lit; gas_in_dot(FRAGCOORD.xy, dot_size, dark, lit); vec4 far = behind_at(FRAGCOORD.xy) * (1.0 - min(dark.a, 1.0)); float a = dark.a + far.a; if (a < 0.004) discard;
+	v_dark = (dark.rgb + far.rgb) / a; v_lit = (lit.rgb + far.rgb) / a;
+	ALBEDO = vec3(1.0); ALPHA = min(a, 1.0);
 }
 
 void light() {

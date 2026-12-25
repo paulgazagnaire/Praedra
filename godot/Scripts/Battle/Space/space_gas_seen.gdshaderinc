@@ -14,5 +14,3 @@ void gas_behind(vec2 px, float size, out vec3 dark, out vec3 lit, out float cove
 	vec4 a = textureLod(gas_view_soft, at / all, 0.0), b = textureLod(gas_view_soft, (at + vec2(gas_dots.x, 0.0)) / all, 0.0);
 	dark = a.rgb / max(a.a, 0.02); lit = b.rgb / max(a.a, 0.02); cover = b.a;
 }
-// Nothing behind thick gas can be seen: whoever lies there need not be worked out.
-bool gas_hides(vec2 px, float size) { return texelFetch(gas_view, ivec2(min(floor(px / size), gas_dots - 1.0)) + ivec2(int(gas_dots.x), 0), 0).a > 0.985; }
