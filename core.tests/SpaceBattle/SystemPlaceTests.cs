@@ -103,7 +103,7 @@ public class SystemPlaceTests
                     {
                         var s = At(n);
                         Assert.Null(SB.NoStart(s, Real));
-                        Assert.All(s.Ships.Select((x, i) => (x, i)), p => { var side = s.Ground!.Sides[p.i < fleets[first].Ships.Length ? 0 : 1]; Assert.InRange(SpaceMath.Length(p.x.X - side.X, p.x.Y - side.Y), 0, 4 * Km); });
+                        Assert.All(s.Ships.Select((x, i) => (x, i)), p => { var side = s.Ground!.Sides[p.i < fleets[first].Ships.Length ? 0 : 1]; Assert.InRange(SpaceMath.Length(p.x.X - side.X, p.x.Y - side.Y), 0, fleets == big ? 4500 * Km / 1000 : 4 * Km); }); // the second biggest beside an Edict stands furthest out (§20.3)
                     }
                     if (fleets == small) continue;
                     var b = SB.Create(At(0), Real, 1);
