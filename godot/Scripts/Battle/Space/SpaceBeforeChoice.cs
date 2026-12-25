@@ -62,7 +62,7 @@ public sealed record SpaceChoice
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start, Admirals)
         : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
-    /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.6</summary>
+    /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
     /// <summary>What the battle's record is called.</summary>

@@ -12,15 +12,15 @@ public partial class SpaceFilm
     {
         var seeds = Opt("seeds", "1,2").Split(',').Select(int.Parse).ToArray(); string setup = _c.Setup; for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, ByHand = Dt, Led = true, StopsAtContact = false, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; string mine = _c.AdmiralOf(0), theirs = _c.AdmiralOf(1); for (int i = 0; i < 20; i++) yield return 0;
-            float real = 0, from = 0, stood = 0, last = -99, seen = -1, met = -1; int shot = 0, before = -1, spoke = 0; bool pointed = false; string now = null, tag = ""; float Longest(bool beside, bool points) => points ? 99 : beside ? 3.1f : 4.1f; var was = _c.FaceNow; Check("both have a name", mine != "" && theirs != "", setup);
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, ByHand = Dt, Led = true, StopsAtContact = false, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; string mine = _c.AdmiralOf(0), theirs = _c.AdmiralOf(1);
+            float real = 0, from = 0, stood = 0, last = -99, seen = -1, met = -1; float rests = 0; int shot = 0, before = -1, spoke = 0; bool pointed = false; string now = null, tag = ""; float Longest(bool beside, bool points) => points ? 99 : beside ? 3.1f : 4.1f; var was = _c.FaceNow; Check("both have a name", mine != "" && theirs != "", setup);
             while (View.Result == null && _c.Clock < 900)
             {
-                if (_c.Paused && !_c.Opening && real > 4 && (int)(real * 2) != (int)((real - Dt) * 2)) Hit(Key.Space); // more than once: a window that has only just opened loses the first keys
+                if (_c.Paused && !_c.Opening && (rests += Dt) > 4 && (int)(real * 2) != (int)((real - Dt) * 2)) Hit(Key.Space); // more than once: a window that has only just opened loses the first keys
                 yield return 0; real += Dt; if (seen < 0 && View.Ships.Any(s => s.Side != 0 && s.Flagship)) seen = real; var f = _c.FaceNow; string line = f is { } g ? $"{(g.Side == 0 ? mine : theirs)}: {g.Line}{(g.Points ? " (pointed at)" : "")}" : null;
                 if (line != now)
                 {
-                    if (now != null) { Check("it stands four seconds at the most", stood <= Longest(was.Value.Beside, was.Value.Points), $"{tag}: {stood:0.0} s"); GD.Print($"     seed {seed}, {_c.Clock - stood:0} s: {now} ({stood:0.0} s, at {was.Value.Box.Position})"); if (was.Value.Beside) Check("your own Admiral is there at the start, long enough to read", stood > 1.6f, $"{tag}: {stood:0.0} s"); }
+                    if (now != null) { Check("it stands four seconds at the most", stood <= Longest(was.Value.Beside, was.Value.Points), $"{tag}: {stood:0.0} s"); GD.Print($"     seed {seed}, {_c.Clock - stood:0} s: {now} ({stood:0.0} s, at {was.Value.Box.Position})"); if (was.Value.Beside) Check("your own Admiral is there at the start, long enough to read", stood > 2.5f, $"{tag}: {stood:0.0} s"); }
                     now = line; stood = 0; tag = $"seed {seed}, {_c.Clock:0} s, {now}"; if (f is { Beside: false, Points: false } n) { bool words = !n.Line.StartsWith("Aboard the "); Check("twenty seconds from one to the next", real - last >= 19.9f, $"{tag}: {real - last:0.0} s"); last = from = real; if (words) { Check("nobody twice in a row, but for the worst", n.Side != before || n.Grave, tag); before = n.Side; spoke++; } else met = real; }
                 }
                 if (f is { } w)

@@ -224,7 +224,7 @@ public sealed record SpaceParams
     public int FrontOutsideM { get; init; } = 1500;
     /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
     public int AdmiralStep { get; init; } = 4;
-    /// <summary>The Admirals of a fight that a player is offered bring the leadership of their record in the campaign. Off until the fair fights are weighed with it: they have a face and a name only. Admiral (79). rule: m7-space-battle §28.6</summary>
+    /// <summary>The Admirals of a fight that a player is offered bring the leadership of their record in the campaign. Off until the fair fights are weighed with it: they have a face and a name only. Admiral (79). rule: m7-space-battle §28.5</summary>
     public bool FightAdmirals { get; init; }
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;

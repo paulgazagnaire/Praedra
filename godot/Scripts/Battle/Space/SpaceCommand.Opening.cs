@@ -12,7 +12,7 @@ public partial class SpaceCommand
 {
     /// <summary>The checks that begin with an order switch it off.</summary>
     public bool Opens = true;
-    const float SeesOurs = 0.7f, SeesWho = 1.25f, Crosses = 1.1f, SeesPlace = 1.05f, SeesOnly = 2.2f, Home = 1.4f, Hurries = 0.6f, RingsFrom = 0.6f, Staggers = 0.12f; // seconds: on the player's ships, there when an Admiral with a face leads them, from place to place, at a place, at the only one, to the last picture, there after a click; how long before the camera arrives the first ring opens, from one ring to the next
+    const float SeesOurs = 0.7f, Crosses = 1.1f, SeesPlace = 1.05f, SeesOnly = 2.2f, Home = 1.4f, Hurries = 0.6f, RingsFrom = 0.6f, Staggers = 0.12f; // seconds: on the player's ships, from place to place, at a place, at the only one, to the last picture, there after a click; how long before the camera arrives the first ring opens, from one ring to the next
     const float OnePlace = 4000; // metres: enemies that come out nearer to one another than this are one place
     float _open = -1, _leaves; (Vector3 Look, float Across)? _home; bool _homewards; readonly List<(Rules.MarkView[] Of, Vector3 Look, float Across, float There, float Leaves)> _places = new(); int _place, _saidPlaces; Rules.MarkView[] _comes = [];
     /// <summary>It is going on: neither lists nor orders yet.</summary>
@@ -24,7 +24,7 @@ public partial class SpaceCommand
     {
         if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && Chase == null) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
         foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
-        var left = _comes.ToList(); float at = _faces && _admirals[Side] != "" ? SeesWho : SeesOurs; while (left.Count > 0)
+        var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
         {
             var of = new List<Rules.MarkView> { left[0] }; left.RemoveAt(0); for (int i = 0; i < left.Count; i++) if (of.Any(m => Place(m.Motion).DistanceTo(Place(left[i].Motion)) < OnePlace)) { of.Add(left[i]); left.RemoveAt(i); i = -1; }
             var (look, across) = Around(of.Select(m => Place(m.Motion)).ToArray()); at += Crosses; _places.Add((of.ToArray(), look, across, at, at += _places.Count == 0 && left.Count == 0 ? SeesOnly : SeesPlace));

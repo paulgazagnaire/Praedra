@@ -16,13 +16,13 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     public string Task { get; init; } = "";
 
     /// <summary>The field, the rocks and everybody at their places. Another number: the same fight from another start. rule: m7-space-battle §2.3, §20.3</summary>
-    /// <param name="admirals">Who leads the Hand and the Collective, when it is somebody else than usual. rule: m7-space-battle §28.6</param>
+    /// <param name="admirals">Who leads the Hand and the Collective, when it is somebody else than usual. rule: m7-space-battle §28.5</param>
     public SpaceScene Scene(string designDir, SpaceData data, ulong? number = null, (string Hand, string Collective)? admirals = null)
     {
         // a fight without fleets is a scene of space-scenes.csv, with its own ships at their own places
         if (Fleets.IsEmpty) return SpaceScene.Load(designDir, Ground).Start(number ?? Number, data);
         var fleets = Fleets;
-        if (data.Params.FightAdmirals) // rule: m7-space-battle §28.6
+        if (data.Params.FightAdmirals) // rule: m7-space-battle §28.5
         {
             var leaders = SpaceLeaders.Load(Path.GetDirectoryName(Path.GetFullPath(designDir).TrimEnd(Path.DirectorySeparatorChar))!);
             var (hand, collective) = admirals ?? leaders.Pair(Id);

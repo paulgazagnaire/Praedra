@@ -5,10 +5,10 @@ using Praedra.Core.Data;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>What has to happen to an Admiral before a word is heard from them. rule: m7-space-battle §28.6</summary>
+/// <summary>What has to happen to an Admiral before a word is heard from them. rule: m7-space-battle §28.5</summary>
 public enum AdmiralMoment { Shield, Hull, Over, Retreat, Won }
 
-/// <summary>Somebody who can be the Admiral of a fleet, with the name the player reads, and what they say. rule: m7-space-battle §28.6</summary>
+/// <summary>Somebody who can be the Admiral of a fleet, with the name the player reads, and what they say. rule: m7-space-battle §28.5</summary>
 /// <param name="Leadership">The skill of their record in the campaign, before anybody has learned anything.</param>
 public sealed record SpaceLeader(string Name, int Side, int Leadership)
 {
@@ -20,12 +20,12 @@ public sealed record SpaceLeader(string Name, int Side, int Leadership)
 
 /// <summary>
 /// Those who can be Admirals in the space battle, in the order of <c>data/design/space-admiral-lines.csv</c>: whoever has all five lines there and may be an Admiral in the campaign.
-/// <c>data/design/space-fight-admirals.csv</c> says who leads the two fleets of each fight. rule: m7-space-battle §28.6
+/// <c>data/design/space-fight-admirals.csv</c> says who leads the two fleets of each fight. rule: m7-space-battle §28.5
 /// </summary>
 public sealed class SpaceLeaders
 {
     public const string LinesFile = "space-admiral-lines.csv", PairsFile = "space-fight-admirals.csv";
-    /// <summary>A line is no longer than this, the name of a ship counted as nine letters. rule: m7-space-battle §28.6</summary>
+    /// <summary>A line is no longer than this, the name of a ship counted as nine letters. rule: m7-space-battle §28.5</summary>
     public const int MostLetters = 60;
     private const int ShipLetters = 9;
 
@@ -40,7 +40,7 @@ public sealed class SpaceLeaders
     /// <summary>Who leads the Hand and the Collective in this fight; an empty name = nobody anybody has heard of.</summary>
     public (string Hand, string Collective) Pair(string fight) => _pairs.TryGetValue(fight, out var pair) ? pair : ("", "");
 
-    /// <summary>The fleet with this Admiral aboard. Without a name it has none. While <see cref="SpaceParams.FightAdmirals"/> is off nobody's guns hit any harder for it. rule: m7-space-battle §28.6</summary>
+    /// <summary>The fleet with this Admiral aboard. Without a name it has none. While <see cref="SpaceParams.FightAdmirals"/> is off nobody's guns hit any harder for it. rule: m7-space-battle §28.5</summary>
     public SpaceFleet Lead(SpaceFleet fleet, string name, SpaceParams p) => p.FightAdmirals ? fleet with { Leadership = this[name]?.Leadership ?? -1 } : fleet;
 
     /// <param name="dataDir">The folder that holds <c>classic</c> and <c>design</c>.</param>
