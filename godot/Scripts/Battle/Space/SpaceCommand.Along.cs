@@ -65,7 +65,7 @@ public partial class SpaceCommand
     /// <summary>Where the view wants to be. Whoever jumps at the same time is in it if there is room; when hunter and runner are too far apart for one picture, it looks from the runner towards the hunter.</summary>
     (Vector3 Look, float Across)? AlongView()
     {
-        if (_runner < 0 && _hunter < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) is { } s ? _s.Ships[ship].Flight.Place(_clock) + new Vector3(s.Motion.VX, 0, -s.Motion.VY) / 1e5f * (2 / AlongQuick) /* the view comes so much later: it aims at where they will be */ : Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
+        if (_runner < 0 && _hunter < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) is { } s ? _s.Ships[ship].Flight.Place(_clock) + SpaceLog.Back(s.Motion.VX / 1e5f, s.Motion.VY / 1e5f) * (2 / AlongQuick) /* the view comes so much later: it aims at where they will be */ : Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
         if (_runner < 0) { _alongCan.Both = false; return Leaning([At(_hunter)], LastSeen(_hunter), _screen.CameraWidestOwn); } bool goes = LastsNow; float most = goes ? LastWide : _screen.CameraWidestOwn; var all = new List<Vector3> { At(_runner) };
         if (goes) foreach (int other in _view.Ships.Select(s => s.Id).Where(i => i != _runner && Yours(i) == HuntsMe && float.IsFinite(LastOf(i))).OrderBy(LastOf).ThenBy(i => i)) if (Holding([.. all, At(other)], _screen.CameraWidestOwn) != null) { all.Add(At(other)); most = Math.Max(most, Holding(all, _screen.CameraWidestOwn)!.Value.Across); }
         return Leaning(all, _hunter < 0 ? null : At(_hunter), most);

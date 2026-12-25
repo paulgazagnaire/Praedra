@@ -8,7 +8,7 @@ Run it again when the lore, the planets or the places change. The same input giv
 
 THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md, rule 10)
 
- 1. A place that has the name of a system belongs to that system and to no other (Charter, as soon as data/design/space-maps/charter.csv is there).
+ 1. A place that has the name of a system belongs to that system and to no other (Charter).
  2. A world harvested before the game is The Harvested World, and no other world is. A world harvested during a game becomes one then; that is the game's business, not this file's.
  3. The Drain only where the lore has a dead star: The Lantern and nowhere else (the Lore Master, 2026-12-25).
  4. Everything else goes by signs, the table SIGNS: each sign gives a place points at a system. A sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
@@ -21,12 +21,12 @@ THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md
     more than any sign gives: it happens only where nothing else fits. But two worlds with rings side by side both have The Rings (the Lore Master, 2026-12-25): the ring hangs in the sky of both.
  7. A place has 20 systems at least and 72 at most (The Harvested World, The Drain and a place with a system's name: as many as rules 1 to 3 give).
  8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, one together with the neighbours in its way, or two in exchange, in the order of their names, until no such move makes the sum better.
- 9. TURNS says how each place may be turned (to the right, seen from above) and mirrored (left and right first). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
+ 9. TURNS says how each place may be turned (to the right, seen from above). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
     round only in Night Side, The Storm and The Veil: everywhere else rock lies where a fleet would start, eight ships stand scattered over up to 6 km instead of 4, an Edict gets no nearer to the enemy's
-    start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test EveryViewCanBeFought holds it). What somebody built is never
-    mirrored: The Yard, The Graveyard, The Harvested World (the seal of the Hand is a RIGHT hand; the Admiral, 2026-12-25). A place that only one system has stays as it was drawn.
-10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways, as long as there is a way left; else the one is taken that keeps them
-    farthest apart. Which way a system tries first hangs on its name alone, so that a change at one end of the galaxy turns nothing round at the other.
+    start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test EveryViewCanBeFought holds it). Nothing is mirrored any more (the Admiral, 2026-12-25; the column says no).
+    A place that only one system has stays as it was drawn.
+10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways where that is possible, the nearest two first. Which way a system would
+    like best hangs on its name alone, and it takes another only for the sake of those near to it, so that a change at one end of the galaxy turns nothing round at the other.
 """
 import csv, json, math, os, re, sys, zlib
 
@@ -36,8 +36,8 @@ OUT = os.path.join(DESIGN, "system-battle-place.csv")
 LEAST, MOST, SAME_NEIGHBOUR = 20, 72, 12
 NEAREST, APART = 3, 100
 
-ALL_FOUR, ALL_EIGHT, BUILT = [(0, 0), (180, 0), (0, 1), (180, 1)], [(t, m) for m in (0, 1) for t in (0, 90, 180, 270)], [(0, 0), (180, 0)]
-TURNS = {"night": ALL_EIGHT, "storm": ALL_EIGHT, "veil": ALL_EIGHT, "yard": BUILT, "graveyard": BUILT, "harvested": BUILT}
+HALF, QUARTERS = [0, 180], [0, 90, 180, 270]
+TURNS = {"night": QUARTERS, "storm": QUARTERS, "veil": QUARTERS}
 
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
@@ -187,13 +187,16 @@ def share_out(free, signs, near, given):
 
 def turn(names, has, at):
     """Rules 9 and 10: how each system sees its place."""
-    view = {}
-    for n in names:
-        place = has[n]
-        ways = [(0, 0)] if list(has.values()).count(place) == 1 else TURNS.get(place, ALL_FOUR)
-        ways = sorted(ways, key=lambda w: zlib.crc32(f"{n} {w[0]} {w[1]}".encode()))
-        def room(w): return min((math.dist(at[n], at[o]) for o in view if has[o] == place and view[o] == w), default=math.inf)
-        view[n] = next((w for w in ways if room(w) >= APART), None) or max(ways, key=room)
+    alone = {n for n in names if list(has.values()).count(has[n]) == 1}
+    ways = {n: [0] if n in alone else sorted(TURNS.get(has[n], HALF), key=lambda w: zlib.crc32(f"{n} {w} 0".encode())) for n in names}
+    close = {n: [(o, APART - math.dist(at[n], at[o])) for o in names if o != n and has[o] == has[n] and math.dist(at[n], at[o]) < APART] for n in names}
+    view = {n: ways[n][0] for n in names}
+    def alike(n, w): return sum(near ** 4 for o, near in close[n] if view[o] == w)
+    better = True
+    while better:
+        better = False
+        for n in names:
+            if alike(n, best := min(ways[n], key=lambda w: alike(n, w))) < alike(n, view[n]) - 1e-6: view[n] = best; better = True
     return view
 
 
@@ -222,7 +225,7 @@ def main():
         with open(OUT, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f, lineterminator="\n")
             w.writerow(["system", "place", "turned", "mirrored", "why", "source"])
-            for n in names: w.writerow([n, has[n], view[n][0], "yes" if view[n][1] else "no", why[n], "78-the-campaign-fights.md 10 (rules: tools/battle-places/place-systems.py)"])
+            for n in names: w.writerow([n, has[n], view[n], "no", why[n], "78-the-campaign-fights.md 10 (rules: tools/battle-places/place-systems.py)"])
 
     pairs = [(a, b) for a in names for b in sorted(near[a]) if a < b]
     same = [(a, b) for a, b in pairs if has[a] == has[b]]

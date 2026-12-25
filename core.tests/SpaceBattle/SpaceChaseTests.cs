@@ -45,6 +45,7 @@ public class SpaceChaseTests
         Assert.Equal((0, ShipFate.GotAway), (stuck.Result!.Winner, stuck.Ships[2].Fate));
         Assert.False(SpaceChase.Can(stuck, 0));
         Assert.Equal(2, SpaceChase.WhyNot(stuck, 0)!.Count);
+        Assert.Equal(new[] { 0, 1 }, SpaceChase.StayBehind(stuck, 0).Select(s => s.Id));
     }
 
     // m7-pursuit C1: a chase in which the hunters can hurt nobody is not offered: the Mandate that won cannot jump, and a Writ alone does nothing to a Wasp whose shield is up again
@@ -60,10 +61,12 @@ public class SpaceChaseTests
         Assert.Equal("Writ", Assert.Single(SpaceChase.Hunters(alone, 0)).Class.Name);
         Assert.False(SpaceChase.Can(alone, 0));
         Assert.Equal("Mandate", Assert.Single(SpaceChase.WhyNot(alone, 0)!).Class.Name); // it could, but it cannot jump: the card names it
+        Assert.Equal("Mandate", Assert.Single(SpaceChase.StayBehind(alone, 0)).Class.Name); // the card says who does not go (order 119)
         Assert.Throws<InvalidOperationException>(() => SpaceChase.Start(alone, 0, Shallows, 1));
         var both = With(0);
         Assert.True(SpaceChase.Can(both, 0));
         Assert.Null(SpaceChase.WhyNot(both, 0));
+        Assert.Empty(SpaceChase.StayBehind(both, 0));
         Assert.Null(SpaceChase.WhyNot(both, 1)); // the side that ran
     }
 
