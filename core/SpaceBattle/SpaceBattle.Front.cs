@@ -1,7 +1,7 @@
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
-/// The attackers' edge of the field on its way in: a straight front through (X, Y) in millimetres, across Heading, the direction in which it moves. What lies behind it is closed to ships of Side,
+/// The attackers' edge of the field on its way in: a straight front through (X, Y) in millimetres, across Heading, the direction in which it moves. It begins outside the field. What lies behind it is closed to ships of Side,
 /// the attackers. StartsAt: the tick in which it began to move. Stopped: it has come to the middle of the field, stays there, and everybody is seen. rule: m7-space-battle §27.2
 /// </summary>
 public sealed record Front(int Side, long X, long Y, int Heading, int StartsAt, bool Stopped)
@@ -20,13 +20,14 @@ public sealed partial class SpaceBattle
 
     private int _knownAt;         // the last tick in which a side saw or heard an enemy
     private int _frontFrom = -1;  // the tick in which the edge began to move; -1 = it has not
-    private long _frontIn;        // how far it has come, millimetres
+    private long _frontIn;        // how far it has come from where it began, outside the field, millimetres
     private bool _frontOver;      // the first shot has been fired
     private bool _allSeen;        // rule: m7-space-battle §27.4
     private long[]? _forward;     // by ship: how far the attackers have come towards the defender's side, millimetres
 
     private bool HasFront => Data.Params.HidingTicks > 0 && Data.Params.Fog && Scene.Third != null;
     private long FrontMmPerTick => Data.Params.FrontMps * 100L;
+    private long FrontWay => Scene.RadiusMm + Data.Params.FrontOutsideM * 1000L; // to the middle of the field. rule: m7-space-battle §27.2
     private bool FrontHeld => _trapped[Scene.Attacker].By >= 0;
 
     /// <summary>The attackers' edge while it is not where it was; null before that, and from the first shot on. Both sides see it. rule: m7-space-battle §27.2, §27.5</summary>
@@ -36,7 +37,7 @@ public sealed partial class SpaceBattle
     private Front FrontAfter(int ticks)
     {
         int way = SpaceMath.Wrap((long)Scene.Third!.Value.Heading + SpaceMath.Turn / 2); // from the attackers' side to the defender's
-        long left = Math.Max(0, Scene.RadiusMm - _frontIn - (FrontHeld ? 0 : ticks * FrontMmPerTick));
+        long left = Math.Max(0, FrontWay - _frontIn - (FrontHeld ? 0 : ticks * FrontMmPerTick));
         return new Front(Scene.Attacker, -SpaceMath.Scale(left, SpaceMath.Sin(way)), -SpaceMath.Scale(left, SpaceMath.Cos(way)), way, _frontFrom, left == 0) { Held = FrontHeld };
     }
 
@@ -61,7 +62,7 @@ public sealed partial class SpaceBattle
         else
         {
             long before = _frontIn;
-            _frontIn = Math.Min(before + FrontMmPerTick, Scene.RadiusMm);
+            _frontIn = Math.Min(before + FrontMmPerTick, FrontWay);
             if (_frontIn / FrontToldMm != before / FrontToldMm) Tell(new FrontMoves(Tick, Scene.Attacker, (int)(_frontIn / 1000)), AllSides);
         }
         var front = FrontAfter(0);
