@@ -94,14 +94,14 @@ public class SpaceArmourTests
         return (fired, landed, b);
     }
 
-    // m7-space-battle T419: heavy shells at an Edict without a shield. Thirty of 100 are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites
+    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites
     [Theory]
     [InlineData(0, true)]
     [InlineData(90, true)]
     [InlineData(134, true)]
     [InlineData(136, false)]
     [InlineData(180, false)]
-    public void ThreeShellsInTenGlanceOffAnEdict(int degrees, bool plates)
+    public void SomeShellsGlanceOffAnEdict(int degrees, bool plates)
     {
         var (fired, landed, b) = AtAnEdict(degrees, 120, false);
         var heavy = b.Ships[Foe].Class.Batteries.First(x => x.Gun == GunKind.Heavy);
@@ -116,7 +116,7 @@ public class SpaceArmourTests
             Assert.Equal(l.Hits == 0 ? ShellEnd.Missed : off == l.Hits ? ShellEnd.Armour : ShellEnd.Hull, l.End);
             hits += l.Hits; marked += marks;
         }
-        Assert.InRange(marked * 100 / hits, 25, 35);
+        Assert.InRange(marked * 1000 / hits, b.Ships[Hand].Class.GlancePercent * 10 - 30, b.Ships[Hand].Class.GlancePercent * 10 + 30);
     }
 
     // m7-space-battle T420: its shield knows nothing of it, and no other class has such plates; CIWS and torpedoes are never marked
@@ -131,7 +131,7 @@ public class SpaceArmourTests
         foreach (var gun in Enum.GetValues<GunKind>()) Assert.Equal(gun is GunKind.Heavy or GunKind.Pulse, SpaceDamage.CanGlance(b.Data.Weapon(gun), edict));
     }
 
-    // m7-space-battle T421: whoever reckons what a gun does to it counts 70 of 100, but not from behind and not at a shield
+    // m7-space-battle T421: whoever reckons what a gun does to it takes the share of its plates off, but not from behind and not at a shield
     [Fact]
     public void TheReckoningKnowsThePlates()
     {
@@ -140,7 +140,7 @@ public class SpaceArmourTests
         {
             var w = Clear.Weapon(gun);
             long bare = SpaceDamage.Worth(w, 10_000, edict, false, true);
-            Assert.Equal((bare * 70 / 100, bare), (SpaceDamage.Worth(w, 10_000, edict, false), SpaceDamage.Strike(w, 10_000, 100, edict, 0).Hull));
+            Assert.Equal((bare * (100 - edict.GlancePercent) / 100, bare), (SpaceDamage.Worth(w, 10_000, edict, false), SpaceDamage.Strike(w, 10_000, 100, edict, 0).Hull));
         }
         var torpedo = Clear.Weapon(GunKind.Torpedo);
         Assert.Equal(SpaceDamage.Worth(torpedo, 10_000, edict, false, true), SpaceDamage.Worth(torpedo, 10_000, edict, false));

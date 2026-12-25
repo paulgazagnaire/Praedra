@@ -3,7 +3,7 @@ Mandate,150,400,900,216,on,0,"25-ship-specs.md (push, turning, length); hull wid
 Writ,80,150,300,91,off,0,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
 Rake,120,250,480,175,on,0,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
 Wasp,60,100,215,85,off,0,"25-ship-specs.md; hull width from the approved model, m7-space-battle §3; armour: medium and bigger on, small off (61-work-order-armour)"
-Edict,300,600,2964,716,on,30,"25-ship-specs.md (push, turning); length of its rebuilt model (the lore says 2,700 m): what is drawn is what is hit, ruling 5; width from its model; armour: medium and bigger on, small off (61-work-order-armour)"
+Edict,300,600,2964,716,on,10,"25-ship-specs.md (push, turning); length of its rebuilt model (the lore says 2,700 m): what is drawn is what is hit, ruling 5; width from its model; armour: medium and bigger on, small off (61-work-order-armour); plates: order 112, counted together with order 117 (§12.11)"
 Mandate II,150,400,900,328,on,0,"25-ship-specs.md (push, turning, length); width from its model; armour: medium and bigger on, small off (61-work-order-armour)"
 Decree,150,400,600,191,on,0,"25-ship-specs.md (push, turning, length); width from its model; armour: medium and bigger on, small off (61-work-order-armour)"
 Decree II,120,250,600,191,on,0,"25-ship-specs.md (push, turning, length); width from its model; armour: medium and bigger on, small off (61-work-order-armour)"
