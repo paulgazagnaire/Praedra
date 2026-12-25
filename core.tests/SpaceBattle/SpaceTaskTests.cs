@@ -1,0 +1,138 @@
+using System.Collections.Immutable;
+using Praedra.Core.Data;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>A fight with a task ends with its task: the convoy gets through, or it does not. rule: m7-space-battle §31.7</summary>
+public class SpaceTaskTests
+{
+    private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
+    private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
+
+    /// <summary>A Mandate and two troop ships at the edge against a Rake that is far away; the Hand guards ships 1 and 2.</summary>
+    private static SB Convoy(int side = 0, int ready = 0) => SB.Create(Open with
+    {
+        Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Bond", -1500, -7300, 180), At("Bond II", 1500, -7300, 180), At("Rake", 0, 6500, 180)),
+        Task = side < 0 ? null : new SpaceTask(SpaceTaskKind.Escort, side, ImmutableArray.Create(1, 2), ready),
+    }, Real, 1, true, true);
+
+    private static void Until(SB b, Func<bool> there, int most = 3000) { for (int end = b.Tick + most; !there() && b.Tick < end;) b.Step(); Assert.True(there(), $"not until tick {b.Tick}"); }
+
+    // m7-space-battle T340: the last guarded ship jumps, and the battle is over in that tick, won by the guard, though both sides still have ships on the field; without a task it goes on
+    [Fact]
+    public void TheConvoyGetsThrough()
+    {
+        var b = Convoy();
+        b.Submit(SpaceOrder.Retreat(1));
+        Until(b, () => b.Ships[1].Gone);
+        Assert.Null(b.Result);
+        Assert.Equal((1, 1), b.Scene.Task!.Count(b.Ships));
+        b.Submit(SpaceOrder.Retreat(2));
+        Until(b, () => b.Result != null);
+        Assert.Equal((0, SpaceEndReason.Task, b.Tick), (b.Result!.Winner, b.Result.Reason, b.Ships[2].Tally.GoneAt));
+        Assert.Equal((0, 2), b.Scene.Task!.Count(b.Ships));
+        Assert.Equal((ShipFate.OnField, ShipFate.OnField), (b.Ships[0].Fate, b.Ships[3].Fate));
+        // the hold on the field is not decided: nobody goes after anybody. rule: m7-pursuit §C1
+        Assert.False(SpaceChase.Can(b, 0)); Assert.False(SpaceChase.Can(b, 1));
+
+        var plain = Convoy(-1);
+        plain.Submit(SpaceOrder.Retreat(1)); plain.Submit(SpaceOrder.Retreat(2));
+        Until(plain, () => plain.Ships[1].Gone && plain.Ships[2].Gone);
+        for (int k = 20; k > 0 && plain.Result == null; k--) plain.Step();
+        Assert.Null(plain.Result);
+    }
+
+    // m7-space-battle T345: their jump drives count from the tick on in which they are ready, not before, and the preview says so; everybody else may jump at once
+    [Fact]
+    public void NotBeforeTheirDrivesAreReady()
+    {
+        var b = Convoy(0, 900);
+        b.Ships[0].M.Y = -7_350_000_000; // the Mandate at the edge as well
+        foreach (int i in new[] { 0, 1, 2 }) b.Submit(SpaceOrder.Retreat(i));
+        Assert.Equal((0, 900, 900, 0), (b.Scene.HotUntil(b.View(0).Ship(0)!, Real.Params), b.Scene.HotUntil(b.View(0).Ship(1)!, Real.Params), b.Scene.HotUntil(b.View(0).Ship(2)!, Real.Params), b.Scene.HotUntil(0, Real.Params)));
+        Until(b, () => b.Ships[0].Gone, 600);
+        Assert.Equal((false, false), (b.Ships[1].Gone, b.Ships[2].Gone));
+        Assert.Equal(900 + Real.Params.JumpTicks, b.View(0).Ship(1)!.LeavesAt);
+        Until(b, () => b.Result != null);
+        Assert.Equal((0, SpaceEndReason.Task, 900 + Real.Params.JumpTicks), (b.Result!.Winner, b.Result.Reason, b.Tick));
+    }
+
+    // m7-space-battle T341: one of them alive is enough, whichever comes last; none alive, and the other side has won, whatever it has lost itself
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void OneIsEnough(bool both, int winner)
+    {
+        var b = Convoy();
+        b.Ships[2].Hull = 0;
+        for (int k = 2; k > 0 && b.Result == null; k--) b.Step();
+        Assert.Equal((ShipFate.Destroyed, false), (b.Ships[2].Fate, b.Result != null));
+        if (both) b.Ships[1].Hull = 0; else b.Submit(SpaceOrder.Retreat(1));
+        Until(b, () => b.Result != null);
+        Assert.Equal((winner, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+    }
+
+    // m7-space-battle T342: the enemy is beaten while one of them lives: won as any battle. The guard's own warships are lost: nothing left that could hurt anybody, and still it has not lost, for they can get away
+    [Fact]
+    public void WhoIsLeftAlone()
+    {
+        var won = Convoy();
+        won.Ships[2].Hull = 0; won.Ships[3].Hull = 0;
+        Until(won, () => won.Result != null, 5);
+        Assert.Equal((0, SpaceEndReason.Destroyed), (won.Result!.Winner, won.Result.Reason));
+
+        foreach (int side in new[] { -1, 0 })
+        {
+            var b = Convoy(side);
+            b.Ships[0].Hull = 0;
+            for (int k = Real.Params.HelplessTicks + 20; k > 0 && b.Result == null; k--) b.Step();
+            if (side < 0) { Assert.Equal((1, SpaceEndReason.Helpless), (b.Result!.Winner, b.Result.Reason)); continue; }
+            Assert.Equal((0, true), (b.Helpless, b.Result == null));
+            b.Submit(SpaceOrder.Retreat(1)); b.Submit(SpaceOrder.Retreat(2));
+            Until(b, () => b.Result != null);
+            Assert.Equal((0, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+        }
+    }
+
+    // m7-space-battle T343: the file says it, the ships of the scene have it, from every start and whoever is the player; a class that is not there is an error, and so is a word nobody knows
+    [Fact]
+    public void TheFileSaysIt()
+    {
+        var fight = SpaceFight.Load(Design, "the-convoy");
+        foreach (var f in new[] { fight, fight with { Side = 1 - fight.Side } })
+            foreach (ulong start in new ulong[] { 1, 7 })
+            {
+                var scene = f.Scene(Design, Real, start);
+                Assert.Equal((SpaceTaskKind.Escort, 0, 2700), (scene.Task!.Kind, scene.Task.Side, scene.Task.Ready));
+                Assert.Equal(new[] { "Bond", "Bond II" }, scene.Task.Ships.Select(i => scene.Ships[i].Class));
+            }
+        Assert.Null(SpaceFight.Load(Design, "two-lamps").Scene(Design, Real).Task);
+        foreach (string wrong in new[] { "escort: Bond+Edict after 210 s", "escort: Bond", "burn: Bond after 210 s", "escort: Bond+Rake after 210 s" }) Assert.Throws<DataLoadException>(() => (fight with { Task = wrong }).Scene(Design, Real));
+    }
+
+    // m7-space-battle T344: the record keeps it, and the same battle ends in the same tick when it is fought again
+    [Fact]
+    public void WrittenDownAndFoughtAgain()
+    {
+        static SB Fought(ulong dice)
+        {
+            var b = SB.Create(SpaceFight.Load(Design, "the-convoy").Scene(Design, Real), Real, dice);
+            foreach (int i in b.Scene.Task!.Ships) b.Submit(SpaceOrder.Retreat(i));
+            var foe = new SimpleEnemy(1);
+            while (b.Result == null) { b.Step(); foreach (var o in foe.Think(b.View(1))) b.Submit(o); }
+            return b;
+        }
+        // with some dice the Mandate shoots all of them down before the convoy is off (on the wider Belt with 3): this is about the first one that ends with its task
+        var b = new ulong[] { 3, 4, 5, 6, 7, 8 }.Select(Fought).First(x => x.Result!.Reason == SpaceEndReason.Task);
+        var record = SpaceRecord.Of(b.Record.Lines());
+        Assert.Equal((b.Scene.Task!.Kind, b.Scene.Task.Side, b.Scene.Task.Ready), (record.Task!.Kind, record.Task.Side, record.Task.Ready));
+        Assert.Equal(b.Scene.Task.Ships.ToArray(), record.Task.Ships.ToArray());
+        var again = record.Again(Design, Real);
+        Assert.Null(record.PartsAt);
+        Assert.Equal((b.StateHash(), b.Result!.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
+    }
+}
