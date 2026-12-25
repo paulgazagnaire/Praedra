@@ -55,7 +55,7 @@ public sealed partial class SpaceLoading : Control
         if (_fleets.IsDefaultOrEmpty) return; var ink = you ? Ui.You : Ui.Enemy; string who = side == 0 ? "The Hand" : "The Collective"; float y = 110; Put(who, you ? Edge : Size.X - Edge - Wide(who, 32), y, ink, 32); y += 48;
         foreach (var ship in _fleets[side].Ships)
         {
-            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, you ? new Rect2(x, y + 4, icon.GetSize()) : new Rect2(x + icon.GetWidth(), y + 4, -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, Look.Text);
+            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, Look.Text);
             if (ship.Squadrons.Length > 0) { string aboard = ship.Squadrons.Length == 1 ? "1 squadron" : $"{ship.Squadrons.Length} squadrons"; Put(aboard, you ? Edge + 150 : Size.X - Edge - 150 - Wide(aboard), y, Look.Muted); } y += 24;
         }
     }
