@@ -51,7 +51,7 @@ public sealed class Night : SkyPlace
     protected override ImageTexture[] Paint() => [NightLights.World(2560), NightLights.Lamps(2048), NightLights.Weather(1280)];
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); seen.Each += q => sky.Put("flashes", new[] { Flash(0, q.Now), Flash(1, q.Now), Flash(2, q.Now) });
+        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash);
         // the one lamp of every satellite: two short flashes, then dark
         for (int i = 0; i < Dead.Length; i++)
         {
