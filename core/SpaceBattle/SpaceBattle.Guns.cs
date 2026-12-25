@@ -541,6 +541,7 @@ public sealed partial class SpaceBattle
             long cap = SpaceDamage.ShieldCap(s.Class, s.Hull), was = s.Shield;
             if (was >= cap) continue;
             s.Shield = Math.Min(cap, was + SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)));
+            if (_shieldBy.ContainsKey(s.Id)) NoteMended(s, s.Shield - was, was == 0);
             if (was == 0 && s.Shield > 0) Tell(new ShieldChanged(Tick, s.Id, true), Seers(s));
         }
     }

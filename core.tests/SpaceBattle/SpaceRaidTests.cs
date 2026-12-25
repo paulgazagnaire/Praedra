@@ -112,7 +112,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
         void Set() { b.Ships[0].Shield = shield * b.Ships[0].Class.ShieldMilli; b.Ships[0].LastHit = b.Tick; } // hit all the time: the shield does not come back
         Set();
         Nailed(b, ticks, Set);
-        var side = b.WeakSideOf(0);
+        var side = b.WeakSidesOf(0).SingleOrDefault();
         output.WriteLine($"{side}");
         if (counted == 0) { Assert.Null(side); return; }
         Assert.Equal((0, 1, behind, counted), (side!.Ship, side.Enemy, side.Behind, side.Ticks));

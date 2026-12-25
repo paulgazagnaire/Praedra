@@ -205,13 +205,14 @@ public sealed partial class SpaceBattle
 
     private static int GunsOn(SpaceClass c, GunArc arc) => c.Batteries.Where(b => b.Arc == arc && b.Gun != GunKind.Ciws).Sum(b => b.Shells);
 
-    /// <summary>What went on for the longest time against a ship of this side; null when nothing did. For the card at the end. rule: m7-space-battle §15.6</summary>
-    public WeakSide? WeakSideOf(int side)
+    /// <summary>All that went on against ships of this side, by id. For the card at the end. rule: m7-space-battle §15.6</summary>
+    public IEnumerable<WeakSide> WeakSidesOf(int side)
     {
-        var (at, ticks) = _weak.Where(w => _ships[w.Key.Ship].Side == side).OrderByDescending(w => w.Value).FirstOrDefault(); // the first of the longest, by id
-        if (ticks == 0) return null;
-        var c = _ships[at.Ship].Class;
-        return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+        foreach (var (at, ticks) in _weak.Where(w => _ships[w.Key.Ship].Side == side))
+        {
+            var c = _ships[at.Ship].Class;
+            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+        }
     }
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
