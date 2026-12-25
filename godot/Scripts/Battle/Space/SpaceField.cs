@@ -26,6 +26,7 @@ public partial class SpaceField : SubViewport
         AddChild(new MeshInstance2D { Mesh = _bands, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_wake") } });
     }
 
+    readonly Godot.Collections.Array _lists = HeldLists.New(); // filled anew in every picture
     public void Begin() { _n = 0; _bv.Clear(); _bu.Clear(); _bc.Clear(); _bi.Clear(); }
 
     void Put(Vector2 mid, Vector2 x, Vector2 y, float a, float b, float c, float d)
@@ -79,7 +80,7 @@ public partial class SpaceField : SubViewport
     public void End()
     {
         _mm.Buffer = _buf; _mm.VisibleInstanceCount = _n; _bands.ClearSurfaces(); if (_bi.Count == 0) return;
-        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = _bv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = _bu.ToArray(); arrays[(int)Mesh.ArrayType.Color] = _bc.ToArray(); arrays[(int)Mesh.ArrayType.Index] = _bi.ToArray(); _bands.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        var arrays = _lists;
+        arrays[(int)Mesh.ArrayType.Vertex] = _bv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = _bu.ToArray(); arrays[(int)Mesh.ArrayType.Color] = _bc.ToArray(); arrays[(int)Mesh.ArrayType.Index] = _bi.ToArray(); _bands.Fill(Mesh.PrimitiveType.Triangles, arrays);
     }
 }

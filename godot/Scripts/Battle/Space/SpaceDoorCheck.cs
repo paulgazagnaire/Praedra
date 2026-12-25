@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// For our own check (`-- --space-door PICTURE.png`): from the main menu to a battle, to its end and back with nothing but real clicks, and every button on the way pressed once. The battle itself runs faster than a player's.
-/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=again: one battle again and again from its card, 24 times; only=sweep: the same while the memory is swept a thousand times a second, which presses out faults that kill the game once in a night; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
+/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=again: one battle again and again from its card, 24 times; only=sweep: the same while the memory is swept a thousand times a second, which presses out faults that kill the game once in a night; only=task: The Convoy, from the corner that says what it is about to the card that says that it got through; only=watch: two computer Admirals fight The Convoy, and the player only watches, to the card; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
@@ -50,6 +50,7 @@ public partial class SpaceDoorCheck : Node
         var wing = Page.Names.FirstOrDefault(n => n.StartsWith("wing 0 0 ")); if (wing != null) { string before = Page.Now.Fleets[0].Line; foreach (bool b in On(wing)) yield return b; Check($"a click on a squadron changes its kind: {before} to {Page.Now.Fleets[0].Line}", Page.Now.Fleets[0].Line != before); }
         var seen = new HashSet<string>(); for (int i = 0; i < 5; i++) { foreach (bool b in On("fair")) yield return b; seen.Add(Page.Now.Theirs.Line); if (Math.Abs(Worth(0) - Worth(1)) * 100 > Worth(0) * 10) Check($"a fair enemy is worth the same: {Worth(0)} and {Worth(1)}", false); } Check($"five clicks, {seen.Count} fair enemies", seen.Count >= 4);
         foreach (bool b in Clicks("lead 1", "comes 1", "enemy 2")) yield return b; Check("the switches: the Collective, attack, hard", Page.Now is { Side: 1, Comes: SpaceChoice.Role.Attack, Grade: Praedra.Core.SpaceBattle.AdmiralGrade.Hard, Attacker: 1 }); foreach (bool b in Shot("the Collective, hard")) yield return b;
+        foreach (bool b in Clicks("lead 2", "place ice", "add 0 Edict")) yield return b; Check("he leads nobody and watches, and the page says that an Edict is stuck in the Ice Field", Page.Now is { Watch: true, Side: 1, Place: "ice" } && Page.Stuck.Contains("Edict")); foreach (bool b in Shot("nobody leads, an Edict in the ice")) yield return b; foreach (bool b in Clicks("place belt", "lead 1")) yield return b; Check("he leads the Collective again, and nobody is stuck", Page.Now is { Watch: false, Side: 1 } && Page.Stuck.Length == 0);
         for (int i = 0; i < 5; i++) { foreach (bool b in On("surprise")) yield return b; int n = Page.Now.Mine.Ships.Length; if (n is < 3 or > 8 || Math.Abs(Worth(0) - Worth(1)) * 100 > Worth(1) * 10) Check($"a surprise is three to eight ships against a fair enemy: {Page.Now.Mine.Line} against {Page.Now.Theirs.Line}", false); } Check("five surprises", true); foreach (bool b in Shot("a surprise")) yield return b;
         var kept = Page.Now; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b; Check("the page is as it was", Page.Now.Place == kept.Place && Page.Now.Mine.Line == kept.Mine.Line && Page.Now.Theirs.Line == kept.Theirs.Line && Page.Now.Side == 1 && Page.Now.Grade == kept.Grade);
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
@@ -120,6 +121,26 @@ public partial class SpaceDoorCheck : Node
         }
     }
 
+    /// <summary>Nobody leads: a fight of the list between two computer Admirals, watched to its card.</summary>
+    IEnumerable<bool> Watches()
+    {
+        foreach (bool b in All(Hover("start"), On("fight the-convoy"), On("lead 2"), On("start"))) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; Check($"he watches: {Battle.TaskSays}", Battle.Watching); _until = 3; yield return true; foreach (bool b in Shot("a watched battle")) yield return b;
+        foreach (bool b in Rush()) yield return b; if (!Battle.Ended) yield break; GetViewport().Disable3D = false; _until = 1.5; yield return true; foreach (bool b in Shot($"its card: {Battle.CardSays}")) yield return b; Check("the card asks nobody to pursue", Battle.Card.At("pursue") == null); foreach (bool b in Card("new")) yield return b; Check("back on the page", Page != null);
+    }
+
+    /// <summary>The Convoy: its task in the corner, its clock, and its card when the troop ships are sent off as soon as they can jump. rule: m7-space-battle §31.7</summary>
+    IEnumerable<bool> Convoy()
+    {
+        string f = Page.Names.First(n => n == "fight the-convoy"); foreach (bool b in All(Hover("start"), On(f), On("start"))) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; Check($"the clock says when they can jump: {Battle.TaskSays}", Battle.TaskSays.StartsWith("The convoy can jump in 3:")); _until = 3; yield return true; foreach (bool b in Shot("the task in the corner")) yield return b;
+        var task = Battle.View.Scene.Task; Battle.Host.Mine = new Sender(task); string says = ""; GetViewport().Disable3D = true; Key(Godot.Key.Space); Battle.Host.Speed = 20; double until = Time.GetTicksMsec() + 240000; while (!Battle.Ended && Time.GetTicksMsec() < until) { _until = 0.2; yield return true; if (Battle.TaskSays != "") says = Battle.TaskSays; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); } GetViewport().Disable3D = false;
+        Check($"the last word of the clock: {says}", says != ""); Check($"it ended with its task: {Battle.View.Result?.Reason}, {Battle.CardSays}", Battle.Ended && Battle.CardSays.Contains("onvoy")); _until = 1.5; yield return true; foreach (bool b in Shot("the card of the convoy")) yield return b; foreach (bool b in Card("new")) yield return b;
+    }
+    /// <summary>The warships stay where they are and fire, the convoy is sent off when its drives are ready.</summary>
+    sealed class Sender(Praedra.Core.SpaceBattle.SpaceTask task) : Praedra.Core.SpaceBattle.ISpaceCommander
+    {
+        bool _sent; public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v) { if (_sent || v.Tick < task.Ready) return []; _sent = true; return task.Ships.Where(i => v.Ship(i) != null).Select(i => Praedra.Core.SpaceBattle.SpaceOrder.Retreat(i)).ToList(); }
+    }
+
     /// <summary>The named fights of the list, from the one with this number on, each fought to its end with a computer on both sides, and its card.</summary>
     IEnumerable<bool> Fights(int from)
     {
@@ -137,10 +158,19 @@ public partial class SpaceDoorCheck : Node
         GD.Print("     names thrown away for ten seconds: if this is the last line, Godot's library is not mended (tools/mend-godotsharp)"); foreach (var t in threads) t.Start(); _until = 10; yield return true; System.Threading.Volatile.Write(ref go, false); foreach (var t in threads) t.Join(); Check($"{made / 1000} thousand names thrown away, and the game lives", made > 100_000);
     }
 
+    /// <summary>Lists handed to a mesh while another thread throws away whatever nobody holds: not one surface may be missing (HeldLists). Only the packed game can show the fault: from the source .NET holds everything to the end of a method.</summary>
+    IEnumerable<bool> Lists()
+    {
+        bool go = true; int filled = 0, missing = 0; var mesh = new ArrayMesh(); var v = new Vector3[600]; var ix = Enumerable.Range(0, 600).ToArray(); var sweep = new System.Threading.Thread(() => { while (System.Threading.Volatile.Read(ref go)) { GC.Collect(0, GCCollectionMode.Forced, true); GC.WaitForPendingFinalizers(); } }) { IsBackground = true }; sweep.Start();
+        void One() { var lists = HeldLists.New(); lists[(int)Mesh.ArrayType.Vertex] = v; lists[(int)Mesh.ArrayType.Index] = ix; mesh.ClearSurfaces(); mesh.Fill(Mesh.PrimitiveType.Triangles, lists); }
+        ulong end = Time.GetTicksMsec() + 5000; while (Time.GetTicksMsec() < end) { for (int i = 0; i < 200; i++, filled++) { One(); if (mesh.GetSurfaceCount() != 1) missing++; } _until = 0; yield return true; }
+        System.Threading.Volatile.Write(ref go, false); sweep.Join(); Check($"{filled} lists handed over while memory is swept, {missing} lost", missing == 0 && filled > 500);
+    }
+
     IEnumerable<bool> Steps()
     {
-        _until = 1; yield return true; foreach (bool b in Names()) yield return b;
-        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
+        _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
+        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only == "only=watch") { foreach (bool b in Watches()) yield return b; yield break; } if (only == "only=task") { foreach (bool b in Convoy()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;

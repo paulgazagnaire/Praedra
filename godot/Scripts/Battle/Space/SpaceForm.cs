@@ -99,7 +99,7 @@ public sealed class SpaceForm
             }
         });
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = nor; arrays[(int)Godot.Mesh.ArrayType.Color] = col; if (hot != null) arrays[(int)Godot.Mesh.ArrayType.TexUV] = hot; arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
-        var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix };
+        var mesh = new ArrayMesh(); mesh.Fill(Godot.Mesh.PrimitiveType.Triangles, arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix };
     }
 
     // ---------------------------------------------------------------- noise and pieces to build rules from

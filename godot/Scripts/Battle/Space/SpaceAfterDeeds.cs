@@ -36,7 +36,7 @@ public sealed class SpaceAccount
     public readonly List<SpaceDeed> Ships = new(); public SpaceDeed Best { get; private set; } public string Line { get; private set; } = "";
 
     /// <summary>second: the chase after it, with <paramref name="chase"/>; whoever was in both is one ship here.</summary>
-    public SpaceAccount(Rules.SpaceBattle first, int side, Rules.SpaceChase chase = null, Rules.SpaceBattle second = null)
+    public SpaceAccount(Rules.SpaceBattle first, int side, Rules.SpaceChase chase = null, Rules.SpaceBattle second = null, float began = 0)
     {
         var data = first.Data; var all = first.Ships.Select(s => Of(first, s)).ToArray(); int winner = (second ?? first).Result?.Winner ?? -1; if (second != null)
         {
@@ -45,8 +45,10 @@ public sealed class SpaceAccount
         }
         Ships.AddRange(all.OrderByDescending(d => data[d.Class].LengthMm).ThenBy(d => d.Class, StringComparer.Ordinal).ThenBy(d => d.Id)); if (all.Length == 0) return;
         // whose battle it was: whose guns took most of what the other side has lost, and what a ship does that no gun shows: it shoots down who comes, and lames who wants to leave
-        long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner)).MaxBy(Score); if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
+        long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; var task = first.Scene.Task; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner) && task?.Ships.Contains(d.Id) != true).MaxBy(Score); if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
         string you = Best.Side == side ? "your" : "the", its = Best.Class; var b = Best; string foes = b.Side == side ? "their" : "your";
+        // who held the enemy off until the convoy was away has decided it, and all the more when it paid for it. rule: m7-space-battle §31.7
+        if (task?.Side == winner && b.Gone) { int held = Math.Max(1, (int)(first.Ships[b.Id].Tally.GoneAt * SpaceLog.Tenth - began)); Line = $"held them for {(held < 60 ? $"{held} s" : $"{held / 60} min {held % 60} s")} and is lost."; return; }
         Line = b.Kills.Count > 0 ? $"destroyed {SpaceDeed.Many(b.Kills)}{(b.Fighters > 1 ? $" and shot down {b.Fighters} squadrons" : "")}." : b.Fighters > 2 ? $"shot down {b.Fighters} squadrons." : b.Engines > 2 ? $"hit {foes} engines {b.Engines} times." : b.Shields > 1 ? $"broke {foes} shields {b.Shields} times." : $"did {b.Damage.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture)} damage, more than any other.";
     }
 
