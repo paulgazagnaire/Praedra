@@ -69,7 +69,7 @@ public partial class SpaceCommand : Control
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; foreach (string who in _admirals) LeaderArt.For(who, LeaderArt.Setting.ShipWindow); yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
+        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; _ours = Chase != null && !Watching; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     /// <summary>Where the pointer is after something else had it.</summary>
     void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
