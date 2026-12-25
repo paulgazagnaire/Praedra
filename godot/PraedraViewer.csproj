@@ -39,9 +39,9 @@
     <Mend>dotnet run --project "$(MSBuildThisFileDirectory)../tools/mend-godotsharp" --</Mend>
   </PropertyGroup>
   <ItemGroup><EditorLibrary Include="$(GodotApi)/*/GodotSharp.dll" /></ItemGroup>
-  <Target Name="MendEditor" AfterTargets="Build" Inputs="@(EditorLibrary)" Outputs="@(EditorLibrary->'%(FullPath).mended')">
+  <Target Name="MendEditor" AfterTargets="Build" Inputs="@(EditorLibrary);$(MSBuildThisFileDirectory)../tools/mend-godotsharp/Program.cs" Outputs="@(EditorLibrary->'%(FullPath).held')">
     <Exec Command="$(Mend) @(EditorLibrary->'&quot;%(FullPath)&quot;', ' ')" />
-    <Touch Files="@(EditorLibrary->'%(FullPath).mended')" AlwaysCreate="true" />
+    <Touch Files="@(EditorLibrary->'%(FullPath).held')" AlwaysCreate="true" />
   </Target>
   <Target Name="MendPacked" AfterTargets="Publish">
     <Exec Command="$(Mend) &quot;$(PublishDir)GodotSharp.dll&quot;" />
