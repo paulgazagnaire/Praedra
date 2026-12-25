@@ -68,8 +68,8 @@ public sealed class CampaignFight
     private static IEnumerable<BattleUnit> Flying(CampaignForce force, int side, SpaceData data) => Of(force, side, true).Where(u => data.Has(u.Class.Name));
     /// <summary>A harvester without a guard cannot drive anybody away, so any ship with guns has all the time it needs; a troop ship's few CIWS guns do not count. rule: m7-campaign-battles §The harvester</summary>
     internal static bool CanDestroyIt(SpaceClass c) => !c.Batteries.IsEmpty && !IsTransport(c);
-    private static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
-    private static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
+    internal static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
+    internal static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
 
     /// <summary>Which squadrons each of these ships brings: the strongest ships theirs first, by id, as many as it has room for.</summary>
     private static List<(BattleUnit Ship, List<BattleUnit> Squadrons)> Aboard(CampaignForce force, List<BattleUnit> ships, SpaceData data)
@@ -110,23 +110,24 @@ public sealed class CampaignFight
 
     /// <summary>
     /// Who leads this side when no player does: the computer admiral of this grade; hunted ships as <see cref="HuntedEnemy"/> has it. Whoever is to leave, or is far too weak, leaves at once.
-    /// rule: m7-campaign-battles §Who runs
+    /// leaves: its player has said so on the card (78-the-campaign-fights, part F). rule: m7-campaign-battles §Who runs
     /// </summary>
-    public ISpaceCommander Admiral(int side, AdmiralGrade grade)
+    public ISpaceCommander Admiral(int side, AdmiralGrade grade, bool leaves = false)
     {
         var head = SpaceFight.Enemy(Scene, side, grade, Force.Seed);
         if (Scene.HotSide == side) return new HuntedEnemy(side, head);
         long Side(int s) => Flying(Force, s, Data).Sum(u => Worth(u, Data));
-        bool runs = Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
+        bool runs = leaves || Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
         var ids = Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (runs || _ships[i].Elusive)).ToImmutableSortedSet();
         return ids.IsEmpty ? head : new LeavingShips(side, ids, head);
     }
 
-    /// <summary>Two computer admirals of the same grade fight it to its end. rule: m7-campaign-battles §Who computes</summary>
-    public SpaceBattle Fight(AdmiralGrade grade)
+    /// <summary>Two computer admirals of the same grade fight it to its end; leaves: the side that only wants to get away, -1 = none. rule: m7-campaign-battles §Who computes</summary>
+    public SpaceBattle Fight(AdmiralGrade grade, int leaves = -1) => Finish(Battle(), grade, leaves);
+    /// <summary>The same from where a battle of this scene stands now: its player has gone.</summary>
+    public SpaceBattle Finish(SpaceBattle b, AdmiralGrade grade, int leaves = -1)
     {
-        var heads = new[] { Admiral(0, grade), Admiral(1, grade) };
-        var b = Battle();
+        var heads = new[] { Admiral(0, grade, leaves == 0), Admiral(1, grade, leaves == 1) };
         while (b.Result == null)
         {
             b.Step();

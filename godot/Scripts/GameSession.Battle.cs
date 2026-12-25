@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Praedra.Core.AI;
+using Praedra.Core.Battle;
+using Praedra.Core.Characters;
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer;
+
+/// <summary>
+/// The day stops before a battle that the player wants to decide himself, and goes on with its outcome (78-the-campaign-fights, part F). Only in games whose battles are fought in free flight; in all others nothing here is
+/// ever called. rule: m7-campaign-battles §How the day waits
+/// </summary>
+public sealed partial class GameSession
+{
+    (int Day, int FirstEvent, List<string> Switched, IReadOnlyList<SubmittedOrder> Advised)? _half; // the day that waits: what it had done when it stopped
+    /// <summary>The game of this morning, all orders given. A day that waits cannot be saved itself, so this is what a save holds until it has gone on. rule: m7-campaign-battles §How the day waits</summary>
+    string _morning; bool _planned;
+    /// <summary>What the screen writes into a save.</summary>
+    public Func<string> Notes;
+    /// <summary>The line of a save that was made when the day had been planned already, the computer's orders included.</summary>
+    internal string PlannedMark => _planned ? Planned : ""; string Planned => $"\nplanned\t{Game.Day}";
+    void WasPlanned() => _planned = (Host.ScreenNotes ?? "").Split('\n').Contains(Planned[1..]);
+    string Morning() { Host.ScreenNotes = (Notes?.Invoke() ?? "") + Planned; return Host.SaveWithSettings(); }
+
+    /// <summary>The battles the day waits for, those with the most at stake first.</summary>
+    public IReadOnlyList<CampaignFight> Battles => Host.Game.Waits ? Host.Battles.Waiting.OrderByDescending(f => Home(f.Force.System)).ThenByDescending(f => StakesOf(f) is var s ? s.Ours + s.Theirs : 0).ThenBy(f => f.Force.System, StringComparer.Ordinal).ToList() : [];
+    public CampaignStakes StakesOf(CampaignFight fight) => CampaignStakes.Of(fight.Force, fight.Data, (int)Player);
+
+    /// <summary>His leaders at this place, the Admiral of his ships first.</summary>
+    public IReadOnlyList<CharacterRecord> LeadersAt(string system) => MyCharacters.Where(c => c.Status is not (CharacterStatus.Dead or CharacterStatus.Captured) && Host.Characters.LocationOf(c) == system).OrderByDescending(Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).ToList();
+    /// <summary>His capital or his headquarters.</summary>
+    public bool Home(string system) => system == MyHqSystem || Player == Side.Hand && system == GameBoot.HandCapital;
+
+    void AskForBattles() { WasPlanned(); if (Rules == BattleRuleset.Space) Host.Battles.Asks = Wants; }
+    bool Wants(CampaignFight fight) => UiSettings.AskBattles switch
+    {
+        BattleAsk.Always => true, BattleAsk.Never => false,
+        _ => StakesOf(fight).Matters(LeadersAt(fight.Force.System).Count > 0, Home(fight.Force.System)),
+    };
+
+    /// <summary>What came of a battle, whoever led the ships: the day takes it when it goes on. With more battles to come today it goes into the morning's save as well: whoever stops here has not fought for nothing.</summary>
+    public void Decided(CampaignFight fight, CampaignOutcome outcome, bool more = false)
+    {
+        long seq = Host.Battles.HandIn(fight, outcome, Player); if (!more || _morning == null) return;
+        var order = Game.Queue.First(o => o.Sequence == seq); var morning = GameBoot.LoadGame(Data, _morning); morning.Game.Submit(n => order with { Sequence = n }); _morning = morning.SaveWithSettings();
+    }
+}

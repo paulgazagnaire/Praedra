@@ -60,7 +60,7 @@ public partial class GameScreen : Control
     /// <param name="newGame">true for a fresh game from the start screen (the very first one shows the How to play overlay).</param>
     public void Init(GameSession session, bool newGame = false)
     {
-        S = session; _showHowToOnStart = newGame; _suppliers.Clear(); _supplierPick.Clear();
+        S = session; S.Notes = ScreenSaveText; _showHowToOnStart = newGame; _suppliers.Clear(); _supplierPick.Clear();
         RestoreScreen(S.Host.ScreenNotes);   // what a loaded save kept of the screen's own (the yards' Destination)
     }
 
@@ -142,7 +142,7 @@ public partial class GameScreen : Control
 
     void TogglePlay()
     {
-        if (S.Winner != null || OverlayOpen || ChaseHoldsClock()) return;
+        if (S.Winner != null || OverlayOpen || ChaseHoldsClock() || BattleHoldsClock()) return;
         _playing = !_playing;
         if (_playing) { _pauseNote = null; HideModal(_reportPanel); }
         RefreshTop();
@@ -163,7 +163,7 @@ public partial class GameScreen : Control
 
     public void StepOne()
     {
-        if (S.Winner != null || OverlayOpen || ChaseHoldsClock()) return;
+        if (S.Winner != null || OverlayOpen || ChaseHoldsClock() || BattleHoldsClock()) return;
         RunDay();
     }
 
@@ -172,6 +172,7 @@ public partial class GameScreen : Control
     {
         CloseChase();
         var oc = S.StepDay();
+        if (oc.Waits) { AskBattles(); return false; }   // rule: 78-the-campaign-fights 3: the same day goes on when he has answered
         _retreatPending.Clear();
         _pauseNote = null;
         foreach (var m in oc.New) AddLogItem(m, true);
@@ -237,6 +238,7 @@ public partial class GameScreen : Control
         TickSectorView(delta);
         TickMgmt(delta);
         PlaceChase();
+        TickBattle();
 
         var pan = Vector2.Zero;
         if (!OverlayOpen && !SectorViewOpen && GetViewport().GuiGetFocusOwner() is not LineEdit)
@@ -314,6 +316,7 @@ public partial class GameScreen : Control
             case Key.Tab when _view.SelectedFleet >= 0: CycleFleetHere(k.ShiftPressed ? -1 : 1); break;
             case Key.Slash: FocusSearch(); break;
             case Key.Backspace when _moveFleet >= 0: DropWaypoint(); break;
+            case Key.Enter or Key.KpEnter when BattleOpen: FightBattle(); break;
             case Key.Enter or Key.KpEnter when ChaseOpen && !InMoveMode: AcceptChase(); break;
             case Key.Enter or Key.KpEnter when _moveFleet >= 0 && _waypoints.Count > 0: SendToLastWaypoint(); break;
             case Key.Escape: Escape(); break;

@@ -22,7 +22,8 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
     public (string Name, string Line)? Victor;
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
-    public event Action<string> Does;
+    public event Action<string> Does; /// <summary>A battle of the campaign: the only way on is back to the map.</summary>
+    public bool Map;
 
     static readonly Color Amber = new("e0b34f"), Bright = new("e6eaf6"), Line1 = new("2a3a66");
     public const float High = 380; const float Deciding = 300, Winning = 188, Slot = 96, Key = 40; SpacePane _all, _tag; SpaceShade _shade; float _real, _pop; Vector2 _mouse = new(-1, -1); string _over = ""; int _overOf;
@@ -36,7 +37,7 @@ public sealed partial class SpaceAfter : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; _all = new SpacePane { Holds = true, Pressed = (_, s, b) => { if (b is { Pressed: true, ButtonIndex: MouseButton.Left } && s is { Name: not "ship" and not "best" } on) Does?.Invoke(on.Name); } }; _tag = new SpacePane(); AddChild(_shade = new SpaceShade(_all)); AddChild(_all); AddChild(_tag);
-        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); Write();
+        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); if (Map) _keys.Add(("leave", "Back to the map", "Enter")); else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); } Write();
     }
     public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) _mouse = m.Position; }
     public override void _UnhandledKeyInput(InputEvent e)

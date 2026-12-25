@@ -156,5 +156,7 @@ public sealed class SpaceHost : IDisposable
     public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Manner == b.Manner && a.Switch == b.Switch && a.Behaviour == b.Behaviour && a.Contact == b.Contact && a.Pace == b.Pace && a.JoinPace == b.JoinPace && a.Leader == b.Leader && a.Turn == b.Turn && a.Points.SequenceEqual(b.Points);
 
     /// <summary>The thread ends after the piece of work it is on. If that takes longer than two seconds it goes on alone for a moment; it touches nothing but its own battle.</summary>
+    /// <summary>Nobody steps it any more: the battle as it stands now, for whoever goes on with it.</summary>
+    public SpaceBattle Stop() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(); return _b; }
     public void Dispose() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
 }

@@ -3,6 +3,9 @@ using Godot;
 
 namespace PraedraViewer;
 
+/// <summary>"Ask me before a battle".</summary>
+public enum BattleAsk { Always, WhenItMatters, Never }
+
 /// <summary>
 /// The player's screen settings (user://settings.cfg): the size of everything on screen, and which events stop the clock. Screens only; the
 /// game's rules never read these. The core's own pauses (battle, capture, invasion, harvest) stay on by default, as before; the others are
@@ -26,6 +29,8 @@ public static class UiSettings
     public static bool PauseCapitalThreat = true;
     /// <summary>Stop when an enemy fleet that attacked you runs, with the card to pursue it. Off: enemies that run are let go. rule: m7-pursuit.</summary>
     public static bool PausePursuit = true;
+    /// <summary>Which battles the game stops for, so that the player fights them himself or lets his Admiral do it. rule: 78-the-campaign-fights 5</summary>
+    public static BattleAsk AskBattles = BattleAsk.WhenItMatters;
 
     public static void Load()
     {
@@ -43,6 +48,7 @@ public static class UiSettings
         PauseMission = (bool)c.GetValue("pause", "mission", false);
         PauseCapitalThreat = (bool)c.GetValue("pause", "capital_threat", true);
         PausePursuit = (bool)c.GetValue("pause", "pursuit", true);
+        AskBattles = Enum.TryParse(c.GetValue("battle", "ask", "").AsString(), out BattleAsk ask) && Enum.IsDefined(ask) ? ask : BattleAsk.WhenItMatters;
         ShowDeliveries = (bool)c.GetValue("map", "deliveries", true);
     }
 
@@ -61,6 +67,7 @@ public static class UiSettings
         c.SetValue("pause", "mission", PauseMission);
         c.SetValue("pause", "capital_threat", PauseCapitalThreat);
         c.SetValue("pause", "pursuit", PausePursuit);
+        c.SetValue("battle", "ask", AskBattles.ToString());
         c.SetValue("map", "deliveries", ShowDeliveries);
         var err = c.Save(Path);
         if (err != Error.Ok) GD.PrintErr($"Could not save the settings: {err}");
