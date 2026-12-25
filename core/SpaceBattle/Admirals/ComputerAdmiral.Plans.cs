@@ -35,12 +35,18 @@ public sealed partial class ComputerAdmiral
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. rule: m7-space-battle §27, §30.3</summary>
     private bool Defends => _p.View.Scene.Attacker == 1 - _side;
 
+    /// <summary>Where they come from and where the enemy is thought to be: the way that every plan is laid along.</summary>
+    private void Aim((long X, long Y) from, (long X, long Y) to)
+    {
+        (_home, _theirs) = (from, to);
+        _way = Math.Max(1, SpaceMath.Length(to.X - from.X, to.Y - from.Y));
+        _axis = SpaceMath.Direction(to.X - from.X, to.Y - from.Y);
+    }
+
     private void ChoosePlan()
     {
-        _home = Picture.Middle(_p.Own.Select(s => s.Motion));
-        _theirs = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-_home.X, -_home.Y);
-        _way = Math.Max(1, SpaceMath.Length(_theirs.X - _home.X, _theirs.Y - _home.Y));
-        _axis = SpaceMath.Direction(_theirs.X - _home.X, _theirs.Y - _home.Y);
+        var from = Picture.Middle(_p.Own.Select(s => s.Motion));
+        Aim(from, _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y));
         _round = BetterSide();
         _planAt = _p.Tick;
         if (!_d.Plans) { Take(AdmiralPlan.Press); return; }
