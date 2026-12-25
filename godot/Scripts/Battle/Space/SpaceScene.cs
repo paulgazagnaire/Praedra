@@ -188,7 +188,7 @@ public partial class SpaceScene : Node3D
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx()); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
-        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Bodies = place.Bodies, Small = _behind }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;

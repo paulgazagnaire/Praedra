@@ -107,6 +107,8 @@ public sealed class SpaceSeen
     public SunLook Sun { get; init; } public GasLook Gas { get; init; }
     /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
     public float Radius { get; init; } public bool Wide { get; init; }
+    /// <summary>Everything solid of the place, where it stands now.</summary>
+    public System.Collections.Generic.IReadOnlyList<SpaceBody> Bodies { get; init; } = [];
     /// <summary>Before every picture.</summary>
     public event Action<SpaceSeen> Each;
     internal void Tell() => Each?.Invoke(this);
