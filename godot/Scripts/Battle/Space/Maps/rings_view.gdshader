@@ -1,0 +1,72 @@
+// The ring of the pale giant, as one looks down on it (The Rings). It is flat: it lies 160 m under the river of stones, and north of it it sinks away towards the giant. Hundreds of bands (Rings.Bands), clumps drawn out along them,
+// the gap of the shepherd moon with the waves the moon leaves in its shores, and the giant's shadow, hard and dark. Kilometres in here.
+// Worked out once for every dot of the picture (SpaceDots), twice side by side: left in the shadow of the ships, right in the sun; w: how much it covers. rings_sheet.gdshader lays it on.
+shader_type canvas_item;
+render_mode blend_disabled, unshaded;
+#include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
+uniform vec3 eye = vec3(0.0, 200.0, 150.0);   // units
+uniform vec3 ray_0; uniform vec3 ray_x; uniform vec3 ray_y; // the line of sight of the picture's upper left corner, and how it changes to the right and down, for a dot
+uniform float half_wide = 960.0;              // dots across one of the two pictures
+uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // how much there is, how light it is, how warm, how clumped
+uniform vec2 bands_from = vec2(44.0, 116.0);
+uniform vec3 giant = vec3(0.0, -40.0, -80.0);  // its middle
+uniform float giant_wide = 38.0;
+uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
+uniform float low = -0.16;                     // the flat part's height
+uniform vec3 falls = vec3(0.6, 0.3, 0.8);      // the way the giant's shadow falls
+uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
+uniform vec3 pale = vec3(0.80, 0.625, 0.435);
+uniform vec3 dim = vec3(0.150, 0.108, 0.122);
+uniform vec3 shine = vec3(0.040, 0.0085, 0.0080); // the giant's own light on the ring's dark part
+uniform float gap = 90.2;                      // the moon's gap: its middle and half its width
+uniform float gap_half = 0.55;
+uniform vec4 fords = vec4(-3.15, 1.9, 1.12, 0.62); // where the river is open: two places along it, and half the width of each
+
+float dice(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
+// from close by it is no sheet but single stones: one in every cell, or none; each has its sunny and its dark side. x how much of the spot it covers, y how light it is
+vec2 stones(vec2 at, float size, float much, vec2 sunny) {
+	vec2 u = at / size, c = floor(u); float a = dice(c), b = dice(c + 57.0), r = 0.10 + 0.34 * a * a * a; vec2 o = vec2(dice(c + 11.0), dice(c + 23.0)) * (1.0 - 2.4 * r) + 1.2 * r, e = u - c - o; float turn = b * 6.28; vec2 f = vec2(cos(turn) * e.x - sin(turn) * e.y, sin(turn) * e.x + cos(turn) * e.y) * vec2(0.84, 1.0 + 0.6 * dice(c + 5.0)); f += 0.12 * r * sin(e.yx / r * 5.0 + turn);
+	return vec2(step(1.0 - clamp(much, 0.0, 0.85), dice(c + 91.0)) * smoothstep(r, r * 0.72, length(f)), (0.30 + 0.45 * b) * clamp(0.55 + 0.95 * dot(e / r, sunny), 0.12, 1.4) + 1.5 * step(0.985, b));
+}
+
+void fragment() {
+	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy; bool sunny_one = at_dot.x > half_wide; if (sunny_one) at_dot.x -= half_wide;
+	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = -normalize(giant), n = normalize(cross(along, to)); if (n.y < 0.0) n = -n;
+	float over = dot(vec3(0.0, low, 0.0) - from, n), t0 = (low - from.y) / d.y, t = max(t0, over < 0.0 ? over / min(dot(d, n), -1e-4) : t0); // flat under the field, sinking to the north: the farther of the two planes
+	vec3 p = from + d * t, q = p - giant; float r = length(q), x = dot(q, along), s = atan(x, dot(q, to)) * length(giant); // how far from the giant, how far along the river
+	float away = moon.x - s; // behind the moon (it overtakes what lies outside, so its waves run west)
+	float at = away / 1.15 + 0.35 * sin(away * 1.9), crest = floor(at), high = mix(0.35, 1.35, mix(dice(vec2(crest, 3.0)), dice(vec2(crest + 1.0, 3.0)), smoothstep(0.0, 1.0, at - crest)));
+	float wave = 0.27 * high * exp(-pow(max(away, 0.0) / 3.6, 2.0)) * sin(at * 6.2832) * smoothstep(0.6, 1.9, away); // strong next to the moon, gone after a few kilometres, no crest like the other
+	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half, open = smoothstep(-0.012, 0.03 + fwidth(r), shore);
+	vec2 dx = vec2(dFdx(r), 0.0) / (bands_from.y - bands_from.x), dy = vec2(dFdy(r), 0.0) / (bands_from.y - bands_from.x);
+	vec4 b = textureGrad(bands, vec2((r + wave * smoothstep(2.4, 0.4, abs(shore)) - bands_from.x) / (bands_from.y - bands_from.x), 0.5), dx, dy);
+	float run = s + drift * 0.006; // everything goes the same way round
+	vec4 c1 = texture(gas_map, vec2(run / 23.0, r / 3.1)), c2 = texture(gas_map, vec2(run / 5.3 + 0.37, r / 0.83));
+	float river = smoothstep(gap + 0.30, gap + 0.60, r) * smoothstep(93.7, 93.2, r), clump = mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.75, 0.6 * c1.x + 0.4 * c2.x), b.a * (1.0 - river)), fine = 0.82 + 0.36 * c2.y;
+	float thread = smoothstep(0.36, 0.66, 0.50 * texture(gas_map, vec2(run / 83.0, r / 0.93)).x + 0.30 * texture(gas_map, vec2(run / 47.0 + 0.4, r / 0.31)).x + 0.20 * texture(gas_map, vec2(run / 29.0 + 0.7, r / 0.12)).y); // the river: fine straight threads, kilometres long
+	float ford = min(abs(s - fords.x) - fords.z, abs(s - fords.y) - fords.w) + 0.5 * (c2.x - 0.5) + 0.15 * (c2.y - 0.5); // the shores of the two fords are frayed
+	open *= mix(1.0, mix(0.10, 1.0, smoothstep(-0.18, 0.30, ford)), smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(93.7, 93.2, r));
+	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.12 + 1.15 * thread), river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
+	float v_cover = 1.0 - exp(-much * 2.6 / slant);
+	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
+	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
+	if (river > 0.0) { // and here and there a single lump of ice in them
+		vec2 lump = stones(vec2(run * 0.55, r), 0.20, 0.20, normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.95 * lump.y, lump.x);
+	}
+	float px = max(length(fwidth(p.xz)), 1e-5), close = smoothstep(0.0060, 0.0027, px) * smoothstep(2.0, 0.5, abs(p.y)); // kilometres in one point of the picture
+	if (close > 0.0) {
+		vec2 on = vec2(run, r), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 big = stones(on, 0.062, much * 0.50, sunny), small = stones(on + 3.7, 0.023, much * 1.1, sunny); float solid = max(big.x, small.x * 0.9), lightness = mix(small.y, big.y, step(small.x * 0.9, big.x));
+		v_cover = mix(v_cover, max(v_cover * 0.62, solid * clamp(much * 3.0, 0.0, 1.0)), close); col *= mix(1.0, mix(0.60, 1.55 * lightness, solid), close);
+	}
+	// the giant's shadow
+	float past = dot(q, falls), beside = length(q - falls * past) - giant_wide, sun = past > 0.0 ? smoothstep(-0.10, 0.22, beside) : 1.0;
+	float glow = exp(-pow((beside - 0.15) / 0.35, 2.0)) * step(0.0, past); // light that went through the giant's air: a thin rose seam
+	vec3 light = sun_colour * 0.62;
+	vec3 v_dark = col * (shine * 2.2 + light * 0.16 * sun), v_lit = col * (shine * 2.2 + light * sun) + col * vec3(0.55, 0.10, 0.06) * glow;
+	vec2 g = p.xz / KM; float near = smoothstep(1.2, 0.3, abs(p.y));
+	vec3 fire = field_light(g).rgb * near; v_dark += col * fire * 0.8; v_lit += col * fire * 0.8;
+	float shade = mix(1.0, shade_on_gas(g + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(3.0, 0.2, abs(p.y)));
+	COLOR = vec4(sunny_one ? mix(v_dark, v_lit, shade) : v_dark, clamp(v_cover, 0.0, 1.0));
+}
