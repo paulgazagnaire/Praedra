@@ -193,21 +193,31 @@ public class SpaceFormationTests
         int to = SpaceMath.Direction(-x, -y);
         return Formation.Orders(b, mine.Select(s => s.Id), kind, x + SpaceMath.Scale(ahead * M, SpaceMath.Sin(to)) + SpaceMath.Scale(right * M, SpaceMath.Cos(to)), y + SpaceMath.Scale(ahead * M, SpaceMath.Cos(to)) - SpaceMath.Scale(right * M, SpaceMath.Sin(to)));
     }
-    /// <summary>How long it takes until the last ship is in its place for good, ticks.</summary>
-    private static int Flown(SB b, ImmutableArray<SpaceOrder> orders)
+    /// <summary>How long it takes until the last ship is in its place for good, ticks; and the longest time in one piece for which one was held up: by a ship that sets out before it (it waits for
+    /// its turn), and by anybody else (a knot).</summary>
+    private static (int There, int Turn, int Knot) Flown(SB b, ImmutableArray<SpaceOrder> orders)
     {
         foreach (var o in orders) b.Submit(o);
-        int there = 0;
+        int[] turn = new int[b.Ships.Count], knot = new int[b.Ships.Count];
+        int there = 0, longest = 0, worst = 0;
         for (int k = 0; k < 4000 && (k < 5 || orders.Any(o => b.Ships[o.Ship].Motion.Speed > 0 || b.Ships[o.Ship].CurrentPlan != null)); k++)
         {
             b.Step();
-            if (orders.Any(o => Away(b.Ships[o.Ship].Motion, o.Points[^1].X, o.Points[^1].Y) > 60 * M)) there = b.Tick;
+            var view = b.View(b.Ships[orders[0].Ship].Side);
+            foreach (var o in orders)
+            {
+                bool first = view.Ship(o.Ship)!.WaitsFor is int who && orders.Any(x => x.Ship == who && x.Turn < o.Turn), held = view.Ship(o.Ship)!.WaitsFor != null;
+                longest = Math.Max(longest, turn[o.Ship] = held && first ? turn[o.Ship] + 1 : 0);
+                worst = Math.Max(worst, knot[o.Ship] = held && !first ? knot[o.Ship] + 1 : 0);
+                if (Away(b.Ships[o.Ship].Motion, o.Points[^1].X, o.Points[^1].Y) > 60 * M) there = b.Tick;
+            }
         }
-        return there;
+        return (there, longest, worst);
     }
 
-    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: all are in their places within 1.5 times the longest time that
-    // one of them needs when it flies there alone, and nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
+    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 10 s by a ship that sets out
+    // after it, or by a rock; nobody waits for longer than 45 s for its turn; all are in their places within 1.3 times the longest time that one of them needs when it flies there alone, and then
+    // nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
     [Theory]
     [InlineData("what-the-hand-left", 0, 4000)]
     [InlineData("what-the-hand-left", 3000, 3500)]
@@ -218,12 +228,14 @@ public class SpaceFormationTests
         var scene = Fleets(id);
         var b = SB.Create(scene, Quiet, 1, false, true);
         var orders = Click(b, FormationKind.Wedge, right, ahead);
-        int there = Flown(b, orders), alone = orders.Max(o =>
+        var (there, turn, knot) = Flown(b, orders);
+        int alone = orders.Max(o =>
         {
             var one = Fight(Quiet, 1, scene with { Squadrons = ImmutableArray<SquadronStart>.Empty }, scene.Ships[o.Ship] with { Escorts = -1 });
-            return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing }));
+            return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing })).There;
         });
-        Assert.True(there * 10 <= alone * 15, $"{there}, alone {alone}");
+        Assert.True(knot <= 100 && turn <= 450, $"a knot {knot}, its turn {turn}");
+        Assert.True(there * 10 <= alone * 13, $"{there}, alone {alone}");
         var view = b.View(b.Ships[orders[0].Ship].Side);
         Assert.All(orders, o => Assert.Null(view.Ship(o.Ship)!.WaitsFor));
     }

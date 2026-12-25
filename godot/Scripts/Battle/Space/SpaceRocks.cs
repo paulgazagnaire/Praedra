@@ -59,7 +59,7 @@ public static class SpaceRocks
         var (v, n, ix) = Build(shape, detail, stretch, flat);
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max);
         arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = n; if (ix != null) arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
-        m = new ArrayMesh(); m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arrays);
+        m = new ArrayMesh(); m.Fill(Godot.Mesh.PrimitiveType.Triangles, arrays);
         lock (_made) return _made[key] = m;
     }
 

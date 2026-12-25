@@ -146,19 +146,21 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     {
         var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
         ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
-        bool struck = false;
+        bool sent = false, struck = false;
         while (b.Result == null && !struck)
         {
             b.Step();
             foreach (var o in hand.Think(b.View(0)))
             {
                 b.Submit(o);
-                struck |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 4 <= b.Ships[o.Target].Class.ShieldMilli;
+                // told while our guns are at the shield; the rule of §14.7 lets them in when it is down
+                sent |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield < b.Ships[o.Target].Class.ShieldMilli;
             }
+            struck |= sent && b.View(0).Fighters.Any(f => f.Side == 0 && f.Class.Fighter!.Bomber && f is { Motion: not null, Waits: false, Order: { Kind: SpaceOrderKind.Attack } o } && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 10 <= b.Ships[o.Target].Class.ShieldMilli);
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        Assert.True(struck);
+        Assert.True(sent && struck);
     }
 
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
