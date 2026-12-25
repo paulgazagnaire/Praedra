@@ -206,7 +206,7 @@ public class SpaceFormationTests
         return there;
     }
 
-    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: all are in their places within 1.5 times the longest time that
+    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: all are in their places within 1.3 times the longest time that
     // one of them needs when it flies there alone, and nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
     [Theory]
     [InlineData("what-the-hand-left", 0, 4000)]
@@ -223,7 +223,7 @@ public class SpaceFormationTests
             var one = Fight(Quiet, 1, scene with { Squadrons = ImmutableArray<SquadronStart>.Empty }, scene.Ships[o.Ship] with { Escorts = -1 });
             return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing }));
         });
-        Assert.True(there * 10 <= alone * 15, $"{there}, alone {alone}");
+        Assert.True(there * 10 <= alone * 13, $"{there}, alone {alone}");
         var view = b.View(b.Ships[orders[0].Ship].Side);
         Assert.All(orders, o => Assert.Null(view.Ship(o.Ship)!.WaitsFor));
     }
