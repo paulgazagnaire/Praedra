@@ -146,7 +146,7 @@ public sealed partial class SpaceBattle
         p.FrontAt = FrontAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
-        p.Holds = o.Manner == AttackManner.Hold ? HoldShown(s, _ships[o.Target], p.Plan) : null;
+        p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
     }
 
