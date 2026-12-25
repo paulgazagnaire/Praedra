@@ -27,8 +27,8 @@ public partial class SpaceBefore : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design); _leaders = Rules.SpaceLeaders.Load(data);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Admirals = _now.Known(_leaders) }; _own = _own with { Admirals = _own.Known(_leaders) };
-        Backdrop(); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Admirals = _own.Known(_leaders) };
+        Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
     static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested"];
@@ -54,7 +54,21 @@ public partial class SpaceBefore : Control
     bool Raid => _now.Fight != SpaceChoice.Own && _fights.Any(f => f.Id == _now.Fight && f.Fleets.IsEmpty);
 
     void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
-    void Go(string place) { if (place != _now.Place) Change(_now with { Place = place }); }
+    void Go(string place) { if (place != _now.Place) Change(_now with { Place = place, Over = Any(place) }); }
+
+    /// <summary>The systems one can fight at in each place (data/design/system-battle-place.csv; without that file every system can have every place), by name.</summary>
+    readonly Dictionary<string, string[]> _systems = new(StringComparer.Ordinal); readonly PlanetLiveSet _planets = new();
+    void Systems()
+    {
+        var known = PlanetLook.Names(); string file = System.IO.Path.Combine(_design, "system-battle-place.csv"); var of = new Dictionary<string, string>(StringComparer.Ordinal); if (System.IO.File.Exists(file)) { var t = Praedra.Core.Data.CsvTable.Load(file); t.Require("system", "place"); for (int r = 0; r < t.RowCount; r++) of[t.Get(r, "system").Trim()] = t.Get(r, "place").Trim(); }
+        foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.Count == 0 || of.GetValueOrDefault(s) == id).ToArray();
+    }
+    public string[] Homes => _systems[_now.Place];
+    /// <summary>Any of the systems that have this place.</summary>
+    string Any(string place) => _systems[place] is { Length: > 0 } all ? all[_dice.Next(all.Length)] : "";
+    /// <summary>The next system of this place by name; before the first one stands the place's own world. It is only the picture: a fight of the list stays that fight.</summary>
+    void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
+    void Home(string system) { _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
     void Lead(int side) { if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
     void Grade(Rules.AdmiralGrade grade) { _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
@@ -73,7 +87,7 @@ public partial class SpaceBefore : Control
     void Surprise()
     {
         var free = _places.Select(p => p.Id).Where(p => p != _now.Place && !_last.Contains(p)).ToArray(); if (free.Length == 0) free = _places.Select(p => p.Id).Where(p => p != _now.Place).DefaultIfEmpty(_now.Place).ToArray();
-        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; Change(_now with { Place = free[_dice.Next(free.Length)], Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; QueueRedraw();
+        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; string where = free[_dice.Next(free.Length)]; Change(_now with { Place = where, Over = Any(where), Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; QueueRedraw();
     }
 
     void Start()

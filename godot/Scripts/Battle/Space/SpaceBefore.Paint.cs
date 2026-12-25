@@ -107,7 +107,7 @@ public partial class SpaceBefore
     {
         bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
         if (_charts.TryGetValue((map.Id, true, vast), out var chart) || _charts.TryGetValue((map.Id, true, !vast), out chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
-        Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); var stuck = Stuck; if (stuck.Length == 0) Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 84, Ui.Warn);
+        Centred(map.Title, Mid, 8, White, 48); var stuck = Stuck; if (stuck.Length == 0) Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 62, Ui.Warn); Above();
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
         SpaceChart.Marks(this, ground, ChartMid, size);
@@ -118,6 +118,17 @@ public partial class SpaceBefore
             if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, Mid, TinyTop - 24, White);
         }
     }
+
+    /// <summary>"Over Charter": the system whose planet hangs behind the field, with a small live picture of it, and an arrow to each side. A click on the name draws another one. The arrows stand still whatever the name is.</summary>
+    void Above()
+    {
+        _ball.Visible = Homes.Length > 0 && _now.Over != ""; if (Homes.Length == 0) return; const float Y = 88, Aside = 118; bool own = _now.Over == ""; string name = own ? "a world of its own" : _now.Over; float wide = Wide("Over ") + Wide(name) + (own ? 0 : Ball + 8), x = MathF.Round(Mid - wide / 2); bool over = Over("over");
+        Put("Over ", x, Y, Look.Muted); x += Wide("Over "); if (!own && _planets.Of(_now.Over, false) is { } ball) { _ball.Texture = ball; _ball.Position = new Vector2(x, Y + 11 - Ball / 2); x += Ball + 8; } Put(name, x, Y, over ? White : own ? Look.Text : White); _planets.KeepOnly(own ? [] : [PlanetLiveSet.Key(_now.Over, false)]);
+        Take("over", new Rect2(Mid - Aside + 14, Y - 4, 2 * Aside - 28, 28), () => Home(Homes[_dice.Next(Homes.Length)]));
+        foreach (var (what, at, pic, step) in new[] { ("over before", Mid - Aside - 8, _left, -1), ("over next", Mid + Aside, _right, 1) }) { DrawTextureRect(pic, new Rect2(MathF.Round(at), Y + 3, 8, 14), false, Over(what) ? White : Look.Muted); Take(what, new Rect2(MathF.Round(at) - 10, Y - 5, 28, 30), () => Next(step)); }
+    }
+    /// <summary>The small planet: smooth, unlike everything else on the page, because it is drawn at half its size.</summary>
+    readonly TextureRect _ball = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Size = Vector2.One * Ball, TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore, Visible = false }; const float Ball = 44;
 
     // ---------------------------------------------------------------- right: the fleets
 
