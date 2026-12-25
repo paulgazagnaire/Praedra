@@ -39,7 +39,7 @@ public sealed class CampaignFight
         var data = places.Data;
         var all = new[] { InOrder(force, 0, data), InOrder(force, 1, data) };
         var ships = all.Select(s => s.Take(SpaceFleet.MostShips).ToList()).ToArray(); // the others come when there is room for them
-        if (ships.Any(s => s.Count == 0)) throw new ArgumentException($"{force.System}: a battle needs ships on both sides.");
+        if (ships.All(s => s.Count == 0)) throw new ArgumentException($"{force.System}: a battle needs a ship.");
         var aboard = all.SelectMany(s => s).ToDictionary(s => s.ObjectId, s => Aboard(force, s, data)); // lookup only
         var based = new[] { Based(force, 0, ships[0], aboard, data), Based(force, 1, ships[1], aboard, data) };
         SpaceFleet Fleet(int side) => new(ships[side].Select(Whole).ToImmutableArray()) { Leadership = force.Leadership[side] };
@@ -76,6 +76,15 @@ public sealed class CampaignFight
     private static IEnumerable<BattleUnit> Flying(CampaignForce force, int side, SpaceData data) => Of(force, side, true).Where(u => data.Has(u.Class.Name));
     /// <summary>A harvester without a guard cannot drive anybody away, so any ship with guns has all the time it needs; a troop ship's few CIWS guns do not count. rule: m7-campaign-battles §The harvester</summary>
     internal static bool CanDestroyIt(SpaceClass c) => !c.Batteries.IsEmpty && !IsTransport(c);
+    /// <summary>
+    /// Squadrons without a ship of theirs can do something to these ships: one of them has no gun that hurts a shield, and all of them together have too few CIWS guns to cover it (m7-space-battle §14.16), wherever they
+    /// fly. A troop ship that comes alone. rule: m7-campaign-battles §What is a battle
+    /// </summary>
+    internal static bool OpenToSquadrons(IEnumerable<string> ships, SpaceData data)
+    {
+        var there = ships.Where(data.Has).Select(c => data[c]).ToList();
+        return there.Any(c => c.Small) && there.Sum(c => c.Batteries.Where(b => b.Gun == GunKind.Ciws).Sum(b => b.Shells)) < data.Params.CoverGuns;
+    }
     private static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
     private static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
 
@@ -122,6 +131,9 @@ public sealed class CampaignFight
         return ids.IsEmpty ? head : new LeavingShips(side, ids, head);
     }
 
+    /// <summary>One side has no ship here, only squadrons that hunt ships that nobody covers. rule: m7-campaign-battles §What is a battle</summary>
+    public bool SquadronsOnly => Enumerable.Range(0, 2).Any(side => _ships.All(s => (int)s.Side != side));
+
     /// <summary>Two computer admirals of the same grade fight it to its end. rule: m7-campaign-battles §Who computes</summary>
     public SpaceBattle Fight(AdmiralGrade grade)
     {
@@ -167,9 +179,14 @@ public sealed class CampaignFight
     /// <summary>What becomes of those who depend on others, once it is known what became of the ships that fought: the harvester, and the squadrons.</summary>
     private static CampaignOutcome Settled(CampaignForce force, SpaceData data, SortedDictionary<int, UnitAfter> after, Dictionary<int, int> lost, int end)
     {
-        // its guard decides over the harvester: when none of them stays, it is lost. rule: m7-campaign-battles §The harvester
+        // its guard decides over the harvester: when none of them stays, it is lost; one that had none is lost to whoever can destroy it. rule: m7-campaign-battles §The harvester
+        bool Stands(BattleUnit harvester)
+        {
+            var guard = Flying(force, (int)harvester.Side, data).ToList();
+            return guard.Count > 0 ? guard.Any(g => after[g.ObjectId] is { Loss: null, Left: false }) : !Flying(force, 1 - (int)harvester.Side, data).Any(u => CanDestroyIt(data[u.Class.Name]));
+        }
         foreach (var u in force.Units.Where(u => u.IsCapital && !after.ContainsKey(u.ObjectId)).ToList())
-            after[u.ObjectId] = Flying(force, (int)u.Side, data).Any(g => after[g.ObjectId] is { Loss: null, Left: false }) ? Whole(u, false, 0, end) : Lost(u, UnitLossReason.Combat, end);
+            after[u.ObjectId] = Stands(u) ? Whole(u, false, 0, end) : Lost(u, UnitLossReason.Combat, end);
         var homeless = new List<BattleUnit>();
         var berths = new SortedDictionary<int, int>(); // free ones, by ship
         foreach (var u in force.Units.Where(u => u.IsCapital && after[u.ObjectId].Loss == null)) berths[u.ObjectId] = u.Class.FighterCapacity;

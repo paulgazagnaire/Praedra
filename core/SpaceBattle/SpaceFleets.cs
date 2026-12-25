@@ -82,11 +82,12 @@ public sealed partial record SpaceScene
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
         {
-            if (f.Ships.Length is 0 or > SpaceFleet.MostShips) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
+            if (f.Ships.Length > SpaceFleet.MostShips || fleets.All(e => e.Ships.IsEmpty)) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
             if (f.Ships.Any(s => data[s.Class].Side != data[f.Ships[0].Class].Side)) throw new ArgumentException("A fleet has ships of one side only.");
         }
-        int firstSide = data[first.Ships[0].Class].Side;
-        if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
+        // a fleet without a ship is a place for squadrons only. rule: m7-campaign-battles §Who stands where
+        int firstSide = first.Ships.IsEmpty ? 1 - data[second.Ships[0].Class].Side : data[first.Ships[0].Class].Side;
+        if (!second.Ships.IsEmpty && firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
         var g = ground.For(fleets, data); // rule: m7-space-battle §20.2
         var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
@@ -216,8 +217,9 @@ public sealed partial record SpaceScene
     {
         if (squadrons.Count == 0) return this;
         var own = Ships.Where(s => data[s.Class].Side == side).ToList();
-        long mx = own.Sum(s => s.X) / own.Count, my = own.Sum(s => s.Y) / own.Count;
-        int heading = own[0].Heading;
+        var start = Ground!.Sides[side == FirstSide ? 0 : 1]; // without a ship of theirs they come from where it would stand
+        long mx = own.Count == 0 ? start.X : own.Sum(s => s.X) / own.Count, my = own.Count == 0 ? start.Y : own.Sum(s => s.Y) / own.Count;
+        int heading = own.Count == 0 ? start.Heading : own[0].Heading;
         var all = Squadrons.ToBuilder();
         int k = 0;
         foreach (string q in squadrons)

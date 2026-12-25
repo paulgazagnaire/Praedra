@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Praedra.Core.Clock;
+using Praedra.Core.Economy;
 using Praedra.Core.SpaceBattle;
 
 namespace Praedra.Core.Battle;
@@ -95,6 +96,7 @@ public sealed partial class BattleModule
             var meeting = Meeting(force, stood, has, alert);
             if (CampaignFight.Unguarded(meeting, Places.Data) != null) continue; // nothing to fight about
             var fight = CampaignFight.Of(meeting, Places);
+            if (fight.SquadronsOnly) continue; // a side without a ship leads nobody, and the other can only run
             if (asks(fight)) waiting.Add(fight);
         }
         Waiting = waiting;
@@ -118,11 +120,22 @@ public sealed partial class BattleModule
 
     private IEnumerable<string> ShipsAt(string system, Side side) => State.Fleets.Values.Where(f => f.At == system && f.Side == side).SelectMany(f => f.Ships).Select(id => E.Objects[id].Class);
 
+    /// <summary>The squadrons of this side that are at a system and have no ship that can carry them into a battle: those of the planet, those that flew there alone, those of a harvester.</summary>
+    private IEnumerable<string> LoneSquadronsAt(string system, Side side)
+    {
+        var fleets = State.Fleets.Values.Where(f => f.At == system && f.Side == side).ToList();
+        var ships = fleets.SelectMany(f => f.Ships).ToHashSet(); // lookup only
+        return E.Objects.Values.Where(o => o.Category == ObjectCategory.Fighter && o.Completed && o.Side == side && (o.AboardShip == 0 ? o.System == system : ships.Contains(o.AboardShip))).Select(o => o.Class)
+            .Concat(fleets.SelectMany(f => f.Squadrons).Select(id => E.Objects[id].Class));
+    }
+
     /// <summary>
-    /// Ships of both sides are there; is it something for a battle day? A harvester alone cannot do anything, and a troop ship cannot do anything to it: then nothing happens.
-    /// rule: m7-campaign-battles §The harvester
+    /// Somebody is there on both sides; is it something for a battle day? Ships on both sides; or a harvester without a guard and a warship; or squadrons without a ship and enemies that nobody covers against them.
+    /// A harvester alone cannot do anything, a troop ship cannot do anything to it, and squadrons cannot do anything to a warship: then nothing happens. rule: m7-campaign-battles §What is a battle, §The harvester
     /// </summary>
-    private bool MeetInSpace(string system) => Sides.All(s => ShipsAt(system, s).Any(Places.Knows)) || Sides.Any(s => ShipsAt(system, s).Any(c => Places.Knows(c) && CampaignFight.CanDestroyIt(Places.Data[c])));
+    private bool MeetInSpace(string system) => Sides.All(s => ShipsAt(system, s).Any(Places.Knows))
+        || Sides.Any(s => ShipsAt(system, s).Any(c => Places.Knows(c) && CampaignFight.CanDestroyIt(Places.Data[c])) && ShipsAt(system, s == Side.Hand ? Side.Collective : Side.Hand).Any())
+        || Sides.Any(s => CampaignFight.OpenToSquadrons(ShipsAt(system, s), Places.Data) && LoneSquadronsAt(system, s == Side.Hand ? Side.Collective : Side.Hand).Any(Places.Knows));
 
     /// <summary>The outcome that was handed in, or else two computer admirals of the same grade fight it to its end. rule: m7-campaign-battles §Who computes</summary>
     private ClassicBattleResult FightInSpace(StepContext ctx, ArmedForce force, bool[] stood, bool[] hasRefuge, OnContactMode[] alert)

@@ -215,7 +215,7 @@ public sealed partial class BattleModule
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var f in State.Fleets.Values) if (f.At != null) names.Add(f.At);
         foreach (var o in E.Objects.Values) if (o.Category == ObjectCategory.Fighter && o.Completed && o.System != null && o.AboardShip == 0) names.Add(o.System);
-        var systems = names.Where(s => Present(s, Side.Collective) && Present(s, Side.Hand) && (!Space || MeetInSpace(s))).ToList();
+        var systems = names.Where(s => Space ? MeetInSpace(s) : Present(s, Side.Collective) && Present(s, Side.Hand)).ToList();
 
         // rule: m4-battle-classic §1.4: Classic with ClassicBattleRng = Classic (DEFAULT) makes no game draw (each battle restarts its own fixed
         // generator); Game and the New ruleset take one draw per battle, in system-name order, also when none is needed. Forces are fixed now, so a
