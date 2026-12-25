@@ -24,7 +24,7 @@ public partial class SpaceCommand
     {
         var all = Wings(); if (all.Length == 0) yield break; bool ready = all.Any(f => !GoesOut(f)), any = all.Any(GoesOut); int coming = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall);
         yield return new(any && !ready ? "Come home" : "Launch", Key.L, any && !ready ? SpaceIcons.Home : SpaceIcons.Launch, On: any, Works: coming > 0 ? 1 - coming / (float)all.Length : -1, Own: true);
-        yield return new("Strike", Key.K, SpaceIcons.Strike, On: _strikes || StruckBy(all) >= 0, Own: true);
+        yield return new("Strike", Key.K, SpaceIcons.Strike, On: _strikes, Works: StruckBy(all) >= 0 ? 1 : -1, Own: true);
     }
     /// <summary>The enemy these squadrons have been sent at, or -1.</summary>
     static int StruckBy(IEnumerable<Rules.FighterView> wing) => wing.Where(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack }).Select(f => f.Order.Target).GroupBy(t => t).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();

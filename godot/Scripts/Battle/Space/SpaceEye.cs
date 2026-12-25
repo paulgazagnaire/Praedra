@@ -54,6 +54,10 @@ public sealed class SpaceEye
 
     /// <summary>Fingers during a move: they take the picture as it is. On the way to a ship that is followed they change only the end of the way, else the picture would jump there.</summary>
     void Grab() { if (_follow == null) Take(); }
+    /// <summary>It is on its way somewhere.</summary>
+    public bool Rides => _t < 1;
+    /// <summary>A click ends a ride: the picture stands where it is, unless it goes with a ship.</summary>
+    public void Rest() => Grab();
     void Take() { if (_t < 1) { _t = 1; _look = Look; _across = Across; _turn = Turn; } }
 
     /// <summary>The field's, in metres.</summary>
