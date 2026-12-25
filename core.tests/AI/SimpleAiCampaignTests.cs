@@ -44,7 +44,18 @@ public class SimpleAiCampaignTests
     // who escaped at Charter started 11 Espionage missions from there, each sensed and foiled before it left.
     // Seeds 1-16 since 2026-12-21 (Rooster; the one-seed test sat exactly on its third, 2 of 6, and the daily Medium Collective review moved it
     // to 3 of 11): pooled over the seeds with a campaign, at least a third of those missions go to the campaign's sector, and every campaign
-    // strikes in time. Main be2ee43b: 38 of 105 (36%), 14 seeds with a campaign, all strike; daily review: 47 of 113 (42%), the same 14.
+    // strikes in time.
+    // "Prepares, then strikes" (Dev lead and Rooster, 2026-12-25): the missions counted are those started from the day the campaign opens until
+    // the day it strikes (AiCampaign.Started, AiCampaign.Strike), and on every seed at least one of them has LANDED in the campaign's sector by
+    // the strike day (MissionLanded): a warning the player can see. Before, the count began on day 3, so a campaign that sent its whole
+    // preparation on day 1 counted none of it (seed 16: Sabotage at Excubia and Incite at Ardlinn sent day 1, landed days 48 and 54, strike day
+    // 61), and kept counting after the strike (seed 16 passed on main only through an Espionage sent on day 62).
+    // Measured (sent before the strike in the sector / all sent before it, landed in the sector by the strike):
+    // main 2397eb8: 1 3/6, 2; 2 4/6, 3; 3 1/3, 1; 4 2/5, 2; 5 2/6, 2; 6 3/6, 1; 7 4/5, 2; 8 5/5, 2; 9 7/9, 4; 12 2/5, 1; 13 4/6, 3; 14 4/8, 2; 15
+    // 4/6, 1; 16 3/4, 3. Pooled 48 of 80 (60%), fewest landed 1; seeds 10 and 11 open no campaign by day 2; every strike on day 60.
+    // with the extra pairs (#784, 701519b): 1 4/7, 2; 2 4/6, 3; 3 1/4, 1; 4 2/5, 2; 5 2/7, 2; 6 3/6, 1; 7 4/5, 2; 8 5/5, 2; 9 5/7, 3; 12 3/6, 1;
+    // 13 3/5, 3; 14 4/8, 2; 15 4/6, 1; 16 3/4, 3. Pooled 47 of 81 (58%), fewest landed 1; seeds 10 and 11 open no campaign by day 2; every strike
+    // on day 60.
     [Fact]
     public void ACampaignPicksAnEnemySectorPreparesThenStrikes()
     {
@@ -55,32 +66,38 @@ public class SimpleAiCampaignTests
             var m = new AiMatch(host, AiLevels.For(AiLevel.Medium), p);
             m.RunTo(2);
             var c = m.Collective.CampaignNow;
-            if (c == null) return (Seed: seed, Campaign: false, Fresh: true, Hand: true, InSector: 0, All: 0, Strike: false);
+            if (c == null) return (Seed: seed, Campaign: false, Fresh: true, Hand: true, InSector: 0, All: 0, Landed: 0, StrikeDay: 0, Strike: false);
             bool fresh = !c.Value.Striking && c.Value.Number == 1;
             var g = host.Data.Galaxy;
             bool hand = g.Systems.Any(s => s.Sector == c.Value.Sector && host.Fleets.OwnerOf(s.Name) == Side.Hand);
-            int inSector = 0, all = 0;
-            while (host.Game.Day <= p.CampaignPrepareDays + 1)
+            var mem = host.AiMemoryFor(Side.Collective, p.UseFog);
+            int opened = mem.Campaign!.Started;
+            while (host.Game.Day <= p.CampaignPrepareDays + 1 && mem.Campaign is { Strike: 0, Number: 1 }) m.Step();
+            int strike = mem.Campaign is { Number: 1 } first ? first.Strike : 0;
+            // the missions the campaign's planning days sent (an order on day d starts on day d + 1), and their landings, up to the strike day
+            int inSector = 0, all = 0, landed = 0, last = strike > 0 ? strike : host.Game.Day;
+            var counted = new HashSet<int>();
+            foreach (var e in host.Game.Events)
             {
-                int seen = host.Game.Events.Count;
-                m.Step();
-                for (int i = seen; i < host.Game.Events.Count; i++)
-                    if (host.Game.Events[i] is MissionStarted ms && ms.Side == Side.Collective && ms.MissionKind is MissionKind.Sabotage or MissionKind.InciteUprising or MissionKind.Espionage)
-                    {
-                        all++;
-                        if (g.TryFindSystem(ms.Target, out int ti) && g.Systems[ti].Sector == c.Value.Sector) inSector++;
-                    }
+                if (e.Day <= opened || e.Day > last) continue;
+                if (e is MissionStarted ms && ms.Side == Side.Collective && ms.MissionKind is MissionKind.Sabotage or MissionKind.InciteUprising or MissionKind.Espionage)
+                {
+                    all++;
+                    if (g.TryFindSystem(ms.Target, out int ti) && g.Systems[ti].Sector == c.Value.Sector) { inSector++; counted.Add(ms.Mission); }
+                }
+                else if (e is MissionLanded ml && counted.Contains(ml.Mission)) landed++;
             }
             var now = m.Collective.CampaignNow;
-            return (Seed: seed, Campaign: true, Fresh: fresh, Hand: hand, InSector: inSector, All: all, Strike: now is { Striking: true } || now?.Number > 1);
+            return (Seed: seed, Campaign: true, Fresh: fresh, Hand: hand, InSector: inSector, All: all, Landed: landed, StrikeDay: strike,
+                Strike: strike > 0 || now?.Number > 1);
         });
-        foreach (var r in games) _out.WriteLine(r.Campaign ? $"seed {r.Seed}: {r.InSector} of {r.All} Collective sabotage, incite and spy missions in the campaign's sector; strike {r.Strike}" : $"seed {r.Seed}: no campaign by day 2");
+        foreach (var r in games) _out.WriteLine(r.Campaign ? $"seed {r.Seed}: {r.InSector} of {r.All} Collective sabotage, incite and spy missions in the campaign's sector before the strike, {r.Landed} landed there; strike day {r.StrikeDay}" : $"seed {r.Seed}: no campaign by day 2");
         var with = games.Where(r => r.Campaign).ToList();
         Assert.True(with.Count >= 12, $"a campaign by day 2 on only {with.Count} of 16 seeds");
         Assert.All(with, r => Assert.True(r.Fresh && r.Hand, $"seed {r.Seed}: the first campaign is not a fresh one on a Hand sector"));
         Assert.All(with, r => Assert.True(r.Strike, $"seed {r.Seed}: no strike by the end of the preparation"));
-        // Ponytail on #673: the pooled third must not hide a campaign that prepares nothing, so each one keeps the old one-seed check
-        Assert.All(with, r => Assert.True(r.InSector > 0, $"seed {r.Seed}: none of {r.All} missions in the campaign's sector"));
+        // Ponytail on #673: the pooled third must not hide a campaign that prepares nothing, so each one has a mission landed in its sector
+        Assert.All(with, r => Assert.True(r.Landed > 0, $"seed {r.Seed}: none of {r.InSector} missions sent to the campaign's sector landed by the strike (of {r.All})"));
         int inAll = with.Sum(r => r.InSector), all = with.Sum(r => r.All);
         Assert.True(inAll * 3 >= all && inAll > 0, $"{inAll} of {all} missions in the campaigns' sectors (needs a third)");
     }
