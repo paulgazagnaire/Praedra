@@ -16,7 +16,6 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const int LookTicks = 5;              // it puts its picture in order twice a second
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
-    private const int SpentPercent = 50;          // beaten is only who has lost half of what it came with. DEFAULT. rule: m7-space-battle §30.6
     private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
     private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
@@ -34,7 +33,6 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private Stage _stage;
     private bool _left, _planned, _enough;
     private int _seenAt, _hurtAt = -1;             // when it saw somebody last, and when it hurt somebody last; -1 = the fight has not begun
-    private long _came;                           // the most it ever had to fight with, squadrons included
     private readonly SortedDictionary<int, long> _hulls = new(); // of the enemies, as it knew them last
 
     /// <param name="number">The same fleets and another number: often another plan.</param>
@@ -101,22 +99,10 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             if (_hulls.TryGetValue(f.Id, out long was) && f.Hull < was) _hurtAt = _p.Tick;
             _hulls[f.Id] = f.Hull;
         }
-        long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull)), all = own + Wings(_side);
-        _came = Math.Max(_came, all);
-        if (_hurtAt < 0) return;
-        // the last ship does not fly round the rocks for minutes when all is lost. Whoever came with little fights first. rule: m7-space-battle §30.6
-        if (_p.Big.Count <= 1 && all * 100 <= _came * SpentPercent && all * 100 < (foes + Wings(1 - _side)) * _d!.BeatenPercent) { _enough = true; return; }
-        if (_p.Tick - _hurtAt <= EnoughTicks) return;
+        if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
+        long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
-    }
-
-    /// <summary>What is left of the squadrons of a side, as far as it sees them.</summary>
-    private long Wings(int side)
-    {
-        long all = 0;
-        foreach (var f in _p.View.Fighters) if (f.Side == side) all += Left(f.Class, f.Hull);
-        return all;
     }
 
     /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
