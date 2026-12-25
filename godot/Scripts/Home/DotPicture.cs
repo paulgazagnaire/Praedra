@@ -36,7 +36,9 @@ public abstract partial class DotPicture : Control
     protected abstract void Prepare();
     /// <summary>In the window's own time: puts what was prepared into <see cref="World"/>.</summary>
     protected abstract void Build();
-    /// <summary>The window has another size.</summary>
+    /// <summary>At once, and whenever the window has another size: what does not have to wait for the picture.</summary>
+    protected virtual void Early() { }
+    /// <summary>The picture is there, or the window has another size.</summary>
     protected virtual void Fit() { }
     /// <summary>Before each picture.</summary>
     protected abstract void Move(float seconds);
@@ -54,7 +56,7 @@ public abstract partial class DotPicture : Control
     void Size2()
     {
         var win = GetViewport() is Window w ? w.Size : (Vector2I)GetViewportRect().Size; var full = GetViewportRect().Size; if (full.X < 1 || full.Y < 1) return; float per = win.X / full.X; int dot = Math.Max(1, Mathf.RoundToInt(2 * per));
-        Dots = new Vector2I((win.X + dot - 1) / dot, (win.Y + dot - 1) / dot); World.Size = Dots; _shown.Size = (Vector2)Dots * dot / per; Paper.Put("dots", (Vector2)Dots); if (_built) Fit();
+        Dots = new Vector2I((win.X + dot - 1) / dot, (win.Y + dot - 1) / dot); World.Size = Dots; _shown.Size = (Vector2)Dots * dot / per; Paper.Put("dots", (Vector2)Dots); Early(); if (_built) Fit();
     }
 
     public override void _Process(double delta)

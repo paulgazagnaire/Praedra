@@ -43,6 +43,24 @@ public class SpaceRaidTaskTests
         Assert.Equal(winner == 1, burnt && task.RaidersLeft(b.Ships) >= 50);
     }
 
+    // m7-space-battle T352: in the fog the raiders know from the first tick where the ship lies that they came for, and nothing about the guard; the mark goes when somebody looks there and it is not there any more
+    [Fact]
+    public void TheyKnowTheDock()
+    {
+        var b = SB.Create(Open with
+        {
+            Ships = ImmutableArray.Create(At("Mandate", 0, 5500, 0), At("Tender", 0, 6900, 0), At("Homeward", 0, -7050, 180)), Attacker = 1,
+            Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50),
+        }, Real, 1, true, true);
+        b.Step();
+        var mark = Assert.Single(b.View(1).Marks);
+        Assert.Equal((1, b.Ships[1].M.Xmm, b.Ships[1].M.Ymm), (mark.Id, mark.Motion.Xmm, mark.Motion.Ymm));
+        Assert.DoesNotContain(b.View(1).Ships, s => s.Side == 0);
+        b.Ships[1].M.X = 7_000_000_000; b.Ships[2].M.Y = 6_900_000_000; b.Ships[2].M.X = -1_500_000_000;
+        for (int i = 0; i < 20; i++) b.Step();
+        Assert.DoesNotContain(b.View(1).Marks, m => m.Id == 1);
+    }
+
     // m7-space-battle T347: a ship in its dock does not jump, whoever tells it to; and when all raiders are destroyed the battle is over as any other
     [Fact]
     public void InItsDock()

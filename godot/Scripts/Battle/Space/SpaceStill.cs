@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>
 /// Stills of the new space battle for review: `-- --space-still FILE.png [view=fight|close|field] [turn=DEGREES] [step=1..7] [time=SECONDS] [off=gas,dots,specks,shadows,glow,edges,firelight,ships,bursts] [paint=1: only the hulls, in flat colours, for measuring] [sharp=0.75]`.
 /// Several views or turns with commas (fight and field share a scene, close has one of its own) make several stills, FILE-view-turn.png. sweep=N: N pictures a thirtieth of a second apart while the camera
-/// turns slowly from there (check L13). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
+/// turns slowly from there (check L13); move=slide,X,Z: it slides so many metres east and south instead, move=zoom,FROM,TO: it goes from so many metres across to so many (mark P11). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
 /// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
 /// film maker); into FILE.csv: no pictures, but where every ship stands in them (picture, ship, metres east, metres north, degrees of its nose, degrees of its lean). times=SECONDS,SECONDS,...: the same with one picture for each of these moments. across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
 /// slant=89.9: straight from above. hit=SECONDS: how old the hit on the Rake is in the target pictures' moment; with film=N it grows older; look=hit: straight at it.
@@ -27,7 +27,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; (SpaceShip Ship, float Across)[] _stops; bool _atHit;
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; Vector3 _slideFrom; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; (SpaceShip Ship, float Across)[] _stops; bool _atHit;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -80,6 +80,12 @@ public partial class SpaceStill : Control
         if (_south != null) { float far = 0; for (int i = 0; i + 2 < _south.Length; i += 3) far = Mathf.Lerp(far, _south[i + 2], Part([_south[i], _south[i + 1]])); _s.Look.Z += far; }
         if (_nearer != null) _s.Across = MathF.Exp(Mathf.Lerp(MathF.Log(_s.Across), MathF.Log(_nearer[2]), Part(_nearer)));
         float Part(float[] when) => when == null ? 1 : SpaceDirector.Soft((_s.Now + dt - _leadFrom - when[0]) / (when[1] - when[0]));
+        if (_sweeping && Opt("move", "") is { Length: > 0 } way) // marks P11: the same slow camera, but it slides or comes nearer instead of turning
+        {
+            var by = way.Split(','); float part = shot / (float)(_shots.Count - 1); _s.Turn = _shots[0].turn;
+            if (by[0] == "slide") { if (shot == 0) _slideFrom = _s.Look; _s.Look = _slideFrom + new Vector3(float.Parse(by[1], CultureInfo.InvariantCulture), 0, float.Parse(by[2], CultureInfo.InvariantCulture)) * part; }
+            else _s.Across = MathF.Exp(Mathf.Lerp(MathF.Log(float.Parse(by[1], CultureInfo.InvariantCulture)), MathF.Log(float.Parse(by[2], CultureInfo.InvariantCulture)), part));
+        }
         _s.Advance(dt, _frozen);
     }
     /// <summary>events=FILE: what every picture shows of the battle's events (picture, second, flash or impact or pass, number of the shot, which of its shells, pixels from the left and from the top).</summary>
