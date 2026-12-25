@@ -39,6 +39,8 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>With one big ship left at most, and what still fights worth less than this share of the enemy: the battle is lost, all go home. Percent; 0 = never.</summary>
+    public int BeatenPercent { get; init; } = 40;
     /// <summary>All big ships together: to places in so many directions; 0 = it only sends them at one enemy together.</summary>
     public int Fronts { get; init; }
     /// <summary>It plays each plan to the end on the table before it takes one; 2 = and says what came out.</summary>

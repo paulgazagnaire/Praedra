@@ -146,19 +146,44 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     {
         var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
         ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
-        bool struck = false;
+        bool sent = false, struck = false;
         while (b.Result == null && !struck)
         {
             b.Step();
             foreach (var o in hand.Think(b.View(0)))
             {
                 b.Submit(o);
-                struck |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 4 <= b.Ships[o.Target].Class.ShieldMilli;
+                // told while our guns are at the shield; the rule of §14.7 lets them in when it is down
+                sent |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield < b.Ships[o.Target].Class.ShieldMilli;
             }
+            struck |= sent && b.View(0).Fighters.Any(f => f.Side == 0 && f.Class.Fighter!.Bomber && f is { Motion: not null, Waits: false, Order: { Kind: SpaceOrderKind.Attack } o } && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 10 <= b.Ships[o.Target].Class.ShieldMilli);
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        Assert.True(struck);
+        Assert.True(sent && struck);
+    }
+
+    // m7-space-battle T316: its last big ship, and far less left than the enemy: it goes home, and does not fly round the rocks for minutes until its shield is back
+    [Fact]
+    public void TheLastShipOfALostBattleGoesHome()
+    {
+        var scene = Meet("shallows", "Mandate+Decree+Writ", "Rake", 1);
+        int rake = scene.Ships.Select((s, i) => (s, i)).First(x => x.s.Class == "Rake").i;
+        foreach (int percent in new[] { 0, 40 })
+        {
+            var b = SB.Create(scene, Real, 1, false, true);
+            ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new ComputerAdmiral(1, Real.Admirals[(int)AdmiralGrade.Normal] with { BeatenPercent = percent }, 2);
+            int goes = -1; long left = 0, full = Real.Classes.First(c => c.Name == "Rake").HullMilli;
+            while (b.Result == null && goes < 0)
+            {
+                b.Step();
+                foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+                foreach (var o in collective.Think(b.View(1))) { b.Submit(o); if (o.Ship == rake && o.Kind == SpaceOrderKind.Retreat) (goes, left) = (b.Tick, b.Ships[rake].Hull); }
+                b.DrainEvents();
+            }
+            if (percent == 0) Assert.Equal(-1, goes);
+            else Assert.True(goes >= 0 && left > 0 && left * 2 <= full, $"after {goes} with {left} of {full}");
+        }
     }
 
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
