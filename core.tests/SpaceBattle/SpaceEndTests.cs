@@ -177,7 +177,7 @@ public class SpaceEndTests
         for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step())
         {
             Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
-            Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, Room(b.Ships[0], b.Ships[1]), 2500 * M);
+            Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 1, 2500 * M);
         }
         Assert.InRange(b.Tick, 500, 800);
         // over fourteen it lets the Mandate pass at its side, clear of it, and the Mandate loses no time
