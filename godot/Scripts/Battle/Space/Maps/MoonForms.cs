@@ -14,6 +14,12 @@ public static class MoonForms
     public static SpaceForm Half(int seed, bool bowl, float fine)
     {
         var r = SpaceLook.Rng(seed); int s = seed * 11; var pits = Enumerable.Range(0, 34).Select(_ => { var n = Toward(r); n.X = -MathF.Abs(n.X); return (N: n, R: 0.045f + 0.36f * (float)Math.Pow(r(), 3.2)); }).ToArray();
+        // lava runs in few long rivers, broad here and nothing there, never in a net
+        float Rivers(Vector3 p)
+        {
+            var q = p + new Vector3(Wave(p * 1.6f, s + 50), Wave(p * 1.6f, s + 51), Wave(p * 1.6f, s + 52)) * 0.22f; float wide = 0.030f + 0.150f * Soft(-0.15f, 0.55f, Wave(p * 1.9f + Vector3.One, s + 53));
+            return Math.Max(Soft(wide, 0, MathF.Abs(Wave(q * 2.1f, s + 54))) * Soft(-0.35f, 0.05f, Wave(p * 1.3f, s + 55)), 0.75f * Soft(wide * 0.55f, 0, MathF.Abs(Wave(q * 4.3f, s + 56))) * Soft(0.05f, 0.35f, Wave(p * 2.3f, s + 57)));
+        }
         float Bed(float far) => Math.Clamp((far - Core) / (1 - Core), 0, 1);
         float F(Vector3 p)
         {
@@ -30,14 +36,14 @@ public static class MoonForms
             float face = p.X + 0.02f - 0.24f * (1 - step) * (bowl ? -0.35f : 0.55f) + ((who & 255) / 255f - 0.5f) * 0.20f * Soft(0, 0.12f, second - first) + 0.10f * Wave(p * 2.6f + Vector3.One * 7, s + 25) + 0.05f * Crests(bent * 5, 4, s + 26);
             float d = Most(ball, face, 0.015f);
             if (bowl) d = Most(d, Core * 1.05f - (p - new Vector3(0.10f, 0, 0)).Length() + 0.05f * Crests(p * 6, 3, s + 30), 0.03f);
-            else { float core = (p - new Vector3(-0.19f, 0, 0)).Length() - Core * 1.02f; var (c1, c2, cw) = Cells(p * 7 + Vector3.One * 3, s + 31); core += 0.045f * Soft(0.16f, 0, c2 - c1) - 0.025f * (cw & 255) / 255f; d = Least(d, core, 0.03f); } // the core stuck to this half: a ball under a broken skin
+            else { float core = (p - new Vector3(-0.19f, 0, 0)).Length() - Core * 1.02f; core += 0.055f * Rivers(p) - 0.030f * Waves(p * 6, 3, s + 32); d = Least(d, core, 0.03f); } // the core stuck to this half: a ball under a broken skin
             return d * 0.8f;
         }
         (float, float) Own(Vector3 p, Vector3 n)
         {
             float far = p.Length(), broken = Soft(0.10f, 0.02f, -p.X - 0.55f * Math.Max(0, 1 - far) - 0.22f) * Soft(1.0f, 0.95f, far); bool inner = far < Core * 1.18f;
-            float heat = Soft(Core * 2.1f, Core * 0.9f, far); var (c1, c2, _) = Cells(p * 7 + Vector3.One * 3, s + 31); float veins = Soft(0.10f, 0.0f, MathF.Abs(Wave(p * 3.4f, s + 40))) * Soft(0.92f, 0.45f, far);
-            float glow = inner ? 0.35f + 0.65f * Soft(0.20f, 0, c2 - c1) : Math.Max(heat * 0.45f, veins * 0.9f); return (Math.Clamp(Bed(far) * 0.95f * (1 - 0.36f * broken), 0, 0.95f), glow * broken); // broken stone is darker than the skin
+            float heat = Soft(Core * 2.1f, Core * 0.9f, far); float rivers = Rivers(p), veins = rivers * Soft(0.95f, 0.50f, far);
+            float glow = inner ? 0.30f + 0.70f * rivers : Math.Max(heat * 0.38f, veins); return (Math.Clamp(Bed(far) * 0.95f * (1 - 0.47f * broken), 0, 0.95f), glow * broken); // broken stone is darker than the skin
         }
         return Make(F, new Vector3(1.12f, 1.12f, 1.12f), 1 / fine, 0.30f, 0.05f, Own);
     }

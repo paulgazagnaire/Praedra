@@ -11,12 +11,12 @@ public sealed class Storm : SkyPlace
 {
     public override string Id => "storm";
     public override string Title => "The Storm";
-    public override string Words => "Two walls of thundercloud with a channel between them. They hide a ship; they do not stop a shell.";
+    public override string Words => "Two cloud walls, one channel, and lightning far below.";
     public override SunLook Sun => new() { From = 302, Up = 21, Colour = new(1.0f, 0.91f, 0.80f), Strength = 1.1f, Above = new(0.150f, 0.155f, 0.215f), Below = new(0.200f, 0.150f, 0.150f) };
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
-    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Tower, Seed = seed, High = high, Hard = 1.9f, Thick = 1.5f, Uneven = 0.40f, Lightning = 9, Bolt = new(0.80f, 0.82f, 1.0f), Lit = new(1.10f, 0.90f, 0.68f), Edge = new(0.46f, 0.27f, 0.36f), Body = new(0.046f, 0.028f, 0.088f), Deep = new(0.0075f, 0.0050f, 0.0210f) };
+    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Tower, Seed = seed, High = high, Hard = 1.5f, Coarse = 0.50f, Grain = 0.55f, Thick = 1.4f, Uneven = 0.40f, Lightning = 9, Bolt = new(0.80f, 0.82f, 1.0f), Lit = new(1.44f, 1.24f, 1.00f), Edge = new(0.30f, 0.29f, 0.50f), Body = new(0.036f, 0.030f, 0.098f), Deep = new(0.0060f, 0.0058f, 0.0250f) };
     /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [
@@ -25,7 +25,7 @@ public sealed class Storm : SkyPlace
     ];
 
     // ---------------------------------------------------------------- the deck of cloud: kilometres, x right, z towards a camera at 0 degrees
-    const float Span = 88, Tall = 4.6f; const int Flow = 704; public static readonly Vector2 Eye = new(2.6f, -9.6f);
+    const float Span = 88, Tall = 9.0f, Wide = 15.0f, Wall = 7.2f; const int Flow = 704; public static readonly Vector2 Eye = new(1.2f, -0.9f); // the eye lies under the whole field: how far it is to its rim, and from the rim to its floor
     static readonly (Vector2 At, float R, float Turn)[] Whirls = [(new(-13.5f, 9.5f), 1.7f, -1.0f), (new(-7.2f, 11.2f), 1.5f, -1.0f), (new(-1.0f, 10.4f), 1.9f, -1.1f), (new(5.6f, 11.8f), 1.4f, -0.9f), (new(11.8f, 10.6f), 1.7f, -1.0f), (new(18.5f, 1.0f), 2.8f, 0.9f), (new(-17.5f, -3.0f), 2.4f, 1.0f), (new(-21, -17), 3.2f, -0.9f), (new(20, -21), 3.0f, 0.9f), (new(-9, 24), 3.4f, 1.0f), (new(16, 24), 2.6f, -1.0f), (new(27, 12), 2.4f, -1.0f), (new(-27, 14), 2.8f, 0.9f)];
 
     static Vector2[] Winds()
@@ -36,10 +36,10 @@ public sealed class Storm : SkyPlace
         {
             for (int i = 0; i < Flow; i++)
             {
-                int k = j * (Flow + 1) + i; var p = new Vector2((i + 0.5f) * cell - Span / 2, (j + 0.5f) * cell - Span / 2); float far = (p - Eye).Length(), calm = 1 - MathF.Exp(-far * far / 110);
+                int k = j * (Flow + 1) + i; var p = new Vector2((i + 0.5f) * cell - Span / 2, (j + 0.5f) * cell - Span / 2); float far = (p - Eye).Length(), calm = 1 - MathF.Exp(-far * far / 260);
                 var w = new Vector2((psi[k + Flow + 1] - psi[k]) / cell, -(psi[k + 1] - psi[k]) / cell) * (0.25f + 0.75f * calm); w.X += calm * (1.15f * MathF.Sin(p.Y * 0.27f + 0.9f) + 0.55f * MathF.Sin(p.Y * 0.66f + 2.0f));
                 void Spin(Vector2 at, float r0, float turn, float reach) { var e = p - at; float r = e.Length(), u = r / r0; float s = turn * 2 * u / (1 + u * u) * (1 - SkyNoise.Step(reach * 0.45f, reach, r)); if (r > 1e-3f) w += new Vector2(-e.Y, e.X) / r * s; }
-                Spin(Eye, 4.2f, 2.5f, 17); foreach (var (at, r, turn) in Whirls) Spin(at, r, turn * 1.5f, r * 4.2f); v[j * Flow + i] = w;
+                Spin(Eye, 9.5f, 3.6f, 38); foreach (var (at, r, turn) in Whirls) Spin(at, r, turn * 1.5f, r * 4.2f); v[j * Flow + i] = w;
             }
         });
         return v;
@@ -62,19 +62,20 @@ public sealed class Storm : SkyPlace
             for (int i = 0; i < n; i++)
             {
                 float x = ((i + 0.5f) / n - 0.5f) * Span, z = ((j + 0.5f) / n - 0.5f) * Span, ci = (i + 0.5f) / n * (c - 1), cj = (j + 0.5f) / n * (c - 1); int i0 = Math.Min((int)ci, c - 2), j0 = Math.Min((int)cj, c - 2), k0 = j0 * c + i0; ci -= i0; cj -= j0; var q = from[k0].Lerp(from[k0 + 1], ci).Lerp(from[k0 + c].Lerp(from[k0 + c + 1], ci), cj);
-                float far = new Vector2(x - Eye.X, z - Eye.Y).Length(), storm = MathF.Exp(-far * far / 70);
+                var e = new Vector2(x, z) - Eye; float far = e.Length(), round = MathF.Atan2(e.Y, e.X) / Mathf.Tau;
                 float bend = SkyNoise.Layers(q.X * 0.11f, q.Y * 0.16f, 1.1f, 4) - 0.5f, band = 0.5f + 0.36f * MathF.Sin(q.Y * 0.47f + 5 * bend + 0.6f) + 0.24f * MathF.Sin(q.Y * 1.13f + 7 * bend), broad = SkyNoise.Layers(q.X * 0.34f, q.Y * 0.50f, 7.3f, 3), rough = SkyNoise.Layers(q.X * 0.55f, q.Y * 0.75f, 2.3f, 6, 0.55f), hair = SkyNoise.Threads(q.X * 0.7f, q.Y * 1.0f, 6.1f, 6, 0.55f);
                 float cool = SkyNoise.Step(0.33f, 0.70f, 0.55f * SkyNoise.Layers(q.X * 0.10f, q.Y * 0.21f, 9.4f, 3) + 0.35f * band + 0.35f * (rough - 0.35f) - 0.02f); // whole rivers of cold air between the warm ones
-                float herd = SkyNoise.Step(0.53f, 0.72f, SkyNoise.Layers(x * 0.16f, z * 0.16f, 3.7f, 3) + 0.05f * storm), heap = 0; if (herd > 0) { float a = Puff(x * 0.75f + 0.5f * rough, z * 0.75f + 0.5f * broad, 1), b2 = Puff(x * 1.7f + 0.4f * rough, z * 1.7f, 2), c3 = Puff(x * 4.1f, z * 4.1f, 3); heap = Math.Clamp(1.35f * herd * (0.62f * a + 0.30f * b2 * (0.4f + 0.6f * a) + 0.13f * c3) - 0.18f, 0, 1); } // herds of white heaps that boil up out of it
-                float t = Math.Clamp(0.58f * band + 0.62f * (rough - 0.5f) + 0.55f * (hair - 0.25f) + 0.20f, 0, 1), h = 0.50f + 0.22f * (SkyNoise.Layers(x * 0.24f, z * 0.24f, 8.1f, 4) - 0.5f); // what has been drawn out into bands has colour but no edges: with edges it would be stone
-                h += 0.26f * heap; t = Math.Clamp(t + 0.75f * SkyNoise.Step(0.04f, 0.45f, heap), 0, 1); cool *= 1 - 0.5f * SkyNoise.Step(0.04f, 0.45f, heap);
-                float ring = MathF.Exp(-(far - 5.0f) * (far - 5.0f) / 2.2f), into = Math.Clamp((4.6f - far - 0.9f * (broad - 0.5f)) / 3.6f, 0, 1), steps = into * 4, ledge = (MathF.Floor(steps) + SkyNoise.Step(0.35f, 1.0f, steps - MathF.Floor(steps))) / 4; h += 0.20f * ring; t = Math.Clamp(t + 0.28f * ring, 0, 1); h = Math.Max(h * (1 - ledge) + ledge * 0.03f, 0.02f); // the eye goes down in ledges
-                int k = j * n + i; high[k] = Math.Clamp(h, 0, 1); tone[k] = Math.Clamp(t * (1 - 0.35f * ledge), 0, 1); tint[k] = Math.Clamp(cool + ledge * 1.4f, 0, 1);
+                float herd = SkyNoise.Step(0.40f, 0.66f, SkyNoise.Layers(x * 0.13f, z * 0.13f, 3.7f, 3) + 0.10f * MathF.Exp(-(far - Wide - 2.5f) * (far - Wide - 2.5f) / 9)), heap = 0; { float a = Puff(x * 0.42f + 0.5f * rough, z * 0.42f + 0.5f * broad, 1), b2 = Puff(x * 1.05f + 0.5f * rough, z * 1.05f, 2), c3 = Puff(x * 2.6f + 0.3f * rough, z * 2.6f, 3); heap = Math.Clamp((0.72f + 0.60f * herd) * (0.60f * a + 0.34f * b2 * (0.4f + 0.6f * a) + 0.10f * c3) - 0.12f, 0, 1); } // herds of round heads, everywhere some
+                float t = Math.Clamp(0.34f * band + 0.30f * (rough - 0.5f) + 0.05f * (hair - 0.25f) + 0.22f + 0.62f * heap, 0, 1), h = 0.70f + 0.10f * (SkyNoise.Layers(x * 0.24f, z * 0.24f, 8.1f, 4) - 0.5f) + 0.20f * heap; cool *= 1 - 0.5f * SkyNoise.Step(0.10f, 0.55f, heap); // what has been drawn out into bands has colour but no edges: with edges it would be stone
+                // the eye: a well that goes down in ledges which wind round it, torn at every rim; its floor lies in the dark and turns
+                float into = Math.Clamp((Wide - far + 2.6f * (SkyNoise.Layers(x * 0.17f, z * 0.17f, 5.2f, 4) - 0.5f) + 1.1f * (rough - 0.5f)) / Wall, 0, 1), turn = into * 4 + 2 * round + 0.8f * (broad - 0.5f), part = turn - MathF.Floor(turn), ledge = Math.Clamp(into + (SkyNoise.Step(0.40f, 1.0f, part) - part) / 4 * SkyNoise.Step(0, 0.15f, into) * SkyNoise.Step(1, 0.8f, into), 0, 1), rim = MathF.Exp(-(far - Wide - 0.8f) * (far - Wide - 0.8f) / 3.5f);
+                h += 0.08f * rim; h = Math.Max(h * (1 - ledge) + ledge * (0.03f + 0.07f * rough + 0.05f * heap) + 0.55f * ledge * (1 - ledge) * (heap - 0.30f), 0.01f); t = t * (1 - 0.45f * ledge) + 0.30f * ledge * SkyNoise.Step(0.35f, 0.75f, rough) + 0.10f * rim;
+                int k = j * n + i; high[k] = Math.Clamp(h, 0, 1); tone[k] = Math.Clamp(t, 0, 1); tint[k] = Math.Clamp(cool + ledge * 1.4f, 0, 1);
             }
         });
         // the sun on it: what stands in the way casts a long soft shadow
         float px = Span / n, run = 1 / MathF.Sqrt(sun.X * sun.X + sun.Z * sun.Z), dx = sun.X * run, dz = sun.Z * run, climb = sun.Y * run; var lit = new float[n * n];
-        Parallel.For(0, n, j => { for (int i = 0; i < n; i++) { float h = high[j * n + i] * Tall, block = 0; for (int s = 1; s <= 26; s++) { float d = 0.07f * s * (1 + s * 0.09f); int a = Math.Clamp(i + (int)(dx * d / px), 0, n - 1), b = Math.Clamp(j + (int)(dz * d / px), 0, n - 1); block = Math.Max(block, (high[b * n + a] * Tall - h - climb * d) / (0.16f + 0.34f * d)); } lit[j * n + i] = 1 - Math.Clamp(block, 0, 1); } });
+        Parallel.For(0, n, j => { for (int i = 0; i < n; i++) { float h = high[j * n + i] * Tall, block = 0; for (int s = 1; s <= 26; s++) { float d = 0.10f * s * (1 + s * 0.11f); int a = Math.Clamp(i + (int)(dx * d / px), 0, n - 1), b = Math.Clamp(j + (int)(dz * d / px), 0, n - 1); block = Math.Max(block, (high[b * n + a] * Tall - h - climb * d) / (0.62f + 0.42f * d)); } lit[j * n + i] = 1 - Math.Clamp(block, 0, 1); } });
         int At(float u, float v) => Math.Clamp((int)(v * n), 0, n - 1) * n + Math.Clamp((int)(u * n), 0, n - 1);
         return (SkyNoise.Paint(n, n, false, (u, v) => { int k = At(u, v); return new(high[k], tone[k], lit[k], tint[k]); }), SkyNoise.Paint(Flow, Flow, true, (u, v) => { var w = winds[Math.Clamp((int)(v * Flow), 0, Flow - 1) * Flow + Math.Clamp((int)(u * Flow), 0, Flow - 1)]; return new(w.X, w.Y, 0, 0); }));
     }
@@ -90,8 +91,8 @@ public sealed class Storm : SkyPlace
     /// <summary>Lightning far down in the clouds: up to three places that light up from below at a moment (kilometres, brightness).</summary>
     public static Vector3 Deep(int k, float t)
     {
-        float every = 5.3f + 2.9f * k; int n = (int)MathF.Floor(t / every); float R(int i) => SpaceLook.Hash(n, i, 700 + k); float age = t - (n + 0.8f * R(1)) * every; if (age < 0 || age > 0.9f) return default;
+        float every = 4.1f + 2.3f * k; int n = (int)MathF.Floor(t / every); float R(int i) => SpaceLook.Hash(n, i, 700 + k); float age = t - (n + 0.8f * R(1)) * every; if (age < 0 || age > 0.9f) return default;
         float b = Strokes(age, R);
-        float w = R(20) * Mathf.Tau, r = 4 + 14 * MathF.Sqrt(R(21)); return k == 0 ? new(Eye.X + 2.6f * MathF.Cos(w), Eye.Y + 2.6f * MathF.Sin(w), b) : new(r * MathF.Cos(w), r * MathF.Sin(w), b);
+        float w = R(20) * Mathf.Tau, r = (k == 2 ? 13 + 9 * R(21) : 8.5f * MathF.Sqrt(R(21))); return new(Eye.X + r * MathF.Cos(w), Eye.Y + r * MathF.Sin(w), b); // two in the eye, one out in the deck
     }
 }

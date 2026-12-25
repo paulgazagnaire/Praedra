@@ -9,28 +9,29 @@ public sealed class Veil : SkyPlace
 {
     public override string Id => "veil";
     public override string Title => "The Veil";
-    public override string Words => "Six thick clouds and hardly a rock. Who hides sees nothing; who fires first is seen.";
-    public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.93f, 0.92f), Above = new(0.085f, 0.070f, 0.115f), Below = new(0.120f, 0.045f, 0.080f) };
+    public override string Words => "Six thick clouds to hide in. Firing gives you away.";
+    public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.76f, 0.79f), Above = new(0.085f, 0.062f, 0.115f), Below = new(0.120f, 0.040f, 0.080f), Fill = new(0.08f, 0.44f, 0.41f) }; // rose from the sun's side, teal from the other
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
     static readonly Vector3 Rose = new(1.0f, 0.30f, 0.46f), Teal = new(0.22f, 0.95f, 0.88f), Violet = new(0.62f, 0.34f, 1.0f), White = new(1.0f, 0.86f, 0.84f);
-    static CloudLook Pink(params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Wisp, Lit = new(0.42f, 0.105f, 0.13f), Edge = new(0.30f, 0.10f, 0.26f), Body = new(0.030f, 0.0085f, 0.022f), Deep = new(0.005f, 0.0018f, 0.0065f), Coarse = 0.40f, Hard = 0.95f, Thick = 0.75f };
+    static CloudLook Pink(params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Wisp, Wind = Wind, Lit = new(0.42f, 0.105f, 0.13f), Edge = new(0.30f, 0.10f, 0.26f), Body = new(0.030f, 0.0085f, 0.022f), Deep = new(0.005f, 0.0018f, 0.0065f), Coarse = 0.40f, Hard = 0.95f, Thick = 0.75f };
     static CloudLook Purple(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.25f, 0.105f, 0.30f), Edge = new(0.10f, 0.17f, 0.30f), Body = new(0.017f, 0.0085f, 0.032f), Deep = new(0.0035f, 0.0020f, 0.0090f) };
     static CloudLook Green(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.13f, 0.27f, 0.23f), Edge = new(0.15f, 0.12f, 0.27f), Body = new(0.0070f, 0.022f, 0.024f), Deep = new(0.0018f, 0.0052f, 0.0080f) };
+    static readonly Vector2 Wind = new Vector2(0.88f, 0.47f); // one wind for all of them: it blew the hollows open and tears at the clouds
     public override IEnumerable<CloudLook> Clouds() =>
     [
-        // the bank: long and low, across the way in from the south
-        Pink((-3350, 1500, 520), (-2550, 1250, 700), (-1700, 1350, 620), (-950, 1050, 560), (-250, 1200, 400)) with { Seed = 1, High = 230, Uneven = 0.5f, Stars = [new(-2300, 1200, 60, White, 1100)], Lightning = 4 },
+        // the bank: two strands with holes between them, across the way in from the south; the lower one trails off over 3 km
+        Pink((-3500, 1050, 420), (-2850, 820, 560), (-2080, 900, 500), (-1380, 800, 400), (-820, 1000, 280), (-3050, 1950, 340), (-2350, 2060, 430), (-1600, 1960, 380), (-1000, 1880, 420), (-300, 1960, 330), (350, 2220, 250), (900, 2490, 180), (1420, 2740, 120)) with { Seed = 1, High = 230, Uneven = 0.5f, Stars = [new(-2300, 1200, 60, White, 1100)], Lightning = 4 },
         // the horseshoe: open to the east, one can lie in it
-        Purple((2050, -2250, 480), (1250, -2350, 620), (620, -1700, 640), (640, -900, 560), (1300, -420, 480), (1980, -560, 330)) with { Seed = 2, High = 330, Stars = [new(760, -1500, 40, Violet, 1000)], Lightning = 5 },
+        Purple((2050, -2350, 370), (1400, -2480, 500), (740, -2000, 540), (430, -1300, 480), (760, -620, 460), (1400, -260, 400), (2020, -60, 270), (2680, -2050, 230), (3200, -1780, 150)) with { Seed = 2, High = 330, Stars = [new(760, -1500, 40, Violet, 1000)], Lightning = 5 },
         // the tower: high, steep and dense
-        Green((-4150, -2700, 980), (-3650, -3350, 640), (-4700, -3250, 560)) with { Seed = 3, High = 560, Coarse = 0.5f, Hard = 1.3f, Uneven = 0.15f, Stars = [new(-4100, -2750, 180, Teal, 1300, 0.6f)] },
+        Green((-4550, -3150, 560), (-3900, -2800, 700), (-4550, -2350, 420), (-3350, -2250, 400), (-3900, -3520, 380), (-2820, -1980, 240)) with { Seed = 3, High = 560, Coarse = 0.5f, Hard = 1.3f, Uneven = 0.35f, Stars = [new(-4000, -2750, 180, Teal, 1300, 0.6f)] },
         // the torn one, with a hole in it
-        Pink((4300, 1250, 620), (4950, 1900, 560), (4800, 2800, 640), (3950, 3200, 560), (3250, 2750, 480), (3350, 1850, 420)) with { Seed = 4, High = 300, Hard = 0.8f, Thick = 0.62f, Uneven = 0.5f, Stars = [new(4120, 2250, -120, White, 1500, 1)] },
-        // two that nearly touch: a small dense one and its paler sister
-        Purple((-650, 4250, 640), (-150, 3850, 420)) with { Seed = 5, High = 380, Hard = 1.6f, Thick = 1.2f, Coarse = 0.55f, Stars = [new(-600, 4200, 100, Rose, 700)] },
-        Green((1150, 4650, 520), (1750, 4950, 440), (2250, 5350, 300)) with { Seed = 6, High = 260 },
+        Pink((4080, 1200, 470), (4720, 1480, 430), (5150, 2100, 520), (4950, 2850, 420), (4180, 3300, 260), (3420, 1560, 330), (3080, 2060, 210), (5760, 2560, 300), (6260, 2880, 190)) with { Seed = 4, High = 300, Hard = 0.8f, Thick = 0.62f, Uneven = 0.5f, Stars = [new(4250, 2250, -120, White, 1500, 1)] },
+        // a small dense one, and its paler sister that the wind has drawn out to a tail
+        Purple((-720, 4120, 500), (-1180, 4340, 310), (-260, 4020, 350), (180, 4300, 210)) with { Seed = 5, High = 380, Hard = 1.6f, Thick = 1.2f, Coarse = 0.55f, Stars = [new(-600, 4200, 100, Rose, 700)] },
+        Green((1000, 4700, 420), (1500, 4860, 390), (2020, 5060, 330), (2520, 5300, 260), (3020, 5560, 190), (3500, 5820, 130)) with { Seed = 6, High = 260 },
     ];
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= [.. Four()];
@@ -63,6 +64,19 @@ public sealed class Veil : SkyPlace
         return new(Math.Min(1, rose * 0.85f), Math.Min(1, teal), dust, Math.Clamp(broad * 1.3f - 0.25f, 0, 1));
     }
 
-    protected override ImageTexture[] Paint() => [SkyNoise.Paint(2560, 2560, false, Nebula)];
-    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.SetShaderParameter("paint_map", Pictures[0]); sky.SetShaderParameter("reach", Reach); }
+    /// <summary>The far wall: dust so thick that nothing shines through, over the whole east. r: how much, g: its rim in the light of the hollows, b: folds on it, a: which of the two colours the rim has.</summary>
+    static Vector4 Wall(float u, float v)
+    {
+        float x = (u * 2 - 1) * Reach, y = (v * 2 - 1) * Reach; if (x < -0.25f) return Vector4.Zero;
+        float High(float a, float b) // how far one stands behind the wall's edge: great bays, and pillars that point at the light
+        {
+            float wx = SkyNoise.Layers(a * 2.2f, b * 2.2f, 21.3f, 4) - 0.5f, wy = SkyNoise.Layers(a * 2.2f, b * 2.2f, 27.1f, 4) - 0.5f, bay = SkyNoise.Layers(b * 0.9f + 3, 1.7f, 5.5f, 3) - 0.5f, pillar = SkyNoise.Threads(a * 0.55f + 0.5f * wx, b * 1.9f + 0.7f * wy, 14.2f, 3), fine = SkyNoise.Layers(a * 7 + 2 * wx, b * 7 + 2 * wy, 17.7f, 5) - 0.5f;
+            return a - 0.40f + 0.55f * bay + 0.42f * (pillar - 0.30f) + 0.16f * fine + 0.10f * b;
+        }
+        float h = High(x, y); if (h < -0.06f) return Vector4.Zero; var to = (new Vector2(0.30f, -0.15f) - new Vector2(x, y)).Normalized() * 0.012f; float lit = Math.Clamp((h - High(x + to.X, y + to.Y)) / 0.012f * 0.45f, 0, 1), much = SkyNoise.Step(-0.015f, 0.05f, h);
+        float rim = MathF.Exp(-Math.Max(h, 0) / 0.055f) * much * (0.45f + 0.75f * lit), fold = lit * MathF.Exp(-Math.Max(h, 0) / 0.30f); return new(much, Math.Min(1, rim), Math.Min(1, fold), SkyNoise.Step(-0.55f, 0.20f, y + 0.5f * (SkyNoise.Layers(x * 1.5f, y * 1.5f, 31.3f, 3) - 0.5f)));
+    }
+
+    protected override ImageTexture[] Paint() => [SkyNoise.Paint(2560, 2560, false, Nebula), SkyNoise.Paint(1792, 1792, false, Wall)];
+    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.SetShaderParameter("paint_map", Pictures[0]); sky.SetShaderParameter("wall_map", Pictures[1]); sky.SetShaderParameter("reach", Reach); }
 }

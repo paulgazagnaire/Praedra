@@ -16,6 +16,13 @@ void vertex() { VERTEX = half_place(UV); }
 
 vec2 on_map(vec3 n, vec3 pole, vec3 ax, vec3 ay) { float c = dot(n, pole); vec2 s = vec2(dot(n, ax), dot(n, ay)); float l = max(length(s), 1e-5); return s / l * atan(l, c) * radius; }
 
+// Lamps one by one: one to a cell at most, never smaller than a point of the screen; where cells get finer than a few points they are left to the glow. much: how many of them burn, 0 to 1. x: light, y: its warmth
+vec2 lamps(vec2 p, float size, float px, float much) {
+	vec2 g = p / size, i = floor(g), f = g - i; vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)), dot(i, vec2(419.2, 371.9)), dot(i, vec2(83.7, 547.3)))) * 43758.5453);
+	vec2 e = (f - (0.28 + 0.44 * h.xy)) * size; float wide = max(px * 0.85, 0.045 * size); float lit = smoothstep(h.z, h.z + 0.08, much);
+	return vec2(lit * (0.25 + 1.6 * h.w * h.w * h.w) * exp(-dot(e, e) / (wide * wide)) * smoothstep(3.6, 6.5, size / px), h.w);
+}
+
 void fragment() {
 	vec3 eye = look_from / UNIT / KM, d = normalize(half_ray(SCREEN_UV)), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
 	vec3 pole = -normalize(middle), ax = vec3(1.0, 0.0, 0.0), ay = cross(ax, pole); float px = 0.7071 * length(fwidth(d.xz / -d.y));
@@ -39,18 +46,22 @@ void fragment() {
 		float D = clamp(live + 0.42 * w.g, 0.0, 1.0), far_a = smoothstep(3.0, 9.0, wide), heart = smoothstep(0.35, 0.95, live);
 		float lack = max(1.0 - 1.22 * sqrt(D), 0.04), near_a = smoothstep(lack, lack + 0.22, ca.r) * (0.25 + 1.5 * ca.r), all_a = pow(D, 1.4) * 1.3 * (0.3 + 2.4 * ca.r); float dots_a = mix(near_a, all_a, far_a) * smoothstep(0.02, 0.10, D);
 		float dots_b = smoothstep(lack + 0.05, lack + 0.30, cb.r) * (0.4 + 1.6 * cb.r) * smoothstep(0.03, 0.12, D) * mix(0.45, 1.0, far_a);
-		vec3 gold = vec3(1.0, 0.70, 0.40), cream = vec3(1.0, 0.92, 0.78), hue = mix(gold, cream, clamp(0.25 * cb.b + 0.75 * heart, 0.0, 1.0));
-		vec3 light = hue * (dots_a * (1.3 + 3.0 * heart) * (0.5 + 0.9 * ca.b) + dots_b * (0.9 + 1.4 * heart)) + cream * (cb.g * 2.2 * smoothstep(0.18, 0.60, live) + ca.g * 2.6 * heart * (1.0 - 0.7 * far_a));
-		light += gold * 0.075 * pow(textureLod(world_map, uv, 2.5).r, 1.5); // what the ground throws back
+		vec3 gold = vec3(1.0, 0.80, 0.55), cream = vec3(1.0, 0.95, 0.86), hue = mix(gold, cream, clamp(0.25 * cb.b + 0.75 * heart, 0.0, 1.0));
+		// roads and streets carry lamps in rows, the hearts of the cities are full of them
+		float point = 0.62 * (length(dFdx(p)) + length(dFdy(p))) * 0.5 + 0.38 * sqrt(length(dFdx(p)) * length(dFdy(p))), town = pow(clamp(live * 1.15, 0.0, 1.0), 1.5), road = smoothstep(0.10, 0.60, w.g), street = smoothstep(0.30, 0.75, ca.r), many = clamp(town * (0.50 + 0.85 * street) + 0.75 * road * smoothstep(0.02, 0.10, live + 0.3 * w.g), 0.0, 1.0) * land;
+		vec2 l1 = lamps(p + 0.37, 1.10, point, many * 0.75), l2 = lamps(p * mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)), 0.62, point, many), l3 = lamps(p * mat2(vec2(0.96, 0.28), vec2(-0.28, 0.96)) + 5.1, 0.34, point, many), l4 = lamps(p + 9.3, 0.19, point, many * 0.9);
+		float all = l1.x * 1.9 + l2.x * 1.5 + l3.x * 1.1 + l4.x * 0.8; vec3 light = mix(gold, cream, clamp(0.2 + 0.8 * max(l1.y, l2.y), 0.0, 1.0)) * all * (2.6 + 2.4 * heart);
+		vec3 web = hue * (dots_a * (1.3 + 3.0 * heart) * (0.5 + 0.9 * ca.b) + dots_b * (0.9 + 1.4 * heart)) + cream * (cb.g * 2.2 * smoothstep(0.18, 0.60, live) + ca.g * 2.6 * heart * (1.0 - 0.7 * far_a));
+		light += web * (0.16 + 0.60 * smoothstep(0.08, 0.95, web.g)); // what lies between the lamps stays dark: only streets and hearts shine as one
 		c += light * 1.25;
 		c += vec3(0.85, 0.80, 0.70) * 0.35 * step(0.82, cb.g) * step(0.80, cb.b) * (1.0 - land); // lonely ships
 		// clouds: they hide the lights and glow over them
 		vec4 sky = texture(weather_map, p2 / reach * 0.5 + 0.5); vec4 fine = texture(gas_map, p2 * 0.075); float cover = clamp(sky.r * 1.15 + (fine.x - 0.5) * 0.7 * smoothstep(0.0, 0.3, sky.r), 0.0, 1.0); cover = max(cover, 0.35 * sky.g * fine.z * 2.0);
 		vec2 uv2 = p2 / reach * 0.5 + 0.5 - vec2(now * 0.012, now * 0.003) / reach * 0.5; float below = textureLod(world_map, uv2, 4.5).r, glow = below * below * 0.55 + 0.6 * textureLod(world_map, uv2, 6.0).r * below;
 		vec4 near_moon = texture(weather_map, (p2 + vec2(0.9, -1.1)) / reach * 0.5 + 0.5); float relief = clamp(0.5 + 1.6 * (sky.r - near_moon.r) + 0.6 * (fine.y - 0.5), 0.0, 1.0);
-		vec3 cloud = vec3(0.0085, 0.0130, 0.0165) * (0.15 + 1.9 * relief) + vec3(0.85, 0.58, 0.44) * glow * (0.45 + 0.9 * fine.x) * (0.6 + 0.4 * (1.0 - relief));
+		vec3 cloud = vec3(0.0085, 0.0130, 0.0165) * (0.15 + 1.9 * relief) + vec3(0.21, 0.190, 0.175) * glow * (0.45 + 0.9 * fine.x) * (0.6 + 0.4 * (1.0 - relief));
 		for (int i = 0; i < 3; i++) if (flashes[i].z > 0.0) { vec2 o = p2 - flashes[i].xy; float r2 = dot(o, o); cloud += vec3(0.72, 0.70, 1.0) * flashes[i].z * (3.2 * exp(-r2 * 0.30) + 0.5 * exp(-r2 * 0.035)) * (0.3 + 1.1 * fine.x); }
-		c = mix(c, cloud, cover * 0.93); c += vec3(0.95, 0.60, 0.46) * 0.055 * pow(textureLod(world_map, uv, 5.0).r, 1.5); // the air over the cities
+		c = mix(c, cloud, cover * 0.93); c += vec3(0.90, 0.72, 0.60) * 0.016 * pow(textureLod(world_map, uv, 5.0).r, 1.5); // the air over the cities
 		float air = 1.0 - exp(-0.10 / slant); c = mix(c, vec3(0.012, 0.018, 0.024) + vec3(0.36, 0.13, 0.16) * sun_side * rising * 0.55 * smoothstep(0.35, 0.05, slant), air);
 	}
 	// the glow of the air along the edge

@@ -17,7 +17,7 @@ public static class SpaceWorld
         var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = -88 }); var pole = -middle.Normalized(); var x = Vector3.Right; x = (x - pole * x.Dot(pole)).Normalized();
         m.SetShaderParameter("middle", middle / 1000); m.SetShaderParameter("radius", radius / 1000); m.SetShaderParameter("pole", pole); m.SetShaderParameter("map_x", x); m.SetShaderParameter("map_y", x.Cross(pole)); m.SetShaderParameter("day_from", day.Normalized());
         m.SetShaderParameter("gas_map", SpaceLook.GasMap); m.SetShaderParameter("grain", SpaceLook.Noise);
-        root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); return m;
+        root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); seen.Ball?.Invoke(middle, radius); return m;
     }
     /// <summary>A direction: degrees as on a compass, degrees over the horizon.</summary>
     public static Vector3 Way(float from, float up) { float a = Mathf.DegToRad(from), u = Mathf.DegToRad(up); return new Vector3(MathF.Sin(a) * MathF.Cos(u), MathF.Sin(u), -MathF.Cos(a) * MathF.Cos(u)); }

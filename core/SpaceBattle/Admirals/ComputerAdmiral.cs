@@ -25,6 +25,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private readonly AdmiralGrade _grade;
     private readonly GameRng _rng;
     private readonly Picture _p;
+    private readonly WingHead _wings;              // the squadrons: they strike where a shield is down, their hunters keep others off them. rule: m7-space-battle §14.10, §30.7
     private readonly List<SpaceOrder> _orders = new();
     private readonly SortedDictionary<int, int> _toldAt = new();   // by ship: the tick of its last order
     private readonly List<string> _story = new();
@@ -39,7 +40,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _side = side; _grade = grade;
         _rng = new GameRng(number ^ ((ulong)side + 1) * 0x9E3779B97F4A7C15UL);
-        _p = new Picture(side);
+        _p = new Picture(side); _wings = new WingHead(side);
     }
 
     public ComputerAdmiral(int side, AdmiralDials dials, ulong number) : this(side, AdmiralGrade.Hard, number) => _d = dials;
@@ -65,6 +66,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
+        _wings.Think(v, _orders);
         return _orders.ToArray();
     }
 

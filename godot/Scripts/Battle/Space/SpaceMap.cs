@@ -19,8 +19,10 @@ public abstract class SpaceMap
     public abstract string Id { get; }
     /// <summary>"The Rings".</summary>
     public abstract string Title { get; }
-    /// <summary>One line for the player: what this place is good for.</summary>
+    /// <summary>One plain line for the player, ten words at most: "Thick clouds hide whole fleets."</summary>
     public abstract string Words { get; }
+    /// <summary>The two colours of its chart on the page before the battle: thick gas, and what is solid.</summary>
+    public virtual Color ChartGas => new("#6f8f88"); public virtual Color ChartSolid => new("#a9a69c");
     /// <summary>Where the light comes from, how high, its colour and strength, and the weak light on the dark sides.</summary>
     public virtual SunLook Sun => new();
     /// <summary>The gas sheet and the veils under it; null: this place has none.</summary>
@@ -64,6 +66,8 @@ public sealed record SunLook
     public float Strength { get; init; } = 1;
     /// <summary>The weak light on what the sun does not reach: from the open sky, and from the gas below.</summary>
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
+    /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
+    public Vector3 Fill { get; init; }
     /// <summary>Towards the sun.</summary>
     public Vector3 Way { get { float a = Mathf.DegToRad(From); return new Vector3(Mathf.Sin(a), Mathf.Tan(Mathf.DegToRad(Up)), -Mathf.Cos(a)).Normalized(); } }
 }
@@ -103,6 +107,8 @@ public sealed class SpaceSeen
     /// <summary>Metres across the picture in its middle, degrees round the field, the place it looks at.</summary>
     public float Across { get; internal set; } public float Turn { get; internal set; } public Vector3 Look { get; internal set; }
     public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    /// <summary>The picture's size in pixels, and pixels in one of its dots (<see cref="SpaceDots"/>).</summary>
+    public Vector2 Pixels { get; internal set; } = new(1920, 1080); public float Dot { get; internal set; } = 2;
     /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
     public float Radius { get; init; } public bool Wide { get; init; }
     /// <summary>Everything solid of the place, where it stands now.</summary>
@@ -113,4 +119,10 @@ public sealed class SpaceSeen
     internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
+    internal SpaceBehind Small;
+    /// <summary>A world of the place's own that hides the stars behind it: its middle and radius in metres.</summary>
+    internal Action<Vector3, float> Ball { get; init; }
+    /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its
+    /// materials have their shaders (SpaceLook.Shader).</summary>
+    public T Behind<T>(T node) where T : Node { Small.Take(node); return node; }
 }

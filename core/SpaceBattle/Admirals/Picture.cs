@@ -1,3 +1,5 @@
+using Praedra.Core.Battle;
+
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>An enemy as this side knows it: as it is when it is in sight, else as it was when it was seen last. Millimetres and thousandths. rule: m7-space-battle §30.1</summary>
@@ -14,6 +16,8 @@ internal sealed class Known
     /// <summary>The own ship it seems to go for, read off how it flies; -1 when nothing speaks for one.</summary>
     public int After = -1;
     public readonly SortedDictionary<int, int> Signs = new(); // by own ship: how much speaks for that one
+    /// <summary>Since when it has not moved, as far as this side saw; -1 = it moves. rule: m7-space-battle §30.1</summary>
+    public int StillFrom = -1;
     public bool Drifts => EngineHits >= Flight.EnginesOut;
     public Fighting Fighting => new(Class, Hull, Shield, WeaponHits);
 }
@@ -29,6 +33,7 @@ internal sealed class Picture
     private const int SignKeep = 3, SignOf = 4;                          // what was seen before counts three quarters
     private const int FlankPercent = 135;                                // of good range: nearer than this a side-on ship has its flank on its target
     private const long SignNearMm = 4_000_000, SignHalfMm = 2_000_000;
+    private const int StillPercent = 5, StillTicks = 150;                // slower than this for so long: it lies there and waits
     private const int DriftTicks = 100;                                  // out of sight it is taken to fly on as it did for so long
 
     private readonly int _side;
@@ -55,6 +60,8 @@ internal sealed class Picture
             if (!Armed(s) || s.Class.Small && s.Class.Hangar > 0) { Spent.Add(s); continue; }
             Own.Add(s); (s.Class.Small ? Small : Big).Add(s);
         }
+        // a carrier stays behind the others as long as there are others. rule: m7-space-battle §30.5
+        if (Big.Exists(s => !Carrier(s.Class))) foreach (var s in Big.FindAll(s => Carrier(s.Class))) { Big.Remove(s); Own.Remove(s); Spent.Add(s); }
         foreach (var k in _known.Values) k.Seen = false;
         foreach (var e in v.Ships)
         {
@@ -62,6 +69,7 @@ internal sealed class Picture
             if (!_known.TryGetValue(e.Id, out var k)) _known[e.Id] = k = new Known { Id = e.Id, Class = e.Class };
             k.M = e.Motion; k.Hull = e.Hull; k.Shield = e.Shield; k.WeaponHits = e.Systems[(int)SpaceSystem.Weapons]; k.EngineHits = e.Systems[(int)SpaceSystem.Engines];
             k.SeenAt = v.Tick; k.Seen = true; k.Leaving = e.Leaving;
+            k.StillFrom = e.Motion.Speed * 100 > e.Class.TopSpeed * StillPercent ? -1 : k.StillFrom < 0 ? v.Tick : k.StillFrom;
         }
         var gone = new List<int>();
         foreach (var k in _known.Values)
@@ -110,7 +118,13 @@ internal sealed class Picture
         k.After = best;
     }
 
+    /// <summary>There to carry squadrons, not to stand in the line. rule: m7-space-battle §20.3, §30.5</summary>
+    public static bool Carrier(SpaceClass c) => c.Size is SizeClass.Small or SizeClass.Medium && c.Hangar >= CarrierFrom;
+    private const int CarrierFrom = 4;
+
     public Known? Foe(int id) => _known.GetValueOrDefault(id);
+    /// <summary>It lies still and lets them come. rule: m7-space-battle §30.1</summary>
+    public bool Waits(Known k) => k.StillFrom >= 0 && Tick - k.StillFrom >= StillTicks;
     public ShipView? Mine(int id) { foreach (var s in Own) if (s.Id == id) return s; return null; }
 
     public static bool Armed(ShipView s) { foreach (var g in s.Guns) if (g.ShellsLeft > 0) return true; return false; }

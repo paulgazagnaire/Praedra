@@ -4,6 +4,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 uniform float point = 1.0; // pixels in a point
+uniform vec4 balls[6]; uniform int ball_n = 0; // planets and moons as the camera sees them: the way there, and the cosine of half their width
 varying vec4 v_light;
 varying vec2 v_at;
 void vertex() {
@@ -16,7 +17,10 @@ void vertex() {
 #else
 	POSITION = vec4(px / VIEWPORT_SIZE * 2.0 - 1.0, 0.00001, 1.0);
 #endif
-	vec2 dot_at = (p.xy / p.w * 0.5 + 0.5) * gas_dots; if (texelFetch(gas_view, ivec2(clamp(dot_at, vec2(0.0), gas_dots - 1.0)) + ivec2(int(gas_dots.x), 0), 0).a > 0.80) POSITION = vec4(9.0, 9.0, 0.0, 1.0);
+	// drawn over the gas and the planets, so each asks whether it can be seen; its middle decides, or its corners would disagree
+	ivec2 dot_at = ivec2(clamp((p.xy / p.w * 0.5 + 0.5) * gas_dots, vec2(0.0), gas_dots - 1.0)); float through = 1.0 - texelFetch(gas_view, dot_at + ivec2(int(gas_dots.x), 0), 0).a;
+	for (int i = 0; i < ball_n; i++) if (dot(VERTEX, balls[i].xyz) > balls[i].w) through = 0.0;
+	v_light.rgb *= through; if (through < 0.15) POSITION = vec4(9.0, 9.0, 0.0, 1.0);
 	if (p.w <= 0.0) POSITION = vec4(9.0, 9.0, 0.0, 1.0);
 }
 void fragment() {

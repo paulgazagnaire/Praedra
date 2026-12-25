@@ -1,12 +1,12 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: many small ones, cheaper. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
-uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceGrain: slopes, depth, tone
+uniform sampler2D grain : repeat_enable, filter_linear_mipmap; // SpaceGrain: slopes, depth, tone
 uniform vec3 tone_dark = vec3(0.055);
 uniform vec3 tone_pale = vec3(0.17);
 uniform vec3 tone_dust = vec3(0.13);
@@ -30,79 +30,88 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
 varying vec3 v_own;    // its own place, metres
-varying vec3 v_on;     // its own normal
 varying vec3 v_world;  // units
 varying vec4 v_kind;   // open, edge, thin, bed
 #ifdef GLOW
-varying float v_hot;
-varying vec3 v_form;
+varying vec4 v_form;   // its place in the shape's own measure, and how much it glows
 #endif
 varying flat mat3 v_turn;
 varying vec3 v_albedo;
 varying vec3 v_sky;    // light that does not come from the sun, already times the colour
 varying vec3 v_gas_dark;
 varying vec3 v_gas_lit;
-varying float v_sunk;
-varying float v_shade;
-varying float v_thin;
+varying vec4 v_fire;   // what burns near by, on this corner, and how much of the open distance lies before it (PLAIN: how much sun it sees)
+varying vec3 v_rest;   // how much sun it sees, how deep it lies in the gas, how thin it is (in packs: a shader may have 32)
+
+vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
+#ifdef NO_FIRE_LIGHT
+	return vec3(0.0);
+#else
+	return fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+#endif
+}
 
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	v_turn = mat3(MODEL_MATRIX[0].xyz / s.x, MODEL_MATRIX[1].xyz / s.y, MODEL_MATRIX[2].xyz / s.z);
 	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
-	v_on = normalize(NORMAL / s);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
-	v_kind = COLOR;
+	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(v_turn * (NORMAL / s)));
+#ifdef PLAIN
+	v_fire.w = shade_at(v_world);
+#else
+	v_fire.w = clamp(0.03 + (length(CAMERA_POSITION_WORLD / UNIT - v_world) - fog_from) * fog_far, 0.0, 0.42);
+#endif
 #ifdef GLOW
-	v_hot = UV.x; v_form = VERTEX;
+	v_form = vec4(VERTEX, UV.x);
 #endif
 }
 
-// the grain from three sides: how steep it is along the thing's own axes, and depth and tone
+// the grain from the two sides it faces most (the third counts for nothing there): how steep it is along the thing's own axes, and depth and tone
+void side(int k, vec3 p, vec3 dx, vec3 dy, float w, inout vec3 slope, inout vec2 deep) {
+	vec4 g = textureGrad(grain, k == 0 ? p.zy : k == 1 ? p.xz + 0.37 : p.xy + 0.71, k == 0 ? dx.zy : k == 1 ? dx.xz : dx.xy, k == 0 ? dy.zy : k == 1 ? dy.xz : dy.xy);
+	vec2 s = (g.rg - 0.502) * 2.0 * w; slope += k == 0 ? vec3(0.0, s.y, s.x) : k == 1 ? vec3(s.x, 0.0, s.y) : vec3(s, 0.0); deep += g.ba * w;
+}
 void lay(vec3 p, vec3 w, out vec3 slope, out vec2 deep) {
-	vec4 a = texture(grain, p.zy), b = texture(grain, p.xz + 0.37), c = texture(grain, p.xy + 0.71);
-	vec2 sa = (a.rg - 0.502) * 2.0 * w.x, sb = (b.rg - 0.502) * 2.0 * w.y, sc = (c.rg - 0.502) * 2.0 * w.z;
-	slope = vec3(sb.x + sc.x, sa.y + sc.y, sa.x + sb.y);
-	deep = a.ba * w.x + b.ba * w.y + c.ba * w.z;
+	int most = w.x > w.y ? (w.x > w.z ? 0 : 2) : (w.y > w.z ? 1 : 2), least = w.x <= w.y ? (w.x <= w.z ? 0 : 2) : (w.y <= w.z ? 1 : 2), next = 3 - most - least;
+	vec3 dx = dFdx(p), dy = dFdy(p); vec2 much = vec2(w[most], w[next]) - w[least]; much /= max(much.x + much.y, 1e-4); slope = vec3(0.0); deep = vec2(0.0);
+	side(most, p, dx, dy, much.x, slope, deep); side(next, p, dx, dy, much.y, slope, deep);
 }
 
-// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, looked at in nine places
+// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, four of its points in one look
 float sun_at(vec3 p, vec3 n) {
 #ifdef NO_SHADE
 	return 1.0;
 #else
-	float up = p.y - gas_y; if (up < 0.0) return shade_on_gas(p.xz);
-	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, f = fract(u);
-	ivec2 at = ivec2(floor(u)); if (at.x < 1 || at.y < 1 || at.x > int(size.x) - 4 || at.y > int(size.y) - 4) return 1.0;
-	float nl = max(dot(n, sun_dir), 0.04), free = 0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / nl; free = min(free, 3.0);
-	float lit = 0.0; vec3 wx = vec3(1.0 - f.x, 1.0, f.x), wy = vec3(1.0 - f.y, 1.0, f.y);
-	// three by three, the outer ones by how far the spot reaches into them
-	for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) lit += wx[x] * wy[y] * step(texelFetch(shade_top, at + ivec2(x, y), 0).r * shade_high, up + free);
-	return lit * 0.25;
+	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
+	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
+	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
+	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
+	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
+	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y);
 #endif
 }
 
 void fragment() {
-	vec3 n = normalize(v_on), w = abs(n); w *= w; w *= w; w /= w.x + w.y + w.z;
-	vec3 slope, more; vec2 deep, wide;
-	lay(v_own / tile, w, slope, deep);
-#ifndef STREWN
-	lay(v_own.yzx / (tile * 4.3) + 0.21, w.yzx, more, wide);
-	slope = slope * 0.75 + more.zxy * 0.9; float low = 0.55 * deep.x + 0.45 * wide.x, tone = 0.5 * deep.y + 0.5 * wide.y;
+	vec3 wide_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), n = wide_n * v_turn, w = abs(n); w *= w; w *= w; w /= w.x + w.y + w.z;
+#ifdef PLAIN
+	vec4 g = texture(grain, (v_own.xz + v_own.y * vec2(0.71, -0.53)) / tile); vec3 slope = vec3((g.r - 0.502) * 2.0, 0.0, (g.g - 0.502) * 2.0); float low = g.b, tone = g.a; // from aslant: nobody sees it on a pebble
 #else
-	float low = deep.x, tone = deep.y;
+	vec3 slope, more; vec2 deep, wide; lay(v_own / tile, w, slope, deep); lay(v_own.yzx / (tile * 4.3) + 0.21, w.yzx, more, wide);
+	slope = slope * 0.75 + more.zxy * 0.9; float low = 0.55 * deep.x + 0.45 * wide.x, tone = 0.5 * deep.y + 0.5 * wide.y;
 #endif
 	slope *= bump; vec3 worn = normalize(n - (slope - n * dot(slope, n)));
-	vec3 wn = normalize(v_turn * worn), wide_n = normalize(v_turn * n);
+	vec3 wn = normalize(v_turn * worn);
 	float open = v_kind.r * v_kind.r * (3.0 - 2.0 * v_kind.r), crack = smoothstep(0.12, 0.52, low); // dark in the cracks: the shape's own and the grain's
 	vec3 c = mix(tone_dark, tone_pale, smoothstep(0.12, 0.88, tone));
 #ifdef LAYERS
 	float bed = v_kind.a * 20.0, which = floor(bed), in_bed = bed - which; // the shape counts its beds from 0 to 20
 	float kind = fract(sin(which * 12.9898) * 43758.5453); c *= mix(vec3(0.60, 0.58, 0.62), vec3(1.50, 1.36, 1.24), kind); c *= mix(0.40, 1.0, smoothstep(0.0, 0.20, in_bed)); // each bed its own tone, a dark joint under it
-	c *= mix(0.24, 1.0, smoothstep(11.0, 18.8, bed)); // the deeper, the darker: only the skin is pale
+	c *= mix(0.17, 1.0, smoothstep(10.5, 18.8, bed)); // the deeper, the darker: only the skin is pale
 #endif
 #ifdef ICE
 	float swept = v_kind.a; c = mix(c, inside * (0.05 + 0.32 * tone) + tone_dark * 0.12, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
@@ -112,38 +121,37 @@ void fragment() {
 	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
-	v_albedo = c; v_thin = v_kind.b;
-	v_shade = sun_at(v_world, wide_n);
-	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
-	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-#ifndef NO_FIRE_LIGHT
-	vec3 fire = fire_on_wall(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
-	v_sky += fire * fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0)) * mix(0.5, 1.0, shut) * smoothstep(16.0, 2.0, v_world.y);
+	v_albedo = c; v_rest.z = v_kind.b;
+#ifdef PLAIN
+	v_rest.x = v_fire.w;
+#else
+	v_rest.x = sun_at(v_world, wide_n);
 #endif
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
+	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
+	v_sky += v_fire.rgb * mix(0.5, 1.0, shut);
 	v_sky *= c;
 #ifdef ICE
-	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_thin) + sun_colour * sun_strength * 0.050 * v_thin * (0.35 + 0.65 * v_shade)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
+	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
 #endif
 #ifdef GLOW
-	float hot = v_hot * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
-	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form; float away = length(to);
+	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
+	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
 	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
 #endif
-	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	v_gas_dark = v_gas_lit = vec3(0.0); v_rest.y = 0.0; float under = gas_y + 1.7 - v_world.y;
 #ifdef STREWN
-	float down = -v_world.y * UNIT; v_sunk = smoothstep(haze_from, haze_gone, down);
-	if (abs(v_world.y - gas_y) < 9.0 || v_sunk > 0.0) {
+	float down = -v_world.y * UNIT; v_rest.y = smoothstep(haze_from, haze_gone, down);
 #else
-	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
-	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
+	v_rest.y = v_fire.w * min(gas_amount, 1.0) * 0.7; v_gas_dark = v_gas_lit = mix(gas_mid, gas_hi, 0.10); // far away everything pales a little
 #endif
-		vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
-		float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
+	if (under > 0.0) { // the very gas that lies in front of this spot
+		vec3 dark, lit; float cover, sunk = 1.0 - exp(-under * 0.20); gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover);
 #ifdef STREWN
-		vec3 ink = haze_ink.r < 0.0 ? gas_mid * 0.7 : haze_ink; sunk *= cover; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, v_gas_lit, cover); v_sunk = max(v_sunk, sunk);
+		vec3 ink = haze_ink.r < 0.0 ? gas_mid * 0.7 : haze_ink; sunk *= cover; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_rest.y = max(v_rest.y, sunk);
 #else
-		v_sunk = max(sunk, far_off) * cover;
+		float all = max(sunk * cover, v_rest.y), of_it = sunk * cover / max(all, 1e-4); v_gas_dark = mix(v_gas_dark, dark, of_it); v_gas_lit = mix(v_gas_lit, lit, of_it); v_rest.y = all;
 #endif
 	}
 	ALBEDO = vec3(1.0);
@@ -151,7 +159,7 @@ void fragment() {
 
 void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
-		float nl = dot(NORMAL, LIGHT), sun = ATTENUATION * v_shade; vec3 ray = sun_colour * sun_strength;
+		float nl = dot(NORMAL, LIGHT), sun = ATTENUATION * v_rest.x; vec3 ray = sun_colour * sun_strength;
 #ifdef ICE
 		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
 #else
@@ -165,9 +173,9 @@ void light() {
 		c += v_sky;
 		vec3 g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
 #ifndef NO_DOTS
-		if (v_sunk > 0.45) g = dots(g, FRAGCOORD.xy, dot_size, dot_levels);
+		if (v_rest.y > 0.45) g = dots(g, FRAGCOORD.xy, dot_size, dot_levels);
 #endif
-		DIFFUSE_LIGHT += stored(mix(c, g, v_sunk));
+		DIFFUSE_LIGHT += stored(mix(c, g, v_rest.y));
 	} else {
 		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI), vec3(0.022));
 	}
