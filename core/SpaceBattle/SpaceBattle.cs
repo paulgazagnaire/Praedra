@@ -1118,7 +1118,7 @@ public sealed partial class SpaceBattle
             if (s.Attack.Pressing && s.Plan.Frames.Length < PressOnTicks && !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) return;
             s.LookAt = Tick + HoldThinkTicks;
             // slow, but on a way out, or it turns on the spot and will go then: it goes on with that, unless it can fly round the target at once. rule: m7-space-battle §10.6
-            if (s.Attack.Holding && Planner.Crawls(s.Class, s.EngineHits, s.M) && !Strayed(s, t, d) && (s.Attack.Pressing ? !RunsOut(s.Plan, PressOnTicks) && s.Plan.Frames[^1].M.Speed * 10 >= s.Class.TopSpeed : s.Plan.Arrive - Tick > PressOnTicks))
+            if (s.Attack.Holding && Planner.Crawls(s.Class, s.EngineHits, s.M) && !Strayed(s, t, d) && (s.Attack.Pressing ? _planner.Reaches(s.Class, s.M, t.Class, t.M) && !RunsOut(s.Plan, PressOnTicks) && s.Plan.Frames[^1].M.Speed * 10 >= s.Class.TopSpeed : s.Plan.Arrive - Tick > PressOnTicks))
                 s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
             else if (s.Attack.Holding && !s.Attack.Pressing && KeepsSpot(s, t)) s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
             else MakePlan(s, PlanReason.Target);

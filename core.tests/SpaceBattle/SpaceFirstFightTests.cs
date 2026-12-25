@@ -98,6 +98,31 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
         Assert.True(stands * 100 <= 15 * Battles && longest <= 250, $"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
     }
 
+    // m7-space-battle T278: a side-on ship creeps on with its flank on its target only while it can fire at it from there. As soon as a rock lies between them or it has come out of reach it looks for a whole way, within
+    // 3 s. Start 145: the Rake crept on for 20 s beside the great rock, until there was no more room, and then turned for 26 s on the spot
+    [Fact]
+    public void NobodyCreepsOnForNothing()
+    {
+        var says = new System.Collections.Concurrent.ConcurrentBag<(int Ticks, string What)>();
+        Parallel.ForEach(new[] { 145, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, k =>
+        {
+            var idle = new int[Scene(FirstFight.Scene).Ships.Length];
+            FirstFight.Play(Scene(FirstFight.Scene).Start((ulong)k, Real), Real, (ulong)k, new OncePlayer(), b =>
+            {
+                foreach (var s in b.Ships)
+                {
+                    bool creeps = !s.Gone && s.Class.SideOn && Planner.Crawls(s.Class, s.EngineHits, s.M) && s.Attack is { Pressing: true, Lost: false } && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } o && b.Ships[o.Target] is { Gone: false } t
+                        && !(SB.Gap(s.Class, s.M, t.Class, t.M) <= s.Class.LongReachMm && Routes.Clear(s.M.Xmm, s.M.Ymm, t.M.Xmm, t.M.Ymm, b.Scene.RockCircles));
+                    idle[s.Id] = creeps ? idle[s.Id] + 1 : 0;
+                    if (idle[s.Id] > 0) says.Add((idle[s.Id], $"start {k}, {s.Class.Name} {s.Id}, tick {b.Tick}"));
+                }
+            });
+        });
+        var (ticks, what) = says.DefaultIfEmpty().Max();
+        output.WriteLine($"creeps on without a target for {ticks} ticks at most ({what})");
+        Assert.True(ticks <= 30, $"{what}: it creeps on for {ticks} ticks although it cannot fire at its target");
+    }
+
     // m7-space-battle T138: start 0 is the one in the data; every other number gives another start, always the same for the same number, each ship within 300 m and 10 degrees
     // of its place in `about`, or of its own where the scene has none
     [Fact]

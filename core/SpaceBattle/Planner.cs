@@ -1127,7 +1127,7 @@ internal sealed partial class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
-        if (q.Plain && kind == PlanKind.GiveWay && before is { } waits) cost += Math.Max(0, Idles(c, waits.F) - IdleTicks) * IdleCosts;
+        if (kind == PlanKind.GiveWay && before is { } waits) cost += Math.Max(0, Idles(c, waits.F) - IdleTicks) * IdleCosts;
         if (!Better(s, cost, burns, slowest, way) || ForLittle(s, before?.F, style.Astern, true)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
