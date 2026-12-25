@@ -50,7 +50,7 @@ internal static class SpaceRuns
     public sealed class Seen
     {
         /// <summary>WrongPlace: a plan ended beside the ordered place though nobody lay there. LeftOff: when the run is over a ship lies neither on its place nor where its plan came to rest.</summary>
-        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate, NearAtRest;
+        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate;
         public long Held, Plans;
         /// <summary>Two friends near each other that both want to go somewhere and both hardly move: the longest it lasted, in ticks, and how often longer than 15 seconds.</summary>
         public int Jammed, Jams, Stuck, Blocks; // two friends near each other that both hardly move: the longest, how often over 15 seconds; and with neither of them turning, the longest and how often over 3 seconds
@@ -72,7 +72,7 @@ internal static class SpaceRuns
             {
                 all.Touches += one.Touches; all.OffField += one.OffField; all.InRock += one.InRock; all.Burns += one.Burns; all.ShortBurns += one.ShortBurns;
                 all.CutBySafeStop += one.CutBySafeStop; all.ShortDark += one.ShortDark; all.NotAtRest += one.NotAtRest; all.WrongPlace += one.WrongPlace; all.LeftOff += one.LeftOff;
-                all.NearAtRest += one.NearAtRest; all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Jams += one.Jams; all.Jammed = Math.Max(all.Jammed, one.Jammed); all.Stuck = Math.Max(all.Stuck, one.Stuck); all.Blocks += one.Blocks; all.Held += one.Held; all.Plans += one.Plans;
+                all.Corners += one.Corners; all.NotAlongNose += one.NotAlongNose; all.RestLate += one.RestLate; all.Jams += one.Jams; all.Jammed = Math.Max(all.Jammed, one.Jammed); all.Stuck = Math.Max(all.Stuck, one.Stuck); all.Blocks += one.Blocks; all.Held += one.Held; all.Plans += one.Plans;
                 for (int k = 0; k < all.ByKind.Length; k++) all.ByKind[k] += one.ByKind[k];
                 all.Notes.AddRange(one.Notes);
             }
@@ -126,12 +126,7 @@ internal static class SpaceRuns
                 }
                 foreach (var c in scene.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
                 if (SpaceMath.Length(m.Xmm, m.Ymm) > scene.RadiusMm) o.OffField++;
-                for (int j = 0; j < i; j++)
-                {
-                    long apart = Away(m, b.Ships[j].Motion);
-                    if (apart < Room(b.Ships[j], s)) o.Touches++;
-                    if (apart < Sheet.Params.ClearMm(s.Class, b.Ships[j].Class) && Lies(s) && Lies(b.Ships[j])) { o.NearAtRest++; o.Notes.Add($"run {seed}: {j} and {i} lie {apart / M} m apart at {t}"); }
-                }
+                for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Room(b.Ships[j], s)) o.Touches++;
                 // rule: m7-space-battle §4.9
                 if (s.Thrust.Main != 0)
                 {

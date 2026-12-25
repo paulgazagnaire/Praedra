@@ -159,7 +159,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                 var m = b.Ships[0];
                 var big = b.Ships[rake];
                 bool helpless = v.Helpless == 1, dead = m.EnginesOut || m.Gone;
-                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * Real.Params.RaidGiveUpPercent || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
+                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * RaidEnemy.GiveUpPercent(Real.Params, 2) || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
                 foreach (var o in orders)
                 {
                     var s = b.Ships[o.Ship];
