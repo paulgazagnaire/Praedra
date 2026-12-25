@@ -281,6 +281,7 @@ public partial class GalaxyView : Control
         ClampView();
         foreach (var child in GetChildren()) if (child is CanvasItem ci) ci.QueueRedraw();
         QueueRedraw();
+        RehoverMouse();
     }
 
     // ---- input ----
@@ -358,7 +359,7 @@ public partial class GalaxyView : Control
             }
         }
         else if (e is InputEventMagnifyGesture mg) ZoomAt(mg.Position, mg.Factor);
-        else if (e is InputEventPanGesture pg) { _center += pg.Delta * 6f / PxPerUnit; Changed(); RehoverMouse(); }
+        else if (e is InputEventPanGesture pg) { _center += pg.Delta * 6f / PxPerUnit; Changed(); }
     }
 
     void HoverAt(Vector2 at)
@@ -372,8 +373,8 @@ public partial class GalaxyView : Control
         StateChanged?.Invoke(); QueueRedraw();
     }
 
-    /// <summary>The map moved under a still mouse (a zoom, a pan): what it points at now. Without this the hover card of the system
-    /// pointed at before the zoom stayed over another one (QA playthrough 2026-11-27: "The Shoal · yours" over Charter).</summary>
+    /// <summary>The map moved under a still mouse (a zoom, a pan, a jump to where the news is): what it points at now. Without this the hover card of the system
+    /// pointed at before stayed over another one (QA playthrough 2026-11-27: "The Shoal · yours" over Charter; QA-211: "Lode's Acre" beside The Rafts for 45 days).</summary>
     void RehoverMouse() { if (MousePos is Vector2 m && !_dragging) HoverAt(m); }
 
     public override void _Notification(int what)
@@ -390,7 +391,6 @@ public partial class GalaxyView : Control
         var after = ScreenToWorld(screen);
         _center += before - after;
         Changed();
-        RehoverMouse();
     }
 
     public void ZoomCentre(float factor) => ZoomAt(Size / 2f, factor);

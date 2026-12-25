@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("quit", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var join) return new Quits(side, Lead(who[(join + 1)..], side, seed, data)!, int.Parse(who[4..join]));
         string head = who.Split(';')[0];
         if (Enum.TryParse<AdmiralGrade>(head, true, out var grade)) return new ComputerAdmiral(side, Dials(who, data.Admirals[(int)grade]), seed);
         return head switch
@@ -161,6 +162,33 @@ internal static partial class SpaceCmd
             var orders = ships.Think(v).Where(o => v.Fighters.All(f => f.Id != o.Ship)).ToList();
             if (v.Tick % 10 != 0 || v.Ships.Where(s => s.Side != side).OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault() is not { } prey) return orders;
             foreach (var f in v.Fighters.Where(f => f.Side == side && f.State != FighterState.Rearming)) if (f.Order is not { Kind: SpaceOrderKind.Attack } o || v.Ships.All(s => s.Id != o.Target)) orders.Add(SpaceOrder.Attack(f.Id, prey.Id));
+            return orders;
+        }
+    }
+
+    /// <summary>
+    /// A head that does not wait too long: `quit40+normal` = a big ship goes home under 40 of 100 hull, `quit130+normal` under 30 of 100 shield, whatever may hold it, one at a time and only while another big one fights on; the nearest big friend
+    /// turns to whoever is nearest to it. That is a player who saves his ship under cover, to count what a beam and a field take away from him. rule: board of the big night, orders 86 and 87
+    /// </summary>
+    private sealed class Quits(int side, ISpaceCommander head, int percent) : ISpaceCommander
+    {
+        private readonly HashSet<int> _gone = new();
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = head.Think(v).Where(o => !_gone.Contains(o.Ship)).ToList();
+            if (v.Tick % 10 != 0) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small && !_gone.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => s.Id).ToList();
+            if (big.Count < 2 || _gone.Any(g => v.Ship(g) != null) || big.Where(s => s.CannotLeave == null && (percent <= 100 ? s.Hull * 100 < s.Class.HullMilli * percent : s.Shield * 100 < s.Class.ShieldMilli * (percent - 100))).OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault() is not { } hurt) return orders;
+            _gone.Add(hurt.Id);
+            orders.RemoveAll(o => o.Ship == hurt.Id);
+            orders.Add(SpaceOrder.Retreat(hurt.Id));
+            long Off(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
+            if (v.Ships.Where(s => s.Side != side && !s.Class.Small).OrderBy(s => Off(s, hurt)).ThenBy(s => s.Id).FirstOrDefault() is { } at)
+            {
+                var friend = big.Where(s => s.Id != hurt.Id).OrderBy(s => Off(s, hurt)).ThenBy(s => s.Id).First();
+                orders.RemoveAll(o => o.Ship == friend.Id); orders.Add(SpaceOrder.Attack(friend.Id, at.Id));
+            }
             return orders;
         }
     }

@@ -15,7 +15,7 @@ public partial class SpaceCommand
     float _touchedAt = -99, _movedAt = -99, _gaveAt = -99; // when a hand was last on the camera, the pointer last moved, the last order was given
     float _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
     /// <summary>For the checks: the game keeps the fight in the picture, and the wreck it shows (-1: none).</summary>
-    public bool Keeps => _ours; public int Wreck => _wreck; /* for the checks: what the pointer lies on */ public string PointerOn => $"pane {Array.FindIndex(_panes, p => p.On && p.Box.HasPoint(Pointer))}, mark {_edgeOver}, ship {_under}, wreck {_wreck}, menu {MenuUp}, over {Over}";
+    public bool Keeps => _ours; public int Wreck => _wreck; /* for the checks: what the pointer lies on */ public string PointerOn => $"pane {Array.FindIndex(_panes, p => p.On && p.Box.HasPoint(Pointer))}, mark {_edgeOver}, grip {Hold(Pointer).Grip}, marks {string.Join(" ", _edge.Select(e => $"{e.Ship}:{e.Box}"))}, ship {_under}, wreck {_wreck}, menu {MenuUp}, over {Over}";
 
     /// <summary>Fingers, wheel or keys want to move the picture; share: by how much of its width. Whether they may. A tap with two fingers often slides a little: while the game has the camera that is no hand on it, and the picture stays. A hand on the picture of a wreck brings back the one from before.</summary>
     bool Touches(float share = 1)
@@ -34,7 +34,7 @@ public partial class SpaceCommand
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
     {
-        if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+        if (Chase != null) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
@@ -69,7 +69,7 @@ public partial class SpaceCommand
     int _wreck = -1; (int Ship, float Since) _decides = (-1, 0); (Vector3 Look, float Across, bool Follows, bool Ours) _before; // the ship that is shown while it breaks up, the one that is to be shown, the picture before that
 
     /// <summary>The enemy has nothing left that can hurt the player: the biggest of its ships that has just fallen was the one that counted.</summary>
-    void Decided() { if (Watching) return; /* nobody's kill: the camera of a watched battle finds the wreck by itself (order 95) */ var dead = _log.Deaths.Where(d => !Yours(d.Ship) && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
+    void Decided() { if (Watching || GoesAlong) return; /* nobody's kill: the camera of a watched battle finds the wreck by itself (order 95), and that of a chase stays with it for a moment and then goes after the next one */ var dead = _log.Deaths.Where(d => !Yours(d.Ship) && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
 
     /// <summary>In every picture: the camera goes there as soon as the player's hand has rested for a moment. If it does not rest, the player has something better to look at.</summary>
     void ShowKill()

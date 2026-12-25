@@ -14,25 +14,41 @@ public partial class SpaceCommand
     static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
     static (Vector2 At, float R) Flat(Rules.Circle c) => (Flat(SpaceLog.Place(c.X, c.Y)), c.R / 1000f);
 
-    /// <summary>The place beside the rock that lies there: the nearest one, or with the pointer on the rock itself the one behind it, out of sight of the nearest enemy that is known. No rock near that could hide this ship: the place itself.</summary>
-    Vector3 Snug(int ship, Vector3 goal)
+    /// <summary>The place beside the rock that lies there: the nearest one, or with the pointer on the rock itself the one behind it, out of sight of the enemy this ship has to fear most. No rock near that could hide this ship: the place itself. nose: behind a rock that is too narrow for its broadside, bow and stern would stick out on both sides, so it turns its bow to that enemy.</summary>
+    Vector3 Snug(int ship, Vector3 goal, out int? nose)
     {
+        nose = null; _hides = (ship, -1); Vector3? feared = null;
         if (_view.Ship(ship) is not { } s) return goal; var p = Flat(goal); (Vector2 At, float R)[] rock = null; (Vector2 At, float R) by = default; float near = CoverFrom;
         foreach (var shape in _view.Scene.Rocks) { var all = shape.Circles.Select(Flat).ToArray(); if (Across(all) < s.Class.LengthMm / 1000f * CoverWide) continue; foreach (var c in all) if (p.DistanceTo(c.At) - c.R is var d && d < near) { near = d; rock = all; by = c; } }
         if (rock == null) return goal; var from = by.At; var way = p - by.At;
-        if (near < 0 && Known().OrderBy(k => Flat(k.At).DistanceTo(p)).Select(k => (Vector3?)k.At).FirstOrDefault() is { } foe) { from = rock.Aggregate(Vector2.Zero, (a, c) => a + c.At) / rock.Length; way = from - Flat(foe); }
+        if (near < 0 && Feared(ship, goal).Select(k => ((int Id, Vector3 At)?)(k.Id, k.At)).FirstOrDefault() is (int id, { } foe)) { _hides = (ship, id); feared = foe; from = rock.Aggregate(Vector2.Zero, (a, c) => a + c.At) / rock.Length; way = from - Flat(foe); }
         if (way.LengthSquared() < 1) return goal; way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + CoverOff, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
         while (moved && far < 20000) { moved = false; foreach (var c in rooms) { var a = from + way * far - c.At; float r = c.R + room; if (a.LengthSquared() >= r * r) continue; float along = a.Dot(way); far += -along + MathF.Sqrt(Math.Max(0, along * along - a.LengthSquared() + r * r)) + 0.5f; moved = true; } } // out along that line until there is room beside every rock
-        var to = from + way * far; return to.DistanceTo(p) > CoverMost || to.Length() > Scene.Radius - 5 ? goal : new Vector3(to.X, goal.Y, to.Y);
+        var to = from + way * far; if (to.DistanceTo(p) > CoverMost || to.Length() > Scene.Radius - 5) return goal; var place = new Vector3(to.X, goal.Y, to.Y);
+        if (feared is { } fear) { var side = way.Orthogonal() * (s.Class.LengthMm / 1000f * 0.45f); if (!new[] { to - side, to + side }.All(end => rooms.Any(r => Between(Flat(fear), end, r.At) < r.R))) nose = Facing(place, fear); }
+        return place;
         static float Across((Vector2 At, float R)[] all) => Math.Max(all.Max(c => c.At.X + c.R) - all.Min(c => c.At.X - c.R), all.Max(c => c.At.Y + c.R) - all.Min(c => c.At.Y - c.R));
     }
 
     /// <summary>The enemies with guns he knows of: where they are, or where they were seen last.</summary>
     IEnumerable<(int Id, Vector3 At)> Known() => _view.Ships.Where(e => e.Side != Side && !e.Class.Batteries.IsDefaultOrEmpty).Select(e => (e.Id, _s.Ships[e.Id].Flight.Place(_clock))).Concat(_view.Marks.Where(m => !m.Class.Batteries.IsDefaultOrEmpty && _view.Ship(m.Id) == null).Select(m => (m.Id, Place(m.Motion))));
 
-    (int Ship, Vector2 At, int Nose, int Tick) _coverFor; int[] _coverOf = []; int _coverKnown; readonly List<(Vector3 A, Vector3 B)> _hatch = new(); float _hatchPixel;
+    (int Ship, int Foe) _hides = (-1, -1); // whom the pointer on a rock hides from
+    const float Soon1 = 30; // seconds: whoever can fire at the ship within so long counts before everybody else (order 105)
+    /// <summary>The same, the one first from which this ship has to hide at that place: of those who can fire at it within half a minute the one whose guns hurt it most, heavy ones before all others, and then the nearest. A Rake with heavy guns counts before a Wasp next door.</summary>
+    IEnumerable<(int Id, Vector3 At, bool Hurts)> Feared(int ship, Vector3 at)
+    {
+        if (_view.Ship(ship) is not { } me) return []; var here = _s.Ships[ship].Flight.Place(_clock); return Known().Select(k =>
+        {
+            var c = _view.Ship(k.Id)?.Class ?? _view.Marks.First(m => m.Id == k.Id).Class; float far = Math.Min(k.At.DistanceTo(here), k.At.DistanceTo(at)); bool soon = far - c.LongReachMm / 1000f <= Rules.Flight.TopSpeed(c, 0) / 1e5f * Soon1; float heavy = soon ? Harm(c, true) : 0, all = soon ? Harm(c, false) : 0; return (k.Id, k.At, Hurts: all > 0, Heavy: heavy, All: all, Far: far);
+        }).OrderByDescending(f => f.Heavy).ThenByDescending(f => f.All).ThenBy(f => f.Far).ThenBy(f => f.Id).Select(f => (f.Id, f.At, f.Hurts));
+        // what its strongest side fires in a second at this ship; its close-in guns are no danger to an armoured hull, and to nobody before the others. rule: m7-space-battle §12.10
+        float Harm(Rules.SpaceClass c, bool heavy) => c.Batteries.Where(b => heavy ? b.Gun == Rules.GunKind.Heavy : b.Gun != Rules.GunKind.Ciws).GroupBy(b => b.Arc).Select(g => g.Sum(b => b.ShotMilli * b.Turns.Length / (float)Math.Max(1, b.ReloadTicks))).DefaultIfEmpty(0).Max();
+    }
+
+    (int Ship, Vector2 At, int Nose, int Tick) _coverFor; int[] _coverOf = []; int _coverKnown, _coverNot = -1; /* the one that hurts most, when just that one sees the ship there */ readonly List<(Vector3 A, Vector3 B)> _hatch = new(); float _hatchPixel;
     /// <summary>For the check: from whom the place under the pointer is covered, and how many strokes show it.</summary>
-    public (int[] From, int Strokes) Cover => (_coverOf, _hatch.Count);
+    public (int[] From, int Strokes) Cover => (_coverOf, _hatch.Count); public int CoverNot => _coverNot; public (Vector3 At, float Nose) GhostNow => _ghosts.Count > 0 ? (_ghosts[0].At, _ghosts[0].Nose) : default;
 
     /// <summary>For the check: the place that would be ordered, where the rules let the way end, and the words at the pointer.</summary>
     public Vector3? Goal => _want.Length == 1 && _want[0] is { Kind: Rules.SpaceOrderKind.Move, Points: { IsEmpty: false } to } ? SpaceLog.Place(to[^1].X, to[^1].Y) : null;
@@ -48,9 +64,9 @@ public partial class SpaceCommand
         var k = _s.Ships[ship].Kind; var here = (ship, (Flat(at) / 5).Round(), Mathf.RoundToInt(nose), _view.Tick); float pixel = Pixel();
         if (here != _coverFor || Math.Abs(pixel / _hatchPixel - 1) > 0.05f)
         {
-            _coverFor = here; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length / 2; if (!rocks.Any(r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom)) return;
-            var bow = Ahead(nose); var known = Known().OrderBy(f => f.At.DistanceTo(at)).ToArray(); _coverKnown = known.Length; bool Hidden(Vector3 foe, Vector3 p) => rocks.Any(r => Between(Flat(foe), Flat(p), r.At) < r.R);
-            _coverOf = known.Where(f => new[] { -0.45f, 0, 0.45f }.All(x => Hidden(f.At, at + bow * (k.Length * x)))).Select(f => f.Id).ToArray(); if (_coverOf.Length == 0) return; var foes = known.Where(f => _coverOf.Contains(f.Id)).Select(f => f.At).ToArray();
+            _coverFor = here; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; _coverNot = -1; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length / 2; if (!rocks.Any(r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom)) return;
+            var bow = Ahead(nose); var known = Feared(ship, at).OrderBy(f => ship == _hides.Ship && f.Id == _hides.Foe ? 0 : 1).ToArray(); /* first the one for whose sake the place was chosen */ _coverKnown = known.Length; bool Hidden(Vector3 foe, Vector3 p) => rocks.Any(r => Between(Flat(foe), Flat(p), r.At) < r.R);
+            _coverOf = known.Where(f => new[] { -0.45f, 0, 0.45f }.All(x => Hidden(f.At, at + bow * (k.Length * x)))).Select(f => f.Id).ToArray(); if (_coverOf.Length == 0) return; if (known[0].Hurts && !_coverOf.Contains(known[0].Id)) _coverNot = known[0].Id; var foes = known.Where(f => _coverOf.Contains(f.Id)).Select(f => f.At).ToArray();
             var hull = SpaceOutline.Of(k, Pose(at, nose), Towards(at)); float step = 7 * pixel, left = 0; for (int i = 0; i < hull.Length; i++)
             {
                 Vector3 a = hull[i], b = hull[(i + 1) % hull.Length]; float length = a.DistanceTo(b); for (; left < length; left += step)
@@ -64,9 +80,9 @@ public partial class SpaceCommand
         foreach (var (a, b) in _hatch) _over.Line(a, b, White * 0.55f, 1.3f);
     }
 
-    /// <summary>"Cover from the Rake", when the place he points at is hidden from an enemy he knows of.</summary>
+    /// <summary>"Cover from the Rake", when the place he points at is hidden from an enemy he knows of; "Cover from the Wasp, not the Rake", when it is not hidden from the one that would hurt most.</summary>
     string CoverWords()
     {
-        if (_ghosts.Count != 1 || _coverOf.Length == 0 || _coverFor.Ship != _ghosts[0].Ship) return null; int n = _coverOf.Length; return n > 1 && n == _coverKnown ? $"Cover from all {n}" : $"Cover from the {_log.Ships[_coverOf[0]].Class}{(n > 1 ? $" and {n - 1} more" : "")}";
+        if (_ghosts.Count != 1 || _coverOf.Length == 0 || _coverFor.Ship != _ghosts[0].Ship) return null; int n = _coverOf.Length; return n > 1 && n == _coverKnown ? $"Cover from all {n}" : $"Cover from the {_log.Ships[_coverOf[0]].Class}{(_coverNot >= 0 ? $", not the {_log.Ships[_coverNot].Class}" : n > 1 ? $" and {n - 1} more" : "")}";
     }
 }

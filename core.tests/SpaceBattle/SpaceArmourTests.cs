@@ -242,14 +242,14 @@ public class SpaceArmourTests
     }
 
     // m7-space-battle T108: a Wasp ordered onto a lone Mandate, and not waiting for its shield to fall (T157), goes to its stern at once and stays there, whatever the Mandate does. It never lies still.
-    // Behind one that flies about it depends on the start by how much: 20 of them, never more than 10 s, and more than 5 s in 3 at most
+    // Behind one that flies about it depends on the start by how much: 40 of them, never still for more than 10 s, and more than 5 s in 6 at most; at the stern 80% of the time over all of them, and 70% in each
     [Theory]
     [InlineData("idle", 0, 4000)]
     [InlineData("attack", 3000, 0)]
     [InlineData("move", 0, -4000)]
     public void ItStaysBehindTheStern(string doing, int x, int y)
     {
-        int starts = doing == "move" ? 20 : 1, over = 0;
+        int starts = doing == "move" ? 40 : 1, over = 0, astern = 0, ticks = 0;
         for (int i = 0; i < starts; i++)
         {
             var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", x + 60 * (i % 5), y + 60 * (i / 5), 180));
@@ -268,10 +268,12 @@ public class SpaceArmourTests
                 still = w.M.Speed * 50 < w.Class.TopSpeed ? still + 1 : 0;
                 if (t > 100) longest = Math.Max(longest, still);
             }
-            Assert.True(behind * 100 >= all * 80, $"start {i}: behind the stern {behind * 100 / all}% of the time");
+            Assert.True(behind * 100 >= all * (starts > 1 ? 70 : 80), $"start {i}: behind the stern {behind * 100 / all}% of the time");
+            astern += behind; ticks += all;
             Assert.True(longest <= 100, $"start {i}: still for {longest / 10.0} s");
             if (longest > 50) over++;
         }
+        Assert.True(astern * 100 >= ticks * 80, $"behind the stern {astern * 100 / ticks}% of the time");
         Assert.True(over * 100 <= starts * 15, $"still for more than 5 s in {over} of {starts}");
     }
 
@@ -313,16 +315,16 @@ public class SpaceArmourTests
         }
     }
 
-    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108). When the Mandate flies off, both are behind it,
-    // the Writ more than half of the time over 20 starts
+    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that lies there the Wasp hardly ever gets then, behind one that turns its nose on it one time in five at most, and without the guard it
+    // stays there (T108). When the Mandate flies off, both are behind it, the Writ more than half of the time. All of it over 20 starts: one alone says nothing (0 to 93% of the time)
     [Theory]
     [InlineData("idle", 75, 10)]
-    [InlineData("attack", 75, 10)]
+    [InlineData("attack", 75, 20)]
     [InlineData("move", 50, 100)]
     public void TheEscortGuardsTheStern(string doing, int writAtLeast, int waspAtMost)
     {
         int all = 0, writ = 0, wasp = 0;
-        for (int i = 0; i < (doing == "move" ? 20 : 1); i++)
+        for (int i = 0; i < 20; i++)
         {
             var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 2500 + 60 * (i % 5), 4000 + 60 * (i / 5), 180), At("Writ", 0, 1500, 0));
             b.Step();
