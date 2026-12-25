@@ -152,6 +152,25 @@ public class SpaceOrderTests
         Assert.InRange(Away(b.Ships[0].Motion, 0, 5 * Km), 0, 25 * M);
     }
 
+    // m7-space-battle T168 (QA-196): a ship that let another one pass says so on its way, and no longer when it has come to its place
+    [Fact]
+    public void WhoHasArrivedIsHeldUpByNobody()
+    {
+        int gaveWay = 0;
+        for (int k = 0; k < 12; k++)
+        {
+            // two that cross: the small one makes way for the big one
+            var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -3 * Km, 0, 90 * Deg), new SpaceStart("Writ", 0, (-2000 - 150 * k) * M, 0));
+            b.Submit(SpaceOrder.Move(0, (3 * Km, 0))); b.Submit(SpaceOrder.Move(1, (0, 2500 * M)));
+            bool waited = false;
+            for (int t = 0; t < 1500; t++) { b.Step(); waited |= b.View(0).Ship(1)!.WaitsFor == 0; }
+            if (waited) gaveWay++;
+            Assert.Equal(0, b.Ships[1].Motion.Speed);
+            Assert.Null(b.View(0).Ship(1)!.WaitsFor);
+        }
+        Assert.True(gaveWay > 0, "nobody let the other one pass");
+    }
+
     // m7-space-battle T75: hemmed in all round a ship says which ship it waits for, and goes when that one is gone
     [Fact]
     public void AShipThatCannotMoveSaysWhatItWaitsFor()

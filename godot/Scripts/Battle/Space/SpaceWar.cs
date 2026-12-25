@@ -22,8 +22,8 @@ public sealed partial class SpaceWar
     public const float ShellSpeed = 1100, ShellLong = 170, FliesOn = 2; // checks G4, G8
 
     public readonly List<Turn> Turns = new();
-    /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third and below a sixth; how it dies.</summary>
-    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
+    /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third, below a quarter and below a sixth; how it dies.</summary>
+    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Leaking, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
     /// <summary>One swing of a turret: when it begins, how long it takes, the way it points then (on the field; zero = back to where it rests) and when it fires (check G1).</summary>
@@ -45,7 +45,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; _leaks = new Leak[n][]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -139,13 +139,23 @@ public sealed partial class SpaceWar
         return (turn, since < 0 || since > 0.8f ? 0 : since < 0.05f ? since / 0.05f : MathF.Pow(1 - (since - 0.05f) / 0.75f, 1.6f));
     }
 
+    /// <summary>A hole that gas shoots out of: where it is on the hull, and which way it blows (both in the ship).</summary>
+    public readonly record struct Leak(Vector3 Local, Vector3 Way);
+    readonly Leak[][] _leaks;
+    /// <summary>Where a ship leaks from the moment its hull is below a quarter: the widest holes that shells have torn into it until then, four at the most, each a good way from the others; without two of them, the places that burn.</summary>
+    public Leak[] Leaks(int i)
+    {
+        if (_leaks[i] != null) return _leaks[i]; float apart = _k[i].Length * 0.15f; var at = new List<Vector3>(); foreach (var w in Wounds[i].Where(w => w.At <= Leaking[i] + 0.05f).OrderByDescending(w => w.Wide).ThenByDescending(w => w.At)) if (at.Count < 4 && at.All(q => Math.Abs(q.Z - w.Local.Z) > apart)) at.Add(w.Local);
+        foreach (var f in Fires[i] ?? []) if (at.Count < 2) at.Add(f); return _leaks[i] = at.Select((q, n) => new Leak(q, new Vector3(Math.Abs(q.X) < _k[i].Size.X * 0.08f ? n % 2 == 0 ? 1 : -1 : Math.Sign(q.X), 0.42f, 0.9f * (H(i * 13 + n, 77) - 0.5f)).Normalized())).ToArray();
+    }
+
     /// <summary>Seconds a dying ship burns before it breaks: Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small.</summary>
     public static float Burns(float length) => length > 1500 ? 20 : length > 600 ? 6 : length > 350 ? 3 : 1.5f;
 
     void Judge(SpaceLog log, int i)
     {
         var f = _f[i]; var k = _k[i]; float below(float part, float found) { if (found is > 0 and < float.PositiveInfinity) return found; for (int t = _judged[i]; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
-        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; int Till(float at) => Wounds[i].Count(w => w.At <= Math.Min(at, 1e6f) + 0.05f); bool breaks = float.IsFinite(Broken[i]); var key = (Till(Hurt[i]), breaks ? Till(Broken[i]) : 0, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
+        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Leaking[i] = below(1 / 4f, Leaking[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; int Till(float at) => Wounds[i].Count(w => w.At <= Math.Min(at, 1e6f) + 0.05f); bool breaks = float.IsFinite(Broken[i]); var key = (Till(Hurt[i]), breaks ? Till(Broken[i]) : 0, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
         // it burns where it was hit: the smoke comes from the wound that took it below two thirds, the fires from that one and from another a good way off
         var by = Wounds[i].Where(w => w.At <= Math.Min(Hurt[i], 1e6f) + 0.05f).ToList(); var first = by.Count > 0 ? by[^1].Local : k.Strike(k.Length * 0.12f, Vector3.Right); var later = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f && Math.Abs(w.Local.Z - first.Z) > k.Length * 0.18f).ToList();
         if (Fires[i] is { } old && !breaks) Fires[i] = [first, old[1], old[2], old[3]]; // the others only burn once it is below a third, and to find places on the hull costs a picture several milliseconds

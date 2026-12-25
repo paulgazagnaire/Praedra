@@ -80,7 +80,7 @@ public sealed class Yard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
+        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach);
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }

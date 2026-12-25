@@ -149,6 +149,29 @@ function on(m, at, F, id) {
 
 const srgb = (c) => { c = Math.min(1, Math.max(0, c)); return Math.round(255 * (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055)); };
 
+// Two faces of different colours in one plane flicker: the graphics chip shows now one, now the other. All 37 hulls of the new battle were searched for that (2026-12-25);
+// where it can be seen, one of the two pieces is moved by a quarter of a metre, into the hull, so that the other one covers it. Each: the box of the piece in model units
+// (x, y, z from and to) and the way it moves. A piece that is no longer there stops the run: then the design has changed and this list has to be looked through again.
+const IN = 0.006, SETTLE = {
+  edict: [[[-29.958, -27.000, 1.617, 1.836, 0.042, 3.858], [0, -IN, 0]], [[-29.958, -29.242, 0.164, 0.532, 7.590, 7.800], [0, 0, -IN]], [[-29.958, -29.242, -0.532, -0.164, -7.800, -7.590], [0, 0, IN]],
+    [[26.708, 29.958, 1.465, 1.782, 3.004, 3.376], [0, -IN, 0]]],
+  subpoena: [[[1.205, 2.195, -0.695, 0.275, -1.813, -1.700], [0, 0, IN]], [[1.205, 2.195, -0.695, 0.275, 1.700, 1.813], [0, 0, -IN]]],
+  mender: [[[-2.827, -2.759, -0.852, -0.784, -1.438, -0.607], [0, -IN, 0]], [[-3.319, -3.250, -0.852, -0.784, -1.438, -0.607], [0, -IN, 0]]],
+};
+function settle(id, parts) {
+  const list = battle && SETTLE[id]; if (!list) return parts; const found = list.map(() => 0);
+  for (const { pos } of parts) {
+    const at = new Map(), up = [], root = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x; }, own = new Int32Array(pos.length / 3);
+    for (let i = 0; i < pos.length; i += 3) { const k = [0, 1, 2].map((j) => Math.round(pos[i + j] * 2000)).join(); if (!at.has(k)) { at.set(k, up.length); up.push(up.length); } own[i / 3] = at.get(k); }
+    for (let t = 0; t < own.length; t += 3) { up[root(own[t + 1])] = root(own[t]); up[root(own[t + 2])] = root(own[t]); }
+    const box = new Map();
+    for (let i = 0; i < own.length; i++) { const r = root(own[i]); let b = box.get(r); if (!b) box.set(r, (b = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9])); for (let k = 0; k < 3; k++) { const v = pos[3 * i + k]; if (v < b[2 * k]) b[2 * k] = v; if (v > b[2 * k + 1]) b[2 * k + 1] = v; } }
+    const move = new Map(); for (const [r, b] of box) list.forEach(([want, by], n) => { if (want.every((w, k) => Math.abs(w - b[k]) < 0.003)) { found[n]++; move.set(r, by); } });
+    if (move.size) for (let i = 0; i < own.length; i++) { const by = move.get(root(own[i])); if (by) for (let k = 0; k < 3; k++) pos[3 * i + k] += by[k]; }
+  }
+  if (found.some((n) => n !== 1)) throw new Error(`${id}: the pieces of SETTLE were found ${found} times, each should be there once`); return parts;
+}
+
 // one part: merge parts of the same kind, quantise, share corners with the same position and colour
 function pack(kind, list, shipLen) {
   let n = 0; list.forEach((p) => (n += p.pos.length)); const pos = new Float64Array(n), col = new Float64Array(n); let o = 0;
@@ -208,7 +231,7 @@ let drift = 0;
 if (!check) fs.mkdirSync(OUT, { recursive: true });
 for (const c of classes) {
   if (!c.id) { index.classes.push({ class: c.cls, side: c.side, kind: c.kind, model: null, standIn: true, note: c.loreSource }); continue; }
-  const parts = build(c.id);
+  const parts = settle(c.id, build(c.id));
   // metres per unit: capitals are all built at 45 m a unit; fighters and drones are built at their own working scales, so they
   // are sized to their lore length (over the whole craft, guns included)
   let probe = write(c.id, 1, parts), mpu = c.kind === 'capital' ? CAPITAL_M_PER_UNIT : c.lore / probe.size[0];
