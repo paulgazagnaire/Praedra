@@ -1,6 +1,6 @@
 id,name,line,ground,side,attacker,hand,collective,number,source
 five-wasps,Five Wasps,"The Rake ahead of you, the Wasps behind.",five-wasps,hand,collective,,,0,"65-first-fight-without-fighters.md, C5"
-two-lamps,Two Lamps,"Two of yours, three of them, and gas to hide in.",shallows,hand,collective,Decree(Sickle Thresher)+Writ,Grudge(Fang)+Dodger*2,1,"75-computer-admiral.md, B; marks: sim space admirals --fights all"
+two-lamps,Two Lamps,"Two of yours, three of them, and gas to hide in.",shallows,hand,hand,Decree(Sickle Thresher)+Writ,Grudge(Fang)+Dodger*2,1,"75-computer-admiral.md, B; marks: sim space admirals --fights all"
 no-cover,Nowhere to Hide,"Open space over a city. Distance and facing decide.",night,hand,hand,Decree II(Sickle Thresher)+Injunction(Sickle)+Writ,Ark(Fang Ox*2)+Shiv+Dodger,1,"75-computer-admiral.md, B; marks: sim space admirals --fights all"
 river-of-stone,River of Stone,"A river of stones between you. Who crosses first, bleeds first.",rings,hand,collective,Mandate(Sickle*3 Thresher*3)+Statute(Sickle)+Warrant,Rake+Mender(Fang Ox)+Wasp*2,1,"75-computer-admiral.md, B; marks: sim space admirals --fights all"
 the-convoy,The Convoy,"Two troop ships are with you. Keep them behind the big rocks.",belt,hand,collective,Mandate(Sickle*3 Thresher*3)+Warrant*2+Bond+Bond II,Rake+Grudge(Fang)+Dodger*2+Wasp,1,"75-computer-admiral.md, B; marks: sim space admirals --fights all"
