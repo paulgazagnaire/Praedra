@@ -68,7 +68,7 @@ jobs:
           { echo "visit=$visit"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
       - name: the AI games do not fight the space battle
         run: |
-          others=$(grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v -e '^core/SpaceBattle/' -e '^core/Battle/BattleModule\.cs$') || true
+          others=$(grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v -e '^core/SpaceBattle/' -e '^core/Battle/BattleModule\.cs$' -e '^core/Battle/BattleModule\.Space\.cs$') || true
           if [ -n "$others" ] || ! grep -q 'BattleRuleset Ruleset { get; init; } = BattleRuleset\.New;' core/Battle/BattleParams.cs; then
             echo "$others"; echo "The campaign uses core/SpaceBattle now without anybody asking for it: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
 
@@ -82,7 +82,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build Praedra.sln -c Release
-      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~CampaignBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~CampaignBattle|FullyQualifiedName~CampaignDay|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
 
   test:
     needs: scope
