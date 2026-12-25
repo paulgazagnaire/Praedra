@@ -50,6 +50,8 @@ public sealed class SpacePreview
     public int LeavesAt { get; internal set; } = -1;
     /// <summary>The tick in which the front would take the ship out of the battle on this way; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
     public int FrontAt { get; internal set; } = -1;
+    /// <summary>A formation: the enemy under whose guns this ship would come together with the others, as things stand; -1 = nobody's. rule: m7-space-battle §25.7</summary>
+    public int FormsUnder { get; internal set; } = -1;
     /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
     public JumpHold JumpHeld { get; internal set; }
     /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
@@ -158,6 +160,7 @@ public sealed partial class SpaceBattle
         p.InRangeAt = o.Kind == SpaceOrderKind.Attack && !p.Waits ? InRangeAt(s, _ships[o.Target], p.Plan) : -1;
         p.LeavesAt = LeavesAt(s);
         p.FrontAt = FrontAt(s);
+        p.FormsUnder = FormsUnder(real, o);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
         p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
