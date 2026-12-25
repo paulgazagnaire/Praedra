@@ -64,6 +64,9 @@ public sealed partial class SpaceLog
     }
     Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
 
+    /// <summary>How a squadron will probably fly on: on along its bend, that opens.</summary>
+    public IEnumerable<Row> Ahead(int craft) { var r = Rows[craft][^1]; if (!r.There) yield break; for (int n = 0; n < Guess; n++) { r = On(r) with { Speed = r.Speed.Rotated(Vector3.Up, -Mathf.DegToRad(r.Swing * Tick)), Swing = r.Swing * 0.93f }; yield return r; } }
+
     /// <summary>How a ship will probably fly on: its own plan if the Hand knows it, or straight ahead.</summary>
     public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
     {
@@ -90,6 +93,8 @@ public sealed partial class SpaceLog
             case Rules.ShieldChanged e: Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e: Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: Deaths.Add((t, e.Ship)); break;
+            case Rules.FieldChanged e: Fields.Add((t, e.Ship, e.On)); break;
+            case Rules.BeamChanged e: Beams.Add((t, e.Ship, e.Target, Enum.Parse<Grip>(e.What.ToString()))); break;
         }
     }
 }

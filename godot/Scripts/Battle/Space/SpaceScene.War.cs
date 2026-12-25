@@ -53,7 +53,7 @@ public partial class SpaceScene
     IEnumerable<ShaderMaterial> Hulls => _all.Select(q => q.Hull).Concat(_wreckage.SelectMany(w => w.Hull));
 
     /// <summary>A battle that is being fought: the log has one tick more.</summary>
-    public void Grow() => _war.Grow(_log);
+    public void Grow() { for (int i = _log.Ships.Length; i < _log.Units.Length; i++) _flights[i].Grow(_log.Rows[i][^1], _log.Ahead(i)); _war.Grow(_log); _sorties?.Grow(); }
 
     void War(float t)
     {
@@ -87,7 +87,7 @@ public partial class SpaceScene
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(r.From, p, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.35f + 0.25f * gone + 0.35f * Math.Max(0, hang)); }
             if (dim > 0 && fade > 0) { Fx.Streak(p - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at), p, 2.3f * big, 5.2f * big, Hot * fade); Fx.Glow(p - d * 11 * big, 38 * big, new Vector3(0.55f, 0.55f, 0.50f) * fade, 0.5f, 0); }
-            if (hang < 0) continue; var foe = Ships[s.At];
+            if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); continue; }
             if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed); continue; }
@@ -127,7 +127,7 @@ public partial class SpaceScene
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
             var r = turn.Rounds[shell];
-            if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To, shell); continue; } if (age > 0.6f) continue; var foe = Ships[s.At]; float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age), shell);
+            if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To, shell); continue; } if (age > 0.6f) continue; if (_log.IsCraft(s.At)) { Struck(turn, r, turn.Way, age, 8); continue; } var foe = Ships[s.At]; float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age), shell);
             // sparks jump over the hull around the spot
             for (int i = 0; i < 5; i++)
             {
@@ -148,7 +148,7 @@ public partial class SpaceScene
             var r = turn.Rounds[i]; float since = t - r.Leaves; if (since < 0) break; var line = r.To - r.From; float far = line.Length(), speed = far / Math.Max(1e-3f, r.Lands - r.Leaves); var d = line / far;
             if (i == 0 && since < 0.15f && seen) Say("flash", turn, r.From); if (seen && since < 0.034f) { float k = 0.45f + 0.55f * H(r.Seed, 3); if (Parts.FireLight) Field.Light(r.From, new Vector3(1, 0.95f, 0.8f) * 0.9f * k, 170); Fx.Glow(r.From, 14 + 12 * k, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(r.From, r.From + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
             if (t < r.Ends) { float at = since * speed; if (at > 4) Slug(r.From + d * at, d, Math.Min(SpaceWar.SlugLong, at), r.Ends > r.Lands ? Math.Clamp((r.Ends - t) / 0.1f, 0, 1) : 1); continue; }
-            float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 1.5f) continue; float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
+            float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 1.5f) continue; if (_log.IsCraft(s.At)) { if (i % 3 == 0) Struck(turn, r, d, hit, 4); continue; } float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
             var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q);
             switch (turn.Stream.End)
             {
@@ -162,6 +162,13 @@ public partial class SpaceScene
             }
             Fade(1);
         }
+    }
+
+    /// <summary>What a shell or a slug strikes out of a fighter: sparks that stay with it, pale on its shield, yellow on its hull.</summary>
+    void Struck(SpaceWar.Turn turn, SpaceWar.Round r, Vector3 d, float age, int many)
+    {
+        var s = turn.Shot; if (age > 0.45f || !_war.Known(s.At, r.Lands)) return; var f = _flights[s.At]; float t = Math.Min(r.Lands + age, f.Dead); var q = f.Pose(t) * r.Local; if (age < 0.2f) Say("impact", turn, q);
+        bool shield = s.End is SpaceLog.End.Shield or SpaceLog.End.Bounced; Sparks(q, d, age, r.Seed, shield ? new Vector3(1.6f, 2.4f, 3.0f) : new Vector3(3.6f, 2.9f, 1.7f), many, shield ? 0 : 0.6f);
     }
 
     /// <summary>What a slug strikes out of a hull: a flash, sparks that fly back the way it came, and soot.</summary>
