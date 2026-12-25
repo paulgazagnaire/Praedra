@@ -41,6 +41,11 @@ public sealed class SpacePreview
     public bool TooSlow { get; internal set; }
     /// <summary>The ship will wait out of reach until the target's shield is down, as <see cref="ShipView.Waits"/> says when the order runs. rule: m7-space-battle §19.6</summary>
     public bool Waits { get; internal set; }
+    /// <summary>
+    /// Attack: the tick in which the target comes within reach of this ship's guns, as far as its side can tell where that one goes; now when it is; -1 while the way there is not laid out, and
+    /// for a ship that waits out of reach. For several ships: who comes first, and who last. rule: m7-space-battle §17.3
+    /// </summary>
+    public int InRangeAt { get; internal set; } = -1;
     /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; internal set; } = -1;
     /// <summary>The tick in which the front would take the ship out of the battle on this way; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
@@ -150,12 +155,31 @@ public sealed partial class SpaceBattle
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
         p.Waits = o.Kind == SpaceOrderKind.Attack && WouldWait(s.Id, o.Target);
+        p.InRangeAt = o.Kind == SpaceOrderKind.Attack && !p.Waits ? InRangeAt(s, _ships[o.Target], p.Plan) : -1;
         p.LeavesAt = LeavesAt(s);
         p.FrontAt = FrontAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
         p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
+    }
+
+    /// <summary>Flies the way shown ahead: when is the target within reach of the longest gun that hurts it, or of the longest one when none does. rule: m7-space-battle §17.3</summary>
+    private int InRangeAt(SpaceShip s, SpaceShip t, Plan? way)
+    {
+        var guns = s.Class.Batteries.Where(b => Good(s, b, t) > 1).DefaultIfEmpty(s.Class.Batteries.MaxBy(b => b.ReachMm)).ToList();
+        if (guns[0] == null) return -1;
+        long reach = guns.Max(b => b!.ReachMm);
+        if (Gap(s.Class, s.M, t.Class, t.M) <= reach) return _done;
+        if (way == null) return -1;
+        var goes = AsSeenBy(s, t);
+        for (int k = Math.Max(0, _done - way.Start); k < way.Frames.Length; k += HoldLookStep)
+            if (Gap(s.Class, way.Frames[k].M, t.Class, goes.At(way.Start + k + 1 - _done)) <= reach) return way.Start + k + 1;
+        // the way in ends before that and brakes; in flight the way round is laid on before it does: as if it flew on as fast as it does then
+        long most = way.Frames.Max(f => f.M.Speed);
+        int last = Array.FindLastIndex(way.Frames, f => f.M.Speed * 10 >= most * 9);
+        if (most == 0 || way.Start + last < _done) return -1;
+        return way.Start + last + 1 + (int)((Gap(s.Class, way.Frames[last].M, t.Class, goes.At(way.Start + last + 1 - _done)) - reach) * 1000 / way.Frames[last].M.Speed);
     }
 
     /// <summary>
