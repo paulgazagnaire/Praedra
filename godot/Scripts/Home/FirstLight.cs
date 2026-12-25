@@ -24,14 +24,14 @@ public partial class FirstLight : DotPicture
     static readonly Place[] Places = [new("Mandate", new(90, 52, -950), new(-132, -8), 0, 31, true), new("Writ", new(-1300, -60, -3600), new(-124, -4), 12, 47, false), new("Writ", new(2330, 777, -3600), new(-124, -4), 12, 39, false)];
 
     sealed record Ship(Place Place, SpaceShips.Kind Kind, Node3D Node, ShaderMaterial[] Burners);
-    readonly List<Ship> _ships = new(); ShaderMaterial _sky, _ropes; SpaceFx _fx; ImageTexture _name; Node3D _globe; Basis _lies;
+    readonly List<Ship> _ships = new(); ShaderMaterial _sky, _lifts; SpaceFx _fx; ImageTexture _name; Node3D _globe; Basis _lies;
     static (ImageTexture Avenues, ImageTexture Ground)? _charter; static ArrayMesh _ring, _rope; static SpaceForm _head; // kept: the way back to the home screen is short
 
     static Vector3 Light(string hex) { var c = new Color(hex).SrgbToLinear(); return new(c.R, c.G, c.B); }
 
     protected override void Shaders()
     {
-        foreach (string s in new[] { "space_hull", "space_lit", "space_fx", "Maps/charter_cable" }) SpaceLook.Shader(s); SpaceLook.Shader("space_hull", "NO_SHADE"); foreach (string s in new[] { "Maps/charter_ring", "Maps/charter_hull" }) SpaceLook.Shader(s, "NO_DOTS");
+        foreach (string s in new[] { "space_hull", "space_lit", "space_fx" }) SpaceLook.Shader(s); SpaceLook.Shader("space_hull", "NO_SHADE"); foreach (string s in new[] { "Maps/charter_ring", "Maps/charter_hull" }) SpaceLook.Shader(s, "NO_DOTS");
     }
 
     protected override void Prepare()
@@ -45,7 +45,7 @@ public partial class FirstLight : DotPicture
     {
         World.AddChild(Air(0.5f)); World.AddChild(new Camera3D { Near = 20, Far = 60000, Fov = 50, Current = true, Basis = Basis.FromEuler(new Vector3(0, 0, Mathf.DegToRad(5))) });
         float fills = Mathf.DegToRad(Fills), dip = fills - Mathf.DegToRad(Edge), right = Mathf.DegToRad(SunRight), high = Mathf.DegToRad(SunHigh); var middle = new Vector3(0, -MathF.Sin(dip), -MathF.Cos(dip)) * (CharterGlobe.Radius / MathF.Sin(fills));
-        _sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Home/first_light.gdshader") }; _sky.Put("avenue_map", _charter.Value.Avenues); _sky.Put("ground_map", _charter.Value.Ground); _sky.Put("gas_map", SpaceLook.GasMap);
+        _sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Home/first_light.gdshader"), RenderPriority = -100 }; /* before the lifts, which leave no depth */ _sky.Put("avenue_map", _charter.Value.Avenues); _sky.Put("ground_map", _charter.Value.Ground); _sky.Put("gas_map", SpaceLook.GasMap);
         _sky.Put("belt", Mathf.DegToRad(CharterGlobe.Belt)); _sky.Put("radius", CharterGlobe.Radius); _sky.Put("middle", middle); _sky.Put("sun_at", new Vector3(MathF.Sin(right) * MathF.Cos(high), MathF.Sin(high), -MathF.Cos(right) * MathF.Cos(high)));
         World.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _sky, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(Vector3.One * -1e6f, Vector3.One * 2e6f) });
         BuildRing(middle);
@@ -67,11 +67,11 @@ public partial class FirstLight : DotPicture
         var up = -middle.Normalized(); float way = Mathf.DegToRad(Way), beside = Mathf.DegToRad(Beside); var there = new Vector3(MathF.Sin(way), 0, -MathF.Cos(way)); there = (there - up * there.Dot(up)).Normalized(); // the direction, flat on the ground
         var near = up * MathF.Cos(beside) + there * MathF.Sin(beside); var pole = up * MathF.Sin(beside) - there * MathF.Cos(beside); _lies = new Basis(near, pole, near.Cross(pole)); World.AddChild(_globe = new Node3D { Position = middle * 1000 });
         void Far(GeometryInstance3D n, ShaderMaterial skin) { n.MaterialOverride = skin; n.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; n.IgnoreOcclusionCulling = true; n.CustomAabb = new Aabb(Vector3.One * -9e5f, Vector3.One * 18e5f); _globe.AddChild(n); }
-        ShaderMaterial Skin(Shader shader, int order, Vector3 sun, float shadow = 1) { var m = new ShaderMaterial { Shader = shader, RenderPriority = order }; m.Put("middle", middle); m.Put("radius", CharterGlobe.Radius); m.Put("day_from", KeyWay); m.Put("sun_dir", KeyWay); m.Put("sun_colour", sun); m.Put("sky_light", new Vector3(0.050f, 0.062f, 0.084f) * shadow); m.Put("dot_size", 1f); return m; }
+        ShaderMaterial Skin(string shader, int order, float shadow) { var m = new ShaderMaterial { Shader = SpaceLook.Shader(shader, "NO_DOTS"), RenderPriority = order }; m.Put("middle", middle); m.Put("radius", CharterGlobe.Radius); m.Put("day_from", KeyWay); m.Put("sun_dir", KeyWay); m.Put("sun_colour", Light("fff2e0") * 4.5f); m.Put("sky_light", new Vector3(0.050f, 0.062f, 0.084f) * shadow); m.Put("dot_size", 1f); return m; }
         MultiMesh Row(Mesh mesh, Func<Vector3, float, Transform3D> at) { var m = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = mesh, InstanceCount = Lifts }; for (int i = 0; i < Lifts; i++) { float w = i * Mathf.Tau / Lifts; m.SetInstanceTransform(i, at(new Vector3(MathF.Cos(w), 0, MathF.Sin(w)), w)); } return m; }
-        var sun = Light("fff2e0") * 4.5f; var ring = Skin(SpaceLook.Shader("Maps/charter_ring", "NO_DOTS"), -84, sun); ring.Put("grain", SpaceLook.Noise); Far(new MeshInstance3D { Mesh = _ring }, ring);
-        Far(new MultiMeshInstance3D { Multimesh = Row(_head.Mesh, (u, _) => new Transform3D(new Basis(Vector3.Up, u, Vector3.Up.Cross(u)).Scaled(Vector3.One * RingThin), u * Charter.RingHigh)) }, Skin(SpaceLook.Shader("Maps/charter_hull", "NO_DOTS"), -83, sun, 5));
-        _ropes = Skin(SpaceLook.Shader("Maps/charter_cable"), -85, new Vector3(5, 4.5f, 3.6f)); _ropes.Put("hidden", 1f); _ropes.Put("wide", 60f); Far(new MultiMeshInstance3D { Multimesh = Row(_rope, (_, w) => new Transform3D(new Basis(Vector3.Up, -w), Vector3.Zero)) }, _ropes);
+        var ring = Skin("Maps/charter_ring", -84, 1); ring.Put("grain", SpaceLook.Noise); Far(new MeshInstance3D { Mesh = _ring }, ring);
+        Far(new MultiMeshInstance3D { Multimesh = Row(_head.Mesh, (u, _) => new Transform3D(new Basis(Vector3.Up, u, Vector3.Up.Cross(u)).Scaled(Vector3.One * RingThin), u * Charter.RingHigh)) }, Skin("Maps/charter_hull", -83, 5));
+        _lifts = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Home/lift.gdshader"), RenderPriority = -85 }; _lifts.Put("middle", middle); _lifts.Put("radius", CharterGlobe.Radius); Far(new MultiMeshInstance3D { Multimesh = Row(_rope, (_, w) => new Transform3D(new Basis(Vector3.Up, -w), Vector3.Zero)) }, _lifts);
     }
 
     ShaderMaterial Burner(float seed)
@@ -91,7 +91,7 @@ public partial class FirstLight : DotPicture
 
     protected override void Move(float seconds)
     {
-        var lies = _lies * new Basis(Vector3.Up, Mathf.DegToRad(Turns * Clock)); _globe.Basis = lies.Scaled(Vector3.One * (RingHigh * 1000 / Charter.RingHigh)); _sky.Put("turn", lies.Transposed()); _sky.Put("now", Clock); _ropes.Put("now", Clock); _fx.Begin(Clock + 3);
+        var lies = _lies * new Basis(Vector3.Up, Mathf.DegToRad(Turns * Clock)); _globe.Basis = lies.Scaled(Vector3.One * (RingHigh * 1000 / Charter.RingHigh)); _sky.Put("turn", lies.Transposed()); _sky.Put("now", Clock); _lifts.Put("now", Clock); _fx.Begin(Clock + 3);
         foreach (var s in _ships)
         {
             var p = s.Place; float turn = Clock * Mathf.Tau / p.Slow; var basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(p.Look.Y), Mathf.DegToRad(p.Look.X), Mathf.DegToRad(0.6f * MathF.Sin(turn * 0.7f)))); s.Node.Transform = new Transform3D(basis, p.At + Vector3.Up * (p.Bobs * MathF.Sin(turn))); Burn(s, -basis.Z);
