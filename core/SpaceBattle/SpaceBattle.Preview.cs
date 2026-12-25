@@ -216,7 +216,8 @@ public sealed partial class SpaceBattle
             s.Plan = p.Plan; s.PlannedTo = p.PlannedTo; s.Attack = p.Attack; s.Threat = p.Threat; s.ThreatSince = p.ThreatSince; s.LookAt = Math.Max(p.LookAt, Tick + ThinkTicks);
         }
         else if (!FliesAgain(s, p.Plan.Pieces)) { s.Plan = old; s.Search = null; return false; }
-        shown.Given = true;
+        shown.Given = true; s.PlanFor = s.Order;
+        if (s.Plan!.Bold && s.Order!.Kind == SpaceOrderKind.Attack) s.DodgeAt = Tick + BoldTicks; // as for one that it finds by itself. rule: m7-space-battle §10.12
         Tell(new PlanMade(Tick, s.Id, PlanReason.Order, s.Plan!), Own(s));
         return true;
     }

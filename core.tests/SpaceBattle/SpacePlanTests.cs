@@ -362,14 +362,25 @@ public class SpacePlanTests
         foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
         for (int t = 0; t < 600; t++) b.Step(); // short of first contact
         var none = new List<string>();
+        int again = 0;
         for (int n = 0; n < 96; n++)
         {
             var o = OrdersFor(n % 4)[n / 4 % 6];
+            var (now, was) = (b.Ships[o.Ship].CurrentOrder, b.Ships[o.Ship].CurrentPlan);
+            bool same = o.Kind == SpaceOrderKind.Attack && was != null && now is { Kind: SpaceOrderKind.Attack } && (now.Target, now.Manner) == (o.Target, o.Manner);
             var shown = b.Preview(o);
             for (int k = 0; k < 400 && shown!.Searching; k++) shown = b.Preview(o, shown);
             Assert.False(shown!.Searching);
             b.DrainEvents();
             b.Submit(o with { Shown = shown }); b.Step();
+            if (same)
+            {
+                // the same attack again changes nothing: the flight it is on is shown, and goes on. rule: §10.12
+                Assert.Equal(was!.Mark, shown.Plan!.Mark);
+                Assert.DoesNotContain(b.DrainEvents().OfType<PlanMade>(), e => e.Ship == o.Ship && e.Why == PlanReason.Order);
+                again++;
+                continue;
+            }
             if (shown.Plan is not { } plan)
             {
                 // an attack may have no way to its target for now: nothing was shown, and none is flown
@@ -385,6 +396,7 @@ public class SpacePlanTests
             Assert.Null(b.Ships[o.Ship].CurrentOrder!.Shown);
             for (int t = 0; t < 5; t++) b.Step();
         }
+        Assert.True(again > 0); // some of the ships have that very order already
         Assert.True(none.Count <= 4, string.Join("; ", none)); // of 32 attacks; the target is behind a slow Mandate, and it has to turn first
     }
 

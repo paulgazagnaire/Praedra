@@ -15,22 +15,43 @@ internal sealed partial class Planner
     private const int SoonerShellTicks = 50;   // clearly better: the first shell so much sooner
     private const int MoreShellsPercent = 125; // or a quarter more fire
     private const int NextTicks = 200;         // in the next 20 s
+    private const int DeepPercent = 82;        // of the longest reach of its target: who waits and is nearer than that goes out by the way it has begun
 
     /// <summary>
     /// Another way than the one it is on, and not clearly better: the first shell 5 s sooner, or a quarter more fire in the next 20 s, with the turn that is already made counted for
-    /// the way it is on. One that waits out of reach for a shield to fall (§19.6) flies there and back all the time and is not meant. rule: m7-space-battle §10.12
+    /// the way it is on. One that waits out of reach for a shield to fall (§19.6) flies there and back all the time: it is only held to its way out. rule: m7-space-battle §10.12
     /// </summary>
     private bool ForLittle(Search s, Frame[]? before, bool astern, bool toPlace)
     {
-        if (s.Q.Begun is not { } on || on.Kind == PostKind.Waiting || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
+        if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
+        if (on.Kind == PostKind.Astern && on.Plan.Frames.Length < EscortTicks(s.Attack)) return false; // something cuts it short: it is flown only until a whole way round turns up. rule: §8 (Escort)
+        int lead = before?.Length ?? 0;
+        Motion Now(int k) => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M;
+        if (on.Kind == PostKind.Waiting) return s.Kept = GetsOut(s, on, Now, lead + _frames.Count);
         s.Kept = true;
         if (on.Turned) return true;
         if (Leaves(s, on)) { s.Kept = false; return false; }
-        if (s.Target == null) return (before?.Length ?? 0) + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
+        if (s.Target == null) return lead + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
         var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
-        int lead = before?.Length ?? 0;
-        var (now, more) = Shoots(s, k => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M, lead + _frames.Count);
+        var (now, more) = Shoots(s, Now, lead + _frames.Count);
         return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
+    }
+
+    /// <summary>The shield has mended while it is near: it gets out of reach by the way it has begun, unless another one is out 5 s sooner. rule: m7-space-battle §10.12, §19.6</summary>
+    private static bool GetsOut(Search s, Begun on, Func<int, Motion> now, int ticks)
+    {
+        if (s.Target is not { } target) return false;
+        long reach = target.Class.LongReachMm;
+        var (m0, t0) = (s.Q.From, target.At(0));
+        if (SpaceMath.Length(m0.Xmm - t0.Xmm, m0.Ymm - t0.Ymm) * 100 > reach * DeepPercent) return false; // at the rim it comes and goes as it likes
+        int was = OutAfter(k => on.Plan.Frames[on.From + k].M, on.Plan.Frames.Length - on.From);
+        return was >= 0 && OutAfter(now, ticks) is var soon && (soon < 0 || soon + SoonerShellTicks > was);
+
+        int OutAfter(Func<int, Motion> at, int all)
+        {
+            for (int k = 0; k < all; k += 5) if (at(k) is var m && target.At(k) is var t && SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) > reach) return k;
+            return -1;
+        }
     }
 
     /// <summary>
