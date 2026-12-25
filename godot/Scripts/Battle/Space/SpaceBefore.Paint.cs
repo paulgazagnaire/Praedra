@@ -105,8 +105,8 @@ public partial class SpaceBefore
 
     void Middle(SpacePage.Place place)
     {
-        int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
-        if (_charts.TryGetValue((map.Id, true), out var chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
+        bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
+        if (_charts.TryGetValue((map.Id, true, vast), out var chart) || _charts.TryGetValue((map.Id, true, !vast), out chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
         Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted);
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
@@ -114,7 +114,7 @@ public partial class SpaceBefore
         int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
-            if (_charts.TryGetValue((id, false), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
+            if (_charts.TryGetValue((id, false, false), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
             if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, Mid, TinyTop - 24, White);
         }
     }

@@ -75,27 +75,29 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true), out var chart)) SpaceLoading.Painted = (_now.Place, ChartSize, chart); Fight?.Invoke(_now);
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast), out var chart)) SpaceLoading.Painted = (_now.Place, ChartSize, chart); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
 
-    readonly Dictionary<(string Id, bool Big), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, Sheet Sheet)> _drawn = new(); bool _drawing;
+    readonly Dictionary<(string Id, bool Big, bool Wide), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, bool Wide, Sheet Sheet)> _drawn = new(); bool _drawing;
     /// <summary>Pixels of the screen for a point of the page.</summary>
     float Per => Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X);
     int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per));
     /// <summary>One point of a chart is so many whole pixels of the screen, so that all its dots are alike; and so many points of a chart make a point of the page.</summary>
     int Unit => Math.Max(1, Mathf.RoundToInt(Per)); float Fine => Per / Unit;
+    /// <summary>An Edict is in one of the fleets: the battle has the wide field, and so has the big chart. rule: m7-space-battle §20.2</summary>
+    bool Vast => _grounds.TryGetValue(_now.Place, out var g) && g.For(_now.Fleets, _data).IsWide;
     /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
     void Charts()
     {
         int want = Mathf.RoundToInt(ChartSize * Per); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); } if (_drawing || _grounds.Count == 0) return;
-        var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true)).Take(1).Concat(_places.Select(p => (p.Id, Big: false))).Concat(Near().Select(p => (Id: p, Big: true))).Where(q => !_charts.ContainsKey((q.Id, q.Big))).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
+        bool vast = Vast; var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true, Wide: vast)).Take(1).Concat(_places.Select(p => (p.Id, Big: false, Wide: false))).Concat(Near().Select(p => (Id: p, Big: true, Wide: vast))).Where(q => !_charts.ContainsKey(q)).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
         _drawing = true; float fine = Fine, radius = ChartSize / 2 * fine; int side = Mathf.CeilToInt(ChartSize * Spread * fine), small = Mathf.CeilToInt(Tiny * fine), dot = Math.Max(1, Mathf.RoundToInt(2 * fine)); var corner = ChartMid - Vector2.One * (ChartSize * Spread / 2);
         SpaceChart.Quiet[] quiet = Still().Select(q => new SpaceChart.Quiet(new Rect2((q.At.Position - corner) * fine, q.At.Size * fine), q.Fade * fine)).ToArray();
         Task.Run(() =>
         {
-            foreach (var (id, large) in todo) _drawn.Enqueue((want, id, large, large ? SpaceChart.Paint(_page.Of(id), _grounds[id], new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet)
+            foreach (var (id, large, open) in todo) _drawn.Enqueue((want, id, large, open, large ? SpaceChart.Paint(_page.Of(id), open ? _grounds[id].Wide : _grounds[id], new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet)
                 : SpaceChart.Arrows(SpaceChart.Paint(_page.Of(id), _grounds[id], new Vector2I(small, small), Vector2.One * (small / 2f), small / 2f - 1, 1, 0), _grounds[id], small / 2f - 1)));
         }).ContinueWith(t => { if (t.IsFaulted) GD.PushError(t.Exception.ToString()); _drawing = false; });
     }
@@ -104,13 +106,13 @@ public partial class SpaceBefore : Control
     /// <summary>Where words stand near the big chart: there it stays dark.</summary>
     IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 372, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
     /// <summary>For the checks: every small chart hangs, and the big one of this place.</summary>
-    public bool Drawn => _charts.ContainsKey((_now.Place, true)) && _places.All(p => _charts.ContainsKey((p.Id, false)));
+    public bool Drawn => _charts.ContainsKey((_now.Place, true, Vast)) && _places.All(p => _charts.ContainsKey((p.Id, false, false)));
     /// <summary>The places the arrows lead to next.</summary>
     IEnumerable<string> Near() { int i = Array.FindIndex(_places, p => p.Id == _now.Place); return new[] { 1, _places.Length - 1 }.Select(k => _places[(i + k) % _places.Length].Id); }
 
     float _asked; public override void _Process(double delta)
     {
-        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big)] = one.Sheet.Texture(); QueueRedraw(); }
+        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide)] = one.Sheet.Texture(); QueueRedraw(); }
         if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 

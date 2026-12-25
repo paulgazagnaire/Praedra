@@ -67,7 +67,7 @@ Missions (m5-missions):
 
 `design/space-class-words.csv`: one line for each class, what it is good at and where it is weak, as the battle screen shows it for an enemy (70-the-battle-screen, B6). Whoever changes a ship changes its line. Godot only.
 
-`design/space-maps/<id>.csv` is one place of the space battle each (m7-space-battle §20): field, rocks, their looks, gas, and the rows `side` 0 and 1, where the middle of each fleet starts and where its bows point. The same columns as `space-scenes.csv`, no ships; every file of the folder is a place in the game, `scene` is the file's own name.
+`design/space-maps/<id>.csv` is one place of the space battle each (m7-space-battle §20): field, rocks, their looks, gas, and the rows `side` 0 and 1, where the middle of each fleet starts and where its bows point. A row `wide` puts one rock elsewhere in the 22 km field of an Edict, in metres of that field; the 15 km field does not change. The same columns as `space-scenes.csv`, no ships; every file of the folder is a place in the game, `scene` is the file's own name.
 
 `design/space-page.csv` (kind, id, words, ground, against, gas, solid, source) is what the page before the new battle says and shows: for each place one plain line of at most ten words and the four colours of its chart (the ground, the one against it, thick gas, solid things), for each ship class and each squadron one line for the player. Screens only; no rule reads it.
 
