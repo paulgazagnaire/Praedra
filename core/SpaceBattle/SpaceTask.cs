@@ -27,8 +27,8 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     private const int SecondTicks = 10; // rule: m7-space-battle §1.1
 
     /// <summary>
-    /// The task of a row of <see cref="SpaceFight.File"/> for the ships of this scene: <c>escort: Bond+Bond II after 210 s</c>, <c>escort: Homeward</c>, <c>raid: Tender home 50</c>; null when there
-    /// is none. All ships of these classes count.
+    /// The task of a row of <see cref="SpaceFight.File"/> for the ships of this scene: <c>escort: Bond+Bond II after 210 s</c>, <c>raid: Tender home 50</c>; null when there is none.
+    /// All ships of these classes count.
     /// </summary>
     internal static SpaceTask? Of(string words, SpaceScene scene, SpaceData data, string name)
     {
@@ -41,11 +41,11 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
         if (classes.FirstOrDefault(c => !ships.Any(i => scene.Ships[i].Class == c)) is { } missing) throw new DataLoadException($"{SpaceFight.File}: '{name}' has no '{missing}' for its task.");
         int side = data[scene.Ships[ships[0]].Class].Side;
         if (ships.Any(i => data[scene.Ships[i].Class].Side != side)) throw new DataLoadException($"{SpaceFight.File}: the task of '{name}' is about ships of both sides.");
-        int n = m.Groups["n"].Success ? int.Parse(m.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture) : 0;
+        int n = int.Parse(m.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
         return raid ? new SpaceTask(SpaceTaskKind.Raid, side, ships, NeverTicks, n) : new SpaceTask(SpaceTaskKind.Escort, side, ships, n * SecondTicks);
     }
 
-    [GeneratedRegex(@"^escort: (?<ships>.+?)( after (?<n>[0-9]{1,4}) s)?$")]
+    [GeneratedRegex(@"^escort: (?<ships>.+) after (?<n>[0-9]{1,4}) s$")]
     private static partial Regex Escort();
 
     [GeneratedRegex(@"^raid: (?<ships>.+) home (?<n>[0-9]{1,2})$")]
