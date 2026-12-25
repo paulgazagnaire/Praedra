@@ -29,8 +29,8 @@ public sealed class SpaceHost : IDisposable
     /// <summary>A computer that leads the player's ships too, for the checks: null as long as the player leads them.</summary>
     public ISpaceCommander Mine { get => Volatile.Read(ref _mine); set => Volatile.Write(ref _mine, value); } ISpaceCommander _mine;
     public SpaceView First { get; }
-    /// <summary>Known when the battle has ended: where a big enemy stood for the longest time while the shield of one of the player's ships was down; null: nowhere.</summary>
-    public WeakSide Weak { get; private set; }
+    /// <summary>Known when the battle has ended: what the player's side paid most for, and what brought it most; null: nothing that stands out.</summary>
+    public SpaceStory Mistake { get; private set; } public SpaceStory GoodMove { get; private set; }
     /// <summary>The longest step and the longest answer so far (milliseconds).</summary>
     public double LongestStep { get; private set; } public double LongestAnswer { get; private set; }
     /// <summary>The longest time a picture has ever waited here for the battle's thread (milliseconds): it only hands over a few words at a time.</summary>
@@ -41,6 +41,8 @@ public sealed class SpaceHost : IDisposable
     const int Minute = 600; // ticks
     /// <summary>The battle is a chase: the record holds the one before it as well. rule: m7-pursuit §C6</summary>
     public SpaceChase Chase { get; init; }
+    /// <summary>For the checks, which have no thread: the battle so far into this file.</summary>
+    public void Keep(string file) => SpaceRecords.Write(_b, Chase, file);
     void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
     /// <summary>The battle itself, once it is over: nobody steps it any more, so the account of it may be read here. Null before.</summary>
     public SpaceBattle Ended => _b.Result != null ? _b : null;
@@ -115,7 +117,7 @@ public sealed class SpaceHost : IDisposable
         {
             double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); if (Mine is { } mine) foreach (var o in mine.Think(_b.View(_side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
-            if (_b.Result != null) Weak = _b.WeakSideOf(_side); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
+            if (_b.Result != null) (Mistake, GoodMove) = (_b.MistakeOf(_side), _b.GoodMoveOf(_side)); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
         double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);

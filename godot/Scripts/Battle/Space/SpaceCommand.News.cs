@@ -30,7 +30,7 @@ public partial class SpaceCommand
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
-            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); break; // rule: m7-space-battle §24.7
+            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
@@ -46,6 +46,20 @@ public partial class SpaceCommand
             Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
     }
+    // ---- the ones that still hold their fire while another one is shot at (order 102)
+
+    string _still; Rect2 _fireBox; const float FireWide = 56, FireHigh = 24;
+    /// <summary>The player's ships that hold their fire and have guns to end that with.</summary>
+    int[] Still1() => Own().Where(s => BehaviourOf(s) == Rules.SpaceBehaviour.Passive && s.Class.LongReachMm > 0).Select(s => s.Id).ToArray();
+    /// <summary>One of them was hit. Whoever stays quiet does so by himself, that may be a trap: but nobody forgets him. rule: m7-space-battle §24.7</summary>
+    void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, _still = StillWords(those), false); }
+    /// <summary>"Your Statute and your Warrant still hold their fire."</summary>
+    string StillWords(int[] those) { var all = those.Select(i => _log.Ships[i]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select(g => g.Count() == 1 ? $"your {g.Key}" : $"your {g.Count()} {g.Key}s").ToArray(); return $"{Capital(all.Length > 3 ? $"{those.Length} of your ships" : all.Length == 1 ? all[0] : string.Join(", ", all[..^1]) + " and " + all[^1])} still {(those.Length == 1 ? "holds its" : "hold their")} fire."; }
+    /// <summary>In every picture: the line names those who are quiet now, and goes with the last of them. It stands above the others: a button must not move away from the hand when an older line goes.</summary>
+    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = _still = StillWords(those) }; _news.RemoveAt(at); _news.Insert(0, line); } }
+    /// <summary>The button on that line: exactly those fire again.</summary>
+    void Wake() { var those = Still1(); _news.RemoveAll(n => n.Text == _still); _still = null; if (those.Length > 0) Give(those.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray()); }
+
     string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
@@ -66,8 +80,10 @@ public partial class SpaceCommand
     }
     void Put(int ship, string text, bool lost)
     {
-        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
+        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
+    /// <summary>For the checks: what stands in the corner now.</summary>
+    public IEnumerable<string> Corner => _news.Select(n => n.Text);
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
@@ -76,21 +92,24 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        TellDoor(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chase != null ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
-        foreach (var n in _news) { var lines = Broken(Neutral(n.Text), NewsWide).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
+        TellDoor(); TellPlace(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chase != null ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
-    static float Stays((int, string, float, bool Lost) n) => n.Lost ? LostStays : NewsStays;
+    float Stays((int, string Text, float, bool Lost) n) => n.Lost || n.Text == _still ? LostStays : NewsStays;
 
+    /// <summary>The names on one line and what they do on the next, when it is too long for one.</summary>
+    IEnumerable<string> LinesOf(string text) => text == _still && SpacePane.Wide(text) > NewsWide && text.LastIndexOf(" still ", StringComparison.Ordinal) is var cut and > 0 ? Broken(text[..cut], NewsWide).Append(text[(cut + 1)..]) : Broken(Neutral(text), NewsWide);
     const float NewsWide = 296; // points a line of news may be wide before it breaks: the icons of the fleets begin beside it
     /// <summary>The icon of the ship it is about, and what happened to it: the newest and the gravest bright, the others quiet.</summary>
     void WriteNews(SpacePane p)
     {
         foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
-            float y = row.Position.Y + 2; foreach (string line in Broken(Neutral(n.Text), NewsWide)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            float y = row.Position.Y + 2; foreach (string line in LinesOf(n.Text)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
+        if (_fireBox.HasArea()) { bool on = _fireBox.HasPoint(Pointer); if (on) p.Fill(_fireBox.Position.X, _fireBox.Position.Y, FireWide, FireHigh, new Color(Ui.You, 0.25f)); p.Frame(_fireBox, on ? Ui.You : Look.Line); p.Words(_fireBox.GetCenter().X, _fireBox.Position.Y + 2, "Fire", on ? Bright : Look.Text, middle: true); p.Spots.Add(new(_fireBox, "fire", 0)); }
         p.Box = _newsBox; p.Dark = new Rect2(-10, -10, Math.Max(280, _newsBox.End.X + 4), _newsBox.End.Y + 8); p.Fades = new Vector4(0, 0, 130, 46);
     }
 
@@ -99,11 +118,27 @@ public partial class SpaceCommand
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
     void End() { if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
 
-    /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
-    string WhyLost(Rules.SpaceResult r)
+    /// <summary>What decided the battle, in one or two sentences on the card: of a lost one the mistake that cost the most, of a won one the move that brought the most, by damage (order 85b). Null when nothing stands out. rule: m7-space-battle §15.7</summary>
+    string WhatDecided(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string its = _log.Ships[w.Ship].Class, a = "AEIOU".Contains(its[0]) ? "An" : "A", guns = w.Guns * 2 == w.Of ? "half its guns" : w.Guns == 0 ? "none of its guns" : $"{w.Guns} of its {w.Of} guns";
-        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: " + (_view.Data[its].SideOn ? "keep its side to the enemy" : "let nobody get behind it") : "to the side: keep its bow on the enemy")}.";
+        if (Watching || r.Winner < 0 || (r.Winner == Side ? _host.GoodMove : _host.Mistake) is not { } s) return null; string own = Name(s.Own), foe = Name(s.Enemy), friend = Name(s.Friend), a = own != "" && "AEIOU".Contains(own[0]) ? "An" : "A"; string Guns(string only) => s.Guns * 2 == s.Of ? only + "half its guns" : s.Guns == 0 ? "none of its guns" : $"{only}{s.Guns} of its {s.Of} guns"; string where = s.Behind ? "behind" : s.Ahead ? "in front of" : "beside";
+        return s.Kind switch
+        {
+            Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}." : $"It hit your {own} hardest.")}",
+            Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
+            Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : s.Ahead ? "ahead" : "to the side")}: {(s.Behind && !_view.Data[own].SideOn ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
+            Rules.StoryKind.IntoGuns => $"{(s.Count == 1 ? "A squadron of yours was" : $"{Capital(Few(s.Count))} of your squadrons were")} shot down at the {foe} while its shield was up. Send them in when it is down.",
+            Rules.StoryKind.Engines => $"The engines of your {own} were hit {s.Count} times from behind, most of all by the {foe}. Keep a small ship at its stern.",
+            Rules.StoryKind.CameBack => $"The shield of the {foe} was down and came back {(s.Count == 1 ? "" : $"{(s.Count == 2 ? "twice" : $"{Few(s.Count)} times")} ")}because your ships let go of it. Stay on one ship until it is gone.",
+            Rules.StoryKind.Swarmed => $"{(s.Count > 2 || foe == friend ? $"{Capital(Few(s.Count))} of them" : $"The {foe} and the {friend}")} fired at your {own} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}. {(s.Share > 1 ? $"Your ships fired at {Few(s.Share)} different ones meanwhile: do the same to them." : "Turn a ship away as soon as its shield is down.")}",
+            Rules.StoryKind.Bombed => $"Their squadrons shot {s.Share}% of the hull off your {own} once its shield was down. Let a small ship escort it: its CIWS shoots them down.",
+            Rules.StoryKind.Swept => $"The edge of the field closed over {(s.Count == 1 ? $"your {own}" : $"{Few(s.Count)} of your ships")} at {At(s.From)}, without a shot. Whoever comes out of the Deep has to go and look for them.",
+            Rules.StoryKind.Together => s.Count > 2 || own == friend ? $"{Capital(Few(s.Count))} of your ships fired at the {foe} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}." : $"Your {own} and your {friend} fired at the {foe} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}.",
+            Rules.StoryKind.Kept => $"Your {own} kept {(s.Count == 1 || foe == "" ? "their squadrons" : $"the {foe}")} off your {friend}.",
+            Rules.StoryKind.Struck => $"Your squadrons shot {s.Share}% of the hull off the {foe}{(friend == "" ? "" : $" once your {friend} had broken its shield")}.",
+            _ => $"Your {own} stood {where} the {foe} for {Long(s.Ticks * SpaceLog.Tenth)}, where that one has {Guns("only ")}.",
+        };
+        string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}"; static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 

@@ -90,6 +90,7 @@ public sealed partial record SpaceScene
         var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
+        if (contact != null) scene = scene with { Ground = g with { Sides = sides } }; // whoever draws the place shows them where they are
         var ships = new List<SpaceStart>();
         for (int k = 0; k < fleets.Length; k++)
         {
@@ -193,6 +194,33 @@ public sealed partial record SpaceScene
         foreach (var r in RockCircles) if (SpaceMath.Length(x - r.X, y - r.Y) < r.R + room) return NoPlace.InTheRock;
         foreach (var o in others) if (SpaceMath.Length(x - o.X, y - o.Y) < Math.Max(Beside(c, o.C), clear)) return NoPlace.TooNear;
         return NoPlace.None;
+    }
+
+    private const long BasedAsideM = 300, BasedBehindM = 1_000; // squadrons without a ship start in rows behind their fleet. DEFAULT
+    private const int BasedInRow = 8;
+
+    /// <summary>
+    /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others. A
+    /// place in a rock is left out. rule: m7-campaign-battles §Who stands where
+    /// </summary>
+    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data)
+    {
+        if (squadrons.Count == 0) return this;
+        var own = Ships.Where(s => data[s.Class].Side == side).ToList();
+        long mx = own.Sum(s => s.X) / own.Count, my = own.Sum(s => s.Y) / own.Count;
+        int heading = own[0].Heading;
+        var all = Squadrons.ToBuilder();
+        int k = 0;
+        foreach (string q in squadrons)
+            for (int tries = 0; ; tries++, k++)
+            {
+                long right = (2 * (k % BasedInRow) - BasedInRow + 1) * BasedAsideM * 500, behind = (BasedBehindM + k / BasedInRow * BasedAsideM) * 1000;
+                var (x, y) = HotSide < 0 ? Off(mx, my, heading, right, -behind) : Off(mx, my, heading, behind, right);
+                if (tries < BasedInRow * BasedInRow && Why(data[q], x, y, new(), 0) != NoPlace.None) continue;
+                all.Add(new SquadronStart(q, -1, x, y, heading)); k++;
+                break;
+            }
+        return this with { Squadrons = all.ToImmutable() };
     }
 
     private static long Beside(SpaceClass a, SpaceClass b) => (a.LengthMm + b.LengthMm) / 2 + RoomToTurnM * 1000;

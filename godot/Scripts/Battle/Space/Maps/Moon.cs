@@ -22,7 +22,7 @@ public sealed class Moon : SpaceMap
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, HomeBright = 0.5f, At = Planet, Radius = 33000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.8f, Mountains = 0.9f, Clouds = 0.12f, Craters = 0.9f, Lean = 30,
+            Home = true, HomeBright = 0.44f, At = Planet, Radius = 33000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.8f, Mountains = 0.9f, Clouds = 0.12f, Craters = 0.9f, Lean = 30,
             Colours = [Ink.Of("#1f1b26"), Ink.Of("#4a4352"), Ink.Of("#766d7c"), Ink.Of("#a89ea6"), Ink.Of("#f0e6e0")], CloudColour = Ink.Of("#cfc4c8"), Air = Ink.Of("#b59bb4"), AirWide = 0.7f,
         });
         sky.Far = SpaceSky.Plain(new Vector3(0.0016f, 0.0012f, 0.0024f), new Vector3(0.0060f, 0.0032f, 0.0040f), 9).Far;
@@ -51,6 +51,7 @@ public sealed class Moon : SpaceMap
     }
     const float BowEnd = 2.16f; // there it goes behind the planet
 
+    public override (Vector3 Colour, float Dense)? High => (new(0.050f, 0.045f, 0.048f), 26);
     public override IEnumerable<StrewnLook> Strewn()
     {
         var chip = MoonForms.Slab(9, 3.5f); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };

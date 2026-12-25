@@ -12,7 +12,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>How the page before the battle looks: no boxes, a shade behind the words that dissolves into dots, Pixel Operator 16 with names in 32, icons before words, a line only round what is a button. rule: 78-before-and-after-the-battle A, B</summary>
 public partial class SpaceBefore
 {
-    const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = 44 + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
+    const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = HeadHigh + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
     float TinyTop => Size.Y - 2 * TinyStep - 8; float Mid => Size.X / 2; float ChartSize => ChartOf(Size); Vector2 ChartMid => ChartMidOf(Size);
     /// <summary>How wide the field is on the big chart, and where its middle lies; the picture while the battle loads has it at the same place.</summary>
     public static float ChartOf(Vector2 page) => MathF.Floor(Math.Clamp(page.Y - 2 * TinyStep - 8 - 30 - 112, 200, 640)); public static Vector2 ChartMidOf(Vector2 page) => new(MathF.Round(page.X / 2), 112 + MathF.Round(ChartOf(page) / 2));
@@ -55,7 +55,7 @@ public partial class SpaceBefore
     public override void _Draw()
     {
         _spots.Clear(); var place = _page.Of(_now.Place); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
-        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip();
+        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip(); List(_list == _now.Side ? 14 : second);
     }
 
     // ---------------------------------------------------------------- left: the fights
@@ -66,10 +66,10 @@ public partial class SpaceBefore
         Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, string Words, bool On, Action Press, Action Twice)>();
         foreach (var f in _fights) rows.Add(($"fight {f.Id}", f.Name, f.Line.TrimEnd('.'), _now.Fight == f.Id, () => Show(Of(f)), () => { Show(Of(f)); Start(); }));
         rows.Add(("surprise", "Surprise me", "A place and a fair enemy you do not expect", _surprise, Surprise, null)); rows.Add(("own", "Your own battle", "Your ships, their ships, your place", _now.Fight == SpaceChoice.Own && !_surprise, () => Show(_own), null));
-        float y = 70, high = Math.Min(56, MathF.Floor((Size.Y - 176 - y - 16) / rows.Count)); bool two = high >= 42;
+        const float Two = 40; float y = 70, room = Size.Y - 176 - y - 14, high = Math.Min(56, MathF.Floor(room / rows.Count)); bool all = high >= Two; if (!all) high = MathF.Floor((room - Two) / (rows.Count - 1)); // no room for two lines each: only the chosen one has both, and the one under the pointer says its line beside its name
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
+            var r = rows[i]; bool two = all || r.On; float tall = all ? high : two ? Two : high; if (_plan != null && y + tall > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, tall); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 38 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over ? Look.Text : Look.Muted); else if (over) { float x = Edge + Wide(r.Title) + 14; Cloud(new Rect2(x, y + 2, Wide(r.Words) + 4, 20)); Put(r.Words, x, y + 2, White); } Take(r.Name, box, r.Press, r.Twice); y += tall; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
         }
     }
     // ---------------------------------------------------------------- left, below: the ship under the pointer
@@ -107,7 +107,7 @@ public partial class SpaceBefore
     {
         bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
         if (_charts.TryGetValue((map.Id, true, vast), out var chart) || _charts.TryGetValue((map.Id, true, !vast), out chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
-        Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); var stuck = Stuck; if (stuck.Length == 0) Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 84, Ui.Warn);
+        Centred(map.Title, Mid, 8, White, 48); var stuck = Stuck; if (stuck.Length == 0) Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 62, Ui.Warn); Above();
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
         SpaceChart.Marks(this, ground, ChartMid, size);
@@ -119,13 +119,24 @@ public partial class SpaceBefore
         }
     }
 
+    /// <summary>"Over Charter": the system whose planet hangs behind the field, with a small live picture of it, and an arrow to each side. A click on the name draws another one. The arrows stand still whatever the name is.</summary>
+    void Above()
+    {
+        _ball.Visible = Homes.Length > 0 && _now.Over != ""; if (Homes.Length == 0) return; const float Y = 88, Aside = 118; bool own = _now.Over == ""; string name = own ? "a world of its own" : _now.Over; float wide = Wide("Over ") + Wide(name) + (own ? 0 : Ball + 8), x = MathF.Round(Mid - wide / 2); bool over = Over("over");
+        Put("Over ", x, Y, Look.Muted); x += Wide("Over "); if (!own && _planets.Of(_now.Over, false) is { } ball) { _ball.Texture = ball; _ball.Position = new Vector2(x, Y + 11 - Ball / 2); x += Ball + 8; } Put(name, x, Y, over ? White : own ? Look.Text : White); _planets.KeepOnly(own ? [] : [PlanetLiveSet.Key(_now.Over, false)]);
+        Take("over", new Rect2(Mid - Aside + 14, Y - 4, 2 * Aside - 28, 28), () => Home(Homes[_dice.Next(Homes.Length)]));
+        foreach (var (what, at, pic, step) in new[] { ("over before", Mid - Aside - 8, _left, -1), ("over next", Mid + Aside, _right, 1) }) { DrawTextureRect(pic, new Rect2(MathF.Round(at), Y + 3, 8, 14), false, Over(what) ? White : Look.Muted); Take(what, new Rect2(MathF.Round(at) - 10, Y - 5, 28, 30), () => Next(step)); }
+    }
+    /// <summary>The small planet: smooth, unlike everything else on the page, because it is drawn at half its size.</summary>
+    readonly TextureRect _ball = new() { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, Size = Vector2.One * Ball, TextureFilter = TextureFilterEnum.Linear, MouseFilter = MouseFilterEnum.Ignore, Visible = false }; const float Ball = 44;
+
     // ---------------------------------------------------------------- right: the fleets
 
     string _tip = ""; Vector2 _tipAt;
     /// <summary>One fleet: its ships, one line each, and under them everything its side has. The lists stand still while ships come and go, so that the next click hits what the last one hit.</summary>
     void One(float top, int side)
     {
-        bool hand = side == 0, mine = side == _now.Side; var ink = mine ? Ui.You : Ui.Enemy; float left = Size.X - Edge - RightWide, right = Size.X - Edge; var fleet = _now.Fleets[side]; Put(hand ? "The Hand" : "The Collective", left, top - 4, ink, 32); ToRight(N(fleet.Worth(_data)), right, top + 6, Look.Text); float y = top + 44;
+        bool hand = side == 0, mine = side == _now.Side; var ink = mine ? Ui.You : Ui.Enemy; float left = Size.X - Edge - RightWide, right = Size.X - Edge; var fleet = _now.Fleets[side]; Head(top, side); float y = top + HeadHigh;
         for (int i = 0; i < fleet.Ships.Length; i++, y += RowHigh)
         {
             var s = fleet.Ships[i]; int which = i; string name = $"ship {side} {i}"; bool over = Over(name); Take(name, new Rect2(left - 4, y - 2, RightWide + 4, RowHigh), () => Drop(side, which)); Icon(s.Class, false, hand, left, y + 4, ink, flip: !hand); Put(s.Class, left + 42, y, over ? White : Look.Text);
@@ -133,7 +144,7 @@ public partial class SpaceBefore
             if (over) Cross(right - 12, y + 5, Ui.Warn); else ToRight(N(_data[s.Class].Worth), right, y, Dim);
         }
         for (int i = fleet.Ships.Length; i < Rules.SpaceFleet.MostShips; i++, y += RowHigh) DrawRect(new Rect2(left + 12, y + 9, 8, 2), Look.Line);
-        bool full = _full.At > 0 && _full.Side == side; y += 8; if (fleet.Ships.Length == 0) Put("Click ships below to add them.", left + 42, top + 44, Look.Muted); if (full) ToRight("Eight is the most.", right, top + 24, Ui.Warn);
+        bool full = _full.At > 0 && _full.Side == side; y += 8; if (fleet.Ships.Length == 0) Put("Click ships below to add them.", left + 42, top + HeadHigh, Look.Muted); if (full) Say("Eight is the most.", y - 8);
         var all = _data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && PixelIcons.Unit(UnitIcon.Kind.Ship, hand, 1, c.Name) != null).OrderBy(c => c.Troops > 0 && c.Batteries.IsEmpty || c.Small && c.Troops > 0).ThenByDescending(c => c.Cost).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray(); int across = 8; float each = RightWide / across;
         for (int i = 0; i < all.Length; i++)
         {
@@ -168,7 +179,7 @@ public partial class SpaceBefore
     void Below()
     {
         float y = Size.Y - 164; void Row(string label, string what, (string Text, bool On, Action Press)[] keys) { Put(label, Edge, y + 6, Look.Muted); float x = Edge + 92; for (int i = 0; i < keys.Length; i++) { float wide = MathF.Round(Wide(keys[i].Text)) + 26; Push($"{what} {i}", keys[i].Text, new Rect2(x, y, wide, 32), keys[i].On, keys[i].Press); x += wide + 3; } y += 40; }
-        Row("You lead", "lead", new[] { "The Hand", "The Collective", "Nobody" }.Select((t, i) => (t, _now.Watch ? i == 2 : _now.Side == i, (Action)(() => Lead(i)))).ToArray()); Row(!_now.Watch ? "You" : _now.Side == 0 ? "The Hand" : "Collective", "comes", (_now.Watch ? new[] { "Defends", "Attacks", "Both arrive" } : ["Defend", "Attack", "Both arrive"]).Select((t, i) => (t, (int)_now.Comes == i, (Action)(() => Comes((SpaceChoice.Role)i)))).ToArray()); if (Raid) Put("The enemy", Edge, y + 6, Look.Muted); if (Raid) Put("has a plan of its own", Edge + 92, y + 6, Look.Text); else Row(_now.Watch ? "Both play" : "The enemy", "enemy", new[] { "Easy", "Normal", "Hard" }.Select((t, i) => (t, (int)_now.Grade == i, (Action)(() => Grade((Rules.AdmiralGrade)i)))).ToArray());
+        Row("You lead", "lead", new[] { "The Hand", "The Collective", "Neither" }.Select((t, i) => (t, _now.Watch ? i == 2 : _now.Side == i, (Action)(() => Lead(i)))).ToArray()); Row(!_now.Watch ? "You" : _now.Side == 0 ? "The Hand" : "Collective", "comes", (_now.Watch ? new[] { "Defends", "Attacks", "Both arrive" } : ["Defend", "Attack", "Both arrive"]).Select((t, i) => (t, (int)_now.Comes == i, (Action)(() => Comes((SpaceChoice.Role)i)))).ToArray()); if (Raid) Put("The enemy", Edge, y + 6, Look.Muted); if (Raid) Put("has a plan of its own", Edge + 92, y + 6, Look.Text); else Row(_now.Watch ? "Both play" : "The enemy", "enemy", new[] { "Easy", "Normal", "Hard" }.Select((t, i) => (t, (int)_now.Grade == i, (Action)(() => Grade((Rules.AdmiralGrade)i)))).ToArray());
         float x = Edge; foreach (var (name, text, key, press) in new (string, string, string, Action)[] { ("back", "Back", "Esc", () => Back?.Invoke()), ("help", "Controls", "", Help), ("old", "The old battle", "", () => Old?.Invoke()) }) { bool over = Over(name); Put(text, x, Size.Y - 32, over ? White : Look.Text); float wide = Wide(text); if (key != "") { Put(key, x + wide + 8, Size.Y - 32, Dim); wide += 8 + Wide(key); } Take(name, new Rect2(x - 8, Size.Y - 38, wide + 16, 32), press); x += wide + 28; }
         var go = new Rect2(Size.X - Edge - RightWide, Size.Y - 76, RightWide, 62); bool ready = _now.Ready; Push("start", ready ? _now.Watch ? "Watch" : "To battle" : "Both sides need a ship", go, ready, Start, ready ? 32 : 16); if (ready) ToRight("Enter", go.End.X - 10, go.End.Y - 24, Look.Muted);
     }

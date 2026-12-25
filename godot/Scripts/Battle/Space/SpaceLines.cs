@@ -178,6 +178,9 @@ public partial class SpaceLines : Node3D
         return true;
     }
 
+    /// <summary>How far a ship's ring and its name reach from its middle, wherever on the ring the name lies: metres.</summary>
+    public float Round(Node3D ship) { float far = 0; foreach (var w in _words) if (w.Ship == ship && w.Near) far = Math.Max(far, w.R + (w.Grow - 1) * w.High * 0.5f + w.High * w.Grow * 0.36f); return far; }
+
     /// <summary>The names as they lie now, for the checks: the corners of each on the field, and the ship it belongs to.</summary>
     public IEnumerable<(Node3D ship, Vector2[] spots, float half, float lit)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship, w.Spots, w.High * w.Grow * 0.36f, w.Fade); }
 }

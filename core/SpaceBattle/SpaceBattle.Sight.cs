@@ -79,7 +79,7 @@ public sealed partial class SpaceBattle
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = x.Out && (!fog || _allSeen || InBeam(x)), fire = false; // rule: m7-space-battle §22.4, §27.4
+                bool plain = x.Out && (!fog || _allSeen || InBeam(x) || Trespasses(x)), fire = false; // rule: m7-space-battle §22.4, §27.4, §31.9
                 foreach (var s in _units)
                 {
                     if (plain || !x.Out) break;
@@ -143,10 +143,10 @@ public sealed partial class SpaceBattle
         if (!Data.Params.Guns) return; // flights alone have no end
         bool hand = Fights(0), collective = Fights(1);
         if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
-        if (Scene.Task is { } task && task.Count(_ships) is (0, var away))
+        if (Scene.Task is { } task && task.Over(_ships))
         {
-            // the last of them has jumped or is lost: that is what they came for, whoever is still here. rule: m7-space-battle §31.7
-            Finish(away > 0 ? task.Side : 1 - task.Side, SpaceEndReason.Task);
+            // the last of them has jumped or is lost, or the raiders are home: that is what they came for, whoever is still here. rule: m7-space-battle §31.7, §31.8
+            Finish(task.Stands(_ships), SpaceEndReason.Task);
             return;
         }
         if (!hand || !collective)
@@ -178,16 +178,16 @@ public sealed partial class SpaceBattle
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
             if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
             foreach (var s in _units) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
-            Finish(1 - side, SpaceEndReason.Helpless);
+            Finish(Scene.Task?.Stands(_ships) ?? 1 - side, SpaceEndReason.Helpless);
             return;
         }
         if (Tick - _couldMeet >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
             int Lost(int side) => _units.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
-            Finish(Scene.Task?.Side ?? Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses); // nobody can stop them any more. rule: m7-space-battle §31.7
+            Finish(Scene.Task?.Stands(_ships) ?? Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses); // nobody can stop them any more. rule: m7-space-battle §31.7
         }
-        else if (Tick >= Data.Params.TickCap) Finish(Scene.Task?.Side ?? -1, SpaceEndReason.Cap);
+        else if (Tick >= Data.Params.TickCap) Finish(Scene.Task?.Stands(_ships) ?? -1, SpaceEndReason.Cap);
     }
 
     private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), int> _weak = new();
@@ -210,13 +210,16 @@ public sealed partial class SpaceBattle
 
     private static int GunsOn(SpaceClass c, GunArc arc) => c.Batteries.Where(b => b.Arc == arc && b.Gun != GunKind.Ciws).Sum(b => b.Shells);
 
-    /// <summary>What went on for the longest time against a ship of this side; null when nothing did. For the card at the end. rule: m7-space-battle §15.6</summary>
-    public WeakSide? WeakSideOf(int side)
+    /// <summary>All that went on against ships of this side, by id. For the card at the end. rule: m7-space-battle §15.6</summary>
+    public IEnumerable<WeakSide> WeakSidesOf(int side)
     {
-        var (at, ticks) = _weak.Where(w => _ships[w.Key.Ship].Side == side).OrderByDescending(w => w.Value).FirstOrDefault(); // the first of the longest, by id
-        if (ticks == 0) return null;
-        var c = _ships[at.Ship].Class;
-        return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+        foreach (var (at, ticks) in _weak.Where(w => _ships[w.Key.Ship].Side == side))
+        {
+            var c = _ships[at.Ship].Class;
+            int most = Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)), beside = Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard));
+            bool ahead = !at.Behind && beside == most; // a ship that fights side on is weak at the bow
+            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead };
+        }
     }
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
@@ -240,10 +243,13 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
 }
 
 /// <summary>
-/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, or
-/// behind it. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
+/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, behind
+/// it, or in front of it when that one fights side on. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
 /// </summary>
-public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of);
+public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of)
+{
+    public bool Ahead { get; init; }
+}
 
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
 public sealed class SpaceTally

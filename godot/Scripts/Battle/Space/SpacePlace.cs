@@ -43,9 +43,9 @@ public sealed record SpacePlace
         if (!wide) return this with { Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {
-            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = Out(b.At), Size = b.Size * S }).ToArray(),
+            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = b.InWide ?? Out(b.At), Size = b.Size * S, InWide = null }).ToArray(),
             Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
-            Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
+            Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, s.InWide?.Invoke(t.Origin) ?? Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
         };
     }
 
@@ -57,7 +57,7 @@ public sealed record SpacePlace
     /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles. A place with bodies of its own is drawn by its class.</summary>
     public static SpacePlace Of(SpaceLog log)
     {
-        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun, Gas = map.Gas, Target = false }.Drawn(log.Wide) with { Radius = log.Radius };
+        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius };
         if (log.Gas.Count > 8) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw 8: a cloud nobody sees would hide ships without a sign");
         if (map.Id != SpaceMap.First) return place;
         foreach (var (size, round, look) in log.Rocks)

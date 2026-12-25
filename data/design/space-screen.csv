@@ -14,4 +14,6 @@ KillJustNowMs,1500,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: 
 HandRestsMs,1000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: the camera goes there when the player's hand has rested for so long)"
 KillWaitsMs,3000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: and not at all when it did not rest within this time)"
 KillLastsMs,16000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A7: whatever ends the battle, it ends on the biggest ship that fell within this time)"
-WeakSideTellsMs,30000,Admiral,"m7-space-battle §17 (68-camera-and-last-points C2: only what went on for longer than this is named on the card as the reason why a battle was lost)"
+WatcherRestsMs,5000,Admiral,"m7-space-battle §17 (order 95: nobody leads, and the watcher has touched nothing for so long: the camera goes where the battle is, in thousandths of a second)"
+ShotLeastMs,6000,Admiral,"m7-space-battle §17 (order 95: so long it stays with one thing at least)"
+ShotMostMs,12000,Admiral,"m7-space-battle §17 (order 95: and so long at most)"

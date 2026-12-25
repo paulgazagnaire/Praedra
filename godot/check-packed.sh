@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Is the packed game whole? Packs it for Linux with the same files as the Mac build, then clicks through it: main menu, Battle test mode, the new battle, two fights to their end card, and back; then it opens every place there is to fight at (check-places.sh).
+# Is the packed game whole? Packs it for Linux with the same files as the Mac build, then clicks through it: every page of the home screen (--home-check), then Space battle, the new battle, two fights to their end card, and back; then it opens every place there is to fight at (check-places.sh).
 # What works from the source can still miss a file or a shader in the packed game, and a Mac build cannot be started here. Run it before every Mac build with something new to load.
 #   GODOT=/path/to/godot godot/check-packed.sh [PICTURES]      the pictures of every page go to the folder PICTURES
 # Needs xvfb-run, mesa-vulkan-drivers and the Linux template (templates/linux_release.x86_64 of Godot's mono export templates) beside macos.zip. Leaves with 1 when a click finds nothing.
@@ -14,8 +14,10 @@ cd "$here"; dotnet build -v q --nologo PraedraViewer.csproj -p:RestoreAdditional
 "$godot" --headless --path . --import > "$pictures/import.txt" 2>&1 || { tail -5 "$pictures/import.txt"; exit 1; }
 "$godot" --headless --path . --export-release Linux "$work/game/Praedra.x86_64" > "$pictures/pack.txt" 2>&1; [ -f "$work/game/Praedra.pck" ] || { tail -5 "$pictures/pack.txt"; exit 1; }
 # started from another folder and with an empty home, as on a machine that has never seen the project
-cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
-grep -E '^(ok|no) ' "$pictures/log.txt" || true; XDG_DATA_HOME="$work/home" GAME="$work/game/Praedra.x86_64" "$here/check-places.sh" "$pictures/places" || code=1; if grep -q "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/log.txt"; then grep -m5 "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/log.txt"; code=1; fi
+cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --home-check "$pictures/home" > "$pictures/home.txt" 2>&1 || code=$?
+grep -E 'FAIL|HOME CHECK' "$pictures/home.txt" || true
+XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
+grep -E '^(ok|no) ' "$pictures/log.txt" || true; XDG_DATA_HOME="$work/home" GAME="$work/game/Praedra.x86_64" "$here/check-places.sh" "$pictures/places" || code=1; if grep -hm5 "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/home.txt" "$pictures/log.txt"; then code=1; fi
 # what the engine itself complains about (a machine without sound is no fault)
-if grep -h '^ERROR' "$pictures/log.txt" "$pictures"/places/*.txt | grep -v '"status < 0"' | sort | uniq -c | head -5 | grep .; then code=1; fi
+if grep -h '^ERROR' "$pictures/home.txt" "$pictures/log.txt" "$pictures"/places/*.txt | grep -v '"status < 0"' | sort | uniq -c | head -5 | grep .; then code=1; fi
 exit $code

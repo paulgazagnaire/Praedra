@@ -681,7 +681,7 @@ public sealed partial class FleetModule
         var here = FleetsAt(system);
         var other = Other(owner);
         if (!here.Any(f => f.Side == other)) return null; // condition 3: a fleet of the other side
-        bool ownerPresent = here.Any(f => f.Side == owner) || BasedSquadrons(system, owner).Any();
+        bool ownerPresent = here.Any(f => f.Side == owner) || SquadronsLiftBlockade && BasedSquadrons(system, owner).Any();
         return ownerPresent ? null : other; // both sides present: battle bit on
     }
 
