@@ -777,8 +777,8 @@ internal sealed partial class Planner
     }
 
     /// <summary>
-    /// The place asked for, or the nearest one off the rocks and on the field that a way leads to: between a rock and the edge there may be a hole that is shut in
-    /// all round. Ships move, so they do not count. rule: m7-space-battle §8 (Move)
+    /// The place asked for, or the nearest one off the rocks and on the field that a way leads to: among the rocks there may be a hole that is shut in all round, or whose gaps are too narrow for this
+    /// ship. Ships move, so they do not count. rule: m7-space-battle §8 (Move)
     /// </summary>
     public (long X, long Y) Reachable(SpaceClass c, (long X, long Y) want, in Motion from)
     {
@@ -787,9 +787,37 @@ internal sealed partial class Planner
         while (true)
         {
             var place = FreePlace(c, on, Array.Empty<Mover>(), from, shut, true);
-            if (place == on || shut.Count == MostHoles || HasWay(c, from, new[] { place })) return place;
+            if (place == on ? !InHole(c, place, from) : HasWay(c, from, new[] { place })) return place;
+            if (place == on || shut.Count == MostHoles) return OutOfHole(c, on, from) ?? place;
             shut.Add(new Circle(place.X, place.Y, HoleMm));
         }
+    }
+
+    private bool InHole(SpaceClass c, (long X, long Y) p, in Motion from) => Routes.ShutOff(from.Xmm, from.Ymm, p.X, p.Y, Rooms(c, Array.Empty<Mover>(), from), _scene.RadiusMm - 1000) && !HasWay(c, from, new[] { p });
+
+    private const long HoleStepMm = 250_000;    // it looks for a place outside the hole in rings so far apart,
+    private const int HoleRings = 24, HoleTurn = 15 * SpaceMath.Degree; // so many of them, and in so many directions;
+    private const long HoleEdgeMm = 50_000;     // then so exactly on the way back to where it was sent
+
+    /// <summary>The nearest place to this one, which lies in a hole, that a way leads to. Null when there is none: the ship itself is shut in so closely that it has no room at all. rule: m7-space-battle §8 (Move)</summary>
+    private (long X, long Y)? OutOfHole(SpaceClass c, (long X, long Y) want, in Motion from)
+    {
+        long field = _scene.RadiusMm - 1000, fx = from.Xmm, fy = from.Ymm;
+        var rooms = Rooms(c, Array.Empty<Mover>(), from);
+        var free = _scene.RockCircles.Select(r => r with { R = Easy(r.R + c.RockRoomMm + RockSpareMm) }).ToList();
+        bool Open(long x, long y) => Free(x, y, free, field) && !Routes.ShutOff(fx, fy, x, y, rooms, field);
+        int back = SpaceMath.Direction(fx - want.X, fy - want.Y); // of places as near the one on the ship's side
+        for (int ring = 1; ring <= HoleRings; ring++)
+            for (int k = 0; k < SpaceMath.Turn / HoleTurn; k++)
+            {
+                int a = SpaceMath.Wrap(back + (k % 2 == 0 ? 1 : -1) * ((k + 1) / 2) * (long)HoleTurn);
+                long d = ring * HoleStepMm, sin = SpaceMath.Sin(a), cos = SpaceMath.Cos(a);
+                if (!Open(want.X + SpaceMath.Scale(d, sin), want.Y + SpaceMath.Scale(d, cos))) continue;
+                while (d > HoleEdgeMm && Open(want.X + SpaceMath.Scale(d - HoleEdgeMm, sin), want.Y + SpaceMath.Scale(d - HoleEdgeMm, cos))) d -= HoleEdgeMm;
+                var place = (want.X + SpaceMath.Scale(d, sin), want.Y + SpaceMath.Scale(d, cos));
+                if (HasWay(c, from, new[] { place })) return place;
+            }
+        return null;
     }
 
     /// <summary>The place asked for, or the nearest allowed one: off the rocks, on the field, clear of where other ships lie or come to lie. rule: m7-space-battle §7.5</summary>
