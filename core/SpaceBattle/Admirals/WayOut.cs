@@ -1,0 +1,46 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// Whether a ship lives as long as it needs to get away, played on the sand table with what its side knows: for the computer that wants to save a hurt ship, and for the player whose pointer is
+/// over Retreat. A guess with no dice in it. rule: m7-space-battle §30.6 (board order 87)
+/// </summary>
+public static class WayOut
+{
+    internal const int LongestS = 150;
+    private const int SparePercent = 110; // it is played so long at most, and a little longer than the way takes. DEFAULT. rule: m7-space-battle §30.6
+
+    /// <summary>The player's question: true when this ship, told to retreat now, is expected to be destroyed before it has jumped.</summary>
+    public static bool TooLate(SpaceView v, int ship)
+    {
+        if (v.Ship(ship) is not { } s || s.CannotLeave != null || v.Side != s.Side) return false;
+        var p = new Picture(s.Side);
+        p.Look(v);
+        var own = p.Own.Concat(p.Spent).ToList(); var foes = p.Foes.ToList();
+        if (foes.Count == 0) return false;
+        var table = new SandTable(v.Data, v.Scene);
+        table.Set(own, foes, p.Waits); table.Bombers(v);
+        return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s);
+    }
+
+    /// <summary>It lives to jump when it goes now and everybody else does what he does.</summary>
+    internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s)
+    {
+        var (to, seconds) = Of(v, s);
+        var had = jobs[i];
+        jobs[i] = ComputerAdmiral.Goes(to, null);
+        table.Play(jobs, seconds);
+        jobs[i] = had;
+        return !table.After[i].Gone;
+    }
+
+    /// <summary>Where it would leave the field, and how long that takes with its count at the edge: the turn, then straight there at the speed that its engines still give.</summary>
+    internal static ((long X, long Y) To, int Seconds) Of(SpaceView v, ShipView s)
+    {
+        var away = SimpleEnemy.Away(v, s);
+        (long X, long Y) to = away.Points.IsEmpty ? (s.Motion.Xmm, s.Motion.Ymm) : away.Points[^1];
+        long dx = to.X - s.Motion.Xmm, dy = to.Y - s.Motion.Ymm;
+        int turn = Math.Abs(SpaceMath.Delta(s.Motion.H, SpaceMath.Direction(dx, dy))) / SpaceMath.Degree, cold = v.Scene.HotUntil(s, v.Data.Params) - v.Tick;
+        long flight = SpaceMath.Length(dx, dy) * 1000 / Math.Max(1, Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])) + s.Class.QuarterTicks * turn / 90;
+        return (to, (int)Math.Min(LongestS, (Math.Max(cold, flight) + v.Data.Params.JumpTicks) / 10 * SparePercent / 100));
+    }
+}
