@@ -24,6 +24,7 @@ uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into th
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
+uniform float grain = 1.0;         // DEEP: a thing that lies there many times its own size gets plates of its real size
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_world;
@@ -38,6 +39,11 @@ varying float v_sunk;
 varying float v_shade;
 varying float v_rough;
 
+#ifdef DEEP
+#define GRAIN * grain
+#else
+#define GRAIN
+#endif
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 void vertex() {
@@ -58,7 +64,7 @@ void vertex() {
 void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), n = normalize(v_n);
 	float which = floor(v_part.a * 255.0 + 0.5), plated = step(127.5, which); which = mod(which, 128.0);
-	vec2 q = UV / UNIT; float px = max(length(dFdx(q)), length(dFdy(q)));
+	vec2 q = UV / UNIT GRAIN; float px = max(length(dFdx(q)), length(dFdy(q)));
 	vec2 o = vec2(fract(which * 0.618), fract(which * 0.414)) * 7.0, u = q + o;
 	vec4 A = texture(steel, u / 5.1), B = texture(steel, u / 1.4 + 0.37), C = texture(steel, u / vec2(2.9, 0.62));
 	vec4 L = texture(steel, v_p.xz * 0.031 + v_p.y * vec2(0.043, 0.027)), M = texture(steel, v_p.zy * vec2(0.17, 0.052) + v_p.x * 0.031); // stains that run over many plates
@@ -67,7 +73,7 @@ void fragment() {
 	vec2 f = vec2(fract(qx / cw) * cw, fract(u.y / 0.29) * 0.29);
 	float id = h1(vec2(col, row + which)), sd = min(min(f.x, cw - f.x), min(f.y, 0.29 - f.y));
 	float seam = plated * (1.0 - smoothstep(0.004, 0.004 + max(px, 0.003), sd)) * clamp(0.012 / px, 0.0, 1.0), plain = plated * clamp(1.4 - px * 7.0, 0.30, 1.0);
-	float edge = min(min(UV.x, UV2.x - UV.x), min(UV.y, UV2.y - UV.y)) / UNIT; // how far from the rim of its plate
+	float edge = min(min(UV.x, UV2.x - UV.x), min(UV.y, UV2.y - UV.y)) / UNIT GRAIN; // how far from the rim of its plate
 
 	vec3 c = COLOR.rgb;
 	c *= 1.0 + plain * (0.30 * (id - 0.5) + 0.26 * (A.r - 0.5) + 0.2 * (B.r - 0.5)) + 1.15 * (L.r - 0.5);
