@@ -1094,7 +1094,9 @@ internal sealed class Planner
 
         // the first time the better side; after that it stays on its side as long as that way is free, and turns back only when it is not. From a crawl both
         // sides cost the same: then the way counts to which its nose already points
-        bool keeps = side != 0 && s.Q.KeepsSide, crawls = side == 0 || !keeps && Crawls(s.Q);
+        // pressing on it has come to fire with its other flank: what it had to starboard before does not bind it, it would have to turn right round on the spot. rule: m7-space-battle §10.11
+        bool other = Crawls(s.Q) && side * (long)SpaceMath.Delta(s.Q.From.H, SpaceMath.Direction(s.Target!.At(0).Xmm - s.Q.From.Xmm, s.Target.At(0).Ymm - s.Q.From.Ymm)) < 0;
+        bool keeps = side != 0 && s.Q.KeepsSide && !other, crawls = side == 0 || !keeps && Crawls(s.Q);
         int least = stands ? WorthLeaving : ShortestRound;
         if (s.Attack.Flow != 0 && !keeps) { side = s.Attack.Flow; crawls = false; } else if (side == 0) side = 1;
         foreach (var (to, back, only) in crawls ? new[] { (side, 0, false), (-side, 0, false), (side, 1, true), (side, 2, true) } : new[] { (side, 0, false), (side, 1, true), (side, 2, true), (-side, 0, true) })

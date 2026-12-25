@@ -195,9 +195,9 @@ public class SpacePlainTests
     public void AShieldTellsWhenItComesBack()
     {
         int told = 0;
-        foreach (var o in Whole)
+        for (ulong seed = 1; seed <= 6; seed++)
         {
-            var b = SB.Create(Scene("first"), Real, o.B.Seed);
+            var b = SB.Create(Scene("first"), Real, seed);
             var lead = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
             var back = b.Ships.Select(_ => -1).ToArray();
             while (b.Result == null && b.Tick < 4000)

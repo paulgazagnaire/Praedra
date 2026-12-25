@@ -146,7 +146,7 @@ public class SpaceEndTests
                 var hurt = o.All.OfType<SystemHit>().FirstOrDefault(e => e.Ship == s.Id && e.What == SpaceSystem.Engines)?.Tick ?? int.MaxValue;
                 for (int t = 100, k = 0; t < o.Moments.Count && t < Math.Min(gone, hurt); t++)
                 {
-                    k = o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0;
+                    k = o.Moments[t].Ordered[s.Id] && o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0; // nobody has told it where to go: it lies still, as it should
                     if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {o.B.Seed} at {t}");
                     all++; if (k > 0) slow++;
                 }

@@ -9,10 +9,10 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>How a fight looks: nobody runs from its own target, small ships fly fast, an escort knows where it belongs. rule: m7-space-battle §8 (Escort), §10.3, §10.6</summary>
 public class SpaceWayTests
 {
-    /// <summary>48 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
+    /// <summary>96 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
     private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat, Duty[] Duties)> At)[]> _fights = new(() =>
     {
-        var all = new (SB, List<(Motion[], int[], Duty[])>)[48];
+        var all = new (SB, List<(Motion[], int[], Duty[])>)[96]; // of 48 the ships that neither hunt nor go for a stern have too few ticks: 1,500 to 2,900, one long spell moves them by a tenth
         Parallel.For(0, all.Length, k =>
         {
             var scene = Scene("first");
@@ -86,7 +86,7 @@ public class SpaceWayTests
         Assert.Equal(-1, b.Ships[1].Threat);
     }
 
-    // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield are on the move: at rest for longer than 10 s in one battle of 48, for
+    // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield are on the move: at rest for longer than 10 s in one battle of 96, for
     // 25 s at most. How often they are below half of their speed has a mark for each thing they do, near a stern itself (they keep that one's pace there) none
     [Fact]
     public void SmallShipsDart()

@@ -353,7 +353,7 @@ public sealed partial class SpaceBattle
                 else MakePlan(s, PlanReason.Blocked);
             }
             else if (s.ShutBy >= 0 && s.Plan == null && s.RetryAt < 0) { if (Tick % LookTicks == 0) AskForWay(s, s.ShutBy); }
-            else if (Tick % LingerTicks == 0 && Lingers(s)) LookForSooner(s);
+            else if (Tick % LingerTicks == 0 && Lingers(s) && Tick - s.Plan!.Start >= LingerTicks) LookForSooner(s); // the way that was shown is flown first
             else if (Tick % LingerTicks == 0 && LingersAside(s))
             {
                 s.Search = BeginYield(s, s.Order!, PlanReason.Blocked, onlyClear: true);
