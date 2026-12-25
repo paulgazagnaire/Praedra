@@ -119,13 +119,13 @@ public sealed partial class SpaceBattle
     private static bool Bare(SpaceShip t) => t.Class.Armoured && t.Shield == 0 && Math.Max(t.Struck, t.EngineHits) < SpaceDamage.Broken;
 
     /// <summary>
-    /// What these shells are good for there: 3 they hurt it, 2 they are CIWS at its engines, 1 they are CIWS and only keep its shield from coming back, 0 they
-    /// do nothing, and it does not fire. rule: m7-space-battle §11.7, §12.10
+    /// What these shells are good for there: 4 they hurt it, 3 they are CIWS at its engines, 2 they are CIWS and wear down the shield of a ship without armour, 1 they are CIWS and only
+    /// keep its shield from coming back, 0 they do nothing, and it does not fire. rule: m7-space-battle §11.7, §12.10, §12.11
     /// </summary>
     private int Good(SpaceShip s, SpaceBattery b, SpaceShip t)
     {
         bool bites = b.Gun is GunKind.Ciws or GunKind.Cannon && Bare(t) && Behind(t.M, s.M);
-        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
+        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, bites) > 0 ? bites ? 3 : b.Gun == GunKind.Ciws && t.Shield > 0 && t.Squadron == null ? 2 : 4 : b.Gun == GunKind.Ciws ? 1 : 0;
     }
 
     private bool CanShoot(SpaceShip s, SpaceBattery b, int mount, SpaceShip t) => Seen(s.Side, t) && t.Side != s.Side && Good(s, b, t) > 0
@@ -294,7 +294,7 @@ public sealed partial class SpaceBattle
             long gap = Gap(s.Class, s.M, e.Class, e.M);
             long threat = SpaceDamage.Threat(Data, e.Fighting, _ships.Where(x => !x.Gone && x.Side == s.Side).Select(x => x.Fighting));
             int good = Good(s, b, e);
-            var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 2), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
+            var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 3), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
             if (best.Id < 0 || (it.good, it.Item2, it.Item3, it.Item4).CompareTo((best.Good, best.Score, best.Bare, best.Near)) > 0) best = it;
         }
         // heavy guns take a squadron only when no ship is in reach. rule: m7-space-battle §14.9

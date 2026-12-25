@@ -28,7 +28,11 @@ public sealed record SpaceWeapon(GunKind Gun, long VsShield, long VsHull, Immuta
 {
     /// <summary>What it does to a thin hull: CIWS its full damage. rule: m7-space-battle §12.10</summary>
     public long VsThin { get; init; } = VsHull;
-    /// <summary>CIWS and the autocannons of a squadron, the same weapon: they bounce off a shield and glance off armour. rule: m7-space-battle §12.10, §14.7</summary>
+    /// <summary>What CIWS does to the shield of a ship without armour; 0 = it bounces off, as it does off the shield of every ship with armour. rule: m7-space-battle §12.11</summary>
+    public long VsThinShield { get; init; }
+    /// <summary>What it takes off the shield of this ship. rule: m7-space-battle §12.6, §12.11</summary>
+    public long VsShieldOf(SpaceClass target) => !Light ? VsShield : target.Armoured ? 0 : VsThinShield;
+    /// <summary>CIWS and the autocannons of a squadron, the same weapon: they bounce off the shield of a ship with armour and glance off its hull. rule: m7-space-battle §12.10, §14.7</summary>
     public bool Light => Gun is GunKind.Ciws or GunKind.Cannon;
     /// <summary>What it does to a squadron, and whether a squadron that turns better than the shooter takes less of it. Today. rule: m7-space-battle §14.8, §14.9</summary>
     public long VsFighter { get; init; }
@@ -61,7 +65,7 @@ internal static class SpaceGuns
             if (g == GunKind.Ciws) all.Add(w with { Gun = GunKind.Cannon });
         }
         all.Sort((a, b) => a.Gun.CompareTo(b.Gun));
-        all = all.Select(w => w.Gun == GunKind.Ciws ? w with { VsThin = p.CiwsThinPercent * Milli.One / 100 } : w).ToList();
+        all = all.Select(w => w.Gun == GunKind.Ciws ? w with { VsThin = p.CiwsThinPercent * Milli.One / 100, VsThinShield = p.CiwsThinPercent * p.CiwsShieldPercent * Milli.One / 10_000 } : w).ToList();
         if (all.Count != 5) throw new DataLoadException($"{NewBattleData.TablesFile}: heavy, ion and laser guns and torpedoes must each have one row.");
         return all.ToImmutableArray();
     }
