@@ -20,7 +20,7 @@ public partial class Main
         GD.Print("=== PLAYTEST traps and waypoints ===");
         ShowMenu();
         var menu = _screen as StartMenu;
-        Expect(menu != null && UiTest.Click(menu, "Collective") && UiTest.Click(menu, "Medium") && UiTest.Click(menu, "New Game"), "a new Collective game for the trap test");
+        Expect(menu != null && ClickNewGame(Side.Collective), "a new Collective game for the trap test");
         var gs = Gs;
         if (gs == null) return;
         var s = gs.S; var me = s.Player; var fm = s.Host.Fleets; var host = s.Host;

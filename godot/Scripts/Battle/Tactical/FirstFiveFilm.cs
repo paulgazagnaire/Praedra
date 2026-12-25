@@ -225,8 +225,8 @@ public partial class FirstFiveFilm : CanvasLayer
     }
 
     /// <summary>A button on the current screen by its text (starts with), shown and on the screen; the first one from the top.</summary>
-    Button FindButton(string startsWith) =>
-        All<Button>(Screen()).Where(b => b.IsVisibleInTree() && b.Text.StartsWith(startsWith, StringComparison.OrdinalIgnoreCase) && OnScreen(b))
+    BaseButton FindButton(string startsWith) =>
+        All<BaseButton>(Screen()).Where(b => b.IsVisibleInTree() && UiTest.TextOf(b).StartsWith(startsWith, StringComparison.OrdinalIgnoreCase) && OnScreen(b))
             .OrderBy(b => b.GetGlobalRect().Position.Y).FirstOrDefault();
 
     bool OnScreen(Control c) => GetViewport().GetVisibleRect().Encloses(c.GetGlobalRect()) || GetViewport().GetVisibleRect().HasPoint(c.GetGlobalRect().GetCenter());
@@ -267,7 +267,7 @@ public partial class FirstFiveFilm : CanvasLayer
         Stage("Main menu");
         await Shot("the game opens");
         Log("MENU buttons: " + string.Join(" | ", All<Button>(Screen()).Where(b => b.IsVisibleInTree()).Select(b => b.Text)));
-        await ClickButton("Battle test mode", "LEFT CLICK Battle test mode");
+        await ClickButton("Space battle", "LEFT CLICK Space battle");
         await Frames(20); _lastScreen = Screen();
 
         Stage("Setup screen, untouched");
