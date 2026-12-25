@@ -166,11 +166,14 @@ public class SimpleAiAgentsTests
         // Harvested worlds re-pin 2026-12-21 (Paul: start every game with the lore's harvested worlds, m5-harvester §2b): five dead systems joined
         // the galaxy, which is ordered by name, so the game plays out differently; the AI code does not change. With the five rows and the list taken
         // out of the data this test and the three pins below give exactly their previous pins (checked when re-pinned). Previous pin 21ceabd8...c34d.
+        // extra starting pairs re-pin 2026-12-25 (Paul: "Build it into the main game, not behind a switch", m5-setup-and-victory §Starting forces,
+        // new-game-forces.csv extra_start_pairs Hand 20 / Collective 10): more room and income, so the game changes; the AI code does not. With both
+        // rows at 0 this test and the two pins below give exactly their previous pins (checked when re-pinned). Previous pin 666d1bf4...6142.
         // Based squadrons re-pin 2026-12-25 (QA-206, m4-battle-new §10, §11.6): squadrons based on a planet now fight and live without a ship of
         // their side, a battle rule that this old AI's game meets, so it takes another course; the AI code does not change. With
         // NewBattleParams.BasedSquadronsFight off this test and the two pins below give exactly their previous pins (checked when re-pinned).
-        // Previous pin 666d1bf4...6142.
-        Assert.Equal("f93de5d4ffc0ae97ee9b26ea905224cb652e0274b31b756233d66bd8835dfba1", h.StateHash());
+        // Previous pin 43eac84b...eff0.
+        Assert.Equal("1138359d251611eeede97f7a12a2d29250aeecaf375b523383f7609d5f7d533f", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -186,8 +189,9 @@ public class SimpleAiAgentsTests
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
         // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin c1824555...6bca)
-        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 37f04b2e...06df)
-        Assert.Equal("6ade433153e4c70892995f29b95ef8fb137afa99d970c042c606613a6e367adf", h.StateHash());
+        // extra starting pairs re-pin 2026-12-25 (see above; with both rows at 0 exactly the previous pin 37f04b2e...06df)
+        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 30884fc6...7cce)
+        Assert.Equal("0d11a9b6650b246961f4272ef2da53947433e625a309e270b74b07a94e1a9693", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
@@ -207,8 +211,9 @@ public class SimpleAiAgentsTests
         // with the Bond changes on (2026-12-18) ramp on and off no longer give the same game, so this keeps them off: with the network on that is
         // the network's pin, the same with the ramp on and off
         // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin 9223c5e8...2d63)
-        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 3383973b...822a)
-        Assert.Equal("0eb1a967fbfc1179b34277d6098e07d356532caed36b46ebbe5e7d63335f2072", h.StateHash());
+        // extra starting pairs re-pin 2026-12-25 (see above; with both rows at 0 exactly the previous pin 3383973b...822a)
+        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 2d179995...cf9f)
+        Assert.Equal("9ac56e059a0bbdd299be95c375df4a7fa6ce744e735f7f70a9fe852bbb51ce37", h.StateHash());
     }
 
     [Fact]

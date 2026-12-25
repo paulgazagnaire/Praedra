@@ -760,8 +760,10 @@ public partial class Main
         // (B5a) under derived control a world is taken by regiments standing on it: six of the winner's Army regiments replace those there
         s.Host.Control.SubmitDebugSetTroops(winner, goal, winner, winner == Side.Collective ? "Militia" : "Tranches", 6);
         // Standard victory (the default since 2026-10-16) also needs the two enemy leaders captive: test-only, straight through the character module.
+        // Held at the goal the winner now holds: held where he stood (Fallout, a world his own side held), a key leader was free again after the
+        // day, so the ending failed once the AI no longer won the long run first (2026-12-25, extra starting pairs: Collective run, day 460).
         foreach (var k in s.Host.Victory.Keys.Where(k => k.Standard && k.Side == winner))
-            if (s.Host.Characters.Get(k.Character) is { } c) s.Host.Characters.Capture(null, c, winner, null, "Playtest");
+            if (s.Host.Characters.Get(k.Character) is { } c) s.Host.Characters.Capture(null, c, winner, goal, "Playtest");
         gs.PlayDay();
         Expect(s.Winner == winner, $"core declares {winner} the winner ({GameBoot.WinReason(s.Host)})");
         Expect(gs.VictoryVisible, "victory screen shows");
