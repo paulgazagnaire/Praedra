@@ -710,6 +710,7 @@ public sealed class GameHost
         // (on) and running games get the faster mines, refineries and construction yards too (QA-161, logged by design). Do not add a loader
         // that pins old saves to false. rule: m2-construction §Faster economy buildings
         // Pursuit (Paul 2026-12-24) has none either, for the same reason: running games get it. rule: m7-pursuit §Switch
+        // Battle.New.BasedSquadronsFight (Development lead 2026-12-25) has none either: it repairs a fault (QA-206), so running games get it. rule: m4-battle-new §11.6
         return json;
     }
 
