@@ -60,7 +60,7 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> First() { foreach (bool b in On(Page.Names.First(n => n.StartsWith("fight ")))) yield return b; foreach (bool b in On("start")) yield return b; }
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
     /// <summary>A click on the question mark of the battle: it is a word of the picture there, not a button of the engine.</summary>
-    IEnumerable<bool> Ask() { var at = Battle?.ButtonAt("help") ?? -Vector2.One; Check("the question mark is there", at.X > 0); if (at.X > 0) Press(at); foreach (bool b in Until(() => Find<Button>(q => q.Text == "Back to the battle") != null, 10)) yield return b; _until = 0.4; yield return true; }
+    IEnumerable<bool> Ask() { _until = 0.6; yield return true; /* a hand takes that long after Escape */ var at = Battle?.ButtonAt("help") ?? -Vector2.One; Check("the question mark is there", at.X > 0); if (at.X > 0) Press(at); foreach (bool b in Until(() => Find<Button>(q => q.Text == "Back to the battle") != null, 10)) yield return b; _until = 0.4; yield return true; }
     static void Key(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
     /// <summary>The battle is there, and Escape has ended the way in.</summary>
     IEnumerable<bool> There()
