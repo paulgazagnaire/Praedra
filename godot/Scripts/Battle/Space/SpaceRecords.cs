@@ -22,12 +22,23 @@ public static class SpaceRecords
         string name = $"{DateTime.Now:yyyy-MM-dd HH-mm-ss} {setup.Replace(':', ' ')}", path = Path.Combine(Folder, name + ".txt"); for (int n = 2; File.Exists(path); n++) path = Path.Combine(Folder, $"{name} {n}.txt"); return path;
     }
 
+    /// <summary>A battle that was left in the middle, and whether this game can fight it again to the same point: not with other rules or another version. Null: there is none.</summary>
+    public static (Praedra.Core.SpaceBattle.SpaceRecord Of, bool Ours)? Left(string path, Praedra.Core.SpaceBattle.SpaceData rules)
+    {
+        if (path == null || !File.Exists(path)) return null;
+        try { var r = Praedra.Core.SpaceBattle.SpaceRecord.Read(path); return (r, r.Version == Version && r.Fits(rules)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException) { GD.PushWarning($"The battle in {Path.GetFileName(path)} cannot be read: {e.Message}"); return null; }
+    }
+
+    /// <summary>The folder of the battles of a campaign that are not over; and where the files with the rules lie.</summary>
+    public static string Going => ProjectSettings.GlobalizePath("user://battles-going-on"); public static string Design => Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design");
+
     /// <summary>Writes the battle down as far as it has come. Called on the thread that fights it. A full disk must not end a battle: then there is no file.</summary>
     public static void Write(Praedra.Core.SpaceBattle.SpaceBattle battle, Praedra.Core.SpaceBattle.SpaceChase chase, string path)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)); battle.Record.Version = Version; if (chase == null) battle.Record.Write(path); else chase.Write(path, battle);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)); battle.Record.Version = Version; string half = path + ".half"; if (chase == null) battle.Record.Write(half); else chase.Write(half, battle); File.Move(half, path, true); // a game that ends in the middle of the writing leaves the file of ten seconds ago whole
             foreach (string old in Directory.GetFiles(Path.GetDirectoryName(path), "*.txt").OrderDescending(StringComparer.Ordinal).Skip(Most)) File.Delete(old);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"This battle could not be written down: {e.Message}"); }
