@@ -57,7 +57,7 @@ public partial class SpaceCommand : Control
     IEnumerable<string> Begin()
     {
         (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
-        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MarkPlace();
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)

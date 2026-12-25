@@ -1,43 +1,139 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>A fight with a task: what it is about stands in the corner at the start, how long it still takes under the clock, and what became of it on the card. rule: m7-space-battle §31.7</summary>
+/// <summary>
+/// A fight with a task: what it is about stands in the corner at the start, how it stands under the clock, and what became of it on the card. Four kinds of words: a convoy or a ship that has to get
+/// away, a raid that has to get home, a place that is to be held. rule: m7-space-battle §31.7 to §31.9
+/// </summary>
 public sealed partial class SpaceCommand
 {
-    Rules.SpaceTask Duty => _view.Scene.Task; bool MyConvoy => Duty.Side == Side;
+    Rules.SpaceTask Duty => _view.Scene.Task; bool OnGuard => Duty.Side == Side; Rules.SpaceTaskKind? DutyIs => Duty?.Kind;
     static string Clocked(float seconds) { int s = (int)MathF.Ceiling(seconds); return $"{s / 60}:{s % 60:00}"; }
+    static string Lowered(string s) => s == "" ? s : char.ToLowerInvariant(s[0]) + s[1..];
+    /// <summary>The ships it is about, as a part of a sentence: "the Bond and the Bond II".</summary>
+    string Them => Lowered(Listed(Duty.Ships)); bool One => Duty.Ships.Length == 1;
+    /// <summary>Troop ships are a convoy; anybody else has a name.</summary>
+    bool IsConvoy => Duty.Ships.All(i => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: > 0 });
+    bool Lost(int ship) => _log.Deaths.Any(d => d.Ship == ship);
+    /// <summary>The place it is about, with its article: "the Tabularium".</summary>
+    string Place1 => $"the {Duty.Place?.Name}"; int HoldsFor => Duty.Ready / 10;
 
-    /// <summary>"Keep the Bond and the Bond II alive until they can jump."</summary>
-    string TaskAim()
+    // ---------------------------------------------------------------- the corner
+
+    string TaskAim() => DutyIs switch { Rules.SpaceTaskKind.Raid => RaidAim(), Rules.SpaceTaskKind.Hold => HoldAim(), _ => EscortAim() };
+
+    /// <summary>"Keep the Bond and the Bond II alive until they can jump." With a field in the fight that is what it is about.</summary>
+    string EscortAim()
     {
-        string all = Listed(Duty.Ships), them = char.ToLowerInvariant(all[0]) + all[1..], they = Duty.Ships.Length == 1 ? "it" : "they"; if (Watching) return $"{all}: one Admiral guards {(they == "it" ? "it" : "them")}, one hunts.";
-        return MyConvoy ? $"Keep {them} alive until {they} can jump." : $"Stop {them} before {they} {(they == "it" ? "jumps" : "jump")}.";
+        string they = One ? "it" : "they", them = One ? "it" : "them"; if (Watching) return $"{Listed(Duty.Ships)}: one Admiral guards {them}, one hunts.";
+        if (OnGuard) return _view.Trapped != null ? $"Get {Them} out of here. An enemy field holds {them}: find the ship that makes it and destroy it." : $"Keep {Them} alive until {they} can jump.";
+        return Jailer is { } j ? $"Destroy {Them}. {(One ? "It" : "They")} cannot leave as long as your {j.Class.Name} holds {them} here." : $"Stop {Them} before {they} {(One ? "jumps" : "jump")}.";
+    }
+    /// <summary>The player's ship whose field keeps them here.</summary>
+    Rules.ShipView Jailer => Watching ? null : _view.Ships.FirstOrDefault(s => s.Side == Side && s.Field is { Switch: Rules.FieldSwitch.On } or { Holds: true } && !ShotOut(s));
+
+    string RaidAim() => Watching ? $"{Listed(Duty.Ships)}: one Admiral raids, one guards {(One ? "it" : "them")}." : OnGuard ? $"Keep {Them} alive. If {(One ? "it burns" : "they burn")}, let fewer than {Share} of them get home." : $"Burn {Them}, then get home with at least {Share} of your fleet.";
+    string Share => Duty.Home == 50 ? "half" : $"{Duty.Home}%";
+
+    string HoldAim() => Watching ? $"One Admiral wants {Place1}, one guards it." : OnGuard ? $"Keep them away from {Place1}. It is lost when {Takers} has stood there for {HoldsFor} s." : $"Take {Place1}: {Takers} has to stand there for {HoldsFor} s.";
+    /// <summary>Who counts there: "the Ark or a Mender". Small ships take no place.</summary>
+    string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
+
+    // ---------------------------------------------------------------- under the clock
+
+    /// <summary>What stands under the clock. Empty when there is nothing to say any more.</summary>
+    public string TaskSays => Duty == null || Over ? "" : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays().Text, Rules.SpaceTaskKind.Hold => HoldSays().Text, _ => EscortSays().Text };
+
+    (string Text, Color Ink) EscortSays()
+    {
+        bool own = OnGuard || Watching; float left = Duty.Ready * SpaceLog.Tenth - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
+        if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
+        if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
+        return (Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? $"{who} can jump now: send it off" : "", Amber);
     }
 
-    /// <summary>What stands under the clock: when the convoy can jump, and then that it can. Empty when there is nothing to say any more.</summary>
-    public string TaskSays
+    /// <summary>So many percent of what the raiders came with are not destroyed: both sides can count the wrecks.</summary>
+    int Raiders
     {
-        get
+        get { long all = 0, left = 0; for (int i = 0; i < _view.Scene.Ships.Length; i++) if (_view.Data[_view.Scene.Ships[i].Class] is var c && c.Side != Duty.Side) { all += c.Cost; if (!Lost(i)) left += c.Cost; } return (int)(left * 100 / Math.Max(1, all)); }
+    }
+    bool Burnt => Duty.Ships.All(Lost);
+    (string Text, Color Ink) RaidSays()
+    {
+        int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
+        if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left: the raid has failed", Orange);
+        if (!Burnt) return OnGuard || Watching ? ("", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
+    }
+
+    /// <summary>The seconds that whoever stands there still needs.</summary>
+    float HoldLeft => Math.Max(0, (Duty.Ready - _view.TaskHeld.Ticks) * SpaceLog.Tenth + (_view.TaskStops ? 0 : _view.Tick * SpaceLog.Tenth - _clock));
+    (string Text, Color Ink) HoldSays()
+    {
+        if (_view.TaskHeld.Ship < 0) return Watching || OnGuard ? ("", Bright) : ($"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
+        return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}", OnGuard ? Orange : Watching ? Amber : Blue);
+    }
+
+    float WriteTask(SpacePane p, float mid, float y)
+    {
+        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); return 20;
+    }
+
+    // ---------------------------------------------------------------- the place on the field
+
+    int _holder = -1;
+    /// <summary>The place gets a dotted ring like the edge of the field; it fills up while somebody holds it.</summary>
+    void MarkPlace() { if (Duty?.Place is { } at) _s.Rim.Mark(SpaceLog.Place(at.X, at.Y), at.ReachMm / 1000f); }
+    void DrawPlace()
+    {
+        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); Say(there, held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
+        _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
+    }
+    /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
+    void TellPlace()
+    {
+        if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0) { Put(_holder, $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class} is at {Place1}: {HoldsFor} s, and it is {(OnGuard ? "lost" : "taken")}.", OnGuard); return; }
+        if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
+    }
+
+    // ---------------------------------------------------------------- the card
+
+    /// <summary>The title of a battle that ended with its task, and what became of the ships or the place.</summary>
+    (string Title, Color Ink, string Why) TaskEnds(Rules.SpaceResult r) => DutyIs switch { Rules.SpaceTaskKind.Raid => RaidEnds(r), Rules.SpaceTaskKind.Hold => HoldEnds(), _ => EscortEnds(r) };
+
+    (string Title, Color Ink, string Why) EscortEnds(Rules.SpaceResult r)
+    {
+        var dead = Duty.Ships.Where(Lost).ToArray(); var away = Duty.Ships.Except(dead).ToArray(); bool through = r.Winner == Duty.Side, all = dead.Length == 0; string part = all ? "The convoy" : "Part of the convoy";
+        string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(OnGuard && !Watching ? "lost" : "destroyed")}.")}".Trim();
+        if (!IsConvoy)
         {
-            if (Duty == null || Over) return ""; float left = Duty.Ready * SpaceLog.Tenth - _clock; string whose = MyConvoy || Watching ? "The" : "Their"; if (left > 0) return $"{whose} convoy can jump in {Clocked(left)}";
-            if (!MyConvoy || Watching) return left > -6 ? $"{whose} convoy can jump now" : ""; return Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? "The convoy can jump now: send it off" : "";
+            string who = Listed(away.Length > 0 ? away : dead); int prison = _log.Deaths.Where(d => _view.Data[_log.Ships[d.Ship].Class].HasField && !Duty.Ships.Contains(d.Ship)).Select(d => d.Ship).FirstOrDefault(-1); string freed = through && prison >= 0 ? $"It could leave when {(Yours(prison) && !Watching ? "your" : "the")} {_log.Ships[prison].Class} was gone." : null;
+            return Watching ? (through ? $"{who} got away" : $"{who} was stopped", r.Winner == 0 ? Ui.You : Orange, freed) : through ? ($"{who} got away", OnGuard ? Ui.You : Orange, freed) : OnGuard ? ($"{who} is lost", Orange, null) : ($"You stopped {Them}", Ui.You, null);
         }
+        if (Watching) return (through ? $"{part} got through" : "The convoy was stopped", r.Winner == 0 ? Ui.You : Orange, why); if (OnGuard) return through ? ($"{part} got through", Ui.You, why) : ("The convoy is lost", Orange, why); return through ? ($"{part} got away", Orange, why) : ("You stopped the convoy", Ui.You, why);
     }
-    float WriteTask(SpacePane p, float mid, float y) { string says = TaskSays; if (says == "") return 0; bool ready = Duty.Ready * SpaceLog.Tenth <= _clock; p.Words(mid, y, says, !ready ? Bright : MyConvoy || Watching ? Amber : Ui.Enemy, middle: true); return 20; }
 
-    /// <summary>The title of a battle that ended with its task, and who of the convoy got away and who did not.</summary>
-    (string Title, Color Ink, string Why) TaskEnds(Rules.SpaceResult r)
+    (string Title, Color Ink, string Why) RaidEnds(Rules.SpaceResult r)
     {
-        var dead = Duty.Ships.Where(i => _log.Deaths.Any(d => d.Ship == i)).ToArray(); var away = Duty.Ships.Except(dead).ToArray(); bool through = r.Winner == Duty.Side, all = dead.Length == 0; string part = all ? "The convoy" : "Part of the convoy";
-        string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(MyConvoy && !Watching ? "lost" : "destroyed")}.")}".Trim();
-        if (Watching) return (through ? $"{part} got through" : "The convoy was stopped", r.Winner == 0 ? Ui.You : Orange, why); if (MyConvoy) return through ? ($"{part} got through", Ui.You, why) : ("The convoy is lost", Orange, why); return through ? ($"{part} got away", Orange, why) : ("You stopped the convoy", Ui.You, why);
+        bool done = r.Winner != Duty.Side, own = !OnGuard && !Watching; int left = Raiders; string what = Listed(Duty.Ships), home = $"{left}% of {(own ? "your fleet" : "them")} got home, {Duty.Home}% {(done ? "were needed" : "had to")}.", is1 = One ? "is" : "are"; var good = Watching ? r.Winner == 0 ? Ui.You : Orange : r.Winner == Side ? Ui.You : Orange;
+        if (done) return (own ? $"{what} {(One ? "burns" : "burn")}, and you are home" : $"{what} {is1} lost", good, home); return Burnt ? (own ? "The price was too high" : "They paid too much", good, $"{what} {is1} burnt, but only {home}") : (own || Watching ? "The raid has failed" : $"{what} {is1} safe", good, own ? $"{what} {is1} still there." : $"{left}% of them got home with nothing done.");
     }
-    /// <summary>The enemy was beaten before the convoy could jump: that is what the player was here for.</summary>
-    string TaskTitle(Rules.SpaceResult r, string title) => Duty == null || Watching || !MyConvoy || r.Winner != Side ? title : Duty.Ships.All(i => _log.Deaths.All(d => d.Ship != i)) ? "The convoy is safe" : "Part of the convoy is safe";
+
+    (string Title, Color Ink, string Why) HoldEnds()
+    {
+        int who = _view.TaskHeld.Ship; string name = who < 0 ? "ship" : _log.Ships[who].Class; string title = Capital(Place1); return Watching ? ($"{title} has fallen", Orange, $"The {name} stood there for {HoldsFor} s.") : OnGuard ? ($"{title} is lost", Orange, $"The {name} stood there for {HoldsFor} s, and nobody drove it out.") : ($"{title} is yours", Ui.You, $"Your {name} held it for {HoldsFor} s.");
+    }
+
+    /// <summary>The enemy was beaten before it came to that: this is what the player was here for.</summary>
+    string TaskTitle(Rules.SpaceResult r, string title)
+    {
+        if (Duty == null || Watching || r.Winner != Side) return title; if (DutyIs == Rules.SpaceTaskKind.Hold) return OnGuard ? $"{Capital(Place1)} is safe" : $"{Capital(Place1)} is yours"; if (!OnGuard) return DutyIs == Rules.SpaceTaskKind.Raid && Burnt ? "The raid is a success" : title;
+        bool all = !Duty.Ships.Any(Lost); return !IsConvoy || DutyIs == Rules.SpaceTaskKind.Raid ? all ? $"{Listed(Duty.Ships)} {(One ? "is" : "are")} safe" : title : all ? "The convoy is safe" : "Part of the convoy is safe";
+    }
     /// <summary>The second in which the first shot was fired: from then on somebody held them.</summary>
     float FirstShot => _log.Shots.Count == 0 ? 0 : _log.Shots.Min(s => s.Fired);
 }
