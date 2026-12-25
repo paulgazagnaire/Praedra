@@ -152,7 +152,13 @@ internal static class SpaceCampaign
             host.Battles.Asks = f =>
             {
                 foreach (var side in new[] { Side.Hand, Side.Collective })
-                    if (host.Battles.Brief(f, side) is var brief && brief.Asked(AskBefore.WhenItMatters)) g.Asked[(int)side][brief.Matters.ToString()!] = g.Asked[(int)side].GetValueOrDefault(brief.Matters.ToString()!) + 1;
+                {
+                    var brief = host.Battles.Brief(f, side); if (!brief.Asked(AskBefore.WhenItMatters)) continue;
+                    // one side worth three times the other: is it a question at all?
+                    long Worth(Side of) => f.Ships.Where(u => u.Side == of).Sum(u => (long)(f.Data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax));
+                    long mine = Worth(side), other = Worth(side == Side.Hand ? Side.Collective : Side.Hand);
+                    string why = brief.Matters + (mine >= 3 * other ? " (far stronger)" : other >= 3 * mine ? " (far weaker)" : ""); g.Asked[(int)side][why] = g.Asked[(int)side].GetValueOrDefault(why) + 1;
+                }
                 return false;
             };
         if (handIn) { host.Battles.Asks = _ => true; host.Game.RegisterSettle(_ => foreseen = host.Battles.MayWaitToday(), _ => { }); }
