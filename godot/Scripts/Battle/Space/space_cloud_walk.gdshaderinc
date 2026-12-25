@@ -52,7 +52,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec2 f2 = textureLod(fine_map, p * 0.083, 0.0).rg;
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, p * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
-		fine = mix(0.42, fine, grain);
+		float raw = fine; fine = mix(0.42, fine, grain);
 		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
 		t += ds;
 		if (q <= 0.004) continue;
@@ -61,9 +61,9 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float g = v.b * v.b;
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
 		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5), 0.0, 1.0)) + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
-		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.085; float r2 = dot(e, e); li += bolt * flash.w * (5.0 * exp(-r2 * 3.2) + 0.60 * exp(-r2 * 0.55)) * (0.15 + 1.5 * fine * fine); }
+		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e); li = li * (1.0 - 0.75 * flash.w) + bolt * flash.w * (16.0 * exp(-r2 * 2.2) + 2.2 * exp(-r2 * 0.55)) * mix(1.7, 0.10, smoothstep(0.30, 0.62, raw)); } // lit from inside: its heads stand dark before the light, the clefts between them glow
 #ifndef NO_FIRE_LIGHT
-		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * 0.55;
+		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * (0.55 - 0.50 * min(flash.w, 1.0)); // the light its own flash throws on the ships must not paint it flat
 #endif
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;

@@ -244,7 +244,7 @@ public partial class SpaceClouds : Node3D
     {
         var l = b.Look; if (l.Lightning <= 0) return default; float every = 60 / l.Lightning; int n = (int)MathF.Floor(t / every); float from = (n + 0.75f * Roll(n, 1, 900 + cloud)) * every, age = t - from; if (age < 0 || age > 0.7f) return default;
         float bright = 0; int strokes = 2 + (int)(2.99f * Roll(n, 2, 900 + cloud)); for (int i = 0; i < strokes; i++) { float a = age - i * (0.07f + 0.09f * Roll(n, 3 + i, 900 + cloud)); if (a >= 0) bright = Math.Max(bright, MathF.Exp(-a * 11) * (0.55f + 0.45f * Roll(n, 9 + i, 900 + cloud))); }
-        var c = l.Rounds[(int)(Roll(n, 20, 900 + cloud) * 0.999f * l.Rounds.Length)]; float w = Roll(n, 21, 900 + cloud) * Mathf.Tau, r = 0.6f * MathF.Sqrt(Roll(n, 22, 900 + cloud)) * c.R; return (Place(c.X + r * MathF.Cos(w), c.Z + r * MathF.Sin(w), (Roll(n, 23, 900 + cloud) - 0.3f) * l.High * 0.7f), bright);
+        var c = l.Rounds[(int)(Roll(n, 20, 900 + cloud) * 0.999f * l.Rounds.Length)]; float w = Roll(n, 21, 900 + cloud) * Mathf.Tau, r = 0.6f * MathF.Sqrt(Roll(n, 22, 900 + cloud)) * c.R; return (Place(c.X + r * MathF.Cos(w), c.Z + r * MathF.Sin(w), (0.62f + 0.33f * Roll(n, 23, 900 + cloud)) * l.High), bright);
     }
 
     readonly Vector4[] _ships = new Vector4[24];
