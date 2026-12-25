@@ -9,6 +9,12 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>Where one side of a place starts: the middle of its fleet in millimetres, and where its bows point, in millionths of a degree. rule: m7-space-battle §20.1</summary>
 public readonly record struct SideStart(long X, long Y, int Heading);
 
+/// <summary>A named place of the ground that a fight can be about: its middle, and how near to it one has to be, in millimetres. rule: m7-space-battle §31.9</summary>
+public readonly record struct GroundMark(string Name, long X, long Y, long ReachMm)
+{
+    public bool Has(long x, long y) => SpaceMath.Length(x - X, y - Y) <= ReachMm;
+}
+
 /// <summary>
 /// A place without ships: the field, its rocks and gas, and where the two sides start. One file for each in data/design/space-maps, so that whoever builds a place touches nobody else's.
 /// rule: m7-space-battle §20.1
@@ -18,6 +24,9 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     public const string Folder = "space-maps";
     /// <summary>A field for an Edict is 22 km across instead of 15: places move out by that much, and bodies grow by a fifth. rule: m7-space-battle §20.2</summary>
     public const int WideTo = 22, WideFrom = 15, WideBodyPercent = 120;
+
+    /// <summary>What has a name here, in the order of the file; most places have nothing. rule: m7-space-battle §31.9</summary>
+    public ImmutableArray<GroundMark> Marks { get; init; } = ImmutableArray<GroundMark>.Empty;
 
     /// <summary>It is the place as it is with an Edict in it. rule: m7-space-battle §20.2</summary>
     public bool IsWide { get; private init; }
@@ -30,7 +39,50 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     {
         IsWide = true, RadiusMm = Out(RadiusMm), Rocks = Rocks.Select(Out).ToImmutableArray(), Gas = Gas.Select(Out).ToImmutableArray(),
         Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
+        Marks = Marks.Select(m => m with { X = Out(m.X), Y = Out(m.Y) }).ToImmutableArray(), // it goes out with its body; guns reach no further there
     };
+
+    /// <summary>How far the place is turned to the right, seen from above, in degrees: 0, 90, 180 or 270. <see cref="Mirrored"/>: left and right had changed sides before. rule: 78-the-campaign-fights §The rules 10</summary>
+    public int Turn { get; private init; }
+    public bool Mirrored { get; private init; }
+
+    /// <summary>
+    /// The same place as another system has it. The rocks and the gas turn, the fleets stay: start 0 is always the one whose bows point to 0 degrees, start 1 the one opposite. Turned halfway round, each
+    /// fleet stands where the other one stood; turned a quarter, there is no start in the place's own data, and both stand on the middle line, as far out as ever. rule: 78-the-campaign-fights §The rules 10
+    /// </summary>
+    public SpaceGround Turned(int degrees, bool mirrored)
+    {
+        if (degrees is not (0 or 90 or 180 or 270)) throw new ArgumentException($"A place turns by 0, 90, 180 or 270 degrees, not by {degrees}.");
+        if (Turn != 0 || Mirrored) throw new InvalidOperationException($"'{Id}' is turned or mirrored already.");
+        if (degrees == 0 && !mirrored) return this;
+        (long X, long Y) To(long x, long y)
+        {
+            if (mirrored) x = -x;
+            return degrees switch { 90 => (y, -x), 180 => (-x, -y), 270 => (-y, x), _ => (x, y) };
+        }
+        SpaceShape Round(SpaceShape s) => s with { Circles = s.Circles.Select(c => To(c.X, c.Y) is var (x, y) ? new Circle(x, y, c.R) : c).ToImmutableArray(), Look = Moved(s.Look, To), InWide = s.InWide is { } far ? To(far.X, far.Y) : null };
+        SideStart Start(int k)
+        {
+            var own = Sides[degrees == 180 ? 1 - k : k];
+            var (x, y) = degrees is 0 or 180 ? To(own.X, own.Y) : (0, own.Y);
+            return new SideStart(x, y, Sides[k].Heading);
+        }
+        return this with
+        {
+            Turn = degrees, Mirrored = mirrored, Rocks = Rocks.Select(Round).ToImmutableArray(), Gas = Gas.Select(Round).ToImmutableArray(), Sides = ImmutableArray.Create(Start(0), Start(1)),
+            // it goes round with its body. Halfway round it lies before the other fleet: a fight about a place is not to be turned like that. rule: m7-space-battle §31.9
+            Marks = Marks.Select(m => To(m.X, m.Y) is var (x, y) ? m with { X = x, Y = y } : m).ToImmutableArray(),
+        };
+    }
+
+    /// <summary>The point a rock is drawn at goes with it. What the rock itself looks like from the other side is the screen's business: it reads <see cref="Turn"/> and <see cref="Mirrored"/>.</summary>
+    private static string? Moved(string? look, Func<long, long, (long X, long Y)> to)
+    {
+        if (look == null || JsonNode.Parse(look) is not JsonObject o || o["at"] is not JsonArray { Count: 3 } at) return look;
+        var (x, y) = to(Whole(at[0]), Whole(at[1]));
+        o["at"] = new JsonArray(x, y, at[2]!.DeepClone());
+        return o.ToJsonString();
+    }
 
     /// <summary>The wide field as soon as a ship of the size huge fights, both starts where the file has them. rule: m7-space-battle §20.2</summary>
     internal SpaceGround For(SpaceFleet first, SpaceFleet second, SpaceData data) => first.Ships.Concat(second.Ships).Any(s => data[s.Class].Size == SizeClass.Huge) ? Wide : this;
@@ -94,6 +146,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         var looks = new SortedDictionary<int, string>();
         var inWide = new SortedDictionary<int, (long X, long Y)>();
         var sides = new SideStart?[2];
+        var marks = new List<GroundMark>();
         for (int r = 0; r < t.RowCount; r++)
         {
             string kind = t.Get(r, "kind").Trim(), name = t.Get(r, "name").Trim();
@@ -107,6 +160,10 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
                 case "rock": Add(rocks); break;
                 case "gas": Add(gas); break;
                 case "wide": if (!inWide.TryAdd(n, (x, y))) throw new DataLoadException($"{t.Where(r)}: rock {n} has two places in the wide field."); break; // rule: m7-space-battle §20.2
+                case "mark": // rule: m7-space-battle §31.9
+                    if (name.Length == 0 || marks.Exists(m => m.Name == name)) throw new DataLoadException($"{t.Where(r)}: a mark needs a name of its own.");
+                    marks.Add(new GroundMark(name, x, y, Size()));
+                    break;
                 case "side":
                     if (n is < 0 or > 1 || sides[n] != null) throw new DataLoadException($"{t.Where(r)}: a place has one side 0 and one side 1.");
                     sides[n] = new SideStart(x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree));
@@ -130,6 +187,6 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
             if (SpaceMath.Length(at.X, at.Y) >= Out(radius)) throw new DataLoadException($"{t.Source}: rock {n} of '{id}' stands off the wide field.");
         }
         ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two));
+        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two)) { Marks = marks.ToImmutableArray() };
     }
 }

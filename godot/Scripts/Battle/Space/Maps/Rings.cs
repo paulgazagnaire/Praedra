@@ -61,11 +61,17 @@ public sealed class Rings : SpaceMap
         static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
     }
 
+    /// <summary>The ring of a system's own planet: its two colours, how light it is, and in the planet's shadow the planet's own light.</summary>
+    static void Stuff(ShaderMaterial m, PlanetLook l)
+    {
+        static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); Vector3 pale = Ink.Of(l.R.On ? l.R.C1 : l.Pal[1]), dim = Ink.Of(l.R.On ? l.R.C2 : l.Pal[2]), own = Ink.Of(l.Pal[l.Kind is "gas" or "ocean" ? 0 : 2]);
+        m.Put("pale", SpaceHome.Tone(pale, 0.22f + 0.40f * Math.Min(1, Light(pale) / 0.55f), 0.5f)); m.Put("dim", SpaceHome.Tone(dim, 0.06f + 0.06f * Math.Min(1, Light(dim) / 0.16f), 0.45f)); m.Put("shine", SpaceHome.Tone(SpaceHome.Tone(own, 1, 0.8f), 0.0150f, 0.85f)); m.Put("edge_shine", SpaceHome.Tone(own, 0.19f, 0.8f));
+    }
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; const float Turned = 31; float a = Mathf.DegToRad(Turned);
         m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", To * Far); m.Put("giant_wide", Wide); m.Put("along", Along); m.Put("moon", new Vector4(Moon.X, 0, Moon.Z, MoonSize) / 1000);
-        m.Put("fords", new Vector4(West, East, WideFord + 40, Ford + 20) / 1000); m.Put("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m);
+        m.Put("fords", new Vector4(West, East, WideFord + 40, Ford + 20) / 1000); m.Put("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }

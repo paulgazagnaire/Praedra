@@ -123,21 +123,24 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(0, refused);
     }
 
-    // m7-space-battle T306: twelve battles with even fleets, each start with both seats: Normal wins at least seven against the simple enemy (the mark is 75 of 100, `sim space admirals`)
+    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 26 against the simple enemy. It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
+    // so luck alone fails this one time in a hundred; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
     [Fact, Trait("Category", "Play")]
     public void NormalBeatsTheSimpleEnemy()
     {
-        int won = 0;
-        for (int k = 0; k < 12; k++)
+        const int Battles = 48, Least = 26;
+        var ends = new (bool Won, SpaceEndReason Why)[Battles];
+        Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
             ulong n = 100 + (ulong)(k / 2); int seat = k % 2;
             ISpaceCommander normal = new ComputerAdmiral(seat, AdmiralGrade.Normal, n), simple = new SimpleEnemy(1 - seat);
-            var (b, refused, _) = Fight(Meet(k / 2 % 2 == 0 ? "shallows" : "night", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), n, seat == 0 ? normal : simple, seat == 0 ? simple : normal);
-            if (b.Result!.Winner == seat) won++;
-            Assert.NotEqual(SpaceEndReason.Cap, b.Result.Reason);
-        }
-        output.WriteLine($"{won} of 12");
-        Assert.True(won >= 7, $"{won} of 12");
+            var (b, _, _) = Fight(Meet(k / 2 % 2 == 0 ? "shallows" : "night", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), n, seat == 0 ? normal : simple, seat == 0 ? simple : normal);
+            ends[k] = (b.Result!.Winner == seat, b.Result.Reason);
+        });
+        int won = ends.Count(e => e.Won);
+        output.WriteLine($"{won} of {Battles}");
+        Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
+        Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
     // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
@@ -305,7 +308,7 @@ public class SpaceFightTests(ITestOutputHelper output)
             var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
             var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
             var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
-            while (b.Result == null && b.Tick < 1800)
+            while (b.Result == null && b.Tick < 3000)
             {
                 b.Step();
                 foreach (var o in collective.Think(b.View(1))) b.Submit(o);
