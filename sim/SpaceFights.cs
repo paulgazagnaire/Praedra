@@ -52,6 +52,15 @@ internal static partial class SpaceCmd
         return 0;
     }
 
+    /// <summary>What becomes of those who got away when the winner goes after them. rule: m7-pursuit §C4</summary>
+    private static int Chase(string[] a)
+    {
+        var o = Options(a, "--battles", "--seed", "--set");
+        int first = (int)Seed(o);
+        Console.WriteLine(Chases.Count(DesignDir, Data(o.GetValueOrDefault("--set", "")), first, first + Whole(o, "--battles", 30) - 1));
+        return 0;
+    }
+
     /// <summary>
     /// Looks for an exact start of the first fight: the one in the data, then others round it, each counted as T136 does. Prints the one with the most room as rows for the data file.
     /// </summary>

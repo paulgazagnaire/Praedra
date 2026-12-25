@@ -13,7 +13,8 @@ internal static partial class SpaceCmd
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
           dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
-          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..5] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space chase  [--battles 30] [--seed 1] [--set <Name>=<value>,...]
           dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
@@ -31,6 +32,7 @@ internal static partial class SpaceCmd
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
         and prints the best one as rows for data/design/space-scenes.csv. For after a change to how ships fly or hurt, when T136 fails and T137 does not.
         space raid counts what becomes of the raid (scene raid, led by its own enemy) for each way to play the Hand.
+        space chase lets the winner go after those who got away, and counts how many of them are destroyed (about half: that is what HotDriveTicks is for).
         space replay fights a battle again from its record (--record of space run, or the file the game writes) and says whether it was the same one.
         space battle writes one self-contained web page that plays whole battles: shells, shields, and what each side sees.
         space film writes one self-contained web page that plays each ship's manoeuvres, the rocks, the crossing and the duel without guns.
@@ -50,10 +52,11 @@ internal static partial class SpaceCmd
         if (a.Length > 0 && a[0] == "admirals") return Admirals(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "worth") return Worths(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "raid") return Raid(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "chase") return Chase(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "replay") return Replay(a[1], a.Skip(2).ToArray());
         if (a.Length > 0 && a[0] == "battle") return Battles(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "film") return Film(a.Skip(1).ToArray());
-        throw new ArgumentException("space needs run, fights, pick, raid, replay <record>, battle or film.");
+        throw new ArgumentException("space needs run, fights, pick, raid, chase, replay <record>, battle or film.");
     }
 
     private static Dictionary<string, string> Options(string[] a, params string[] known)
