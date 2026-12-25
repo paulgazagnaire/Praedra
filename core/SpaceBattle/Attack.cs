@@ -172,10 +172,9 @@ internal sealed class AttackFlights
 
     private IEnumerable<bool> RoundOrHold(Search s)
     {
-        // hemmed in and slow, with the target in reach: it creeps on with its flank on it and fights, and leaves only by a way that is free for a while
-        var (m, t) = (s.Q.From, s.Target!.At(0));
-        bool stands = Planner.Crawls(s.Q) && SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) <= s.Q.Class.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
-        foreach (var w in _planner.Round(s, stands)) yield return w;
+        // with the target in reach it turns, creeps on with its flank on it and fights. It leaves only by a way on which it fires as soon and nearly as much; from a crawl only by one that is free for a while
+        bool stands = _planner.Reaches(s.Q.Class, s.Q.From, s.Target!.Class, s.Target.At(0));
+        foreach (var w in _planner.Round(s, stands && Planner.Crawls(s.Q))) yield return w;
         if (s.Best != null) yield break;
         s.Attack.Holding = true;
         if (stands)

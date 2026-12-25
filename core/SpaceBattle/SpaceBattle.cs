@@ -1057,16 +1057,32 @@ public sealed partial class SpaceBattle
             // slow, but on a way out, or it turns on the spot and will go then: it goes on with that, unless it can fly round the target at once. rule: m7-space-battle §10.6
             if (s.Attack.Holding && Planner.Crawls(s.Class, s.EngineHits, s.M) && !Strayed(s, t, d) && (s.Attack.Pressing ? !RunsOut(s.Plan, PressOnTicks) && s.Plan.Frames[^1].M.Speed * 10 >= s.Class.TopSpeed : s.Plan.Arrive - Tick > PressOnTicks))
                 s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
+            else if (s.Attack.Holding && !s.Attack.Pressing && KeepsSpot(s, t)) s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
             else MakePlan(s, PlanReason.Target);
             return;
         }
-        if (!Strayed(s, t, d)) return;
+        if (!Strayed(s, t, d) || s.Class.SideOn && s.Attack.Approaching && KeepsSpot(s, t)) return;
         // a bow-on ship that has come within its range brakes here, nose on the target, and does not run after a better place
         if (!s.Class.SideOn && d <= s.Flies.GoodRangeMm)
         {
             if (!s.B.Main || s.B.MainTicks >= Data.Params.MinBurnTicks) { s.Plan = null; Landfall(s); }
         }
         else MakePlan(s, PlanReason.Target);
+    }
+
+    private const long SpotSlackMm = 300_000; // the hulls reach out from their middles: so much further than its longest gun a place may lie. rule: m7-space-battle §10.11
+
+    /// <summary>
+    /// It is on its way to a place from which it will be able to fire, also at where the target goes now: it does not change its mind on the way. rule: m7-space-battle §10.11
+    /// </summary>
+    private bool KeepsSpot(SpaceShip s, SpaceShip t)
+    {
+        if (!HasWay(s) || s.Plan!.Arrive - Tick < RoundOnTicks / 10) return false;
+        var seen = AsSeenBy(s, t);
+        var then = seen.At(s.Plan.Arrive - Tick);
+        if (SpaceMath.Length(then.Xmm - s.Plan.GoalX, then.Ymm - s.Plan.GoalY) > s.Class.LongReachMm + SpotSlackMm || !Routes.Clear(s.Plan.GoalX, s.Plan.GoalY, then.Xmm, then.Ymm, Scene.RockCircles)) return false;
+        s.Attack.Expected = seen; s.Attack.ExpectedFrom = _done;
+        return true;
     }
 
     /// <summary>The target is not where the plan took it to be; far away a small shift does not matter yet. rule: m7-space-battle §7.6</summary>

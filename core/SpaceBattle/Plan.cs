@@ -297,6 +297,8 @@ internal sealed class Search
     public bool OnlyClear { get; init; }
     /// <summary>The best slow flight comes to a rock within ten seconds under way. rule: m7-space-battle §10.6</summary>
     public bool Hemmed { get; set; }
+    /// <summary>What the guns of a side-on ship would do in the next minute if it stayed and turned; 0 = it cannot fire from here. rule: m7-space-battle §10.11</summary>
+    public long Stays { get; set; }
     /// <summary>It clears the way of a friend, and never counts on the safe stop for that. rule: m7-space-battle §10.8</summary>
     public bool Yields { get; init; }
     /// <summary>A way that is flown again: it needs no more room than the battle asks for. rule: m7-space-battle §17.3</summary>
