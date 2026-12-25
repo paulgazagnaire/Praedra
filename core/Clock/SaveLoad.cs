@@ -18,7 +18,8 @@ public static class GameSave
 
     public static SaveData Capture(Game g) => new(g.State, g.Day, g.Rng.Export(), g.Queue.ToList(), g.NextSequence);
 
-    public static string Save(Game g) => JsonSerializer.Serialize(Capture(g), Options);
+    /// <exception cref="InvalidOperationException">The day waits for an answer in the middle: what the modules know of a day that has begun is not in a save. The save of its morning is the one that counts. rule: m7-campaign-battles §How the day waits</exception>
+    public static string Save(Game g) => g.Waits ? throw new InvalidOperationException("The day is not over: it waits for a battle.") : JsonSerializer.Serialize(Capture(g), Options);
 
     public static Game Load(string json)
     {
