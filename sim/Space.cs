@@ -26,6 +26,7 @@ internal static partial class SpaceCmd
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
         30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
         or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
+        --place puts ships of the defender down before the clock starts, in metres: 2:0;4000,3:900;5000.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
@@ -129,7 +130,21 @@ internal static partial class SpaceCmd
         var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
         if (fleets.Length != 2) throw new ArgumentException("--fleets needs two fleets with a / between them.");
         int attacker = o.GetValueOrDefault("--attacker", "none") switch { "hand" => 0, "collective" => 1, "none" => -1, var no => throw new ArgumentException($"--attacker is hand, collective or none, not '{no}'.") };
-        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
+        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data)).Select(s => Placed(s, o.GetValueOrDefault("--place"), data));
+    }
+
+    /// <summary>`--place <ship>:<x>;<y>`, several with commas: the defender puts these ships down there, in metres, or at the nearest place where they may stand. rule: m7-space-battle §26</summary>
+    private static SpaceScene Placed(SpaceScene scene, string? places, SpaceData data)
+    {
+        foreach (string one in (places ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var w = one.Split(':', ';');
+            if (w.Length != 3 || !int.TryParse(w[0], out int ship) || !long.TryParse(w[1], out long x) || !long.TryParse(w[2], out long y)) throw new ArgumentException($"--place '{one}': it is <ship>:<x>;<y> in metres.");
+            if (scene.NearestPlace(ship, x * 1000, y * 1000, data) is not { } at) throw new ArgumentException($"--place '{one}': ship {ship} is not the defender's, or there is no room. --attacker says who comes.");
+            if (at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
+            scene = scene.Put(ship, at.X, at.Y, scene.Third!.Value.Heading, data);
+        }
+        return scene;
     }
 
     private static FleetShip Ship(string text, SpaceData data)
@@ -150,7 +165,7 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
@@ -197,7 +212,7 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders", "--place");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
