@@ -120,6 +120,21 @@ public class CampaignBattleTests
         }
     }
 
+    // m7-campaign-battles CB27: the player says who comes next; who starts stays as it is, whoever is not named comes after, and the outcome belongs to the same battle
+    [Fact]
+    public void CB27_ThePlayerSaysWhoComesNext()
+    {
+        var rakes = Enumerable.Range(0, 8).Select(_ => Unit("Rake")).ToArray(); var wasp = Unit("Wasp"); var dodger = Unit("Dodger"); var mule = Unit("Mule");
+        var force = Force(rakes.Append(wasp).Append(dodger).Append(mule).Append(Unit("Mandate")).ToArray());
+        int[] Wait(CampaignFight f) => f.Ships.Where((_, i) => f.Scene.Ships[i].Waits).Select(u => u.ObjectId).ToArray();
+        var asIs = CampaignFight.Of(force, Places); var strongest = Wait(asIs);
+        Assert.Equal(mule.ObjectId, strongest[^1]);
+        var other = CampaignFight.Of(force, Places, new[] { mule.ObjectId, rakes[0].ObjectId });
+        Assert.Equal(new[] { mule.ObjectId, strongest[0], strongest[1] }, Wait(other));
+        Assert.Equal(Start(asIs, Side.Collective), Start(other, Side.Collective));
+        Assert.True(other.Outcome(other.Fight(AdmiralGrade.Easy)).Fits(asIs.Force));
+    }
+
     // m7-campaign-battles CB20: a waiting ship that is set to leave never comes on the field: it is gone with those that left, though its side stays
     [Fact]
     public void CB20_WhoIsToLeaveDoesNotComeFirst()

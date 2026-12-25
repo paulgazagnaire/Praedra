@@ -36,7 +36,8 @@ public sealed partial class CampaignFight
     /// <summary>And behind each squadron.</summary>
     public IReadOnlyList<BattleUnit> Squadrons => _squadrons;
 
-    public static CampaignFight Of(CampaignForce force, CampaignPlaces places)
+    /// <param name="waiting">Those of the player's ships that wait come out of the Deep in this order (object ids); whoever is not named comes after them, strongest first. Who starts stays as it is. rule: m7-campaign-battles §More than eight</param>
+    public static CampaignFight Of(CampaignForce force, CampaignPlaces places, IReadOnlyList<int>? waiting = null)
     {
         var data = places.Data;
         var all = new[] { InOrder(force, 0, data), InOrder(force, 1, data) };
@@ -67,9 +68,10 @@ public sealed partial class CampaignFight
         scene = scene with { MostSquadrons = MostSquadrons };
         // the numbers of the battle: ships of the first fleet, then of the other, then those that wait, in the same order; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToList();
+        var wanted = (waiting ?? Array.Empty<int>()).ToList();
         foreach (int side in new[] { first, 1 - first })
         {
-            var waits = all[side].Skip(SpaceFleet.MostShips).Where(u => !u.Elusive).ToList(); // whoever is to leave does not come first
+            var waits = all[side].Skip(SpaceFleet.MostShips).Where(u => !u.Elusive).OrderBy(u => wanted.IndexOf(u.ObjectId) is >= 0 and var nth ? nth : int.MaxValue).ToList(); // whoever is to leave does not come at all
             if (waits.Count > 0) scene = scene.WithReserve(side, waits.Select(Whole), data);
             order.AddRange(waits);
         }
