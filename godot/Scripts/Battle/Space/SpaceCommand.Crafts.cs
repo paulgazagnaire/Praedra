@@ -22,7 +22,7 @@ public partial class SpaceCommand
                 float gone = (_clock - q.Dead) / CraftDies; if (gone >= 1 || !q.Seen(q.Dead - 0.1f)) continue; var there = Screen(q.Way(q.Dead)); for (int i = 0; i < 4; i++) { var way = Vector2.FromAngle(Mathf.Pi / 4 + i * Mathf.Pi / 2); on.DrawLine(there + way * (3 + 7 * gone), there + way * (6 + 10 * gone), new Color(ink.Lightened(0.35f), strong * (1 - gone)), 1.5f, true); }
                 continue;
             }
-            if (!q.Flies(_clock)) continue; var at = q.Way(_clock); var mid = Screen(at); if (!GetViewportRect().HasPoint(mid) || _panes.Any(p => p.Holds && p.On && p.Box.HasPoint(mid))) continue;
+            if (!q.Flies(_clock)) continue; var at = q.Way(_clock); var mid = Screen(at); if (!GetViewportRect().HasPoint(mid) || _panes.Any(p => p.Holds && p.On && p.Box.HasPoint(mid))) continue; if (_nameBoxes.Any(b => b.HasPoint(mid))) strong *= 0.35f; // a name under it can still be read
             var nose = (Screen(at + q.Nose(_clock) * 100) - mid).Normalized(); if (nose == Vector2.Zero) nose = Vector2.Up; var form = (Bombs(q) ? Broad : Slim).Select(p => mid + nose * p.X + nose.Orthogonal() * p.Y).ToArray();
             on.DrawPolyline([.. form, form[0]], new Color(Look.Bg, 0.75f * strong), 3, true); on.DrawColoredPolygon(form, new Color(ink, strong)); CraftMarks++;
         }

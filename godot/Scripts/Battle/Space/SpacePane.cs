@@ -32,7 +32,7 @@ public sealed partial class SpacePane : Control
     public override void _Ready() => SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     public override bool _HasPoint(Vector2 p) => Holds && On && Box.HasPoint(p);
     public Spot? At(Vector2 p) { if (On) for (int i = Spots.Count - 1; i >= 0; i--) if (Spots[i].Box.HasPoint(p)) return Spots[i]; return null; }
-    public Spot? Named(string name, int of = 0) { foreach (var s in Spots) if (s.Name == name && (of == 0 || s.Of == of)) return s; return null; }
+    public Spot? Named(string name, int? of = null) { foreach (var s in Spots) if (s.Name == name && (of == null || s.Of == of)) return s; return null; }
 
     /// <summary>One picture further. on: it is to be there, and write says what stands on it now; when it goes, what stood there last goes with it.</summary>
     public void Tell(bool on, float dt, float points, Action<SpacePane> write)
