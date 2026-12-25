@@ -212,7 +212,7 @@ public partial class GameScreen : Control
 
     void Autosave()
     {
-        try { GameBoot.WriteSave(GameBoot.AutoSaveSlot, SaveText(), S.Player, S.Level, S.Game.Day); }
+        try { GameBoot.WriteSave(GameBoot.AutoSaveSlot, SaveText(), S.Player, S.Level, S.Game.Day, S.WorldsHeld); }
         catch (Exception e) { GD.PrintErr("Autosave failed: " + e.Message); }
     }
 

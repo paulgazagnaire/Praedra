@@ -9,7 +9,9 @@ namespace PraedraViewer.Battle.Space;
 // The camera during the fight (68-camera-and-last-points, part A): `-- --space-trial close setup=five-wasps [part=battle|hand|kill|apart] [seeds=FIRST,LAST] [shots=DIR]`.
 public partial class SpaceFilm
 {
-    IEnumerable<int> Keep(string name) { if (Opt("shots", "") is not { Length: > 0 } dir) yield break; GetViewport().Disable3D = false; yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); GetViewport().Disable3D = true; }
+    IEnumerable<int> Keep(string name) { if (Opt("shots", "") is not { Length: > 0 } dir) yield break; Draws(true); yield return 0; yield return 0; GetViewport().GetTexture().GetImage().SavePng($"{dir}/{name}.png"); Draws(false); }
+    /// <summary>A machine without a graphics chip draws slowly: only the pictures that are kept.</summary>
+    void Draws(bool on) { GetViewport().Disable3D = !on; if (!Real) RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), on); }
     IEnumerable<int> Anew(ulong seed, bool led) { string setup = _c.Setup; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, ByHand = Dt, Led = led, Seed = seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 20; i++) yield return 0; Hit(Key.Space); while (_c.Opening) yield return 0; foreach (int i in Wait(0.5f)) yield return i; }
     int Enemy(string name) => Foes().FirstOrDefault(f => View.Ship(f).Class.Name == name, -1);
     float Spread() { var at = Mine().Select(s => _c.Scene.Ships[s].Flight.Place(_c.Clock)).ToArray(); return at.SelectMany(a => at.Select(b => a.DistanceTo(b))).DefaultIfEmpty(0).Max(); }

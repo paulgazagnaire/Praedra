@@ -38,6 +38,7 @@ public sealed class Drain : SkyPlace
     }
 
     /// <summary>What crumbles off the rocks: a trail from the thin end of each towards the hole, fine and mostly below the ships; and splinters far down, on their way in.</summary>
+    public override (Vector3 Colour, float Dense)? High => (new(0.062f, 0.050f, 0.052f), 18);
     public override IEnumerable<StrewnLook> Strewn()
     {
         var chip = SpaceForms.Rock(52, 5, new(0.55f, 0.45f, 1.2f), 0.9f); var pull = Towards(HoleFrom, 0); var side = new Vector3(-pull.Z, 0, pull.X);

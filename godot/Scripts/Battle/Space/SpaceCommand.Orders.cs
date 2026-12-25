@@ -52,7 +52,7 @@ public partial class SpaceCommand
     /// <summary>The orders a right click there gives. look: the button is held and has been dragged to there: the ship will look that way.</summary>
     Rules.SpaceOrder[] OrdersAt(Vector2 p, bool add, Vector2? look)
     {
-        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Under(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
+        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
         if (_holds) return on >= 0 && !Mine(on) ? HoldOrders(on) : []; if (on >= 0) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray();
         if (!add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
@@ -201,7 +201,7 @@ public partial class SpaceCommand
         }
         PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); DrawPlace(); } if (all) Everything();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
-        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = _tag is { On: true } tag ? Taken().Append(tag.Box).ToArray() : Taken().ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
+        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().Concat(new[] { _tag, _face }.Where(p => p.On).Select(p => p.Box)).ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
     public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost; /// <summary>The same for everything else that is written on the field: seconds, names of guns.</summary>

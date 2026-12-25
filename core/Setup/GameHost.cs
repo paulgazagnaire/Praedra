@@ -241,9 +241,10 @@ public sealed class GameHost
         Construction.UnitAppeared += Harvester.OnUnitAppeared; // after the fleet module's handler (the ship has joined its fleet): HarvesterDeployed
         Assault = AssaultModule.Attach(game, Economy, Fleets, Troops, Control, Defenses, Bombardment, settings.Assault);
         // Slot 5: registered after the fleet module's contact hook, so it runs after it, and (slot 5 precedes 5.1 and 5.2) before bombardment and assault.
-        Battles = Praedra.Core.Battle.BattleModule.Attach(game, data.Galaxy, Fleets, Economy, settings.Battle, data.NewBattle);
+        Battles = Praedra.Core.Battle.BattleModule.Attach(game, data.Galaxy, Fleets, Economy, settings.Battle, data.NewBattle, data.Space);
         Pursuits = Praedra.Core.Battle.PursuitModule.Attach(game, Fleets, Battles, settings.Pursuit, settings.PursuitNumbers); // slot 5, right after the battles
         Repair = Praedra.Core.Repair.RepairModule.Attach(game, Fleets, data.Repair); // slot 6.8
+        Battles.HasShipyard = Repair.HasOwnYard; // rule: m7-campaign-battles §Where
         Repair.YardSuspended = Construction.IsSuspendedAt; // a blockade or an uprising drops FastRepair. rule: m4-retreat-damage-repair §5
         Fog = Praedra.Core.Fog.FogModule.Attach(game, data.Galaxy, Fleets, Economy, Support, Control, settings.Fog, settings.Hq); // after repair (shares 6.8)
         Fog.AreaRadius = area;

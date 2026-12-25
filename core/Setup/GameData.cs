@@ -36,6 +36,9 @@ public sealed record GameData(
     PriceChanges Prices,
     TroopShipChanges TroopShips)
 {
+    /// <summary>The classes and places of the battle in free flight; read when the first one is fought, so a game without them loads as fast as before. rule: m7-campaign-battles §Where</summary>
+    public Lazy<SpaceBattle.CampaignPlaces>? Space { get; init; }
+
     private static readonly Lazy<GameData> _default = new(() => Load(FindRepoRoot()));
 
     /// <summary>The repository's own data (found by walking up from the program folder to Praedra.sln), loaded once and shared.</summary>
@@ -68,7 +71,8 @@ public sealed record GameData(
             SystemPopulation.Load(Path.Combine(design, SystemPopulation.FileName)),
             TollParams.Load(Path.Combine(design, TollParams.FileName)),
             PriceChanges.Load(Path.Combine(design, PriceChanges.FileName), costs),
-            TroopShipChanges.Load(Path.Combine(design, TroopShipChanges.FileName), ships, costs));
+            TroopShipChanges.Load(Path.Combine(design, TroopShipChanges.FileName), ships, costs))
+        { Space = new(() => SpaceBattle.CampaignPlaces.Load(Path.Combine(repoRoot, "data"))) };
     }
 
     /// <summary>The folder that holds Praedra.sln, searching upwards from the program's folder and then the working folder.</summary>

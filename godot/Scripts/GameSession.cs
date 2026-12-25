@@ -142,6 +142,8 @@ public sealed partial class GameSession
     // ------------------------------------------------------------------ queries the panels use
 
     public Side? OwnerOf(string system) => Host.Fleets.OwnerOf(system);
+    /// <summary>How many worlds the player holds.</summary>
+    public int WorldsHeld => Host.Fleets.Galaxy.Systems.Count(s => OwnerOf(s.Name) == Player);
     public string NameOf(Side s) => s == Side.Hand ? "Hand" : "Collective";
     public string You(Side s) => s == Player ? $"{NameOf(s)} (you)" : NameOf(s);
 
