@@ -99,7 +99,7 @@ public sealed partial class SpaceWar
     /// <summary>How far a close-in gun has turned: along its stream while it fires, then it stays there until it swings to the next target or to its rest.</summary>
     float Follows(int ship, int gun, List<Burst> all, float t)
     {
-        var g = _k[ship].Turrets[gun]; var back = _f[ship].Pose(t).Basis.Transposed(); int i = all.Count - 1; while (i >= 0 && all[i].At > t) i--; float from = i < 0 ? 0 : g.Turn(back * Along(all[i], Math.Min(t, all[i].Ends)).Way); if (i >= 0 && t < all[i].Ends) return from;
+        var g = _k[ship].Turrets[gun]; var back = _f[ship].Pose(t).Basis.Inverse(); int i = all.Count - 1; while (i >= 0 && all[i].At > t) i--; float from = i < 0 ? 0 : g.Turn(back * Along(all[i], Math.Min(t, all[i].Ends)).Way); if (i >= 0 && t < all[i].Ends) return from;
         var l = _swings[ship][gun]; int k = l.Count - 1; while (k >= 0 && l[k].At > t) k--; if (k < 0 || i >= 0 && l[k].At < all[i].Ends - 0.01f) return from; return from + Mathf.AngleDifference(from, l[k].Way == Vector3.Zero ? 0 : g.Turn(back * l[k].Way)) * Mathf.SmoothStep(0, 1, Math.Clamp((t - l[k].At) / l[k].Takes, 0, 1));
     }
 

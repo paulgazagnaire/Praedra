@@ -22,7 +22,7 @@ public sealed partial class SpaceLoading : Control
     public static (string Place, int Turn, float Points, Texture2D Of) Painted;
 
     const float Edge = 16, Each = 2.6f, Top = 110, HeadGap = 12, HeadRoom = 232; const int Long = 480, Big = 2; static readonly Color White = new("e6eaf6");
-    string _title, _line; bool _chase, _hunts; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
+    string _title, _line; bool _chase, _hunts; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = []; int _tip = _nextTip; static int _nextTip; // each page goes on where the last one stopped
     readonly Head[] _heads = new Head[2];
     /// <summary>For the check: the Hand's head and the Collective's.</summary>
     public (Head Hand, Head Collective) Heads => (_heads[0], _heads[1]); public bool HasChart => _chart != null;
@@ -61,7 +61,7 @@ public sealed partial class SpaceLoading : Control
             if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points);
         }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
-        if (_tips.Length > 0) { float turn = Now / Each; var (what, how) = _tips[(int)turn % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
+        if (_tips.Length > 0) { float turn = Now / Each; _nextTip = _tip + (int)turn + 1; var (what, how) = _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
         float left = MathF.Round(mid - Long / 2), low = Size.Y - 70; DrawRect(new Rect2(left, low, Long, 2), Look.Line); DrawRect(new Rect2(left, low, MathF.Round(Long * Math.Clamp(Done, 0, 1)), 2), Ui.You); Put("Making the battle ready", left, low + 10, Look.Muted);
         for (int i = 0; i < 5; i++) DrawRect(new Rect2(left + Long - 72 + i * 16, low + 17, 8, 8), new Color(Ui.You, 0.2f + 0.8f * MathF.Pow(0.5f + 0.5f * MathF.Sin(Now * 5 - i * 0.9f), 3))); // these move until the battle is there
     }

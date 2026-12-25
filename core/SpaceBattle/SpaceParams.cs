@@ -195,6 +195,8 @@ public sealed record SpaceParams
     public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseReachPercent { get; init; } = 80;
+    /// <summary>The same with a ship of the size huge among the hunters: its salvo leaves nobody time to do anything. DEFAULT. rule: m7-pursuit §C3</summary>
+    public int ChaseReachHugePercent { get; init; } = 100;
     /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseStartM { get; init; } = 2500;
     /// <summary>So long the slowest big ship of those who come flies from the start until the first gun can hit something: how far apart two fleets start follows from it. rule: m7-space-battle §20.3</summary>

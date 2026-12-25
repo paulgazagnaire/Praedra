@@ -78,6 +78,30 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         };
     }
 
+    /// <summary>
+    /// The big ships that earlier battles left here, as the place lies in its own file; a battle takes those that fit (<see cref="SpaceScene.Of(SpaceGround, SpaceFleet, SpaceFleet, int, ulong, SpaceData)"/>).
+    /// Empty: nobody fought here lately, or whoever sets up the battle does not want them. rule: 78-the-campaign-fights §The rules 12, m7-space-battle §33.1
+    /// </summary>
+    public ImmutableArray<OldWreck> Wrecks { get; init; } = ImmutableArray<OldWreck>.Empty;
+
+    /// <summary>Where an old wreck lies in the place as it is turned and as wide as it is now: millimetres, millionths of a degree. rule: m7-space-battle §33.1</summary>
+    internal (long X, long Y, int Heading) Here(OldWreck w)
+    {
+        long x = w.X * RadiusMm / 1000, y = w.Y * RadiusMm / 1000, h = (Mirrored ? -w.Heading : w.Heading) + Turn;
+        if (Mirrored) x = -x;
+        (x, y) = Turn switch { 90 => (y, -x), 180 => (-x, -y), 270 => (-y, x), _ => (x, y) };
+        return (x, y, SpaceMath.Wrap(h * SpaceMath.Degree));
+    }
+
+    /// <summary>The other way round: a wreck that lies here now, as the place's own file has it.</summary>
+    internal OldWreck Own(OldWreck w, long x, long y, int heading)
+    {
+        (x, y) = Turn switch { 90 => (-y, x), 180 => (-x, -y), 270 => (y, -x), _ => (x, y) };
+        int h = SpaceMath.Wrap(heading - Turn * (long)SpaceMath.Degree);
+        if (Mirrored) (x, h) = (-x, SpaceMath.Wrap(-(long)h));
+        return w with { X = (int)(x * 1000 / RadiusMm), Y = (int)(y * 1000 / RadiusMm), Heading = h / SpaceMath.Degree };
+    }
+
     /// <summary>The point a rock is drawn at goes with it. What the rock itself looks like from the other side is the screen's business: it reads <see cref="Turn"/> and <see cref="Mirrored"/>.</summary>
     private static string? Moved(string? look, Func<long, long, (long X, long Y)> to)
     {

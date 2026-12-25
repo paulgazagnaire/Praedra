@@ -22,9 +22,11 @@ public sealed class CampaignFight
     public CampaignForce Force { get; }
     private readonly ImmutableArray<BattleUnit> _ships, _squadrons; // by their numbers in the battle
 
-    private CampaignFight(CampaignForce force, SpaceData data, SpaceScene scene, ImmutableArray<BattleUnit> ships, ImmutableArray<BattleUnit> squadrons)
+    private readonly CampaignPlaces _places;
+
+    private CampaignFight(CampaignForce force, CampaignPlaces places, SpaceScene scene, ImmutableArray<BattleUnit> ships, ImmutableArray<BattleUnit> squadrons)
     {
-        Force = force; Data = data; Scene = scene; _ships = ships; _squadrons = squadrons;
+        Force = force; _places = places; Data = places.Data; Scene = scene; _ships = ships; _squadrons = squadrons;
     }
 
     public SpaceData Data { get; }
@@ -34,7 +36,11 @@ public sealed class CampaignFight
     /// <summary>The unit of the campaign behind each ship of the battle, by its number.</summary>
     public IReadOnlyList<BattleUnit> Ships => _ships;
 
-    public static CampaignFight Of(CampaignForce force, CampaignPlaces places)
+    public static CampaignFight Of(CampaignForce force, CampaignPlaces places) => Of(force, places, -1);
+    /// <summary>The same forces at the same place, but this side stands at the near edge, where a player always stands; in a chase the hunter does. What comes of it goes into the day like that of the other. rule: 78-the-campaign-fights §The rules 11</summary>
+    public CampaignFight SeenBy(int side) => Of(Force, _places, side);
+
+    private static CampaignFight Of(CampaignForce force, CampaignPlaces places, int near)
     {
         var data = places.Data;
         var ships = new[] { Starts(force, 0, data), Starts(force, 1, data) };
@@ -48,14 +54,14 @@ public sealed class CampaignFight
             Squadrons = aboard[u.ObjectId].Select(q => q.Class.Name).ToImmutableArray(),
         }).ToImmutableArray()) { Leadership = force.Leadership[side] };
         // the first fleet stands at the near end of the place, or it hunts
-        int first = force.Hunted >= 0 ? 1 - force.Hunted : force.Defender >= 0 ? force.Defender : 0;
+        int first = force.Hunted >= 0 ? 1 - force.Hunted : near >= 0 ? near : force.Defender >= 0 ? force.Defender : 0;
         int attacker = force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
-        var scene = Placed(places, force, Fleet(first), Fleet(1 - first), attacker);
+        var scene = Placed(places, force, first, Fleet(first), Fleet(1 - first), attacker);
         if (force.Hunted >= 0) scene = scene with { HotSide = force.Hunted };
         for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data);
         // the numbers of the battle: ships of the first fleet, then of the other; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToImmutableArray();
-        return new CampaignFight(force, data, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
+        return new CampaignFight(force, places, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
     }
 
     // ---- who starts. rule: m7-campaign-battles §More than eight
@@ -68,8 +74,8 @@ public sealed class CampaignFight
     private static IEnumerable<BattleUnit> Flying(CampaignForce force, int side, SpaceData data) => Of(force, side, true).Where(u => data.Has(u.Class.Name));
     /// <summary>A harvester without a guard cannot drive anybody away, so any ship with guns has all the time it needs; a troop ship's few CIWS guns do not count. rule: m7-campaign-battles §The harvester</summary>
     internal static bool CanDestroyIt(SpaceClass c) => !c.Batteries.IsEmpty && !IsTransport(c);
-    private static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
-    private static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
+    internal static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
+    internal static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
 
     /// <summary>Which squadrons each of these ships brings: the strongest ships theirs first, by id, as many as it has room for.</summary>
     private static List<(BattleUnit Ship, List<BattleUnit> Squadrons)> Aboard(CampaignForce force, List<BattleUnit> ships, SpaceData data)
@@ -90,9 +96,9 @@ public sealed class CampaignFight
 
     // ---- where they start. rule: m7-campaign-battles §Who stands where, §The chase
 
-    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, SpaceFleet first, SpaceFleet second, int attacker)
+    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, int side, SpaceFleet first, SpaceFleet second, int attacker)
     {
-        var here = places.At(force.System, force.Shipyard);
+        var here = places.At(force.System, force.Shipyard, force.Hunted < 0 && force.Defender == 1 - side);
         for (int k = 0; ; k++)
         {
             // where these ships find no room at the place of the system, they meet where there is room for everybody
@@ -110,23 +116,24 @@ public sealed class CampaignFight
 
     /// <summary>
     /// Who leads this side when no player does: the computer admiral of this grade; hunted ships as <see cref="HuntedEnemy"/> has it. Whoever is to leave, or is far too weak, leaves at once.
-    /// rule: m7-campaign-battles §Who runs
+    /// leaves: its player has said so on the card (78-the-campaign-fights, part F). rule: m7-campaign-battles §Who runs
     /// </summary>
-    public ISpaceCommander Admiral(int side, AdmiralGrade grade)
+    public ISpaceCommander Admiral(int side, AdmiralGrade grade, bool leaves = false)
     {
         var head = SpaceFight.Enemy(Scene, side, grade, Force.Seed);
         if (Scene.HotSide == side) return new HuntedEnemy(side, head);
         long Side(int s) => Flying(Force, s, Data).Sum(u => Worth(u, Data));
-        bool runs = Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
+        bool runs = leaves || Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
         var ids = Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (runs || _ships[i].Elusive)).ToImmutableSortedSet();
         return ids.IsEmpty ? head : new LeavingShips(side, ids, head);
     }
 
-    /// <summary>Two computer admirals of the same grade fight it to its end. rule: m7-campaign-battles §Who computes</summary>
-    public SpaceBattle Fight(AdmiralGrade grade)
+    /// <summary>Two computer admirals of the same grade fight it to its end; leaves: the side that only wants to get away, -1 = none. rule: m7-campaign-battles §Who computes</summary>
+    public SpaceBattle Fight(AdmiralGrade grade, int leaves = -1) => Finish(Battle(), grade, leaves);
+    /// <summary>The same from where a battle of this scene stands now: its player has gone.</summary>
+    public SpaceBattle Finish(SpaceBattle b, AdmiralGrade grade, int leaves = -1)
     {
-        var heads = new[] { Admiral(0, grade), Admiral(1, grade) };
-        var b = Battle();
+        var heads = new[] { Admiral(0, grade, leaves == 0), Admiral(1, grade, leaves == 1) };
         while (b.Result == null)
         {
             b.Step();
@@ -145,7 +152,7 @@ public sealed class CampaignFight
     {
         int end = (ended.Result ?? throw new InvalidOperationException("The battle is not over.")).Tick / TicksPerSecond;
         var after = new SortedDictionary<int, UnitAfter>();
-        for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end);
+        for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end, ended.Result.Winner < 0);
         // the ships that did not come into the battle do as the others: where all of those are gone, they are gone too, unless nobody got away
         foreach (var u in Force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
         {
@@ -189,7 +196,7 @@ public sealed class CampaignFight
         return new CampaignOutcome(end, new ValueList<UnitAfter>(after.Values.ToList()));
     }
 
-    private UnitAfter Ship(BattleUnit u, SpaceShip s, int end)
+    private UnitAfter Ship(BattleUnit u, SpaceShip s, int end, bool drawn)
     {
         if (s.Fate == ShipFate.Destroyed) return Lost(u, UnitLossReason.Combat, s.Tally.GoneAt / TicksPerSecond);
         bool trapped = Force.Trapped[s.Side], jumps = s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken;
@@ -198,7 +205,9 @@ public sealed class CampaignFight
         var hits = Enumerable.Range(0, u.Hits.Length).Select(i => i >= KnownHits || trapped && i == (int)SpaceSystem.Jump ? u.Hits[i] : s.Hits((SpaceSystem)i)).ToList();
         // half a point rounds up, and whoever lives has one
         int hull = (int)Math.Clamp((s.Hull * (long)u.HullMax * 2 + s.Class.HullMilli) / (2 * s.Class.HullMilli), 1, (long)u.HullMax);
-        return new UnitAfter(u.ObjectId, hull, new ValueList<int>(hits), s.Fate is ShipFate.Left or ShipFate.GotAway, 0, null, s.Fate == ShipFate.Left ? s.Tally.GoneAt / TicksPerSecond : end);
+        // a battle that ends because nobody can hurt anybody does not keep whoever was on the way out: the ship would be in the same battle the next day
+        bool onItsWay = drawn && s.Fate == ShipFate.OnField && s.Order?.Kind == SpaceOrderKind.Retreat && jumps && !trapped;
+        return new UnitAfter(u.ObjectId, hull, new ValueList<int>(hits), s.Fate is ShipFate.Left or ShipFate.GotAway || onItsWay, 0, null, s.Fate == ShipFate.Left ? s.Tally.GoneAt / TicksPerSecond : end);
     }
 
     private static UnitAfter Whole(BattleUnit u, bool left, int carrier, int end) => new(u.ObjectId, (int)u.Hull, new ValueList<int>(u.IsCapital ? u.Hits.ToList() : new List<int>()), left, carrier, null, end);

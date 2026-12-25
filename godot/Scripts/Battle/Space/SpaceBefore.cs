@@ -28,7 +28,7 @@ public partial class SpaceBefore : Control
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
         (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Admirals = _own.Known(_leaders) };
-        Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
+        SpaceShipSize.AsKept(); Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
     static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested", "charter"];
@@ -106,7 +106,7 @@ public partial class SpaceBefore : Control
     /// <summary>One point of a chart is so many whole pixels of the screen, so that all its dots are alike; and so many points of a chart make a point of the page.</summary>
     int Unit => Math.Max(1, Mathf.RoundToInt(Per)); float Fine => Per / Unit;
     /// <summary>The place as the battle will find it; the first scenes have ships at places of their own.</summary>
-    Rules.SpaceGround Here => Raid ? _grounds[_now.Place] : _now.On(_grounds[_now.Place], _data);
+    Rules.SpaceGround Here { get { var ground = _grounds[_now.Place].Turned(Lies, false); return Raid ? ground : _now.On(ground, _data); } }
     /// <summary>An Edict is in one of the fleets: the battle has the wide field, and so has the big chart. rule: m7-space-battle §20.2</summary>
     bool Vast => _grounds.ContainsKey(_now.Place) && Here.IsWide;
     /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
