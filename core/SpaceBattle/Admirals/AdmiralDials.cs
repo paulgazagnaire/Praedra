@@ -39,6 +39,8 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>What the ships a battle is about count together, in percent of all that this side fights with. 0 = it knows nothing of the task. rule: m7-space-battle §31.5</summary>
+    public int TaskPercent { get; init; } = 100;
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>

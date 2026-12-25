@@ -85,6 +85,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_stage == Stage.Approach) Approach();
         else if (_stage == Stage.Search) Search();
         else Told();
+        Hunt();
         Fields();
         Listen();
     }
