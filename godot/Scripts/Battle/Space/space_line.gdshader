@@ -16,6 +16,6 @@ void vertex() {
 }
 void fragment() {
 	float d = abs(v_across), w = v_half * 2.0 - 10.0;
-	ALBEDO = given_on(colour * COLOR.a * fade * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.15 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
-	ALPHA = 0.0;
+	ALBEDO = given_on(colour * COLOR.a * fade * (smoothstep(w * 0.5 + 0.75, w * 0.5 - 0.35, d) * 1.4 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
+	ALPHA = clamp(COLOR.a * fade, 0.0, 1.0) * 0.72 * smoothstep(w * 0.5 + 2.4, w * 0.5, d); // a dark seam under the light: on white ice, on a bright planet the line keeps its colour; on black nobody sees it
 }
