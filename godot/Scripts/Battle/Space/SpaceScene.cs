@@ -80,7 +80,9 @@ public partial class SpaceScene : Node3D
     /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
     public void Build(bool closeUp = false) => Build(Bake(closeUp ? SpacePlace.CloseUp() : SpacePlace.Field(), null), closeUp ? FirstClose : First);
     /// <summary>One of the places as its class describes it (<see cref="SpaceMap"/>), with the four ships of the target picture.</summary>
-    public void Build(string map, bool wide, string over = null, string wrecks = null) => Build(Bake(SpacePlace.Field(map, wide) with { Over = over, Wrecks = string.IsNullOrEmpty(wrecks) ? [] : WreckLook.In(map, wide, wrecks) }, null), First);
+    public void Build(string map, bool wide, string over = null, int lies = 0, string wrecks = null) => Build(Bake(SpacePlace.Field(map, wide, lies) with { Over = over, Wrecks = string.IsNullOrEmpty(wrecks) ? [] : WreckLook.In(map, wide, wrecks) }, null), Lying(First, lies));
+    /// <summary>The ships of a still where the player sees them, whichever side he comes from (<see cref="SpacePlace.Lies"/>).</summary>
+    static (string, bool, float, float, float, float)[] Lying((string cls, bool you, float x, float z, float yaw, float bank)[] all, int lies) { var on = new Basis(Vector3.Up, Mathf.DegToRad(lies)); return lies == 0 ? all : all.Select(s => on * new Vector3(s.x, 0, s.z) is var at ? (s.cls, s.you, at.X, at.Z, s.yaw + lies, s.bank) : default).ToArray(); }
     /// <summary>The light test's battle, from what was worked out before.</summary>
     public void Build(Baked baked) => Build(baked, baked.Log == null ? First : null);
     /// <summary>The battle of a log; the scene's clock is the log's.</summary>
@@ -131,7 +133,7 @@ public partial class SpaceScene : Node3D
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
-            SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); return SpaceBackdrop.Prepare(sky, had); }
+            SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky(place.Sun.Over(-place.Lies)) { Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); sky.Turn(place.Lies); return SpaceBackdrop.Prepare(sky, had); }
             foreach (string c in (log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)).Concat(place.Wrecks.Select(w => w.Class))) SpaceShips.Get(c); var old = SpaceOldWrecks.Prepare(place.Wrecks); Say("ships");
             var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war, Old = old };
@@ -194,7 +196,7 @@ public partial class SpaceScene : Node3D
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
-        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        _seen = new SpaceSeen { Cam = Cam, Sky = place.Sky, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;
@@ -210,7 +212,7 @@ public partial class SpaceScene : Node3D
     /// <summary>Draws everything the battle will ever draw once, one piece a picture and very small, so that no picture of the battle has to wait until the graphics chip is ready for something new. The caller hides it behind its own picture.</summary>
     public IEnumerable<string> Warm()
     {
-        var vp = GetViewport(); Advance(0); vp.Scaling3DScale = 0.1f; var pieces = _wreckage.SelectMany(w => w.Half).Append(_oldRoot).Concat(_all.Select(s => s.Node)).Concat(_back.Pieces.Select(p => p.Node)).Concat(new Node3D[] { _gas, _under, _rim, _rockRoot, _bodies, _more, _speckRoot, _cloudRoot, _lines, Fx, Bursts }.Where(n => n != null)).Select(n => (Node: n, Was: n.Visible)).ToArray();
+        var vp = GetViewport(); Advance(0); vp.Scaling3DScale = 0.1f; var pieces = _wreckage.SelectMany(w => w.Half).Concat(_all.Select(s => s.Node)).Concat(_back.Pieces.Select(p => p.Node)).Concat(new Node3D[] { _gas, _under, _rim, _rockRoot, _oldRoot, _bodies, _more, _speckRoot, _cloudRoot, _lines, Fx, Bursts }.Where(n => n != null)).Select(n => (Node: n, Was: n.Visible)).ToArray();
         // first everything is there but nothing in the picture: then the engine makes ready what it needs for each piece on other threads, and the loading picture goes on meanwhile
         foreach (var (n, _) in pieces) n.Visible = false; var pose = Cam.Transform; Cam.Position = Vector3.Up * 1e6f; Cam.LookAt(Vector3.Up * 2e6f, Vector3.Right); Visible = true; yield return "the empty picture"; foreach (var (n, _) in pieces) { n.Visible = true; yield return "made ready beside"; } for (int i = 0; i < 30; i++) yield return "made ready beside";
         Cam.Transform = pose; foreach (var (n, _) in pieces) n.Visible = false; yield return "nothing drawn";
@@ -218,7 +220,7 @@ public partial class SpaceScene : Node3D
         {
             if (n == Fx) { Fx.Begin(Now); var a = Look + Vector3.Up * 50; Fx.Trail(a, a + Vector3.Right * 500, 15, 6, Vector3.One, 1, 0.5f, 1); Fx.Streak(a, a + Vector3.Right * 300, 3, 5, Vector3.One); Fx.Glow(a, 200, Vector3.One, 1, 0); Fx.Puff(a, 100, Vector3.One, 1, 0.5f, 1, 1, 8); Fx.End(); }
             if (n == Bursts) { Bursts.Begin(); Bursts.Ball(Look + Vector3.Up * 50, 200, Vector3.One, 1, 1, 0.5f); Bursts.End(Cam.GlobalPosition, 1080 / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); }
-            string what = n == _gas || n == _under ? "gas" : n == _rim ? "edge" : n == _rockRoot ? "rocks" : n == _speckRoot ? "specks" : n == _cloudRoot ? "cloud" : n == _bodies ? "bodies" : n == _more ? "the place's own" : n.GetParent() == _back ? "sky" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"; n.Visible = true; yield return "first: " + what; yield return "again: " + what; n.Visible = false;
+            string what = n == _gas || n == _under ? "gas" : n == _rim ? "edge" : n == _rockRoot ? "rocks" : n == _oldRoot ? "old wrecks" : n == _speckRoot ? "specks" : n == _cloudRoot ? "cloud" : n == _bodies ? "bodies" : n == _more ? "the place's own" : n.GetParent() == _back ? "sky" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"; n.Visible = true; yield return "first: " + what; yield return "again: " + what; n.Visible = false;
         }
         foreach (var (n, was) in pieces) n.Visible = was; vp.Scaling3DScale = Parts.Sharp;
     }

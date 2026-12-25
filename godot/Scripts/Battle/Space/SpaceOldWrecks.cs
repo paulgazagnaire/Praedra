@@ -18,7 +18,7 @@ public sealed record WreckLook(string Class, int Break, (Vector3 At, float Nose)
     public static WreckLook Of(JsonElement look)
     {
         if (!look.TryGetProperty("wreck", out var cls)) return null; var parts = look.GetProperty("parts"); return new(cls.GetString(), look.GetProperty("break").GetInt32(), Part(parts[0]), Part(parts[1]));
-        static (Vector3, float) Part(JsonElement p) => (SpaceLog.Place(p[0].GetInt64(), p[1].GetInt64()), p[2].GetInt32() / 1000f);
+        static (Vector3, float) Part(JsonElement p) => (SpaceLog.Place(p[0].GetInt64(), p[1].GetInt64()), p[2].GetInt32() / 1000f - SpaceLog.Lies);
     }
 
     /// <summary>For a picture without a battle: these wrecks (as the rules write them, with commas between) in this place, as if two small ships met there.</summary>

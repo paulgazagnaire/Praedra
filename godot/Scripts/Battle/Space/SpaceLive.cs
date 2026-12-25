@@ -25,13 +25,20 @@ public sealed partial class SpaceLog
     readonly Dictionary<int, Shot> _open = new(); int[] _gone;
 
     /// <summary>Millimetres of the rules to metres of the scene, and back.</summary>
-    public static Vector3 Place(long xMm, long yMm) => new(xMm / 1000f, 0, -yMm / 1000f);
-    public static (long X, long Y) Mm(Vector3 at) => ((long)MathF.Round(at.X * 1000), (long)MathF.Round(-at.Z * 1000));
+    public static Vector3 Place(long xMm, long yMm) => Back(xMm / 1000f, yMm / 1000f);
+    public static (long X, long Y) Mm(Vector3 at) { float x = at.X * 1000, y = -at.Z * 1000; (x, y) = Lies switch { 90 => (y, -x), 180 => (-x, -y), 270 => (-y, x), _ => (x, y) }; return ((long)MathF.Round(x), (long)MathF.Round(y)); }
+    /// <summary>So many degrees the place is turned to the right for its system: 0, 90, 180 or 270. The picture leaves the place as it was drawn, clouds, light and shadows; whatever the rules say comes into it turned back by as
+    /// much, here and nowhere else, and the player's camera starts from the other side. The battle that began last says it. rule: 78-the-campaign-fights §The rules 11</summary>
+    public static int Lies { get; private set; }
+    /// <summary>East and north as the rules have them, in the scene; and a heading.</summary>
+    public static Vector3 Back(float east, float north) => Lies switch { 90 => new(-north, 0, -east), 180 => new(-east, 0, north), 270 => new(north, 0, east), _ => new(east, 0, -north) };
+    public static float Nose(int heading) => heading / 1e6f - Lies;
 
     /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
     public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen)
     {
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
+        Lies = scene.Ground?.Turn ?? 0; if (scene.Ground is { Mirrored: true }) throw new NotSupportedException($"'{scene.Name}' is mirrored, and no picture can show that: its ships' left side would be their right one.");
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
         foreach (var r in scene.Rocks)
         {
             if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); if (WreckLook.Of(look.RootElement) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
@@ -47,8 +54,8 @@ public sealed partial class SpaceLog
         log.Rows = log.Units.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Units.Length]; log.Add(first, []); return log;
     }
 
-    static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(before, m), m.W / 1e5f,
-        (float)t.Main / s.Class.Push, Math.Min(1, (float)t.Jet / s.Class.Push), t.Jet == 0 ? 0 : Rules.SpaceMath.Direction(t.JetX, t.JetY) / 1e6f, s.Hull / 1000f, s.Shield / 1000f, seen);
+    static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), Back(m.VX / 1e5f, m.VY / 1e5f), Turned(before, m), m.W / 1e5f,
+        (float)t.Main / s.Class.Push, Math.Min(1, (float)t.Jet / s.Class.Push), t.Jet == 0 ? 0 : Nose(Rules.SpaceMath.Direction(t.JetX, t.JetY)), s.Hull / 1000f, s.Shield / 1000f, seen);
 
     /// <summary>Before the first tick: the ships stand elsewhere, and everything begins from there.</summary>
     public void Begin(Rules.SpaceView view) { foreach (var l in Rows) l.Clear(); Berths.Clear(); Add(view, []); }
@@ -64,7 +71,7 @@ public sealed partial class SpaceLog
             else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
-        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
+        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), Back(m.VX / 1e5f, m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
         for (int i = Ships.Length; i < Rows.Length; i++)
         {
             var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) Berths.Add((view.Tick * Tick, i, AtHome(i) ? Berth.Launching : Berth.Flying)); continue; }
@@ -79,7 +86,7 @@ public sealed partial class SpaceLog
     {
         int c = Units[craft].Carrier; if (c < 0 || !Rows[c][^1].There) return false; var ship = Rows[c][^1]; float nose = Mathf.DegToRad(ship.Nose); var bow = ship.At + new Vector3(MathF.Sin(nose), 0, -MathF.Cos(nose)) * Ships[c].Length / 2; return bow.DistanceTo(Rows[craft][^1].At) < 250;
     }
-    static float Turned(float before, in Rules.Motion m) => before + Mathf.PosMod(m.H / 1e6f - before + 180, 360) - 180;
+    static float Turned(float before, in Rules.Motion m) => before + Mathf.PosMod(Nose(m.H) - before + 180, 360) - 180;
     Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
 
     /// <summary>How a squadron will probably fly on: on along its bend, that opens.</summary>

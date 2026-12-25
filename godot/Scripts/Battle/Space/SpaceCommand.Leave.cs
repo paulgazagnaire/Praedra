@@ -86,7 +86,7 @@ public partial class SpaceCommand
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
     float Measured(Rules.ShipView s)
     {
-        float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Deg(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
+        float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Degrees(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
         var at = new Vector2(s.Motion.Xmm, s.Motion.Ymm) / 1000; var goes = new Vector2(s.Motion.VX, s.Motion.VY) / 1e5f; float quarter = s.Class.QuarterTicks * SpaceLog.Tenth, burn = s.Class.BurnTicks * SpaceLog.Tenth;
         float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor + Math.Max(0, _view.Scene.HotUntil(s, _view.Data.Params) * SpaceLog.Tenth - _clock), gone - _clock); // no jump drive counts while it is hot. rule: m7-pursuit §C4
         float Takes(int i) // to the edge that way at top speed, and what it loses until it has turned there and is as fast
@@ -158,7 +158,7 @@ public partial class SpaceCommand
     {
         if (!Over) foreach (var s in _view.Ships.Where(s => s.Side == Side && s.Class.Armoured).ToArray())
         {
-            var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Deg(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
+            var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Degrees(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
             var near = foes.Where(f => stands ? f.Off < LooseDegrees && f.Far < LooseFar : f.Off < BehindDegrees && f.Far < BehindFar).OrderBy(f => f.Far).ThenBy(f => f.Id).ToArray(); if ((s.State & 4) != 0 || near.Length < (stands ? 1 : 2)) { if (stands) { _behind.Remove(s.Id); _news.RemoveAll(n => n.Text == line); } continue; }
             string text = $"{Capital(Counted(near.Select(f => _log.Ships[f.Id].Class), true))} behind your {s.Class.Name}."; int at = stands ? _news.FindIndex(n => n.Text == line) : -1; _behind[s.Id] = text; if (at < 0) Put(near[0].Id, text, true); else _news[at] = (near.Any(f => f.Id == _news[at].Ship) ? _news[at].Ship : near[0].Id, text, _clock, true);
         }

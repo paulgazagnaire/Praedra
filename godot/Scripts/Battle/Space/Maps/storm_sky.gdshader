@@ -21,7 +21,7 @@ const float LONG = 70.0, PACE = 0.030; // seconds, kilometres a second
 void vertex() { VERTEX = half_place(UV); }
 
 void fragment() {
-	vec3 eye = look_from / UNIT / KM, d = normalize(half_ray(SCREEN_UV)); vec2 slant = d.xz / -d.y;
+	vec3 eye = sky_from * look_from / UNIT / KM, d = normalize(sky_from * half_ray(SCREEN_UV)); vec2 slant = d.xz / -d.y;
 	float down1 = eye.y + low, down0 = down1 - tall; vec2 p0 = eye.xz + slant * down0, step_p = slant * tall;
 	float px = length(fwidth(eye.xz + slant * down1)) * 0.7071;
 	vec2 wind = texture(flow_map, (p0 + step_p * 0.6) / span + 0.5).rg * PACE * LONG;
@@ -41,7 +41,7 @@ void fragment() {
 	float gl = max(0.0, log2(px * 0.21 * float(textureSize(gas_map, 0).x))) + 0.6; vec4 f = mix(textureLod(gas_map, (p - wa) * 0.21, gl), textureLod(gas_map, (p - wb) * 0.21 + 0.37, gl), k); // its sharpness from the distance, not from the neighbours: where the deck folds over itself those lie kilometres apart
 	vec3 n = normalize(vec3(-slope.x * tall / (e * span) * mix(0.22, 0.46, rim) + (f.x - 0.5) * 0.10 * rim, 1.0, -slope.y * tall / (e * span) * mix(0.22, 0.46, rim) + (f.y - 0.5) * 0.10 * rim));
 	float round_ = textureLod(deck_map, ua, lod + 3.0).r, crown = clamp(0.5 + 3.2 * (soft.r - round_), 0.0, 1.0); // what stands out is bright, what lies between is not: that makes heads of it and not stones
-	float sun = smoothstep(-0.45, 0.80, dot(n, sun_dir)) * mix(soft.b, m.b, 0.3), tone = clamp(m.g + (f.x - 0.5) * mix(0.05, 0.14, rim), 0.0, 1.0), patch = smoothstep(0.30, 0.68, textureLod(gas_map, p * 0.011 + vec2(0.31, 0.12) - now * 0.0002, 0.0).x);
+	float sun = smoothstep(-0.45, 0.80, dot(n, sky_from * sun_dir)) * mix(soft.b, m.b, 0.3), tone = clamp(m.g + (f.x - 0.5) * mix(0.05, 0.14, rim), 0.0, 1.0), patch = smoothstep(0.30, 0.68, textureLod(gas_map, p * 0.011 + vec2(0.31, 0.12) - now * 0.0002, 0.0).x);
 	float v = clamp(sun * (0.16 + 0.52 * tone + 0.40 * crown) + 0.14 * crown + 0.10 * tone + mix(0.07, 0.20, rim) * (f.y - 0.45), 0.0, 1.0) * mix(0.62, 1.0, patch); // light is scattered in a cloud: its shade is violet, never black
 	vec3 warm = mix(warm_0, warm_1, smoothstep(0.06, 0.36, v)); warm = mix(warm, warm_2, smoothstep(0.30, 0.62, v)); warm = mix(warm, warm_3, smoothstep(0.55, 0.95, v));
 	vec3 cold = mix(cold_0, cold_1, smoothstep(0.06, 0.36, v)); cold = mix(cold, cold_2, smoothstep(0.30, 0.62, v)); cold = mix(cold, cold_3, smoothstep(0.55, 0.95, v));
