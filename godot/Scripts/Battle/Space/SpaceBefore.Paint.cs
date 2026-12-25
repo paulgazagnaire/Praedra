@@ -58,15 +58,13 @@ public partial class SpaceBefore
 
     void Fights()
     {
-        Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, string Words, bool On, Action Press, Action Twice)>
-        {
-            ("own", "Your own battle", "Your ships, their ships, your place", _now.Fight == SpaceChoice.Own && !_surprise, () => Show(_own), null), ("surprise", "Surprise me", "A place and a fair enemy you do not expect", _surprise, Surprise, null),
-        };
+        Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, string Words, bool On, Action Press, Action Twice)>();
         foreach (var f in _fights) rows.Add(($"fight {f.Id}", f.Name, f.Line.TrimEnd('.'), _now.Fight == f.Id, () => Show(Of(f)), () => { Show(Of(f)); Start(); }));
+        rows.Add(("surprise", "Surprise me", "A place and a fair enemy you do not expect", _surprise, Surprise, null)); rows.Add(("own", "Your own battle", "Your ships, their ships, your place", _now.Fight == SpaceChoice.Own && !_surprise, () => Show(_own), null));
         float y = 70, high = Math.Min(56, MathF.Floor((Size.Y - 176 - y - 12) / rows.Count)); bool two = high >= 42;
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, 340, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two) Put(Short(r.Words, 330), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
+            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, 340, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two) Put(Short(r.Words, 330), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
         }
     }
     // ---------------------------------------------------------------- left, below: the ship under the pointer
