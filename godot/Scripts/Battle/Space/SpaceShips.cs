@@ -122,20 +122,20 @@ public static class SpaceShips
         var (_, half, glare) = Burn(k); k.Wide ??= Enumerable.Repeat(half, k.Engines.Length).ToArray(); k.Reach ??= Enumerable.Repeat(1f, k.Engines.Length).ToArray(); k.Glare = glare;
         // a class with no number of its own yet: a hull of the same brightness gets the same sun as the four approved ones (their law: a light hull 3, a dark one 20)
         k.SunStrength = Sunlight.TryGetValue(cls, out float s0) ? s0 : (k.Fighter ? k.Hand ? 2.8f : 1.6f : 1) * Math.Clamp(0.30f / Math.Max(0.012f, k.Mean.G), 2.8f, 16f);
-        k.Hull.SetShaderParameter("steel", SpaceLook.Noise); k.Hull.SetShaderParameter("sun_dir", SpaceLook.Sun);
-        k.Hull.SetShaderParameter("sun_strength", k.SunStrength); k.Hull.SetShaderParameter("paint", k.Paint); k.Hull.SetShaderParameter("hot", k.Hot);
-        k.Hull.SetShaderParameter("dark_from", k.DarkFrom); k.Hull.SetShaderParameter("dark_to", k.DarkTo); k.Hull.SetShaderParameter("dark_n", dark);
+        k.Hull.Put("steel", SpaceLook.Noise); k.Hull.Put("sun_dir", SpaceLook.Sun);
+        k.Hull.Put("sun_strength", k.SunStrength); k.Hull.Put("paint", k.Paint); k.Hull.Put("hot", k.Hot);
+        k.Hull.Put("dark_from", k.DarkFrom); k.Hull.Put("dark_to", k.DarkTo); k.Hull.Put("dark_n", dark);
         // the light the engines throw forward onto their own hull (scene.js "L": strength and reach of the four approved ships; the others by size)
         var (shine, reach, back) = k.Name switch { "Mandate" => (9f, 18f, 1.2f), "Wasp" => (5f, 13.2f, 1.3f), "Writ" => (3f, 9.6f, 0.6f), "Rake" => (4f * 0.42f, 12f, 0.8f), _ when k.Fighter => (k.Hand ? 3f : 1.4f, k.Length / SpaceLook.Unit * 0.5f, 0.4f / k.Grown), // else its whole hull swims in its own engine's light and looks pale
             _ => (k.Hand ? 5.5f : 1.9f, Math.Clamp(k.Length / SpaceLook.Unit * 0.75f, 8, 26), 1f) };
         var middle = k.Engines.Length == 0 ? new Vector3(0, 0, 1e5f) : k.Engines.Aggregate(Vector3.Zero, (a, b) => a + b) / k.Engines.Length / SpaceLook.Unit + new Vector3(0, 0, back);
-        k.Hull.SetShaderParameter("engine_at", middle); k.Hull.SetShaderParameter("engine_light", new Vector3(0.12f, 0.46f, 1.0f) * shine); k.Hull.SetShaderParameter("engine_reach", reach); k.Hull.SetShaderParameter("graze", k.Name == "Mandate" ? 0.25f : 0.6f); k.Hull.SetShaderParameter("lamp_part", k.Hand ? 1f : 0.24f);
+        k.Hull.Put("engine_at", middle); k.Hull.Put("engine_light", new Vector3(0.12f, 0.46f, 1.0f) * shine); k.Hull.Put("engine_reach", reach); k.Hull.Put("graze", k.Name == "Mandate" ? 0.25f : 0.6f); k.Hull.Put("lamp_part", k.Hand ? 1f : 0.24f);
         var relief = SpaceRelief.Of(parts.Select((p, i) => (p.V, p.Idx, marks[i])).ToArray(), mid, k.Size, k.Grown);
-        k.Hull.SetShaderParameter("ground", relief.Ground); k.Hull.SetShaderParameter("horizon", relief.Horizon); k.Hull.SetShaderParameter("relief_at", relief.Frame); k.Hull.SetShaderParameter("relief_step", relief.Step); k.Hull.SetShaderParameter("grown", k.Grown); if (k.Fighter) { k.Hull.SetShaderParameter("clear", 0.45f); k.Hull.SetShaderParameter("clear_at", Math.Max(0.004f, k.Mean.G * (k.Hand ? 0.8f : 1))); k.Hull.SetShaderParameter("fog_far", 0f); } // the smallest thing on the screen needs the most contrast k.Hull.SetShaderParameter("coil", k.Coil); k.Hull.SetShaderParameter("coil_flat", k.Flat ? 1f : 0f);
-        if (cls.EndsWith(" II")) k.Hull.SetShaderParameter("bars", new Vector4(0.035f, 0.115f, 0.021f, 0) * k.Length / SpaceLook.Unit); // the second of its name wears the number on its back: two broad red rings, to be told from the first from far above
-        k.Lit.SetShaderParameter("mouth_from", k.Engines.Length == 0 ? 1e5f : k.Engines.Min(p => p.Z) / SpaceLook.Unit - 0.45f);
+        k.Hull.Put("ground", relief.Ground); k.Hull.Put("horizon", relief.Horizon); k.Hull.Put("relief_at", relief.Frame); k.Hull.Put("relief_step", relief.Step); k.Hull.Put("grown", k.Grown); if (k.Fighter) { k.Hull.Put("clear", 0.45f); k.Hull.Put("clear_at", Math.Max(0.004f, k.Mean.G * (k.Hand ? 0.8f : 1))); k.Hull.Put("fog_far", 0f); } // the smallest thing on the screen needs the most contrast k.Hull.Put("coil", k.Coil); k.Hull.Put("coil_flat", k.Flat ? 1f : 0f);
+        if (cls.EndsWith(" II")) k.Hull.Put("bars", new Vector4(0.035f, 0.115f, 0.021f, 0) * k.Length / SpaceLook.Unit); // the second of its name wears the number on its back: two broad red rings, to be told from the first from far above
+        k.Lit.Put("mouth_from", k.Engines.Length == 0 ? 1e5f : k.Engines.Min(p => p.Z) / SpaceLook.Unit - 0.45f);
         float sky = k.Hand ? 2.1f : 0.62f; // the weak light from everywhere, by side as in the target pictures
-        k.Hull.SetShaderParameter("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.SetShaderParameter("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
+        k.Hull.Put("sky_light", new Vector3(0.10f, 0.135f, 0.15f) * sky); k.Hull.Put("gas_light", new Vector3(0.07f, 0.17f, 0.145f) * sky);
         return k;
     }
 
