@@ -34,8 +34,9 @@ public sealed partial class GameSession
     string Morning() { _fights ??= DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss-fff", System.Globalization.CultureInfo.InvariantCulture); Host.ScreenNotes = (Notes?.Invoke() ?? "") + Planned; return Host.SaveWithSettings(); }
 
     /// <summary>The battles the day waits for, those with the most at stake first.</summary>
-    public IReadOnlyList<CampaignFight> Battles => Host.Game.Waits ? Host.Battles.Waiting.OrderByDescending(f => Home(f.Force.System)).ThenByDescending(f => StakesOf(f) is var s ? s.Ours + s.Theirs : 0).ThenBy(f => f.Force.System, StringComparer.Ordinal).ToList() : [];
-    public CampaignStakes StakesOf(CampaignFight fight) => CampaignStakes.Of(fight.Force, fight.Data, (int)Player);
+    public IReadOnlyList<CampaignFight> Battles => Host.Game.Waits ? Host.Battles.Waiting.OrderByDescending(f => Home(f.Force.System)).ThenBy(f => BriefOf(f).Matters ?? BattleMatters.Unknown).ThenByDescending(f => f.Ships.Count).ThenBy(f => f.Force.System, StringComparer.Ordinal).ToList() : [];
+    /// <summary>All that he can know about it.</summary>
+    public CampaignBrief BriefOf(CampaignFight fight) => Host.Battles.Brief(fight, Player);
 
     /// <summary>His leaders at this place, the Admiral of his ships first.</summary>
     public IReadOnlyList<CharacterRecord> LeadersAt(string system) => MyCharacters.Where(c => c.Status is not (CharacterStatus.Dead or CharacterStatus.Captured) && Host.Characters.LocationOf(c) == system).OrderByDescending(Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).ToList();
@@ -43,11 +44,7 @@ public sealed partial class GameSession
     public bool Home(string system) => system == MyHqSystem || Player == Side.Hand && system == GameBoot.HandCapital;
 
     void AskForBattles() { WasPlanned(); if (Rules == BattleRuleset.Space) Host.Battles.Asks = Wants; }
-    bool Wants(CampaignFight fight) => UiSettings.AskBattles switch
-    {
-        BattleAsk.Always => true, BattleAsk.Never => false,
-        _ => StakesOf(fight).Matters(LeadersAt(fight.Force.System).Count > 0, Home(fight.Force.System)),
-    };
+    bool Wants(CampaignFight fight) => BriefOf(fight).Asked(UiSettings.AskBattles switch { BattleAsk.Always => AskBefore.Always, BattleAsk.Never => AskBefore.Never, _ => AskBefore.WhenItMatters });
 
     /// <summary>What came of a battle, whoever led the ships: the day takes it when it goes on. With more battles to come today it goes into the morning's save as well: whoever stops here has not fought for nothing.</summary>
     public void Decided(CampaignFight fight, CampaignOutcome outcome, bool seen, bool more)
