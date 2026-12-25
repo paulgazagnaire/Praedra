@@ -1,6 +1,6 @@
 // The Storm: a deck of cloud some 10 km under the field, with real height, light and shadow (worked out once, Storm.Bake), that flows; over it thin streaks and a fast mist, each at a depth of its own.
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+shader_type canvas_item;
+render_mode unshaded;
 #include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
 uniform sampler2D deck_map : repeat_disable, filter_linear_mipmap; // r how high, g tone (0 umber, 1 cream), b sun, a cold
 uniform sampler2D flow_map : repeat_disable, filter_linear;        // rg wind
@@ -14,10 +14,10 @@ uniform vec3 walls[24];       // the circles of the thick clouds, kilometres
 uniform int wall_count = 0;
 const float KM = 22.2222;     // units
 const float LONG = 70.0, PACE = 0.030; // seconds, kilometres a second
-void vertex() { v_dir = sky_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = sky_place(VERTEX.xy); }
+void vertex() { VERTEX = half_place(UV); }
 
 void fragment() {
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir); vec2 slant = d.xz / -d.y;
+	vec3 eye = look_from / UNIT / KM, d = normalize(half_ray(SCREEN_UV)); vec2 slant = d.xz / -d.y;
 	float down1 = eye.y + low, down0 = down1 - tall; vec2 p0 = eye.xz + slant * down0, step_p = slant * tall;
 	float px = length(fwidth(eye.xz + slant * down1)) * 0.7071;
 	vec2 wind = texture(flow_map, (p0 + step_p * 0.6) / span + 0.5).rg * PACE * LONG;
@@ -47,5 +47,5 @@ void fragment() {
 	float wall = 0.0; for (int i = 0; i < wall_count; i++) wall = max(wall, 1.0 - length(q2 - walls[i].xy) / (walls[i].z * 1.9));
 	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.15)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.20 * (1.0 - 0.7 * deep), foot = smoothstep(0.0, 0.85, wall + 0.5 * (t2.x - 0.5));
 	c = mix(c, vec3(0.095, 0.078, 0.105), mist); c = mix(c, vec3(0.024, 0.018, 0.036) * (0.5 + t2.y), foot * 0.85);
-	ALBEDO = sky_out(c, FRAGCOORD.xy);
+	COLOR = sky_out(c);
 }
