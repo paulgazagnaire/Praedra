@@ -48,7 +48,7 @@ public partial class SpaceCommand : Control
         {
             string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
     }
 
@@ -179,6 +179,6 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, g => Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? g : Choice.On(g, rules)); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], _ => Chase.Scene.Ground, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.");
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules)); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.", found: _ => Chase.Scene.Ground);
     }
 }

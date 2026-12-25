@@ -23,10 +23,10 @@ public sealed partial class SpaceLoading : Control
     string _title, _line; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
 
     /// <summary>What the battle will be, as far as it is known before it is laid out.</summary>
-    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Func<Rules.SpaceGround, Rules.SpaceGround> found, string line = null)
+    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, string line = null, string over = null, Func<Rules.SpaceGround, Rules.SpaceGround> found = null)
     {
-        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); ground = found(ground); var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
-        return new SpaceLoading { _title = map.Title, _line = line ?? (look.Words == "" ? map.Words : look.Words), _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() };
+        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (found != null) ground = found(ground); else if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
+        return new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() };
     }
 
     public override void _Ready()

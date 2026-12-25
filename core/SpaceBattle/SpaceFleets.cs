@@ -87,7 +87,7 @@ public sealed partial record SpaceScene
         int firstSide = data[first.Ships[0].Class].Side;
         if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
-        var g = contact != null ? ground.For(first, second, data) : ground.For(first, second, attacker, data); // rule: m7-space-battle §20.2, §20.3
+        var g = contact != null ? ground.For(new[] { first, second }, data) : ground.For(first, second, attacker, data); // rule: m7-space-battle §20.2, §20.3
         var scene = In(g, attacker, firstSide) with { Number = number, Contact = contact, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;

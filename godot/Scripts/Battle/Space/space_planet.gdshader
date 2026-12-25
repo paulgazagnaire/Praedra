@@ -18,8 +18,8 @@ uniform float towns = 0.0;
 uniform float lost = 0.0; // how far its night side runs out into the sky towards its edge: a dark disc with a clean edge reads as a circle drawn round the field
 uniform float dot_size = 2.0;
 #ifdef HOME // a system's own planet: SpaceSkin has painted it with the clouds' shadows on it, cover.b holds the lights of its towns (and its lava), cover.a how white they are
-uniform vec3 lamp = vec3(1.0, 0.72, 0.42); uniform float lamps = 1.0; uniform float lava = 0.0; // of lava it is one glow, not lamps
-uniform sampler2D ring_map : filter_linear_mipmap, repeat_enable; uniform vec3 turn_u; uniform vec3 turn_w; // round the ring
+uniform vec3 lamp = vec3(1.0, 0.72, 0.42); uniform vec3 lamp_weak = vec3(1.0, 0.72, 0.42); uniform float lamps = 1.0; uniform float lava = 0.0; // of lava it is one glow, not lamps; lamp_weak: where few of them burn
+uniform sampler2D ring_map : filter_linear_mipmap_anisotropic, repeat_enable; uniform vec3 turn_u; uniform vec3 turn_w; // round the ring
 // Its towns lamp by lamp: a lamp to a cell, a point of the screen in size, and the cells always so wide that lamps stand apart, near and far. How many burn says the picture of the lights. x: light, y: how white it is
 vec2 lamp_grid(vec2 u, float cells, float px) {
 	vec2 g = u * cells, c = floor(g), all = vec2(0.0); uvec3 v = uvec3(uint(c.x + 4096.0), uint(c.y + 4096.0), uint(cells)) * uvec3(1664525u) + uvec3(1013904223u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> uvec3(16u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; vec3 h = vec3(v & uvec3(0xffffu)) / 65535.0;
@@ -32,8 +32,15 @@ vec2 lamps_at(vec2 u) {
 	return vec2(a.x * (1.0 + 0.35 * part) + b.x * mix(0.42, 1.0, part) + k.x * 0.42 * part, max(a.y, max(b.y, k.y))); // the finer ones come up as one gets nearer
 }
 #endif
-#ifdef RING
+#ifdef HOME
+uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day), or the place's sun
+#define sun_dir day_from
+uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
+#endif
+#if defined(RING) || defined(BAND)
 uniform vec3 axis = vec3(0.0, 1.0, 0.0);
+#endif
+#ifdef RING
 uniform vec4 ring = vec4(1.3, 2.2, 0.8, 0.0); // from, to (radii), how thick, another one
 uniform vec3 ring_light; uniform vec3 ring_dark;
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
@@ -50,6 +57,19 @@ vec2 ringlets(vec3 q) {
 #endif
 }
 #endif
+#ifdef BAND
+// A ring that people have built round the planet, a band of steel with its flat side to the ground, and the cables that go up to it
+uniform vec4 band = vec4(1.3, 0.02, 0.6, 0.0); // its radius and half its width (radii of the planet), its lights, how many cables
+uniform vec2 cables; // how far out they end, where the first one stands round the axis
+uniform vec3 band_hull = vec3(0.6); uniform vec3 band_light = vec3(1.0, 0.8, 0.5);
+float in_shade(vec3 q) { float past = dot(q, sun_dir); return past < 0.0 ? 1.0 - smoothstep(0.97, 1.03, length(q - sun_dir * past)) : 0.0; }
+// at: a spot of it (radii); up: how far across its width, -1 to 1; round: along it; n: the way this side looks
+vec3 band_look(vec3 at, vec3 n, float up, float round_, vec3 light, float px) {
+	float shade = in_shade(at), cells = band.x / band.y * 1.6, k = round_ * floor(cells * 3.14159) / 3.14159, plate = 0.75 + 0.5 * fract(sin(floor(k) * 12.9898) * 43758.5453), fine = smoothstep(0.5, 0.15, px * cells * 0.5);
+	float seam = mix(1.0, smoothstep(0.0, 0.10, abs(fract(k) - 0.5)) * smoothstep(0.0, 0.10, abs(abs(up) - 0.55)), 0.4 * fine), windows = step(0.86, fract(sin(floor(k * 6.0) * 78.233 + floor(up * 4.0) * 37.7) * 43758.5453));
+	return band_hull * mix(0.75, plate, fine) * seam * light * (0.03 + 0.85 * max(dot(n, sun_dir), 0.0) * (1.0 - shade)) + band_light * band.z * (0.02 + 0.22 * shade) * mix(0.25, windows, fine);
+}
+#endif
 varying vec3 v_at;
 
 void vertex() {
@@ -58,6 +78,9 @@ void vertex() {
 	float wide = ball.w / sqrt(max(1.0 - k * k, 0.02)) * (1.0 + 0.05 * air_wide);
 #ifdef RING
 	wide = max(wide, ball.w * ring.y * (1.0 + k * ring.y));
+#endif
+#ifdef BAND
+	{ float far_out = max(band.x + band.y, cables.x) * 1.02; wide = max(wide, ball.w * far_out * (1.0 + k * far_out)); }
 #endif
 	v_at = ball.xyz + (x * VERTEX.x + y * VERTEX.y) * wide;
 	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(v_at * UNIT, 1.0));
@@ -109,7 +132,7 @@ void fragment() {
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }
 #ifdef HOME
 	vec2 lit = lamps_at(u); float glow = cl.b * cl.b * 2.0; vec3 pale = vec3(1.0, 0.95, 0.88);
-	vec3 shines = (mix(lamp, pale, smoothstep(0.25, 0.75, max(cl.a, 0.25 * lit.x))) * lit.x + lamp * glow * 0.035 + mix(lamp, pale, 0.5) * smoothstep(0.55, 1.7, glow) * 0.22) * lamps * smoothstep(0.10, -0.08, nl);
+	vec3 few = mix(lamp_weak, lamp, smoothstep(0.03, 0.35, glow)), shines = (mix(few, pale, smoothstep(0.25, 0.75, max(cl.a, 0.25 * lit.x))) * lit.x + lamp * glow * 0.035 + mix(lamp, pale, 0.5) * smoothstep(0.55, 1.7, glow) * 0.22) * lamps * smoothstep(0.10, -0.08, nl);
 	shines = mix(shines, mix(vec3(0.20, 0.016, 0.010), vec3(0.95, 0.80, 0.52), smoothstep(0.45, 1.25, glow)) * glow * 0.45, lava); c += shines; // lava: dark red where it cools, pale yellow in the middle
 #endif
 	float a = disc * (1.0 - lost * smoothstep(0.12, -0.30, nl) * smoothstep(0.25, 1.0, off));
@@ -133,8 +156,28 @@ void fragment() {
 	if (rg.x > 0.0 && (off > 1.0 || t < -b - h)) {
 		float past = dot(q, sun_dir), beside = length(q - sun_dir * past), lit = past < 0.0 ? smoothstep(0.97, 1.03, beside) : 1.0; // it lies in the planet's shadow
 		vec3 rc = mix(ring_dark, ring_light, rg.y) * light * (0.04 + 0.75 * lit);
+#ifdef HOME
+		rc *= 0.48; // it may lie under half the field
+#endif
 		c = mix(c, rc, a > 0.0 ? clamp(rg.x / max(rg.x + a * (1.0 - rg.x), 1e-4), 0.0, 1.0) : 1.0); a = rg.x + a * (1.0 - rg.x);
 	}
+#endif
+#ifdef BAND
+	{
+		float a1 = dot(oc, axis), a2 = dot(d, axis); vec3 op = oc - axis * a1, dp = d - axis * a2; float thick = band.y * 0.8, A = max(dot(dp, dp), 1e-6), B = dot(op, dp), wide_px = px * 0.5, planet_at = off < 1.0 ? -b - h : 1e6;
+		// the inner side across from us, then the flat side, then the outer side towards us
+		float inner = band.x - thick, outer = band.x + thick, qi = B * B - A * (dot(op, op) - inner * inner), qo = B * B - A * (dot(op, op) - outer * outer);
+		if (qi > 0.0) { float t1 = (-B + sqrt(qi)) / A, up = a1 + a2 * t1; if (t1 > 0.0 && t1 < planet_at) { vec3 q = oc + d * t1; vec3 out_way = normalize(q - axis * up); float there = clamp((max(band.y, wide_px) - abs(up)) / px + 0.5, 0.0, 1.0); vec3 look = band_look(q, -out_way, up / band.y, atan(dot(q, turn_w), dot(q, turn_u)), light, px); c = mix(c, look, there); a = max(a, there); } }
+		{ float side = -sign(a2) * band.y, t2 = (side - a1) / (abs(a2) < 1e-4 ? 1e-4 : a2); vec3 q = oc + d * t2; float r2 = length(q - axis * side), foot = px / max(abs(a2), 0.15); if (t2 > 0.0 && t2 < planet_at) { float there = clamp((thick - abs(r2 - band.x)) / foot + 0.5, 0.0, 1.0) * step(1e-5, band.x); c = mix(c, band_look(q, axis * sign(side), (r2 - band.x) / thick, atan(dot(q, turn_w), dot(q, turn_u)), light, px) * 0.9, there); a = max(a, there); } }
+		if (qo > 0.0) { float t0 = (-B - sqrt(qo)) / A, up = a1 + a2 * t0; if (t0 > 0.0 && t0 < planet_at) { vec3 q = oc + d * t0; vec3 out_way = normalize(q - axis * up); float there = clamp((max(band.y, wide_px) - abs(up)) / px + 0.5, 0.0, 1.0); c = mix(c, band_look(q, out_way, up / band.y, atan(dot(q, turn_w), dot(q, turn_u)), light, px), there); a = max(a, there); } }
+		int n_cables = int(band.w + 0.5); for (int i = 0; i < 4; i++) { // a cable is far thinner than a point: it is drawn as a faint line
+			if (i >= n_cables) break; float turn = cables.y + 6.2831853 * float(i) / float(n_cables); vec3 way = turn_u * cos(turn) + turn_w * sin(turn); float along = dot(way, d), s = clamp((dot(way, -oc) + along * dot(oc, d)) / max(1.0 - along * along, 1e-4), 0.99, cables.x); vec3 spot = way * s; float t = dot(spot - oc, d), miss = length(oc + d * t - spot);
+			if (t < planet_at + 0.02) { float there = clamp(1.2 - miss / px, 0.0, 1.0) * 0.6; c = mix(c, band_hull * light * 0.35 * (1.0 - in_shade(spot)) + band_light * band.z * 0.12, there); a = max(a, there); }
+		}
+	}
+#endif
+#ifdef HOME
+	if (drowned > 0.0) { vec2 q = d.xz / -d.y; vec4 m = texture(wisps, q * 0.80 + 0.11), k = texture(wisps, q * 2.3 + m.xy * 0.35); a *= 1.0 - drowned * smoothstep(0.34, 0.64, m.x * 0.6 + k.x * 0.4); }
 #endif
 	if (a < 0.004) discard;
 #ifndef NO_DOTS
