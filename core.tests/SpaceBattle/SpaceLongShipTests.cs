@@ -11,16 +11,16 @@ public class SpaceLongShipTests
 {
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    /// <summary>Friends pass over and under one another, and lie apart; enemies always keep the clear space.</summary>
-    private static long Least(SB b, int i, int j) => Lies(b.Ships[i]) && Lies(b.Ships[j]) ? Data.Params.ClearMm(b.Ships[i].Class, b.Ships[j].Class) : Room(b.Ships[i], b.Ships[j]);
+    /// <summary>Friends pass over and under one another, and where both lie their hulls lie side by side; enemies always keep the clear space.</summary>
+    private static bool Apart(SpaceShip a, SpaceShip b) => Away(a.Motion, b.Motion) >= Room(a, b) - 1 && !(a.Side == b.Side && a.CurrentOrder is { Points.IsDefaultOrEmpty: false } && Lies(a) && Lies(b) && Air(a, b) < 0);
     /// <summary>Nobody nearer to anybody than the space the two keep.</summary>
     private static void NobodyInside(SB b)
     {
         for (int i = 0; i < b.Ships.Count; i++) for (int j = 0; j < i; j++)
-            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.True(Away(b.Ships[i].Motion, b.Ships[j].Motion) >= Least(b, i, j) - 1, $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart");
+            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.True(Apart(b.Ships[i], b.Ships[j]), $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart, their hulls {Air(b.Ships[i], b.Ships[j]) / M} m");
     }
 
-    // m7-space-battle T253: whole battles with an Edict, a Barricade and an Ark, led by the simple enemy on both sides: at no moment is a ship nearer to an enemy than half of both lengths, nor a ship that lies still to a friend that does, and the battle ends
+    // m7-space-battle T253: whole battles with an Edict, a Barricade and an Ark, led by the simple enemy on both sides: at no moment is a ship nearer to an enemy than half of both lengths, nor does the hull of a ship at its place lie over a friend's, and the battle ends
     [Theory]
     [InlineData("Edict,Mandate,Writ", "Barricade,Rake,Wasp,Wasp", 1)]
     [InlineData("Mandate,Mandate,Writ,Writ", "Barricade,Ark,Wasp", 2)]

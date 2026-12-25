@@ -65,7 +65,7 @@ public class SpacePlanTests
 
     private static string Notes(Seen s) => string.Join("; ", s.Notes.Take(10));
 
-    private static void NobodyIsTouched(Seen s) => Assert.Equal((0, 0, 0), (s.Touches, s.InRock, s.OffField));
+    private static void NobodyIsTouched(Seen s) { Assert.Equal((0, 0, 0), (s.Touches, s.InRock, s.OffField)); Assert.True(s.NearAtRest == 0, $"{s.NearAtRest}: {string.Join("; ", s.Notes.Where(n => n.Contains(" lie ")).Take(8))}"); }
 
     private static void EverybodyArrives(Seen s, int latePercent = 5)
     {
