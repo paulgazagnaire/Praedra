@@ -7,7 +7,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of the view that goes with a chase (order 114): --space-trial along [first=0 last=12] [dice=N] [hand=1: a hand on the view too] [real=1: the first of these chases as in the game, for somebody to play] [shots=DIR: a picture every fifteen seconds and one of the last moment of every ship that runs]
+// The check of the view that goes with a chase (order 114): --space-trial along [first=0 last=12] [dice=N] [lies=90: where they flee to is turned so far] [hand=1: a hand on the view too] [real=1: the first of these chases as in the game, for somebody to play] [shots=DIR: a picture every fifteen seconds and one of the last moment of every ship that runs]
 public partial class SpaceFilm
 {
     /// <summary>The battles the chases come from: where they are fought, both fleets, whom the player leads, and whether he is the one who runs. The place he flees to is another one every time. Dice: with these somebody gets away; when the rules change, the next ones are tried.</summary>
@@ -21,7 +21,7 @@ public partial class SpaceFilm
     /// <summary>One key to begin, and then no hand on the view until the end. Never a second in which neither the hunted nor the hunter is in the picture; both in its middle 70 of 100, two seconds after it has changed from one to the other; whoever jumps is in it for the last six seconds and as it goes; it never jerks.</summary>
     IEnumerable<int> Alongs()
     {
-        string root = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(root, "design"); var data = Rules.SpaceData.Load(root); var grounds = Rules.SpaceGround.All(design).OrderBy(g => g.Id != "moon").ThenBy(g => g.Id, StringComparer.Ordinal).ToArray(); bool hands = Opt("hand", "") != ""; int broke = 0, brokeSeen = 0;
+        string root = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(root, "design"); var data = Rules.SpaceData.Load(root); var grounds = Rules.SpaceGround.All(design).OrderBy(g => g.Id != "moon").ThenBy(g => g.Id, StringComparer.Ordinal).Select(g => g.Turned((int)F("lies", 0), false)).ToArray(); bool hands = Opt("hand", "") != ""; int broke = 0, brokeSeen = 0;
         for (int n = (int)F("first", 0); n < Math.Min((int)F("last", Flights.Length), Flights.Length); n++)
         {
             var (place, hand, collective, side, runs, known) = Flights[n]; var choice = new SpaceChoice { Place = place, Side = side, Fleets = [Rules.SpaceFleet.Parse(hand), Rules.SpaceFleet.Parse(collective)], Comes = SpaceChoice.Role.Defend }; string name = $"{n}: {hand} and {collective}, the {(side == 0 ? "Hand" : "Collective")} {(runs ? "runs" : "hunts")}";
