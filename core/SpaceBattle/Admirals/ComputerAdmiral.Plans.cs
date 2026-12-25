@@ -251,10 +251,13 @@ public sealed partial class ComputerAdmiral
         Give(SpaceOrder.Escort(s.Id, friend.Id, Place(s, friend)));
     }
 
+    /// <summary>It is on its way to something that it only heard, and that is still there: nobody calls it back every second for that. rule: m7-space-battle §30.8</summary>
+    private bool Looks(ShipView s) => s.Order?.Contact > 0 && _p.View.Contacts.Any(c => c.Number == s.Order.Contact);
+
     /// <summary>Sends a ship there, unless it is on its way already.</summary>
     private void Send(ShipView s, (long X, long Y) to, int? facing, params (long X, long Y)[] by)
     {
-        if (Picture.Drifts(s)) return;
+        if (Picture.Drifts(s) || Looks(s)) return;
         if (_sentTo.TryGetValue(s.Id, out var had) && SpaceMath.Length(had.X - to.X, had.Y - to.Y) < NewPlaceMm && s.Order?.Kind == SpaceOrderKind.Move) return;
         if (Picture.Far(s.Motion, to) < DoneMm && s.Order == null) return;
         _sentTo[s.Id] = to;
