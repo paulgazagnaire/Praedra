@@ -70,6 +70,12 @@ public sealed record SpacePlace
             turn.Y += n++ * 1.9f; var rock = new SpaceRocks.Rock(shape, Vector3.Zero, 1, stretch, turn, s); float r = round.R / U / SpaceRocks.Wide(rock);
             rocks.Add(rock with { R = r, At = new Vector3(round.At.X / U, -sunk * r, round.At.Y / U) });
         }
-        return place with { Rocks = rocks, Clouds = log.Gas.Select(g => new CloudLook(g.Select(c => (c.At.X, c.At.Y, c.R)).ToArray())).ToArray() };
+        return place with { Rocks = rocks, Clouds = log.Gas.Select(g => Cloud(g.Select(c => (c.At.X, c.At.Y, c.R)).ToArray())).ToArray() };
+        // the place's own cloud where the rules have the same circles, else these circles drawn after the same recipe
+        CloudLook Cloud((float X, float Z, float R)[] rounds)
+        {
+            bool Same((float X, float Z, float R) a, (float X, float Z, float R) b) => MathF.Abs(a.X - b.X) + MathF.Abs(a.Z - b.Z) + MathF.Abs(a.R - b.R) < 6;
+            return place.Clouds.FirstOrDefault(c => c.Rounds.Length == rounds.Length && c.Rounds.All(a => rounds.Any(b => Same(a, b)))) ?? (place.Clouds.Count > 0 ? place.Clouds[0] with { Rounds = rounds, Heads = [] } : new CloudLook(rounds));
+        }
     }
 }
