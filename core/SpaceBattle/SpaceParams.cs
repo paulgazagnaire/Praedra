@@ -204,6 +204,14 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
+    public int HidingTicks { get; init; } = 900;
+    /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
+    public int FrontMps { get; init; } = 50;
+    /// <summary>It begins so far outside the field: who hears of it has the time to get going. Admiral (2026-12-25). rule: m7-space-battle §27.2</summary>
+    public int FrontOutsideM { get; init; } = 1500;
+    /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
+    public int AdmiralStep { get; init; } = 4;
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>
@@ -225,6 +233,11 @@ public sealed record SpaceParams
     /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
     public bool DockRearms { get; init; } = true;
     public int RearmTicks { get; init; } = 300;
+    /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
+    public int WingGoInPercent { get; init; } = 10;
+    public int WingTurnBackPercent { get; init; } = 50;
+    /// <summary>Below this share of its hull a squadron breaks its attack off and goes home; 0 = only one without an order does. rule: m7-space-battle §14.6</summary>
+    public int WingHomePercent { get; init; } = 50;
     /// <summary>The ring it flies round a place. DEFAULT. rule: m7-space-battle §14.5</summary>
     public int FighterRingM { get; init; } = 600;
     /// <summary>The ring it flies round a friend, and how near to that friend it goes for an enemy squadron. Admiral (62 B10). rule: m7-space-battle §14.6</summary>

@@ -20,6 +20,9 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public sealed record Star(float X, float Z, float Up, Vector3 Colour, float Reach, float Point = 0);
 
     public Shape Form { get; init; } = Shape.Billow;
+    /// <summary>The heads it is drawn from, where the circles of the rules are too few and too big to look like a cloud: smaller rounds that fill these circles and reach nowhere out of them. Empty: the circles themselves.</summary>
+    public (float X, float Z, float R)[] Heads { get; init; } = [];
+    internal (float X, float Z, float R)[] Drawn => Heads.Length > 0 ? Heads : Rounds;
     /// <summary>How far it stands up over the ships' plane, how far down it reaches (metres), and how much its heads differ in height (0 to 1).</summary>
     public float High { get; init; } = 337.5f; public float Down { get; init; } = 290; public float Uneven { get; init; } = 0.3f;
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
@@ -38,8 +41,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     /// <summary>Another number, other bulges.</summary>
     public int Seed { get; init; }
 
-    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Stars = o.Stars } == o;
-    public CloudLook Wide() { const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; return this with { Rounds = Rounds.Select(r => (r.X * P, r.Z * P, r.R * S)).ToArray(), Stars = Stars.Select(s => s with { X = s.X * P, Z = s.Z * P, Reach = s.Reach * S }).ToArray() }; }
+    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Stars = o.Stars } == o;
+    public CloudLook Wide() { const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (r.X * P, r.Z * P, r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = s.X * P, Z = s.Z * P, Reach = s.Reach * S }).ToArray() }; }
     /// <summary>With the colours it does not name taken from the gas it stands in.</summary>
     internal CloudLook In(GasLook gas) { gas ??= new(); var c = gas.Middle.Lerp(gas.Bright, 0.72f); return this with { Lit = Lit ?? c * 4.2f + Vector3.One * 0.015f, Edge = Edge ?? c * 2.6f, Body = Body ?? c * 0.62f, Deep = Deep ?? c * 0.16f }; }
 }
@@ -83,7 +86,7 @@ public partial class SpaceClouds : Node3D
 
     static Block Make(CloudLook look, Vector3 sun)
     {
-        var balls = look.Rounds.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: 1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f))).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
+        var balls = look.Drawn.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: 1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f))).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
         var low = new Vector3(balls.Min(b => b.At.X - b.R) - room, -down, balls.Min(b => b.At.Y - b.R) - room); var high = new Vector3(balls.Max(b => b.At.X + b.R) + room, up * 1.45f + 1, balls.Max(b => b.At.Y + b.R) + room);
         { var w = look.Wind * Veils; foreach (var b in balls) { var e = b.At + w * b.R; low.X = Math.Min(low.X, e.X - b.R * 0.8f); low.Z = Math.Min(low.Z, e.Y - b.R * 0.8f); high.X = Math.Max(high.X, e.X + b.R * 0.8f); high.Z = Math.Max(high.Z, e.Y + b.R * 0.8f); } }
         Vector3 at = (low + high) / 2, half = (high - low) / 2; float cell = Math.Max(0.45f, MathF.Pow(half.X * half.Y * half.Z * 8 / Voxels, 1 / 3f)); int nx = (int)MathF.Ceiling(half.X * 2 / cell), ny = (int)MathF.Ceiling(half.Y * 2 / cell), nz = (int)MathF.Ceiling(half.Z * 2 / cell);

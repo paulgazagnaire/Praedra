@@ -18,7 +18,7 @@ public partial class SpaceCommand
     readonly List<int> _chosen = new(); int _under = -1; float _underFor; Vector2 _mouse = new(-1, -1), _pressed; bool _left, _right, _drawn; // _drawn: the button has been dragged since it went down
     bool _backing; // the next click gives the order to back up
     /// <summary>What the left button has taken hold of.</summary>
-    enum Grip { None, Box, End, Look, Point }
+    enum Grip { None, Box, End, Look, Point, Ship }
     Grip _grip; int _gripShip, _gripPoint; Vector3 _gripOff;
 
     public IReadOnlyList<int> Chosen => _chosen;
@@ -99,12 +99,13 @@ public partial class SpaceCommand
         if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) return; // the battle is decided: only the camera is left to move
         switch (b.ButtonIndex)
         {
+            case MouseButton.WheelUp or MouseButton.WheelDown when b.Pressed && _puts >= 0: TurnPut(b.ButtonIndex == MouseButton.WheelUp ? 1 : -1); return;
             case MouseButton.WheelUp when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); return; }
             case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" } top: if (top.Name == "help") ToggleControls(); else TogglePause(); return;
             case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Known(far)); return; // a ship outside the picture, or a line of news
-            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
+            case MouseButton.Left when b.Pressed: _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.Ship ? _s.Ships[_gripShip].Flight.Place(_clock) with { Y = 0 } - Ground(b.Position) : _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
             case MouseButton.Right when b.Pressed: _rightMark = EdgeAt(b.Position); _right = true; _heldSince = _real; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
             case MouseButton.Right when _right: _right = false; if (_drop is var (ship, point)) Drop(ship, point); else if (_strikes) TakeStrike(_rightMark >= 0 ? _rightMark : Under(_pressed), _pressed); else if (_holds) TakeHold(_rightMark >= 0 ? _rightMark : Under(_pressed), _pressed); else Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; _rightMark = -2; if (_real - _heldSince > 0.7f && !_host.Paused) Did("hold"); return;
@@ -128,12 +129,14 @@ public partial class SpaceCommand
             if (End(s) is not { } end) continue; if (Screen(Chevron(s, end)).DistanceTo(p) < Room) return (Grip.Look, s, -1); if (PointAt(p) is var (ship, point) && ship == s) return (Grip.Point, s, point);
             if (Under(p) is int on && (on < 0 || on == s) && OnEnd(s, end, p)) return (Grip.End, s, -1); // anywhere on the outline
         }
+        if (CanPlace && !_backing && !_turns && !_strikes && !_holds && Under(p) is >= 0 and int own && Mine(own)) return (Grip.Ship, own, -1);
         return (Grip.Box, -1, -1);
     }
 
     void Let(InputEventMouseButton b)
     {
         if (_grip is Grip.End or Grip.Look or Grip.Point) { if (_drawn) { Give(Dragged(b.Position)); Did(_grip switch { Grip.End => "end", Grip.Look => "look", _ => "point" }); } return; }
+        if (_grip == Grip.Ship && _drawn) { PutDown(); return; }
         if (_strikes && !_drawn) { TakeStrike(Under(b.Position), b.Position); return; }
         if (_holds && !_drawn) { TakeHold(Under(b.Position), b.Position); return; }
         if ((_backing || _turns) && !_drawn) { Give(OrdersAt(b.Position, false, null)); return; }
@@ -169,6 +172,7 @@ public partial class SpaceCommand
         {
             case Key.Space: if (_page != null) ToggleControls(); else TogglePause(); return true;
             case Key.O or Key.Home: Sends(); _eye.ShowWhole(); return true;
+            case Key.Q or Key.E when _puts >= 0: TurnPut(k == Key.Q ? -1 : 1); return true;
             case Key.Q: if (Touches()) _eye.Go(turn: 55); return true;
             case Key.E: if (Touches()) _eye.Go(turn: -55); return true;
             case Key.X: Do("Stop"); return true;

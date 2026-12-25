@@ -84,7 +84,8 @@ void fragment() {
 		vec3 dark, lit; float cover;
 		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 #ifdef DEEP
-		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); gone = mix(gone, 1.0, 0.92 * (1.0 - top) * smoothstep(0.10, 0.80, deep)); // the haze stands in front of its lower half
+		v_albedo *= 0.55; v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif

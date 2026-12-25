@@ -90,7 +90,7 @@ public class SpaceWingFightTests
         {
             var b = Fight((ulong)k + 1, new[] { At("Writ", 0, 0, k * 37 % 360), At("Rake", 0, -7000, 0), At("Wasp", 0, 1300, 180) }, Out("Ox", 0, -2000, 0));
             foreach (int s in new[] { 1, 2 }) b.Submit(SpaceOrder.Behave(s, SpaceBehaviour.Passive));
-            b.Submit(SpaceOrder.Stop(0)); b.Submit(SpaceOrder.Attack(3, 0));
+            b.Submit(SpaceOrder.Stop(0)); b.Submit(SpaceOrder.Attack(3, 0)); b.Submit(SpaceOrder.Attack(3, 0)); // told twice: it does not wait for the shield (§14.7)
             int inside = 0;
             while (b.Tick < 900 && !b.Fighters[0].Gone)
             {
@@ -171,6 +171,81 @@ public class SpaceWingFightTests
         while (b.Tick < 600 && b.View(0).Ship(1) == null) b.Step();
         Assert.NotNull(b.View(0).Ship(1));
         Assert.DoesNotContain(b.DrainEvents(), e => e is OrderRefused);
+    }
+
+    /// <summary>A Mandate with this wing 6 km from a Barricade whose shield holds; its ships keep still.</summary>
+    private static SB Siege(int seed, params string[] wing)
+    {
+        var b = Fight((ulong)seed, new[] { At("Mandate", 0, -4000, 0), At("Barricade", 0, 4000, seed * 47 % 360) }, wing.Select(c => new SquadronStart(c, 0)).ToArray());
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        return b;
+    }
+
+    // m7-space-battle T166: squadrons sent at a ship whose shield holds wait beside their own big ship, and say so. When it is down they go in, all within a few seconds, and drop.
+    // When it is back above half before their run they turn back; the same order once more sends them in, shield or not
+    [Fact]
+    public void AStrikeWaitsForTheShield()
+    {
+        var wing = new[] { "Thresher", "Thresher", "Thresher", "Winnower", "Winnower", "Sickle" };
+        for (int k = 1; k <= 4; k++)
+        {
+            var b = Siege(k, wing); int[] ids = b.Fighters.Select(f => f.Id).ToArray();
+            long Near() => b.Fighters.Where(f => f.Out).Min(f => SpaceMath.Length(f.Motion.Xmm - b.Ships[1].Motion.Xmm, f.Motion.Ymm - b.Ships[1].Motion.Ymm));
+            b.Submit(ids, SpaceOrder.Attack(-1, 1));
+            long nearest = long.MaxValue;
+            Steps(b, 500, () => { Shield(b, 1, true)(); if (b.Fighters.Any(f => f.Out)) nearest = Math.Min(nearest, Near()); });
+            Assert.True(nearest > 4000 * M, $"start {k}: {nearest / M} m from the Barricade while its shield holds");
+            Assert.All(b.View(0).Fighters, f => Assert.True(f is { Waits: true, GoesIn: false, Order.Kind: SpaceOrderKind.Attack }, $"start {k}: {f}"));
+
+            // a moment without a shield, and it is back: they turn round on the way
+            Steps(b, 40, Shield(b, 1, false));
+            Assert.DoesNotContain(b.View(0).Fighters, f => f.Waits);
+            Steps(b, 10, Shield(b, 1, true));
+            Assert.All(b.View(0).Fighters, f => Assert.True(f.Waits, $"start {k}: {f}"));
+            Assert.All(b.Fighters, f => Assert.False(f.Gone));
+
+            var ins = new Dictionary<int, int>();
+            var all = Steps(b, 400, () => { Shield(b, 1, false)(); foreach (var f in b.Fighters) if (f.Squadron!.Run == Run.In) ins.TryAdd(f.Id, b.Tick); });
+            Assert.Equal(wing.Length, ins.Count);
+            Assert.InRange(ins.Values.Max() - ins.Values.Min(), 0, 100);
+            Assert.Contains(all, e => e is TurnFired { Gun: GunKind.Torpedo });
+
+            var now = Siege(k, wing);
+            now.Submit(ids, SpaceOrder.Attack(-1, 1));
+            Steps(now, 200, Shield(now, 1, true));
+            now.Submit(ids, SpaceOrder.Attack(-1, 1));
+            Steps(now, 1, Shield(now, 1, true));
+            Assert.All(now.View(0).Fighters, f => Assert.True(f is { Waits: false, GoesIn: true }, $"start {k}: {f}"));
+            bool ran = false;
+            Steps(now, 300, () => { Shield(now, 1, true)(); ran |= now.Fighters.Any(f => f.Squadron!.Run == Run.In); });
+            Assert.True(ran, $"start {k}: told twice, and nobody goes in");
+        }
+    }
+
+    // m7-space-battle T167: a bomber without torpedoes flies home for new ones and comes again to the same target by itself; one below half of its hull goes home and stays
+    [Fact]
+    public void ABomberComesAgainAndAHurtOneGoesHome()
+    {
+        var b = Siege(1, "Thresher", "Thresher");
+        b.Submit(new[] { 2, 3 }, SpaceOrder.Attack(-1, 1));
+        int drops = 0, docked = 0;
+        Steps(b, 1500, () =>
+        {
+            Shield(b, 1, false)(); b.Ships[1].Hull = b.Ships[1].Class.HullMilli;
+            foreach (var f in b.Fighters) { f.Hull = f.Class.HullMilli; if (f.Squadron!.State == FighterState.Rearming) docked |= 1 << f.Id; }
+        }).OfType<TurnFired>().Where(e => e.Gun == GunKind.Torpedo).ToList().ForEach(e => drops += e.Shots.Length);
+        Assert.Equal(12, docked);
+        Assert.True(drops > 2 * 8, $"{drops} torpedoes: nobody came again");
+        Assert.All(b.Fighters, f => Assert.Equal(1, (f.Squadron!.Then ?? f.Order)?.Target));
+
+        var hurt = Siege(1, "Winnower", "Thresher");
+        hurt.Submit(new[] { 2, 3 }, SpaceOrder.Attack(-1, 1));
+        Steps(hurt, 200, Shield(hurt, 1, true));
+        foreach (var f in hurt.Fighters) f.Hull = f.Class.HullMilli * 45 / 100;
+        var told = Steps(hurt, 20, Shield(hurt, 1, true)).OfType<OrderTaken>().Where(e => e.OwnWill).ToList();
+        Assert.Equal(new[] { (2, SpaceOrderKind.Recall), (3, SpaceOrderKind.Recall) }, told.Select(e => (e.Order.Ship, e.Order.Kind)).OrderBy(e => e.Ship));
+        Steps(hurt, 600, Shield(hurt, 1, true));
+        Assert.All(hurt.Fighters, f => Assert.True(f.Squadron!.Home && !f.Squadron.Leaves));
     }
 
     // m7-space-battle T133, T145: a battle of two wings with the simple heads on both sides, over the rocks and in the fog: nobody orders what is refused, strikes happen, and it comes out

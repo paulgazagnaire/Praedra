@@ -16,6 +16,8 @@ public sealed partial class SpaceAfter : Control
     public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side;
     /// <summary>"Two ran, their drives are hot for 3 min 30 s": then there is somebody to go after. Empty: nobody.</summary>
     public string Runs = "";
+    /// <summary>"Your Mandate is too slow to reach them in that time. You catch them only if they come to you.": said before the click. Empty: somebody can reach them.</summary>
+    public string Slow = "";
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
     public event Action<string> Does;
 
@@ -25,7 +27,7 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The upper edge of the card, also before it can be seen.</summary>
     public float Top => GetViewportRect().Size.Y - High;
     /// <summary>For the checks: everything that is written on it, and where its buttons are.</summary>
-    public string Says => string.Join(" | ", new[] { Title, Why, More }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
+    public string Says => string.Join(" | ", new[] { Title, Why, More }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Slow).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
     public Vector2? At(string name) => _all.Named(name)?.Box.GetCenter() is { } p ? GetGlobalTransform() * p : null;
 
     public override void _Ready()
@@ -55,7 +57,7 @@ public sealed partial class SpaceAfter : Control
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float slot = Math.Min(Slot, (size.X - 80 - (told ? Deciding + 40 : 0) - 110) / most), wide = (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
         // what to do now
-        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; if (Runs != "") p.Words(mid, top - 28, Runs, Amber, middle: true);
+        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; if (Runs != "") p.Words(mid, top - (Slow == "" ? 28 : 48), Runs, Amber, middle: true); if (Slow != "") p.Words(mid, top - 28, Slow, Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); at += WideOf(k) + 12; }
     }
     static float WideOf((string Name, string Text, string Hint) k) => k.Name == "pursue" ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + 48;
