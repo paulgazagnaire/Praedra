@@ -37,6 +37,7 @@ public partial class SpaceCommand
     /// <summary>For the check: the place that would be ordered, where the rules let the way end, and the words at the pointer.</summary>
     public Vector3? Goal => _want.Length == 1 && _want[0] is { Kind: Rules.SpaceOrderKind.Move, Points: { IsEmpty: false } to } ? SpaceLog.Place(to[^1].X, to[^1].Y) : null;
     public Vector3? WayEnds => _shown?.Ways is { Length: 1 } ways && ways[0] is { Plan: { } plan, Ahead: 0 } w && _want.Length == 1 && Same(w.Order, _want[0]) ? Place(plan.Rest) : null;
+    public bool TagShows => _tag.On; public Rules.SpaceOrder NewestOf(int ship) => OrderOf(ship);
     public string TagSays => AtPointer() is { } t ? $"{t.Verb} {t.Word}".Trim() : "";
     public Vector3 OnGround(Vector2 p) => Ground(p);
 

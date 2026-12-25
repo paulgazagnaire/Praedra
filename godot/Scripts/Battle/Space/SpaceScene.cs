@@ -80,7 +80,7 @@ public partial class SpaceScene : Node3D
     /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
     public void Build(bool closeUp = false) => Build(Bake(closeUp ? SpacePlace.CloseUp() : SpacePlace.Field(), null), closeUp ? FirstClose : First);
     /// <summary>One of the places as its class describes it (<see cref="SpaceMap"/>), with the four ships of the target picture.</summary>
-    public void Build(string map, bool wide) => Build(Bake(SpacePlace.Field(map, wide), null), First);
+    public void Build(string map, bool wide, string over = null) => Build(Bake(SpacePlace.Field(map, wide) with { Over = over }, null), First);
     /// <summary>The light test's battle, from what was worked out before.</summary>
     public void Build(Baked baked) => Build(baked, baked.Log == null ? First : null);
     /// <summary>The battle of a log; the scene's clock is the log's.</summary>
@@ -124,12 +124,14 @@ public partial class SpaceScene : Node3D
             SpaceLook.Under(place.Sun, place.Gas, place.Radius); _ = SpaceLook.GasMap; _ = SpaceLook.Noise; _ = SpaceBurst.Billows; Say("gas"); var kept = _last != null && _last.Place.Same(place) ? _last : null;
             if (kept == null)
             {
-                var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
+                var back = Sky(null); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
                 var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
+            else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
+            SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); return SpaceBackdrop.Prepare(sky, had); }
             foreach (string c in log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
             var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war };
@@ -190,7 +192,7 @@ public partial class SpaceScene : Node3D
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
-        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;

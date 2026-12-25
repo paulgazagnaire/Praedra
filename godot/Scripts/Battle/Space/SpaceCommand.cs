@@ -24,7 +24,8 @@ public partial class SpaceCommand : Control
     /// <summary>With ByHand: the script goes on leading the player's side after that. For films and checks of a battle that nobody plays.</summary>
     public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
     public bool Idle; /// <summary>Who leads the enemy; null: whoever the rules engine sends in this set-up. For checks and films.</summary>
-    public Rules.ISpaceCommander Against; Rules.SimpleEnemy _lead; void Script() { if (Idle) { foreach (var s in Own().Where(s => s.Behaviour != Rules.SpaceBehaviour.Passive)) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (_lead ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
+    public Rules.ISpaceCommander Against; /// <summary>Who leads the player's side in a check; null: the simple enemy.</summary>
+    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { foreach (var s in Own().Where(s => s.Behaviour != Rules.SpaceBehaviour.Passive)) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
@@ -47,7 +48,7 @@ public partial class SpaceCommand : Control
         {
             string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
     }
 
@@ -135,7 +136,7 @@ public partial class SpaceCommand : Control
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
-                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
+                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
@@ -178,6 +179,6 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, "They fled here, and their jump drives are still hot.");
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, over: Choice?.Over); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.");
     }
 }

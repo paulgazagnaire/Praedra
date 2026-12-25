@@ -66,7 +66,7 @@ public sealed partial class SpaceBattle
             if (_frontIn / FrontToldMm != before / FrontToldMm) Tell(new FrontMoves(Tick, Scene.Attacker, (int)(_frontIn / 1000)), AllSides);
         }
         var front = FrontAfter(0);
-        foreach (var s in _ships) if (!s.Gone && s.Side == front.Side && front.Ahead(s.M.Xmm, s.M.Ymm) <= 0) Leave(s);
+        foreach (var s in _ships) if (!s.Gone && s.Side == front.Side && front.Ahead(s.M.Xmm, s.M.Ymm) <= 0) { _swept.Add((Tick, s.Id, s.Hull)); Leave(s); }
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
     }
 

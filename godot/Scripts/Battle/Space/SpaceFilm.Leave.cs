@@ -32,17 +32,17 @@ public partial class SpaceFilm
         string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i;
     }
 
-    /// <summary>The card of a lost battle names what cost it, when a big enemy stood where the player's ship has few guns for long enough, and is silent otherwise; and it counts engine hits (68-camera-and-last-points, C1 and C2).</summary>
+    /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>
     IEnumerable<int> Told1()
     {
-        string setup = _c.Setup; int named = 0, silent = 0, hits = 0, seed = (int)F("seed", 1) - 1; for (int tries = 0; tries < 30 && (named == 0 || silent == 0 || hits == 0); tries++)
+        string setup = _c.Setup; int named = 0, silent = 0, seed = (int)F("seed", 1) - 1; for (int tries = 0; tries < (int)F("each", 4); tries++)
         {
-            var (_, weak, result) = Foretold(setup, (ulong)++seed); bool lost = result.Winner == 1, long1 = weak != null && weak.Ticks >= 300, says = lost && long1; if (says ? named > 0 : silent > 0 && hits > 0) continue; float ends = result.Tick * SpaceLog.Tenth;
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = ends - 3, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 60 / Dt && _c.CardSays == ""; i++) yield return 0; foreach (int i in Wait(0.5f)) yield return i;
-            string card = _c.CardSays; GD.Print($"     seed {seed}: winner {result.Winner}, {weak}: {card}"); Check("it is the battle that was foretold", View.Result?.Tick == result.Tick && _c.Host.Weak == weak, $"seed {seed}: {View.Result?.Tick} for {result.Tick}, {_c.Host.Weak}"); if (says) { named++; int of = weak.Ticks / 10; string how = $"The {_c.Log.Ships[weak.Enemy].Class} stood {(weak.Behind ? "behind" : "beside")} your {_c.Log.Ships[weak.Ship].Class} for {(of < 60 ? "" : $"{of / 60} min ")}{of % 60} s."; Check("the card says why it was lost", card.Contains(how), $"{how} {card}"); }
-            else { silent++; Check("it names nothing that did not cost the battle", !card.Contains(" stood b"), card); } if (card.Contains("engine hit")) hits++; foreach (int i in Keep($"why-{seed}")) yield return i;
+            var (_, told, result) = Foretold(setup, (ulong)++seed); float ends = result.Tick * SpaceLog.Tenth;
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = ends - 3, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 60 / Dt && !_c.Ended; i++) yield return 0; foreach (int i in Wait(1.5f)) yield return i;
+            string card = _c.CardSays; GD.Print($"     seed {seed}: winner {result.Winner}, {told}: {card}"); Check("it is the battle that was foretold", View.Result?.Tick == result.Tick && (result.Winner == 0 ? _c.Host.GoodMove : _c.Host.Mistake) == told, $"seed {seed}: {View.Result?.Tick} for {result.Tick}, {_c.Host.Mistake}, {_c.Host.GoodMove}");
+            if (told != null && result.Winner >= 0) { named++; Check("the card names a ship of each side", card.Contains(_c.Log.Ships[told.Enemy].Class) && (told.Own < 0 || card.Contains(_c.Log.Ships[told.Own].Class)), card); } else silent++; foreach (int i in Keep($"why-{seed}")) yield return i;
         }
-        Check("a lost battle with a reason, and one without, were found", named > 0 && silent > 0, $"{named}, {silent}"); Check("engine hits stand on a card", hits > 0, $"{hits}");
+        Check("a card with a reason was found", named > 0, $"{named}, {silent} silent");
     }
 
     /// <summary>The enemy gets what it came for: with the engines dead there is no way out, the button says why, and when the enemy goes home the card says what is left.</summary>

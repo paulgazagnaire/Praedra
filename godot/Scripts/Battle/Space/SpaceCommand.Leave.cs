@@ -44,20 +44,27 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- who is leaving
 
     /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
-    readonly record struct Going(float Seconds, bool Counts, bool Sure, bool Edge = false) // Edge: it does not want to, the closing edge takes it (SpaceCommand.Front)
+    readonly record struct Going(float Seconds, bool Counts, bool Sure, bool Edge = false, string Held = null) // Held: it wants to and cannot, a field or a beam keeps it here, and no second passes for it (order 93); Edge: it does not want to, the closing edge takes it (SpaceCommand.Front)
     {
         /// <summary>How the count stands, 0 to 1.</summary>
         public float Share(float whole) => Math.Clamp(1 - Seconds / whole, 0, 1);
-        public string Words => Edge ? $"The edge reaches it in {Math.Max(1, Mathf.CeilToInt(Seconds))} s" : Counts ? $"Jumps in {Math.Max(0, Mathf.CeilToInt(Seconds))} s" : float.IsNaN(Seconds) ? "Leaving" : Sure ? $"Leaves in {Mathf.CeilToInt(Seconds)} s" : $"Leaves in about {Math.Max(1, Mathf.RoundToInt(Seconds / 5)) * 5} s";
+        public bool Kept => Held != null;
+        public string Words => Held ?? (Edge ? $"The edge reaches it in {Math.Max(1, Mathf.CeilToInt(Seconds))} s" : Counts ? $"Jumps in {Math.Max(0, Mathf.CeilToInt(Seconds))} s" : float.IsNaN(Seconds) ? "Leaving" : Sure ? $"Leaves in {Mathf.CeilToInt(Seconds)} s" : $"Leaves in about {Math.Max(1, Mathf.RoundToInt(Seconds / 5)) * 5} s");
     }
     float CountsFor => _view.Data.Params.JumpTicks * SpaceLog.Tenth;
 
+    /// <summary>The class of our ship whose field lies over that enemy: the nearest one with its field up.</summary>
+    string FieldOver(Rules.ShipView foe) => _view.Ships.Where(o => o.Side == Side && o.Field is { Power: > 0 }).OrderBy(o => Apart(o, foe)).Select(o => o.Class.Name).FirstOrDefault(); static float Apart(Rules.ShipView a, Rules.ShipView b) => Place(a.Motion).DistanceTo(Place(b.Motion));
     Going? Goes(int ship)
     {
         if (_view.Ship(ship) is not { } s) return null; if (s.Side == Side) { if (!Retreats(ship)) return Reached(s); } else if (!s.Leaving) return null;
+        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? "Held, cannot jump" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
         int at = !_newest.ContainsKey(ship) ? s.LeavesAt : _held.TryGetValue(ship, out var w) ? w.LeavesAt : -1; if (at >= 0) { float left = Math.Max(0, at * SpaceLog.Tenth - _clock); return new Going(left, left <= CountsFor, true); }
         return new Going(s.Side == Side ? float.NaN : Measured(s), false, false);
     }
+
+    /// <summary>What wants to leave cannot: a beam holds it, or a field that this side knows of. rule: m7-space-battle §21.1, §22.4</summary>
+    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
 
     readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
@@ -84,7 +91,7 @@ public partial class SpaceCommand
     {
         _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
         {
-            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
             if (counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
             if (held == null && s.You && !counts && !byEdge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
             // above the ring; below it, and then beside it, where a name or a panel lies there
@@ -94,7 +101,7 @@ public partial class SpaceCommand
             // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
             Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
             if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
-            Say(there, text, held != null ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+            Say(there, text, held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>

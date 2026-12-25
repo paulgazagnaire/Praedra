@@ -16,7 +16,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
     public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At) { /* not one more tick: the battle begins from here instead */ public bool Anew { get; init; } }
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
-    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* the tick in which its target comes within reach of its guns; -1: not known, or it waits for a shield */ public int InRangeAt { get; init; } = -1; /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* holding a ship, a field, how far it shows itself, and what would hold its count at the edge: what these orders would do */ public HoldPreview Holds { get; init; } public FieldPreview Field { get; init; } public Showing Showing { get; init; } public JumpHold Held { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
+    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* the tick in which its target comes within reach of its guns; -1: not known, or it waits for a shield */ public int InRangeAt { get; init; } = -1; /* the seen enemy whose guns would hurt it where the ships of its formation come together; -1: nobody */ public int FormsUnder { get; init; } = -1; /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* holding a ship, a field, how far it shows itself, and what would hold its count at the edge: what these orders would do */ public HoldPreview Holds { get; init; } public FieldPreview Field { get; init; } public Showing Showing { get; init; } public JumpHold Held { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now) { /* what an attack of the squadrons asked about would do there */ public (int On, IReadOnlyList<StrikeView> List)? Strikes { get; init; } }
 
@@ -29,8 +29,8 @@ public sealed class SpaceHost : IDisposable
     /// <summary>A computer that leads the player's ships too, for the checks: null as long as the player leads them.</summary>
     public ISpaceCommander Mine { get => Volatile.Read(ref _mine); set => Volatile.Write(ref _mine, value); } ISpaceCommander _mine;
     public SpaceView First { get; }
-    /// <summary>Known when the battle has ended: where a big enemy stood for the longest time while the shield of one of the player's ships was down; null: nowhere.</summary>
-    public WeakSide Weak { get; private set; }
+    /// <summary>Known when the battle has ended: what the player's side paid most for, and what brought it most; null: nothing that stands out.</summary>
+    public SpaceStory Mistake { get; private set; } public SpaceStory GoodMove { get; private set; }
     /// <summary>The longest step and the longest answer so far (milliseconds).</summary>
     public double LongestStep { get; private set; } public double LongestAnswer { get; private set; }
     /// <summary>The longest time a picture has ever waited here for the battle's thread (milliseconds): it only hands over a few words at a time.</summary>
@@ -115,7 +115,7 @@ public sealed class SpaceHost : IDisposable
         {
             double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); if (Mine is { } mine) foreach (var o in mine.Think(_b.View(_side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
-            if (_b.Result != null) Weak = _b.WeakSideOf(_side); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
+            if (_b.Result != null) (Mistake, GoodMove) = (_b.MistakeOf(_side), _b.GoodMoveOf(_side)); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
         double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
@@ -144,7 +144,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>It sets something on the ship and leaves its order alone.</summary>
     public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall;
 
-    Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { InRangeAt = p.InRangeAt, Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
+    Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { InRangeAt = p.InRangeAt, FormsUnder = p.FormsUnder, Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
     Way Laid(SpaceOrder o, SpacePreview p, Way before)
     {
         if (Aside(o)) return new Way(o, null, [], [], _b.Tick);
