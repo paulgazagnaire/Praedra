@@ -43,6 +43,19 @@ public static class Formation
     /// <summary>For a commander, who knows no more than the view.</summary>
     public static ImmutableArray<SpaceOrder> Orders(SpaceView view, IEnumerable<int> ships, FormationKind kind, long x, long y, int? facing = null) => Orders(view, ships, kind, x, y, facing, (_, _, p) => p);
 
+    /// <summary>
+    /// Moves that several ships get with one click, each to a place of its own and as fast as it can: they set out one after the other, so that nobody shuts another one in. Orders of other kinds
+    /// come back as they were. rule: m7-space-battle §25.7
+    /// </summary>
+    public static ImmutableArray<SpaceOrder> InTurn(SpaceView view, IReadOnlyList<SpaceOrder> orders)
+    {
+        var moves = orders.Where(o => o is { Kind: SpaceOrderKind.Move, Leader: < 0 } && !o.Points.IsDefaultOrEmpty && view.Ship(o.Ship) is { } s && s.Side == view.Side && s.Systems[(int)SpaceSystem.Engines] < Flight.EnginesOut).ToList();
+        if (moves.Count < 2) return orders.ToImmutableArray();
+        var all = moves.Select(o => view.Ship(o.Ship)!).Select(s => new One(s.Id, s.Class, s.Motion, s.Systems[(int)SpaceSystem.Engines], s.Hull)).ToList();
+        var turns = Turns(all, moves.Select(o => o.Points[0]).ToArray(), view.Data.Params);
+        return orders.Select(o => moves.IndexOf(o) is >= 0 and var i ? o with { Turn = turns[i] } : o).ToImmutableArray();
+    }
+
     private static ImmutableArray<SpaceOrder> Orders(SpaceView view, IEnumerable<int> ships, FormationKind kind, long x, long y, int? facing, Func<SpaceClass, Motion, (long X, long Y), (long X, long Y)> free)
     {
         // only ships of the side that can fly
