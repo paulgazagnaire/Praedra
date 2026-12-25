@@ -14,7 +14,7 @@ public partial class SpaceCommand
     sealed record RingItem(string Name, string[] Icon, Rules.SpaceOrder[] Orders, Action Does = null) { public Rect2 Box, Word; }
     RingItem[] _menu = []; int _menuOver = -1; Vector2 _menuAt; SpacePane _ringPane;
     bool MenuUp => _menu.Length > 0; /// <summary>For the checks: the choices of the ring and where they stand, in points of the picture; the one under the pointer.</summary>
-    public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
+    public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); /* how much of it lies over the clock, the lists, the panels: 0 to 1 */ public float MenuOver { get { var own = _menu.SelectMany(c => new[] { c.Box, c.Word }).ToArray(); return own.Length == 0 ? 0 : Taken().Sum(b => own.Sum(o => o.Intersection(b).Area)) / own.Sum(o => o.Area); } } public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
 
     /// <summary>For the check: how many choices there were the last time; one alone is the plain click and brings up nothing.</summary>
     public int Offered { get; private set; }

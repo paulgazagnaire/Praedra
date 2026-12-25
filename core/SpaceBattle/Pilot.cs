@@ -44,6 +44,8 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public int? TurnsTo { get; init; }
     /// <summary>The bend speed of that first turn, percent of top speed: a ship that flies the wrong way slows down to it and glides on while its nose comes round. rule: m7-space-battle §7.10</summary>
     public int TurnPercent { get; init; }
+    /// <summary>It lets a friend pass before it, but goes on slowly that way meanwhile, at the pace of the first turn: so many ticks from the start. rule: m7-space-battle §7.5</summary>
+    public int CreepTicks { get; init; }
 }
 
 /// <summary>

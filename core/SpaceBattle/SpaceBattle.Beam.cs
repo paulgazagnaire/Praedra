@@ -8,8 +8,8 @@ public enum AttackManner { Close, KeepAway, FromBehind, Hold }
 
 public enum BeamStep { Reaches, Holds, Lost }
 
-/// <summary>Why a hold beam does not hold: too far off, a rock in between, its target out of sight, one of the two gone, its projector broken, or the ship was told something else. rule: m7-space-battle §22.2, §22.5</summary>
-public enum BeamBlock { None, Reach, Rock, Unseen, Gone, Broken, Order }
+/// <summary>Why a hold beam does not hold: too far off, a rock in between, its target out of sight, one of the two gone, its projector broken, the ship was told something else, or its own shield is down. rule: m7-space-battle §22.2, §22.5</summary>
+public enum BeamBlock { None, Reach, Rock, Unseen, Gone, Broken, Order, Shield }
 
 /// <summary>A hold beam. Power: 0 to 1000 while it takes hold of Target, at 1000 it holds. Why: the ship has the order to hold somebody, and this is in the way yet. rule: m7-space-battle §22</summary>
 public sealed record BeamView(int Target, int Power, BeamBlock Why)
@@ -47,6 +47,9 @@ public sealed partial class SpaceBattle
     private static bool BeamWorks(SpaceShip s) => !s.Gone && s.Class.HasBeam && s.Hits(SpaceSystem.HoldBeam) < SpaceDamage.Broken;
     private static SpaceOrder? Holding(SpaceShip s) => s.Order is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } o ? o : null;
 
+    /// <summary>The beam draws on the shield: it takes hold with so much of it, and lets go when it is gone. rule: m7-space-battle §22.2, §22.5</summary>
+    private bool HasPower(SpaceShip s) => Data.Params.BeamShieldPercent == 0 || s.Class.ShieldMilli == 0 || s.Shield > 0 && s.Shield * 100 >= SpaceDamage.ShieldCap(s.Class, s.Hull) * Data.Params.BeamShieldPercent;
+
     /// <summary>Why this ship can never hold that one, or null. rule: m7-space-battle §22.1</summary>
     private string? CannotHold(SpaceShip s, SpaceShip t) => !s.Class.HasBeam ? "nobeam" : !BeamWorks(s) ? "broken" : t.Side != s.Side && TooBig(s, t) ? "size" : null;
 
@@ -68,7 +71,7 @@ public sealed partial class SpaceBattle
             {
                 var t = _ships[s.BeamTarget];
                 bool holds = s.BeamTicks >= whole;
-                var why = s.Gone || t.Gone ? BeamBlock.Gone : !BeamWorks(s) ? BeamBlock.Broken : Holding(s)?.Target != t.Id ? BeamBlock.Order : Between(s.Class, s.M, t.Class, t.M, holds ? Data.Params.BeamLetsGoPercent : 100);
+                var why = s.Gone || t.Gone ? BeamBlock.Gone : !BeamWorks(s) ? BeamBlock.Broken : Holding(s)?.Target != t.Id ? BeamBlock.Order : s.Shield <= 0 && !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M, holds ? Data.Params.BeamLetsGoPercent : 100);
                 if (why != BeamBlock.None) { Tell(new BeamChanged(Tick, s.Id, t.Id, BeamStep.Lost, why), AllSides); s.BeamTarget = -1; s.BeamTicks = 0; }
                 else if (!holds && ++s.BeamTicks == whole) Tell(new BeamChanged(Tick, s.Id, t.Id, BeamStep.Holds, BeamBlock.None), AllSides);
             }
@@ -87,7 +90,7 @@ public sealed partial class SpaceBattle
         }
     }
 
-    private BeamBlock Blocks(SpaceShip s, SpaceOrder o) => !BeamWorks(s) ? BeamBlock.Broken : _ships[o.Target] is var t && t.Gone ? BeamBlock.Gone : !Seen(s.Side, t) ? BeamBlock.Unseen : Between(s.Class, s.M, t.Class, t.M);
+    private BeamBlock Blocks(SpaceShip s, SpaceOrder o) => !BeamWorks(s) ? BeamBlock.Broken : _ships[o.Target] is var t && t.Gone ? BeamBlock.Gone : !Seen(s.Side, t) ? BeamBlock.Unseen : !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M);
 
     /// <summary>A held ship keeps its order, but flies nothing. rule: m7-space-battle §22.3</summary>
     private static void Catch(SpaceShip t)
@@ -135,6 +138,7 @@ public sealed partial class SpaceBattle
         var real = _ships[s.Id];
         int left = Data.Params.BeamHoldTicks - 1;
         if (real.BeamTarget == t.Id) return new HoldPreview(_done, _done + Math.Max(0, left + 1 - real.BeamTicks), BeamBlock.None);
+        if (!HasPower(real)) return new HoldPreview(-1, -1, BeamBlock.Shield);
         var now = Between(s.Class, s.M, t.Class, t.M);
         if (now == BeamBlock.None) return new HoldPreview(_done + 1, _done + 1 + left, now);
         var goes = AsSeenBy(s, t);

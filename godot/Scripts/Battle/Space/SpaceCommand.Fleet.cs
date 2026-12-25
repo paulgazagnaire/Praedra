@@ -36,7 +36,7 @@ public partial class SpaceCommand
     /// <summary>What is wrong with a ship, in one line, and whether it is dangerous; null: nothing.</summary>
     (string Words, bool Bad)? Trouble(int ship)
     {
-        if (_view.Ship(ship) is not { } s) return null; if ((s.State & 4) != 0) return ("Engines dead", true); if (s.HeldBy is int by) return ($"Held by the {_log.Ships[by].Class}: it cannot fly", true); if (s.JumpHeld == Rules.JumpHold.Field) return ("Cannot jump: a field holds it", true); if (Goes(ship) is { } going) return (going.Words, false); if (Suffers(s)) return ($"Shot at, holds its fire. {TacticalLook.KeyLabel(Key.C)}: shoot", true); if (s.Class.ShieldMilli > 0 && s.Shield == 0) return (ShieldWords(s), s.Class.HullMilli * Weak1 > s.Hull); if (s.Hull < s.Class.HullMilli * Weak1) return ("Hull " + s.Hull * 100 / s.Class.HullMilli + "%", true);
+        if (_view.Ship(ship) is not { } s) return null; if ((s.State & 4) != 0) return ("Engines dead", true); if (s.HeldBy is int by) return ($"Held by the {_log.Ships[by].Class}: break its shield", true); if (s.JumpHeld == Rules.JumpHold.Field) return ("Cannot jump: a field holds it", true); if (Goes(ship) is { } going) return (going.Words, false); if (Suffers(s)) return ($"Shot at, holds its fire. {TacticalLook.KeyLabel(Key.C)}: shoot", true); if (s.Class.ShieldMilli > 0 && s.Shield == 0) return (ShieldWords(s), s.Class.HullMilli * Weak1 > s.Hull); if (s.Hull < s.Class.HullMilli * Weak1) return ("Hull " + s.Hull * 100 / s.Class.HullMilli + "%", true);
         string doing = Doing(s); return doing.StartsWith("Held up", StringComparison.Ordinal) ? (doing, false) : null;
     }
     public string RowSays(int ship) => _view.Ship(ship) is { } s ? Doing(s) : _away.Contains(ship) ? "Got away" : "Lost";
