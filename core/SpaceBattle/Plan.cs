@@ -314,9 +314,6 @@ internal sealed class Search
     /// <summary>The ticks in which it was worked on.</summary>
     public int Turns { get; set; }
 
-    /// <summary>The tick in which it was last its turn. rule: m7-space-battle §7.4 (The work is shared out)</summary>
-    public int LastTurn { get; set; } = -1;
-
     // of the search that is running
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>
     public Dictionary<(long, long, long, long, int, ulong), List<Route>> Legs { get; } = new();
