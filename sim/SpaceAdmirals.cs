@@ -10,7 +10,15 @@ internal static partial class SpaceCmd
     private const int StandTicks = 250;           // longer than this at rest with an order: "stands". 75-computer-admiral, Marks
 
     /// <summary>What one battle came to, for whoever compares heads.</summary>
-    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, string[] FirstShots, string Task);
+    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, string[] FirstShots, string Task, List<Leaver> Leavers);
+
+    /// <summary>A big ship that turned away to leave: how it ended, and for how long a beam had it or a field kept its drives from jumping. rule: m7-space-battle §19.4, §21, §22</summary>
+    private sealed record Leaver(int Side, bool Away, bool Dead, int HeldTicks, int StoppedTicks);
+    private static string LeaversOf(IEnumerable<Bout> all, int side)
+    {
+        var l = all.SelectMany(b => b.Leavers).Where(x => x.Side == side).ToList(); var kept = l.Where(x => x.HeldTicks + x.StoppedTicks > 0).ToList();
+        return $"{l.Count} turned away, {l.Count(x => x.Away)} got away, {l.Count(x => x.Dead)} died; {kept.Count} of them held (beam {l.Sum(x => x.HeldTicks) / 10} s, field {l.Sum(x => x.StoppedTicks) / 10} s): {kept.Count(x => x.Away)} got away, {kept.Count(x => x.Dead)} died";
+    }
 
     private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
     {
@@ -243,6 +251,7 @@ internal static partial class SpaceCmd
         {
             var f = fights[i / players.Length]; var b = all[i]; var t = b.Select(x => x.Ticks).Order().ToList();
             if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}, worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)})");
+            Console.WriteLine($"   big ships that leave: enemy {LeaversOf(b, 1 - f.Side)} | own {LeaversOf(b, f.Side)}");
             Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
                 + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}");
         }
@@ -336,6 +345,7 @@ internal static partial class SpaceCmd
         if (lines != null) foreach (var c in scene.Gas.SelectMany(q => q.Circles)) lines.WriteLine($"gas,{c.X / 1000},{c.Y / 1000},{c.R / 1000}");
         var b = SpaceBattle.Create(scene, data, seed, false, true);
         var watch = _watch == null ? null : new Watcher(b);
+        var goes = new SortedDictionary<int, (int Held, int Stopped)>(); // big ships that turned away to leave
         var led = new[] { hand, coll };
         var think = new double[2]; double slowest = 0;
         var still = new int[b.Ships.Count]; int longest = 0; string who = "";
@@ -346,10 +356,13 @@ internal static partial class SpaceCmd
             foreach (var e in b.DrainEvents())
             {
                 if (watch != null && e is TurnFired fired) watch.Fired(fired);
+                if (e is ShipLeaving { On: true } g && g.Ship < b.Ships.Count && !b.Ships[g.Ship].Class.Small) goes.TryAdd(g.Ship, default);
                 if (e is TurnFired t && t.Ship < shot.Length && shot[t.Ship] < 0 && t.Gun != GunKind.Ciws) shot[t.Ship] = b.Tick;
                 else if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;
             }
             watch?.Tick();
+            foreach (int g in goes.Keys.ToArray())
+                if (b.Ships[g] is { Gone: false, CurrentOrder.Kind: SpaceOrderKind.Retreat } s) goes[g] = (goes[g].Held + (s.CaughtBy >= 0 ? 1 : 0), goes[g].Stopped + (s.JumpHeld == JumpHold.Field ? 1 : 0));
             for (int side = 0; side < 2; side++)
             {
                 if (led[side] is not { } leader) continue;
@@ -377,6 +390,7 @@ internal static partial class SpaceCmd
             led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray(),
             Both(q => b.Fighters.Count(f => f.Side == q && f.Fate == ShipFate.Destroyed)), Both(q => b.Fighters.Count(f => f.Side == q)), Both(q => b.Ships.Count(x => x.Side == q && x.Fate == ShipFate.Destroyed)),
             new[] { 0, 1 }.Select(q => string.Join("/", b.Ships.Where(x => x.Side == q && !x.Class.Small).Select(x => shot[x.Id] < 0 ? "-" : $"{shot[x.Id] / 10}"))).ToArray(),
-            scene.Task is not { } task ? "" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : "alive")}"))}");
+            scene.Task is not { } task ? "" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : "alive")}"))}",
+            goes.Select(g => new Leaver(b.Ships[g.Key].Side, b.Ships[g.Key].Fate == ShipFate.Left, b.Ships[g.Key].Fate == ShipFate.Destroyed, g.Value.Held, g.Value.Stopped)).ToList());
     }
 }
