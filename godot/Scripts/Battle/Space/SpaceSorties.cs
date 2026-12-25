@@ -22,7 +22,7 @@ public sealed class SpaceSorties
     public SpaceSorties(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceWar war, Action<SpaceSquadron> enters)
     {
         _log = log; _f = flights; _k = kinds; _war = war; _enters = enters; _ships = log.Ships.Length; _out = new Sortie[log.Crafts.Length]; _nth = new int[log.Crafts.Length]; var many = new Dictionary<int, int>();
-        for (int i = 0; i < log.Crafts.Length; i++) { int c = log.Crafts[i].Carrier; _nth[i] = many[c] = many.GetValueOrDefault(c, -1) + 1; if (c < 0) Leaves(_ships + i, float.NegativeInfinity); } // whoever has no carrier is out from the start
+        for (int i = 0; i < log.Crafts.Length; i++) { int c = log.Crafts[i].Carrier; _nth[i] = many[c] = many.GetValueOrDefault(c, -1) + 1; if (c < 0) Leaves(_ships + i, float.NegativeInfinity, false); } // whoever has no carrier is out from the start
         Grow();
     }
 
@@ -32,15 +32,15 @@ public sealed class SpaceSorties
         for (; _berths < _log.Berths.Count; _berths++)
         {
             var (at, unit, state) = _log.Berths[_berths]; ref var now = ref _out[unit - _ships];
-            if (state == SpaceLog.Berth.Launching) { if (now == null) Leaves(unit, at); } else if (now == null) continue; else if (state == SpaceLog.Berth.Docking) now.Dock = at; else if (state == SpaceLog.Berth.Flying) now.Dock = float.PositiveInfinity; else { now.Q.Home = at; now = null; }
+            if (state == SpaceLog.Berth.Launching || state == SpaceLog.Berth.Flying && now == null) { if (now == null) Leaves(unit, at, state == SpaceLog.Berth.Launching); } else if (now == null) continue; else if (state == SpaceLog.Berth.Docking) now.Dock = at; else if (state == SpaceLog.Berth.Flying) now.Dock = float.PositiveInfinity; else { now.Q.Home = at; now = null; }
         }
         for (; _shots < _log.WingShots.Count; _shots++) if (_log.WingShots[_shots] is { From: >= 0 } s && _log.IsCraft(s.From)) Fires(s);
         for (; _downs < _log.Downs.Count; _downs++) { var (at, unit) = _log.Downs[_downs]; if (_out[unit - _ships] is { } now) { now.Q.Dead = at; _out[unit - _ships] = null; } }
     }
 
-    void Leaves(int unit, float at)
+    void Leaves(int unit, float at, bool door)
     {
-        var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];
+        var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (door && u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];
         f.High = 90 + 16 * (unit % 3); // over the decks and the turrets of ships, and not all in one sheet
         o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = f.Hull, Shield = f.Shield, Seen = t => u.Hand || f.There(t) && f.Seen(t), Heads = f.Heading, Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
         _out[unit - _ships] = o; _all.Add(o); _enters(o.Q);
