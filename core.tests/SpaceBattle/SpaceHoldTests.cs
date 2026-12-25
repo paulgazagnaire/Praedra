@@ -131,4 +131,21 @@ public class SpaceHoldTests
         Assert.Null(record.PartsAt);
         Assert.Equal((b.StateHash(), b.Result), (again.StateHash(), again.Result));
     }
+
+    // m7-space-battle T376: another start of a fight has the same task, about the same ships; without a class of ships it is still about the same ones, and without its own ships there is no task
+    [Fact]
+    public void AnotherStartHasTheSameTask()
+    {
+        foreach (var fight in SpaceFight.All(Design).Where(f => f.Task != ""))
+        {
+            var scene = fight.Scene(Design, Real);
+            var other = scene.Start(7, Real);
+            Assert.NotEqual(scene.Ships.Select(s => (s.X, s.Y)), other.Ships.Select(s => (s.X, s.Y)));
+            Assert.Equal(scene.Ships.Select(s => s.Class), other.Ships.Select(s => s.Class));
+            Assert.Same(scene.Task, other.Task);
+string[] About(SpaceScene s) => s.Task!.Ships.Select(i => s.Ships[i].Class).ToArray();
+            foreach (string cls in scene.Ships.Select(s => s.Class).Distinct().Except(About(scene))) Assert.Equal(About(scene), About(scene.Without(cls)));
+            foreach (string cls in About(scene).Distinct()) Assert.True(scene.Without(cls).Task is null || !About(scene.Without(cls)).Contains(cls));
+        }
+    }
 }
