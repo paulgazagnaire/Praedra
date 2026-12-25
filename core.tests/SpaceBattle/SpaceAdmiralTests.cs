@@ -123,12 +123,12 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(0, refused);
     }
 
-    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 26 against the simple enemy. It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
-    // so luck alone fails this one time in a hundred; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
+    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 28 against the simple enemy (the Admiral). It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
+    // so luck alone fails this one time in 25; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
     [Fact, Trait("Category", "Play")]
     public void NormalBeatsTheSimpleEnemy()
     {
-        const int Battles = 48, Least = 26;
+        const int Battles = 48, Least = 28;
         var ends = new (bool Won, SpaceEndReason Why)[Battles];
         Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
