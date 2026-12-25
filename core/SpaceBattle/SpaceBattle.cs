@@ -1286,7 +1286,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private void PlanAhead()
     {
-        bool turns = _ships.Count(s => !s.Gone) > AllAtOnce;
+        bool turns = _planner.Haste = Many;
         for (int side = 0; side < 2; side++)
         {
             long left = StepsPerTick;
@@ -1306,6 +1306,8 @@ public sealed partial class SpaceBattle
             }
         }
     }
+
+    private bool Many => _ships.Count(s => !s.Gone) > AllAtOnce;
 
     /// <summary>The ticks one side may fly ahead in a tick of the battle. rule: m7-space-battle §7.4 (The work is shared out)</summary>
     private long StepsPerTick => _ships.Count(s => !s.Gone) is var n && n > AllAtOnce ? (long)Data.Params.PlanStepsPerTick * AllAtOnce / (n * BigShare) : Data.Params.PlanStepsPerTick;

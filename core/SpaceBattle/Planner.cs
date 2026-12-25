@@ -35,6 +35,9 @@ internal sealed class Planner
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
 
+    /// <summary>Many ships among many rocks: it looks at fewer ways, so that all of them get theirs in time. rule: m7-space-battle §7.4 (The work is shared out)</summary>
+    public bool Haste { get; set; }
+
     /// <summary>Trial flights so far (for the report).</summary>
     public long Trials { get; private set; }
     /// <summary>Ticks flown ahead so far: the measure of the work. rule: m7-space-battle §7.4 (The work is shared out)</summary>
@@ -824,7 +827,7 @@ internal sealed class Planner
                 var key = (x, y, px, py, choice < 0 ? ring : -ring, of);
                 if (s == null || !s.Legs.TryGetValue(key, out var r))
                 {
-                    r = Routes.Find(x, y, px, py, rooms, _scene.RadiusMm - 1000, ring, choice >= 0, ref lines);
+                    r = Routes.Find(x, y, px, py, rooms, _scene.RadiusMm - 1000, ring, choice >= 0, ref lines, Haste);
                     s?.Legs.Add(key, r);
                 }
                 if (r.Count == 0) { legs.Clear(); break; }
@@ -835,7 +838,7 @@ internal sealed class Planner
             choice = Math.Max(0, choice);
             foreach (var first in legs[choice])
                 result.Add(Join(legs.Select((l, i) => i == choice ? first : l[0])));
-            if (legs.All(l => l.All(r => r.Last == 0)) || rooms.Count > Routes.Crowd) break; // open water: the ring makes no difference; and among many rocks one ring has to do
+            if (legs.All(l => l.All(r => r.Last == 0)) || Haste) break; // open water: the ring makes no difference; and in haste one ring has to do
         }
         Steps += lines / LinesPerStep;
         return result;

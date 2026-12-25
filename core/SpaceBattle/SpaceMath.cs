@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// Whole-number geometry of the space battle: angles in millionths of a degree (0 = north, clockwise), a sine table built in whole numbers, the direction
-/// of a vector, and whole-number roots. Nothing here uses floating point, so a battle is the same to the last bit on every machine.
+/// of a vector, and whole-number roots. Nothing that comes out of here depends on floating point, so a battle is the same to the last bit on every machine.
 /// rule: m7-space-battle §1.3, §1.4, §1.5
 /// </summary>
 public static class SpaceMath

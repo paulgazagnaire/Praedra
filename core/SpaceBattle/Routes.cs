@@ -12,8 +12,8 @@ internal static class Routes
     private const int MostChoices = 3;       // up to three rocks in the way, left or right each: 8 routes
     private const int PastSteps = 5;         // a helm looks past so many rooms, one after the other,
     private const long PastSpareMm = 60_000; // and keeps so far off each
-    private const int CrowdChoices = 1;      // among many rocks only the first one in the way is passed left and right
-    public const int Crowd = 40;             // a field with more rooms than this is crowded: there
+    private const int HasteChoices = 1;      // in haste only the first one in the way is passed left and right
+    public const int Crowd = 50;             // a field with more rooms than this is crowded: there
     private const long MostLines = 400_000;  // the last try begins no new round after so much work
     private const int FarRoundPercent = 140; // no way counts that is so much longer than the shortest
     private const int PairsPerLine = 4;      // the work: so many pairs of corners count as one look at a line and a circle
@@ -115,9 +115,9 @@ internal static class Routes
     /// <summary>
     /// Up to eight different routes from a place to a goal, the shortest first. <paramref name="circles"/> are the rooms (rock or ship plus its room);
     /// <paramref name="ringPercent"/> is how far outside a room its ring lies. Empty when there is no gap to the goal; with <paramref name="onlyShortest"/> just the one. <paramref name="lines"/> counts the
-    /// work: lines that were held against a circle, and pairs of corners.
+    /// work: lines that were held against a circle, and pairs of corners. In <paramref name="haste"/> it looks at fewer ways.
     /// </summary>
-    public static List<Route> Find(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long fieldMm, int ringPercent, bool onlyShortest, ref long lines)
+    public static List<Route> Find(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long fieldMm, int ringPercent, bool onlyShortest, ref long lines, bool haste = false)
     {
         var found = new List<Route>();
         lines += circles.Count;
@@ -126,7 +126,8 @@ internal static class Routes
         var inWay = new List<int>();
         for (int i = 0; i < circles.Count; i++) if (Near(sx, sy, gx, gy, circles[i].X, circles[i].Y) < circles[i].R) inWay.Add(i);
         if (inWay.Count == 0) { found.Add(new Route(new[] { gx }, new[] { gy }, new[] { true })); return found; }
-        if (circles.Count > Crowd)
+        bool big = haste || circles.Count > Crowd;
+        if (big)
         {
             lines += circles.Count * (long)circles.Count / PairsPerLine;
             if (ShutOff(sx, sy, gx, gy, circles, fieldMm)) return found;
@@ -136,9 +137,10 @@ internal static class Routes
             int c = SpaceMath.Length(circles[a].X - sx, circles[a].Y - sy).CompareTo(SpaceMath.Length(circles[b].X - sx, circles[b].Y - sy));
             return c != 0 ? c : a.CompareTo(b);
         });
-        int walls = Math.Min(inWay.Count, circles.Count > Crowd ? CrowdChoices : MostChoices);
+        int walls = Math.Min(inWay.Count, haste ? HasteChoices : MostChoices);
         long dx = gx - sx, dy = gy - sy, len = Math.Max(1, SpaceMath.Length(dx, dy));
-        var map = new Corners(sx, sy, gx, gy, circles, fieldMm, ringPercent, inWay);
+        var few = big ? null : new FewCorners(sx, sy, gx, gy, circles, fieldMm, ringPercent, inWay);
+        var map = big ? new Corners(sx, sy, gx, gy, circles, fieldMm, ringPercent, inWay, haste) : null;
         long shortest = long.MaxValue / FarRoundPercent;
         for (int choice = 0; choice < 1 << walls && !onlyShortest; choice++)
         {
@@ -149,11 +151,15 @@ internal static class Routes
                 long s = (choice >> w & 1) == 0 ? 1 : -1; // wall to the right: pass on the left
                 wall[w] = (c.X, c.Y, c.X + s * dy * 4 * fieldMm / len, c.Y - s * dx * 4 * fieldMm / len);
             }
-            var r = map.Shortest(wall, ref lines, circles.Count > Crowd ? shortest * FarRoundPercent / 100 : long.MaxValue);
+            var r = few != null ? few.Shortest(wall, ref lines) : map!.Shortest(wall, ref lines, shortest * FarRoundPercent / 100);
             if (r == null || found.Exists(o => Same(o, r))) continue;
             found.Add(r); shortest = Math.Min(shortest, Length(sx, sy, r));
         }
-        if (found.Count == 0 && (map.Shortest(Array.Empty<(long, long, long, long)>(), ref lines) ?? map.FurtherRound(ref lines)) is { } any) found.Add(any);
+        if (found.Count == 0)
+        {
+            var none = Array.Empty<(long, long, long, long)>();
+            if ((few != null ? few.Shortest(none, ref lines) ?? few.AmongAll(ref lines) : map!.Shortest(none, ref lines) ?? map.FurtherRound(ref lines)) is { } any) found.Add(any);
+        }
         found.Sort((a, b) => Length(sx, sy, a).CompareTo(Length(sx, sy, b)));
         return found;
     }
@@ -230,10 +236,133 @@ internal static class Routes
         return SpaceMath.Direction(gx - x, gy - y);
     }
 
+    /// <summary>The corners on the rings of the circles that count so far, corner 0 the start and corner 1 the goal, and the lines between them. For a field with few circles:
+    /// each line between two corners counts, and each is looked at.</summary>
+    private sealed class FewCorners
+    {
+        private readonly IReadOnlyList<Circle> _circles;
+        private readonly long _field;
+        private readonly int _ring;
+        private readonly List<int> _count;
+        private readonly bool[] _counts;
+        private List<long> _xs = new(), _ys = new();
+        private long[] _long = Array.Empty<long>();   // how long the line between two corners is, 0 = not worked out yet
+        private sbyte[] _open = Array.Empty<sbyte>(); // and whether it is free: 0 not looked at yet, 1 free, -1 blocked
+
+        public FewCorners(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long field, int ring, List<int> inWay)
+        {
+            _circles = circles; _field = field; _ring = ring; _count = new List<int>(inWay); _counts = new bool[circles.Count];
+            foreach (int i in inWay) _counts[i] = true;
+            _xs.Add(sx); _xs.Add(gx); _ys.Add(sy); _ys.Add(gy);
+            foreach (int i in inWay) AddRing(i);
+            Clean();
+        }
+
+        private void AddRing(int i)
+        {
+            long ring = _circles[i].R * (100 + _ring) / 100 * SpaceMath.Unit / CosRing + 1;
+            for (int k = 0; k < RingPoints; k++)
+            {
+                int a = SpaceMath.Turn / RingPoints * k;
+                long x = _circles[i].X + SpaceMath.Scale(ring, SpaceMath.Sin(a)), y = _circles[i].Y + SpaceMath.Scale(ring, SpaceMath.Cos(a));
+                if (SpaceMath.Length(x, y) > _field) continue;
+                bool free = true;
+                for (int j = 0; j < _circles.Count && free; j++) free = j == i || SpaceMath.Length(x - _circles[j].X, y - _circles[j].Y) >= _circles[j].R;
+                if (free) { _xs.Add(x); _ys.Add(y); }
+            }
+        }
+
+        private void Clean() { _long = new long[_xs.Count * _xs.Count]; _open = new sbyte[_xs.Count * _xs.Count]; }
+
+        /// <summary>The shortest way that crosses no wall and stays out of every circle.</summary>
+        public Route? Shortest((long X1, long Y1, long X2, long Y2)[] walls, ref long lines)
+        {
+            while (true)
+            {
+                var r = Among(walls, ref lines);
+                if (r == null || !AddMet(r, ref lines)) return r;
+            }
+        }
+
+        /// <summary>The last try before there is no way: every circle counts. Rooms that run into each other leave no corner of those in the way free, but some further round.</summary>
+        public Route? AmongAll(ref long lines)
+        {
+            if (_count.Count == _circles.Count) return null;
+            for (int i = 0; i < _circles.Count; i++) if (!_counts[i]) { _counts[i] = true; _count.Add(i); AddRing(i); }
+            Clean();
+            return Among(Array.Empty<(long, long, long, long)>(), ref lines);
+        }
+
+        /// <summary>Circles that the route meets and that did not count until now: they do from now on.</summary>
+        private bool AddMet(Route r, ref long lines)
+        {
+            bool more = false;
+            for (int k = 0; k < r.X.Length; k++)
+            {
+                long ax = k == 0 ? _xs[0] : r.X[k - 1], ay = k == 0 ? _ys[0] : r.Y[k - 1];
+                for (int i = 0; i < _circles.Count; i++)
+                    if (!_counts[i] && Near(ax, ay, r.X[k], r.Y[k], _circles[i].X, _circles[i].Y) < _circles[i].R) { _counts[i] = more = true; _count.Add(i); AddRing(i); }
+                lines += _circles.Count;
+            }
+            if (more) Clean();
+            return more;
+        }
+
+        /// <summary>The same among the circles that count; ties go to the lower corner. A line is only held against the circles when it would be a gain.</summary>
+        private Route? Among((long X1, long Y1, long X2, long Y2)[] walls, ref long lines)
+        {
+            int n = _xs.Count;
+            var dist = new long[n]; // from the start,
+            var rest = new long[n]; // and straight on to the goal
+            var from = new int[n];
+            var done = new bool[n];
+            Array.Fill(dist, long.MaxValue);
+            for (int i = 0; i < n; i++) rest[i] = SpaceMath.Length(_xs[i] - _xs[1], _ys[i] - _ys[1]);
+            dist[0] = 0; from[0] = -1;
+            while (true)
+            {
+                int u = -1;
+                for (int i = 0; i < n; i++) if (!done[i] && dist[i] != long.MaxValue && (u < 0 || dist[i] + rest[i] < dist[u] + rest[u])) u = i;
+                if (u < 0) return null;
+                if (u == 1) break;
+                done[u] = true;
+                lines += n / PairsPerLine;
+                for (int v = 0; v < n; v++)
+                {
+                    int at = Math.Min(u, v) * n + Math.Max(u, v);
+                    ref sbyte line = ref _open[at];
+                    if (done[v] || line < 0) continue;
+                    if (_long[at] == 0) _long[at] = Math.Max(1, SpaceMath.Length(_xs[u] - _xs[v], _ys[u] - _ys[v]));
+                    long d = dist[u] + _long[at];
+                    if (d >= dist[v]) continue;
+                    bool crossed = false;
+                    for (int w = 0; w < walls.Length && !crossed; w++) crossed = Cross(_xs[u], _ys[u], _xs[v], _ys[v], walls[w]);
+                    if (crossed) continue;
+                    if (line == 0) { lines += _count.Count; line = Free(u, v) ? (sbyte)1 : (sbyte)-1; }
+                    if (line > 0) { dist[v] = d; from[v] = u; }
+                }
+            }
+            var order = new List<int>();
+            for (int i = 1; i != 0; i = from[i]) order.Add(i);
+            order.Reverse();
+            var hard = new bool[order.Count];
+            hard[^1] = true;
+            return new Route(order.Select(i => _xs[i]).ToArray(), order.Select(i => _ys[i]).ToArray(), hard);
+        }
+
+        private bool Free(int u, int v)
+        {
+            long dx = _xs[v] - _xs[u], dy = _ys[v] - _ys[u], len = SpaceMath.Length(dx, dy);
+            foreach (int i in _count) if (Near(_xs[u], _ys[u], dx, dy, len, _circles[i].X, _circles[i].Y) < _circles[i].R) return false;
+            return true;
+        }
+    }
+
     /// <summary>
     /// The corners on the rings of the circles that count so far, corner 0 the start and corner 1 the goal, and the shortest way from line to line between them. Of a
-    /// field full of rocks only those count that turn out to be in the way: a way that meets another one is looked for again with that one, too. Only lines count
-    /// that go past a circle where they touch its ring, never at it: no shortest way has others. And a line is held against the circles only when its turn has come.
+    /// field full of rocks only those count that turn out to be in the way: a way that meets another one is looked for again with that one, too. For a field with many circles: only lines count
+    /// that go past a circle where they touch its ring, never at it: no shortest way has others. A corner beside one that another circle covers may be the only one left in a narrow gap: there all lines count.
+    /// And a line is held against the circles only when its turn has come.
     /// </summary>
     private sealed class Corners
     {
@@ -242,25 +371,27 @@ internal static class Routes
 
         private readonly IReadOnlyList<Circle> _all;
         private readonly bool[] _counts;
+        private readonly bool _haste;
         private readonly long _field, _gx, _gy;
         private readonly int _ringPercent;
         private readonly List<Circle> _circles = new(); // those that count, in the order in which they were met
         private readonly List<long> _x = new(), _y = new(), _rest = new(), _dist = new();
         private readonly List<bool> _there = new(), _done = new(); // is this corner on the field and outside of all circles
+        private readonly List<bool> _last = new();                 // and is one beside it on the ring not
         private readonly List<int> _from = new();
         private readonly List<Fan?> _fans = new();
         private readonly List<(long F, long D, int U, int I, int V)> _heap = new();
 
-        public Corners(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long field, int ringPercent, List<int> inWay)
+        public Corners(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long field, int ringPercent, List<int> inWay, bool haste)
         {
-            _all = circles; _counts = new bool[circles.Count]; _field = field; _ringPercent = ringPercent; (_gx, _gy) = (gx, gy);
+            _haste = haste; _all = circles; _counts = new bool[circles.Count]; _field = field; _ringPercent = ringPercent; (_gx, _gy) = (gx, gy);
             Add(sx, sy, true); Add(gx, gy, true);
             foreach (int i in inWay) Count(i);
         }
 
         private void Add(long x, long y, bool there)
         {
-            _x.Add(x); _y.Add(y); _rest.Add(SpaceMath.Length(x - _gx, y - _gy)); _there.Add(there); _done.Add(false); _dist.Add(0); _from.Add(-1); _fans.Add(null);
+            _x.Add(x); _y.Add(y); _rest.Add(SpaceMath.Length(x - _gx, y - _gy)); _there.Add(there); _last.Add(false); _done.Add(false); _dist.Add(0); _from.Add(-1); _fans.Add(null);
         }
 
         private long Ring(in Circle c) => c.R * (100 + _ringPercent) / 100 * SpaceMath.Unit / CosRing + 1;
@@ -280,6 +411,7 @@ internal static class Routes
                 for (int j = 0; j < _all.Count && free; j++) free = j == i || SpaceMath.Length(x - _all[j].X, y - _all[j].Y) >= _all[j].R;
                 Add(x, y, free);
             }
+            for (int k = 0, at = _x.Count - RingPoints; k < RingPoints; k++) _last[at + k] = !_there[at + (k + 1) % RingPoints] || !_there[at + (k + RingPoints - 1) % RingPoints];
         }
 
         /// <summary>The shortest way that crosses no wall and stays out of every circle; ties go to the lower corner.</summary>
@@ -288,7 +420,7 @@ internal static class Routes
             while (true)
             {
                 var r = Among(walls, ref lines, most);
-                if (r == null || !AddMet(r, ref lines)) return r;
+                if (r == null || !AddMet(r, ref lines) && (_haste || !AddBeside(r, ref lines))) return r;
             }
         }
 
@@ -320,6 +452,23 @@ internal static class Routes
                 lines += _all.Count;
             }
             return more;
+        }
+
+        /// <summary>
+        /// Circles that run into one which the route turns round: in the gap beside them they may have a corner that is a shorter way. They count from now on.
+        /// </summary>
+        private bool AddBeside(Route r, ref long lines)
+        {
+            int before = _circles.Count;
+            for (int k = 0; k < r.Last; k++)
+                for (int j = 0; j < before; j++)
+                {
+                    if (SpaceMath.Length(r.X[k] - _circles[j].X, r.Y[k] - _circles[j].Y) > Ring(_circles[j]) + 1000) continue;
+                    lines += _all.Count;
+                    for (int i = 0; i < _all.Count; i++)
+                        if (!_counts[i] && SpaceMath.Length(_all[i].X - _circles[j].X, _all[i].Y - _circles[j].Y) < Ring(_all[i]) + Ring(_circles[j])) Count(i);
+                }
+            return _circles.Count > before;
         }
 
         /// <summary>The same among the circles that count.</summary>
@@ -379,7 +528,7 @@ internal static class Routes
         {
             int own = u < 2 ? -1 : (u - 2) / RingPoints;
             long ux = _x[u], uy = _y[u], ox = 0, oy = 0, or = 0;
-            if (own >= 0) (ox, oy, or) = ((_circles[own].X - ux) / 1000, (_circles[own].Y - uy) / 1000, _circles[own].R / 1000 - 1);
+            if (own >= 0 && !_last[u]) (ox, oy, or) = ((_circles[own].X - ux) / 1000, (_circles[own].Y - uy) / 1000, _circles[own].R / 1000 - 1);
             bool Passes(long dx, long dy, long cx, long cy, long r) { long cross = dx * cy - dy * cx; return cross * cross >= r * r * (dx * dx + dy * dy); }
             void Line(int v) => fan.Lines.Add((v, Math.Max(1, SpaceMath.Length(_x[v] - ux, _y[v] - uy)), 0));
             if (fan.Circles == 0 && fan.Lines.Count == 0) Line(1);
@@ -390,7 +539,7 @@ internal static class Routes
                 {
                     if (v == u || !_there[v]) continue;
                     long dx = (_x[v] - ux) / 1000, dy = (_y[v] - uy) / 1000;
-                    if (Passes(dx, dy, cx, cy, r) && (own < 0 || Passes(dx, dy, ox, oy, or))) Line(v);
+                    if ((_last[v] || Passes(dx, dy, cx, cy, r)) && (or == 0 || Passes(dx, dy, ox, oy, or))) Line(v);
                 }
             }
             fan.Circles = _circles.Count;
