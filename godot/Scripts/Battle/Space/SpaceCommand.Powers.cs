@@ -82,8 +82,8 @@ public partial class SpaceCommand
         {
             case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach. Click: from behind.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern. Click: close in.", _ => "Attack close in. It goes where its guns hit best. Click: from afar." };
             case "Quiet":
-                if (_chosen.All(i => Hushed(_view.Ship(i)))) return "Quiet. Engines dark, no shots" + (s.Showing is { Quiet: true } dark ? $": it is seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
-                return "Quiet. It stops, engines dark, no shots" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $": seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
+                if (_chosen.All(i => Hushed(_view.Ship(i)))) return (s.StaysQuiet ? "Quiet under fire. It shoots only when you order an attack" : "Quiet. It holds its fire until it is hit or you order an attack") + (s.Showing is { Quiet: true } dark ? $"; seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
+                return "Quiet. It stops and holds its fire until it is hit or you order an attack" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $"; seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
             case "Field":
                 var f = _chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasField); if (ShotOut(f)) return "Field. Its generator is shot out."; bool runs = f.Field is { Power: > 0 }; var way = _shown?.Ways.FirstOrDefault(w => w.Field != null)?.Field; return SwitchOf(f) switch
                 {
