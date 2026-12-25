@@ -26,12 +26,12 @@ public static class SpaceHelp
             ("Hide behind a rock", "Right click on the rock", "Tap on the rock with two fingers"),
             ("Every way, reach and sight", $"Hold {option}", $"Hold {option}"),
             ("Keep ships under a number", "Shift + 1 to 9, then the number", "Shift + 1 to 9, then the number"),
-            ("Go to a ship", "Click its icon, its line or its news", "Tap its icon, its line or its news"),
+            ("Go to a ship", "Its number twice, or click its icon", "Its number twice, or tap its icon"),
             ("Look elsewhere", TacticalLook.SlideKeys, "Two fingers"),
             ("Nearer and farther", "Wheel", "Pinch"),
             ("Turn the view", "Drag with the middle button", $"{option} + two fingers"),
             ("Start and stop the battle", "Space bar", "Space bar"),
-            ("The whole field, or its number twice: a ship", $"{K(Key.O)}, 1 to 9", $"{K(Key.O)}, 1 to 9"),
+            ("The whole field", "0", "0"),
         ];
     }
 
