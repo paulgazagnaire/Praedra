@@ -36,6 +36,8 @@ public class SpaceBigFieldTests(ITestOutputHelper output)
         };
     }
 
+    private const int LongestWait = 250; // the Admiral's mark for a stand: never over 25 s
+
     /// <summary>Twelve squadrons on each side, so far from the middle in metres, flying at each other.</summary>
     private static ImmutableArray<SquadronStart> Wings(long off)
     {
@@ -54,7 +56,7 @@ public class SpaceBigFieldTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T145: 16 ships and 24 squadrons in The Belt, the place with the most rocks, fight for three minutes, some are lost, and nobody is slow for want of a plan; the record fights it again to the same state
+    // m7-space-battle T145: 16 ships and 24 squadrons in The Belt, the place with the most rocks, fight for three minutes, some are lost, and nobody waits longer than 25 s for its turn to look for a way; the record fights it again to the same state
     [Fact]
     public void TheBiggestBattleIsFoughtAgainToTheMillimetre()
     {
@@ -64,9 +66,17 @@ public class SpaceBigFieldTests(ITestOutputHelper output)
         Assert.True(scene.RockCircles.Length > 100);
         var b = SB.Create(scene, Real, 1, true, true);
         Assert.Equal((16, 24), (b.Ships.Count, b.Fighters.Count));
-        Fight(b, 1800, step => step());
+        var none = new int[b.Ships.Count];
+        Fight(b, 1800, step =>
+        {
+            step();
+            foreach (var s in b.Ships)
+            {
+                none[s.Id] = !s.Gone && s.Order != null && !s.EnginesOut && s.Plan == null ? none[s.Id] + 1 : 0;
+                Assert.True(none[s.Id] <= LongestWait, $"{s.Class.Name} {s.Id} has had no way for {none[s.Id]} ticks at {b.Tick}");
+            }
+        });
         Assert.Contains(b.Fighters, f => f.Gone);
-        Assert.All(b.Ships.Where(s => !s.Gone && s.Order != null && s.EngineHits == 0), s => Assert.True(s.Plan != null, $"{s.Class.Name} {s.Id} has no way"));
         var again = SpaceRecord.Of(b.Record.Lines());
         Assert.Equal(b.StateHash(), again.Again(design, Real).StateHash());
         Assert.Null(again.PartsAt);

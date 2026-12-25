@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// For our own check (`-- --space-door PICTURE.png`): from the main menu to a battle, to its end and back with nothing but real clicks, and every button on the way pressed once. The battle itself runs faster than a player's.
-/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
+/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
@@ -70,7 +70,12 @@ public partial class SpaceDoorCheck : Node
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
     {
-        foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; GetViewport().Disable3D = true; Engine.MaxFps = 10; /* the battle gets the computer, not the picture */ Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 240000; while (!Battle.Ended && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); } /* it stops when the first enemy comes in sight, and again for the first that can break a shield */ Check("it ends with the card", Battle.Ended); Engine.MaxFps = 0; GD.Print($"     {Battle.View.Tick} ticks in {(Time.GetTicksMsec() - from) / 1000:0} s");
+        foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; foreach (bool b in Rush()) yield return b;
+    }
+    /// <summary>The battle runs forty times as fast, to its end.</summary>
+    IEnumerable<bool> Rush()
+    {
+        GetViewport().Disable3D = true; Engine.MaxFps = 10; /* the battle gets the computer, not the picture */ Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 240000; while (!Battle.Ended && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); } /* it stops when the first enemy comes in sight, and again for the first that can break a shield */ Check("it ends with the card", Battle.Ended); Engine.MaxFps = 0; GD.Print($"     {Battle.View.Tick} ticks in {(Time.GetTicksMsec() - from) / 1000:0} s");
     }
 
     /// <summary>A surprise in which both fleets have squadrons aboard, until squadrons have fired at each other or at ships, one is down and one is back in its hangar. The screen has to know the same squadrons in the same order as the battle: on 2026-12-25 it did not, and stood still at the first fighter in sight.</summary>
@@ -95,10 +100,20 @@ public partial class SpaceDoorCheck : Node
         }
     }
 
+    /// <summary>The named fights of the list, from the one with this number on, each fought to its end with a computer on both sides, and its card.</summary>
+    IEnumerable<bool> Fights(int from)
+    {
+        foreach (bool b in Hover("start")) yield return b; /* no ship under the pointer: its plan covers the end of the list */ foreach (string f in Page.Names.Where(n => n.StartsWith("fight ")).Skip(from).ToArray())
+        {
+            foreach (bool b in All(On(f), On("start"))) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; Battle.Host.Mine = new Praedra.Core.SpaceBattle.ComputerAdmiral(Battle.Side, Praedra.Core.SpaceBattle.AdmiralGrade.Normal, 7); foreach (bool b in Rush()) yield return b; if (!Battle.Ended) yield break;
+            foreach (bool b in All(Shot($"{f}, the end"), Card("new"))) yield return b; Check($"{f}: back on the page, {GC.GetTotalMemory(false) >> 20} MB", Page != null); if (Page == null) yield break;
+        }
+    }
+
     IEnumerable<bool> Steps()
     {
         _until = 1; yield return true;
-        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
+        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
