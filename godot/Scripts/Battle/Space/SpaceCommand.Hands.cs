@@ -97,8 +97,7 @@ public partial class SpaceCommand
             case InputEventPanGesture g: if (Touches(g.Delta.Length() * PanSlide)) Slide(g.Delta * (_eye.Across * PanSlide)); break;
             case InputEventMouseButton b: Button(b); break;
             case InputEventMouseMotion d: Moved(d); break;
-            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.Tab }: if (_page == null) Idle1(); break; // else the engine takes it to go from button to button
-            case InputEventKey { Pressed: true, Echo: false, Keycode: Key.A } k when k.CtrlPressed || k.MetaPressed: if (_page == null) Choose(Own().Select(s => s.Id)); break;
+            case InputEventKey { Pressed: true, Echo: false } k when Picks(k): break;
             default: return;
         }
         AcceptEvent();
@@ -177,7 +176,9 @@ public partial class SpaceCommand
     {
         if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
     }
-    bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
+    /// <summary>The keys that choose ships: Tab the next idle one (else the engine takes it to go from button to button), Ctrl or Cmd + A all of them.</summary>
+    bool Picks(InputEventKey k) { bool all = k.Keycode == Key.A && (k.CtrlPressed || k.MetaPressed); if (!all && k.Keycode != Key.Tab) return false; if (_page != null) return true; if (all) Choose(Own().Select(s => s.Id)); else Idle1(); return true; }
+    bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Picks(k) || Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
     bool Sign(Key k)
