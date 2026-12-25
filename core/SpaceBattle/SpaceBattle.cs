@@ -1158,7 +1158,7 @@ public sealed partial class SpaceBattle
     private bool Hurries(SpaceShip s, SpaceShip f, Post post, Mover? threat)
     {
         if (Data.Params.EscortKeepsUpPercent == 0 || s.EngineHits > 0 || s.Class.TopSpeed >= Flight.TopSpeed(f.Class, f.EngineHits)) return false;
-        if (f.M.Speed > s.Class.TopSpeed) return true;
+        if (threat != null && f.M.Speed > s.Class.TopSpeed) return true;
         var (x, y) = post.At(AsSeenBy(s, f), threat, 0);
         return SpaceMath.Length(x - s.M.Xmm, y - s.M.Ymm) > (s.Catches > 0 ? ThereMm : BehindMm);
     }
@@ -1174,8 +1174,9 @@ public sealed partial class SpaceBattle
         if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
-        // from far away it need not know its place to the metre: a way that is laid out from end to end is not thrown away for that
-        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > Math.Max(EscortOffMm, SpaceMath.Length(place.X - s.M.Xmm, place.Y - s.M.Ymm) / OffShare)) MakePlan(s, PlanReason.Target);
+        // from far away an escort need not know its place to the metre: a way that is laid out from end to end is not thrown away for that
+        long off = s.Order!.Kind == SpaceOrderKind.Escort ? Math.Max(EscortOffMm, SpaceMath.Length(place.X - s.M.Xmm, place.Y - s.M.Ymm) / OffShare) : EscortOffMm;
+        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > off) MakePlan(s, PlanReason.Target);
     }
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>

@@ -76,7 +76,7 @@ internal sealed class AttackFlights
 
     private IEnumerable<bool> Beside(Search s)
     {
-        bool far = s.Attack.Fights && s.Attack.Post.Kind != PostKind.Astern && Off(s, s.Q.From, 0) > FarOffMm;
+        bool far = s.Attack.Fights && Escorts(s) && Off(s, s.Q.From, 0) > FarOffMm;
         if (far)
         {
             foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
@@ -100,8 +100,11 @@ internal sealed class AttackFlights
     private static bool Strays(Search s, Plan p)
     {
         long then = Off(s, p.Frames[^1].M, p.Frames.Length);
-        return s.Attack.Post.Kind != PostKind.Astern && then > StraysMm && then >= Off(s, s.Q.From, 0);
+        return Escorts(s) && then > StraysMm && then >= Off(s, s.Q.From, 0);
     }
+
+    /// <summary>The place is that of an escort, not of a ship behind or before its target.</summary>
+    private static bool Escorts(Search s) => s.Attack.Post.Kind is PostKind.Beside or PostKind.Near or PostKind.Guard;
 
     private static long Off(Search s, in Motion m, int k) { var (x, y) = s.Attack.Post.At(s.Target!, s.Attack.Threat, k); return SpaceMath.Length(m.Xmm - x, m.Ymm - y); }
 
