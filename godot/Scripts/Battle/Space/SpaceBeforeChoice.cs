@@ -39,6 +39,8 @@ public sealed record SpaceChoice
     public string Fight { get; init; } = Own; public string Place { get; init; } = SpaceMap.First;
     /// <summary>The side the player leads: 0 the Hand, 1 the Collective.</summary>
     public int Side { get; init; }
+    /// <summary>He leads nobody: two computer Admirals of this grade fight, and he watches. Side then only says who stands at the near end.</summary>
+    public bool Watch { get; init; }
     public Role Comes { get; init; } = Role.Defend; public Rules.AdmiralGrade Grade { get; init; } = Rules.AdmiralGrade.Normal;
     /// <summary>The Hand's fleet and the Collective's.</summary>
     public ImmutableArray<Rules.SpaceFleet> Fleets { get; init; } = [Rules.SpaceFleet.Of(), Rules.SpaceFleet.Of()];

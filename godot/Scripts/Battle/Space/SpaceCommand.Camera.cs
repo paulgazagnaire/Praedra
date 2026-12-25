@@ -99,7 +99,7 @@ public partial class SpaceCommand
     /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Max(Most, from.Across);
+        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Max(Most, from.Across);
         var to = Frame([.. own, .. foes], from, most) ?? Frame([.. own, foe], from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }

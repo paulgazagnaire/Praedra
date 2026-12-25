@@ -23,7 +23,7 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     /// <summary>One string of dots (check S1): when, how many, how far they fly in metres, and whether something stops them there.</summary>
     public readonly record struct Burst(float At, int Dots, float Far, bool Hits);
     /// <summary>One torpedo (check S2): when it drops off, on which side (-1, 1), when it arrives, and the place it arrives at so many seconds after that (it moves on with the ship it hits).</summary>
-    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } }
+    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } public string On { get; init; } }
 
     /// <summary>Whether the player sees it at a moment; which way it points where it does not move.</summary>
     public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward;
@@ -135,7 +135,7 @@ public partial class SpaceWing : Node3D
         float away = Math.Max(1, s.Metre / 2.6f), flash = Math.Min(0.09f * away, 0.18f); if (now >= Dark && now < Dark + flash && hit < 0) s.Fx.Glow(p - d * 14, 70 * MathF.Pow(away, 1.3f), new Vector3(2.6f, 2.5f, 2.1f) * (1 - (now - Dark) / flash), 1.6f, 0); // the moment it lights, larger and longer from 5 km across outwards
         const int Parts = 12; var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 0.30f + Vector3.One * 0.22f; var head = p; float was = Fresh(now), thin = 1.125f * s.Metre; /* never thinner than 1.5 points of a picture 1,280 wide */
         for (int i = 1; i <= Parts && now > Dark; i++) { float then = Mathf.Lerp(now, Dark, i / (float)Parts), left = Fresh(then); var tail = At(then); if (left > 0 || was > 0) s.Fx.Piece(tail, head, Math.Max(thin, 3 + 9 * (1 - left)), Math.Max(thin, 3 + 9 * (1 - was)), ink, 0.8f * (left + was) / 2); head = tail; was = left; }
-        if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f);
+        if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f, o.On);
         float Fresh(float then) => MathF.Pow(Math.Max(0, 1 - (t - o.At - then) / Hangs), 1.3f);
     }
 }

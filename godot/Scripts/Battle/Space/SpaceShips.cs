@@ -249,6 +249,16 @@ public static class SpaceShips
         return new Vector3(x, float.IsNegativeInfinity(high) ? 0 : high, z);
     }
 
+    static readonly Dictionary<(string, int, int, int), float> _clear = new();
+    /// <summary>How far a line from a spot under the hull runs, seen from above, until it comes out beside it for good. Worked out once for each spot and each of 48 directions.</summary>
+    public static float Clear(this Kind k, Vector3 from, Vector3 way)
+    {
+        const int Steps = 20; int turn = Mathf.PosMod((int)MathF.Round(Mathf.Atan2(way.X, way.Z) / Mathf.Tau * 48), 48); var key = (k.Name, (int)MathF.Round(from.X), (int)MathF.Round(from.Z), turn); if (_clear.TryGetValue(key, out float known)) return known;
+        float a = turn / 48f * Mathf.Tau, x = MathF.Sin(a), z = MathF.Cos(a), box = Math.Max(0, Math.Min((k.Size.X * 0.5f - from.X * MathF.Sign(x)) / Math.Max(0.02f, Math.Abs(x)), (k.Length * 0.5f - from.Z * MathF.Sign(z)) / Math.Max(0.02f, Math.Abs(z)))), far = 0;
+        for (int i = Steps; i > 0; i--) if (k.Above(from.X + x * box * i / Steps, from.Z + z * box * i / Steps).Y != 0) { far = box * i / Steps; break; } // the last place with hull over it
+        return _clear[key] = far;
+    }
+
     const int Ways = 24, Spots = 50; // directions all round, places along the hull
     /// <summary>The answer for one of 24 directions and one of 50 places: worked out once. It comes in from above, at 48 degrees.</summary>
     static Vector3 Near(Kind k, int way, int spot)

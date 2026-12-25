@@ -40,10 +40,10 @@
   </PropertyGroup>
   <ItemGroup><EditorLibrary Include="$(GodotApi)/*/GodotSharp.dll" /></ItemGroup>
   <Target Name="MendEditor" AfterTargets="Build" Inputs="@(EditorLibrary)" Outputs="@(EditorLibrary->'%(FullPath).mended')">
-    <Exec Command="$(Mend) @(EditorLibrary->'&quot;%(FullPath)&quot;', ' ')" EnvironmentVariables="MSBuildSDKsPath=;MSBuildExtensionsPath=;MSBUILD_EXE_PATH=" />
+    <Exec Command="$(Mend) @(EditorLibrary->'&quot;%(FullPath)&quot;', ' ')" />
     <Touch Files="@(EditorLibrary->'%(FullPath).mended')" AlwaysCreate="true" />
   </Target>
   <Target Name="MendPacked" AfterTargets="Publish">
-    <Exec Command="$(Mend) &quot;$(PublishDir)GodotSharp.dll&quot;" EnvironmentVariables="MSBuildSDKsPath=;MSBuildExtensionsPath=;MSBUILD_EXE_PATH=" />
+    <Exec Command="$(Mend) &quot;$(PublishDir)GodotSharp.dll&quot;" />
   </Target>
 </Project>

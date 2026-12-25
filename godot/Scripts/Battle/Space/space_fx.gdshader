@@ -1,6 +1,7 @@
 // Fire, sparks, shells, trails, engine flames and muzzle light: flat pieces that turn towards the camera, all in one draw (scene.js "effects").
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
+//   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -19,6 +20,10 @@ void vertex() {
 		vec3 f = normalize(eye - a), x = normalize(cross(vec3(0.0, 1.0, 0.0), f)), y = cross(f, x);
 		vec2 q = mat2(vec2(cos(w.y), sin(w.y)), vec2(-sin(w.y), cos(w.y))) * v_q;
 		at = a + (x * q.x + y * q.y) * w.x;
+	} else if (v_d.x > 5.5) {
+		vec3 n = normalize(cross(along, w)), to_eye = normalize(eye - a); n *= dot(n, to_eye) < 0.0 ? -1.0 : 1.0;
+		at = a + along * v_q.x + w * v_q.y;
+		v_c.rgb *= sun_colour * (max(dot(n, sun_dir), 0.0) * 3.2 + 5.0 * pow(max(dot(n, normalize(sun_dir + to_eye)), 0.0), 40.0)) + 0.35; // it flashes when it turns into the sun
 	} else {
 		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
 		float t = v_q.x * 0.5 + 0.5, half_w = mix(w.x, w.y, t);
@@ -48,9 +53,19 @@ void fragment() {
 		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
+	} else if (k > 5.5) {
+		float d = max(abs(q.x), abs(q.y)) + 0.95 * cloudy(q * 0.13 + v_d.y * 5.0) - 0.30, thin = max(fwidth(d), 0.02);
+		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
+		o = (v_c.rgb * line * (0.6 + 0.8 * cloudy(q * 0.5 + v_d.y)) + vec3(4.2, 3.2, 1.6) * v_d.z * smoothstep(0.30, 0.62, d) * smoothstep(0.42, 0.62, cloudy(q * 0.16 + v_d.y * 9.0))) * a; // here and there its edge still glows
+	} else if (k > 4.5) {
+		// a cone on a piece of even width; it streams outwards, fast at the hole, and tears into rags where it is thin
+		float t = q.x * 0.5 + 0.5, wide = mix(0.07, 0.95, t), y = q.y / wide, w = abs(y), n = cloudy(vec2(t * 0.55 - clock * 0.62 - v_d.y * 7.0, q.y * 0.20 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 1.5 - clock * 1.45 - v_d.y * 3.0, q.y * 0.55 + v_d.y * 5.3));
+		float edge = (1.0 - smoothstep(0.10, 0.90, w + (n - 0.5) * 1.2 * t)) * smoothstep(1.0, 0.75, abs(q.y)), body = edge * pow(1.0 - t, 1.1) * (0.20 + 1.5 * n2), core = exp(-w * w * 9.0) * pow(1.0 - t, 2.6);
+		a = clamp(body + core * 0.8, 0.0, 1.0) * v_c.a; float hot = clamp((body * 1.3 + core) * v_d.z, 0.0, 1.0);
+		o = v_c.rgb * (0.55 + 0.75 * n2 + 0.5 * core) * a + mix(vec3(1.10, 0.80, 0.40), vec3(6.0, 5.0, 3.0), hot) * hot * v_c.a;
 	} else {
 		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10), n3 = cloudy(q * 1.15 + v_d.y * 2.3 + n2 * 0.12);
-		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85 + (n3 - 0.5) * 0.5), h = clamp(v_d.z * s * (0.30 + 0.95 * n2 + 0.55 * n3) - 0.12, 0.0, 2.0);
+		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85 + (n3 - 0.5) * 0.5) * smoothstep(1.0, 0.85, max(abs(q.x), abs(q.y))), h = clamp(v_d.z * s * (0.30 + 0.95 * n2 + 0.55 * n3) - 0.12, 0.0, 2.0);
 		vec3 fire = mix(vec3(0.10, 0.062, 0.032), vec3(1.10, 0.84, 0.44), smoothstep(0.04, 0.34, h));
 		fire = mix(fire, vec3(3.4, 2.65, 1.45), smoothstep(0.34, 0.80, h));
 		fire = mix(fire, vec3(10.0, 9.0, 7.0), smoothstep(0.66, 1.12, h));
@@ -67,7 +82,7 @@ void fragment() {
 #endif
 		soft = clamp((VERTEX.z - p.z / p.w) / v_d.w, 0.0, 1.0);
 	}
-	a *= soft;
-	ALBEDO = given_on(o * soft * mix(1.0, 0.12, space_grey), 1.0 - a); // a flash that stands still in the order view would only cover the ship
+	float calm = k > 5.5 ? 1.0 : mix(1.0, k > 4.5 ? 0.5 : 0.12, space_grey); a *= k > 4.5 ? soft * calm : soft;
+	ALBEDO = given_on(o * soft * calm, 1.0 - a); // a flash that stands still in the order view would only cover the ship
 	ALPHA = a;
 }

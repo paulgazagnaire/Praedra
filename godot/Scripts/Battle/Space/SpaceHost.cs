@@ -20,7 +20,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now) { /* what an attack of the squadrons asked about would do there */ public (int On, IReadOnlyList<StrikeView> List)? Strikes { get; init; } }
 
-    SpaceBattle _b; Praedra.Core.SpaceBattle.SpaceScene _next; readonly int _side; readonly ISpaceCommander _foe; readonly Thread _thread; readonly object _wake = new(); readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    SpaceBattle _b; Praedra.Core.SpaceBattle.SpaceScene _next; readonly int _side; readonly int? _sees; readonly ISpaceCommander _foe; readonly Thread _thread; readonly object _wake = new(); readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     readonly ConcurrentQueue<Tock> _tocks = new(); readonly ConcurrentQueue<SpaceOrder> _orders = new(); readonly ConcurrentQueue<Way> _taken = new();
     (int N, SpaceOrder[] Orders, int[] Now, int[] Wing, int On)? _ask; Answer _answer; bool _stop, _paused = true; double _due; float _speed = 1;
     /// <summary>What went wrong on the battle's thread; the screen has to say so.</summary>
@@ -45,10 +45,10 @@ public sealed class SpaceHost : IDisposable
     /// <summary>The battle itself, once it is over: nobody steps it any more, so the account of it may be read here. Null before.</summary>
     public SpaceBattle Ended => _b.Result != null ? _b : null;
 
-    /// <summary>byHand: no thread; whoever films calls <see cref="Work"/> himself, so that a film is the same every time.</summary>
-    public SpaceHost(SpaceBattle battle, int side, ISpaceCommander foe, bool byHand = false)
+    /// <summary>all: the picture shows what both sides know, for somebody who only watches. byHand: no thread; whoever films calls <see cref="Work"/> himself, so that a film is the same every time.</summary>
+    public SpaceHost(SpaceBattle battle, int side, ISpaceCommander foe, bool byHand = false, bool all = false)
     {
-        _b = battle; _side = side; _foe = foe; First = battle.View(side); battle.DrainEvents(side);
+        _b = battle; _side = side; _sees = all ? null : side; _foe = foe; First = battle.View(_sees); battle.DrainEvents(_sees);
         if (!byHand) { _thread = new Thread(Run) { IsBackground = true, Name = "space battle" }; _thread.Start(); }
     }
 
@@ -89,7 +89,7 @@ public sealed class SpaceHost : IDisposable
             }
         }
         catch (Exception e) { Volatile.Write(ref _broken, e); }
-        Keep();
+        try { Keep(); } catch (Exception e) { Godot.GD.PushWarning($"This battle could not be written down: {e.Message}"); } // nothing may end the game from here: it is not the window's thread
     }
 
     readonly List<(SpaceOrder Order, SpacePreview Shown, Way Told)> _waits = new(); // orders the battle takes with its next tick; in the pause their ways are looked for here
@@ -103,7 +103,7 @@ public sealed class SpaceHost : IDisposable
         Praedra.Core.SpaceBattle.SpaceScene next; lock (_wake) { next = _next; _next = null; } if (next != null && _b.Tick == 0)
         {
             // the orders that wait keep waiting; their ways are looked for again from the new places
-            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_side), [], Ran) { Anew = true }); _b.DrainEvents(_side);
+            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_sees), [], Ran) { Anew = true }); _b.DrainEvents(_sees);
         }
         bool took = false; while (_orders.TryDequeue(out var o))
         {
@@ -115,7 +115,7 @@ public sealed class SpaceHost : IDisposable
         {
             double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); if (Mine is { } mine) foreach (var o in mine.Think(_b.View(_side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
-            if (_b.Result != null) Weak = _b.WeakSideOf(_side); _tocks.Enqueue(new Tock(_b.View(_side), _b.DrainEvents(_side), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
+            if (_b.Result != null) Weak = _b.WeakSideOf(_side); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Minute == 0 || _b.Result != null) Keep();
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
         double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
@@ -138,7 +138,7 @@ public sealed class SpaceHost : IDisposable
         if (ask is var (n, orders, now, wing, on)) { (_wing, _on) = (wing, on); _shown = orders.Select(o => Array.FindIndex(_asked, a => Same(a, o)) is int k and >= 0 ? _shown[k] : null).ToArray(); _ways = new Way[orders.Length]; (_n, _asked, _now) = (n, orders, now); }
         var first = _waits.TakeWhile(w => _asked.All(a => a.Ship != w.Order.Ship)).Where(w => w.Shown != null).ToArray(); var seen = _b.Preview([.. first.Select(w => w.Order), .. _asked], [.. first.Select(w => w.Shown), .. _shown]);
         for (int i = 0; i < _asked.Length; i++) { var p = _shown[i] = seen[first.Length + i]; _ways[i] = p == null ? new Way(_asked[i], null, [], [], _b.Tick) { Why = _b.WhyNot(_asked[i]) } : Of(_asked[i], p, _ways[i]); }
-        var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray()) { Strikes = _wing.Length > 0 ? (_on, _b.Strike(_wing, _on)) : null }); return _ways.Any(w => w.Searching);
+        var view = _b.View(_sees); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray()) { Strikes = _wing.Length > 0 ? (_on, _b.Strike(_wing, _on)) : null }); return _ways.Any(w => w.Searching);
     }
 
     /// <summary>It sets something on the ship and leaves its order alone.</summary>
