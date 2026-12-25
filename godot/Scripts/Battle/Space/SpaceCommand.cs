@@ -181,7 +181,8 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules)); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
+        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules));
+        return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, all, led, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
             chase: Chase.Scene.Ground with { Sides = HuntsMe ? [Chase.Scene.Ground.Sides[1], Chase.Scene.Ground.Sides[0]] : Chase.Scene.Ground.Sides }, hunts: !HuntsMe);
     }
 }

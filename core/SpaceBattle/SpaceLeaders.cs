@@ -5,8 +5,8 @@ using Praedra.Core.Data;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>What has to happen to an Admiral before a word is heard from them. rule: m7-space-battle §28.5</summary>
-public enum AdmiralMoment { Shield, Hull, Over, Retreat, Won }
+/// <summary>What has to happen to an Admiral before a word is heard from them; Before: nothing yet, the battle is only being made ready. rule: m7-space-battle §28.5</summary>
+public enum AdmiralMoment { Shield, Hull, Over, Retreat, Won, Before }
 
 /// <summary>Somebody who can be the Admiral of a fleet, with the name the player reads, and what they say. rule: m7-space-battle §28.5</summary>
 /// <param name="Leadership">The skill of their record in the campaign, before anybody has learned anything.</param>
@@ -19,7 +19,7 @@ public sealed record SpaceLeader(string Name, int Side, int Leadership)
 }
 
 /// <summary>
-/// Those who can be Admirals in the space battle, in the order of <c>data/design/space-admiral-lines.csv</c>: whoever has all five lines there and may be an Admiral in the campaign.
+/// Those who can be Admirals in the space battle, in the order of <c>data/design/space-admiral-lines.csv</c>: whoever has all six lines there and may be an Admiral in the campaign.
 /// <c>data/design/space-fight-admirals.csv</c> says who leads the two fleets of each fight. rule: m7-space-battle §28.5
 /// </summary>
 public sealed class SpaceLeaders

@@ -152,12 +152,49 @@ public static class SpaceRocks
         foreach (var k in rocks.Select(r => (r.Shape, r.Stretch, Detail(r.Size))).Distinct()) Mesh(k.Shape, k.Stretch, k.Item3);
     }
 
+    /// <summary>The small stones that hang high above the ships and before the thick clouds (order 107): 8 to 38 m wide, 450 to 1,100 m up, so many on a square kilometre, all over the field and a little beyond. No shell is stopped by anything under 40 m.
+    /// They slide faster over the picture than the ground does. space_speck.gdshader (HIGH) lets none stand before a ship, a name or close to the camera.</summary>
+    public static IEnumerable<Pebbles> High(Material mat, float radius, float dense)
+    {
+        const float From = 450, To = 1100, Beyond = 900, Broad = 1.9f, Plain = 17; // Broad: how wide a piece of the size 1 is; Plain: smaller ones (metres) have 20 triangles, the others 80
+        var r = SpaceLook.Rng(107); var all = new List<(int, Transform3D)>(); float reach = radius + Beyond; int count = (int)(dense * Mathf.Pi * reach * reach / 1e6f);
+        for (int i = 0; i < count; i++)
+        {
+            float a = (float)(r() * Math.Tau), d = reach * MathF.Sqrt((float)r()), up = From + (To - From) * (float)r(), wide = 8 + 30 * MathF.Pow((float)r(), 1.8f);
+            all.Add((wide < Plain ? 0 : 1, new Transform3D(Basis.FromEuler(new Vector3((float)r(), (float)r(), (float)r()) * 6).Scaled(Vector3.One * wide / Broad), new Vector3(d * MathF.Cos(a), up, d * MathF.Sin(a)))));
+        }
+        return InSquares(mat, all, reach, Plain);
+    }
+
+    /// <summary>One square of small stones, cut finely for near and roughly for far.</summary>
+    public sealed record Pebbles(MultiMeshInstance3D Node, Mesh Near, Mesh Far, float Tiny)
+    {
+        /// <summary>How many points of the picture a metre is now: stones of at most six points are drawn roughly, and a square whose stones are all too small to be seen is not drawn at all.</summary>
+        public void See(float points)
+        {
+            const float Biggest = 40, Rough = 6, Unseen = 1.5f; // metres, points, points
+            var mesh = Biggest * points < Rough ? Far : Near; if (Node.Multimesh.Mesh != mesh) Node.Multimesh.Mesh = mesh; bool seen = Tiny <= 0 || Tiny * points >= Unseen; if (Node.Visible != seen) Node.Visible = seen;
+        }
+    }
+
+    /// <summary>Many small stones (how finely each is cut, and where it lies), laid out in five by five squares over the field: only the squares in the picture are drawn. One shape for a square; turned every way, nobody sees it.
+    /// tiny: those cut most roughly are at most so wide (metres) and need not be drawn when that is too small to be seen.</summary>
+    static IEnumerable<Pebbles> InSquares(Material mat, List<(int Detail, Transform3D At)> stones, float reach, float tiny = 0)
+    {
+        const int Side = 5; int Square(float at) => Math.Clamp((int)((at / reach + 1) / 2 * Side), 0, Side - 1);
+        foreach (var g in stones.GroupBy(q => (Square: Square(q.At.Origin.X) * Side + Square(q.At.Origin.Z), q.Detail)).OrderBy(g => g.Key))
+        {
+            var set = g.ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Cut(g.Key.Detail), InstanceCount = set.Length }; ArrayMesh Cut(int detail) => Mesh(101 + g.Key.Square % 3, new(1.2f, 0.8f, 0.95f), detail, true);
+            for (int i = 0; i < set.Length; i++) mm.SetInstanceTransform(i, set[i].At);
+            yield return new(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }, mm.Mesh, Cut(g.Key.Detail / 2), g.Key.Detail == 0 ? tiny : 0);
+        }
+    }
+
     /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
-    public static List<MultiMeshInstance3D> Specks(Material mat, Func<Vector3, bool> taken, float gas, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
+    public static IEnumerable<Pebbles> Specks(Material mat, Func<Vector3, bool> taken, float gas, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
     {
-        var r = SpaceLook.Rng(5); var sets = new List<(int shape, int detail, List<Transform3D> list)>();
-        foreach (int s in new[] { 101, 102, 103 }) { sets.Add((s, 1, new())); sets.Add((s, 3, new())); }
+        var r = SpaceLook.Rng(5); var all = new List<(int, Transform3D)>();
         int inner = (int)(dense * Mathf.Pi * near * near), count = inner + (int)(dense * 0.36f * Mathf.Pi * (reach * reach - near * near));
         for (int i = 0; i < count; i++)
         {
@@ -170,15 +207,8 @@ public static class SpaceRocks
             }
             double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules
             var b = Basis.FromEuler(new Vector3((float)(r() * 6), (float)(r() * 6), (float)(r() * 6))).Scaled(Vector3.One * size * SpaceLook.Unit);
-            sets[i % 3 * 2 + (q < 0.88 ? 0 : 1)].list.Add(new Transform3D(b, p * SpaceLook.Unit));
+            all.Add((q < 0.88 ? 1 : 3, new Transform3D(b, p * SpaceLook.Unit)));
         }
-        var all = new List<MultiMeshInstance3D>();
-        foreach (var (shape, detail, list) in sets)
-        {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Mesh(shape, new(1.2f, 0.8f, 0.95f), detail, true), InstanceCount = list.Count };
-            for (int i = 0; i < list.Count; i++) mm.SetInstanceTransform(i, list[i]);
-            all.Add(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        }
-        return all;
+        return InSquares(mat, all, reach * SpaceLook.Unit);
     }
 }
