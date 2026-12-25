@@ -77,7 +77,7 @@ public sealed partial class SpaceBattle
     public SpacePreview? Preview(SpaceOrder order, SpacePreview? before = null) => Preview(new[] { order }, new[] { before })[0];
 
     /// <summary>
-    /// The same for several ships that get their orders together, each at most one. The bigger ones lay out their ways first, for the smaller ones clear them; of
+    /// The same for several ships that get their orders together, each at most one. Those that set out in turn do so in that order; else the bigger ones lay out their ways first, for the smaller ones clear them; of
     /// the same size each knows the new ways of those before it in the list. Submit them in the same order, each with its preview. They share the work of one
     /// tick. rule: m7-space-battle §17.3
     /// </summary>
@@ -92,7 +92,7 @@ public sealed partial class SpaceBattle
         foreach (var o in orders) _told.Add(o.Ship);
         try
         {
-            foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
+            foreach (int i in Enumerable.Range(0, shown.Length).OrderBy(i => orders[i].Turn).ThenByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
                 shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, StepsPerTick / shown.Length, hints?[i], hints != null);
                 began[i] = shown[i]?.Ship.Hint;

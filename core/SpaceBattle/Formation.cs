@@ -49,7 +49,7 @@ public static class Formation
     /// </summary>
     public static ImmutableArray<SpaceOrder> InTurn(SpaceView view, IReadOnlyList<SpaceOrder> orders)
     {
-        var moves = orders.Where(o => o is { Kind: SpaceOrderKind.Move, Leader: < 0 } && !o.Points.IsDefaultOrEmpty && view.Ship(o.Ship) is { } s && s.Side == view.Side).ToList();
+        var moves = orders.Where(o => o is { Kind: SpaceOrderKind.Move, Leader: < 0 } && !o.Points.IsDefaultOrEmpty && view.Ship(o.Ship) is { } s && s.Side == view.Side && s.Systems[(int)SpaceSystem.Engines] < Flight.EnginesOut).ToList();
         if (moves.Count < 2) return orders.ToImmutableArray();
         var all = moves.Select(o => view.Ship(o.Ship)!).Select(s => new One(s.Id, s.Class, s.Motion, s.Systems[(int)SpaceSystem.Engines], s.Hull)).ToList();
         var turns = Turns(all, moves.Select(o => o.Points[0]).ToArray(), view.Data.Params);
