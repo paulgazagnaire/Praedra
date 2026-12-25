@@ -48,10 +48,8 @@ internal sealed class SandTable
     private bool[] _clear = Array.Empty<bool>();
     private int[] _loss = Array.Empty<int>();
     private int _n;
-    public int Stick = 50;
-    public bool Fixed;                             // the other side keeps the errands it has
+    private const int Stick = 50;                  // percent: so much better another target must be for an enemy to turn to it
     public bool Onward = true;                     // who has got to its place goes on by attacking from there
-    public bool Plain;                             // both sides do what is plain (for trials)
 
     /// <summary>Steps of single ships since the table was made: what its thinking costs.</summary>
     public long Work { get; private set; }
@@ -81,8 +79,6 @@ internal sealed class SandTable
     }
 
     private bool Rocky(int x, int y) => _rocky[Math.Clamp((x + _radius) / _cell, 0, Cells - 1) * Cells + Math.Clamp((y + _radius) / _cell, 0, Cells - 1)];
-
-    public Span<Piece> Pieces => _start.AsSpan(0, _n);
 
     private int KindOf(SpaceClass c)
     {
@@ -160,9 +156,7 @@ internal sealed class SandTable
         return Value() - before;
     }
 
-    /// <summary>Keeps what the last play came to as the new beginning.</summary>
-    public void Keep() => Array.Copy(_now, _start, _n);
-
+    /// <summary>The pieces as the last play left them, the own ones first.</summary>
     public ReadOnlySpan<Piece> After => _now.AsSpan(0, _n);
 
     private long Value()
@@ -194,7 +188,7 @@ internal sealed class SandTable
             bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             // it has got to where it was sent, and has stood there for a look or two: from then on it fights
             if (Onward && p.Side == 0 && !first && p.Job.Do == Errand.Go && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm) lost = true;
-            if ((p.Side == 0 || Fixed) && !lost && !Plain) continue;
+            if (p.Side == 0 && !lost) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
             for (int j = 0; j < _n; j++)

@@ -52,8 +52,15 @@ dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [-
 dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
 dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]
 dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
+dotnet run --project sim -- space admirals --versus <first>:<second>,... [--ground shallows,night] [--battles 48] [--pairs 0,3 | --hand <fleet> --coll <fleet>] [--seed 1] [--threads <n>] [--list 1]
+dotnet run --project sim -- space admirals --leads <hand>:<collective> --ground night --hand Mandate+Writ*2 --coll Rake*2+Wasp [--battles 40] [--ships 1] [--trace one.csv]
+dotnet run --project sim -- space worth  [--battles 400] [--leads normal:normal] [--out worth.csv]
 dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
 ```
+
+`admirals` sets one leader against another (m7-space-battle §30): `easy`, `normal` and `hard` are the computer admiral's grades, `simple` the simple enemy, `raid` the raid's, `idle` nobody. A
+grade may have some of its numbers changed: `"hard;AheadS=60;Plans=off"`. With `--versus` each start is fought twice with the seats changed, so only what the first leader does better counts; without fleets it uses
+six pairs that are about even. `worth` writes down battles between fleets drawn at random, from which the worth of each class is worked out (§31).
 
 `run` fights one battle of a scene of `data/design/space-scenes.csv` (m7-space-battle: `first`, `three-wasps`, `five-wasps`, `two-rakes`, `raid`) to its end and writes
 its log (§16). The Collective is led by the simple enemy (§18), in `raid` by the raid's own head (§19.7). `--hand` says who leads the Hand: `idle` gives no orders, `nearest` attacks the nearest enemy

@@ -14,7 +14,6 @@ public sealed partial record SpaceFleet
     private const int EscortFromM = 550;          // a ship of this length wants an escort
     private const int SecondEscortFromM = 800;    // and one of this length two
     private const int MostOfOneClass = 3;
-    private const long TroopHullMilli = 300_000;  // less hull than this for each regiment aboard: a troop ship
     private const int HugePercent = 140;          // a huge ship comes only into a fleet that is worth so much more than it
 
     /// <summary>
@@ -69,5 +68,5 @@ public sealed partial record SpaceFleet
     }
 
     /// <summary>Not a ship that only carries troops or squadrons.</summary>
-    private static bool Fights(SpaceClass c) => c.Worth > 0 && !c.Batteries.IsEmpty && c.Troops * TroopHullMilli < c.HullMilli && !(c.Small && c.Hangar > 0);
+    private static bool Fights(SpaceClass c) => c.Worth > 0 && !c.Batteries.IsEmpty && !(c.Small && c.Hangar + c.Troops > 0);
 }
