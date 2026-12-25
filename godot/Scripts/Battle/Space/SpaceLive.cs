@@ -57,7 +57,7 @@ public sealed partial class SpaceLog
         {
             var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
             if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy)); _gone[i] = 0; } // seen, or it would not be here
-            else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
+            else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
         foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy)); _gone[f.Id] = 0; }
@@ -68,7 +68,7 @@ public sealed partial class SpaceLog
             l.Add(default);
         }
         Last = Rows[0].Count - 1; foreach (var e in events) Happened(e);
-        for (int i = 0; i < Units.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Downs.Any(d => d.Unit == i))) Rows[i][^1] = default;
+        for (int i = 0; i < Units.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Lefts.Any(l => l.Ship == i) || Downs.Any(d => d.Unit == i))) Rows[i][^1] = default;
     }
     /// <summary>Nobody tells the player what an enemy squadron does. But one that appears or vanishes right before the bow of its own ship, in sight, has just left it or come home, and that is what the picture shows.</summary>
     bool AtHome(int craft)
@@ -110,6 +110,9 @@ public sealed partial class SpaceLog
             case Rules.WingChanged e: Berths.Add((t, e.Unit, Enum.Parse<Berth>(e.State.ToString()))); break;
             case Rules.FieldChanged e: Fields.Add((t, e.Ship, e.On)); break;
             case Rules.BeamChanged e: Beams.Add((t, e.Ship, e.Target, Enum.Parse<Grip>(e.What.ToString()))); break;
+            case Rules.ShipLeaving { On: false } e: Jumps.Remove(e.Ship); break;
+            case Rules.ShipJumps e: Jumps[e.Ship] = e.At * Tick; break;
+            case Rules.ShipLeft e: Lefts.Add((t, e.Ship)); break;
         }
     }
 }
