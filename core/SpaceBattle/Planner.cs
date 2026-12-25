@@ -1362,10 +1362,14 @@ internal sealed partial class Planner
         return w.Best?.Plan;
     }
 
+    private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
+
     private IEnumerable<bool> Slowly(Search s, Mover? target, Motion place, int lead, SlowMode first)
     {
         var m = s.Q.From;
-        long along = SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H)), on = s.Q.Class.TopSpeed * GoesOnPercent / 100;
+        long along = AlongKeel(m), on = s.Q.Class.TopSpeed * GoesOnPercent / 100;
+        // it has hardly begun to move: the slow flight it is on says whether that is ahead or astern, or it would go a few metres to and fro. rule: m7-space-battle §10.12
+        if (Math.Abs(along) <= on && s.Q.Begun is { } begun) along = AlongKeel(begun.Plan.Frames[Math.Min(begun.From + MindTicks, begun.Plan.Frames.Length - 1)].M);
         int way = WayOf(s.Q), creep = Math.Min(way, Presser.CreepPercent);
         var ways = new List<(int Aside, SlowMode Mode, int Way)> { (0, first, way) };
         if (first == SlowMode.Run)
