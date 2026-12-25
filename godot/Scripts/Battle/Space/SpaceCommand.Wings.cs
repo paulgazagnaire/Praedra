@@ -38,8 +38,11 @@ public partial class SpaceCommand
     void Strike1()
     {
         var all = Wings(); if (all.Length == 0) { _strikes = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } _backing = _turns = _holds = false; if (!_strikes && WaitAt(all) is >= 0 and int shut) { StrikeAt(shut); return; } // told a second time they go in, shield or not
-        int on = _chosen.Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1); if (!_strikes && on >= 0 && all.Any(f => f.Order is not { Kind: Rules.SpaceOrderKind.Attack } o || o.Target != on)) StrikeAt(on); else _strikes = !_strikes;
+        int on = _chosen.Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1); if (!_strikes && on >= 0 && all.Any(f => f.Order is not { Kind: Rules.SpaceOrderKind.Attack } o || o.Target != on)) { StrikeAt(on); _struckAt = _real; } else _strikes = !_strikes;
     }
+    float _struckAt = -99; const float StrikeAsks = 2; // seconds
+    /// <summary>The key has just sent them at the ship their carrier attacks. Whoever has learned "K, then click an enemy" clicks now: that enemy is meant (the Admiral, 25 December, 11:18).</summary>
+    bool JustStruck => _real - _struckAt < StrikeAsks && Wings().Length > 0;
     /// <summary>The enemy whose shield these squadrons wait for, beside a friend; -1: none does. rule: m7-space-battle §14.7</summary>
     int WaitAt(IEnumerable<Rules.FighterView> wing) => StruckBy(wing.Where(f => f.Waits && _view.Ship(f.Order?.Target ?? -1) != null));
     void StrikeAt(int on) { foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
