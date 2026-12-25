@@ -161,6 +161,8 @@ public sealed class SpaceFlight
 
     /// <summary>A live battle: one more tick has happened, and this is how it will probably go on (its own plan, or straight on). The guess is thrown away with the next tick.</summary>
     public void Grow(SpaceLog.Row now, IEnumerable<SpaceLog.Row> ahead) { Guess([]); Add(now); _known = _r.Count; Guess(ahead); }
+    /// <summary>Before the first tick: it stands there now.</summary>
+    public void Stands(SpaceLog.Row now) { if (_known > 1) return; _r.Clear(); _there = -1; _burns.Clear(); _burning = false; Add(now); _known = 1; }
     public void Guess(IEnumerable<SpaceLog.Row> ahead) { _r.RemoveRange(_known, _r.Count - _known); _r.AddRange(ahead); }
 
     public void Die(float at) { if (Dead < float.PositiveInfinity) return; Dead = Math.Max(0, _there) * _dt; _ends = at; }

@@ -14,13 +14,13 @@ namespace PraedraViewer.Battle.Space;
 public sealed class SpaceHost : IDisposable
 {
     /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
-    public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At);
+    public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At) { /* not one more tick: the battle begins from here instead */ public bool Anew { get; init; } }
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
     public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* holding a ship, a field, how far it shows itself, and what would hold its count at the edge: what these orders would do */ public HoldPreview Holds { get; init; } public FieldPreview Field { get; init; } public Showing Showing { get; init; } public JumpHold Held { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now) { /* what an attack of the squadrons asked about would do there */ public (int On, IReadOnlyList<StrikeView> List)? Strikes { get; init; } }
 
-    readonly SpaceBattle _b; readonly int _side; readonly ISpaceCommander _foe; readonly Thread _thread; readonly object _wake = new(); readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
+    SpaceBattle _b; Praedra.Core.SpaceBattle.SpaceScene _next; readonly int _side; readonly ISpaceCommander _foe; readonly Thread _thread; readonly object _wake = new(); readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     readonly ConcurrentQueue<Tock> _tocks = new(); readonly ConcurrentQueue<SpaceOrder> _orders = new(); readonly ConcurrentQueue<Way> _taken = new();
     (int N, SpaceOrder[] Orders, int[] Now, int[] Wing, int On)? _ask; Answer _answer; bool _stop, _paused = true; double _due; float _speed = 1;
     /// <summary>What went wrong on the battle's thread; the screen has to say so.</summary>
@@ -64,6 +64,8 @@ public sealed class SpaceHost : IDisposable
     public void Give(SpaceOrder order) { _orders.Enqueue(order); Wake(); }
     /// <summary>Asks what these orders would do. Only the newest question is answered.</summary>
     public void Ask(int n, SpaceOrder[] orders, int[] now, int[] wing = null, int on = -1) => Hand(() => { _ask = (n, orders, now, wing ?? [], on); Monitor.Pulse(_wake); });
+    /// <summary>Before the first tick: the battle begins from this scene instead, the same but for where the player has put his ships. rule: m7-space-battle §26.3</summary>
+    public void Put(Praedra.Core.SpaceBattle.SpaceScene scene) => Hand(() => { _next = scene; Monitor.Pulse(_wake); });
     void Wake() => Hand(() => Monitor.Pulse(_wake));
 
     public bool Next(out Tock tock) => _tocks.TryDequeue(out tock);
@@ -78,7 +80,7 @@ public sealed class SpaceHost : IDisposable
             {
                 lock (_wake)
                 {
-                    while (!_stop && !More && _ask == null && _orders.IsEmpty && (_paused || Seconds < _due)) { if (_paused) Monitor.Wait(_wake); else Monitor.Wait(_wake, Math.Max(1, (int)((_due - Seconds) * 1000))); }
+                    while (!_stop && !More && _next == null && _ask == null && _orders.IsEmpty && (_paused || Seconds < _due)) { if (_paused) Monitor.Wait(_wake); else Monitor.Wait(_wake, Math.Max(1, (int)((_due - Seconds) * 1000))); }
                     if (_stop) break;
                 }
                 Work(!Paused && Seconds >= _due);
@@ -96,6 +98,11 @@ public sealed class SpaceHost : IDisposable
     /// <summary>One round of the battle's thread: orders in, a tick if it is due, then as much looking for ways as fits into a tick (sheet §17.3).</summary>
     public void Work(bool step)
     {
+        Praedra.Core.SpaceBattle.SpaceScene next; lock (_wake) { next = _next; _next = null; } if (next != null && _b.Tick == 0)
+        {
+            // the orders that wait keep waiting; their ways are looked for again from the new places
+            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_side), [], Ran) { Anew = true }); _b.DrainEvents(_side);
+        }
         bool took = false; while (_orders.TryDequeue(out var o))
         {
             if (_b.WhyNot(o) is string why) { _taken.Enqueue(new Way(o, null, [], [], _b.Tick) { Why = why }); continue; }
