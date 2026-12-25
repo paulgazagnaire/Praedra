@@ -122,6 +122,7 @@ public sealed class SpaceRecord
         if (o.Pace > 0) s.Append(" +pace").Append(o.Pace);
         if (o.JoinPace > 0) s.Append(" +join").Append(o.JoinPace);
         if (o.Leader >= 0) s.Append(" +leader").Append(o.Leader);
+        if (o.Turn > 0) s.Append(" +turn").Append(o.Turn);
         return s.ToString();
     }
     private static string Text(Hint? h) => h == null ? "-" : $"{h.Route.X.Length} {h.X} {h.Y} {h.Corners}{string.Concat(h.Route.X.Select((x, i) => $" {x} {h.Route.Y[i]} {(h.Route.Hard[i] ? 1 : 0)}"))}";
@@ -227,7 +228,7 @@ public sealed class SpaceRecord
         var o = new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
         while (w.Plus() is { } more)
             o = Number(ref w, more, "contact") is { } contact ? o with { Contact = contact } : Number(ref w, more, "pace") is { } pace ? o with { Pace = pace } : Number(ref w, more, "join") is { } join ? o with { JoinPace = join }
-                : Number(ref w, more, "leader") is { } leader ? o with { Leader = leader } : Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
+                : Number(ref w, more, "leader") is { } leader ? o with { Leader = leader } : Number(ref w, more, "turn") is { } turn ? o with { Turn = turn } : Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
         return o;
 
         static int? Number(ref Words w, string word, string name) => word.StartsWith(name, StringComparison.Ordinal) ? w.Whole(word[name.Length..]) : null;
