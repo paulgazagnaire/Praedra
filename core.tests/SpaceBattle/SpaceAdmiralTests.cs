@@ -116,7 +116,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var (head, side) in new[] { (hand, 0), (collective, 1) }) foreach (var o in head.Think(b.View(side))) b.Submit(o);
             Assert.InRange(hand.Worked - had, 0, most);
             had = hand.Worked;
-            foreach (var e in b.DrainEvents()) if (e is OrderRefused) refused++;
+            foreach (var e in b.DrainEvents()) if (e is OrderRefused no) { refused++; output.WriteLine(no.ToString()); }
         }
         output.WriteLine($"{b.Tick} ticks, {had} steps of single ships, {refused} refused; {hand.Story} | {collective.Story}");
         Assert.True(had > 0);

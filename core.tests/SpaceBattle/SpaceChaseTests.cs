@@ -20,8 +20,11 @@ public class SpaceChaseTests
         return b;
     }
 
-    /// <summary>A raid that was beaten off: the Mandate holds the field, some of the raiders are gone and some have left. Two of three such raids end so, the fourth is one of them.</summary>
-    private static SB First(ulong seed = 4, Admirals led = default) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), -1, seed, Real) with { Admirals = led }, Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+    /// <summary>A raid that was beaten off: the Mandate holds the field, it can still jump, some of the raiders are gone and some have left. The first start that ends like that: how one battle ends hangs on every small change.</summary>
+    private static SB First(Admirals led = default) => Enumerable.Range(1, 20).Select(n => Raid((ulong)n, led)).First(b => b.Result!.Winner == 0 && Fates(b, ShipFate.Left) > 0 && Fates(b, ShipFate.Destroyed) > 0
+        && b.Ships[0] is { EnginesOut: false } m && m.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
+    private static int Fates(SB b, ShipFate fate) => b.Ships.Count(s => s.Side == 1 && s.Fate == fate);
+    private static SB Raid(ulong seed, Admirals led) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), -1, seed, Real) with { Admirals = led }, Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
 
     // m7-pursuit C1: who may go after whom: the side that holds the field, while somebody got away and it has a ship that can jump
     [Fact]
@@ -104,7 +107,7 @@ public class SpaceChaseTests
     [Fact]
     public void TheAdmiralsGoAlong()
     {
-        var b = First(8, new Admirals(80, 41));
+        var b = First(new Admirals(80, 41));
         var s = SpaceChase.Start(b, 0, Shallows, 5).Battle();
         Assert.Equal(new Admirals(80, 41), s.Scene.Admirals);
         for (int side = 0; side < 2; side++)
@@ -248,7 +251,7 @@ public class SpaceChaseTests
         int battles = 0;
         for (ulong seed = 1; seed <= 6; seed++)
         {
-            var raid = First(seed);
+            var raid = Raid(seed, default);
             if (!SpaceChase.Can(raid, 0)) continue;
             var hunt = SpaceChase.Start(raid, 0, SpaceGround.Load(Design, "night"), seed);
             var whole = Fought(hunt.Battle(), Head(0), new HuntedEnemy(1, Head(1)));

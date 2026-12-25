@@ -129,7 +129,7 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
     [Fact]
     public void NobodyInSightMeansGo()
     {
-        var quiet = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { QuietEnds = false }); // it holds its fire whatever hits it
+        var quiet = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { QuietEnds = false, HelplessTicks = 0 }); // it holds its fire whatever hits it, and the battle goes on whatever is left of it
         var b = SB.Create(SpaceScene.InChase(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Decree"), SpaceFleet.Parse("Rake*3"), 0, 2_600_000, 1, quiet) with { HotSide = 1 }, quiet, 1, false, true);
         var flees = new HuntedEnemy(1, new SimpleEnemy(1));
         var decree = b.Ships.Single(s => s.Side == 0);

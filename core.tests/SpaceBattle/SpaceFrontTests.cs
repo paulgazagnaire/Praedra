@@ -103,6 +103,7 @@ public class SpaceFrontTests
             b.Step();
             furthest = Math.Max(furthest, In(b, edict));
             foreach (var s in Of(b, 0)) if (InMm(b, s) >= counted[s.Id] + 500 * M) (counted[s.Id], last) = (InMm(b, s), b.Tick);
+            if (Enumerable.Range(0, 2).Any(side => !b.View(side).Contacts.IsEmpty || b.View(side).Ships.Any(s => s.Side != side))) last = b.Tick; // one that is heard or seen keeps the edge back too (T255)
         }
         Assert.True(last > Wait + 300, $"it was on its way for {last / 10} s only");
         Assert.True(furthest > from + 5000, $"{furthest - from} m");
