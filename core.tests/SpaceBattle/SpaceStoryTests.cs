@@ -25,7 +25,8 @@ public class SpaceStoryTests(ITestOutputHelper output)
     [Fact]
     public void NobodyFiredAtIt()
     {
-        var b = Ended(Fight(Clear, 1, Open, At("Mandate", 0, 0, 90), At("Writ", 0, -1500, 90), At("Rake", 0, 2500, 180)), 0, 1);
+        // told to hold their fire, and they do, whatever hits them
+        var b = Ended(Fight(With(p => p with { Fog = false, QuietEnds = false }), 1, Open, At("Mandate", 0, 0, 90), At("Writ", 0, -1500, 90), At("Rake", 0, 2500, 180)), 0, 1);
         var s = b.MistakeOf(0);
         output.WriteLine($"{b.Result} {s}");
         Assert.Equal((StoryKind.Ignored, 0, 2, 100), (s!.Kind, s.Own, s.Enemy, s.Share));
