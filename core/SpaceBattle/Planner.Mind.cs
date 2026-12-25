@@ -25,6 +25,7 @@ internal sealed partial class Planner
         if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
         s.Kept = true;
         if (on.Turned) return true;
+        if (s.Target == null) return (before?.Length ?? 0) + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
         var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
         int lead = before?.Length ?? 0;
         var (now, more) = Shoots(s, k => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M, lead + _frames.Count);
