@@ -15,7 +15,7 @@ public partial class SpaceCommand
     float _touchedAt = -99, _movedAt = -99, _gaveAt = -99; // when a hand was last on the camera, the pointer last moved, the last order was given
     float _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
     /// <summary>For the checks: the game keeps the fight in the picture, and the wreck it shows (-1: none).</summary>
-    public bool Keeps => _ours; public int Wreck => _wreck;
+    public bool Keeps => _ours; public int Wreck => _wreck; /* for the checks: what the pointer lies on */ public string PointerOn => $"pane {Array.FindIndex(_panes, p => p.On && p.Box.HasPoint(Pointer))}, mark {_edgeOver}, ship {_under}, wreck {_wreck}, menu {MenuUp}, over {Over}";
 
     /// <summary>Fingers, wheel or keys want to move the picture; share: by how much of its width. Whether they may. A tap with two fingers often slides a little: while the game has the camera that is no hand on it, and the picture stays. A hand on the picture of a wreck brings back the one from before.</summary>
     bool Touches(float share = 1)
@@ -42,22 +42,23 @@ public partial class SpaceCommand
     {
         if (_width <= 0)
         {
-            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; bool alone = _fighters.All(i => Yours(i)); _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _screen.CameraWidest); // nobody near: no nearer than it is
+            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; bool alone = _fighters.All(i => Yours(i)); _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near: no nearer than it is
         }
         _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); var blocks = Blocks(); float room = LeastRoom * Tall;
-        if (!_fits) { _fits = _fighters.All(Mine) || Best(all, blocks, _screen.CameraWidest, room) != null; if (!_fits) _fighters = [.. _fighters.Where(i => i != Farthest())]; return; }
+        if (!_fits) { _fits = _fighters.All(Mine) || Best(all, blocks, _reaches, room) != null; if (!_fits) _fighters = [.. _fighters.Where(i => i != Farthest())]; return; }
         if (Best(all, blocks, _width, room) is { } look) { if (_goal is not { } g || g.Across > _width * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room) _goal = (look, _width); _width = 0; }
-        else if (_width >= _screen.CameraWidest) _width = 0; else _width = Math.Min(_screen.CameraWidest, _width * Step);
+        else if (_width >= _reaches) _width = 0; else _width = Math.Min(_reaches, _width * Step);
     }
+    float _reaches = 12000; // the widest picture it goes to now
     int[] _fitted = [], _attacked = []; const float Roomy = 0.9f; // whoever had to be in the picture last time, and which of them are under attack; one that comes in must fit into so much of the widest picture, so that it does not come and go
     /// <summary>All ships of the player, every enemy that is near one of them, and the ones they are attacking, however far away, as long as the widest picture holds them. Nobody of those: nobody, as long as all of the player's own are in the free part of the picture. When the player's ships are too far apart for one picture, the fight is where the chosen one is, or else the biggest.</summary>
     int[] Fighters()
     {
-        var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return []; int first = _chosen.FirstOrDefault(Mine, own.MaxBy(i => _log.Ships[i].Length)); own = [.. own.OrderBy(i => Apart(i, first))]; while (own.Length > 1 && !Holds(own)) own = own[..^1];
+        var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return []; int first = _chosen.FirstOrDefault(Mine, own.MaxBy(i => _log.Ships[i].Length)); own = [.. own.OrderBy(i => Apart(i, first))]; _reaches = _screen.CameraWidest; if (!Holds(own)) { _reaches = _screen.CameraWidestOwn; while (own.Length > 1 && !Holds(own)) own = own[..^1]; if (Fits(own, _screen.CameraWidest)) _reaches = _screen.CameraWidest; } // wider only when that brings one more of his own into the picture
         var foes = _view.Ships.Where(s => s.Side != Side && Off(s.Id) < _screen.CameraReach * (_fighters.Contains(s.Id) ? StaysNear : 1)).Select(s => s.Id).ToArray();
         var attacked = own.Select(OrderOf).Where(o => o?.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(o.Target) != null).Select(o => o.Target).Distinct().OrderBy(Off).ToArray(); while (attacked.Except(foes).Any() && !Holds([.. own, .. attacked])) attacked = attacked[..^1];
         _fitted = [.. own, .. attacked]; _attacked = attacked; foes = [.. foes.Union(attacked)]; return foes.Length > 0 || !own.All(Whole) ? [.. own, .. foes] : [];
-        float Off(int foe) => own.Min(i => Apart(i, foe)); bool Holds(int[] all) => Best(Circles(all), Blocks(), _screen.CameraWidest * (all.All(_fitted.Contains) ? 1 : Roomy), LeastRoom * Tall) != null;
+        float Off(int foe) => own.Min(i => Apart(i, foe)); bool Holds(int[] all) => Fits(all, _reaches * (all.All(_fitted.Contains) ? 1 : Roomy)); bool Fits(int[] all, float across) => Best(Circles(all), Blocks(), across, LeastRoom * Tall) != null;
     }
     float Apart(int a, int b) => _s.Ships[a].Flight.Place(_clock).DistanceTo(_s.Ships[b].Flight.Place(_clock));
     /// <summary>Which enemy is left out when not all of them can be in one picture: the farthest one, and one that is being attacked last.</summary>
