@@ -76,13 +76,14 @@ public partial class Main
         var p0 = s.PursuitOf(at[guard]);
         Expect(p0 != null && p0.To == pair.Near && at[guard].At == null, "the fleet is on its way after them");
         Expect(s.Messages.Skip(said).Any(m => m.Text.Contains("goes after the enemy") && m.Text.Contains(pair.Near)), "the log says so");
-        Expect(gs.FleetListTexts().Any(t => t.StartsWith("Watch\nPursuing to " + pair.Near, StringComparison.Ordinal)), "so does its row in the Fleets list");
+        Expect(gs.FleetListTexts().Any(t => t.StartsWith("Watch\nChasing them to " + pair.Near, StringComparison.Ordinal)), "so does its row in the Fleets list");
         gs.SelectFleet(guard, true); gs.PlayRefresh();
-        Expect(gs.MapWords.Any(w => w.Contains($"pursuing to {pair.Near}")), "and its marker on the map: " + string.Join(" | ", gs.MapWords.Where(w => w.Contains("Watch"))));
+        Expect(gs.MapWords.Any(w => w.Contains($"chasing them to {pair.Near}")), "and its marker on the map: " + string.Join(" | ", gs.MapWords.Where(w => w.Contains("Watch"))));
         Expect(gs.Has("Turn back"), "it can be called off on the way");
         for (int i = 0; i < pair.Days + 3 && s.Host.Pursuits.Running.Count > 0; i++) gs.PlayDay();
         Expect(s.Game.Events.OfType<PursuitEnded>().LastOrDefault() is { How: PursuitEnd.Caught }, "they were still there: caught");
         Expect(gs.ReportVisible && gs.ReportText.Contains("The chase is over: you caught"), "the battle's report opens with how the chase ended: " + gs.ReportText.Replace("\n", " / "));
+        Expect(gs.ReportText.Contains("jump drives were still hot") && !gs.ReportText.Contains("could not retreat"), "and says once why they did not all get away");
         gs.Click("Close");
         gs.View.SelectedFleet = -1; gs.View.Select(-1);
         s.OpponentIdle = false;

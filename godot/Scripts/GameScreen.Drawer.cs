@@ -687,7 +687,7 @@ public partial class GameScreen
     /// <summary>One short line for the fleet list: where it is, where it is going and when it gets there.</summary>
     string StatusOf(Fleet f)
     {
-        if (S.PursuitOf(f) is { } chase && f.At == null) return $"pursuing the enemy to {chase.To}, arrives day {chase.ArrivalDay}";
+        if (S.PursuitOf(f) is { } chase && f.At == null) return $"chasing the enemy to {chase.To}, arrives day {chase.ArrivalDay}";
         if (f.Transit is { } t && f.At == null) return $"moving to {t.Path[^1]}, arrives day {GameSession.ArrivalDay(t)}";
         if (S.HuntOf(f.Id) is { } hunt) return $"at {f.At}; stuck there until day {hunt.ArrivalDay}, the enemy is after it";
         if (S.PlannedMoveOf(f.Id) is { } pm) return $"at {f.At}; leaving for {pm.To}, arrives day {pm.ArrivalDay}";

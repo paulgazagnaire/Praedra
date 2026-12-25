@@ -326,7 +326,7 @@ public partial class GameScreen
         {
             string to = t.Path[^1];
             int total = Math.Max(1, t.HopTicks.Sum()), left = DaysLeft(t);
-            string go = f.JoinFleet is int j && j > 0 && S.Game.State.Fleets.TryGetValue(j, out var jf) && jf.Side == Me ? $"Moving to join {S.NameOf(jf)}" : S.PursuitOf(f) is { } chase ? $"Pursuing to {chase.To}" : $"Moving to {to}";
+            string go = f.JoinFleet is int j && j > 0 && S.Game.State.Fleets.TryGetValue(j, out var jf) && jf.Side == Me ? $"Moving to join {S.NameOf(jf)}" : S.PursuitOf(f) is { } chase ? $"Chasing them to {chase.To}" : $"Moving to {to}";
             // rule: m4-retreat-damage-repair §5: no repair while moving
             string hurtWords = hurt > 0 ? $" Its {Ui.Count(hurt, "damaged ship", "damaged ships")} repair only once it stops." : "";
             return new(new List<string> { go, left <= 1 ? "ETA: tomorrow" : $"ETA: {left} days" }, 1f - left / (float)total, Ui.You, false,

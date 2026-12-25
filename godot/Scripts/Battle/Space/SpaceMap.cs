@@ -33,6 +33,8 @@ public abstract class SpaceMap
     public virtual IEnumerable<CloudLook> Clouds() { yield break; }
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
+    /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
+    public virtual float Dust => 0;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
@@ -77,7 +79,9 @@ public sealed record GasLook
     /// <summary>How big its banks and bays are: 1 is some 5 km from shore to shore.</summary>
     public float Banks { get; init; } = 1;
     /// <summary>How soft its shores are: 0.02 torn, 0.2 mist.</summary>
-    public float Shore { get; init; } = 0.07f;
+    public float Shore { get; init; } = 0.028f;
+    /// <summary>Where the place wants its gas or its open water (metres, a radius, and how much: 0.2 is surely gas in the middle, -0.2 surely open). The share that is <see cref="Open"/> stays what it is.</summary>
+    public (float X, float Z, float R, float More)[] Shape { get; init; } = [];
     /// <summary>How far below the ships it lies, in metres. It takes the shadows of the ships: 150 to 400.</summary>
     public float Low { get; init; } = 150;
     /// <summary>The sun on it, the haze towards the sun, and how fast it gets darker away from the sun (per 45 m).</summary>
