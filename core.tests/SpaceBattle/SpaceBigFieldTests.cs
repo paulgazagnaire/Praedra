@@ -30,11 +30,17 @@ public class SpaceBigFieldTests(ITestOutputHelper output)
             rocks.Add(new SpaceShape(rocks.Count, "medium", circles));
         }
         SpaceStart[] Fleet(string big, string small, int south) => Enumerable.Range(0, 8).Select(i => At(i is 0 or 1 or 5 ? big : small, (i - 3) * 1000 - 500, -south * (8600 + i % 2 * 500), south > 0 ? 0 : 180)).ToArray();
-        SquadronStart[] Wing(int south, params string[] four) => Enumerable.Range(0, 12).Select(i => new SquadronStart(four[i % 4], -1, (i - 6) * 600 * M, -south * 7900 * M, south > 0 ? 0 : 180 * Deg)).ToArray();
         return new SpaceScene("big", Radius, rocks.ToImmutableArray(), ImmutableArray<SpaceShape>.Empty, [.. Fleet("Mandate", "Writ", 1), .. Fleet("Rake", "Wasp", -1)])
         {
-            Squadrons = [.. Wing(1, "Sickle", "Thresher", "Gleaner", "Winnower"), .. Wing(-1, "Fang", "Ox", "Swift", "Breaker")],
+            Squadrons = Wings(7900),
         };
+    }
+
+    /// <summary>Twelve squadrons on each side, so far from the middle in metres, flying at each other.</summary>
+    private static ImmutableArray<SquadronStart> Wings(long off)
+    {
+        SquadronStart[] Wing(int south, params string[] four) => Enumerable.Range(0, 12).Select(i => new SquadronStart(four[i % 4], -1, (i - 6) * 600 * M, -south * off * M, south > 0 ? 0 : 180 * Deg)).ToArray();
+        return [.. Wing(1, "Sickle", "Thresher", "Gleaner", "Winnower"), .. Wing(-1, "Fang", "Ox", "Swift", "Breaker")];
     }
 
     private static void Fight(SB b, int ticks, Action<Action> step)
@@ -48,19 +54,21 @@ public class SpaceBigFieldTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T145: 16 ships and 24 squadrons among 60 rocks fight for three minutes, some are lost, and nobody is slow for want of a plan; the record fights it again to the same state
+    // m7-space-battle T145: 16 ships and 24 squadrons in The Belt, the place with the most rocks, fight for three minutes, some are lost, and nobody is slow for want of a plan; the record fights it again to the same state
     [Fact]
     public void TheBiggestBattleIsFoughtAgainToTheMillimetre()
     {
-        var scene = Big(1);
-        Assert.True(scene.RockCircles.Length > 120);
+        string design = Path.Combine(TestData.RepoRoot, "data", "design");
+        var hand = SpaceFleet.Of("Mandate", "Mandate", "Mandate", "Writ", "Writ", "Writ", "Writ", "Writ"); var collective = SpaceFleet.Of("Rake", "Rake", "Rake", "Wasp", "Wasp", "Wasp", "Wasp", "Wasp");
+        var scene = SpaceScene.Of(SpaceGround.Load(design, "belt"), hand, collective, 0, 1, Real) with { Squadrons = Wings(4500) };
+        Assert.True(scene.RockCircles.Length > 100);
         var b = SB.Create(scene, Real, 1, true, true);
         Assert.Equal((16, 24), (b.Ships.Count, b.Fighters.Count));
         Fight(b, 1800, step => step());
         Assert.Contains(b.Fighters, f => f.Gone);
         Assert.All(b.Ships.Where(s => !s.Gone && s.Order != null && s.EngineHits == 0), s => Assert.True(s.Plan != null, $"{s.Class.Name} {s.Id} has no way"));
         var again = SpaceRecord.Of(b.Record.Lines());
-        Assert.Equal(b.StateHash(), again.Again(Path.Combine(TestData.RepoRoot, "data", "design"), Real).StateHash());
+        Assert.Equal(b.StateHash(), again.Again(design, Real).StateHash());
         Assert.Null(again.PartsAt);
     }
 
