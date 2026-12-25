@@ -198,8 +198,8 @@ public class SpaceFormationTests
         int to = SpaceMath.Direction(-x, -y);
         return Formation.Orders(b, mine.Select(s => s.Id), kind, x + SpaceMath.Scale(ahead * M, SpaceMath.Sin(to)) + SpaceMath.Scale(right * M, SpaceMath.Cos(to)), y + SpaceMath.Scale(ahead * M, SpaceMath.Cos(to)) - SpaceMath.Scale(right * M, SpaceMath.Sin(to)));
     }
-    /// <summary>How long it takes until the last ship is in its place for good, ticks; and the longest time in one piece for which one was held up: by a ship that sets out before it (it waits for
-    /// its turn), by anybody else (a knot), and for which it neither flew nor turned meanwhile.</summary>
+    /// <summary>How long it takes until the last ship is in its place for good, ticks; and the longest time in one piece for which one was held up: by a ship that sets out before it or is
+    /// longer (it waits for its turn), by anybody else (a knot), and for which it neither flew nor turned meanwhile.</summary>
     private static (int There, int Turn, int Knot, int Still, string Who) Flown(SB b, ImmutableArray<SpaceOrder> orders)
     {
         foreach (var o in orders) b.Submit(o);
@@ -212,7 +212,7 @@ public class SpaceFormationTests
             var view = b.View(b.Ships[orders[0].Ship].Side);
             foreach (var o in orders)
             {
-                bool first = view.Ship(o.Ship)!.WaitsFor is int who && orders.Any(x => x.Ship == who && x.Turn < o.Turn), held = view.Ship(o.Ship)!.WaitsFor != null;
+                bool first = view.Ship(o.Ship)!.WaitsFor is int who && orders.Any(x => x.Ship == who && (x.Turn < o.Turn || b.Ships[who].Class.LengthMm > b.Ships[o.Ship].Class.LengthMm)), held = view.Ship(o.Ship)!.WaitsFor != null;
                 longest = Math.Max(longest, turn[o.Ship] = held && first ? turn[o.Ship] + 1 : 0);
                 if (!(held && !first) && knot[o.Ship] > 50) told.Add($"{b.Ships[o.Ship].Class.Name} {o.Ship} (turn {o.Turn}) {knot[o.Ship]} until {b.Tick}");
                 worst = Math.Max(worst, knot[o.Ship] = held && !first ? knot[o.Ship] + 1 : 0);
@@ -224,8 +224,8 @@ public class SpaceFormationTests
         return (there, longest, worst, dead, string.Join("; ", told));
     }
 
-    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 10 s by a ship that sets out
-    // after it, or by a rock; nobody waits for longer than 45 s for its turn; all are in their places within 1.3 times the longest time that one of them needs when it flies there alone, and then
+    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 10 s by a shorter
+    // ship that sets out after it, or by a rock; nobody waits for longer than 20 s for its turn or a longer ship; all are in their places within 1.3 times the longest time that one of them needs when it flies there alone, and then
     // nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
     [Theory]
     [InlineData("what-the-hand-left", 0, 4000)]
@@ -243,7 +243,7 @@ public class SpaceFormationTests
             var one = Fight(Quiet, 1, scene with { Squadrons = ImmutableArray<SquadronStart>.Empty }, scene.Ships[o.Ship] with { Escorts = -1 });
             return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing })).There;
         });
-        Assert.True(knot <= 100 && turn <= 450 && still <= 200, $"a knot {knot}, its turn {turn}, {still} of it neither flying nor turning: {who}");
+        Assert.True(knot <= 100 && turn <= 200 && still <= 150, $"a knot {knot}, its turn {turn}, {still} of it neither flying nor turning: {who}");
         Assert.True(there * 10 <= alone * 13, $"{there}, alone {alone}");
         var view = b.View(b.Ships[orders[0].Ship].Side);
         Assert.All(orders, o => Assert.Null(view.Ship(o.Ship)!.WaitsFor));

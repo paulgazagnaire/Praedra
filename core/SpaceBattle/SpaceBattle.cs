@@ -741,7 +741,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
-    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && (x.Class.LengthMm != s.Class.LengthMm ? x.Class.LengthMm < s.Class.LengthMm : Turns(x.Order, s.Order) > 0) && x.BoxedUntil <= Tick;
+    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && ((Planner.Bit & 2) != 0 ? !GoesFirst(x, s) && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) : (x.Class.LengthMm != s.Class.LengthMm ? x.Class.LengthMm < s.Class.LengthMm : Turns(x.Order, s.Order) > 0)) && x.BoxedUntil <= Tick;
 
     /// <summary>Two of one formation that set out one after the other: more than 0 = the first of these comes later. rule: m7-space-battle §25.3</summary>
     private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader && x.Turn != s.Turn ? x.Turn - s.Turn : null;
@@ -865,7 +865,7 @@ public sealed partial class SpaceBattle
         if (inWay < 0 || Data.Params.YieldTicks == 0) return;
         var f = _ships[inWay];
         if (f.Side != s.Side || f.Adrift || f.Order == null || s.YieldsTo >= 0 || f.YieldsTo >= 0 || s.JumpAt >= 0 || f.JumpAt >= 0) return;
-        if (Mates(f.Order, s.Order) && HasWay(f) && f.M.Speed * 4 > f.Class.TopSpeed && FliesAhead(f, s)) return; // this one follows, or goes round it
+        if (Mates(f.Order, s.Order) && HasWay(f) && f.M.Speed * 4 > f.Class.TopSpeed && ((Planner.Bit & 1) == 0 || s.Order!.Pace > 0 || f.Class.TopSpeed >= s.Class.TopSpeed) && ((Planner.Bit & 4) != 0 || FliesAhead(f, s))) return; // this one follows, or goes round it
         bool jam = again && ToPlaces(s, f) || Stuck(s) && Stuck(f) || s.ShutBy == f.Id && f.ShutBy == s.Id;
         if (!jam && s.ShutBy == inWay && Stuck(s) && f.Plan == null && f.Search == null && f.RetryAt < 0 && f.ShutBy < 0 && f.M.Speed == 0) { if (f.BoxedUntil <= Tick) Yield(f, s); return; } // it has nothing to do there but lie in the way
         if (!jam && (!(f.Class.Small && !s.Class.Small) || Chases(f) && !Stuck(s))) return;
