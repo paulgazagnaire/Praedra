@@ -107,12 +107,16 @@ public sealed partial class SpaceBattle
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
     internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines) > 0;
 
+    /// <summary>As <see cref="CanHurt"/>, but with the target's shield up again, if its generator still works: so it meets the hunters. rule: m7-pursuit §C1</summary>
+    internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0) > 0;
+
     /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
-    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true)
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines, t.Shield > 0);
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines, bool shield)
     {
         int reach = 0;
         foreach (var b in s.Class.Batteries)
-            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) reach = b.ReachMm;
+            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, shield, engines && Bare(t)) > 0) reach = b.ReachMm;
         return reach;
     }
 

@@ -33,10 +33,24 @@ public sealed class SpaceChase
     public ulong Dice => First.Seed + 1;
 
     /// <summary>
-    /// This side may go after the enemy now: it holds the field, at least one enemy ship got away, at least one of its own can jump, and the battle was not a chase itself. rule: m7-pursuit §C1
+    /// This side may go after the enemy now: it holds the field, at least one enemy ship got away, at least one of its own can jump, they can hurt somebody there, and the battle was not a
+    /// chase itself. rule: m7-pursuit §C1
     /// </summary>
-    public static bool Can(SpaceBattle ended, int hunter) =>
-        ended.Result is { } r && r.Winner == hunter && ended.Scene.HotSide < 0 && Hunted(ended, hunter).Any() && Hunters(ended, hunter).Any();
+    public static bool Can(SpaceBattle ended, int hunter) => Fits(ended, hunter) && Bites(ended, hunter);
+    /// <summary>
+    /// Somebody ran from the side that holds the field, and yet it may not go after them: the ships it has there that could hurt them but cannot jump, none when nothing it has left can hurt
+    /// them. Null: it may, or there is nobody to go after. The end card says which. rule: m7-pursuit §C1
+    /// </summary>
+    public static IReadOnlyList<SpaceShip>? WhyNot(SpaceBattle ended, int hunter) =>
+        Fits(ended, hunter) && !Bites(ended, hunter) ? ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && Hurts(ended, hunter, s)).ToList() : null;
+
+    private static bool Fits(SpaceBattle ended, int hunter) => ended.Result is { } r && r.Winner == hunter && ended.Scene.HotSide < 0 && Hunted(ended, hunter).Any();
+    private static bool Bites(SpaceBattle ended, int hunter)
+    {
+        var hunters = Hunters(ended, hunter).ToList();
+        return hunters.Count > 0 && (Aboard(ended, hunters).Any(a => a.Length > 0) || hunters.Any(h => Hurts(ended, hunter, h)));
+    }
+    private static bool Hurts(SpaceBattle ended, int hunter, SpaceShip s) => Hunted(ended, hunter).Any(t => ended.CanHurtRested(s, t));
 
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
@@ -51,10 +65,10 @@ public sealed class SpaceChase
     public static IReadOnlyList<SpaceShip>? TooSlow(SpaceBattle ended, int hunter)
     {
         long hot = ended.Data.Params.HotDriveTicks, across = 2 * ended.Scene.RadiusMm;
-        bool Reaches(SpaceShip s) => Flight.TopSpeed(s.Class, s.Hits(SpaceSystem.Engines)) * hot / 1000 >= across; // a top speed is in thousandths of a millimetre a tick
-        var hunters = Hunters(ended, hunter).ToList(); var hunted = Hunted(ended, hunter).ToList();
-        if (hunters.Count == 0 || Aboard(ended, hunters).Any(a => a.Length > 0) || hunters.Any(h => Reaches(h) && hunted.Any(t => ended.CanHurt(h, t)))) return null;
-        return hunters.Where(h => hunted.Any(t => ended.CanHurt(h, t))).ToList();
+        bool Reaches(SpaceShip s) => Flight.TopSpeed(s.Class, Hits(s, SpaceSystem.Engines, true, ended.Data.Params)) * hot / 1000 >= across; // a top speed is in thousandths of a millimetre a tick
+        var hunters = Hunters(ended, hunter).ToList();
+        if (hunters.Count == 0 || Aboard(ended, hunters).Any(a => a.Length > 0) || hunters.Any(h => Reaches(h) && Hurts(ended, hunter, h))) return null;
+        return hunters.Where(h => Hurts(ended, hunter, h)).ToList();
     }
 
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
@@ -69,15 +83,21 @@ public sealed class SpaceChase
         if (!Can(ended, hunter)) throw new InvalidOperationException("Nobody got away from this side, or it cannot go after them.");
         var hunters = Hunters(ended, hunter).ToList();
         var hunted = Hunted(ended, hunter).ToList();
-        // rule: m7-pursuit §C2: hull and systems as they are, the shield full again, the squadrons that are left; the Admirals go along. rule: m7-space-battle §28.1
+        // rule: m7-pursuit §C2: hull and systems as they are, but for the engines of the hunters, the shield full again, the squadrons that are left; the Admirals go along. rule: m7-space-battle §28.1
         SpaceFleet Now(int side, List<SpaceShip> ships)
         {
             var aboard = Aboard(ended, ships);
-            return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(s.Hits).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
+            return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(k => Hits(s, k, side == hunter, ended.Data.Params)).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
         }
         var scene = SpaceScene.Of(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, number, ended.Data);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
     }
+
+    /// <summary>
+    /// The hits a system has when the second battle begins. The hunters' crews mend the engines on the way, for without them they catch nobody: of 26 ships hunted by lame ones 2 were destroyed,
+    /// with this 8; of all 153 it is 80 and not 74 (60 battles, 2026-12-25). Those who ran have their hands full with the drives. rule: m7-pursuit §C2
+    /// </summary>
+    private static int Hits(SpaceShip s, SpaceSystem system, bool hunts, SpaceParams p) => hunts && system == SpaceSystem.Engines ? Math.Min(s.Hits(system), p.ChaseEngineHits) : s.Hits(system);
 
     /// <summary>
     /// The squadrons each of these ships takes along: its own that are not lost, then those whose carrier does not go, by id, in the first ship with a free place. On the way they are mended and
