@@ -10,6 +10,8 @@ namespace PraedraViewer.Battle.Space;
 public sealed record SpacePlace
 {
     public SpaceMap Map { get; init; }
+    /// <summary>The system one fights at, as the map calls it: its planet hangs behind the field. Null: the planet the place has of its own.</summary>
+    public string Over { get; init; }
     /// <summary>The field's radius in metres; a wide one has everything farther apart (order 77 A).</summary>
     public float Radius { get; init; } = SpaceLook.FieldRadius; public bool Wide { get; init; }
     /// <summary>The worn stones of the target pictures; and the bodies of all other places.</summary>
@@ -24,7 +26,7 @@ public sealed record SpacePlace
     public bool Target { get; init; } = true;
     public (float near, float reach, float dense, float upTo, float scale) Specks { get; init; } = (120, 190, 0.0566f, 18, 1);
 
-    /// <summary>Two battles in the same place: everything that was worked out for one is right for the other.</summary>
+    /// <summary>Two battles in the same place: everything that was worked out for one is right for the other, but for the planet when they are fought at two systems.</summary>
     static bool Alike(GasLook a, GasLook b) => a == null || b == null ? a == b : a with { Shape = [] } == b with { Shape = [] } && a.Shape.SequenceEqual(b.Shape);
     public bool Same(SpacePlace o) => o != null && Map.Id == o.Map.Id && Radius == o.Radius && Wide == o.Wide && Alike(Gas, o.Gas) && Sun == o.Sun && Rocks.SequenceEqual(o.Rocks) && Clouds.Count == o.Clouds.Count && Clouds.Zip(o.Clouds).All(p => p.First.Same(p.Second));
 
@@ -55,7 +57,7 @@ public sealed record SpacePlace
     /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles. A place with bodies of its own is drawn by its class.</summary>
     public static SpacePlace Of(SpaceLog log)
     {
-        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun, Gas = map.Gas, Target = false }.Drawn(log.Wide) with { Radius = log.Radius };
+        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius };
         if (log.Gas.Count > 8) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw 8: a cloud nobody sees would hide ships without a sign");
         if (map.Id != SpaceMap.First) return place;
         foreach (var (size, round, look) in log.Rocks)
