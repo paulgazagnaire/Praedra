@@ -11,11 +11,11 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
-    public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot; double _until;
+    public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot, _pictures; double _until;
 
     public override void _Process(double delta)
     {
-        _steps ??= Steps().GetEnumerator(); _until -= delta; if (_until > 0) return; if (_steps.MoveNext()) return; GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
+        _steps ??= Steps().GetEnumerator(); _until -= delta; _pictures--; if (_until > 0 || _pictures > 0) return; if (_steps.MoveNext()) { _pictures = _until > 0 ? 3 : 0; /* a slow machine needs seconds for a picture, and a click is answered in the next one or the one after it */ return; } GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
     }
 
     T Find<T>(Func<T, bool> which) where T : Control { var all = new List<Node> { Main }; for (int i = 0; i < all.Count; i++) all.AddRange(all[i].GetChildren()); return all.OfType<T>().LastOrDefault(b => b.IsVisibleInTree() && which(b)); }
@@ -28,7 +28,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A click on the button with this text.</summary>
     IEnumerable<bool> Click(string text) { var b = Find<Button>(q => q.Text == text); Check($"the button \"{text}\" is there", b != null); if (b != null) Press(b); _until = 0.4; yield return true; }
     IEnumerable<bool> Shot(string page) { _until = 0.3; yield return true; GetViewport().GetTexture().GetImage().SavePng(Path.Replace(".png", "") + $"-{++_shot}.png"); GD.Print($"     picture {_shot}: {page}"); yield return true; }
-    IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); while (!there() && Time.GetTicksMsec() - from < most * 1000) yield return true; }
+    IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); for (int pictures = 0; !there() && (pictures < 30 || Time.GetTicksMsec() - from < most * 1000); pictures++) yield return true; }
     /// <summary>The page before the battle, and a click on something of it by its name.</summary>
     SpaceBefore Page => Find<SpaceBefore>(_ => true);
     IEnumerable<bool> On(string name) { var at = Page?.Where(name); if (at == null) { Check($"\"{name}\" is on the page", false); yield break; } Press(name.StartsWith("ship ") ? at.Value.Position + new Vector2(60, 12) : at.Value.GetCenter()); /* a ship by its name: further right are its squadrons */ _until = 0.15; yield return true; }
@@ -55,7 +55,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
     }
     /// <summary>A click on a button of the card after the battle, by its name there.</summary>
-    IEnumerable<bool> Card(string name) { var at = Battle?.Card?.At(name); Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
+    IEnumerable<bool> Card(string name) { var at = Battle?.Ended == true ? Battle.Card.At(name) : null; /* it is made when the battle ends and shown some seconds later */ Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
     /// <summary>The first fight of the list, started with the big button.</summary>
     IEnumerable<bool> First() { foreach (bool b in On(Page.Names.First(n => n.StartsWith("fight ")))) yield return b; foreach (bool b in On("start")) yield return b; }
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
@@ -96,13 +96,17 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A surprise in which both fleets have squadrons aboard, until squadrons have fired at each other or at ships, one is down and one is back in its hangar. The screen has to know the same squadrons in the same order as the battle: on 2026-12-25 it did not, and stood still at the first fighter in sight.</summary>
     IEnumerable<bool> Wings()
     {
+        bool fought = false; for (int go = 1; go <= 3 && !fought; go++) foreach (bool b in WingsOnce(go == 3, f => fought = f)) yield return b; // by chance two fleets can fight to the end without losing a squadron: then another surprise
+    }
+    IEnumerable<bool> WingsOnce(bool last, Action<bool> tell)
+    {
         foreach (bool b in Hover("start")) yield return b; // away from a ship: its picture lies over the last lines of the list
-        bool Carries(SpaceChoice c) => c.Fleets.All(f => f.Ships.Sum(s => s.Squadrons.Length) >= 4); for (int i = 0; i < 60 && !Carries(Page.Now); i++) foreach (bool b in On("surprise")) yield return b; var chosen = Page.Now; Check($"a surprise with squadrons on both sides: {chosen.Mine.Line} against {chosen.Theirs.Line}", Carries(chosen)); if (!Carries(chosen)) yield break;
+        bool Carries(SpaceChoice c) => c.Fleets.All(f => f.Ships.Sum(s => s.Squadrons.Length) >= 4); for (int i = 0; i == 0 || i < 60 && !Carries(Page.Now); i++) foreach (bool b in On("surprise")) yield return b; var chosen = Page.Now; Check($"a surprise with squadrons on both sides: {chosen.Mine.Line} against {chosen.Theirs.Line}", Carries(chosen)); if (!Carries(chosen)) yield break;
         foreach (bool b in On("start")) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; var log = Battle.Log; int aboard = chosen.Fleets.Sum(f => f.Ships.Sum(s => s.Squadrons.Length)); Check($"the screen knows {log.Crafts.Length} of {aboard} squadrons", log.Crafts.Length == aboard);
         bool Fought() => log.WingShots.Count > 0 && log.Downs.Count > 0; GetViewport().Disable3D = true; Engine.MaxFps = 10; Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 180000; int stood = 0; long tick = -1;
         while (!Battle.Ended && !Fought() && stood < 40 && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); stood = Battle.View.Tick == tick ? stood + 1 : 0; tick = Battle.View.Tick; }
-        GetViewport().Disable3D = false; Engine.MaxFps = 0; Battle.Host.Speed = 1; Check($"squadrons have fought after {Battle.View.Tick} ticks and {(Time.GetTicksMsec() - from) / 1000:0} s: {log.Berths.Count} times out of a hangar or into one, {log.WingShots.Count} shots, {log.Downs.Count} down", Fought()); Check("the battle did not stand still", stood < 40); foreach (bool b in Shot("squadrons in the fight")) yield return b;
-        if (Battle.View.Result != null) { /* it is over: the last wreck burns before the card comes */ foreach (bool b in Until(() => Battle.Ended, 60)) yield return b; foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
+        GetViewport().Disable3D = false; Engine.MaxFps = 0; Battle.Host.Speed = 1; Check($"squadrons have fought after {Battle.View.Tick} ticks and {(Time.GetTicksMsec() - from) / 1000:0} s: {log.Berths.Count} times out of a hangar or into one, {log.WingShots.Count} shots, {log.Downs.Count} down{(Fought() || last ? "" : ": once more")}", Fought() || !last && Battle.View.Result != null); tell(Fought() || Battle.View.Result == null); Check("the battle did not stand still", stood < 40); foreach (bool b in Shot("squadrons in the fight")) yield return b;
+        if (Battle.View.Result != null) { /* it is over: the last wreck burns before the card comes */ GetViewport().Disable3D = true; /* no picture counts for more than 0.1 s of the battle: drawn by a slow machine the last seconds take minutes */ foreach (bool b in Until(() => Battle.Ended, 240)) yield return b; GetViewport().Disable3D = false; foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
     }
 
     static IEnumerable<bool> All(params IEnumerable<bool>[] parts) { foreach (var p in parts) foreach (bool b in p) yield return b; }
