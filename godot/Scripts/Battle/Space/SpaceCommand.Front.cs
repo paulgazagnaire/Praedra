@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 // Nobody hides for ever: when nobody has met anybody for a while the attackers' edge moves in. The dots are drawn by SpaceRim; here is where they stand in this picture, and the words. rule: m7-space-battle §27
 public partial class SpaceCommand
 {
-    const float EdgeWarns = 30; // seconds before the edge reaches a ship of the player's in which it says so
+    const float EdgeWarns = 45; // seconds before the edge reaches a ship of the player's in which it says so
 
     /// <summary>The edge will take this ship of the player's soon, as it flies now. It is said where the seconds of a ship that leaves stand.</summary>
     Going? Reached(Rules.ShipView s) => s.FrontAt >= 0 && s.FrontAt * SpaceLog.Tenth - _clock is var left && left <= EdgeWarns ? new Going(Math.Max(0, left), false, true, true) : null;

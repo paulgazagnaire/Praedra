@@ -21,8 +21,8 @@ public partial class SpaceRim
             var dots = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = new PlaneMesh { Size = Vector2.One }, InstanceCount = FrontMost }; for (int i = 0; i < FrontMost; i++) dots.SetInstanceTransform(i, Transform3D.Identity);
             AddChild(_front = new MultiMeshInstance3D { Multimesh = dots, MaterialOverride = _frontMat, CastShadow = ShadowCastingSetting.Off, CustomAabb = CustomAabb });
         }
-        float off = f.At.Dot(f.Way), level = MathF.Log2(Apart * metres), whole = MathF.Floor(level), apart = MathF.Pow(2, whole); var middle = f.Way * off; var along = new Vector3(-f.Way.Z, 0, f.Way.X);
-        float half = MathF.Sqrt(MathF.Max(0, Radius * Radius - off * off)), first = MathF.Floor(-half / apart), count = 2 * MathF.Ceiling(half / apart) + 1;
+        float off = f.At.Dot(f.Way), level = MathF.Log2(Apart * metres), whole = MathF.Floor(level), apart = MathF.Pow(2, whole); var middle = f.Way * off; var along = new Vector3(-f.Way.Z, 0, f.Way.X); // outside the field, where it begins, it is as wide as half of that
+        float half = MathF.Sqrt(MathF.Max(Radius * Radius / 4, Radius * Radius - off * off)), first = MathF.Floor(-half / apart), count = 2 * MathF.Ceiling(half / apart) + 1;
         if (count > FrontMost) { first = MathF.Round((look - middle).Dot(along) / apart) - FrontMost / 2; count = FrontMost; } // close up only the piece in front of the camera
         _front.Visible = true; _front.Multimesh.VisibleInstanceCount = (int)count; _frontMat.SetShaderParameter("line", new Vector4(middle.X, middle.Z, along.X, along.Z)); _frontMat.SetShaderParameter("half_long", half);
         _frontMat.SetShaderParameter("apart", apart); _frontMat.SetShaderParameter("first", first); _frontMat.SetShaderParameter("between", 1 - Mathf.SmoothStep(0.3f, 0.7f, level - whole)); _frontMat.SetShaderParameter("wide", 2 * pixels); // twice the dot of the quiet edge: this one takes ships away
