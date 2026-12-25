@@ -299,10 +299,10 @@ public partial class SpaceFilm
     IEnumerable<int> Opened()
     {
         string setup = _c.Setup; ulong start = _c.Start; IEnumerable<int> New() { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = true, ByHand = Dt, Setup = setup, Start = start, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; yield return 0; }
-        (Vector3 Look, float Across)? home = null; float lasts = 0; foreach (string how in new[] { "nobody touches it", "space bar", "Escape", "a letter", "a number", "click", "two-finger tap", "slide", "pinch" }) for (int n = 0; n < (how[0] == 'n' ? 1 : 2); n++)
+        (Vector3 Look, float Across)? home = null; float lasts = 0; foreach (string how in new[] { "nobody touches it", "space bar", "Escape", "a letter", "a number", "a number and then another", "the space bar, twice", "click", "two-finger tap", "slide", "pinch" }) for (int n = 0; n < (how[0] == 'n' ? 1 : 2); n++)
         {
-            foreach (int i in New()) yield return i; var chosen = _c.Chosen.ToArray(); var foes = View.Marks.Select(m => m.Id).ToArray(); var whole = foes.ToDictionary(f => f, _ => -1f); float at = how[0] == 'n' ? 0 : Any(0.05f, lasts - 0.25f), took = 0, ours = -1; Check("it begins", _c.Opening, how); if (how[0] != 'n') { foreach (int i in Wait(at)) yield return i; } var p = new Vector2(Any(40, Size.X - 40), Any(90, Size.Y - 90)); foreach (int i in Go(() => p, 0.01f)) yield return i;
-            switch (how) { case "space bar": Hit(Key.Space); break; case "Escape": Hit(Key.Escape); break; case "a letter": Hit(Key.O); break; case "a number": Hit(Key.Key2); break; case "click": foreach (int i in Click(MouseButton.Left)) yield return i; break; case "two-finger tap": foreach (int i in Click(MouseButton.Right)) yield return i; break; case "slide": foreach (int i in Pan(new Vector2(12, 8), 0.2f)) yield return i; break; case "pinch": foreach (int i in Pinch(1.4f, 0.2f)) yield return i; break; }
+            foreach (int i in New()) yield return i; var chosen = _c.Chosen.ToArray(); var foes = View.Marks.Select(m => m.Id).ToArray(); var whole = foes.ToDictionary(f => f, _ => -1f); bool counts = n == 1 && how is "space bar" or "Escape" or "a letter" or "a number"; /* pressed while the view flies home: then the key does what it says */ float at = how[0] == 'n' ? 0 : n == 1 ? Any(lasts - 1.2f, lasts - 0.25f) : Any(0.05f, lasts - 1.6f), took = 0, ours = -1; Check("it begins", _c.Opening, how); if (how[0] != 'n') { foreach (int i in Wait(at)) yield return i; } var p = new Vector2(Any(40, Size.X - 40), Any(90, Size.Y - 90)); foreach (int i in Go(() => p, 0.01f)) yield return i;
+            switch (how) { case "space bar": Check("the view flies home", _c.FliesHome == counts, $"{at:0.0} of {lasts:0.0} s"); Hit(Key.Space); break; case "Escape": Hit(Key.Escape); break; case "a letter": Hit(Key.O); break; case "a number": Hit(Key.Key2); break; case "the space bar, twice": Hit(Key.Space); foreach (int i in Wait(0.2f)) yield return i; Hit(Key.Space); break; case "a number and then another": Hit(Key.Key1); foreach (int i in Wait(0.2f)) yield return i; Hit(Key.Key2); break; case "click": foreach (int i in Click(MouseButton.Left)) yield return i; break; case "two-finger tap": foreach (int i in Click(MouseButton.Right)) yield return i; break; case "slide": foreach (int i in Pan(new Vector2(12, 8), 0.2f)) yield return i; break; case "pinch": foreach (int i in Pinch(1.4f, 0.2f)) yield return i; break; }
             while (_c.Opening && took < 9)
             {
                 yield return 0; took += Dt; if (how[0] != 'n') continue; if (ours < 0 && Mine().All(i => _c.Shows(_c.Scene.Ships[i].Node.Position))) ours = took;
@@ -314,7 +314,12 @@ public partial class SpaceFilm
                 Check("the biggest one's place comes first", whole.Values.Min() == whole[foes.MaxBy(f => _c.Scene.Ships[f].Long)], when); Check("it takes 5 to 7 seconds", took is > 5 and < 7, $"{took:0.0} s");
             }
             else Check($"{how}: over in 0.8 s", took < 0.8f, $"{took:0.00} s, {at:0.0} s after the start");
-            yield return 0; yield return 0; home ??= (_c.Eye.Look, _c.Eye.Across); Check("the camera ends in the same place", _c.Eye.Look.DistanceTo(home.Value.Look) < 1 && Math.Abs(_c.Eye.Across - home.Value.Across) < 1, $"{how}: {_c.Eye.Look}, {_c.Eye.Across:0} m across instead of {home}"); Check("nothing else has happened", _c.Paused && View.Tick == 0 && _c.Given == 0 && !_c.Reading && _c.Chosen.SequenceEqual(chosen), $"{how}: tick {View.Tick}, {_c.Given} orders, chosen {string.Join(",", _c.Chosen)}, page {_c.Reading}");
+            yield return 0; yield return 0; yield return 0;
+            if (counts || how == "a number and then another")
+            {
+                foreach (int i in Wait(0.3f)) yield return i; var second = Mine().ElementAt(1); Check("a key counts while the view flies home", how switch { "space bar" => !_c.Paused, "Escape" => _c.Chosen.Count == 0, "a letter" => Math.Abs(_c.Eye.Wanted - _c.Eye.Whole.Across) < 1, _ => _c.Chosen.SequenceEqual([second]) }, $"{how}, {at:0.0} of {lasts:0.0} s: paused {_c.Paused}, page {_c.Reading}, chosen {string.Join(",", _c.Chosen)}, {_c.Eye.Wanted:0} m of {_c.Eye.Whole.Across:0}"); continue;
+            }
+            home ??= (_c.Eye.Look, _c.Eye.Across); Check("the camera ends in the same place", _c.Eye.Look.DistanceTo(home.Value.Look) < 1 && Math.Abs(_c.Eye.Across - home.Value.Across) < 1, $"{how}: {_c.Eye.Look}, {_c.Eye.Across:0} m across instead of {home}"); Check("nothing else has happened", _c.Paused && View.Tick == 0 && _c.Given == 0 && !_c.Reading && _c.Chosen.SequenceEqual(chosen), $"{how}: tick {View.Tick}, {_c.Given} orders, chosen {string.Join(",", _c.Chosen)}, page {_c.Reading}");
             foreach (int i in Mine()) Check("every ship of the player's is in the last view", _c.Whole(i), $"{how}: {_c.Scene.Ships[i].Kind.Name}, {_c.Eye.Across:0} m across"); foreach (var m in View.Marks) Check("and every place where an enemy came out", _c.Holds(SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm), m.Class.LengthMm / 1000f), $"{how}: {m.Class.Name}, {_c.Eye.Across:0} m across");
             Check("no enemy is left standing there", foes.All(f => !_c.Scene.Ships[f].Node.Visible) && View.Marks.Length == foes.Length, how); Check("the news says it", _c.News.Any(l => l.Contains("out of the Deep")), string.Join(" / ", _c.News));
         }
@@ -477,16 +482,26 @@ public partial class SpaceFilm
         }
     }
 
-    /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting. One that dies in sight is drawn until it has broken up.</summary>
+    /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting. One that dies in sight is drawn until it has broken up.
+    /// Its icon at the top shows where it was seen last with one click, and two fingers send the chosen ships there (order 128).</summary>
     IEnumerable<int> Unseen()
     {
-        Hit(Key.Space); var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
+        Hit(Key.Space); bool sent = false; var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
         {
+            if (!sent && !_c.Paused && View.Marks.FirstOrDefault(m => m.Tick > 0 && gone.TryGetValue(m.Id, out float since) && _now - since > 1.5f) is { } lost && Mine().Any()) { sent = true; foreach (int i in Send(lost)) yield return i; }
             yield return 0; foreach (var s in _c.Scene.Ships.Where(s => !s.You))
             {
                 if (View.Ship(s.Index) != null) { gone.Remove(s.Index); continue; } gone.TryAdd(s.Index, _now); bool faded = _now - gone[s.Index] > 1.3f; var there = _c.Scene.Cam.UnprojectPosition(s.Node.Position);
                 Check("no answer to the pointer", _c.Nearest(there) != s.Index, $"ship {s.Index} at {_now:0.0} s"); if (faded && !_c.Log.Deaths.Any(d => d.Ship == s.Index)) Check("not drawn", !s.Node.Visible, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("no name", !_c.Scene.Names().Any(n => n.Item1 == s.Index), $"ship {s.Index} at {_now:0.0} s");
             }
+        }
+        Check("an enemy went out of sight", sent, $"in {_now:0} s");
+        IEnumerable<int> Send(Rules.MarkView lost)
+        {
+            Hit(Key.Space); int own = Mine().First(); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.IconAt(lost.Id), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; string name = _c.Scene.Ships[lost.Id].Kind.Name, tag = _c.TagSays; Check("the pointer says what the icon does", tag == "Look there two fingers: go there", $"{name}: {tag}");
+            int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("two fingers give an order", _c.Given == before + 1, $"{name}: {_c.Given - before} orders"); foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(1.5f)) yield return i;
+            var at = SpaceLog.Place(lost.Motion.Xmm, lost.Motion.Ymm); Check("one click shows the place", _c.Shows(at), $"{name}: {_c.Eye.Look.DistanceTo(at):0} m from the middle"); Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; var order = View.Ship(own)?.Order;
+            Check("the ship goes to where the enemy was seen last", order is { Kind: Rules.SpaceOrderKind.Move, Points.Length: > 0 } o && SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y).DistanceTo(at with { Y = 0 }) < 30, $"{name}: {order?.Kind} {(order is { Points.Length: > 0 } p ? $"{SpaceLog.Place(p.Points[^1].X, p.Points[^1].Y).DistanceTo(at with { Y = 0 }):0} m beside it" : "")}");
         }
     }
 }
