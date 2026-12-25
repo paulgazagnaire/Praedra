@@ -278,11 +278,12 @@ public class SpaceGroundTests
         Assert.True(carriers > 300, $"{carriers} carriers");
     }
 
-    // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208)
+    // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208). Where the
+    // place is too narrow for that distance, scouts stand less far ahead: here it is wide enough
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()
     {
-        var scene = SpaceScene.Of(Shallows with { Rocks = [], Gas = [] }, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, Real);
+        var scene = SpaceScene.Of(Shallows with { Rocks = [], Gas = [] }, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartFlyTicks = 300 }));
         (long X, long Y) In(int side) => (Shallows.Sides[side].X - scene.Ground!.Sides[side].X, Shallows.Sides[side].Y - scene.Ground.Sides[side].Y);
         Assert.Equal(Scene("first").Ships.Select(x => (x.Class, x.X, x.Y, x.Heading)), scene.Ships.Select((x, i) => (x.Class, x.X + In(i / 2).X, x.Y + In(i / 2).Y, x.Heading)));
     }
@@ -294,15 +295,15 @@ public class SpaceGroundTests
     {
         long Apart(SpaceGround g) => SpaceMath.Length(g.Sides[0].X - g.Sides[1].X, g.Sides[0].Y - g.Sides[1].Y) / M;
         long At(string one, string two, int attacker) => Apart(Shallows.For(SpaceFleet.Parse(one), SpaceFleet.Parse(two), attacker, Real));
-        // the Mender's 4.0 km reach the Writ, 2 km ahead of the Decree; the Decree flies 80.5 m/s for 60 s (70 and 15 of 100 on top, Paul 2026-12-25)
-        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 0), 10_780, 10_880);
+        // the Mender's 4.0 km reach the Writ, 2 km ahead of the Decree; the Decree flies 80.5 m/s (70 and 15 of 100 on top, Paul 2026-12-25) for 70 s
+        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 0), 11_590, 11_690);
         Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 1), At("Decree+Writ", "Mender+Dodger*2", 0) + 100, 12_600); // the Mender is the faster one of the two
         Assert.InRange(At("Decree*2+Statute", "Shiv+Grudge+Wasp*3", 0) - At("Decree*2+Statute", "Shiv+Grudge+Wasp*2", 0), 1_499, 1_501);
         Assert.InRange(At("Bond", "Barge", -1), 7_499, 7_501);
-        // two hits on the engines of the Decree that comes, and it starts nearer by as much as it is slower in these 60 s; with four it cannot come at all, and the Writ's pace counts
+        // two hits on the engines of the Decree that comes, and it starts nearer by as much as it is slower in these 70 s; with four it cannot come at all, and the Writ's pace counts
         long Hurt(int hits) => Apart(Shallows.For(new SpaceFleet(ImmutableArray.Create(new FleetShip("Decree") { Hits = ImmutableArray.Create(0, 0, 0, hits, 0) }, new FleetShip("Writ"))), SpaceFleet.Parse("Mender+Dodger*2"), 0, Real));
-        Assert.InRange(Hurt(0) - Hurt(2) - (Flight.TopSpeed(Real["Decree"], 0) - Flight.TopSpeed(Real["Decree"], 2)) * 600 / 1_000_000, -1, 1);
-        Assert.InRange(Hurt(0) - Hurt(4) - (Real["Decree"].TopSpeed - Real["Writ"].TopSpeed) * 600L / 1_000_000, -1, 1);
+        Assert.InRange(Hurt(0) - Hurt(2) - (Flight.TopSpeed(Real["Decree"], 0) - Flight.TopSpeed(Real["Decree"], 2)) * 700 / 1_000_000, -1, 1);
+        Assert.InRange(Hurt(0) - Hurt(4) - (Real["Decree"].TopSpeed - Real["Writ"].TopSpeed) * 700L / 1_000_000, -1, 1);
         Assert.InRange(Apart(SpaceGround.Load(Design, "drain").For(SpaceFleet.Of("Bond"), SpaceFleet.Of("Barge"), -1, Real)), 9_499, 9_501);
         Assert.InRange(At("Edict", "Wasp", -1), 15_999, 16_001);
         foreach (var ground in SpaceGround.All(Design))

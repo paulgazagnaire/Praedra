@@ -40,7 +40,7 @@ public sealed partial record SpaceScene
     private const int LaneShips = 3;                       // of two ships the small one flies ahead of the big one: it is off before it is in the way. DEFAULT
     private const long HugeRoomM = 400;                    // so much more room on both sides of an Edict: it needs a kilometre and a half to come about. DEFAULT
     private const long EscortBesideM = 900, EscortStepM = 600, EscortAheadM = 400;
-    private const long ScoutAheadM = 2_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
+    private const long ScoutAheadM = 2_000, ScoutLeastM = 1_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
     private const long RearLeastM = 500, RearSearchM = 4_000, RearWellM = 400, RearNearM = 2_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
     private const long RearM = 1_000, RearStepM = 1_000, BehindGunM = 1_100; // straight behind a gun a ship needs its room to turn: the clear space of two ships and RoomToTurnM
@@ -95,11 +95,13 @@ public sealed partial record SpaceScene
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
         if (contact != null) scene = scene with { Ground = g with { Sides = sides } }; // whoever draws the place shows them where they are
+        // a place that is too narrow for that distance: the scouts stand so much less far ahead, down to a kilometre, or they run into the guns after 20 seconds
+        long scouts = contact != null ? 0 : Math.Max(ScoutLeastM * 1000, ScoutAheadM * 1000 - Math.Max(0, Meet(first, second, attacker, data) - SpaceMath.Length(sides[1].X - sides[0].X, sides[1].Y - sides[0].Y)));
         var ships = new List<SpaceStart>();
         for (int k = 0; k < fleets.Length; k++)
         {
             var fleet = fleets[k].Ships;
-            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray(), contact != null, contact != null && k == 1);
+            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray(), scouts, contact != null && k == 1);
             var side = sides[k];
             int from = ships.Count;
             foreach (var (s, w) in fleet.Zip(wanted))
@@ -165,19 +167,25 @@ public sealed partial record SpaceScene
     /// </summary>
     internal static long Apart(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
     {
-        var fleets = new[] { first, second }.Select(f => { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return c.Zip(LineUp(c, false, false), (k, w) => (C: k, w.Ahead)).ToArray(); }).ToArray();
+        // an Edict takes a kilometre and a half to come about: nearer than this it stands right before the stones and loses up to two minutes on its way round them (T271)
+        bool huge = first.Ships.Concat(second.Ships).Any(s => data[s.Class].Size == SizeClass.Huge);
+        return Math.Max(Meet(first, second, attacker, data), Math.Max(data.Params.StartLeastM, huge ? data.Params.StartLeastHugeM : 0) * 1000L);
+    }
+
+    /// <summary>The same without the least distances: what the guns, the eyes and the engines of the two ask for.</summary>
+    private static long Meet(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
+    {
+        var fleets = new[] { first, second }.Select(f => { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return c.Zip(LineUp(c, ScoutAheadM * 1000, false), (k, w) => (C: k, w.Ahead)).ToArray(); }).ToArray();
         // so far ahead of the middle of its own fleet a side hits something: as far as its guns reach and as far as somebody of it sees
         long Hits((SpaceClass C, long Ahead)[] f) => Math.Min(f.Max(s => s.C.LongReachMm + s.Ahead), f.Max(s => s.C.SightMm + s.Ahead));
         long meet = Math.Max(Hits(fleets[0]) + fleets[1].Max(s => s.Ahead), Hits(fleets[1]) + fleets[0].Max(s => s.Ahead));
         // three fast scouts and more hunt ahead of their fleet: the shells find them first
         if (fleets.Any(f => f.Count(s => Part(s.C) == FleetPart.Scout && s.C.TopSpeed > f.Where(o => Part(o.C) == FleetPart.Line).Select(o => o.C.TopSpeed).DefaultIfEmpty(0).Max()) >= PackShips)) meet += PackAheadM * 1000;
-        // an Edict takes a kilometre and a half to come about: nearer than this it stands right before the stones and loses up to two minutes on its way round them (T271)
-        int least = Math.Max(data.Params.StartLeastM, fleets.Any(f => f.Any(s => s.C.Size == SizeClass.Huge)) ? data.Params.StartLeastHugeM : 0);
         // as fast as its engines still let it: a fleet that comes hurt from another battle starts nearer. One that cannot move at all is not waited for
         var come = first.Ships.Concat(second.Ships).Select(s => (C: data[s.Class], Top: Flight.TopSpeed(data[s.Class], s.Hits.IsDefaultOrEmpty ? 0 : s.Hits[(int)SpaceSystem.Engines]))).Where(s => attacker < 0 || s.C.Side == attacker).ToList();
         if (come.Any(s => s.Top > 0)) come.RemoveAll(s => s.Top <= 0);
         if (come.Any(s => Part(s.C) == FleetPart.Line)) come.RemoveAll(s => Part(s.C) != FleetPart.Line);
-        return Math.Max(meet + come.Min(s => (long)s.Top) * data.Params.StartFlyTicks / 1000, least * 1000L); // a top speed is in thousandths of a millimetre a tick
+        return meet + come.Min(s => (long)s.Top) * data.Params.StartFlyTicks / 1000; // a top speed is in thousandths of a millimetre a tick
     }
 
     /// <summary>The place, with nobody in it yet.</summary>
@@ -302,9 +310,10 @@ public sealed partial record SpaceScene
     /// Where each ship of a fleet stands, to the right of the middle and ahead of it in millimetres, and whom it escorts. Big ships side by side, the biggest in the middle; a line too wide gets
     /// a second row in front; escorts at its ends, two of them beside an Edict; scouts 2 km ahead, carriers and troop ships 1 km behind. The way ahead of the biggest stays free. rule: m7-space-battle §20.3
     /// </summary>
-    /// <param name="close">In a chase the scouts stay with the escorts: everybody is seen already. rule: m7-pursuit §C3</param>
-    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet, bool close, bool hunted)
+    /// <param name="scouts">So far ahead of the line stand the scouts. 0 in a chase: with the escorts, everybody is seen already. rule: m7-pursuit §C3</param>
+    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet, long scouts, bool hunted)
     {
+        bool close = scouts == 0;
         var at = new (long Right, long Ahead, int Friend, int Bearing)[fleet.Length];
         List<int> Those(FleetPart what) => Enumerable.Range(0, fleet.Length).Where(i => (close && Part(fleet[i]) == FleetPart.Scout ? FleetPart.Escort : Part(fleet[i])) == what).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).ToList();
         var line = Those(FleetPart.Line);
@@ -345,7 +354,7 @@ public sealed partial record SpaceScene
         }
         bool any = line.Count > 0;
         void Spread(List<int> who, long step, long ahead) { for (int k = 0; k < who.Count; k++) at[who[k]] = ((2 * k - who.Count + 1) * step * 500, any ? ahead * 1000 : 0, -1, 0); }
-        if (lane) Out(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM); else Spread(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM);
+        if (lane) Out(Those(FleetPart.Scout), ScoutStepM, scouts / 1000); else Spread(Those(FleetPart.Scout), ScoutStepM, scouts / 1000);
         // one troop ship or carrier behind each big gun where there are two and more of them, else side by side behind the middle; in a chase those of the hunted stand in front. rule: m7-space-battle §20.3, m7-pursuit §C3
         var (rear, guns) = (Those(FleetPart.Rear), line.Where(i => fleet[i].Size > SizeClass.Medium).ToList());
         long front = (rows.Count - 1) * BesideM;

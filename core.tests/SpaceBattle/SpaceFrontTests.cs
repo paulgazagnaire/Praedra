@@ -11,7 +11,7 @@ public class SpaceFrontTests
     private const long M = 1000;
     private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private static readonly SpaceData Data = SpaceSpecials.With();
+    private static readonly SpaceData Data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, StartLeastM = 100_000 }); // as far apart as the place has them, and no narrower than they want it: the Writ and the Wasp stand 2 km ahead, where an escort lies still, and nobody moves by itself
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp");
 
     /// <summary>The Collective comes, the Hand is there. Nobody has an order: they lie where they arrived, out of sight of each other.</summary>

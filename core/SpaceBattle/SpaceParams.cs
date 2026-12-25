@@ -200,7 +200,7 @@ public sealed record SpaceParams
     /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseStartM { get; init; } = 2500;
     /// <summary>So long the slowest big ship of those who come flies from the start until the first gun can hit something: how far apart two fleets start follows from it. rule: m7-space-battle §20.3</summary>
-    public int StartFlyTicks { get; init; } = 600;
+    public int StartFlyTicks { get; init; } = 700;
     /// <summary>Two fleets never start nearer to each other than this. rule: m7-space-battle §20.3</summary>
     public int StartLeastM { get; init; } = 7500;
     /// <summary>And with an Edict on the field never nearer than this. rule: m7-space-battle §20.3</summary>
