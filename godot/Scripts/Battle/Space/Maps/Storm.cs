@@ -94,8 +94,8 @@ public sealed class Storm : SkyPlace
     protected override ImageTexture[] Paint() { var (deck, flow) = Bake(Sun.Way, 2560); return [deck, flow]; }
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall); float p = seen.Wide ? WidePlaces : 1, s = seen.Wide ? WideSizes : 1;
-        var walls = Clouds().SelectMany(c => c.Rounds).Select(c => new Vector3(c.X * p, c.Z * p, c.R * s) / 1000).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); if (seen.Over is { } giant) Deck(sky, giant);
+        var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall);
+        var walls = Clouds().SelectMany(c => (seen.Wide ? c.Wide() : c).Rounds).Select(c => { var at = seen.Sky.Transposed() * new Vector3(c.X, 0, c.Z); return new Vector3(at.X, at.Z, c.R) / 1000; }).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); if (seen.Over is { } giant) Deck(sky, giant);
         Flashes(sky, seen, Deep);
     }
 

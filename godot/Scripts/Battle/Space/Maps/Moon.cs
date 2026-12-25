@@ -64,8 +64,8 @@ public sealed class Moon : SpaceMap
             bool ahead = r() < 0.70; float on = ahead ? 0.10f + (BowEnd - 0.10f) * (float)Math.Pow(r(), 1.15) : -(1.15f + (BowEnd - 1.15f) * (float)r()), k = wide * (0.25f + MathF.Abs(on)); float Spread() => (float)(r() + r() + r() + r() - 2);
             var at = Bow(on, out var up, out var across) + up * Spread() * 1700 * k + across * Spread() * 900 * k; return (at, (small + (big - small) * (float)Math.Pow(r(), 5)) * Mathf.Clamp(at.Length() / 45000, 0.25f, 2.2f));
         }
-        yield return new StrewnLook(grain, BodyStuff.Crust, StrewnLook.Strew(5200, 44, r => OnBow(r, 34, 260, 1))) { Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
-        yield return new StrewnLook(MoonForms.Slab(10, 6), BodyStuff.Crust, StrewnLook.Strew(70, 45, r => OnBow(r, 180, 620, 0.7f))) { Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
+        yield return new StrewnLook(grain, BodyStuff.Crust, StrewnLook.Strew(5200, 44, r => OnBow(r, 34, 260, 1))) { InSky = true, Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
+        yield return new StrewnLook(MoonForms.Slab(10, 6), BodyStuff.Crust, StrewnLook.Strew(70, 45, r => OnBow(r, 180, 620, 0.7f))) { InSky = true, Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
     }
 
     /// <summary>The fine dust of the bow: a ribbon along it.</summary>
@@ -84,7 +84,7 @@ public sealed class Moon : SpaceMap
     {
         float k = seen.Wide ? SpaceMap.WidePlaces : 1; var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_canyon") }; seen.Dress(m); m.Put("half_size", new Vector2(1500, 3400) * k / SpaceLook.Unit);
         var dust = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(7600, 11000) * k }, Position = new Vector3(0, -95, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; dust.MaterialOverride = SpaceDots.Lay(dust, seen, m, -55); root.AddChild(dust);
-        var bow = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_bow"), RenderPriority = -69 }); root.AddChild(new MeshInstance3D { Mesh = Ribbon(), MaterialOverride = bow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
+        var bow = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_bow"), RenderPriority = -69 }); root.AddChild(new MeshInstance3D { Mesh = Ribbon(), Basis = seen.Sky, MaterialOverride = bow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         // embers: sparks of the core, thrown out of the canyon, slowly on their way
         var spark = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_ember") }; seen.Dress(spark); var r = SpaceLook.Rng(88); const int Many = 520; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = SpaceForms.Rock(33, 1.4f).Mesh, InstanceCount = Many };
         for (int i = 0; i < Many; i++)

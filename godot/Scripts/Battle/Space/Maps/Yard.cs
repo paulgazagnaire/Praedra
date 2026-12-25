@@ -83,17 +83,16 @@ public sealed class Yard : SpaceMap
     {
         if (seen.Over == null) { var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach); }
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
-        var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
+        var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
-        int i = 0; foreach (var (w, e, n, h) in Docks)
+        int i = 0; foreach (var at in Stands(seen))
         {
-            var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P));
             for (int g = 0; g < 2; g++) runs.Add((Add(f[8 + g], at), at, g == 0 ? -560 : 120, g == 0 ? 0 : 600, 0.021f + 0.006f * ((i * 3 + g) % 4)));
             foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
         }
         // the lower levels of the yard, and the cable down to the ground
         var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
-        SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, SpaceBuilt.Under(0, 0, 0, 1, 0, 0));
+        SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, new Transform3D(seen.Sky, Vector3.Zero)); // it goes where the planet is
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
         var tugs = new List<(Node3D Node, Vector2 A, Vector2 B, float Deep, float Pace, float From)>(); var r = SpaceLook.Rng(88); Vector2 Any() { float a = (float)(r() * 6.2832), far = 900 + 5200 * Mathf.Sqrt((float)r()); return new Vector2(far * Mathf.Cos(a), far * Mathf.Sin(a)) * P; }
@@ -107,12 +106,14 @@ public sealed class Yard : SpaceMap
         };
     }
 
+    /// <summary>Where the docks stand in this field, for all that hangs on them: they are the first of the bodies.</summary>
+    IEnumerable<Transform3D> Stands(SpaceSeen seen) => Bodies().Take(Docks.Length).Select(b => SpaceGlow.Place(b, seen));
     /// <summary>The cones of light over the docks: from the towers beside the mouth and from the closed end.</summary>
-    static IEnumerable<SpaceCone> Floods(SpaceSeen seen)
+    IEnumerable<SpaceCone> Floods(SpaceSeen seen)
     {
-        float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var white = new Vector3(0.42f, 0.46f, 0.50f); foreach (var (w, e, n, h) in Docks)
+        float S = seen.Wide ? WideSizes : 1; var white = new Vector3(0.42f, 0.46f, 0.50f); foreach (var at in Stands(seen))
         {
-            var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P)); foreach (int s in new[] { -1, 1 }) { yield return new(at * new Vector3(s * 370, 300, -860), at.Basis * new Vector3(-s * 0.62f, -0.75f, 0.62f), 760 * S, 150 * S, white); yield return new(at * new Vector3(s * 290, 122, 750), at.Basis * new Vector3(-s * 0.35f, -0.62f, -1), 700 * S, 130 * S, white * 0.8f); for (int i = 0; i < 3; i++) yield return new(at * new Vector3(s * 344, 120, -480 + i * 420), at.Basis * new Vector3(-s * 0.55f, -1, 0.12f * (i - 1)), 400 * S, 105 * S, white * 0.8f); }
+            foreach (int s in new[] { -1, 1 }) { yield return new(at * new Vector3(s * 370, 300, -860), at.Basis * new Vector3(-s * 0.62f, -0.75f, 0.62f), 760 * S, 150 * S, white); yield return new(at * new Vector3(s * 290, 122, 750), at.Basis * new Vector3(-s * 0.35f, -0.62f, -1), 700 * S, 130 * S, white * 0.8f); for (int i = 0; i < 3; i++) yield return new(at * new Vector3(s * 344, 120, -480 + i * 420), at.Basis * new Vector3(-s * 0.55f, -1, 0.12f * (i - 1)), 400 * S, 105 * S, white * 0.8f); }
         }
     }
 

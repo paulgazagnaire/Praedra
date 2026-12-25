@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "along" => Alongs(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "along" => Alongs(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Player(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -95,7 +95,7 @@ public partial class SpaceFilm
                 "escort" => o?.Kind == Rules.SpaceOrderKind.Escort && o.Target == other,
                 "waypoint more" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count + 1 && Apart(o.Points[^1], goal) < near,
                 "waypoint gone" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count - 1,
-                "facing" => o?.Kind == Rules.SpaceOrderKind.Move && o.Facing is int f && Math.Abs(Mathf.AngleDifference(Mathf.DegToRad(f / 1e6f), Toward(SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), goal))) < 0.2f,
+                "facing" => o?.Kind == Rules.SpaceOrderKind.Move && o.Facing is int f && Math.Abs(Mathf.AngleDifference(Mathf.DegToRad(SpaceLog.Nose(f)), Toward(SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), goal))) < 0.2f,
                 "end dragged" => o?.Kind == Rules.SpaceOrderKind.Move && Apart(o.Points[^1], goal) < near,
                 "waypoint dragged" => o?.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == count && Apart(o.Points[0], goal) < near,
                 "stop" => o == null || o.Kind == Rules.SpaceOrderKind.Move && o.Points.Length == 1 && Apart(o.Points[0], _c.Scene.Ships[ship].Flight.Place(_c.Clock)) < 300, // it may already make way for a friend by itself, to come back to this place
@@ -382,8 +382,8 @@ public partial class SpaceFilm
             // the tap has been answered: from here on the hand is on its way to the arrow, or goes away and comes back to the outline
             if (!arrow) { foreach (int i in Go(() => Size / 2 + new Vector2(-330, 120), 0.4f)) yield return i; } var line = _c.OutlineOf(ship); var on = arrow ? default : line[_dice.RandiRange(0, line.Length - 1)].Lerp(_c.EndAt(ship), Any(0.15f, 1)); Vector2 To() => arrow ? _c.ChevronAt(ship) : on;
             bool Free() => _c.Pointed < 0 || _c.Pointed == ship; /* else the order at another ship is shown, and rightly */ foreach (int i in Go(To, 0.6f)) { yield return i; if (arrow && _c.Ghosts > 0 && Free()) second++; } for (int i = 0; i < 10; i++) { yield return 0; if (i > 0 && _c.Ghosts > 0 && Free()) second++; }
-            var end = _c.EndAt(ship); float turned = _c.WayOf(ship) is { } w ? w.Rest.H / 1e6f : 0; var from = _at; Vector2 by = default; for (int k = 0; k < 60; k++) { by = Vector2.FromAngle(Any(0, Mathf.Tau)) * 120; if (Open(_c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end))) break; } Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => from + by, 0.4f)) yield return i; var goal = _c.FieldAt(from + by); var moved = _c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end); Mouse(MouseButton.Left, false); foreach (int i in Wait(0.3f)) yield return i;
-            Hit(Key.Space); foreach (int i in Wait(0.25f)) yield return i; Hit(Key.Space); yield return 0; var o = View.Ship(ship).Order; bool good = o?.Kind == Rules.SpaceOrderKind.Move && (arrow ? o.Facing is int f && Math.Abs(Mathf.Wrap(f / 1e6f - Mathf.RadToDeg(Mathf.Atan2(goal.X - _c.FieldAt(end).X, -(goal.Z - _c.FieldAt(end).Z))), -180, 180)) < 4 : Apart(o.Points[^1], moved) < 12 * _c.Metres);
+            var end = _c.EndAt(ship); float turned = _c.WayOf(ship) is { } w ? SpaceLog.Nose(w.Rest.H) : 0; var from = _at; Vector2 by = default; for (int k = 0; k < 60; k++) { by = Vector2.FromAngle(Any(0, Mathf.Tau)) * 120; if (Open(_c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end))) break; } Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => from + by, 0.4f)) yield return i; var goal = _c.FieldAt(from + by); var moved = _c.FieldAt(from + by) - _c.FieldAt(from) + _c.FieldAt(end); Mouse(MouseButton.Left, false); foreach (int i in Wait(0.3f)) yield return i;
+            Hit(Key.Space); foreach (int i in Wait(0.25f)) yield return i; Hit(Key.Space); yield return 0; var o = View.Ship(ship).Order; bool good = o?.Kind == Rules.SpaceOrderKind.Move && (arrow ? o.Facing is int f && Math.Abs(Mathf.Wrap(SpaceLog.Nose(f) - Mathf.RadToDeg(Mathf.Atan2(goal.X - _c.FieldAt(end).X, -(goal.Z - _c.FieldAt(end).Z))), -180, 180)) < 4 : Apart(o.Points[^1], moved) < 12 * _c.Metres);
             Check(row, good, $"{across:0} m across, ship {ship}: from {from} by {by}: got {(o == null ? "nothing" : $"{o.Kind} to {string.Join(" ", o.Points.Select(p => $"({p.X / 1000},{p.Y / 1000})"))} facing {o.Facing / 1e6f}")}, wanted ({moved.X:0},{-moved.Z:0})"); Check("no second outline", second == 0, $"{row}, {across:0} m across, ship {ship}: {second} pictures with a second outline");
         }
     }
@@ -421,6 +421,9 @@ public partial class SpaceFilm
         }
         GD.Print($"{ticks} ticks, worst {worst:0.0} m beside the way in the picture; {again} times the ship had laid out another way and the next picture showed it; {orders} orders, {kept.Count} of them were flown differently later on, after {string.Join(" ", kept.Select(k => k.ToString("0.0")))} s");
     }
+
+    /// <summary>The running game from any moment of a battle (from=SECONDS), for whoever plays it by hand.</summary>
+    IEnumerable<int> Player() { Draws(true); _c.Led = false; GD.Print("yours"); while (true) yield return 0; }
 
     /// <summary>
     /// The battle at its real speed on its own thread, 3 minutes with 20 orders, pointing, looking at enemies and pauses (review 53, point 1). The picture itself is not drawn here (this computer draws it by program, a second and more

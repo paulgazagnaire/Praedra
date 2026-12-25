@@ -23,7 +23,7 @@ public static class SpaceGlow
     /// <summary>The same, at a place in the field.</summary>
     public static IEnumerable<SpaceLit> In(SpaceForm form, Transform3D at) { float s = at.Basis.X.Length(); return In(form).Select(l => l with { At = at * l.At, Size = l.Size * s }); }
     /// <summary>Where a body stands in this field, the wide one or the normal one.</summary>
-    public static Transform3D Place(SpaceBody b, SpaceSeen seen) { var t = b.Place; return seen.Wide ? new Transform3D(t.Basis.Scaled(Vector3.One * SpaceMap.WideSizes), new Vector3(t.Origin.X * SpaceMap.WidePlaces, t.Origin.Y * SpaceMap.WideSizes, t.Origin.Z * SpaceMap.WidePlaces)) : t; }
+    public static Transform3D Place(SpaceBody b, SpaceSeen seen) => (seen.Wide ? b.Wide() : b).Place;
 
     static readonly Aabb Everywhere = new(new Vector3(-60000, -60000, -60000), new Vector3(120000, 90000, 120000));
     static MultiMeshInstance3D Many(Node3D root, SpaceSeen seen, Mesh mesh, string shader, int at, (Transform3D At, Color Ink)[] all)

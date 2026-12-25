@@ -63,10 +63,10 @@ public sealed class Night : SkyPlace
     {
         var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash); if (seen.Over is { } world) World(sky, world);
         // the one lamp of every satellite: two short flashes, then dark
-        for (int i = 0; i < Dead.Length; i++)
+        var dead = Satellites().ToArray(); for (int i = 0; i < Dead.Length; i++)
         {
-            var s = Dead[i]; float p = seen.Wide ? WidePlaces : 1, z = seen.Wide ? WideSizes : 1; var body = new SpaceBody(null, BodyStuff.Metal, new Vector3(s.X * p, 0, s.Z * p), s.Size * z, s.Turn); var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_star"), RenderPriority = 2 }; float wide = 230 * z;
-            root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * wide * 2 }, Position = body.Place * NightForms.LampAt[s.Form], MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = wide }); float shift = 0.83f * i, every = 2.7f + 0.13f * i;
+            var s = Dead[i]; var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_star"), RenderPriority = 2 }; float wide = 230 * (seen.Wide ? WideSizes : 1);
+            root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * wide * 2 }, Position = SpaceGlow.Place(dead[i], seen) * NightForms.LampAt[s.Form], MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = wide }); float shift = 0.83f * i, every = 2.7f + 0.13f * i;
             seen.Each += q => { float t = Mathf.PosMod(q.Now + shift, every), b = MathF.Exp(-t * 9) + (t > 0.28f ? MathF.Exp(-(t - 0.28f) * 9) : 0); m.Put("colour", new Vector3(1.0f, 0.93f, 0.80f) * (0.05f + 1.6f * b)); };
         }
         // the aurora: long folded curtains of light, standing between the world and the field
@@ -76,7 +76,7 @@ public sealed class Night : SkyPlace
             ([new(-24, -13), new(-12, -16), new(-1, -14.5f), new(9, -18.5f), new(22, -18)], -12f, 5.5f, 0.6f, new(0.08f, 0.62f, 0.60f), new(0.42f, 0.14f, 0.46f)),
             ([new(9, 22), new(12, 12), new(8.5f, 4), new(13, -3), new(19, -9)], -11f, 4.6f, 0.7f, new(0.10f, 0.74f, 0.64f), new(0.30f, 0.16f, 0.60f)),
         ];
-        int seed = 0; foreach (var a in all) { var m = Told(seen, new ShaderMaterial { Shader = SpaceLook.Shader("Maps/night_aurora"), RenderPriority = -90 }); m.Put("gas_map", SpaceLook.GasMap); m.Put("bright", a.Bright); m.Put("foot", a.Foot); m.Put("top", a.Top); m.Put("seed", 3.7f * seed++); root.AddChild(new MeshInstance3D { Mesh = Curtain(a.Path, a.Low, a.Tall), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = 4000 }); }
+        int seed = 0; foreach (var a in all) { var m = Told(seen, new ShaderMaterial { Shader = SpaceLook.Shader("Maps/night_aurora"), RenderPriority = -90 }); m.Put("gas_map", SpaceLook.GasMap); m.Put("bright", a.Bright); m.Put("foot", a.Foot); m.Put("top", a.Top); m.Put("seed", 3.7f * seed++); root.AddChild(new MeshInstance3D { Mesh = Curtain(a.Path, a.Low, a.Tall), Basis = seen.Sky, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = 4000 }); }
     }
 
     /// <summary>A curtain along a path (kilometres, x right, z towards the camera): a strip of quads; how it folds and moves is the shader's work.</summary>
