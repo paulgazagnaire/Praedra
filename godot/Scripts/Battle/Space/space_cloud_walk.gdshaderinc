@@ -8,6 +8,7 @@ uniform vec3 at;        // middle of the block, units
 uniform vec3 half_size;
 uniform float hard = 1.7;
 uniform float grain = 1.0; // how much of its nearest detail it shows
+uniform vec2 wind = vec2(0.0); // which way it is torn (x, z), and how much
 uniform float up = 7.5; // how high it stands over the ships
 uniform vec3 lit = vec3(0.24, 0.38, 0.30);
 uniform vec3 body = vec3(0.030, 0.066, 0.056);
@@ -49,9 +50,9 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
 		float q = (v.r - 0.5) * 2.5;
 		if (q <= -0.15) { t += max(v.a * SKIP, ds); continue; }
-		vec2 f2 = textureLod(fine_map, p * 0.083, 0.0).rg;
+		vec3 o = p - vec3(wind.x, 0.0, wind.y) * dot(p.xz, wind) * 0.70; vec2 f2 = textureLod(fine_map, o * 0.083, 0.0).rg; // drawn out along the wind
 		float fine = mix(f2.r, f2.g, threads * 0.45);
-		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, p * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
+		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
 		float raw = fine; fine = mix(0.42, fine, grain);
 		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
 		t += ds;
