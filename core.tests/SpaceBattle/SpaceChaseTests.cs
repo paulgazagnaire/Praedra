@@ -1,0 +1,153 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The chase: they got away, and whoever held the field goes after them. rule: m7-pursuit §C</summary>
+public class SpaceChaseTests
+{
+    private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
+    private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
+    private static readonly SpaceGround Shallows = SpaceGround.Load(Design, "shallows");
+    private static int HotTicks => Real.Params.HotDriveTicks;
+
+    private static SB Fought(SB b, ISpaceCommander hand, ISpaceCommander collective)
+    {
+        var led = new[] { hand, collective };
+        while (b.Result == null) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+        return b;
+    }
+
+    /// <summary>A raid that was beaten off: the Mandate holds the field, some of the raiders are gone and some have left.</summary>
+    private static SB First(ulong seed = 1) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), 1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+
+    // m7-pursuit C1: who may go after whom: the side that holds the field, while somebody got away and it has a ship that can jump
+    [Fact]
+    public void WhoMay()
+    {
+        var b = First();
+        Assert.Equal(0, b.Result!.Winner);
+        Assert.Contains(b.Ships, s => s.Side == 1 && s.Fate == ShipFate.Left);
+        Assert.True(SpaceChase.Can(b, 0));
+        Assert.False(SpaceChase.Can(b, 1), "the side that ran has nobody to go after");
+        Assert.False(SpaceChase.Can(SB.Create(b.Scene, Real, 1), 0), "the battle is not over");
+        // nobody got away
+        var all = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Mandate"), SpaceFleet.Of(new[] { "Rake" }), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        Assert.Equal((0, ShipFate.Destroyed), (all.Result!.Winner, all.Ships[2].Fate));
+        Assert.False(SpaceChase.Can(all, 0));
+        Assert.Throws<InvalidOperationException>(() => SpaceChase.Start(all, 0, Shallows, 1));
+        // nobody left who can jump
+        var hurt = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 0, 4) }, new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 4, 0) }));
+        var stuck = Fought(SB.Create(SpaceScene.Of(Shallows, hurt, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        Assert.Equal((0, ShipFate.GotAway), (stuck.Result!.Winner, stuck.Ships[2].Fate));
+        Assert.False(SpaceChase.Can(stuck, 0));
+    }
+
+    // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
+    [Fact]
+    public void ShipsAsTheyAre()
+    {
+        var b = First();
+        var c = SpaceChase.Start(b, 0, Shallows, 5);
+        var s = c.Battle();
+        var hunters = SpaceChase.Hunters(b, 0).ToList(); var hunted = SpaceChase.Hunted(b, 0).ToList();
+        Assert.Equal((0, 1, 1), (s.Scene.Attacker, s.Scene.HotSide, s.Scene.Ships.Length - hunters.Count - hunted.Count + 1));
+        Assert.All(hunters.Concat(hunted).Zip(s.Ships), p =>
+        {
+            Assert.Equal((p.First.Class.Name, p.First.Hull), (p.Second.Class.Name, p.Second.Hull));
+            foreach (var k in Enum.GetValues<SpaceSystem>()) Assert.Equal(p.First.Hits(k), p.Second.Hits(k));
+            if (p.Second.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken) Assert.Equal(SpaceDamage.ShieldCap(p.Second.Class, p.Second.Hull), p.Second.Shield);
+        });
+        Assert.Contains(s.Ships, x => x.Hull < x.Class.HullMilli);
+        var same = SpaceChase.Start(b, 0, Shallows, 5).Battle();
+        Assert.Equal(s.StateHash(), same.StateHash());
+        Assert.NotEqual(s.Scene.Ships.Select(x => (x.X, x.Y)), SpaceChase.Start(b, 0, Shallows, 6).Scene.Ships.Select(x => (x.X, x.Y)));
+    }
+
+    // m7-pursuit C2: they flee to another place than the one of the battle, and every other place comes up
+    [Fact]
+    public void AnotherPlace()
+    {
+        var b = First();
+        var places = new[] { "belt", "shallows", "ice", "veil" }.Select(id => Shallows with { Id = id }).ToList();
+        var met = Enumerable.Range(0, 30).Select(n => SpaceChase.Refuge(places, b, (ulong)n).Id).ToHashSet();
+        Assert.Equal(new[] { "belt", "ice", "veil" }, met.Order(StringComparer.Ordinal));
+        Assert.Equal("shallows", SpaceChase.Refuge(new[] { Shallows }, b, 3).Id); // there is only this one
+    }
+
+    // m7-pursuit C3: a hunted ship that lies at the edge waits there for its drive; its count begins in the tick in which the drives are cold, and the preview said so
+    [Fact]
+    public void HotDrives()
+    {
+        var data = With(p => p with { DamagePercent = 0, Fog = false });
+        int hot = data.Params.HotDriveTicks;
+        foreach (int side in new[] { -1, 1 })
+        {
+            var b = SB.Create(new SpaceScene("open", 7_500_000, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceStart>.Empty) with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Wasp", 5000, 0, 90)), HotSide = side }, data, 1, false, true);
+            Assert.Equal(side == 1 ? hot : 0, b.Scene.HotUntil(1, data.Params)); Assert.Equal(0, b.Scene.HotUntil(0, data.Params));
+            var order = SpaceOrder.Retreat(1);
+            var shown = b.Preview(order);
+            for (int k = 0; k < 5 && shown!.LeavesAt < 0; k++) { b.Step(); shown = b.Preview(order, shown); }
+            b.Submit(order with { Shown = shown });
+            var events = new List<SpaceEvent>();
+            int said = -1;
+            while (b.Result == null && b.Tick < 2 * hot) { b.Step(); if (said < 0) said = b.View(1).Ship(1)?.LeavesAt ?? -1; events.AddRange(b.DrainEvents()); }
+            var count = events.OfType<ShipJumps>().Where(e => e.Ship == 1).Select(e => e.At).Distinct().Single();
+            Assert.Equal(count, events.OfType<ShipLeft>().First().Tick);
+            Assert.Equal(said, count);
+            if (side == 1) Assert.Equal(hot + data.Params.JumpTicks, count); else Assert.True(count < hot, $"with cold drives it is gone at {count}");
+        }
+    }
+
+    // m7-pursuit C4: hunted ships that can hurt nobody have not got away yet: the battle goes on until they are destroyed or have jumped
+    [Fact]
+    public void HelplessButNotAway()
+    {
+        var scene = SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Mandate"), SpaceFleet.Of("Wasp", "Wasp"), 0, 1, Real);
+        var free = Fought(SB.Create(scene, Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        Assert.Equal(SpaceEndReason.Helpless, free.Result!.Reason);
+        var hunted = Fought(SB.Create(scene with { HotSide = 1 }, Real, 1), new SimpleEnemy(0), new HuntedEnemy(1, new SimpleEnemy(1)));
+        Assert.True(hunted.Result!.Reason is SpaceEndReason.Left or SpaceEndReason.Destroyed, $"{hunted.Result.Reason}");
+        Assert.All(hunted.Ships.Where(s => s.Fate == ShipFate.Left), s => Assert.True(s.Tally.GoneAt >= HotTicks + Real.Params.JumpTicks));
+        Assert.DoesNotContain(hunted.Ships, s => s.Fate == ShipFate.GotAway);
+    }
+
+    // m7-pursuit C5: one chase, and the end counts both battles
+    [Fact]
+    public void OneChaseAndItsEnd()
+    {
+        var b = First();
+        var c = SpaceChase.Start(b, 0, Shallows, 2);
+        var s = Fought(c.Battle(), new SimpleEnemy(0), new HuntedEnemy(1, new SimpleEnemy(1)));
+        Assert.False(SpaceChase.Can(s, 0)); Assert.False(SpaceChase.Can(s, 1));
+        var end = c.End(s);
+        int Gone(SB x, int side) => x.Ships.Count(q => q.Side == side && q.Fate == ShipFate.Destroyed);
+        Assert.Equal((2, 4, Gone(b, 1) + Gone(s, 1), Gone(b, 0) + Gone(s, 0)), (end.Battles, end.Hunted, end.Destroyed, end.OwnLost));
+        Assert.Equal(end.Hunted, end.Destroyed + end.GotAway);
+        Assert.Equal("Two battles, 5 of 6 enemy ships destroyed, 1 of yours lost", new ChaseEnd(0, 2, 6, 5, 1, 1).Words());
+        Assert.Equal("One battle, 0 of 1 enemy ship destroyed, none of yours lost", new ChaseEnd(0, 1, 1, 0, 1, 0).Words());
+    }
+
+    // m7-pursuit C6: the record holds both battles; both are fought again to the millimetre, and the chase that comes out of the first one is the second one
+    [Fact]
+    public void BothBattlesAgain()
+    {
+        var b = First();
+        var c = SpaceChase.Start(b, 0, Shallows, 2);
+        var s = c.Battle();
+        var led = new ISpaceCommander[] { new SimpleEnemy(0), new HuntedEnemy(1, new SimpleEnemy(1)) };
+        while (s.Result == null && s.Tick < 900) { s.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(s.View(side))) s.Submit(o); }
+        var (first, second) = SpaceChase.Read(c.Lines(s));
+        var one = first.Again(Design, Real); var two = second!.Again(Design, Real);
+        Assert.Null(first.PartsAt); Assert.Null(second.PartsAt);
+        Assert.Equal((b.StateHash(), s.StateHash()), (one.StateHash(), two.StateHash()));
+        Assert.Equal(1, two.Scene.HotSide);
+        var once = SpaceChase.Start(one, 0, Shallows, 2);
+        Assert.Equal((c.Dice, c.Scene.Ships.Length), (once.Dice, once.Scene.Ships.Length));
+        Assert.Equal(c.Battle().StateHash(), once.Battle().StateHash());
+        var alone = SpaceChase.Read(b.Record.Lines());
+        Assert.Null(alone.Second); Assert.Equal(b.Tick, alone.First.Ticks);
+    }
+}

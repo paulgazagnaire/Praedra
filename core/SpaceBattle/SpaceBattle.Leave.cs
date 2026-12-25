@@ -92,8 +92,10 @@ public sealed partial class SpaceBattle
     /// <summary>Why this ship can never leave this battle, as things stand: "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     private static string? CannotLeave(SpaceShip s) => s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
-    /// <summary>Its jump drive can count down now. rule: m7-space-battle §19.2, §21.1</summary>
-    private static bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None;
+    /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
+    private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Side, Data.Params);
+    /// <summary>It lies at the edge, at the end of its way. rule: m7-space-battle §19.2</summary>
+    private bool AtItsEnd(SpaceShip s) => s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M);
 
     private bool AtEdge(in Motion m) => SpaceMath.Length(m.Xmm, m.Ymm) >= Scene.RadiusMm - Data.Params.EdgeM * 1000L;
     private static bool Retreats(SpaceShip s) => s.Order?.Kind == SpaceOrderKind.Retreat;
@@ -106,13 +108,15 @@ public sealed partial class SpaceBattle
     {
         if (!Retreats(s) || Holder(s) != JumpHold.None) return -1; // held: nobody knows. rule: m7-space-battle §21.1
         if (s.JumpAt >= 0) return s.JumpAt;
+        int cold = Scene.HotUntil(s.Side, Data.Params);
+        if (AtItsEnd(s)) return Math.Max(Tick + 1, cold) + Data.Params.JumpTicks; // it waits there for its drive. rule: m7-pursuit §C4
         if (!HasWay(s) || s.PlannedTo < s.Order!.Points.Length - 1) return -1;
         var p = s.Plan!;
         // as the flight will go: the last waypoint is passed, then it comes to the edge
         for (int k = Math.Max(0, _done - p.Start), leg = s.Leg; k < p.Frames.Length; k++)
         {
             while (leg < s.Order.Points.Length - 1 && Passes(s, leg, p.Frames[k].M, p.Start + k + 1)) leg++;
-            if (leg == s.Order.Points.Length - 1 && AtEdge(p.Frames[k].M)) return p.Start + k + 1 + Data.Params.JumpTicks;
+            if (leg == s.Order.Points.Length - 1 && AtEdge(p.Frames[k].M)) return Math.Max(p.Start + k + 1, cold) + Data.Params.JumpTicks;
         }
         return -1;
     }
@@ -128,7 +132,7 @@ public sealed partial class SpaceBattle
             if (leaves != s.Leaving) { s.Leaving = leaves; Tell(new ShipLeaving(Tick, s.Id, leaves), Seers(s)); }
             HoldCount(s);
             if (!leaves) continue;
-            if (s.JumpAt < 0 && s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M) && CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
+            if (s.JumpAt < 0 && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
             // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
             else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0 && !s.Caught) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
