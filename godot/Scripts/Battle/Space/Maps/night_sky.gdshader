@@ -1,6 +1,6 @@
 // Night Side: a round world under the field, all of it night. Streets and lamps at every size, clouds lit from below, dark seas, lightning; over its edge the air glows and the dawn waits.
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+shader_type canvas_item;
+render_mode unshaded;
 #include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
 uniform sampler2D world_map : repeat_disable, filter_linear_mipmap;  // r how densely people live, g roads, b land over sea
 uniform sampler2D city_map : repeat_enable, filter_linear_mipmap;    // a piece of city: r streets, g lamps, b busy blocks
@@ -12,12 +12,12 @@ uniform float reach = 118.0;
 uniform vec3 dawn_at = vec3(-0.4, 0.0, -0.9);
 uniform vec3 flashes[3];
 const float KM = 22.2222;
-void vertex() { v_dir = sky_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = sky_place(VERTEX.xy); }
+void vertex() { VERTEX = half_place(UV); }
 
 vec2 on_map(vec3 n, vec3 pole, vec3 ax, vec3 ay) { float c = dot(n, pole); vec2 s = vec2(dot(n, ax), dot(n, ay)); float l = max(length(s), 1e-5); return s / l * atan(l, c) * radius; }
 
 void fragment() {
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
+	vec3 eye = look_from / UNIT / KM, d = normalize(half_ray(SCREEN_UV)), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
 	vec3 pole = -normalize(middle), ax = vec3(1.0, 0.0, 0.0), ay = cross(ax, pole); float px = 0.7071 * length(fwidth(d.xz / -d.y));
 	// the dawn: strongest where the sun waits behind the edge
 	vec3 out_way = d * along - to; out_way = normalize(out_way - pole * dot(out_way, pole)); float side = dot(out_way, normalize(dawn_at - pole * dot(dawn_at, pole))), rising = 0.55 + 0.45 * smoothstep(0.0, 420.0, now), sun_side = exp(-max(0.0, 1.0 - side) * 7.0);
@@ -58,5 +58,5 @@ void fragment() {
 	vec3 rim = (vec3(3.6, 2.7, 2.0) * exp(-up * 1.5) + vec3(1.15, 0.42, 0.40) * exp(-up * 0.55) + vec3(0.16, 0.13, 0.30) * exp(-up * 0.20)) * sun_side * rising * exp(-down * 1.1);
 	rim += (vec3(0.030, 0.085, 0.085) * exp(-up * 0.45) * exp(-down * 0.5) + vec3(0.020, 0.075, 0.055) * exp(-pow((over - 5.5) / 0.7, 2.0))); // the thin green line of the night air
 	c += rim;
-	ALBEDO = sky_out(c, FRAGCOORD.xy);
+	COLOR = sky_out(c);
 }

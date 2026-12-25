@@ -13,7 +13,7 @@ public sealed class Storm : SkyPlace
     public override string Title => "The Storm";
     public override string Words => "Two walls of thundercloud with a channel between them. They hide a ship; they do not stop a shell.";
     public override SunLook Sun => new() { From = 302, Up = 21, Colour = new(1.0f, 0.91f, 0.80f), Strength = 1.1f, Above = new(0.150f, 0.155f, 0.215f), Below = new(0.200f, 0.150f, 0.150f) };
-    public override GasLook Gas => new() { Deep = new(0.0060f, 0.0058f, 0.0110f), Middle = new(0.020f, 0.017f, 0.030f), Bright = new(0.100f, 0.078f, 0.086f), Open = 0.82f, Amount = 0.28f, Shore = 0.20f, Veils = 0, Seed = 7, Drift = 9 };
+    public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
     static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Tower, Seed = seed, High = high, Hard = 1.9f, Thick = 1.5f, Uneven = 0.40f, Lightning = 9, Bolt = new(0.80f, 0.82f, 1.0f), Lit = new(1.10f, 0.90f, 0.68f), Edge = new(0.46f, 0.27f, 0.36f), Body = new(0.046f, 0.028f, 0.088f), Deep = new(0.0075f, 0.0050f, 0.0210f) };
