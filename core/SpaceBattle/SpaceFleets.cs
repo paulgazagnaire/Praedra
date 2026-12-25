@@ -38,6 +38,8 @@ public sealed partial record SpaceScene
     private const long RowWidthM = 5_600;                  // a wider line gets a second row, in front, where the smaller ones stand
     private const long EscortBesideM = 900, EscortStepM = 600, EscortAheadM = 400;
     private const long ScoutAheadM = 2_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
+    private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
+    private const long RearLeastM = 500, RearSearchM = 4_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
     private const long RearM = 1_000, RearStepM = 1_000;
     private const int CarrierSquadrons = 2;                // a ship of medium size or less with so many squadrons is a carrier
     private const long OffRockM = 100;                     // so much more room beside a rock than it needs to fly
@@ -98,15 +100,39 @@ public sealed partial record SpaceScene
                 ships.Add(new SpaceStart(s.Class, x, y, h) { Escorts = w.Friend < 0 ? -1 : from + w.Friend, Bearing = w.Bearing, HullMilli = s.HullMilli, Hits = s.Hits, Squadrons = s.Squadrons });
             }
         }
-        // the longest ones first: they have the fewest places where they fit
-        var placed = new List<int>();
-        foreach (int i in Enumerable.Range(0, ships.Count).OrderByDescending(i => data[ships[i].Class].LengthMm).ThenBy(i => i))
-        {
-            var (x, y) = scene.Nearest(data[ships[i].Class], ships[i], g.Sides[i < first.Ships.Length ? 0 : 1], placed.Select(j => (data[ships[j].Class], ships[j].X, ships[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
-            ships[i] = ships[i] with { X = x, Y = y };
-            placed.Add(i);
-        }
+        var stand = Stand(0, 0);
+        // rocks behind the line leave no room there: the whole fleet comes out so much further ahead that there is. rule: m7-space-battle §20.3
+        var ahead = new int[2];
+        for (int k = 0; k < fleets.Length; k++)
+            for (int more = ForwardM; !Covered(stand, k) && more <= ForwardMostM; more += ForwardM)
+                if (Stand(k == 0 ? more : ahead[0], k == 1 ? more : 0) is var tried && Covered(tried, k)) { (stand, ahead[k]) = (tried, more); break; }
+        ships = stand;
         return scene with { Ships = ships.ToImmutableArray() };
+
+        int Of(int i) => i < first.Ships.Length ? 0 : 1;
+        // the longest ones first: they have the fewest places where they fit
+        List<SpaceStart> Stand(int moreFirst, int moreSecond)
+        {
+            var at = ships.Select((s, i) => { var (x, y) = Off(s.X, s.Y, g.Sides[Of(i)].Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L); return s with { X = x, Y = y }; }).ToList();
+            var placed = new List<int>();
+            foreach (int i in Enumerable.Range(0, at.Count).OrderByDescending(i => data[at[i].Class].LengthMm).ThenBy(i => i))
+            {
+                var side = g.Sides[Of(i)]; var (mx, my) = Off(side.X, side.Y, side.Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L);
+                var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
+                at[i] = at[i] with { X = x, Y = y };
+                placed.Add(i);
+            }
+            return at;
+        }
+        // no troop ship and no carrier of this fleet stands in front of its nearest big gun
+        bool Covered(List<SpaceStart> at, int k)
+        {
+            var side = g.Sides[k];
+            long Ahead(SpaceStart s) => SpaceMath.Scale(s.X - side.X, SpaceMath.Sin(side.Heading)) + SpaceMath.Scale(s.Y - side.Y, SpaceMath.Cos(side.Heading));
+            var own = at.Where((_, i) => Of(i) == k).ToList();
+            var line = own.Where(s => Part(data[s.Class]) == FleetPart.Line).ToList();
+            return line.Count == 0 || own.Where(s => Part(data[s.Class]) == FleetPart.Rear).All(s => Ahead(s) < Ahead(line.MinBy(l => SpaceMath.Length(l.X - s.X, l.Y - s.Y))!));
+        }
     }
 
     /// <summary>The place, with nobody in it yet.</summary>
@@ -123,14 +149,19 @@ public sealed partial record SpaceScene
     private (long X, long Y) Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear)
     {
         if (Free(c, at.X, at.Y, others, clear)) return (at.X, at.Y);
+        // who belongs behind the big guns stays behind them, even further off, if there is such a place. rule: m7-space-battle §20.3
+        long sin = SpaceMath.Sin(side.Heading), cos = SpaceMath.Cos(side.Heading);
+        bool Behind(long x, long y, long by) => SpaceMath.Scale(x - side.X, sin) + SpaceMath.Scale(y - side.Y, cos) <= -by * 1000;
         // with no rock between it and the middle of its fleet, if there is such a place: nobody starts alone behind a mountain
+        for (int behind = Part(c) == FleetPart.Rear ? 2 : 0; behind >= 0; behind--) // well behind it, at least not in front of it, anywhere
         for (int alone = 0; alone < 2; alone++)
-        for (long r = SearchStepM; r <= SearchToM; r += SearchStepM)
+        for (long r = SearchStepM; r <= (behind > 0 ? RearSearchM : SearchToM); r += SearchStepM)
             for (int k = 0; k < 360 / SearchDegrees; k++)
             {
                 // beside it before in front of or behind it: to the right, to the left, then further round to both sides
                 int off = (k / 2 + 1) / 2 * (k / 2 % 2 == 0 ? SearchDegrees : -SearchDegrees), turn = k % 2 == 0 ? 90 + off : 270 - off;
                 var (x, y) = Off(at.X, at.Y, SpaceMath.Wrap(at.Heading + turn * (long)SpaceMath.Degree), 0, r * 1000);
+                if (behind > 0 && !Behind(x, y, behind == 2 ? RearLeastM : 0)) continue;
                 if (Free(c, x, y, others, clear) && (alone == 1 || RockCircles.All(q => Routes.Near(side.X, side.Y, x, y, q.X, q.Y) >= q.R))) return (x, y);
             }
         throw new ArgumentException($"{Name} has no room for a {c.Name}.");
