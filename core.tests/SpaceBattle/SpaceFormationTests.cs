@@ -331,11 +331,11 @@ public class SpaceFormationTests
         {
             b.Step();
             var (e, m) = (b.Ships[0], b.Ships[1]);
-            if (b.View(e.Side).Ship(0)!.WaitsFor == 1 && e.Motion is { Speed: 0, W: not 0 }) turned++;
+            if (b.View(e.Side).Ship(0)!.Turning && e.Motion is { Speed: 0, W: not 0 } && m.Motion.Speed > 0) turned++; // the view says that it turns, and whom it waits for once its nose is there (T274)
             for (int part = -500; part <= 500; part += 25) { var (x, y) = Sight.OnHull(e.Class, e.Motion, part); rockOff = Math.Min(rockOff, SpaceMath.Length(x - rock.X, y - rock.Y) - rock.R); }
             friendOff = Math.Min(friendOff, SB.Gap(e.Class, e.Motion, m.Class, m.Motion));
         }
-        Assert.True(turned > 100, $"it turned for {turned} ticks while it waited");
+        Assert.True(turned > 100, $"it turned for {turned} ticks while the Mandate flew");
         Assert.True(rockOff > 0 && rockOff < 200 * M && friendOff > 0, $"{rockOff / M} m from the rock, {friendOff / M} m from the Mandate");
         Assert.True(Away(b.Ships[0].Motion, 6000 * M, -2000 * M) < 60 * M);
     }

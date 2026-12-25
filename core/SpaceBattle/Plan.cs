@@ -85,6 +85,8 @@ internal sealed record Piece(Route Route, Style Style, int Wait, PlanKind Kind, 
     public int From { get; init; }
     public int To { get; init; }
     public bool Rests { get; init; }
+    /// <summary>It counts on a bigger friend to brake: nothing else was free. rule: m7-space-battle §7.10</summary>
+    public bool Rash { get; init; }
 }
 
 /// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
@@ -330,6 +332,7 @@ internal sealed class Search
     public long Poor { get; set; } = long.MaxValue;     // a flight that takes longer than this is a poor one
     public (long X, long Y)? InTheWay { get; set; }     // where a trial met another ship
     public bool Bold { get; set; }                      // the moving ships are left to the safe stop
+    public bool Rash { get; set; }                      // even the bigger friends, which have the right of way: nothing else was free
     /// <summary>Stern first whatever the request says, for backing away from a target.</summary>
     public bool Astern { get; set; }
     /// <summary>The trials keep some way in a turn. rule: m7-space-battle §10.6</summary>
@@ -353,4 +356,6 @@ internal sealed record Found(Plan Plan, int Cost, int Burns, long Slowest, long 
     /// <summary>Attack: the side the target is on, and the score of a way round it.</summary>
     public int Side { get; init; }
     public long Score { get; init; }
+    /// <summary>It is left to the safe stop even of a bigger friend.</summary>
+    public bool Rash { get; init; }
 }

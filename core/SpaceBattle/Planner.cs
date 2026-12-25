@@ -132,7 +132,7 @@ internal sealed class Planner
     public Found? Again(PlanRequest q, Piece p)
     {
         // it may use the room to spare that it was laid out with: a few metres further on it comes a little nearer to a rock
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, NoSpare = true };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, Rash = p.Rash, NoSpare = true };
         Trial(s, p.Route, p.Style, p.Wait, p.Kind, p.Round);
         if (s.Best == null) Bends(p.Route);
         // a flight that stops first has its route from where it has stopped
@@ -226,7 +226,7 @@ internal sealed class Planner
         bool looked = false;
         foreach (var (kind, bold, strict) in Phases)
         {
-            if (bold && alone || !strict && s.Best != null) continue;
+            if (bold && alone || !strict && !Rashly(s)) continue;
             if (!Halting(s) && !Poor(s)) break;
             s.Bold = bold;
             foreach (var w in PlainWays(s, goal, kind, strict))
@@ -241,8 +241,24 @@ internal sealed class Planner
                     s.Bold = b;
                     if (s.Best == null) foreach (var x in PlainWays(s, goal, Phase.Stops, true)) yield return x;
                 }
+                // still nothing: for as long as the search goes on, one that counts on a bigger friend to brake
+                if (s.Best == null && Crossed(s))
+                {
+                    s.Rash = s.Bold = true;
+                    foreach (var x in PlainWays(s, goal, Phase.Stops, true)) yield return x;
+                    s.Rash = false;
+                }
                 (s.Bold, s.InTheWay, s.Poor, s.MostWay, s.NoseAlong, s.End) = was;
             }
+        }
+        // no way that leaves a bigger friend its own: only then one that counts on that one to brake
+        if (Rashly(s) && Crossed(s))
+        {
+            s.Rash = s.Bold = true;
+            foreach (var (kind, bold, strict) in Phases)
+                if (bold && (strict || s.Best == null))
+                    foreach (var w in PlainWays(s, goal, kind, strict)) yield return w;
+            s.Rash = false;
         }
         s.Bold = false; s.MostWay = long.MaxValue; s.NoseAlong = false; s.End = null;
     }
@@ -252,6 +268,7 @@ internal sealed class Planner
     private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
     private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
+    private const int IdleTicks = 50, IdleCosts = 2; // a way on which it just stands for a friend for longer than 5 s counts as longer by twice the rest of that time: it takes another way, however ugly
     private static readonly int[] EasyShares = { 50, 25 }; // in a narrow gap it keeps off by as much of that little more room, in percent
     private const int SlotPercent = 125;        // a gap that it only just fits through is taken when the way round it is so much longer
     private const long LastLegMm = 1_000_000;   // a corner nearer than this to the goal is left out when it can be
@@ -644,7 +661,11 @@ internal sealed class Planner
     private static bool Poor(Search s) => Nothing(s) || Cost(s) > s.Poor;
 
     /// <summary>No way yet, or one that leaves the ships that move to the safe stop while it still looks for one that keeps clear of them.</summary>
-    private static bool Nothing(Search s) => s.Best == null || s.Best.Plan.Bold && !s.Bold;
+    private static bool Nothing(Search s) => Rashly(s) && !s.Rash || s.Best == null || s.Best.Plan.Bold && !s.Bold;
+
+    /// <summary>No way yet that leaves the bigger friends their right of way. rule: m7-space-battle §7.10</summary>
+    private static bool Rashly(Search s) => s.Best is null or { Rash: true };
+    private static bool Crossed(Search s) => s.Q.Movers.Any(o => !o.Standing && GoesFirst(o, s));
 
     /// <summary>What is still to fly of the best flight found.</summary>
     private static long Cost(Search s) => s.Best!.Cost - (s.Q.Tick - s.Best.Plan.Start);
@@ -984,19 +1005,24 @@ internal sealed class Planner
 
     /// <summary>
     /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, and
-    /// one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
+    /// one without engines cannot brake. A ship on its way to a place keeps clear of the way of every bigger friend, which has the right of way, until nothing else is left.
+    /// A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
     private static IReadOnlyList<Mover> Movers(Search s)
     {
         IEnumerable<Mover> all = s.Q.Movers;
         if (s.Q.Stern.Kind == PostKind.Closing && s.Target is { } hunted) all = all.Where(o => o.Id != hunted.Id);
         else if (!s.Bold) return s.Q.Movers;
+        if (s.Bold && s.Q.Plain && !s.Yields && !s.Rash) return all.Where(o => o.Standing || o.Drifts || GoesFirst(o, s)).ToList();
         return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
     }
-    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && o.Friend && o.Class.LengthMm > s.Q.Class.LengthMm;
+    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && GoesFirst(o, s);
+
+    /// <summary>Of two friends the longer one has the right of way. rule: m7-space-battle §7.10</summary>
+    private static bool GoesFirst(Mover o, Search s) => o.Friend && o.Class.LengthMm > s.Q.Class.LengthMm;
 
     /// <summary>The longest flight that could still beat the best one.</summary>
-    private long Limit(Search s) => s.Best == null ? Math.Min(LongestFlight, s.NotAfter - s.Q.Tick)
+    private long Limit(Search s) => s.Best == null || s.Best.Rash && !s.Rash ? Math.Min(LongestFlight, s.NotAfter - s.Q.Tick)
         : s.Bold && !s.Best.Plan.Bold ? Cost(s) * BoldPercent / 100
         : !s.Bold && s.Best.Plan.Bold ? Cost(s) * 100 / BoldPercent
         : s.Fresh ? s.Best.Cost * 100L / (100 - _p.TieTicksPercent) + 1
@@ -1008,11 +1034,19 @@ internal sealed class Planner
     /// </summary>
     private bool Better(Search s, int cost, int burns, long slowest, long way)
     {
-        if (s.Best is not { } b) return true;
+        if (s.Best is not { } b || b.Rash && !s.Rash) return true;
         if (!s.Fresh || s.Bold != b.Plan.Bold) return cost < Limit(s);
         bool tie = Math.Abs((long)cost - b.Cost) * 100 <= (long)Math.Min(cost, b.Cost) * _p.TieTicksPercent;
         bool calmer = burns != b.Burns ? burns < b.Burns : slowest / 100_000 != b.Slowest / 100_000 ? slowest > b.Slowest : way < b.Way;
         return tie ? calmer : cost < b.Cost;
+    }
+
+    /// <summary>How long the ship just stands while it lets somebody pass: it hardly moves, and its nose does not swing. rule: m7-space-battle §7.5</summary>
+    private static int Idles(SpaceClass c, Frame[] f)
+    {
+        int n = 0;
+        for (int k = 1; k < f.Length; k++) if (f[k].M.Speed * 20 < c.TopSpeed && Math.Abs(f[k].M.W) * 10L < SpaceMath.Degree) n++;
+        return n;
     }
 
     /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks. rule: m7-space-battle §7.10</summary>
@@ -1093,6 +1127,7 @@ internal sealed class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
+        if (q.Plain && kind == PlanKind.GiveWay && before is { } waits) cost += Math.Max(0, Idles(c, waits.F) - IdleTicks) * IdleCosts;
         if (!Better(s, cost, burns, slowest, way)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
@@ -1118,8 +1153,8 @@ internal sealed class Planner
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = last, Astern = style.Astern, Kind = kind,
             GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
-            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
-        }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
+            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { Rash = s.Rash, From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
+        }, cost, burns, slowest, way) { Side = s.Attack.PassSide, Rash = s.Rash };
         s.Fresh = true;
         return true;
     }
