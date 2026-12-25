@@ -10,7 +10,7 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 public sealed class CampaignFight
 {
-    /// <summary>So many squadrons of a side are in the battle at once; the others stay aboard, or on the ground. DEFAULT. rule: m7-campaign-battles §More than eight</summary>
+    /// <summary>So many squadrons of a side are in the battle at once; the others wait aboard, or stay on the ground. DEFAULT. rule: m7-campaign-battles §More than eight</summary>
     public const int MostSquadrons = 24;
     /// <summary>A side worth less than this share of the other is not going to fight: its ships leave at once, as with <see cref="NewBattleParams.RetreatThreshold"/>. DEFAULT. rule: m7-campaign-battles §Who runs</summary>
     private const int RunsPercent = 33;
@@ -37,32 +37,40 @@ public sealed class CampaignFight
     public static CampaignFight Of(CampaignForce force, CampaignPlaces places)
     {
         var data = places.Data;
-        var ships = new[] { Starts(force, 0, data), Starts(force, 1, data) };
+        var all = new[] { InOrder(force, 0, data), InOrder(force, 1, data) };
+        var ships = all.Select(s => s.Take(SpaceFleet.MostShips).ToList()).ToArray(); // the others come when there is room for them
         if (ships.Any(s => s.Count == 0)) throw new ArgumentException($"{force.System}: a battle needs ships on both sides.");
-        var aboard = ships.SelectMany(s => Aboard(force, s, data)).ToDictionary(a => a.Ship.ObjectId, a => a.Squadrons); // lookup only
-        var based = new[] { Based(force, 0, aboard, data), Based(force, 1, aboard, data) };
-        SpaceFleet Fleet(int side) => new(ships[side].Select(u => new FleetShip(u.Class.Name)
+        var aboard = all.SelectMany(s => s).ToDictionary(s => s.ObjectId, s => Aboard(force, s, data)); // lookup only
+        var based = new[] { Based(force, 0, ships[0], aboard, data), Based(force, 1, ships[1], aboard, data) };
+        SpaceFleet Fleet(int side) => new(ships[side].Select(Whole).ToImmutableArray()) { Leadership = force.Leadership[side] };
+        FleetShip Whole(BattleUnit u) => new(u.Class.Name)
         {
             HullMilli = (long)(u.Hull * data[u.Class.Name].HullMilli / u.HullMax),
-            Hits = Enumerable.Range(0, KnownHits).Select(i => force.Trapped[side] && i == (int)SpaceSystem.Jump ? SpaceDamage.Broken : u.Hits[i]).ToImmutableArray(),
+            Hits = Enumerable.Range(0, KnownHits).Select(i => force.Trapped[(int)u.Side] && i == (int)SpaceSystem.Jump ? SpaceDamage.Broken : u.Hits[i]).ToImmutableArray(),
             Squadrons = aboard[u.ObjectId].Select(q => q.Class.Name).ToImmutableArray(),
-        }).ToImmutableArray()) { Leadership = force.Leadership[side] };
+        };
         // the first fleet stands at the near end of the place, or it hunts
         int first = force.Hunted >= 0 ? 1 - force.Hunted : force.Defender >= 0 ? force.Defender : 0;
         int attacker = force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
         var scene = Placed(places, force, Fleet(first), Fleet(1 - first), attacker);
-        if (force.Hunted >= 0) scene = scene with { HotSide = force.Hunted };
+        scene = scene with { MostSquadrons = MostSquadrons, HotSide = force.Hunted };
+        // the numbers of the battle: ships of the first fleet, then of the other, then those that wait, in the same order; squadrons ship by ship, then those of the planet
+        var order = ships[first].Concat(ships[1 - first]).ToList();
+        foreach (int side in new[] { first, 1 - first })
+        {
+            var waits = all[side].Skip(SpaceFleet.MostShips).Where(u => !u.Elusive).ToList(); // whoever is to leave does not come first
+            if (waits.Count > 0) scene = scene.WithReserve(side, waits.Select(Whole), data);
+            order.AddRange(waits);
+        }
         for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data);
-        // the numbers of the battle: ships of the first fleet, then of the other; squadrons ship by ship, then those of the planet
-        var order = ships[first].Concat(ships[1 - first]).ToImmutableArray();
-        return new CampaignFight(force, data, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
+        return new CampaignFight(force, data, scene, order.ToImmutableArray(), order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
     }
 
     // ---- who starts. rule: m7-campaign-battles §More than eight
 
-    /// <summary>The strongest first, as hurt as they are; troop ships only where there are not enough others.</summary>
-    private static List<BattleUnit> Starts(CampaignForce force, int side, SpaceData data) =>
-        Flying(force, side, data).OrderBy(u => IsTransport(data[u.Class.Name])).ThenByDescending(u => Worth(u, data)).ThenBy(u => u.ObjectId).Take(SpaceFleet.MostShips).ToList();
+    /// <summary>The strongest first, as hurt as they are, troop ships last: the first eight start, the others come out of the Deep in this order.</summary>
+    private static List<BattleUnit> InOrder(CampaignForce force, int side, SpaceData data) =>
+        Flying(force, side, data).OrderBy(u => IsTransport(data[u.Class.Name])).ThenByDescending(u => Worth(u, data)).ThenBy(u => u.ObjectId).ToList();
     private static IEnumerable<BattleUnit> Of(CampaignForce force, int side, bool ships) => force.Units.Where(u => (int)u.Side == side && u.IsCapital == ships);
     /// <summary>The ships of a side that can be on the field. The harvester never is: it has no weapon, its guard fights for it. rule: m7-campaign-battles §The harvester</summary>
     private static IEnumerable<BattleUnit> Flying(CampaignForce force, int side, SpaceData data) => Of(force, side, true).Where(u => data.Has(u.Class.Name));
@@ -71,22 +79,14 @@ public sealed class CampaignFight
     private static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
     private static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
 
-    /// <summary>Which squadrons each of these ships brings: the strongest ships theirs first, by id, as many as it has room for.</summary>
-    private static List<(BattleUnit Ship, List<BattleUnit> Squadrons)> Aboard(CampaignForce force, List<BattleUnit> ships, SpaceData data)
-    {
-        int room = MostSquadrons;
-        var all = new List<(BattleUnit, List<BattleUnit>)>();
-        foreach (var s in ships)
-        {
-            var own = force.Units.Where(u => !u.IsCapital && u.Carrier == s.ObjectId).OrderBy(u => u.ObjectId).Take(Math.Min(room, data[s.Class.Name].Hangar)).ToList();
-            room -= own.Count; all.Add((s, own));
-        }
-        return all;
-    }
+    /// <summary>The squadrons that this ship brings, by id, as many as it has room for.</summary>
+    private static List<BattleUnit> Aboard(CampaignForce force, BattleUnit ship, SpaceData data) =>
+        force.Units.Where(u => !u.IsCapital && u.Carrier == ship.ObjectId).OrderBy(u => u.ObjectId).Take(data[ship.Class.Name].Hangar).ToList();
 
-    /// <summary>The squadrons of the planet that go up with their ships, and those of the harvester. rule: m7-campaign-battles §Who stands where</summary>
-    private static List<BattleUnit> Based(CampaignForce force, int side, Dictionary<int, List<BattleUnit>> aboard, SpaceData data) =>
-        Of(force, side, false).Where(u => u.Carrier == 0 || !aboard.ContainsKey(u.Carrier) && force.Units.Any(c => c.ObjectId == u.Carrier && !data.Has(c.Class.Name))).OrderBy(u => u.ObjectId).Take(MostSquadrons - Of(force, side, true).Sum(s => aboard.TryGetValue(s.ObjectId, out var own) ? own.Count : 0)).ToList();
+    /// <summary>The squadrons of the planet that go up with the ships that start, and those of the harvester, as many as there is room for beside those. rule: m7-campaign-battles §Who stands where</summary>
+    private static List<BattleUnit> Based(CampaignForce force, int side, List<BattleUnit> start, Dictionary<int, List<BattleUnit>> aboard, SpaceData data) =>
+        Of(force, side, false).Where(u => u.Carrier == 0 || !aboard.ContainsKey(u.Carrier) && force.Units.Any(c => c.ObjectId == u.Carrier && !data.Has(c.Class.Name)))
+            .OrderBy(u => u.ObjectId).Take(Math.Max(0, MostSquadrons - start.Sum(s => aboard[s.ObjectId].Count))).ToList();
 
     // ---- where they start. rule: m7-campaign-battles §Who stands where, §The chase
 
@@ -145,12 +145,13 @@ public sealed class CampaignFight
     {
         int end = (ended.Result ?? throw new InvalidOperationException("The battle is not over.")).Tick / TicksPerSecond;
         var after = new SortedDictionary<int, UnitAfter>();
-        for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end);
-        // the ships that did not come into the battle do as the others: where all of those are gone, they are gone too, unless nobody got away
+        for (int i = 0; i < _ships.Length; i++) if (ended.Ships[i].Fate != ShipFate.Waiting) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end);
+        // the ships that did not come out of the Deep do as the others: where all of those are gone, they are gone too, unless nobody got away; and whoever is to leave leaves
+        var came = _ships.Where(s => after.ContainsKey(s.ObjectId)).Select(s => (s.Side, After: after[s.ObjectId])).ToList();
         foreach (var u in Force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
         {
-            var own = _ships.Where(s => s.Side == u.Side).Select(s => after[s.ObjectId]).ToList();
-            after[u.ObjectId] = Whole(u, own.All(a => a.Loss != null || a.Left) && own.Any(a => a.Left), u.Carrier, end);
+            var own = came.Where(s => s.Side == u.Side).Select(s => s.After).ToList();
+            after[u.ObjectId] = Whole(u, u.Elusive && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken || own.All(a => a.Loss != null || a.Left) && own.Any(a => a.Left), u.Carrier, end);
         }
         var lost = Enumerable.Range(0, _squadrons.Length).Where(i => ended.Fighters[i].Fate == ShipFate.Destroyed).ToDictionary(i => _squadrons[i].ObjectId, i => ended.Fighters[i].Tally.GoneAt / TicksPerSecond); // lookup only
         return Settled(Force, Data, after, lost, end);

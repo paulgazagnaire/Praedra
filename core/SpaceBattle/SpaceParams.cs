@@ -256,6 +256,9 @@ public sealed record SpaceParams
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
     public int WingGoInPercent { get; init; } = 10;
     public int WingTurnBackPercent { get; init; } = 50;
+    /// <summary>So long after a ship is lost or gone the next one of its side comes out of the Deep, and with no enemy so near to it where there is a choice. rule: m7-space-battle §32</summary>
+    public int ReliefTicks { get; init; } = 200;
+    public int ReliefFarM { get; init; } = 3000;
     /// <summary>Below this share of its hull a squadron breaks its attack off and goes home; 0 = only one without an order does. rule: m7-space-battle §14.6</summary>
     public int WingHomePercent { get; init; } = 50;
     /// <summary>The ring it flies round a place. DEFAULT. rule: m7-space-battle §14.5</summary>

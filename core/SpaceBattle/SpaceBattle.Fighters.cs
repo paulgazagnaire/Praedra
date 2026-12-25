@@ -81,6 +81,7 @@ public sealed partial class SpaceBattle
             if (!aboard) { m.VX = SpaceMath.Scale(v, SpaceMath.Sin(m.H)); m.VY = SpaceMath.Scale(v, SpaceMath.Cos(m.H)); }
             all[i] = Whole(scene.Ships.Length + i, c, m);
             all[i].Squadron = new SquadronState { Carrier = q.Carrier, State = aboard ? FighterState.Aboard : FighterState.Flying, Torpedoes = kind.Torpedoes };
+            all[i].InDeep = all[i].Gone = aboard && (scene.Ships[q.Carrier].Waits || scene.MostSquadrons > 0 && all.Take(i).Count(f => !f.Gone && f.Side == c.Side) >= scene.MostSquadrons);
         }
         return all;
     }
@@ -528,6 +529,7 @@ public sealed partial class SpaceBattle
     /// <summary>The carrier is gone: those aboard are lost with it. rule: m7-space-battle §14.3</summary>
     private void LoseHangar(SpaceShip s)
     {
+        WithItsHangar(s);
         foreach (var f in _fighters)
             if (!f.Gone && f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.LastBy = s.LastBy; Die(f); }
     }

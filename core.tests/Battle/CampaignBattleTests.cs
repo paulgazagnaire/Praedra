@@ -75,21 +75,61 @@ public class CampaignBattleTests
         Assert.NotEqual(BattleOutcome.Victorious, result.CollectiveOutcome);
     }
 
-    // m7-campaign-battles CB4: the eight strongest start, as hurt as they are, and no troop ship among them; the others do as the rest of their side
+    /// <summary>Who is on the field at the start, by the numbers of the campaign.</summary>
+    private static List<int> Start(CampaignFight fight, Side side) => fight.Ships.Where((u, i) => u.Side == side && !fight.Scene.Ships[i].Waits).Select(u => u.ObjectId).ToList();
+
+    // m7-campaign-battles CB4: the eight strongest start, as hurt as they are, and no troop ship among them; the others wait, strongest first and the troop ship last, and do as the rest of their side when
+    // they never came
     [Fact]
     public void CB4_TheEightStrongestStart()
     {
         var weak = Unit("Mandate", 0, 0.05); var bond = Unit("Bond"); var writs = Enumerable.Range(0, 3).Select(_ => Unit("Writ")).ToArray();
         var big = Enumerable.Range(0, 6).Select(_ => Unit("Mandate")).ToArray();
         var fight = CampaignFight.Of(Force(big.Concat(writs).Append(bond).Append(weak).Append(Unit("Mule")).ToArray()), Places);
-        var hand = fight.Ships.Where(u => u.Side == Side.Hand).Select(u => u.ObjectId).ToList();
+        var hand = Start(fight, Side.Hand);
         Assert.Equal(8, hand.Count);
+        Assert.Equal(new[] { weak.ObjectId, bond.ObjectId }, fight.Ships.Where((_, i) => fight.Scene.Ships[i].Waits).Select(u => u.ObjectId).Skip(1));
         Assert.All(big, u => Assert.Contains(u.ObjectId, hand));
         Assert.DoesNotContain(bond.ObjectId, hand); Assert.DoesNotContain(weak.ObjectId, hand);
         var outcome = fight.Outcome(fight.Fight(AdmiralGrade.Easy));
         Assert.All(outcome.Units.Items.Where(u => u.Unit == bond.ObjectId || u.Unit == weak.ObjectId), u => Assert.Equal((false, null), (u.Left, u.Loss)));
         // with fewer than eight others the troop ship is in it
-        Assert.Contains(bond.ObjectId, CampaignFight.Of(Force(big[0], bond, Unit("Mule")), Places).Ships.Select(u => u.ObjectId));
+        Assert.Contains(bond.ObjectId, Start(CampaignFight.Of(Force(big[0], bond, Unit("Mule")), Places), Side.Hand));
+    }
+
+    // m7-campaign-battles CB19: when one of the eight is lost the next one comes in its place, with its damage and its squadrons, and what becomes of it comes back; of those that never came nobody is hurt
+    [Fact]
+    public void CB19_TheRestComesOutOfTheDeep()
+    {
+        var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ark = Unit("Ark", 0, 0.5); var ox = Unit("Ox", ark.ObjectId); var last = Unit("Mule");
+        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Concat(Enumerable.Range(0, 4).Select(_ => Unit("Mandate"))).ToArray());
+        var fight = CampaignFight.Of(force, Places);
+        // the Ark is worth more than a Dodger even with half its hull, so it starts and one of them waits
+        Assert.Contains(ark.ObjectId, Start(fight, Side.Collective));
+        int waits = fight.Scene.Ships.Select((s, i) => (s, i)).First(x => x.s.Waits).i;
+        Assert.Equal((dodgers[7].ObjectId, true), (fight.Ships[waits].ObjectId, fight.Scene.Ships[^1].Waits));
+        var b = fight.Fight(AdmiralGrade.Hard);
+        Assert.NotEqual(ShipFate.Waiting, b.Ships[waits].Fate);
+        var outcome = fight.Outcome(b);
+        Assert.True(outcome.Fits(force));
+        for (int i = 0; i < fight.Ships.Count; i++)
+        {
+            var after = outcome.Units.Items.Single(a => a.Unit == fight.Ships[i].ObjectId);
+            Assert.Equal(b.Ships[i].Fate == ShipFate.Destroyed, after.Loss == UnitLossReason.Combat);
+            if (b.Ships[i].Fate == ShipFate.Waiting) Assert.Equal((int)fight.Ships[i].Hull, after.Hull);
+        }
+    }
+
+    // m7-campaign-battles CB20: a waiting ship that is set to leave never comes on the field: it is gone with those that left, though its side stays
+    [Fact]
+    public void CB20_WhoIsToLeaveDoesNotComeFirst()
+    {
+        var shy = Unit("Mule"); shy.Elusive = true;
+        var fight = CampaignFight.Of(Force(Enumerable.Range(0, 8).Select(_ => Unit("Rake")).Append(shy).Append(Unit("Bond")).ToArray()), Places);
+        Assert.DoesNotContain(shy.ObjectId, fight.Ships.Select(u => u.ObjectId));
+        var after = fight.Outcome(fight.Fight(AdmiralGrade.Easy)).Units.Items;
+        Assert.Equal((true, null), after.Where(a => a.Unit == shy.ObjectId).Select(a => (a.Left, a.Loss)).Single());
+        Assert.Contains(after, a => a is { Left: false, Loss: null } && a.Unit != shy.ObjectId);
     }
 
     // m7-campaign-battles CB5: who was there first stands at the near end; nobody attacks when both came today; the planet's squadrons fly with their ships and go down again

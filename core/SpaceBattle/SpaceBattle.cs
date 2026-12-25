@@ -146,12 +146,14 @@ public sealed partial class SpaceShip
     /// <summary>It is no longer in the battle.</summary>
     /// <summary>It is not on the field any more: destroyed, or left.</summary>
     public bool Gone { get; internal set; }
+    /// <summary>It is not on the field yet: it waits in the Deep until there is room for it, and so do the squadrons aboard. rule: m7-space-battle §32</summary>
+    public bool InDeep { get; internal set; }
     /// <summary>The sides that saw it go, as bits. rule: m7-space-battle §28.4</summary>
     internal int GoneFor;
     public bool Left { get; internal set; }
     internal bool GotAway;          // its side had lost, and it was still there
     /// <summary>rule: m7-space-battle §19.5</summary>
-    public ShipFate Fate => Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
+    public ShipFate Fate => InDeep ? ShipFate.Waiting : Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
     /// <summary>The ship or squadron whose shell destroyed it, or -1. It says so whoever saw it: for the account of a battle that is over.</summary>
     public int DestroyedBy => Fate == ShipFate.Destroyed ? LastBy : -1;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
@@ -271,6 +273,7 @@ public sealed partial class SpaceBattle
         {
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
             Hurt(_ships[i], scene.Ships[i]);
+            _ships[i].InDeep = _ships[i].Gone = scene.Ships[i].Waits;
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
         _fighters = Muster(scene, data);
@@ -288,8 +291,9 @@ public sealed partial class SpaceBattle
             var c = data[scene.Ships[i].Class];
             at[i] = new Motion { X = scene.Ships[i].X * 1000, Y = scene.Ships[i].Y * 1000, H = scene.Ships[i].Heading };
             if (scene.Ships[i].FullSpeed) Flight.Start(c, ref at[i]);
+            if (scene.Ships[i].Waits) continue;
             if (!Clear(scene, c, at[i])) return $"Ship {i} starts in a rock's room or off the field.";
-            for (int j = 0; j < i; j++) if (Apart(at[i], at[j]) < data.Params.ClearMm(c, data[scene.Ships[j].Class])) return $"Ships {j} and {i} start inside each other's clear space.";
+            for (int j = 0; j < i; j++) if (!scene.Ships[j].Waits && Apart(at[i], at[j]) < data.Params.ClearMm(c, data[scene.Ships[j].Class])) return $"Ships {j} and {i} start inside each other's clear space.";
         }
         return null;
     }
@@ -391,6 +395,7 @@ public sealed partial class SpaceBattle
                 if (!p.OnlyStops && p != s.Waits && Unfinished(s)) MakePlan(s, PlanReason.Onward); // it rests on a waypoint and has no way on yet
                 else if (s.ShutBy < 0) s.WaitsFor = null; // it let somebody pass on the way and is there now: nobody holds it up any more. rule: m7-space-battle §7.9 (QA-196)
             }
+        Relieve();
         Look();
         if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
         Beams();

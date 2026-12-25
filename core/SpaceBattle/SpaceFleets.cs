@@ -56,6 +56,8 @@ public sealed partial record SpaceScene
     public bool IsWide => Ground?.IsWide == true;
     /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
     public int HotSide { get; init; } = -1;
+    /// <summary>So many squadrons of a side are in the battle at once, the others wait aboard their ships; 0 = all of them are in it. rule: m7-space-battle §32.6</summary>
+    public int MostSquadrons { get; init; }
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
     /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
@@ -148,6 +150,13 @@ public sealed partial record SpaceScene
                 return well ? behind >= RearWellM * 1000 && SpaceMath.Length(gun.X - s.X, gun.Y - s.Y) <= RearNearM * 1000 : behind > 0;
             });
         }
+    }
+
+    /// <summary>These ships of a side wait in the Deep, the first one comes first. Their numbers come after those of all that start. rule: m7-space-battle §32.1</summary>
+    public SpaceScene WithReserve(int side, IEnumerable<FleetShip> ships, SpaceData data)
+    {
+        int heading = Ships.First(s => data[s.Class].Side == side).Heading;
+        return this with { Ships = Ships.AddRange(ships.Select(s => new SpaceStart(s.Class, 0, 0, heading) { HullMilli = s.HullMilli, Hits = s.Hits, Squadrons = s.Squadrons, Waits = true })) };
     }
 
     /// <summary>The place, with nobody in it yet.</summary>

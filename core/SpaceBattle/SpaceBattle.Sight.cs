@@ -75,7 +75,7 @@ public sealed partial class SpaceBattle
         {
             // everybody has seen where the others came out of the Deep; only the defender of a place was there before: its attackers have to find it. In a chase everybody knows it. rule: m7-space-battle §13.6
             // Who comes for a ship in its dock knows the dock. rule: m7-space-battle §31.8
-            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || (fog && Scene.Attacker == side && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || x.InDeep || (fog && Scene.Attacker == side && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
             foreach (var x in _units)
             {
                 if (x.Gone) continue;
@@ -163,6 +163,7 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
             foreach (var t in _ships)
                 if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
+        for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && CanHurt(s, t, false)))) _couldHurt[side] = _couldMeet = Tick; // it comes. rule: m7-space-battle §32.4
         for (int side = 0; side < 2; side++) if (Strikes(side)) _couldHurt[side] = _couldMeet = Tick; // squadrons get to anybody. rule: m7-space-battle §14.11
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
         if (helpless != Helpless)
@@ -224,7 +225,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
-    private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side);
+    private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side) || Reserve(side).Any() && !GaveUp(side);
 
     /// <summary>It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. rule: m7-space-battle §14.11</summary>
     private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && s.Shield == 0);

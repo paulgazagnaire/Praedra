@@ -522,7 +522,7 @@ public sealed partial class SpaceBattle
             if (f != s && !f.Gone && f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s) || by?.Side == f.Side)) OrderOver(f, "gone", s);
         DropOrder(s);
         s.Gone = true; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
-        if (s.Squadron == null) LoseHangar(s);
+        if (s.Squadron == null) { LoseHangar(s); MakesRoom(s); }
     }
 
     private int ShieldPause => Data.Params.VolleyFire ? Data.Params.ShieldPauseVolleyTicks : Data.Params.ShieldPauseTicks;
@@ -550,7 +550,7 @@ public sealed partial class SpaceBattle
     /// <summary>The part of the state number that sight and guns add. rule: m7-space-battle §17.1</summary>
     private void AddFight(ref StateMark h, SpaceShip s)
     {
-        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
+        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.InDeep ? 3 : s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
         h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0) + (s.StaysQuiet ? 64 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);

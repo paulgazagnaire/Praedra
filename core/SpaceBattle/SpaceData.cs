@@ -245,6 +245,8 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
     public ImmutableArray<int> Hits { get; init; } = ImmutableArray<int>.Empty;
     /// <summary>The classes of the squadrons aboard. rule: m7-space-battle §20.3</summary>
     public ImmutableArray<string> Squadrons { get; init; } = ImmutableArray<string>.Empty;
+    /// <summary>It is not there at the start: it comes when there is room for it, the first of them first, and its place means nothing. rule: m7-space-battle §32.1</summary>
+    public bool Waits { get; init; }
 }
 
 /// <summary>
