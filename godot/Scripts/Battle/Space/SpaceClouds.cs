@@ -67,7 +67,12 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public int Seed { get; init; }
 
     public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Tops.SequenceEqual(o.Tops) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Tops = o.Tops, Stars = o.Stars } == o;
-    public CloudLook Wide() { const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (r.X * P, r.Z * P, r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = s.X * P, Z = s.Z * P, Reach = s.Reach * S }).ToArray() }; }
+    /// <summary>The same cloud in the field of an Edict: the middle of its rounds goes farther out and it grows as one body round that, as the rules move it. rule: m7-space-battle §20.2</summary>
+    public CloudLook Wide()
+    {
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; float x = (Rounds.Min(r => r.X - r.R) + Rounds.Max(r => r.X + r.R)) / 2, z = (Rounds.Min(r => r.Z - r.R) + Rounds.Max(r => r.Z + r.R)) / 2; float X(float v) => x * P + (v - x) * S; float Z(float v) => z * P + (v - z) * S;
+        (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (X(r.X), Z(r.Z), r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = X(s.X), Z = Z(s.Z), Reach = s.Reach * S }).ToArray() };
+    }
     /// <summary>With the colours it does not name taken from the gas it stands in.</summary>
     internal CloudLook In(GasLook gas) { gas ??= new(); var c = gas.Middle.Lerp(gas.Bright, 0.72f); return this with { Lit = Lit ?? c * 4.2f + Vector3.One * 0.015f, Edge = Edge ?? c * 2.6f, Body = Body ?? c * 0.62f, Deep = Deep ?? c * 0.16f }; }
 }

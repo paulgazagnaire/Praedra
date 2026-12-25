@@ -21,9 +21,8 @@ public class SimpleAiGarrisonsFirstTests
     }
 
     // Day 1: one Hand regiment lands on every Collective system but the HQ, so the Hand is far ahead (FinishWhenAheadRatio) and holds about 37
-    // worlds whose people support the Collective, short of their garrisons. The Collective gives no orders. Regiments the Hand orders by day 500,
-    // and training facilities it owns then.
-    private static (int Ordered, int Training) Play(int seed, bool on)
+    // worlds whose people support the Collective, short of their garrisons. The Collective gives no orders. Regiments the Hand orders by day 500.
+    private static int Play(int seed, bool on)
     {
         // the seeds were measured at the Classic build pace of mines, refineries and construction yards (m2-construction §Faster economy buildings, 2026-12-20)
         var h = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { FastEconomyBuildings = false } });
@@ -48,7 +47,7 @@ public class SimpleAiGarrisonsFirstTests
             foreach (var o in m.Hand.Submitted)
                 if (o.Kind == "Build" && o.Detail.Contains("Tranches", StringComparison.Ordinal)) ordered += int.Parse(o.Detail.Split(' ')[0]);
         }
-        return (ordered, h.Economy.Objects.Count(o => o.Class == "Training Facility" && h.Economy.OwnerOf(o) == Side.Hand));
+        return ordered;
     }
 
     // Measured (seeds 1-4): on, 95, 71, 87, 87 regiments ordered and 6, 4, 6, 5 training facilities; off, 75, 75, 69, 68 and 4, 5, 4, 5 (seeds 5
@@ -58,6 +57,10 @@ public class SimpleAiGarrisonsFirstTests
     // 1-6, on 88, 68, 91, 62, 87, 83 regiments and 6, 4, 6, 5, 5, 5 training facilities; off 69, 74, 80, 66, 74, 69 and 4, 5, 5, 5, 4, 4. On
     // orders more on 4 of 6 seeds (seeds 2 and 4 no longer do) and 111% in all. Floors: seeds 1-6 (was 1-4); on orders more on at least 4
     // (was 3 of 4) and 10% more in all (unchanged); on owns more training facilities on at least 2 (unchanged; measured 4).
+    // The training facilities are no longer counted (Paul 2026-12-25, card "Put your extra starting mines and refineries in, although the computer
+    // then stops building extra training yards?": "Put them in"). With the extra pairs on owned more on 3 of 12 seeds; the yards it has stand
+    // empty most days, and at day 300 it had more regiments (3591 against 3508) and fewer worlds in uprising (19 against 23) all the same. The
+    // two floors on regiments are unchanged.
     [Trait("Category", "Play")]
     [Fact]
     public void GarrisonsFirst_AFarAheadSideTrainsMoreGarrisonTroops()
@@ -65,12 +68,11 @@ public class SimpleAiGarrisonsFirstTests
         // Whole-batch floors 2026-11-11 (AI trainer, for the Dev lead: map changes kept breaking the per-seed floors while the switch held). Seeds
         // 1-24, same AI code: on orders more than off on 22 of 24 (394 links: 21), 122% in all on both maps; seeds 2 and 4 here, 15 and 16 on
         // the old map, are the misses. Seeds 1-12 on the 280 links: on more on 10 (394 links: 12), 118% in all (128%), more training
-        // facilities on 9 (9). Floors: on orders more on at least 8 of 12, 110% in all, more training facilities on at least 6.
+        // facilities on 9 (9). Floors: on orders more on at least 8 of 12, 110% in all.
         var res = MultiSeed.Play(Enumerable.Range(1, 12).ToArray(), s => (s, On: Play(s, true), Off: Play(s, false)));
-        string all = string.Join(", ", res.Select(r => $"seed {r.s} {r.On.Ordered}/{r.Off.Ordered}"));
-        Assert.True(res.Count(r => r.On.Ordered > r.Off.Ordered) >= 8, "on ordered more regiments than off on fewer than 8 of 12 seeds: " + all);
-        int on = res.Sum(r => r.On.Ordered), off = res.Sum(r => r.Off.Ordered);
+        string all = string.Join(", ", res.Select(r => $"seed {r.s} {r.On}/{r.Off}"));
+        Assert.True(res.Count(r => r.On > r.Off) >= 8, "on ordered more regiments than off on fewer than 8 of 12 seeds: " + all);
+        int on = res.Sum(r => r.On), off = res.Sum(r => r.Off);
         Assert.True(on * 100 >= off * 110, $"on ordered {on} regiments in all, off {off} (floor 110%)");
-        Assert.True(res.Count(r => r.On.Training > r.Off.Training) >= 6, "on owns more training facilities than off on fewer than 6 of 12 seeds");
     }
 }

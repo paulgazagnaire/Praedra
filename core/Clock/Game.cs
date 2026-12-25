@@ -135,9 +135,11 @@ public sealed class Game
         "7",   // Day becomes K + 1
     };
 
-    private readonly Dictionary<string, List<Action<StepContext>>> _hooks = new();
+    private sealed record Hook(Action<StepContext> Run, Func<StepContext, bool>? Waits);
+    private readonly Dictionary<string, List<Hook>> _hooks = new();
     // Looked up by order type, never iterated.
     private readonly Dictionary<Type, Func<StepContext, Order, OrderResult>> _handlers = new();
+    private readonly HashSet<Type> _answers = new(); // membership test only: the orders that answer a question of the day
     private readonly HashSet<string> _markersChanged = new(StringComparer.Ordinal); // membership test only, never iterated
     private readonly List<Order> _queue = new();
     private readonly List<GameEvent> _events = new();
@@ -186,12 +188,15 @@ public sealed class Game
     /// <summary>The audience mask of event <paramref name="index"/> (3 = both sides). Not part of a save, like the events.</summary>
     public int AudienceOf(int index) => _audience[index];
 
-    /// <summary>Add a hook to a work-list slot (steps 2-5.2 and 6.x). Hooks of one slot run in registration order.</summary>
-    public void RegisterHook(string slot, Action<StepContext> hook)
+    /// <summary>
+    /// Add a hook to a work-list slot (steps 2-5.2 and 6.x). Hooks of one slot run in registration order. When <paramref name="waits"/> says yes just before the hook would run, the Step
+    /// returns there (<see cref="Waits"/>) and the next Step goes on with this hook, without asking again. rule: m7-campaign-battles §How the day waits
+    /// </summary>
+    public void RegisterHook(string slot, Action<StepContext> hook, Func<StepContext, bool>? waits = null)
     {
         if (!WorkList.Contains(slot) || slot is "1" or "7") throw new ArgumentException($"No hook slot '{slot}'");
         if (!_hooks.TryGetValue(slot, out var list)) _hooks[slot] = list = new();
-        list.Add(hook);
+        list.Add(new Hook(hook, waits));
     }
 
     /// <summary>
@@ -199,10 +204,13 @@ public sealed class Game
     /// that moment and either rejects it (changing nothing) or applies it and returns the event to raise.
     /// rule: m1-clock-and-orders §Order of work, step 1; §Orders in (rejection never changes any state).
     /// </summary>
-    public void RegisterOrderHandler<TOrder>(Func<StepContext, TOrder, OrderResult> handler) where TOrder : Order
+    /// <param name="answers">The order answers what the day waits for: it is taken when the day goes on, not the next morning. In a queue that is played again it comes with the orders of the
+    /// morning, so it may change nothing before the hook that waits. rule: m7-campaign-battles §How the day waits</param>
+    public void RegisterOrderHandler<TOrder>(Func<StepContext, TOrder, OrderResult> handler, bool answers = false) where TOrder : Order
     {
         if (!_handlers.TryAdd(typeof(TOrder), (ctx, o) => handler(ctx, (TOrder)o)))
             throw new ArgumentException($"A handler for {typeof(TOrder).Name} is already registered");
+        if (answers) _answers.Add(typeof(TOrder));
     }
 
     /// <summary>Queue an order; the core numbers it. It is validated later, in step 1. rule: §Orders in</summary>
@@ -260,17 +268,42 @@ public sealed class Game
         foreach (var t in _tickStart) t(ctx);
     }
 
-    /// <summary>Advance exactly one day. rule: §The clock</summary>
+    private (StepContext Ctx, int Slot, int Hook)? _waits; // where the day stands still
+    /// <summary>The day stands still in the middle and waits for an answer: the next <see cref="Step"/> goes on from there. Never saved: the save of such a day is the one of its morning. rule: m7-campaign-battles §How the day waits</summary>
+    public bool Waits => _waits != null;
+
+    /// <summary>Advance exactly one day; or to the place where the day waits for an answer, and from there to its end. rule: §The clock</summary>
     public void Step()
     {
         if (IsOver) return; // rule: m5-setup-and-victory §Game over: no slot runs, Day does not change, no event
-        var ctx = new StepContext(this, Day);
-        foreach (var b in _stepBegin) b(ctx);
-        foreach (var slot in WorkList)
+        int slot = 0, hook = 0;
+        bool asked = _waits != null;
+        StepContext ctx;
+        if (_waits is { } at)
         {
-            if (slot == "1") { ProcessOrders(ctx); Settle(ctx); TickStart(ctx); }
-            else if (slot == "7") Day = ctx.Day + 1;
-            else if (_hooks.TryGetValue(slot, out var list)) { foreach (var h in list) h(ctx); Settle(ctx); }
+            (ctx, slot, hook) = at; _waits = null;
+            ProcessOrders(ctx, answersOnly: true);
+        }
+        else
+        {
+            ctx = new StepContext(this, Day);
+            foreach (var b in _stepBegin) b(ctx);
+        }
+        for (; slot < WorkList.Count; slot++, hook = 0)
+        {
+            string id = WorkList[slot];
+            if (id == "1") { ProcessOrders(ctx); Settle(ctx); TickStart(ctx); }
+            else if (id == "7") Day = ctx.Day + 1;
+            else if (_hooks.TryGetValue(id, out var list))
+            {
+                for (; hook < list.Count; hook++)
+                {
+                    if (!asked && list[hook].Waits?.Invoke(ctx) == true) { _waits = (ctx, slot, hook); return; }
+                    asked = false;
+                    list[hook].Run(ctx);
+                }
+                Settle(ctx);
+            }
         }
     }
 
@@ -280,14 +313,15 @@ public sealed class Game
     }
 
     // rule: m1-clock-and-orders §Order of work, step 1 (sorted by sequence; a rejection never changes state)
-    private void ProcessOrders(StepContext ctx)
+    private void ProcessOrders(StepContext ctx, bool answersOnly = false)
     {
-        var batch = _queue.OrderBy(o => o.Sequence).ToList();
-        _queue.Clear();
-        _markersChanged.Clear();
+        bool Now(Order o) => !answersOnly || _answers.Contains(o.GetType());
+        var batch = _queue.Where(Now).OrderBy(o => o.Sequence).ToList();
+        _queue.RemoveAll(Now);
+        if (!answersOnly) _markersChanged.Clear();
         foreach (var order in batch)
         {
-            TickStart(ctx);
+            if (!_answers.Contains(order.GetType())) TickStart(ctx); // an answer changes nothing yet, whenever it comes
             _currentOrder = order;
             var result = _handlers.TryGetValue(order.GetType(), out var handler)
                 ? handler(ctx, order)
