@@ -272,7 +272,7 @@ public partial class SpaceFilm
             foreach (var q in all) foreach (var b in q.Fired(_c.Clock)) Check("a burst is 5 to 7 dots", b.Dots is >= 5 and <= 7, $"{b.Dots}"); for (; first < all.Count && _c.Clock >= all[first].Since + 0.3f; first++) { var q = all[first]; float t = q.Since + 0.3f; var (bow, way) = made.Bow(t); var from = q.Way(t); Check("through the bow", (from - bow).Cross(way).Length() < 25 && Math.Abs((from - bow).Dot(way)) < 150 && q.Nose(t).Dot(way) > 0.98f, $"{q.Kind.Name}: {(from - bow).Cross(way).Length():0} m beside its middle, {(from - bow).Dot(way):0} m ahead of it"); }
         }
     }
-    IEnumerable<Vector2> Ringed(int ship) { var at = _c.Scene.Ships[ship].Flight.Place(_c.Clock); float r = _c.Scene.Ships[ship].Kind.Length * 0.6f; return Enumerable.Range(0, 72).SelectMany(i => new[] { 1, 0.5f, 0 }.Select(f => _c.Scene.Cam.UnprojectPosition(at + new Vector3(MathF.Cos(i * Mathf.Tau / 72), 0, MathF.Sin(i * Mathf.Tau / 72)) * (r * f)))); }
+    IEnumerable<Vector2> Ringed(int ship) { var at = _c.Scene.Ships[ship].Flight.Place(_c.Clock); float r = _c.Scene.Ships[ship].Long * 0.6f; return Enumerable.Range(0, 72).SelectMany(i => new[] { 1, 0.5f, 0 }.Select(f => _c.Scene.Cam.UnprojectPosition(at + new Vector3(MathF.Cos(i * Mathf.Tau / 72), 0, MathF.Sin(i * Mathf.Tau / 72)) * (r * f)))); }
     float Rim(Vector2 p) => Math.Min(Math.Min(p.X, p.Y), Math.Min(Size.X - p.X, Size.Y - p.Y));
 
     /// <summary>A ship dies where the camera does not look (59-played-again, point 2): its mark says so for eight seconds; a click on the mark or on the line of news brings the camera to the wreck. Four battles from `seed=N` on, those that the first death does not end.</summary>
@@ -311,7 +311,7 @@ public partial class SpaceFilm
             if (how[0] == 'n')
             {
                 lasts = took; string when = $"ours {ours:0.0} s, {string.Join(", ", foes.Select(f => $"{_c.Scene.Ships[f].Kind.Name} {whole[f]:0.0} s"))}"; GD.Print($"     {setup}: {when}, over after {took:0.0} s"); Check("the player's ships come first", ours is >= 0 and < 0.3f, when); Check("every enemy stands in the picture, whole", whole.Values.All(w => w > 0), when);
-                Check("the biggest one's place comes first", whole.Values.Min() == whole[foes.MaxBy(f => _c.Scene.Ships[f].Kind.Length)], when); Check("it takes 5 to 7 seconds", took is > 5 and < 7, $"{took:0.0} s");
+                Check("the biggest one's place comes first", whole.Values.Min() == whole[foes.MaxBy(f => _c.Scene.Ships[f].Long)], when); Check("it takes 5 to 7 seconds", took is > 5 and < 7, $"{took:0.0} s");
             }
             else Check($"{how}: over in 0.8 s", took < 0.8f, $"{took:0.00} s, {at:0.0} s after the start");
             yield return 0; yield return 0; home ??= (_c.Eye.Look, _c.Eye.Across); Check("the camera ends in the same place", _c.Eye.Look.DistanceTo(home.Value.Look) < 1 && Math.Abs(_c.Eye.Across - home.Value.Across) < 1, $"{how}: {_c.Eye.Look}, {_c.Eye.Across:0} m across instead of {home}"); Check("nothing else has happened", _c.Paused && View.Tick == 0 && _c.Given == 0 && !_c.Reading && _c.Chosen.SequenceEqual(chosen), $"{how}: tick {View.Tick}, {_c.Given} orders, chosen {string.Join(",", _c.Chosen)}, page {_c.Reading}");

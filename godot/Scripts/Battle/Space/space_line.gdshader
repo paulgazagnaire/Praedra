@@ -15,7 +15,7 @@ void vertex() {
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float pixel = length(at - CAMERA_POSITION_WORLD) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * screen_scale;
 	v_round = UV2; v_half = UV.y * 0.5 + 5.0; v_across = UV.x * v_half;
-	VERTEX += NORMAL * UV.x * v_half * pixel;
+	VERTEX += NORMAL * UV.x * v_half * pixel / length(MODEL_MATRIX[0].xyz); // the ring of a ship that is drawn smaller is scaled, its line is not
 }
 void fragment() {
 	float d = abs(v_across), w = v_half * 2.0 - 10.0, there = 1.0;

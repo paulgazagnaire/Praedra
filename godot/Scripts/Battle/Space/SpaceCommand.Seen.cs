@@ -16,7 +16,7 @@ public partial class SpaceCommand
     public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public bool Shows(Vector3 at) => Open(at);
     /// <summary>For the checks: the circle of a ship so long at this place is in the picture and under nothing that is written.</summary>
     public bool Holds(Vector3 at, float length) { float slant = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), w = length * RingWide / Pixel(); var half = new Vector2(w, w * slant); var box = new Rect2(Screen(at) - half, half * 2); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
-    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Kind.Length);
+    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long);
 
     /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
     IEnumerable<Rect2> Taken() => Places(false);
@@ -35,7 +35,7 @@ public partial class SpaceCommand
     /// <summary>Any part of its ring, or of what lies inside it, is in the picture and not under the list or the panel (64-played-a-third-time, point 4).</summary>
     public bool InPicture(int ship)
     {
-        var at = Lifted(ship); if (Shown(OnScreen(at))) return true; float r = _s.Ships[ship].Kind.Length * RingWide;
+        var at = Lifted(ship); if (Shown(OnScreen(at))) return true; float r = _s.Ships[ship].Long * RingWide;
         for (int i = 0; i < 72; i++) { float a = i * Mathf.Tau / 72; var way = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * r; if (Shown(OnScreen(at + way)) || i % 3 == 0 && Shown(OnScreen(at + way * 0.5f))) return true; } return false; // every five degrees: a sliver of the ring in the corner of the picture is enough
     }
     /// <summary>Where the ship is drawn: over the point the rules mean when it passes over a friend (order 124). Its ring, its marks and its lines are there too; goals stay on the plane.</summary>
@@ -150,7 +150,7 @@ public partial class SpaceCommand
         foreach (int ship in _closing.Keys.ToArray())
         {
             var s = _s.Ships[ship]; if (_view.Ship(ship) == null) { if (_closing[ship] >= 0) _closing.Remove(ship); continue; } if (_closing[ship] < 0) { if (_meets >= 0 || _real < _arrives || s.Shown < 0.3f || !InPicture(ship)) continue; _closing[ship] = _real; }
-            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock), s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
+            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock), s.Long * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
         }
     }
 
@@ -166,9 +166,9 @@ public partial class SpaceCommand
     {
         foreach (var s in _s.Ships)
         {
-            if (!Here(s) || s.Shown <= 0) continue; float strong = Math.Clamp((Far1 - s.Kind.Length / Pixel()) / (Far1 - Far0), 0, 1) * s.Shown; if (strong <= 0) continue; var of = SpaceIcons.Class(_log.Ships[s.Index].Class, s.You ? "you" : "enemy"); var at = Screen(Lifted(s.Index)); float up = SpaceScene.SideRing(s.Kind) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel();
+            if (!Here(s) || s.Shown <= 0) continue; float strong = Math.Clamp((Far1 - s.Long / Pixel()) / (Far1 - Far0), 0, 1) * s.Shown; if (strong <= 0) continue; var of = SpaceIcons.Class(_log.Ships[s.Index].Class, s.You ? "you" : "enemy"); var at = Screen(Lifted(s.Index)); float up = SpaceScene.SideRing(s) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel();
             // over the ring; where a name lies there, its own or another ship's, beside the ring or under it: the name was there first
-            var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s.Kind) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
+            var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
             var box = At(n); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));
         }
     }

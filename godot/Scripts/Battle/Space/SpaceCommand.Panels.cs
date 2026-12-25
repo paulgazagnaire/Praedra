@@ -62,13 +62,13 @@ public partial class SpaceCommand
     void ShineThrough()
     {
         var behind = new List<(Vector2, Vector2)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
-        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = SpaceScene.SideRing(s.Kind) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
+        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = SpaceScene.SideRing(s) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
         _shade.Open(behind); int on = Beneath(Pointer); foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f);
     }
     bool OnPane(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
 
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
-    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Long * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
     bool _ordered; // the player has given an order in this battle
     /// <summary>What the player has done himself, over all battles since the game was started. A line that tells him how goes for good once he has done it three times (57-played-by-hand, point 8); what a line says about the battle stays.</summary>
     static readonly Dictionary<string, int> _done = new(StringComparer.Ordinal); const int Knows = 3;
