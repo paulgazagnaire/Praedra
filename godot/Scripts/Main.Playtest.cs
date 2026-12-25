@@ -60,6 +60,9 @@ public partial class Main
         catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH (zones): {e}"); }
         finally { GameBoot.InfluenceZonesOn = null; }
         ForgetSaves();
+        try { PlaytestBattles(); }
+        catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH (battles): {e}"); }
+        ForgetSaves();
         GD.Print(_fails == 0 ? $"PLAYTEST PASSED ({_checks} checks)" : $"PLAYTEST FAILED: {_fails} of {_checks} checks");
         GetTree().Quit(_fails == 0 ? 0 : 1);
     }
