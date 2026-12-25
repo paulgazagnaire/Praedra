@@ -23,11 +23,11 @@ public static class SpaceRecords
     }
 
     /// <summary>Writes the battle down as far as it has come. Called on the thread that fights it. A full disk must not end a battle: then there is no file.</summary>
-    public static void Write(Praedra.Core.SpaceBattle.SpaceRecord record, string path)
+    public static void Write(Praedra.Core.SpaceBattle.SpaceBattle battle, Praedra.Core.SpaceBattle.SpaceChase chase, string path)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)); record.Version = Version; record.Write(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)); battle.Record.Version = Version; if (chase == null) battle.Record.Write(path); else chase.Write(path, battle);
             foreach (string old in Directory.GetFiles(Path.GetDirectoryName(path), "*.txt").OrderDescending(StringComparer.Ordinal).Skip(Most)) File.Delete(old);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"This battle could not be written down: {e.Message}"); }

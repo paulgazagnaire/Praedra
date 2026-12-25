@@ -43,6 +43,7 @@ public static class AiLevels
                 // AI trainer 2026-11-28 (#445, Ponytail): Easy keeps ignoring inbound sightings (m5-fog-and-hq §N6d), as before the switch went on;
                 // pouncing on an arrival-day tip is sharp play, and Easy is meant to be beaten. Measured at Medium only.
                 UseInboundSightings = false,
+                Pursue = false, // a second offensive at once, and Easy lets a beaten fleet go. rule: m7-pursuit §7
             },
             // AI trainer 2026-10-26 (Paul: Easy about today's AI, Medium balanced, Hard really hard; the Collective plays guerrilla). The guerrilla
             // switches are Collective-only (both sides play to win, PlayToWin below). Medium Hand against the Collective, 96 seeds (1-96), day 3000, fog, Hand / Collective / no winner,
