@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -115,6 +116,61 @@ public class SpaceAttackTests
         Assert.True(flank * 100 >= 85 * 1800, $"flank {flank} of 1800");
         Assert.True(Math.Abs(round) >= 360L * Deg, $"{Math.Abs(round) / Deg} degrees round it");
         Assert.True(glides >= 3, $"{glides} glides");
+    }
+
+    // m7-space-battle T171: a side-on ship under way among rocks, its target within reach and in plain sight: it does not look for a better place first, it turns and fires
+    [Theory]
+    [InlineData("Statute", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    public void WhoCanFireTurnsAndFires(string name, string target)
+    {
+        var scene = SpaceRuns.Free(Scene("three-rocks"));
+        var late = new List<string>();
+        int most = 0, all = 0;
+        for (int n = 1; n <= 40; n++)
+        {
+            var rng = new GameRng((ulong)n);
+            var c = Harmless[name];
+            var (tx, ty) = RandomPlace(rng, 4000);
+            long away = rng.NextInt(1500, (int)(c.LongReachMm * 85 / 100 / M));
+            int to = rng.NextInt(0, 359) * Deg, nose = rng.NextInt(0, 359);
+            long x = tx + SpaceMath.Scale(away * M, SpaceMath.Sin(to)), y = ty + SpaceMath.Scale(away * M, SpaceMath.Cos(to));
+            if (!Routes.Clear(x, y, tx, ty, scene.RockCircles) || scene.RockCircles.Any(r => Math.Min(SpaceMath.Length(x - r.X, y - r.Y), SpaceMath.Length(tx - r.X, ty - r.Y)) < r.R + 600 * M)) continue;
+            var b = Fight(Harmless, (ulong)n, scene, At(name, x / M, y / M, nose), At(target, tx / M, ty / M, rng.NextInt(0, 359)));
+            int way = rng.NextInt(0, 359) * Deg;
+            (b.Ships[0].M.VX, b.Ships[0].M.VY) = (SpaceMath.Scale(c.TopSpeed / 2, SpaceMath.Sin(way)), SpaceMath.Scale(c.TopSpeed / 2, SpaceMath.Cos(way)));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            int first = -1;
+            while (first < 0 && b.Tick < 1200) { b.Step(); if (b.DrainEvents().OfType<TurnFired>().Any(e => e.Ship == 0 && e.Gun == GunKind.Heavy)) first = b.Tick; }
+            all++; most = Math.Max(most, first < 0 ? 1200 : first);
+            // the nearer flank is a quarter turn away at most
+            if (first < 0 || first > c.QuarterTicks + 100) late.Add($"{n}: {(first < 0 ? "never" : $"{first / 10} s")}, {away} m, nose {nose}");
+        }
+        Assert.True(all >= 15 && late.Count == 0, $"{late.Count} of {all} later than {Harmless[name].QuarterTicks / 10 + 10} s, the last after {most / 10} s: {string.Join("; ", late.Take(8))}");
+    }
+
+    // m7-space-battle T172: a side-on ship that goes for a target which flies to and fro among the rocks does not jump to its other side and back within a minute
+    [Theory]
+    [InlineData("Statute", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    public void ItKeepsItsTargetOnOneSide(string name, string target)
+    {
+        int jumps = 0, turns = 0;
+        for (int v = 0; v < 12; v++)
+        {
+            var b = Fight(Harmless, (ulong)v, SpaceRuns.Free(Scene("three-rocks")), At(name, -1500 + v * 250, -5000, v * 30), At(target, 1500 - v * 250, 4500, 180));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            b.Submit(SpaceOrder.Move(1, (2000 * M, 1000 * M), (-2000 * M, -1000 * M), (1000 * M, -3000 * M), (0, 4000 * M), (2000 * M, 1000 * M)));
+            for (int t = 0, side = 0, since = -600; t < 3600; t++)
+            {
+                b.Step();
+                int now = b.Ships[0].Attack.PassSide;
+                if (now == 0 || now == side) continue;
+                if (side != 0) { turns++; if (t - since < 600) jumps++; }
+                (side, since) = (now, t);
+            }
+        }
+        Assert.True(jumps <= 6, $"{jumps} jumps within a minute, of {turns} in 12 attacks of 6 minutes");
     }
 
     // m7-space-battle T64: the duel of the first scene. A Wasp that has run out too far turns straight round and is slow for a second or two, but does not lie there
