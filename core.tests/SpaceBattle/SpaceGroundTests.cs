@@ -17,14 +17,18 @@ public class SpaceGroundTests
 
     private static SpaceGround Shallows => SpaceGround.Load(Design, "shallows");
 
-    // m7-space-battle T200: the first place is the field of the scene `first`, circle for circle; every file of the folder is a place, in the order of their names
+    // m7-space-battle T200: the first place is the field of the scene `first`, circle for circle, but for one stone: it stood before the bows of the north fleet, and the south start won 67 of 100 (order 104);
+    // the first fight was measured with it and keeps it; every file of the folder is a place, in the order of their names
     [Fact]
     public void ThePlacesOfTheFolder()
     {
         var first = Scene("first");
         Assert.Equal(first.RadiusMm, Shallows.RadiusMm);
-        Assert.Equal(first.RockCircles, Shallows.Rocks.SelectMany(r => r.Circles));
-        Assert.Equal(first.Rocks.Select(r => (r.Id, r.Size, r.Look)), Shallows.Rocks.Select(r => (r.Id, r.Size, r.Look)));
+        const int Moved = 3;
+        Assert.Equal(first.Rocks.Where(r => r.Id != Moved).SelectMany(r => r.Circles), Shallows.Rocks.Where(r => r.Id != Moved).SelectMany(r => r.Circles));
+        Assert.Equal(first.Rocks.Where(r => r.Id != Moved).Select(r => (r.Id, r.Size, r.Look)), Shallows.Rocks.Where(r => r.Id != Moved).Select(r => (r.Id, r.Size, r.Look)));
+        SpaceShape was = first.Rocks.Single(r => r.Id == Moved), now = Shallows.Rocks.Single(r => r.Id == Moved);
+        Assert.Equal(was.Circles.Select(c => c with { X = c.X - 2700 * M, Y = c.Y - 2700 * M }), now.Circles); // the same stone, elsewhere
         Assert.Equal(first.Gas.SelectMany(g => g.Circles), Shallows.Gas.SelectMany(g => g.Circles));
         var all = SpaceGround.All(Design);
         Assert.Contains("shallows", all.Select(g => g.Id));

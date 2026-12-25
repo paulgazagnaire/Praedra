@@ -108,7 +108,7 @@ public class SpaceClickTests
         return bad;
     }
     // still open: the way round is long there, for the longest ship alone. A place leaves this list when its map is wider; none may join it
-    private static readonly string[] LongWayRound = { "Edict drain (-50, -40)", "Edict drain (-50, 0)", "Edict harvested (-50, 0)", "Edict harvested (50, 40)", "Edict shallows (0, 40)" };
+    private static readonly string[] LongWayRound = { "Edict drain (-50, -40)", "Edict drain (-50, 0)", "Edict harvested (-50, 0)", "Edict harvested (50, 40)" };
 
     // m7-space-battle T271: every class gets to 15 places in the middle two thirds of each of the twelve maps: no order is refused, and after two minutes it is 3 km nearer.
     // Before, the Ice Field refused 13 of 15 to the Edict, and the Yard refused the open place behind its dock to every ship
