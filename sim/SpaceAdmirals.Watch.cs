@@ -15,6 +15,7 @@ internal static partial class SpaceCmd
         private readonly Of[] _of = b.Ships.Select(_ => new Of()).ToArray();
         private readonly long[] _done = new long[2];
         private readonly List<string> _minutes = new();
+        private readonly (int At, long Hull, int Gone)[] _leaves = b.Ships.Select(_ => (-1, 0L, -1)).ToArray(); // a ship that goes alone, while others of its side fight on (board order 87)
 
         public void Fired(TurnFired t)
         {
@@ -25,6 +26,10 @@ internal static partial class SpaceCmd
         {
             foreach (var s in b.Ships)
             {
+                ref var leaves = ref _leaves[s.Id];
+                if (s.Gone && leaves.Gone < 0) leaves.Gone = b.Tick;
+                if (leaves.At < 0 && !s.Gone && !s.Class.Small && s.CurrentOrder?.Kind == SpaceOrderKind.Retreat && b.Ships.Any(x => x.Side == s.Side && !x.Gone && !x.Class.Small && x.CurrentOrder?.Kind != SpaceOrderKind.Retreat))
+                    leaves = (b.Tick, s.Hull * 100 / s.Class.HullMilli, -1);
                 var o = _of[s.Id];
                 var target = !s.Gone && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } a && a.Target < b.Ships.Count && !b.Ships[a.Target].Gone ? b.Ships[a.Target] : null;
                 if (target == null) { o.Run = o.NearRun = 0; continue; }
@@ -51,6 +56,7 @@ internal static partial class SpaceCmd
             lock (_watch!)
             {
                 foreach (var s in b.Ships) { var o = _of[s.Id]; _watch.WriteLine($"quiet,{of},{s.Side},{s.Class.Name},{o.Told / 10},{o.Quiet / 10},{o.Near / 10},{o.Longest / 10},{o.LongestNear / 10}"); }
+                foreach (var s in b.Ships) if (_leaves[s.Id] is { At: >= 0 } l) _watch.WriteLine($"leave,{of},{s.Side},{s.Class.Name},{l.Hull},{l.At / 10},{l.Gone / 10},{s.Fate}");
                 foreach (string m in _minutes) _watch.WriteLine(string.Format(m, of));
                 _watch.Flush();
             }

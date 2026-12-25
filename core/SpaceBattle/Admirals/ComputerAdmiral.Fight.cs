@@ -4,6 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial class ComputerAdmiral
 {
     private const int TogetherTicks = 40;         // so often it asks whether all of them should go for one enemy
+    private const int GoOnPercent = 60;           // of the enemy's big ships: with so much the others go on without one that leaves. DEFAULT. rule: m7-space-battle §30.6
     private const int UrgeMargin = 2;             // for that it must be so many times the margin better
     private static readonly long[] FarMm = { 1_500_000, 3_500_000 }; // the places it weighs lie so far off
     private const long EdgeSpareMm = 300_000;     // and so far from the edge of the field
@@ -75,7 +76,7 @@ public sealed partial class ComputerAdmiral
         return (own, foes, own.Select(s => JobOf(s, own, foes)).ToArray());
     }
 
-    private static Job JobOf(ShipView s, List<ShipView> own, List<Known> foes)
+    internal static Job JobOf(ShipView s, List<ShipView> own, List<Known> foes)
     {
         switch (s.Order)
         {
@@ -93,7 +94,7 @@ public sealed partial class ComputerAdmiral
         }
     }
 
-    private static Job Goes((long X, long Y) p, int? facing) => new(Errand.Go, -1, (int)(p.X / 100), (int)(p.Y / 100), facing is int f ? SandTable.Part(f) : -1);
+    internal static Job Goes((long X, long Y) p, int? facing) => new(Errand.Go, -1, (int)(p.X / 100), (int)(p.Y / 100), facing is int f ? SandTable.Part(f) : -1);
 
     private long Margin => _d.Margin * 10L;       // the table counts in thousandths of a point of cost
 
@@ -104,7 +105,7 @@ public sealed partial class ComputerAdmiral
         long best = _table!.Play(jobs, _d.AheadS) + Margin * UrgeMargin;
         Known? on = null;
         yield return true;
-        var free = own.Select(s => !s.Class.Small && !Bound(s)).ToArray();
+        var free = own.Select(s => !s.Class.Small && !Bound(s) && !_hunters.Contains(s.Id)).ToArray();
         foreach (var f in Near(_p.Big[0], foes))
         {
             var trial = (Job[])jobs.Clone();
@@ -130,19 +131,29 @@ public sealed partial class ComputerAdmiral
         var ship = own[i];
         var had = jobs[i];
         long now = _table!.Play(jobs, _d.AheadS), best = Dry && ship.Order?.Kind == SpaceOrderKind.Move ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
-        bool dies = _table.After[i].Gone;
         SpaceOrder? pick = null;
         yield return true;
+        if (Hurt(ship))
+        {
+            _table.Play(jobs, WayOut.Of(_p.View, ship).Seconds);
+            bool lost = _table.After[i].Gone;
+            yield return true;
+            if (lost && WayOut.Lives(_table, _p.View, jobs, i, ship, _p.Foes))
+            {
+                if (_p.Mine(id) is { } hurt && !Bound(hurt)) { Away(hurt); Cover(hurt); }
+                yield break;
+            }
+            yield return true;
+        }
         foreach (var (job, order) in Options(ship, own, foes))
         {
             if (job == had) continue;
             jobs[i] = job;
             long v = _table.Play(jobs, _d.AheadS);
-            if (v > best) (best, pick, dies) = (v, order, _table.After[i].Gone);
+            if (v > best) (best, pick) = (v, order);
             yield return true;
         }
         if (_p.Mine(id) is not { } s || Bound(s)) yield break;
-        if (dies && Spare(s)) { Away(s); yield break; }
         if (pick == null || pick.Kind == SpaceOrderKind.Attack && _p.Foe(pick.Target) is not { Seen: true } || pick.Kind == SpaceOrderKind.Escort && _p.Mine(pick.Target) == null) yield break;
         Give(pick);
     }
@@ -223,15 +234,26 @@ public sealed partial class ComputerAdmiral
         return best;
     }
 
-    /// <summary>A ship that is lost if it stays, badly hurt, while the others can go on without it. rule: m7-space-battle §30.6</summary>
-    private bool Spare(ShipView s)
+    /// <summary>
+    /// One badly hurt big ship may go while the others fight on: they are enough without it, and nothing holds it here. It goes when it would not live as long as its way out takes if it stayed, and does
+    /// when it goes now; when that is too late it stays and fires. rule: m7-space-battle §30.6 (board order 87)
+    /// </summary>
+    private bool Hurt(ShipView s)
     {
         int percent = Hand ? _d.HandLeavePercent : _d.CollectiveLeavePercent;
-        if (s.CannotLeave != null || Picture.Drifts(s) || s.Class.Small || s.Shield > 0 || s.Hull * 100 >= s.Class.HullMilli * percent) return false;
+        if (s.CannotLeave != null || _p.View.Trapped != null || Picture.Drifts(s) || s.Class.Small || s.Hull * 100 >= s.Class.HullMilli * percent) return false;
         long others = 0, foes = 0;
-        foreach (var x in _p.Big) if (x.Id != s.Id) others += Left(x.Class, x.Hull);
+        foreach (var x in _p.Big) if (x.Id != s.Id && x.Order?.Kind != SpaceOrderKind.Retreat) others += Left(x.Class, x.Hull);
         foreach (var f in _p.Foes) if (!f.Class.Small) foes += Left(f.Class, f.Hull);
-        return others > 0 && others * 100 >= foes * 80;
+        return others > 0 && others * 100 >= foes * GoOnPercent;
+    }
+
+    /// <summary>The nearest big friend turns to the enemy that is nearest to a ship that leaves. rule: m7-space-battle §30.6 (board order 87)</summary>
+    private void Cover(ShipView leaver)
+    {
+        if (_p.Seen.Where(f => !f.Class.Small).OrderBy(f => Picture.Far(leaver.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is not { } at) return;
+        if (_p.Big.Where(x => x.Id != leaver.Id && !Picture.Drifts(x) && x.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(x => Picture.Far(x.Motion, (leaver.Motion.Xmm, leaver.Motion.Ymm))).ThenBy(x => x.Id).FirstOrDefault() is not { } friend) return;
+        if (friend.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != at.Id) Give(SpaceOrder.Attack(friend.Id, at.Id));
     }
 
     /// <summary>What is left of a ship, in thousandths of its cost.</summary>
