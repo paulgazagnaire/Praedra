@@ -94,7 +94,7 @@ public partial class SpaceScene
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); continue; }
             if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed); continue; }
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
-            if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length) * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(s.Shells.Count(q => q.Hit)));
+            if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length) * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(s.Shells.Count(q => q.Hit)), foe.Kind.Name);
             else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
@@ -256,7 +256,7 @@ public partial class SpaceScene
         var wound = _war.Fires[i][0]; float lost = (0.86f - hull) / 0.86f * 8; Span<int> rank = stackalloc int[8]; for (int k = 0; k < 8; k++) { int before = 0; float d = Math.Abs((k + 0.5f) / 8 - 0.5f - wound.Z / len); for (int o = 0; o < 8; o++) { float e = Math.Abs((o + 0.5f) / 8 - 0.5f - wound.Z / len); if (e < d || e == d && o < k) before++; } rank[k] = before; }
         for (int k = 0; k < 8; k++)
         {
-            float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = H(i + (int)(t * 11), k) < on ? 1 : 0.12f; _lampsOn[k] = on * (1 - pulse[k]);
+            float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = H(i + (int)(t * 11), k) < on ? 1 : 0.12f; if (s.Kind.Name == "Mender" && dying < 0) on = Math.Max(on, 0.85f); /* a hospital keeps its wards lit to the end */ _lampsOn[k] = on * (1 - pulse[k]);
         }
         var m = s.Hull; m.SetShaderParameter("scars", _scars); m.SetShaderParameter("scar_heat", _scarHeat); m.SetShaderParameter("scar_n", n); m.SetShaderParameter("ripples", _ripples); m.SetShaderParameter("ripple_how", _rippleHow); m.SetShaderParameter("ripple_far", len * 0.25f / U); m.SetShaderParameter("flicker", flick); m.SetShaderParameter("there", shown); m.SetShaderParameter("through", 1e6f); m.SetShaderParameter("burnt", dying < 0 ? 0.55f * Soft(0.55f, 0.08f, hull) : 0.55f + 0.15f * Soft(0, die.Burn, dying));
         Guns(s, die == null ? t : Math.Min(t, die.At)); if (die == null || dying < 0) Gear(s, t); else m.SetShaderParameter("coil_glow", Vector3.Zero);
