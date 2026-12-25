@@ -9,6 +9,8 @@ uniform float contrast = 1.0;
 uniform float shade = 0.0;    // how much darker the picture gets under the words
 uniform vec4 shade_at = vec4(0.06, 0.70, 0.36, 0.52); // shares of the window: darkest left of x and below y, gone right of z and above w
 uniform float shade_corner = 0.0; // the same for the small line at the lower right
+uniform sampler2D name_map : repeat_disable, filter_nearest; // the game's name, a point for a dot: it stands there before the picture does
+uniform ivec4 name_at = ivec4(0); // where, how wide and high; no name: 0
 const float STEPS = 5.0;
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
@@ -18,5 +20,7 @@ void fragment() {
 	vec3 c = clamp((texelFetch(world, at, 0).rgb - 0.5) * contrast + 0.5, 0.0, 1.0) * open;
 	c *= 1.0 - shade * smoothstep(shade_at.z, shade_at.x, u.x) * smoothstep(shade_at.w, shade_at.y, u.y);
 	c *= 1.0 - shade_corner * smoothstep(0.72, 0.86, u.x) * smoothstep(0.87, 0.96, u.y);
+	ivec2 q = at - name_at.xy;
+	if (q.x >= 0 && q.y >= 0 && q.x < name_at.z && q.y < name_at.w && texelFetch(name_map, q, 0).r > 0.5) c = clamp((mix(vec3(1.0), vec3(0.56, 0.63, 0.82), smoothstep(0.35, 1.0, float(q.y) / float(name_at.w))) - 0.5) * contrast + 0.5, 0.0, 1.0);
 	float l = max(max(c.r, max(c.g, c.b)), 1e-4); COLOR = vec4(c / l * floor(l * STEPS + bayer8(vec2(at)) + 1.0 / 128.0) / STEPS, 1.0);
 }
