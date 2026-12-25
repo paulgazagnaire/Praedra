@@ -275,7 +275,7 @@ public sealed partial class SpaceBattle
             at[i] = new Motion { X = scene.Ships[i].X * 1000, Y = scene.Ships[i].Y * 1000, H = scene.Ships[i].Heading };
             if (scene.Ships[i].FullSpeed) Flight.Start(c, ref at[i]);
             if (!Clear(scene, c, at[i])) return $"Ship {i} starts in a rock's room or off the field.";
-            for (int j = 0; j < i; j++) if (Apart(at[i], at[j]) < data.Params.ClearSpaceM * 1000L) return $"Ships {j} and {i} start inside each other's clear space.";
+            for (int j = 0; j < i; j++) if (Apart(at[i], at[j]) < data.Params.ClearMm(c, data[scene.Ships[j].Class])) return $"Ships {j} and {i} start inside each other's clear space.";
         }
         return null;
     }
@@ -697,8 +697,8 @@ public sealed partial class SpaceBattle
         if (x.Side != s.Side || x.Adrift) return false;
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && Clears(x, s)) return true;
         long d = Apart(s.M, x.M);
-        if (x.YieldsTo == s.Id || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id) return d > _apart + NearMm;
-        return x.M.Speed == 0 && x.Plan == null && (x.Search != null || _told.Contains(x.Id)) && d > _apart + LeavesMm;
+        if (x.YieldsTo == s.Id || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id) return d > Clear(s, x) + NearMm;
+        return x.M.Speed == 0 && x.Plan == null && (x.Search != null || _told.Contains(x.Id)) && d > Clear(s, x) + LeavesMm;
     }
 
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
@@ -727,10 +727,10 @@ public sealed partial class SpaceBattle
         int k = _done - p.Start;
         foreach (var x in _ships)
         {
-            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < _apart + NearMm || Slips(x, s, s.Order!)) continue;
+            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < Clear(s, x) + NearMm || Slips(x, s, s.Order!)) continue;
             var o = AsSeenBy(s, x);
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
-                if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < _apart) return true;
+                if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < Clear(s, x)) return true;
         }
         return false;
     }
@@ -831,7 +831,7 @@ public sealed partial class SpaceBattle
         if (!HasWay(s) || s.YieldsTo >= 0 || s.Order is not { Kind: not (SpaceOrderKind.Escort or SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) } || Data.Params.YieldTicks == 0) return;
         foreach (var f in _ships)
         {
-            if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s.Plan!, f)) continue;
+            if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s, s.Plan!, f)) continue;
             if (HasWay(f)) { if (f.Plan!.Start < _done) MakePlan(f, PlanReason.Blocked); continue; } // one that it has laid out just now reckons with this one
             if (f.Search != null) continue; // it is laying out its way: it reckons with this one
             if (f.Order == null)
@@ -844,10 +844,10 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The flight comes into the friend's clear space, where that one flies then or lies. One that is under way itself counts until it comes to rest.</summary>
-    private bool Meets(Plan p, SpaceShip f)
+    private bool Meets(SpaceShip s, Plan p, SpaceShip f)
     {
         for (int k = Math.Max(0, Tick - p.Start); k < p.Frames.Length && (!HasWay(f) || p.Start + k < f.Plan!.Arrive); k += LookTicks)
-            if (Apart(p.Frames[k].M, f.Plan is { } g ? g.Frames[Math.Clamp(p.Start + k - g.Start, 0, g.Frames.Length - 1)].M : f.M) < _apart + Planner.KeepOffMm) return true;
+            if (Apart(p.Frames[k].M, f.Plan is { } g ? g.Frames[Math.Clamp(p.Start + k - g.Start, 0, g.Frames.Length - 1)].M : f.M) < Clear(s, f) + Planner.KeepOffMm) return true;
         return false;
     }
 
@@ -910,9 +910,9 @@ public sealed partial class SpaceBattle
     {
         var other = _ships[s.YieldsTo];
         if (Tick >= s.YieldsUntil && !(ToPlaces(s, other) && s.Plan != null) || other.Gone || other.Adrift) return true;
-        if (ToPlaces(s, other) && HasOpenWay(other)) return Passes(other.Plan!, s.M.Xmm, s.M.Ymm).Least > _apart + NearMm;
+        if (ToPlaces(s, other) && HasOpenWay(other)) return Passes(other.Plan!, s.M.Xmm, s.M.Ymm).Least > Clear(s, other) + NearMm;
         var (ahead, aside, _) = BesideTheWay(s, other);
-        return Math.Abs(aside) > _apart + NearMm || ahead < 0 && Apart(s.M, other.M) > _apart + NearMm;
+        return Math.Abs(aside) > Clear(s, other) + NearMm || ahead < 0 && Apart(s.M, other.M) > Clear(s, other) + NearMm;
     }
 
     /// <summary>Both are under way to places: such a way has an end, a fight has none.</summary>
@@ -934,7 +934,7 @@ public sealed partial class SpaceBattle
         var o = _ships[s.YieldsTo].M;
         var (_, aside, way) = BesideTheWay(s, _ships[s.YieldsTo]);
         int abeam = SpaceMath.Wrap((long)way + (aside >= 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn)), away = SpaceMath.Direction(s.M.Xmm - o.Xmm, s.M.Ymm - o.Ymm);
-        long off = Math.Max(NearMm, _apart + LeavesMm - Math.Abs(aside)), top = Math.Max(1, Flight.TopSpeed(s.Class, s.EngineHits)), least = long.MaxValue;
+        long off = Math.Max(NearMm, Clear(s, _ships[s.YieldsTo]) + LeavesMm - Math.Abs(aside)), top = Math.Max(1, Flight.TopSpeed(s.Class, s.EngineHits)), least = long.MaxValue;
         (long X, long Y) At(int to, long d) => (s.M.Xmm + SpaceMath.Scale(d, SpaceMath.Sin(to)), s.M.Ymm + SpaceMath.Scale(d, SpaceMath.Cos(to)));
         var aslant = At(abeam, off);
         for (int slant = -YieldSlant; slant <= YieldSlant; slant += YieldSlant / 3)
@@ -946,23 +946,23 @@ public sealed partial class SpaceBattle
             if (Math.Min(bow, stern) < least) { least = Math.Min(bow, stern); aslant = At(to, d); }
         }
         var places = new List<(long X, long Y)>();
-        if (ToPlaces(s, _ships[s.YieldsTo]) && HasOpenWay(_ships[s.YieldsTo])) places.AddRange(OffTheWay(s, _ships[s.YieldsTo].Plan!));
-        places.Add(aslant); places.Add(At(abeam, off)); places.Add(At(away, _apart + LeavesMm));
+        if (ToPlaces(s, _ships[s.YieldsTo]) && HasOpenWay(_ships[s.YieldsTo])) places.AddRange(OffTheWay(s, _ships[s.YieldsTo].Plan!, Clear(s, _ships[s.YieldsTo])));
+        places.Add(aslant); places.Add(At(abeam, off)); places.Add(At(away, Clear(s, _ships[s.YieldsTo]) + LeavesMm));
         return _planner.Yield(Yielding(Request(s, order)), why, onlyClear, places.ToArray());
     }
 
     /// <summary>The nearest places beside the whole of a friend's flight, those first that the ship reaches soonest, bow or stern first.</summary>
-    private IEnumerable<(long X, long Y)> OffTheWay(SpaceShip s, Plan p)
+    private IEnumerable<(long X, long Y)> OffTheWay(SpaceShip s, Plan p, long clear)
     {
         long top = Math.Max(1, Flight.TopSpeed(s.Class, s.EngineHits)), quarter = s.Class.QuarterTicks;
         var found = new List<(long Ticks, long X, long Y)>();
         for (int to = 0; to < 2 * SpaceMath.HalfTurn; to += OffStep)
         {
             int turn = Math.Abs(SpaceMath.Delta(s.M.H, to));
-            for (long d = NearMm; d <= 3 * _apart; d += NearMm)
+            for (long d = NearMm; d <= 3 * clear; d += NearMm)
             {
                 long x = s.M.Xmm + SpaceMath.Scale(d, SpaceMath.Sin(to)), y = s.M.Ymm + SpaceMath.Scale(d, SpaceMath.Cos(to));
-                if (Passes(p, x, y).Least <= _apart + 2 * NearMm) continue;
+                if (Passes(p, x, y).Least <= clear + 2 * NearMm) continue;
                 long bow = turn * quarter / SpaceMath.QuarterTurn + d * 1000 / top, stern = (SpaceMath.HalfTurn - turn) * quarter / SpaceMath.QuarterTurn + d * 100_000 / (top * Data.Params.BackSpeedPercent);
                 found.Add((Math.Min(bow, stern), x, y));
                 break;
@@ -977,8 +977,8 @@ public sealed partial class SpaceBattle
     private int InTheWay(SpaceShip s)
     {
         SpaceShip? best = null;
-        long least = _apart + Flight.Slide(s.Class, s.M.Speed) + LeavesMm;
-        foreach (var x in _ships) if (x.Id != s.Id && Seen(s.Side, x) && Apart(s.M, x.M) is var d && d < least) { least = d; best = x; }
+        long least = long.MaxValue, more = Flight.Slide(s.Class, s.M.Speed) + LeavesMm;
+        foreach (var x in _ships) if (x.Id != s.Id && Seen(s.Side, x) && Apart(s.M, x.M) is var d && d < Math.Min(least, Clear(s, x) + more)) { least = d; best = x; }
         return best?.Id ?? -1;
     }
 
@@ -1155,7 +1155,7 @@ public sealed partial class SpaceBattle
     {
         int nth = Nth(s, order);
         if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
-        if (s.Threat >= 0) return new Post(order.Bearing, Data.Params.EscortM * 1000L);
+        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm));
         return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, Data.Params.EscortAheadM * 1000L);
     }
 
@@ -1237,7 +1237,7 @@ public sealed partial class SpaceBattle
     private Post SternOf(SpaceShip s, SpaceShip t)
     {
         var (nth, of) = Hounds(s, t);
-        return _attacks.Stern(s.Class, nth, of);
+        return _attacks.Stern(s.Class, t.Class, nth, of);
     }
 
     /// <summary>The how manieth of how many small ships of its side it is that are after the same target.</summary>
@@ -1456,19 +1456,20 @@ public sealed partial class SpaceBattle
             if (j == i || _ships[j].Gone) continue;
             var o = _ships[j];
             long other = Drifts(o) ? next[j].Speed * DriftLookTicks / 1000 : Flight.Slide(o.Class, next[j].Speed);
-            if (Apart(step, next[j]) - slide - other > _apart) continue; // too far apart to meet
-            if (!Together(c, step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], next[j]))) return j;
+            if (Apart(step, next[j]) - slide - other > Data.Params.ClearMm(c, o.Class)) continue; // too far apart to meet
+            if (!Together(c, step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
         }
         return -1;
     }
 
     private bool Together(SpaceClass c, in Motion m, SpaceShip o, in Motion n)
     {
-        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, _apart);
+        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, Data.Params.ClearMm(c, o.Class));
         Motion a = m, b = n;
+        long clear = Data.Params.ClearMm(c, o.Class);
         for (int k = 0; k < DriftLookTicks; k++)
         {
-            if (Apart(a, b) < _apart) return false;
+            if (Apart(a, b) < clear) return false;
             Flight.Move(ref a, Flight.Brake(c, a), c.TopSpeed);
             b.X += b.VX; b.Y += b.VY;
         }
@@ -1476,12 +1477,12 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>A ship without engines flies on as it flies now, so nobody has to guess: whoever lies in its way may fly out of it, when its plan keeps clear of it to the end. rule: m7-space-battle §6.3</summary>
-    private bool FliesClear(SpaceShip s, Motion drifts)
+    private bool FliesClear(SpaceShip s, SpaceShip o, Motion drifts)
     {
         if (s.Plan is not { } p) return false;
         for (int k = Tick - p.Start - 1; k < p.Frames.Length; k++)
         {
-            if (Apart(p.Frames[k].M, drifts) < _apart) return false;
+            if (Apart(p.Frames[k].M, drifts) < Clear(s, o)) return false;
             drifts.X += drifts.VX; drifts.Y += drifts.VY;
         }
         return true;
@@ -1501,9 +1502,12 @@ public sealed partial class SpaceBattle
             again = false;
             for (int i = 0; i < next.Length; i++)
                 for (int j = i + 1; j < next.Length; j++)
-                    if (!_ships[i].Gone && !_ships[j].Gone && Apart(next[i], next[j]) < _apart && (next[i].Speed > 0 || next[j].Speed > 0)) { Dead(i); Dead(j); again = true; }
+                    if (!_ships[i].Gone && !_ships[j].Gone && Apart(next[i], next[j]) < Clear(_ships[i], _ships[j]) && (next[i].Speed > 0 || next[j].Speed > 0)) { Dead(i); Dead(j); again = true; }
         }
     }
+
+    /// <summary>How far apart these two always stay. rule: m7-space-battle §6.1</summary>
+    private long Clear(SpaceShip a, SpaceShip b) => Data.Params.ClearMm(a.Class, b.Class);
 
     private static long Apart(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 

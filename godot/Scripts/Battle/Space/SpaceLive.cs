@@ -43,10 +43,11 @@ public sealed partial class SpaceLog
             var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Armoured = c.Armoured, Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
             foreach (var t in c.Turrets) ship.Turrets[t.Id] = (t.AlongMm / 1000f, t.AcrossMm / 1000f, t.On.ToString().Equals("belly", StringComparison.OrdinalIgnoreCase)); return ship;
         }).ToArray();
-        log.Rows = log.Ships.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Ships.Length]; log.Add(first, []); return log;
+        log.Crafts = scene.Squadrons.Select((q, i) => { var c = data[q.Class]; return new Ship(log.Ships.Length + i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f, Carrier = q.Carrier }; }).ToArray();
+        log.Rows = log.Units.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Units.Length]; log.Add(first, []); return log;
     }
 
-    static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), before + Mathf.PosMod(m.H / 1e6f - before + 180, 360) - 180, m.W / 1e5f,
+    static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(before, m), m.W / 1e5f,
         (float)t.Main / s.Class.Push, Math.Min(1, (float)t.Jet / s.Class.Push), t.Jet == 0 ? 0 : Rules.SpaceMath.Direction(t.JetX, t.JetY) / 1e6f, s.Hull / 1000f, s.Shield / 1000f, seen);
 
     /// <summary>One tick more: what the player's side knows after it, and what happened in it.</summary>
@@ -59,10 +60,26 @@ public sealed partial class SpaceLog
             else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
+        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy)); _gone[f.Id] = 0; }
+        for (int i = Ships.Length; i < Rows.Length; i++)
+        {
+            var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) Berths.Add((view.Tick * Tick, i, AtHome(i) ? Berth.Launching : Berth.Flying)); continue; }
+            bool was = l.Count > 0 && l[^1].There; if (was && !Units[i].Hand && AtHome(i)) Berths.Add((view.Tick * Tick, i, Berth.Aboard)); else if (was && !Units[i].Hand && ++_gone[i] <= Fades / Tick && !Downs.Any(d => d.Unit == i)) { l.Add(On(l[^1]) with { Seen = 0 }); continue; }
+            l.Add(default);
+        }
         Last = Rows[0].Count - 1; foreach (var e in events) Happened(e);
-        for (int i = 0; i < Ships.Length; i++) if (_gone[i] == 1 && Deaths.Any(d => d.Ship == i)) Rows[i][^1] = default;
+        for (int i = 0; i < Units.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Downs.Any(d => d.Unit == i))) Rows[i][^1] = default;
     }
+    /// <summary>Nobody tells the player what an enemy squadron does. But one that appears or vanishes right before the bow of its own ship, in sight, has just left it or come home, and that is what the picture shows.</summary>
+    bool AtHome(int craft)
+    {
+        int c = Units[craft].Carrier; if (c < 0 || !Rows[c][^1].There) return false; var ship = Rows[c][^1]; float nose = Mathf.DegToRad(ship.Nose); var bow = ship.At + new Vector3(MathF.Sin(nose), 0, -MathF.Cos(nose)) * Ships[c].Length / 2; return bow.DistanceTo(Rows[craft][^1].At) < 250;
+    }
+    static float Turned(float before, in Rules.Motion m) => before + Mathf.PosMod(m.H / 1e6f - before + 180, 360) - 180;
     Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
+
+    /// <summary>How a squadron will probably fly on: on along its bend, that opens.</summary>
+    public IEnumerable<Row> Ahead(int craft) { var r = Rows[craft][^1]; if (!r.There) yield break; for (int n = 0; n < Guess; n++) { r = On(r) with { Speed = r.Speed.Rotated(Vector3.Up, -Mathf.DegToRad(r.Swing * Tick)), Swing = r.Swing * 0.93f }; yield return r; } }
 
     /// <summary>How a ship will probably fly on: its own plan if the Hand knows it, or straight ahead.</summary>
     public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
@@ -84,12 +101,15 @@ public sealed partial class SpaceLog
                     Out = Place(e.FromX, e.FromY), Shells = e.Shots.Select(q => new Shell(q.Hit, q.Along / 1000f, q.MissM)).ToArray(),
                 };
                 for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == s.From && Aims[i].Mount == s.Mount && Aims[i].Target == s.At) { s.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
-                _open[s.N] = s; Shots.Add(s); break;
+                _open[s.N] = s; (s.From >= 0 && IsCraft(s.From) || IsCraft(s.At) ? WingShots : Shots).Add(s); break;
             case Rules.TurnLanded e:
                 if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
-            case Rules.ShieldChanged e: Shields.Add((t, e.Ship, e.Up)); break;
-            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e: Engines.Add((t, e.Ship, e.Hits)); break;
-            case Rules.ShipDestroyed e: Deaths.Add((t, e.Ship)); break;
+            case Rules.ShieldChanged e when !IsCraft(e.Ship): Shields.Add((t, e.Ship, e.Up)); break;
+            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); break;
+            case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship)); break;
+            case Rules.WingChanged e: Berths.Add((t, e.Unit, Enum.Parse<Berth>(e.State.ToString()))); break;
+            case Rules.FieldChanged e: Fields.Add((t, e.Ship, e.On)); break;
+            case Rules.BeamChanged e: Beams.Add((t, e.Ship, e.Target, Enum.Parse<Grip>(e.What.ToString()))); break;
         }
     }
 }

@@ -80,20 +80,24 @@ public partial class SpaceScene
         if (strong <= 0.01f) return; var from = s.World(Projector(s.Kind)); var way = (from - foe.Node.Position).Normalized(); var local = foe.Node.Basis.Transposed() * way; var h = foe.Kind.Size * 0.5f; // the side of the hull that looks at the projector
         float reach = 1 / MathF.Sqrt(local.X * local.X / (h.X * h.X) + local.Y * local.Y / (h.Y * h.Y) + local.Z * local.Z / (h.Z * h.Z)); var to = foe.Node.Position + way * reach * 0.8f; var d = to - from; float len = d.Length(); if (len < 60) return; d /= len;
         var side = d.Cross(Vector3.Up).Normalized(); var up = side.Cross(d); float mouth = s.Kind.Name == "Edict" ? 46 : 22, end = Math.Clamp(foe.Kind.Length * 0.17f, 26, 120); var own = s.You ? SpaceLook.You : SpaceLook.Foe; var c = new Vector3(0.52f, 0.62f, 0.66f) * 0.78f + own * 0.16f; int seed = s.Index * 17 + 3;
-        const int Many = 22; float Wide(float x) => float.Lerp(mouth, end, x) * (0.72f + 0.28f * MathF.Abs(2 * x - 1)); Vector3 Place(float x) => from + d * (len * x);
+        const int Many = 22; float point = Metre, least = 1.1f * point; float Wide(float x) => Math.Max(float.Lerp(mouth, end, x) * (0.72f + 0.28f * MathF.Abs(2 * x - 1)), 3.5f * point); Vector3 Place(float x) => from + d * (len * x); // from far away as wide as a line that one cannot overlook
         for (int i = 0; i < Many; i++) // the body: soft, with bands of light that run home
         {
             float a = i / (float)Many, b = (i + 1) / (float)Many, m = (a + b) / 2, band = 0.55f + 0.45f * MathF.Sin(m * len * 0.0105f + t * 9.5f), hum = 0.92f + 0.08f * MathF.Sin(t * 41 + i); float k = strong * hum;
-            Fx.Piece(Place(a), Place(b), Wide(a), Wide(b), c * (0.13f * k * (0.6f + 0.4f * band)), 0.9f); Fx.Piece(Place(a), Place(b), Wide(a) * 0.42f, Wide(b) * 0.42f, c * (0.25f * k * band), 0.9f); Fx.Piece(Place(a), Place(b), 2.4f, 2.4f, c * (0.85f * k * (0.35f + 0.65f * band)));
+            Fx.Piece(Place(a), Place(b), Wide(a), Wide(b), c * (0.34f * k * (0.6f + 0.4f * band)), 0.9f); Fx.Piece(Place(a), Place(b), Wide(a) * 0.42f, Wide(b) * 0.42f, c * (0.62f * k * band), 0.9f); float core = Math.Max(3.2f, least); Fx.Piece(Place(a), Place(b), core, core, c * (1.9f * k * (0.35f + 0.65f * band)));
         }
-        for (int q = 0; q < 3; q++) { Vector3 P(float x) { float w = q * Mathf.Tau / 3 + x * len * 0.0052f + t * 2.6f, r = Wide(x) * (0.80f + 0.08f * MathF.Sin(t * 23 + x * 40 + q)); return Place(x) + (side * MathF.Cos(w) + up * MathF.Sin(w)) * r; } var last = P(0); for (int i = 1; i <= 40; i++) { var p = P(i / 40f); Fx.Piece(last, p, 1.3f, 1.3f, c * (0.42f * strong)); last = p; } }
+        int hoops = Math.Clamp((int)(len / 170), 3, 14); for (int q = 0; q < hoops; q++) // hoops that slide home: whatever is in them is being pulled
+        {
+            float x = 1 - Frac((q + t * 150 / 170) / hoops), r = Wide(x) * 1.12f, thin = Math.Max(1.8f, 0.8f * point); var bright = c * (1.5f * strong * Soft(0, 0.08f, x) * Soft(0, 0.05f, 1 - x)); Vector3 At(int i) { float w = i * Mathf.Tau / 16; return Place(x) + (side * MathF.Cos(w) + up * MathF.Sin(w)) * r; } for (int i = 0; i < 16; i++) Fx.Piece(At(i), At(i + 1), thin, thin, bright);
+        }
+        for (int q = 0; q < 3; q++) { Vector3 P(float x) { float w = q * Mathf.Tau / 3 + x * len * 0.0052f + t * 2.6f, r = Wide(x) * (0.80f + 0.08f * MathF.Sin(t * 23 + x * 40 + q)); return Place(x) + (side * MathF.Cos(w) + up * MathF.Sin(w)) * r; } var last = P(0); for (int i = 1; i <= 40; i++) { var p = P(i / 40f); Fx.Piece(last, p, 1.3f, 1.3f, c * (0.8f * strong)); last = p; } }
         for (int i = 0; i < 44; i++) // dust, dragged along, quicker the nearer it comes
         {
-            float x = Frac(t * (0.10f + 0.08f * H(seed, i)) + H(seed, i + 60)), at = 1 - x * x; float w = H(seed, i + 120) * Mathf.Tau + t * 0.7f, r = Wide(at) * (0.5f + 1.5f * H(seed, i + 180)); var p = Place(at) + (side * MathF.Cos(w) + up * MathF.Sin(w)) * r; float long_ = 5 + 34 * x; Fx.Streak(p + d * long_, p, 0.8f, 1.7f, new Vector3(0.62f, 0.66f, 0.62f) * (strong * Math.Min(1, 4 * x) * (0.4f + 0.6f * H(seed, i + 240))));
+            float x = Frac(t * (0.10f + 0.08f * H(seed, i)) + H(seed, i + 60)), at = 1 - x * x; float w = H(seed, i + 120) * Mathf.Tau + t * 0.7f, r = Wide(at) * (0.5f + 1.5f * H(seed, i + 180)); var p = Place(at) + (side * MathF.Cos(w) + up * MathF.Sin(w)) * r; float long_ = 5 + 34 * x; Fx.Streak(p + d * long_, p, 0.8f, 2.2f, new Vector3(0.9f, 0.96f, 0.92f) * (strong * Math.Min(1, 4 * x) * (0.4f + 0.6f * H(seed, i + 240))));
         }
         for (int i = 0; i < 5; i++) { float x = Frac(t * 0.16f + i / 5f); var p = Place(1 - x); if (held > 0) Field.Hole(p, 150 + 90 * x, 0.14f * held * MathF.Sin(x * MathF.PI), 0.26f * held * MathF.Sin(x * MathF.PI)); } // the gas below it is dragged home as well
         if (Parts.FireLight) { for (float x = 200; x < len; x += 420) Field.Light(from + d * x, c * (0.75f * strong), 330); Lamp(to + (from - to).Normalized() * 60 + Vector3.Up * 60, c, 5 * strong * held, 460); }
-        Fx.Glow(from, mouth * 1.5f, c * (1.1f * strong), 0.8f, 16); Fx.Glow(to, end * 0.8f, c * (0.35f * strong * held), 0.4f, 30);
+        Fx.Glow(from, Math.Max(mouth * 1.7f, 9 * point), c * (2.4f * strong), 0.8f, 16); Fx.Glow(to, end * 1.1f, c * (0.8f * strong * held), 0.4f, 30);
         if (s.Kind.Name == "Edict") for (int i = 0; i < 9; i++) foreach (int sd in new[] { -1, 1 }) { float run = 0.35f + 0.65f * MathF.Pow(0.5f + 0.5f * MathF.Sin(t * 8 - i * 0.75f), 2); Fx.Glow(s.World(new Vector3(sd * 118, 0, -1300 + i * 108)), 34, new Vector3(1.5f, 0.24f, 0.12f) * (strong * run), 0.7f, 10); } // the magnet down both walls of its dock, burning deeper and deeper in
         if (held <= 0) return;
         // the ship it has leans into it and shudders: it wants to get away
