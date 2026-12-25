@@ -45,7 +45,7 @@ public sealed partial class GameSession
 
     void AskForBattles() { WasPlanned(); if (Rules != BattleRuleset.Space) return; Host.Battles.Asks = Wants; var fights = Host.Battles.SpaceFighter; Host.Battles.SpaceFighter = fight => { var b = fights(fight); Keep(fight.Force.System, b); return b; }; }
     /// <summary>A battle that nobody led by hand: written down beside the others, so that he can look at it.</summary>
-    void Keep(string system, SpaceBattle b) { string file = Battle.Space.SpaceRecords.New("campaign " + system); Battle.Space.SpaceRecords.Write(b, null, file); _records[system] = file; }
+    void Keep(string system, SpaceBattle b) { string file = Battle.Space.SpaceRecords.New(system, campaign: true); Battle.Space.SpaceRecords.Write(b, null, file); _records[system] = file; }
     bool Wants(CampaignFight fight) => UiSettings.AskBattles switch
     {
         BattleAsk.Always => true, BattleAsk.Never => false,
@@ -56,8 +56,8 @@ public sealed partial class GameSession
     public void Decided(CampaignFight fight, CampaignOutcome outcome, bool seen, bool more)
     {
         if (seen) _seen.Add(fight.Force.System);
-        long seq = Host.Battles.HandIn(fight, outcome, Player); string at = RecordOf(fight), kept = Battle.Space.SpaceRecords.New("campaign " + fight.Force.System);
-        if (System.IO.File.Exists(at)) try { System.IO.Directory.CreateDirectory(Battle.Space.SpaceRecords.Folder); System.IO.File.Move(at, kept); _records[fight.Force.System] = kept; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Godot.GD.PushWarning($"The record of the battle stays where it is: {e.Message}"); }
+        long seq = Host.Battles.HandIn(fight, outcome, Player); string at = RecordOf(fight), kept = Battle.Space.SpaceRecords.New(fight.Force.System, campaign: true);
+        if (System.IO.File.Exists(at)) try { System.IO.Directory.CreateDirectory(Battle.Space.SpaceRecords.Campaign); System.IO.File.Move(at, kept); _records[fight.Force.System] = kept; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Godot.GD.PushWarning($"The record of the battle stays where it is: {e.Message}"); }
         if (!more || _morning == null) return;
         var order = Game.Queue.First(o => o.Sequence == seq); var morning = GameBoot.LoadGame(Data, _morning); morning.Game.Submit(n => order with { Sequence = n }); _morning = morning.SaveWithSettings();
     }

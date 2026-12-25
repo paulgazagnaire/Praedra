@@ -68,6 +68,9 @@ public partial class Main
 
         // which battles he is asked about
         string led = "";
+        // the battles of the campaign have a folder and a number of their own: they push out none he fought in "Space battle"
+        string[] Lies(string folder) => System.IO.Directory.Exists(folder) ? System.IO.Directory.GetFiles(folder, "*.txt") : [];
+        var his = Lies(SpaceRecords.Folder); System.IO.Directory.CreateDirectory(SpaceRecords.Campaign); var old = Enumerable.Range(0, 70).Select(n => System.IO.Path.Combine(SpaceRecords.Campaign, $"2000-01-01 00-00-{n:00} old.txt")).ToArray(); foreach (string f in old) System.IO.File.WriteAllText(f, "");
         void Asked(BattleAsk ask, string ours, string theirs, bool card, string what)
         {
             UiSettings.AskBattles = ask; UiSettings.Save(); UiSettings.AskBattles = BattleAsk.WhenItMatters; UiSettings.Load();
@@ -82,6 +85,7 @@ public partial class Main
             while (Gs.ReportVisible && Gs.Click("Close")) { } if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
         }
         Asked(BattleAsk.Never, "Mandate,Warrant", "Rake,Wasp", false, "Never: his Admiral fights a fair fight without asking");
+        Expect(Lies(SpaceRecords.Campaign).Length == 60 && Gs.S.Messages.Last(m => m.Watch != null).Watch.StartsWith(SpaceRecords.Campaign), $"the battles of the campaign lie in their own folder, sixty of them at most: {Lies(SpaceRecords.Campaign).Length}"); Expect(Lies(SpaceRecords.Folder).SequenceEqual(his), "and none of his others has gone or come"); foreach (string f in old) System.IO.File.Delete(f);
         Asked(BattleAsk.WhenItMatters, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", false, "When it matters: four Mandates against two Wasps are not asked about");
         Gs.S.Host.Battles.AdmiralLeadership = f => f.Side == Side.Collective ? 60 : 0;
         Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", true, "Always: they are");
