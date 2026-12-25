@@ -24,7 +24,7 @@ public partial class SpaceCommand
     IEnumerable<Rect2> Places(bool all)
     {
         var size = Wide; if (_panes.Length == 0) yield break; if (_fleet.On) yield return _fleet.Box; else if (all) yield return new Rect2(0, size.Y - 24 - _numbered.Length * (RowHigh + RowGap) - RowTwo, FleetWide, 24 + _numbered.Length * (RowHigh + RowGap) + RowTwo); if (_ship.On) yield return _ship.Box; else if (all) yield return new Rect2(size.X - ShipWide, size.Y - ShipHigh, ShipWide, ShipHigh);
-        if (_orderBar.On) yield return _orderBar.Box; else if (all) yield return new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102); /* ten buttons for a ship that can do everything */ if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
+        if (_orderBar.On) yield return _orderBar.Box.Merge(new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102)); else if (all) yield return new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102); /* ten buttons for a ship that can do everything */ if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
     }
 
     readonly Dictionary<int, float> _fell = new(); const float FellStays = 8; // the ships that died where the picture did not show them, and when; seconds their mark stays

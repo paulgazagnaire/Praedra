@@ -25,6 +25,8 @@ public partial class SpaceCommand
         foreach (var c in WingButtons()) yield return c; foreach (var c in Powers(ships)) yield return c;
     }
 
+    /// <summary>For the check: where the line over the buttons stands.</summary>
+    public Rect2 BarLine { get; private set; }
     void WriteBar(SpacePane p)
     {
         if (Watching) { WritePaces(p); return; }
@@ -33,7 +35,7 @@ public partial class SpaceCommand
             if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
             p.Frame(box, c.On ? Ui.You : hot ? Look.Muted : Line1); p.Picture(x + 8, y + 6, SpaceIcons.Of(c.Icon, c.On ? "you" : "words"), 2, c.Not ? 0.4f : 1); p.Words(x + 48, y + 32, TacticalLook.KeyLabel(c.Key), c.Not ? Look.Dim : c.On ? Pulse1 : Look.Muted, right: true); p.Spots.Add(new(box, c.Name, 0)); x += Step;
         }
-        _barSays = over != null ? BarWords(over) : _side is { } arc ? SideWords(arc) : ""; string late = over == "Retreat" ? Doomed() : ""; float to = x - 4; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays) + (late == "" ? 0 : 10 + SpacePane.Wide(late)), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)), begins = from; from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) from += p.Words(from, high - 100, _barSays[dot..], Look.Muted); if (late != "") p.Words(from + 10, high - 100, late, Amber); to = Math.Max(to, begins + wide); if (late != "") _barSays += " " + late; }
+        _barSays = over != null ? BarWords(over) : _side is { } arc ? SideWords(arc) : ""; string late = over == "Retreat" ? Doomed() : ""; float to = x - 4; BarLine = default; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays) + (late == "" ? 0 : 10 + SpacePane.Wide(late)), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)), begins = from; from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) from += p.Words(from, high - 100, _barSays[dot..], Look.Muted); if (late != "") p.Words(from + 10, high - 100, late, Amber); to = Math.Max(to, begins + wide); BarLine = new Rect2(begins, high - 100, wide, 18); if (late != "") _barSays += " " + late; }
         p.Box = new Rect2(x0 - 12, high - 78, x - 4 - x0 + 24, 78); p.Dark = new Rect2(x0 + 10, _barSays != "" ? high - 98 : high - 72, to - x0 - 10, 120); p.Fades = new Vector4(110, _barSays != "" ? 48 : 40, 110, 0);
     }
 
