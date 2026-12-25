@@ -103,6 +103,12 @@ public sealed partial class SpaceBattle
         return shown;
     }
 
+    /// <summary>
+    /// What <see cref="SpacePreview.Waits"/> says, without looking for a way: this ship, told to attack that one, would wait out of reach until the shield is down. False when the order would
+    /// be refused. rule: m7-space-battle §19.6
+    /// </summary>
+    public bool WouldWait(int ship, int target) => Refusal(SpaceOrder.Attack(ship, target)) == null && WaitsForShield(_ships[ship], _ships[target], _ships[ship].Waiting && target == _ships[ship].Order?.Target);
+
     private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps, Hint? hint, bool again)
     {
         var o = OnField(order, before);
@@ -141,7 +147,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
-        p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
+        p.Waits = o.Kind == SpaceOrderKind.Attack && WouldWait(s.Id, o.Target);
         p.LeavesAt = LeavesAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;

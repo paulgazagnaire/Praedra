@@ -11,16 +11,18 @@ internal sealed record Raids(string Who, int Battles, int Work, int Destroyed, i
     public override string ToString() => $"{Who}: works {Work} of {Battles} (the Mandate destroyed in {Destroyed}); then {WaspsLost / (double)Math.Max(1, Work):F1} Wasps lost and the Rake home {RakeHome} times; "
         + $"given up {Battles - Work}, the Rake destroyed in {Caught} of 100 of them";
 
-    public static readonly (string Who, bool Second, Func<ISpaceCommander?> Hand)[] Rows =
+    public static readonly (string Who, int Writs, Func<ISpaceCommander?> Hand)[] Rows =
     {
-        ("nobody", true, () => null), ("the big one", true, () => new BigPlayer()), ("the big one, and the Writs hunt", true, () => new HuntPlayer()), ("the big one, one Writ less", false, () => new BigPlayer()),
+        ("nobody", 2, () => null), ("the big one", 2, () => new BigPlayer()), ("the big one, and the Writs hunt", 2, () => new HuntPlayer()),
+        ("the big one, with one Writ", 1, () => new BigPlayer()), ("the big one, without a Writ", 0, () => new BigPlayer()),
     };
 
     /// <summary>One row from the starts first to last. With one Writ it is the first fight, led by the raid: its ships start round the same places.</summary>
     public static Raids Count(string design, SpaceData data, int row, int first, int last)
     {
-        var (who, second, hand) = Rows[row];
-        var scene = SpaceScene.Load(design, second ? RaidEnemy.Scene : FirstFight.Scene);
+        var (who, writs, hand) = Rows[row];
+        var scene = SpaceScene.Load(design, writs == 2 ? RaidEnemy.Scene : FirstFight.Scene);
+        if (writs == 0) scene = scene.Without("Writ");
         int work = 0, destroyed = 0, wasps = 0, home = 0, dead = 0;
         Parallel.For(first, last + 1, k =>
         {

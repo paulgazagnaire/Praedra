@@ -58,6 +58,7 @@ internal struct Pilot
     private const int RollBelowPercent = 60;                            // and one slower than this lights them
     private const int StopAtPercent = 3, StopTurnDegrees = 3;           // it creeps up to a corner at which it stops, and goes on when the nose is on the way
     private const long StopRoomMm = 10_000;
+    private const int CreepPart = 4;                                    // it creeps when less than this part of its brakes would do: at full strength it would be there in half the time
     public static readonly int[] BendSteps = { 100, 75, 50, 35, 20, 0 }; // percent of top speed: how fast it takes a corner. The last: it stops there and turns
 
     private readonly SpaceClass _c;
@@ -178,7 +179,9 @@ internal struct Pilot
         if (!_braking && v > 0 && need >= _c.Push * BrakePercent / 100) _braking = true;
         if (_braking)
         {
-            long lateral = across / JetTime, back = along < 0 ? _c.Push : Math.Min(need, _c.Push);
+            // near enough to have arrived, and so slow that it would creep the last of it: it stops there. rule: m7-space-battle §7.7
+            bool creeps = _next == _r.Last && left <= _p.ArriveM * 1000L && need * CreepPart < _c.Push;
+            long lateral = across / JetTime, back = along < 0 || creeps ? _c.Push : Math.Min(need, _c.Push);
             Light(ref B.Jets, ref B.JetTicks);
             thrust = v <= Math.Max(back, _c.Push / 20) || v <= _c.Push && left < 2000 ? new Thrust(0, -m.VX, -m.VY) : Jets(m, v, back, dx, dy, d, lateral);
             if (B.Main && B.MainTicks < _p.MinBurnTicks) thrust = thrust with { Main = Signed(_push * LowPushPercent / 100) };

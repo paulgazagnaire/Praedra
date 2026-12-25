@@ -27,7 +27,7 @@ public class SpaceHuntTests
     public void AHunterFliesAtItsTarget()
     {
         int away = 0, reached = 0;
-        const int Orders = 60;
+        const int Orders = 150;
         Parallel.For(0, Orders, k =>
         {
             var rng = new GameRng((ulong)k + 113);
