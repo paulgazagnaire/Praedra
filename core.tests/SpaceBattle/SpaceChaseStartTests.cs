@@ -68,4 +68,29 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         for (int k = 0; k < 30; k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
         Assert.Equal(stand, string.Join(" ", b.Ships.Where(s => s.Side == 1 && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Class.Name)));
     }
+
+    // m7-pursuit C9: the computer goes after those who ran when it is clearly the stronger one, by cost and hull that is left: the Hand from 130 % on, the Collective from 200 % on, and never on Easy
+    [Theory]
+    [InlineData(0, 130)]
+    [InlineData(1, 200)]
+    public void ItComesWhenItIsClearlyStronger(int hunter, int percent)
+    {
+        var (stays, runs) = hunter == 0 ? ("Mandate", "Rake") : ("Rake", "Mandate");
+        var (one, other) = (SpaceFleet.Of(new[] { stays, stays }), SpaceFleet.Of(new[] { runs }));
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), hunter == 0 ? one : other, hunter == 0 ? other : one, hunter, 1, Real), Real, 1);
+        var ran = b.Ships.Single(s => s.Side != hunter);
+        b.Submit(SpaceOrder.Retreat(ran.Id));
+        while (b.Result == null) b.Step();
+        Assert.Equal((hunter, ShipFate.Left), (b.Result.Winner, ran.Fate));
+        ran.Hull = ran.Class.HullMilli / 2; // so that two of the others can be worth enough
+        long theirs = ran.Class.Worth * 100L * ran.Hull / ran.Class.HullMilli;
+        var mine = b.Ships.Where(s => s.Side == hunter).ToArray();
+        void Left(int of) { foreach (var s in mine) s.Hull = theirs * of / 100 * s.Class.HullMilli / (200L * s.Class.Worth); } // together they are worth so many percent of the one that ran
+        Left(percent + 2);
+        Assert.True(SpaceChase.Comes(b, hunter, AdmiralGrade.Normal) && SpaceChase.Comes(b, hunter, AdmiralGrade.Hard));
+        Assert.False(SpaceChase.Comes(b, hunter, AdmiralGrade.Easy));
+        Assert.False(SpaceChase.Comes(b, 1 - hunter, AdmiralGrade.Hard));
+        Left(percent - 2);
+        Assert.False(SpaceChase.Comes(b, hunter, AdmiralGrade.Hard));
+    }
 }
