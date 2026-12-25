@@ -39,9 +39,6 @@ internal static partial class SpaceCmd
         return d;
     }
 
-    // "Mandate*2+Writ" as classes
-    private static List<string> Classes(string fleet) => fleet.Split('+').SelectMany(f => f.Split('*') is [var c, var n] ? Enumerable.Repeat(c, int.Parse(n)) : new[] { f }).ToList();
-
     /// <summary>Pairs that end about even when the simple enemy leads both, measured on the shallows: equal cost is not equal strength.</summary>
     private static readonly (string Hand, string Coll)[] Pairs =
     {
@@ -119,6 +116,8 @@ internal static partial class SpaceCmd
             var seedling = SpaceFleet.Parse("Mandate") with { Ships = ImmutableArray.Create(Enumerable.Range(0, rng.NextInt(1, 5)).Select(_ => new FleetShip("Decree II")).ToArray()) };
             int side = (int)(n % 2);
             var one = SpaceFleet.Against(seedling, side, n * 2, data); var other = SpaceFleet.Against(one, 1 - side, n * 2 + 1, data);
+            if (rng.NextInt(0, 2) == 0) one = Bare(one);     // now and then with empty hangars: else nobody could tell what a ship is worth from what its squadrons are
+            if (rng.NextInt(0, 2) == 0) other = Bare(other);
             var (hand, coll) = side == 0 ? (one, other) : (other, one);
             var ground = places[(int)(n / 2 % (ulong)places.Length)];
             var scene = rng.NextInt(0, 1) == 0 ? SpaceScene.Of(ground, hand, coll, -1, n, data) : SpaceScene.Of(ground, coll, hand, -1, n, data);
@@ -127,6 +126,8 @@ internal static partial class SpaceCmd
         });
         Console.WriteLine($"{done} battles");
         return 0;
+
+        static SpaceFleet Bare(SpaceFleet f) => new(f.Ships.Select(s => s with { Squadrons = ImmutableArray<string>.Empty }).ToImmutableArray());
     }
 
     /// <summary>Somebody who plays the game for the first time: everybody forward, everybody at the nearest enemy, the squadrons where a shield is down.</summary>
@@ -156,19 +157,21 @@ internal static partial class SpaceCmd
     /// `sim space admirals --fights all`: the fights of the game, each from many starts, with the player's side led by several players: nobody, the nearest enemy, a sensible one. Their marks:
     /// at most 25, 30 to 55 and 60 to 85 won of 100; half of the battles over in 2 to 4 minutes, none longer than 10. rule: m7-space-battle §31.2
     /// </summary>
-    private static void OfferedFights(SpaceData data, string dir, string which, string[] players, string enemy, int battles, ulong seed, int threads)
+    private static void OfferedFights(SpaceData data, string dir, string which, string[] players, string enemy, int battles, ulong seed, int threads, string? trace)
     {
         string design = Path.Combine(dir, "design");
         var fights = SpaceFight.All(design).Where(f => !f.Fleets.IsEmpty && (which == "all" || which.Split(',').Contains(f.Id))).ToArray();
+        if (trace != null) { var g = fights[0]; ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
         var all = new Bout[fights.Length * players.Length][];
         for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
         Parallel.ForEach(Partitioner.Create(0, all.Length * battles, 1), new ParallelOptions { MaxDegreeOfParallelism = threads }, range =>
         {
-            int i = range.Item1 / battles, k = range.Item1 % battles;
+            int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
             all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player);
-            if (k == battles - 1) Console.Error.WriteLine($"{f.Id} {players[i % players.Length]}");
+            var one = all[i][k];
+            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}");
         });
         for (int i = 0; i < all.Length; i++)
         {
@@ -189,7 +192,7 @@ internal static partial class SpaceCmd
         if (o.TryGetValue("--fights", out var which))
         {
             var led = o.GetValueOrDefault("--leads", "idle,nearest,hard:normal").Split(':');
-            OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads);
+            OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads, o.GetValueOrDefault("--trace"));
             return 0;
         }
         var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
@@ -226,11 +229,11 @@ internal static partial class SpaceCmd
 
     private static SpaceScene Meet(SpaceGround g, SpaceData data, string hand, string coll, ulong n, bool turned)
     {
-        SpaceFleet h = SpaceFleet.Of(Classes(hand).ToArray()), c = SpaceFleet.Of(Classes(coll).ToArray());
+        SpaceFleet h = SpaceFleet.Parse(hand), c = SpaceFleet.Parse(coll);
         return turned ? SpaceScene.Of(g, c, h, -1, n, data) : SpaceScene.Of(g, h, c, -1, n, data);
     }
 
-    private static long Cost(SpaceData data, string fleet) => Classes(fleet).Sum(c => (long)data[c].Cost);
+    private static long Cost(SpaceData data, string fleet) => SpaceFleet.Parse(fleet).Ships.Sum(s => (long)data[s.Class].Cost + s.Squadrons.Sum(q => data[q].Cost));
 
     private static string Tell(Bout[] all)
     {
@@ -266,7 +269,7 @@ internal static partial class SpaceCmd
                 foreach (var order in orders) b.Submit(order);
             }
             if (lines != null && b.Tick % 10 == 0)
-                foreach (var s in b.Ships) if (!s.Gone)
+                foreach (var s in b.Ships.Concat(b.Fighters)) if (s.Out)
                     lines.WriteLine($"ship,{b.Tick / 10},{s.Id},{s.Side},{s.Class.Name},{s.Motion.Xmm / 1000},{s.Motion.Ymm / 1000},{s.Motion.H / SpaceMath.Degree},{s.Motion.Speed / 1000},{s.Shield * 100 / Math.Max(1, s.Class.ShieldMilli)},{s.Hull * 100 / s.Class.HullMilli},{s.CurrentOrder?.Kind},{s.CurrentOrder?.Target ?? -1},{(s.Tally.ShieldDone + s.Tally.HullDone) / 1000},{(led[s.Side] is IPlansAloud p ? p.Story.Split('>').Last() : "")}");
             foreach (var s in b.Ships)
             {

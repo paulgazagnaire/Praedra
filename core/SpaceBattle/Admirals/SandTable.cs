@@ -18,7 +18,7 @@ internal sealed class SandTable
     internal struct Piece
     {
         public int Id, Kind, Side, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
-        public bool Gone;
+        public bool Gone, Waits;                   // Waits: an enemy that lies still is taken to stay where it is and to fire
         public Job Job;
     }
 
@@ -132,7 +132,7 @@ internal sealed class SandTable
     }
 
     /// <summary>Puts the pieces down as they are now.</summary>
-    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes)
+    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes, Func<Known, bool> waits)
     {
         foreach (var s in own) KindOf(s.Class);
         foreach (var f in foes) KindOf(f.Class);
@@ -142,7 +142,8 @@ internal sealed class SandTable
         foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen]);
         foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0);
         for (int f = 0; f < foes.Count; f++) // whom an enemy goes for it goes on with
-            for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
+            if (waits(foes[f])) _start[own.Count + f].Waits = true;
+            else for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
         // how much each hurts the other side when it has its best side on them
         for (int a = 0; a < _n; a++)
         {
@@ -223,7 +224,7 @@ internal sealed class SandTable
             bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             // it has got to where it was sent, and has stood there for a look or two: from then on it fights
             if (Onward && p.Side == 0 && !first && p.Job.Do == Errand.Go && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm) lost = true;
-            if (p.Side == 0 && !lost) continue;
+            if (p.Side == 0 && !lost || p.Waits) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
             for (int j = 0; j < _n; j++)
