@@ -215,6 +215,7 @@ public sealed partial class SpaceBattle
         }
         else if (!FliesAgain(s, p.Plan.Pieces)) { s.Plan = old; s.Search = null; return false; }
         shown.Given = true;
+        s.ShownTill = Tick + LookTicks; // for a second at least: a way that is given up in the tick of its order was not shown
         Tell(new PlanMade(Tick, s.Id, PlanReason.Order, s.Plan!), Own(s));
         return true;
     }
