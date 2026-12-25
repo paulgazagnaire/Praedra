@@ -90,7 +90,7 @@ public sealed class Yard : SpaceMap
             foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
         }
         // the lower levels of the yard, and the cable down to the ground
-        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.76f, 700, 7000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
+        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
         SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, SpaceBuilt.Under(0, 0, 0, 1, 0, 0));
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
@@ -117,8 +117,8 @@ public sealed class Yard : SpaceMap
     /// <summary>Which shape, east, north, how deep, how large, heading.</summary>
     static readonly (int, float, float, float, float, float)[] Lower =
     [
-        (0, -4700, 4100, 1500, 1.1f, 62), (1, 5600, -2600, 1900, 1.2f, 330), (3, 2500, 5200, 1300, 1.5f, 40), (3, 3300, 5900, 1300, 1.5f, 40), (5, 700, -4900, 1400, 1.1f, 15), (6, 1300, -5200, 1100, 1.4f, 15), (5, -6800, -3600, 1700, 1.6f, 75), (0, -2300, -6100, 2900, 1.3f, 200), (1, 1900, 6900, 3300, 1.3f, 110),
-        (7, -3900, -3400, 1300, 1.8f, 130), (3, -7600, 1400, 2500, 1.8f, 95), (4, -7600, 300, 2500, 1.8f, 95), (6, 7300, 1200, 2100, 2f, 20), (5, 7900, 700, 2100, 2f, 20), (0, 7600, 5200, 3900, 1.5f, 250),
+        (0, -4700, 4100, 2850, 1.1f, 62), (1, 5600, -2600, 3450, 1.2f, 330), (3, 2500, 5200, 2550, 1.5f, 40), (3, 3300, 5900, 2550, 1.5f, 40), (5, 700, -4900, 2700, 1.1f, 15), (6, 1300, -5200, 2250, 1.4f, 15), (5, -6800, -3600, 3150, 1.6f, 75), (0, -2300, -6100, 4950, 1.3f, 200), (1, 1900, 6900, 5550, 1.3f, 110),
+        (7, -3900, -3400, 2550, 1.8f, 130), (3, -7600, 1400, 4350, 1.8f, 95), (4, -7600, 300, 4350, 1.8f, 95), (6, 7300, 1200, 3750, 2f, 20), (5, 7900, 700, 3750, 2f, 20), (0, 7600, 5200, 6450, 1.5f, 250),
     ];
     /// <summary>The cable from the middle of the yard down to the planet, with its cars.</summary>
     static readonly System.Lazy<SpaceForm> Rope = new(() => SpaceBuilt.Form(21, k =>
@@ -126,7 +126,7 @@ public sealed class Yard : SpaceMap
         var way = new Vector3(0.10f, -1, -0.22f).Normalized(); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 24; i++) k.Pipe(new Vector3(s * 34, -100, e * 34) + way * (i * 620), new Vector3(s * 34, -100, e * 34) + way * ((i + 1) * 620), 5, Light, 6, -1, false);
         for (int i = 1; i < 70; i++) { var at = new Vector3(0, -100, 0) + way * (i * 210); if (i % 3 == 0) k.Block(at, new Vector3(96, 9, 96), Dark); if (i % 7 == 2) { k.Block(at, new Vector3(58, 110, 58), i % 2 == 0 ? Yellow : Bone); k.Lamp(at + new Vector3(0, 60, 34), Vector3.Up, 16, new Color(1, 0.93f, 0.8f), 1); } k.Lamp(at + new Vector3(38, 6, 38), Vector3.Up, 10, i % 3 == 0 ? new Color(1, 0.1f, 0.05f) : new Color(1, 0.93f, 0.8f), 1); }
     }));
-    static readonly System.Lazy<SpaceForm> Tug = new(() => SpaceBuilt.Form(22, k => { k.Block(new Vector3(0, 0, 4), new Vector3(16, 12, 26), Yellow); k.Wedge(new Vector3(0, 6, -4), new Vector3(12, 8, 12), new(0.8f, 0.7f), Light); k.Container(new Vector3(0, -20, 6), Vector3.Back, Vector3.Up, new Vector3(27, 27, 82), Red); k.Lamp(new Vector3(0, 16, -6), Vector3.Up, 9, new Color(1, 0.95f, 0.85f), 1); k.Lamp(new Vector3(0, 4, 20), Vector3.Back, 8, new Color(1, 0.2f, 0.1f), 1); }));
+    static readonly System.Lazy<SpaceForm> Tug = new(() => SpaceBuilt.Form(22, k => { k.Block(new Vector3(0, 0, 4), new Vector3(16, 12, 26), Yellow); k.Wedge(new Vector3(0, 6, -4), new Vector3(12, 8, 12), new(0.8f, 0.7f), Light); k.Container(new Vector3(0, -20, 6), Vector3.Back, Vector3.Up, new Vector3(27, 27, 82), Bone); k.Lamp(new Vector3(0, 16, -6), Vector3.Up, 9, new Color(1, 0.95f, 0.85f), 1); k.Lamp(new Vector3(0, 4, 20), Vector3.Back, 8, new Color(1, 0.2f, 0.1f), 1); }));
 
     static readonly BodyLook Bits = new() { Dark = new(0.040f, 0.038f, 0.036f), Pale = new(0.24f, 0.21f, 0.17f), Dust = new(0.14f, 0.12f, 0.10f), Dusty = 0.2f, Edge = 0.9f, Bump = 0.5f, Shine = 0.5f };
     public override IEnumerable<StrewnLook> Strewn()
