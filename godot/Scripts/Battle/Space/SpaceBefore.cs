@@ -31,7 +31,7 @@ public partial class SpaceBefore : Control
         Backdrop(); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
-    static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested"];
+    static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested", "charter"];
 
     // ---------------------------------------------------------------- what a click changes
 

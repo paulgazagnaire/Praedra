@@ -109,6 +109,48 @@ static class CharterParts
         k.Block(new Vector3(0, -700, 0), new Vector3(3600, 230, 1300), Pale); k.Pipe(new Vector3(0, -800, 0), new Vector3(0, -1250, 0), 620, Slate, 14, 380); k.Pipe(new Vector3(0, -1250, 0), new Vector3(0, -1300, 0), 400, Lit(Gold, 0.8f), 14); k.Block(new Vector3(0, 420, 0), new Vector3(3600, 150, 520), Pale); k.Block(new Vector3(0, 520, 0), new Vector3(900, 260, 420), Ivory); k.Block(new Vector3(0, 700, 0), new Vector3(300, 160, 200), Red);
     }
 
+    /// <summary>What is cut out of the rock with the dock (shape measure): a flat face, a quay before it, a hall behind it.</summary>
+    public static float DockCut(Vector3 q, float d) => MathF.Max(MathF.Max(d, -MathF.Max(0.50f - q.Z, -0.17f - q.Y)), -MathF.Max(MathF.Max(MathF.Abs(q.X) - 0.33f, MathF.Abs(q.Y + 0.035f) - 0.135f), MathF.Abs(q.Z - 0.15f) - 0.45f));
+    /// <summary>The dock in it, metres, its mouth to +Z: a hall full of light, a freighter at each side, a quay with lamps, offices over the gate.</summary>
+    public static void Dock(SpaceKit k)
+    {
+        for (int i = 0; i < 9; i++) for (int j = 0; j < 5; j++) if (i > 4 || j is > 0 and < 4) { float w = i > 4 ? 190 : 216, x0 = (j - 2) * w; k.Block(new Vector3(x0, -168, -200 + i * 118), new Vector3(w - 5, 14 + k.R(0, 4), 113), i < 6 ? new Paint(new Color(0.46f, 0.37f, 0.23f) * k.R(0.7f, 1.1f), 0, 0, 0.10f + 0.055f * (5 - i), 0) : k.Chance(0.3f) ? Slate : Dark with { Colour = Dark.Colour * k.R(0.9f, 1.7f) }); } // inside, the light of the hall lies on the floor k.Block(new Vector3(0, -40, -286), new Vector3(660, 270, 10), Dark);
+        for (int r = 0; r < 7; r++) for (int c = 0; c < 22; c++) if (k.Chance(0.8f)) k.Block(new Vector3((c - 10.5f) * 28, -140 + r * 32, -279), new Vector3(17, 13, 5), Lit(k.Chance(0.8f) ? Gold : White, k.R(0.7f, 1f)));
+        foreach (float x in new[] { -210f, 0, 210 }) k.Block(new Vector3(x, 88, 130), new Vector3(26, 8, 760), Lit(Gold, 1)); foreach (int s in new[] { -1, 1 }) { k.Block(new Vector3(s * 322, -20, 120), new Vector3(8, 16, 740), Lit(Gold, 0.8f)); for (int i = 0; i < 6; i++) k.Block(new Vector3(s * 316, -40, -200 + i * 130), new Vector3(24, 260, 22), Pale); }
+        foreach (float z in new[] { -120f, 120, 360 }) k.Lamp(new Vector3(0, -20, z), Vector3.Back, 150, Gold, 0.22f);
+        // the gate
+        foreach (int s in new[] { -1, 1 }) { k.Block(new Vector3(s * 362, -36, 506), new Vector3(64, 330, 60), Ivory); k.Wedge(new Vector3(s * 362, 129, 506), new Vector3(64, 60, 60), new(0.4f, 0.6f), Pale); k.Lamp(new Vector3(s * 362, 200, 512), Vector3.Back, 14, Signal, 1); }
+        k.Block(new Vector3(0, 122, 506), new Vector3(790, 52, 66), Ivory); k.Block(new Vector3(0, 122, 541), new Vector3(660, 16, 6), Red); k.Block(new Vector3(0, 154, 512), new Vector3(560, 14, 44), Pale);
+        for (int r = 0; r < 4; r++) { float w = 460 - r * 80; k.Block(new Vector3(0, 184 + r * 44, 500 - r * 14), new Vector3(w, 36, 60), r % 2 == 0 ? Pale : Ivory); for (int c = 0; c < (int)(w / 24); c++) if (k.Chance(0.75f)) k.Block(new Vector3((c + 0.5f) * 24 - w / 2, 186 + r * 44, 531 - r * 14), new Vector3(12, 10, 3), Lit(Gold, k.R(0.3f, 0.9f))); }
+        k.Pipe(new Vector3(0, 340, 455), new Vector3(0, 470, 455), 7, Pale, 6, 2, false); k.Lamp(new Vector3(0, 474, 455), Y, 16, Signal, 1);
+        // the quay
+        foreach (int s in new[] { -1, 1 }) { k.Block(new Vector3(s * 440, -120, 640), new Vector3(90, 80, 260), Slate); k.Block(new Vector3(s * 440, -74, 610), new Vector3(70, 14, 130), Ivory); for (int i = 0; i < 9; i++) { k.Block(new Vector3(s * 250, -156, 330 + i * 56), new Vector3(9, 6, 9), Lit(White, 1)); k.Lamp(new Vector3(s * 250, -150, 330 + i * 56), Y, 9, White, 0.8f); } k.Beam(new Vector3(s * 372, -150, 800), new Vector3(s * 372, -10, 800), 18, 18, Vector3.Back, Pale); k.Beam(new Vector3(s * 372, -10, 800), new Vector3(s * 150, 10, 800), 16, 20, Y, Red); k.Lamp(new Vector3(s * 372, 4, 800), Y, 11, Signal, 1); }
+        for (int i = 0; i < 26; i++) k.Container(new Vector3(k.R(-470, 470), -146 + 26 * (i % 3 == 0 ? 1 : 0), k.R(560, 780)), Vector3.Right, Y, new Vector3(28, 26, 58), k.Chance(0.3f) ? Red : k.Chance(0.5f) ? Ivory : Brass, true);
+        k.At = new Transform3D(Basis.Identity.Scaled(Vector3.One * 1.5f), new Vector3(-120, -104, 330)); Freighter(k, 1); k.At = new Transform3D(new Basis(Y, 0.06f).Scaled(Vector3.One * 1.2f), new Vector3(150, -112, 60)); Freighter(k, 2); k.At = Transform3D.Identity;
+        k.Shine(new Vector3(-362, 160, 545), new Vector3(0.25f, -0.55f, 0.8f).Normalized(), White, 12, 620); k.Shine(new Vector3(362, 160, 545), new Vector3(-0.25f, -0.55f, 0.8f).Normalized(), White, 12, 620);
+    }
+
+    /// <summary>What is cut out of the rock with the guns: a yard sunk into its top, a lower ledge to the west.</summary>
+    public static float GunCut(Vector3 q, float d) => MathF.Max(MathF.Max(d, -MathF.Max(MathF.Max(MathF.Abs(q.X - 0.05f) - 0.44f, MathF.Abs(q.Z) - 0.53f), 0.34f - q.Y)), -MathF.Max(MathF.Max(q.X + 0.56f, MathF.Abs(q.Z - 0.1f) - 0.34f), 0.05f - q.Y));
+    /// <summary>The guns of the capital in it, metres: three great turrets that look north-west, barracks, magazines, a landing ground on the ledge.</summary>
+    public static void GunYard(SpaceKit k)
+    {
+        const float F = 300; for (int i = 0; i < 9; i++) for (int j = 0; j < 7; j++) k.Block(new Vector3(42 + (j - 3) * 105, F - 6 + k.R(-3, 3), (i - 4) * 99), new Vector3(101, 24, 95), k.Chance(0.35f) ? Slate : Dark with { Colour = Dark.Colour * k.R(0.9f, 1.8f) });
+        for (int s = -1; s <= 1; s += 2) { for (int i = 0; i < 8; i++) if (k.Chance(0.8f)) k.Wedge(new Vector3(42 + s * 352, F + 4, (i - 3.5f) * 108), new Vector3(24, 34, 92), new(0.5f, 0.9f), k.Chance(0.25f) ? Red : Pale); }
+        var to = new Vector3(-0.70f, 0, -0.71f); var x = new Vector3(-to.Z, 0, to.X); foreach (var (gx, gz) in new[] { (-130f, -260f), (110f, -20f), (-140f, 215f) })
+        {
+            k.At = new Transform3D(Basis.Identity.Scaled(Vector3.One * 0.84f), new Vector3(gx, F + 6, gz)); k.Pipe(Vector3.Zero, Y * 26, 128, Slate, 20); k.Pipe(Y * 26, Y * 38, 114, Red, 20); k.Block(Y * 80 - to * 14, x, Y, to, new Vector3(80, 40, 100), Ivory); k.Block(Y * 132 - to * 34, x, Y, to, new Vector3(50, 13, 60), Slate); k.Block(Y * 82 + to * 82, x, Y, to, new Vector3(68, 26, 20), Slate); foreach (int s in new[] { -1, 1 }) k.Block(Y * 84 + x * (s * 84) - to * 20, x, Y, to, new Vector3(6, 26, 70), Pale);
+            foreach (int s in new[] { -1, 1 }) { var a = x * (s * 36) + Y * 88; k.Pipe(a + to * 80, a + to * 210 + Y * 22, 19, Pale, 12); k.Pipe(a + to * 200 + Y * 20, a + to * 400 + Y * 54, 13, Slate, 12, 11); k.Pipe(a + to * 392 + Y * 53, a + to * 420 + Y * 58, 17, Ivory, 12); } k.Lamp(Y * 152 - to * 60, Y, 12, Signal, 1);
+            for (int i = 0; i < 12; i++) { float a = i * Mathf.Tau / 12; k.Block(new Vector3(MathF.Sin(a) * 146, 6, MathF.Cos(a) * 146), new Vector3(9, 8, 9), Lit(Gold, 0.9f)); }
+        }
+        k.At = Transform3D.Identity; for (int i = 0; i < 6; i++) { float z = -385 + i * 150, h = 40 + 24 * (i % 3), w = 84 + 22 * (i % 2); if (i == 2) continue; k.Block(new Vector3(322, F + 6 + h / 2, z), new Vector3(w, h, 104), i % 2 == 0 ? Ivory : Slate); k.Block(new Vector3(330, F + 12 + h, z + 12), new Vector3(w * 0.5f, 14, 50), Pale); for (int r = 0; r < (int)(h / 19); r++) for (int c = 0; c < 7; c++) if (k.Chance(0.75f)) k.Block(new Vector3(321 - w / 2, F + 20 + r * 19, z + (c - 3) * 13), new Vector3(4, 8, 7), Lit(Gold, k.R(0.5f, 1))); }
+        foreach (int s in new[] { -1, 1 }) for (int i = 0; i < 3; i++) { var p = new Vector3(s * 215 + 30, F + 6, s * 70 + (i - 1) * 250); k.Pipe(p, p + Y * 54, 5, Pale, 6); k.Lamp(p + Y * 58, Y, 10, White, 1); }
+        for (int i = 0; i < 12; i++) k.Pipe(new Vector3(90 + i % 4 * 44, F + 6, 330 + i / 4 * 40), new Vector3(90 + i % 4 * 44, F + 40, 330 + i / 4 * 40), 15, k.Chance(0.4f) ? Brass : Slate, 12, 12);
+        k.Shine(new Vector3(300, F + 90, -240), new Vector3(-0.8f, -0.6f, 0).Normalized(), White, 9, 480); k.Shine(new Vector3(300, F + 90, 150), new Vector3(-0.8f, -0.6f, 0).Normalized(), White, 9, 480);
+        for (int i = 0; i < 5; i++) for (int j = 0; j < 2; j++) k.Block(new Vector3(-560 - j * 112, 42 + k.R(-3, 2), 85 + (i - 2) * 112), new Vector3(108, 16, 108), k.Chance(0.3f) ? Slate : Dark with { Colour = Dark.Colour * k.R(0.9f, 1.8f) }); for (int i = 0; i < 12; i++) { float a = i * Mathf.Tau / 12; var p = new Vector3(-616 + 88 * MathF.Sin(a), 54, -40 + 88 * MathF.Cos(a)); k.Block(p, new Vector3(8, 5, 8), Lit(White, 1)); k.Lamp(p + Y * 5, Y, 8, White, 0.8f); }
+        k.At = new Transform3D(new Basis(Y, 0.4f), new Vector3(-616, 74, 200)); Freighter(k, 2); k.At = Transform3D.Identity;
+    }
+
     /// <summary>The mast on a beacon rock, 300 m high: three legs, a cage of light, a red lamp.</summary>
     public static void Mast(SpaceKit k)
     {

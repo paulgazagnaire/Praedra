@@ -35,6 +35,8 @@ void fragment() {
 		float quarter = texture(gas_map, p * 0.021 + 0.4).x, green = smoothstep(0.52, 0.70, texture(gas_map, p * 0.037 + 0.13).y);
 		vec3 roofs = mix(vec3(0.15, 0.135, 0.12), vec3(0.50, 0.47, 0.41), clamp(k.a * 0.55 + 0.25 * a.r + 1.1 * (quarter - 0.45) + 0.25 * w.g, 0.0, 1.0)); roofs = mix(roofs, vec3(0.085, 0.105, 0.085), green * 0.6 * (1.0 - w.g)); roofs *= (1.0 - 0.55 * k.r) * (1.0 - 0.35 * k2.r) * (1.0 - 0.5 * w.r); vec3 water = vec3(0.012, 0.022, 0.036);
 		vec3 c = mix(roofs, water, basin) * (vec3(1.0, 0.93, 0.82) * 1.5 * day + vec3(0.012, 0.018, 0.031));
+		{ // the old seas by night: deep blue, the lamps of the shore lying on them
+			float lights = textureLod(world_map, p / reach * 0.5 + 0.5, 5.2).g, near_ = textureLod(world_map, p / reach * 0.5 + 0.5, 3.0).r, wave = texture(grain, p * vec2(0.21, 0.31) + drift * 0.002).g; c += basin * night * (vec3(0.0036, 0.0082, 0.0170) * (0.6 + 0.8 * wave) + mix(gold, white_light, 0.4) * (0.05 * lights * lights + 0.30 * near_ * near_ * smoothstep(0.35, 0.65, wave))); }
 		vec3 half_way = normalize(day_from - d); c += basin * vec3(0.62, 0.66, 0.70) * 0.20 * pow(max(dot(n, half_way), 0.0), 120.0) * smoothstep(-0.10, 0.15, nl);
 		// its light: frost that grows inwards from the avenues
 		vec3 ink = mix(gold, white_light, clamp(w.a + 0.25 * (k.b - 0.3), 0.0, 1.0));

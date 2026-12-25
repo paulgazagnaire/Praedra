@@ -10,6 +10,8 @@ uniform float seed = 0.0;
 uniform float hidden = 0.0;   // 1: may stand behind the world (the lifts of the ring)
 uniform vec3 middle = vec3(0.0, -60.0, 0.0); // kilometres
 uniform float radius = 45.0;
+uniform vec3 day_from = vec3(-0.6, 0.2, -0.7);
+#include "res://Scripts/Battle/Space/Maps/charter_air.gdshaderinc"
 varying vec3 v_at;
 varying float v_thin;
 varying float v_far;
@@ -23,7 +25,7 @@ void vertex() {
 }
 float h1(float p) { return fract(sin(p * 127.1) * 43758.5453); }
 void fragment() {
-	if (hidden > 0.5) { vec3 eye = CAMERA_POSITION_WORLD / 1000.0, d = v_at - eye; float far = length(d); d /= far; vec3 to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along; if (near2 < radius * radius && along - sqrt(radius * radius - near2) < far - 0.4) discard; }
+	float veil = 0.0; if (hidden > 0.5) { veil = charter_air(v_at, CAMERA_POSITION_WORLD / 1000.0).w; if (veil > 1.5) discard; }
 	float x = UV.x * 0.5 * wide / v_thin, y = UV.y, sx = fwidth(x) + 0.3, sy = fwidth(y) + 0.3; // metres across, along
 	float ropes = clamp((7.0 + sx * 0.5 - abs(abs(x) - 34.0)) / sx, 0.0, 1.0) * min(1.0, 14.0 / sx) * 1.0, frame = clamp((9.0 + sy * 0.5 - abs(fract(y / 420.0) - 0.5) * 420.0) / sy, 0.0, 1.0) * min(1.0, 18.0 / sy);
 	vec3 c = vec3(0.36, 0.35, 0.33) * 1.5 * sun_colour; float a = max(ropes, frame * 0.9); a = max(a, (1.0 - v_thin) * 0.75);
@@ -33,5 +35,5 @@ void fragment() {
 		float at = s * 13.0 * v_thin, in_y = clamp((46.0 + sy * 0.5 - abs(m)) / sy, 0.0, 1.0) * min(1.0, 92.0 / sy), in_x = clamp((12.0 + sx * 0.5 - abs(x - at)) / sx, 0.0, 1.0) * min(1.0, 24.0 / sx);
 		float cabin = in_y * in_x, windows = clamp(0.5 + 0.5 * sin(m * 0.55), 0.0, 1.0); c = mix(c, vec3(0.5, 0.48, 0.44) * 0.7, cabin); shine += vec3(1.0, 0.90, 0.68) * cabin * mix(1.2, 2.2 * windows, clamp(6.0 / sy, 0.0, 1.0)) + vec3(1.0, 0.9, 0.7) * in_y * in_x * 1.4 * (1.0 - v_thin); a = max(a, cabin);
 	}
-	float gone = max(smoothstep(9000.0, 62000.0, y), hidden * 0.7); ALBEDO = stored(c + shine); ALPHA = clamp(a, 0.0, 1.0) * mix(1.0, 0.45, gone) * mix(1.0, v_thin, 0.35);
+	float gone = max(smoothstep(9000.0, 62000.0, y), hidden * 0.7); ALBEDO = stored(c + shine); ALPHA = clamp(a, 0.0, 1.0) * mix(1.0, 0.45, gone) * mix(1.0, v_thin, 0.35) * (1.0 - veil);
 }

@@ -13,6 +13,7 @@ uniform vec3 red = vec3(0.36, 0.030, 0.022);
 uniform vec3 lamp = vec3(1.0, 0.84, 0.58);
 varying vec3 v_at;
 varying vec3 v_n;
+#include "res://Scripts/Battle/Space/Maps/charter_air.gdshaderinc"
 const float KM = 22.2222;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // a line of width w at every step: its share of the pixel, however far it is
@@ -28,8 +29,7 @@ void vertex() { v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / 1000.0; v_n = NO
 	}
 }
 void fragment() {
-	vec3 eye = CAMERA_POSITION_WORLD / 1000.0, d = v_at - eye; float far = length(d); d /= far; vec3 to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along;
-	float behind = near2 < radius * radius ? along - sqrt(radius * radius - near2) : 1e6; if (behind < far) discard;
+	vec3 eye = CAMERA_POSITION_WORLD / 1000.0; float far = length(v_at - eye); vec4 veil = charter_air(v_at, eye); if (veil.w > 1.5) discard;
 	vec3 n = normalize(v_n); vec2 u = UV, s = vec2(length(vec2(dFdx(u.x), dFdy(u.x))), length(vec2(dFdx(u.y), dFdy(u.y)))) + 0.5; float side = floor(UV2.x + 0.5);
 	float near = clamp(1.3 - max(s.x, s.y) / 60.0, 0.0, 1.0);
 	float x = u.x, ax = abs(x), open = 1.0, tone1 = h1(floor(u / vec2(170.0, 410.0)) + side), tone2 = h1(floor(u / vec2(60.0, 90.0)) + side * 7.0); vec3 shine = vec3(0.0), c;
@@ -46,17 +46,18 @@ void fragment() {
 		float rib = line_at(u.y, 820.0, 90.0, s.y), trough = clamp((150.0 + s.x * 0.5 - abs(x + 560.0)) / s.x, 0.0, 1.0); c = hull * (0.95 + 0.5 * (tone1 - 0.5) + 0.25 * (tone2 - 0.5) * near) * (1.0 - 0.55 * rib); c = mix(c, vec3(0.045, 0.052, 0.064), trough);
 		float lit = step(0.45, h1(floor(vec2(u.x / 52.0, u.y / 64.0)))); shine += lamp * line_at(u.x, 52.0, 14.0, s.x) * mix(0.20, line_at(u.y, 64.0, 40.0, s.y) * 1.3 * lit, near) * 0.6 * (1.0 - trough);
 		shine += lamp * trough * exp(-pow((x + 560.0) / (40.0 + s.x), 2.0)) * 0.55 * (1.0 - rib);
-		c = mix(c, red, clamp((55.0 + s.x * 0.5 - abs(x - 150.0)) / s.x, 0.0, 1.0));
+		float edge = min(abs(x + 235.0), abs(x + 885.0)); c = mix(c, red * 1.25, clamp((72.0 + s.x * 0.5 - edge) / s.x, 0.0, 1.0));
+		float row = min(abs(x + 390.0), min(abs(x + 730.0), abs(x - 180.0))), some = smoothstep(0.35, 0.75, h1(vec2(floor(u.y / 260.0), 2.0 + sign(x + 560.0)))); shine += lamp * exp(-pow(row / (20.0 + s.x * 0.6), 2.0)) * min(1.0, 60.0 / (20.0 + s.x * 0.6)) * some * 1.5;
 	}
 	{ // lamps like pearls along both edges and the belly, one every mile; between them small ones that travel
 		float line = side < 0.5 ? abs(ax - 1470.0) : min(abs(x - 420.0), min(abs(x + 180.0), min(abs(x + 700.0), abs(x + 950.0)))), across = exp(-pow(line / (34.0 + s.x * 0.7), 2.0)) * min(1.0, 90.0 / (34.0 + s.x * 0.7));
 		float y = (fract(u.y / 1640.0) - 0.5) * 1640.0, on = exp(-pow(y / (44.0 + s.y * 0.7), 2.0)) * min(1.0, 110.0 / (44.0 + s.y * 0.7)), way = sign(x + 60.0), z = u.y - way * drift * 340.0, id = floor(z / 2300.0), y2 = (fract(z / 2300.0) - 0.5) * 2300.0, run = step(0.35, h1(vec2(id, way))) * exp(-pow(y2 / (40.0 + s.y * 0.7), 2.0)) * min(1.0, 90.0 / (40.0 + s.y * 0.7));
-		shine += across * (vec3(1.0, 0.93, 0.80) * on * 2.6 + vec3(0.85, 0.93, 1.0) * run * 1.7);
+		shine += across * (vec3(1.0, 0.93, 0.80) * on * (side < 0.5 ? 2.6 : 4.0) + vec3(0.85, 0.93, 1.0) * run * 1.7);
 	}
 	// sun, the shadow of the world, the glow of the city from below
 	float shadow; { vec3 m = v_at - middle; float a = dot(m, day_from); vec3 q = m - day_from * a; shadow = a > 0.0 ? 1.0 : smoothstep(radius - 6.0, radius + 6.0, length(q)); }
 	vec3 out_ = normalize(v_at - middle); vec3 light = sun_colour * 1.9 * max(dot(n, sun_dir), 0.0) * shadow + vec3(0.62, 0.58, 0.50) * max(-dot(n, out_), 0.0) * smoothstep(-0.15, 0.35, dot(out_, day_from)) + mix(vec3(0.085, 0.072, 0.052), sky_light * 0.9 * open, 0.5 + 0.5 * dot(n, out_));
-	c = c * light + shine * 1.5; float air = 1.0 - exp(-max(far - 14.0, 0.0) / 150.0) * 0.8; c = mix(c, vec3(0.016, 0.021, 0.030), air);
+	c = c * light + shine * 1.5; float air = 1.0 - exp(-max(far - 14.0, 0.0) / 150.0) * 0.8; c = mix(c, vec3(0.016, 0.021, 0.030), air); c = mix(c, veil.rgb, veil.w);
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else

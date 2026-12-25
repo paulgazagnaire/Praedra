@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -29,7 +30,9 @@ static class CharterCity
         float Sea(Vector2 p) { var w = p + new Vector2(Noise(p * 0.055f, 3, 4) - 0.5f, Noise(p * 0.055f, 11, 4) - 0.5f) * 26; float f = -9; foreach (var (x, y, big) in Basins) f = Math.Max(f, 1 - w.DistanceTo(new Vector2(x, y)) / big); return f < -1.2f ? f : f + 1.35f * (Noise(p * 0.15f, 7, 6) - 0.5f); }
         var sea = new float[n * n]; var wet = new float[n * n]; Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { float f = sea[y * n + x] = Sea(new Vector2((x + 0.5f) * px - reach, (y + 0.5f) * px - reach)); wet[y * n + x] = SpaceNoise.Step(0.27f, 0.43f, f); } }); float At(float[] f, Vector2 p) { int x = (int)((p.X + reach) / px), y = (int)((p.Y + reach) / px); return x < 0 || y < 0 || x >= n || y >= n ? 1 : f[y * n + x]; }
         var hubs = new System.Collections.Generic.List<(Vector2 At, float Big, float White, float Bright)> { (heart, 1.45f, 0.42f, 0.66f) }; for (int y = -cells; y <= cells; y++) for (int x = -cells; x <= cells; x++) { var p = new Vector2(x + (y & 1) * 0.5f + 0.7f * (R() - 0.5f), y + 0.7f * (R() - 0.5f)) * Step; float big = 0.55f + 0.75f * R() * R() + 0.2f * R(), white = R() * R(), bright = (0.45f + 0.65f * R()) * (1 - 0.34f * MathF.Exp(-MathF.Pow((p.Length() - 54) / 26, 2))); if (p.DistanceTo(heart) < 15 || At(wet, p) > 0.1f) continue; hubs.Add((p, big, white, bright)); }
-        int Nearest(Vector2 p, out float d, out float second) { int best = -1; d = second = 1e9f; for (int i = 0; i < hubs.Count; i++) { float q = hubs[i].At.DistanceTo(p) / hubs[i].Big; if (q < d) { second = d; d = q; best = i; } else if (q < second) second = q; } return best; }
+        // which middles can be the nearest one: looked up by squares of eight kilometres
+        const float Square = 8; int wide = (int)(2 * reach / Square) + 3; var close = new int[wide * wide][]; Parallel.For(0, close.Length, i => { var mid = new Vector2(i % wide - 0.5f, i / wide - 0.5f) * Square - Vector2.One * reach; close[i] = [.. Enumerable.Range(0, hubs.Count).Where(h => hubs[h].At.DistanceTo(mid) < 44)]; });
+        int Nearest(Vector2 p, out float d, out float second) { int best = 0, at = Math.Clamp((int)((p.Y + reach) / Square) + 1, 0, wide - 1) * wide + Math.Clamp((int)((p.X + reach) / Square) + 1, 0, wide - 1); d = second = 1e9f; foreach (int i in close[at]) { float q = hubs[i].At.DistanceTo(p) / hubs[i].Big; if (q < d) { second = d; d = q; best = i; } else if (q < second) second = q; } return best; }
         void Draw(Vector2 a, Vector2 b, float from, float to, float wide) // one straight piece, kilometres
         {
             var pa = (a + Vector2.One * reach) / px; var pb = (b + Vector2.One * reach) / px; float w = Math.Max(wide / px, 0.62f); int x0 = (int)MathF.Floor(Math.Min(pa.X, pb.X) - w * 2.2f), x1 = (int)MathF.Ceiling(Math.Max(pa.X, pb.X) + w * 2.2f), y0 = (int)MathF.Floor(Math.Min(pa.Y, pb.Y) - w * 2.2f), y1 = (int)MathF.Ceiling(Math.Max(pa.Y, pb.Y) + w * 2.2f); var way = pb - pa; float len = Math.Max(way.LengthSquared(), 1e-4f);
