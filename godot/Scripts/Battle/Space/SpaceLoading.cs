@@ -20,7 +20,7 @@ public sealed partial class SpaceLoading : Control
     public static (string Place, float Points, Texture2D Of) Painted;
 
     const float Edge = 16, Each = 2.6f; const int Long = 480; static readonly Color White = new("e6eaf6");
-    string _title, _line; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Image> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
+    string _title, _line; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
 
     /// <summary>What the battle will be, as far as it is known before it is laid out.</summary>
     public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, string line = null)
@@ -41,7 +41,7 @@ public sealed partial class SpaceLoading : Control
     {
         float per = Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X), mid = Size.X / 2; _shade.SetShaderParameter("page", Size); _shade.SetShaderParameter("dot", MathF.Max(1, MathF.Round(2 * per))); _shade.SetShaderParameter("per", per);
         _shade.SetShaderParameter("gas", new Vector3(_place.Ground.R, _place.Ground.G, _place.Ground.B)); _shade.SetShaderParameter("solid", new Vector3(_place.Solid.R, _place.Solid.G, _place.Solid.B));
-        if (_painting is { IsCompleted: true } done) { _painting = null; if (done.IsFaulted) GD.PushWarning($"no chart: {done.Exception.InnerException?.Message}"); else _chart = ImageTexture.CreateFromImage(done.Result); }
+        if (_painting is { IsCompleted: true } done) { _painting = null; if (done.IsFaulted) GD.PushWarning($"no chart: {done.Exception.InnerException?.Message}"); else _chart = done.Result.Texture(); }
         var at = SpaceBefore.ChartMidOf(Size); if (_chart != null) { var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; DrawTextureRect(_chart, new Rect2(((at - wide / 2) * per).Round() / per, wide), false); SpaceChart.Marks(this, _ground, at, _points); }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
         if (_tips.Length > 0) { float turn = Now / Each; var (what, how) = _tips[(int)turn % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
