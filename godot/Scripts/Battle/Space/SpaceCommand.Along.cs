@@ -33,7 +33,7 @@ public partial class SpaceCommand
     void Pairs(bool busy)
     {
         var run = _view.Ships.Where(s => Yours(s.Id) == HuntsMe).Select(s => s.Id).ToArray(); var hunt = _view.Ships.Where(s => Yours(s.Id) != HuntsMe).Select(s => s.Id).ToArray(); float Off(int ship) => hunt.Select(h => Apart(ship, h)).DefaultIfEmpty(0).Min();
-        int nearest = run.OrderBy(Off).ThenBy(i => i).FirstOrDefault(-1), last = run.Where(i => float.IsFinite(JumpsIn(i))).OrderBy(JumpsIn).ThenBy(i => i).FirstOrDefault(-1), to = _runner; if (run.Contains(_runner)) _runnerSeen = _clock; float gone = _clock - _runnerSeen;
+        int nearest = run.OrderBy(Off).ThenBy(i => i).FirstOrDefault(-1), last = run.Where(i => float.IsFinite(JumpsIn(i))).OrderBy(i => MathF.Round(JumpsIn(i))).ThenBy(Off).ThenBy(i => i).FirstOrDefault(-1), to = _runner; if (run.Contains(_runner)) _runnerSeen = _clock; float gone = _clock - _runnerSeen;
         if (_runner < 0) to = last >= 0 ? last : nearest; else if (gone > 0) { if (gone >= (last >= 0 ? Hastes : Lingers) && nearest >= 0) to = last >= 0 ? last : nearest; }
         else if (last >= 0) { if (!float.IsFinite(JumpsIn(_runner))) to = last; } else if (!busy && _clock - _pairAt >= StaysWith && Off(nearest) < Off(_runner) * ClearlyNearer) to = nearest;
         if (to != _runner) { _runner = to; _pairAt = _runnerSeen = _clock; _hunter = -1; } if (_runner < 0) return;
@@ -43,9 +43,9 @@ public partial class SpaceCommand
     /// <summary>Where the view wants to be. Whoever jumps at the same time is in it if there is room; when hunter and runner are too far apart for one picture, it looks from the runner towards the hunter.</summary>
     (Vector3 Look, float Across)? AlongView()
     {
-        if (_runner < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) == null && Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
+        if (_runner < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) is { } s ? _s.Ships[ship].Flight.Place(_clock) + new Vector3(s.Motion.VX, 0, -s.Motion.VY) / 1e5f * (2 / AlongQuick) /* the view comes so much later: it aims at where they will be */ : Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
         bool goes = float.IsFinite(JumpsIn(_runner)) || _clock > _runnerSeen; float most = goes ? LastWide : _screen.CameraWidestOwn; var all = new List<Vector3> { At(_runner) };
-        if (goes) foreach (int other in _view.Ships.Select(s => s.Id).Where(i => i != _runner && float.IsFinite(JumpsIn(i))).OrderBy(JumpsIn).ThenBy(i => i)) if (Holding([.. all, At(other)], most) != null) all.Add(At(other));
+        if (goes) foreach (int other in _view.Ships.Select(s => s.Id).Where(i => i != _runner && float.IsFinite(JumpsIn(i))).OrderBy(JumpsIn).ThenBy(i => i)) if (Holding([.. all, At(other)], _screen.CameraWidestOwn) != null) { all.Add(At(other)); most = Math.Max(most, Holding(all, _screen.CameraWidestOwn)!.Value.Across); }
         if (_hunter < 0) return Holding(all, most); var from = At(_hunter); if (Holding([.. all, from], most) is { } both) return both; float has = 0, not = 1; for (int i = 0; i < 6; i++) { float t = (has + not) / 2; if (Holding([.. all, all[0].Lerp(from, t)], most) != null) has = t; else not = t; } return Holding([.. all, all[0].Lerp(from, has)], most);
     }
     /// <summary>The nearest picture with all these places in its middle; nothing when it would be wider than most.</summary>
