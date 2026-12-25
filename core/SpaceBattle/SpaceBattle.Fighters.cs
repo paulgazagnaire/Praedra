@@ -28,6 +28,7 @@ internal sealed class SquadronState
     public int Turned, ApartUntil; // so many ticks it has turned as tightly as it can; it flies straight on until then. rule: §14.8
     public int LostSince = -1;  // its target is out of sight since then
     public bool Holds;          // it waits beside a friend until the shield of its target is down. rule: §14.7
+    public bool Now;            // it was told a second time: it goes in, shield or not. rule: §14.7
     public int End;             // attack: past which end of the target's hull line it flies, +1 = the bow
     public bool Home => State is FighterState.Aboard or FighterState.Rearming;
 }
@@ -47,8 +48,7 @@ public sealed partial class SpaceBattle
     private const int CruisePercent = 75;           // of the slowest one's top speed: how they circle
     private const long RunFromMm = 2_200_000, RunOutMm = 1_500_000; // a run begins so far from the target, and it is over when the squadron is so far off again. rule: m7-space-battle §14.7
     private const long PassMm = 150_000;            // it aims to pass the hull line this far off. rule: m7-space-battle §14.7
-    private const int RunSpread = 40 * SpaceMath.Degree, RunSlack = 15 * SpaceMath.Degree;
-    public static int RunsAtOnce = 4, RunFan = 360; // rule: m7-space-battle §14.7
+    private const int RunSpread = 40 * SpaceMath.Degree, RunFan = 50 * SpaceMath.Degree, RunSlack = 15 * SpaceMath.Degree, RunsAtOnce = 12; // rule: m7-space-battle §14.7
     private const long LongHullMm = 500_000;       // round a friend longer than this it leaves the room in which that one turns. rule: m7-space-battle §14.2
     private const long DangerSpareMm = 150_000;     // and so much more it keeps away from the reach of enemy CIWS, and from where a long friend turns. rule: m7-space-battle §14.2
     private const int GoesHomePercent = 40;         // of its hull: below this one without an order goes home. rule: m7-space-battle §14.6
@@ -139,6 +139,8 @@ public sealed partial class SpaceBattle
         // one that is just flying into its carrier does that first: it can not turn off any more without touching the hull. rule: m7-space-battle §14.5
         if (w.State == FighterState.Docking && o.Kind != SpaceOrderKind.Recall && Haven(f) != null) { w.Then = o; return; }
         if (!f.Out) w.Leaves = true; // one that rearms comes out when it is ready. rule: m7-space-battle §14.5
+        // the same strike once more: do not wait for its shield, go in now. rule: m7-space-battle §14.7
+        w.Now = o.Kind == SpaceOrderKind.Attack && f.Order is { Kind: SpaceOrderKind.Attack } old && old.Target == o.Target;
         w.Leg = 0; w.Lined = false;
         f.Order = o.Kind switch
         {
@@ -206,7 +208,7 @@ public sealed partial class SpaceBattle
                     TakeFighter(f, home);
                     f.Squadron!.Then = again; // out again with new torpedoes, at the same target. rule: m7-space-battle §14.7
                 }
-        var hulls = _ships.Where(s => !s.Gone).Select(s => HullLine.Of(s.Id, s.Class, s.M)).ToList();
+        var hulls = _ships.Where(s => !s.Gone).Select(s => HullLine.Of(s.Id, s.Class, s.M, s.WasVX, s.WasVY)).ToList();
         for (int side = 0; side < 2; side++)
         {
             _danger[side].Clear();
@@ -236,7 +238,8 @@ public sealed partial class SpaceBattle
     {
         if (f.Order is { Kind: SpaceOrderKind.Attack } a && f.Class.Fighter!.Bomber && f.Squadron!.Torpedoes == 0 && a.Target < _ships.Length && Data.Params is { DockRearms: true, WingGoInPercent: < 100 } && f.Squadron.Run != Run.In && Haven(f) != null)
             return SpaceOrder.Recall(f.Id); // for new torpedoes
-        bool fights = f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort };
+        // in a dogfight that it was sent into it fights on: who turns its back there is dead
+        bool fights = f.Order is { Kind: SpaceOrderKind.Escort } || f.Order is { Kind: SpaceOrderKind.Attack } at && at.Target < _ships.Length;
         if (!fights && f.Order != null || f.Hull * 100 >= f.Class.HullMilli * (long)(fights ? Data.Params.WingHomePercent : GoesHomePercent)) return null;
         if (Haven(f) != null) return SpaceOrder.Recall(f.Id);
         return f.Order is { Kind: SpaceOrderKind.Attack } && Ward(f) is { } friend ? SpaceOrder.Escort(f.Id, friend.Id) : null;
@@ -432,16 +435,15 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// A squadron can do nothing to a shield: until that of its target is as good as down it waits beside a friend, as if it guarded that one; and it goes back
+    /// No squadron takes a shield down: until that of its target is as good as down it waits beside a friend, as if it guarded that one; and it goes back
     /// there when the shield is back. A run that has begun is flown to its end. rule: m7-space-battle §14.7
     /// </summary>
     private bool HoldsOff(SpaceShip f, SpaceShip t)
     {
         var w = f.Squadron!;
-        if (w.Run == Run.In) return false;
+        if (w.Run == Run.In || w.Now) return w.Holds = false;
         long full = t.Class.ShieldMilli;
-        bool holds = full > 0 && t.Shield * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent)
-            && !f.Class.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, true) > 0);
+        bool holds = full > 0 && t.Shield * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
         if (holds) { w.Run = Run.To; w.From = -1; }
         else if (w.Holds || f.Class.Fighter!.Bomber) w.Prey = -1;
         return w.Holds = holds;
@@ -457,7 +459,7 @@ public sealed partial class SpaceBattle
         int from = SpaceMath.Direction(all.Sum(q => q.M.Xmm) / all.Count - t.M.Xmm, all.Sum(q => q.M.Ymm) / all.Count - t.M.Ymm);
         // who comes from furthest to port flies furthest to port
         var ranked = all.OrderBy(q => SpaceMath.Delta(from, SpaceMath.Direction(q.M.Xmm - t.M.Xmm, q.M.Ymm - t.M.Ymm))).ThenBy(q => q.Id).ToList();
-        int apart = Math.Min(RunSpread, RunFan * SpaceMath.Degree / Math.Max(1, ranked.Count - 1));
+        int apart = Math.Min(RunSpread, RunFan / Math.Max(1, ranked.Count - 1));
         for (int i = 0; i < ranked.Count; i++) ranked[i].Squadron!.From = SpaceMath.Wrap(from + (2L * i - ranked.Count + 1) * apart / 2);
     }
 
@@ -537,7 +539,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         return !own ? v : v with
         {
-            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then ?? f.Order, Behaviour = f.Behaviour,
+            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then ?? f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now,
             Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
@@ -591,7 +593,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds) h.Add(1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);

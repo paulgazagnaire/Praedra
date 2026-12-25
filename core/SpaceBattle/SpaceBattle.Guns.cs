@@ -331,7 +331,6 @@ public sealed partial class SpaceBattle
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         int clear = ClearPoints(x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
         uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(t.Class.Size); // no place on its hull in the clear: every shell goes wide
-        if (t.Order?.Kind == SpaceOrderKind.Recall) hits = (uint)((ulong)hits * (ulong)Data.Params.WingAwayHitPercent / 100); // it only wants to get away, and jinks. rule: m7-space-battle §14.9
         var shots = ImmutableArray.CreateBuilder<SpaceShot>(shells);
         for (int k = 0; k < shells; k++)
         {
