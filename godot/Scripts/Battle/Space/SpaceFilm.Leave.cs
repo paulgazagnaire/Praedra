@@ -38,7 +38,7 @@ public partial class SpaceFilm
         string setup = _c.Setup; int named = 0, silent = 0, seed = (int)F("seed", 1) - 1; for (int tries = 0; tries < (int)F("each", 4); tries++)
         {
             var (_, told, result) = Foretold(setup, (ulong)++seed); float ends = result.Tick * SpaceLog.Tenth;
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = ends - 3, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 60 / Dt && _c.CardSays == ""; i++) yield return 0; foreach (int i in Wait(0.5f)) yield return i;
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Idle = Idles, Fought = ends - 3, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 60 / Dt && _c.CardSays == ""; i++) yield return 0; foreach (int i in Wait(2.5f)) yield return i;
             string card = _c.CardSays; GD.Print($"     seed {seed}: winner {result.Winner}, {told}: {card}"); Check("it is the battle that was foretold", View.Result?.Tick == result.Tick && (result.Winner == 0 ? _c.Host.GoodMove : _c.Host.Mistake) == told, $"seed {seed}: {View.Result?.Tick} for {result.Tick}, {_c.Host.Mistake}, {_c.Host.GoodMove}");
             if (told != null && result.Winner >= 0) { named++; Check("the card names a ship of each side", card.Contains(_c.Log.Ships[told.Enemy].Class) && (told.Own < 0 || card.Contains(_c.Log.Ships[told.Own].Class)), card); } else silent++; foreach (int i in Keep($"why-{seed}")) yield return i;
         }
