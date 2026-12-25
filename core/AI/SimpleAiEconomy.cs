@@ -1023,7 +1023,7 @@ public sealed partial class SimpleAi
     private bool HoldsLeavingShips(string cls)
     {
         var b = _h.Settings.Battle ?? new Praedra.Core.Battle.BattleParams();
-        if (b.Ruleset != Praedra.Core.Battle.BattleRuleset.New || !b.New.HoldBeamsHoldRetreat) return false;
+        if (b.Ruleset == Praedra.Core.Battle.BattleRuleset.Classic || !b.New.HoldBeamsHoldRetreat) return false;
         return _h.Fleets.ShipClasses.TryGetValue(cls, out var sc) && sc.HoldBeamPower > 0 && sc.HoldBeamPower >= b.New.HoldBeamMinPower;
     }
 

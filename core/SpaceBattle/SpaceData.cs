@@ -95,6 +95,7 @@ public sealed class SpaceData
     /// <summary>All of them, by name.</summary>
     public IEnumerable<SpaceClass> Classes => _byName.Values;
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
+    public bool Has(string name) => _byName.ContainsKey(name);
     public IEnumerable<string> Names => _byName.Keys;
 
     public static SpaceData Load(string dataDir) => Load(dataDir, SpaceParams.Load(Path.Combine(dataDir, "design")));
