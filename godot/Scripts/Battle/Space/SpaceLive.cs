@@ -43,7 +43,7 @@ public sealed partial class SpaceLog
             var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Armoured = c.Armoured, Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
             foreach (var t in c.Turrets) ship.Turrets[t.Id] = (t.AlongMm / 1000f, t.AcrossMm / 1000f, t.On.ToString().Equals("belly", StringComparison.OrdinalIgnoreCase)); return ship;
         }).ToArray();
-        log.Crafts = scene.Squadrons.Select((q, i) => { var c = data[q.Class]; return new Ship(log.Ships.Length + i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f, Carrier = q.Carrier }; }).ToArray();
+        log.Crafts = scene.AllSquadrons.Select((q, i) => { var c = data[q.Class]; return new Ship(log.Ships.Length + i, c.Name, c.Side == first.Side, c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f, Carrier = q.Carrier }; }).ToArray();
         log.Rows = log.Units.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Units.Length]; log.Add(first, []); return log;
     }
 

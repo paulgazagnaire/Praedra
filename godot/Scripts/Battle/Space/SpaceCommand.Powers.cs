@@ -13,8 +13,6 @@ public partial class SpaceCommand
     bool _holds; // the next click says whom the Hold beam takes
     readonly Dictionary<int, Rules.AttackManner> _manner = new(); // by ship: how the player told it to attack
     readonly Dictionary<int, (Rules.FieldSwitch Now, int Tick)> _switched = new(); // set in this tick, not in the battle's view yet
-    /// <summary>One more line under the clock, from whoever has something to say there ("Their drives are still hot: 2:10"); null or empty: none.</summary>
-    public Func<string> Below;
 
     // ---------------------------------------------------------------- how it attacks
 
