@@ -8,7 +8,6 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 internal sealed partial class Planner
 {
-    internal static readonly int Bit = int.Parse(System.Environment.GetEnvironmentVariable("BIT") ?? "0");
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     public const int LongestFlight = 40_000; // a stop for safety only: across the field stern first with one engine hit left takes less. rule: m7-space-battle §Numbers (in the code)
     private static readonly int[] Full = { 100 }, Slow = { 75, 50 }, FullAndSlow = { 100, 75, 50 }, AllBends = { 30, 50, 70 }, OneBend = { 50 };
@@ -335,7 +334,6 @@ internal sealed partial class Planner
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
-                if ((Bit & 8) != 0 && d * 1000 > (long)c.TopSpeed * 400) continue;
                 if (here) foreach (var w in Creeping()) yield return w;
                 if (there) foreach (int wait in Waits) foreach (var w in Halted(wait, PlanKind.GiveWay)) yield return w;
             }

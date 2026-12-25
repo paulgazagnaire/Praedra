@@ -31,7 +31,7 @@ public class SpaceClickTests
     /// <summary>Two minutes after one click: how many ships were not under way after 20 s, how many stood somewhere for longer than 15 s, and the longest time one stood, ticks.</summary>
     private static (int Ships, int Late, int Stood, int Longest) Clicked(string fight, int side, long right, long ahead)
     {
-        var b = SB.Create(SpaceFight.Load(Design, fight).Scene(Design, Quiet) with { Squadrons = ImmutableArray<SquadronStart>.Empty }, Quiet, 1, false, true);
+        var b = SB.Create(SpaceFight.Load(Design, fight).Scene(Design, Quiet) with { Squadrons = ImmutableArray<SquadronStart>.Empty, Task = null }, Quiet, 1, false, true);
         var orders = Click(b, side, right, ahead);
         foreach (var o in orders) b.Submit(o);
         Motion[] from = b.Ships.Select(s => s.Motion).ToArray(), last = from.ToArray();
@@ -86,7 +86,7 @@ public class SpaceClickTests
     /// <summary>One click for the whole fleet to the far side: how far the biggest ship has flown after 45 s, how far it flies when it is alone, and the longest time in two minutes that a ship waited for a friend, ticks.</summary>
     private static (long Flown, long Alone, int Waited, string Who) Leaves(string fight, int side, ulong start)
     {
-        var scene = SpaceFight.Load(Design, fight).Scene(Design, Quiet, start) with { Squadrons = ImmutableArray<SquadronStart>.Empty };
+        var scene = SpaceFight.Load(Design, fight).Scene(Design, Quiet, start) with { Squadrons = ImmutableArray<SquadronStart>.Empty, Task = null };
         var b = SB.Create(scene, Quiet, start);
         var mine = b.Ships.Where(s => s.Side == side).ToList();
         var big = mine.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First();
@@ -189,7 +189,7 @@ public class SpaceClickTests
     private static (int Ships, int Stood, int Longest, int Lost) OwnPlaces(string fight, int side, int draw)
     {
         const int Lasts = 1500;
-        var scene = SpaceFight.Load(Design, fight).Scene(Design, Quiet) with { Squadrons = ImmutableArray<SquadronStart>.Empty };
+        var scene = SpaceFight.Load(Design, fight).Scene(Design, Quiet) with { Squadrons = ImmutableArray<SquadronStart>.Empty, Task = null };
         var rng = new GameRng((ulong)(draw * 2 + side + 1));
         var b = SB.Create(scene, Quiet, 1, false, true);
         var mine = b.Ships.Where(s => s.Side == side).ToList();

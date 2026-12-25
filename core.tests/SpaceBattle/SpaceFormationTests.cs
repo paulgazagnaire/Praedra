@@ -189,7 +189,7 @@ public class SpaceFormationTests
 
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     /// <summary>This fight of the page, at its start; nobody shoots.</summary>
-    private static SpaceScene Fleets(string id) => SpaceFight.Load(Design, id).Scene(Design, Quiet);
+    private static SpaceScene Fleets(string id) => SpaceFight.Load(Design, id).Scene(Design, Quiet) with { Task = null };
     /// <summary>A click for all ships of the player's side: so far to the right and ahead of the middle of the fleet, metres, as it looks to the middle of the field.</summary>
     private static ImmutableArray<SpaceOrder> Click(SB b, FormationKind kind, long right, long ahead)
     {

@@ -738,8 +738,8 @@ public sealed partial class SpaceBattle
         if (x.Side != s.Side || x.Adrift) return false;
         // the bigger one keeps its way: a smaller friend gets out of it, or it brakes for that one and flies on
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && x.Class.LengthMm < s.Class.LengthMm && !x.EnginesOut && x.JumpAt < 0) return !(Stuck(s) && s.MetBy == x.Id); // one that has held it up for three seconds does not get away: it goes round that one
-        // all of them set out at once, so to a place only those near by count; at an enemy the way of a bigger one counts from the start, else they get before its bow where they all turn
-        if (Mates(x.Order, told) && !(told.Kind == SpaceOrderKind.Attack && GoesFirst(x, s) && HasWay(x))) return Apart(s.M, x.M) > Clear(s, x) + NearMm;
+        // all of them set out at once: only those near by count, and those that lie in their places
+        if (Mates(x.Order, told) && (x.Plan != null || x.Search != null || _told.Contains(x.Id))) return Apart(s.M, x.M) > Clear(s, x) + NearMm;
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && Clears(x, s)) return true;
         long d = Apart(s.M, x.M);
         if (x.YieldsTo == s.Id || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id) return d > Clear(s, x) + NearMm;
@@ -747,7 +747,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
-    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && ((Planner.Bit & 2) != 0 ? !GoesFirst(x, s) && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) : (x.Class.LengthMm != s.Class.LengthMm ? x.Class.LengthMm < s.Class.LengthMm : Turns(x.Order, s.Order) > 0)) && x.BoxedUntil <= Tick;
+    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && !GoesFirst(x, s) && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) && x.BoxedUntil <= Tick;
 
     /// <summary>Two of one formation that set out one after the other: more than 0 = the first of these comes later. rule: m7-space-battle §25.3</summary>
     private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader && x.Turn != s.Turn ? x.Turn - s.Turn : null;
@@ -871,7 +871,7 @@ public sealed partial class SpaceBattle
         if (inWay < 0 || Data.Params.YieldTicks == 0) return;
         var f = _ships[inWay];
         if (f.Side != s.Side || f.Adrift || f.Order == null || s.YieldsTo >= 0 || f.YieldsTo >= 0 || s.JumpAt >= 0 || f.JumpAt >= 0) return;
-        if (Mates(f.Order, s.Order) && HasWay(f) && f.M.Speed * 4 > f.Class.TopSpeed && ((Planner.Bit & 1) == 0 || s.Order!.Pace > 0 || f.Class.TopSpeed >= s.Class.TopSpeed) && ((Planner.Bit & 4) != 0 || FliesAhead(f, s))) return; // this one follows, or goes round it
+        if (Mates(f.Order, s.Order) && HasWay(f) && f.M.Speed * 4 > f.Class.TopSpeed) return; // it flies on ahead: this one follows, or goes round it
         bool jam = again && ToPlaces(s, f) || Stuck(s) && Stuck(f) || s.ShutBy == f.Id && f.ShutBy == s.Id;
         if (!jam && s.ShutBy == inWay && Stuck(s) && f.Plan == null && f.Search == null && f.RetryAt < 0 && f.ShutBy < 0 && f.M.Speed == 0) { if (f.BoxedUntil <= Tick) Yield(f, s); return; } // it has nothing to do there but lie in the way
         if (!jam && (!(f.Class.Small && !s.Class.Small) || Chases(f) && !Stuck(s))) return;
@@ -879,14 +879,6 @@ public sealed partial class SpaceBattle
         if (one.BoxedUntil <= Tick) Yield(one, other);
         else if (jam && other.BoxedUntil <= Tick && !GoesFirst(other, one)) Yield(other, one);
     }
-
-    /// <summary>The friend flies about where this ship wants to go, not across its way. rule: m7-space-battle §25.7</summary>
-    private bool FliesAhead(SpaceShip f, SpaceShip s)
-    {
-        var to = Bound(s);
-        return Math.Abs(SpaceMath.Delta(SpaceMath.Direction(f.M.VX, f.M.VY), SpaceMath.Direction(to.X - s.M.Xmm, to.Y - s.M.Ymm))) < AheadAngle;
-    }
-    private const int AheadAngle = 45 * SpaceMath.Degree;
 
     /// <summary>
     /// The way of a ship under way to a place is laid out: every smaller friend that it leads through clears it at once, not when the ship arrives. One under way
