@@ -89,7 +89,7 @@ public sealed class SpaceChase
             var aboard = Aboard(ended, ships);
             return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(k => Hits(s, k, side == hunter, ended.Data.Params)).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
         }
-        var scene = SpaceScene.Of(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, number, ended.Data);
+        var scene = SpaceScene.Of(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, number, ended.Data, true);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
     }
 

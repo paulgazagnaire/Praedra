@@ -89,8 +89,8 @@ public class SpaceGroundTests
         Assert.Equal(new Circle(4_972_000 + 8_000 * 12 / 10, 4_312_000 + 5_000 * 12 / 10, 124_000 * 12 / 10), Assert.Single(b.Circles));
         Assert.Contains("\"at\":[4972,4312,-38]", b.Look);
         SpaceFleet edict = SpaceFleet.Of("Edict");
-        Assert.True(Shallows.For(new[] { Collective, edict }, Real).IsWide);
-        Assert.False(Shallows.For(new[] { Collective, Hand }, Real).IsWide);
+        Assert.True(Shallows.For(Collective, edict, -1, Real).IsWide);
+        Assert.False(Shallows.For(Collective, Hand, -1, Real).IsWide);
     }
 
     // m7-space-battle T207: sent at a place in the far half it takes the street, not the way round the field: after 155 s it was 10 km away and more, now less than 8
@@ -136,13 +136,13 @@ public class SpaceGroundTests
     {
         var open = Shallows with { Rocks = ImmutableArray<SpaceShape>.Empty, Gas = ImmutableArray<SpaceShape>.Empty };
         var s = SpaceScene.Of(open, SpaceFleet.Of("Mandate", "Writ", "Mandate", "Writ", "Mandate"), SpaceFleet.Of("Wasp", "Wasp"), 0, 0, Real).Ships;
-        var side = open.Sides[0];
-        Assert.Equal((side.X, side.Y), (s[0].X, s[0].Y));
+        var (side, far) = (new SideStart(s[0].X, s[0].Y, 0), s[5].Y); // so far in as both fleets ask for: T208
+        Assert.InRange(side.Y, open.Sides[0].Y, 0);
         Assert.Equal(new[] { -1300 * M, 1300 * M }, new[] { s[2].X - side.X, s[4].X - side.X }.Order());
         Assert.All(new[] { 0, 2, 4 }, i => Assert.Equal((side.Y, 0, -1), (s[i].Y, s[i].Heading, s[i].Escorts)));
         Assert.All(new[] { 1, 3 }, i => Assert.Equal(side.Y + 2000 * M, s[i].Y));
         Assert.Equal(2, new[] { s[1].Escorts, s[3].Escorts }.Distinct().Count());
-        Assert.All(s.Skip(5), w => Assert.Equal(open.Sides[1].Y, w.Y)); // nobody to be ahead of
+        Assert.All(s.Skip(5), w => Assert.Equal(far, w.Y)); // nobody to be ahead of
     }
 
     // m7-space-battle T202: a troop ship never starts in front of the big gun that is nearest to it, on any place, on either side, however the rocks lie
@@ -168,12 +168,64 @@ public class SpaceGroundTests
                 }
     }
 
-    // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`
+    // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208)
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()
     {
-        var s = SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, Real).Ships;
-        Assert.Equal(Scene("first").Ships.Select(x => (x.Class, x.X, x.Y, x.Heading)), s.Select(x => (x.Class, x.X, x.Y, x.Heading)));
+        var scene = SpaceScene.Of(Shallows with { Rocks = [], Gas = [] }, SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), -1, 0, Real);
+        (long X, long Y) In(int side) => (Shallows.Sides[side].X - scene.Ground!.Sides[side].X, Shallows.Sides[side].Y - scene.Ground.Sides[side].Y);
+        Assert.Equal(Scene("first").Ships.Select(x => (x.Class, x.X, x.Y, x.Heading)), scene.Ships.Select((x, i) => (x.Class, x.X + In(i / 2).X, x.Y + In(i / 2).Y, x.Heading)));
+    }
+
+    // m7-space-battle T208: how far apart two fleets start follows from where the first gun can hit and from the slowest big ship of those who come; never nearer than 7.5 km, never further off than the
+    // file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off; whoever fled is met where the file says
+    [Fact]
+    public void HowFarApartTheyStart()
+    {
+        long Apart(SpaceGround g) => SpaceMath.Length(g.Sides[0].X - g.Sides[1].X, g.Sides[0].Y - g.Sides[1].Y) / M;
+        long At(string one, string two, int attacker) => Apart(Shallows.For(SpaceFleet.Parse(one), SpaceFleet.Parse(two), attacker, Real));
+        // the Mender's 4.0 km reach the Writ, 2 km ahead of the Decree; the Decree flies 70 m/s for 60 s
+        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 0), 10_150, 10_250);
+        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 1), At("Decree+Writ", "Mender+Dodger*2", 0) + 100, 12_600); // the Mender is the faster one of the two
+        Assert.InRange(At("Decree*2+Statute", "Shiv+Grudge+Wasp*3", 0) - At("Decree*2+Statute", "Shiv+Grudge+Wasp*2", 0), 1_499, 1_501);
+        Assert.InRange(At("Bond", "Barge", -1), 7_499, 7_501);
+        foreach (var ground in SpaceGround.All(Design))
+            foreach (var g in new[] { ground, ground.Wide })
+                foreach (int attacker in new[] { -1, 0, 1 })
+                {
+                    var near = g.For(Hand, Collective, attacker, Real);
+                    Assert.InRange(Apart(near), 7_499, Apart(g));
+                    Assert.Equal(near.Sides[0].Y - g.Sides[0].Y, g.Sides[1].Y - near.Sides[1].Y);
+                    Assert.Equal(g.Sides.Select(s => s.Heading), near.Sides.Select(s => s.Heading));
+                    Assert.Equal(near.Sides, near.For(Hand, Collective, attacker, Real).Sides); // from another start of the same battle
+                }
+    }
+
+    // m7-space-battle T208: every named fight nine times, two Normal admirals: the first shell in the median between 30 and 70 s, never before 20
+    [Fact, Trait("Category", "Play")]
+    public void TheFirstShellWithinAMinute()
+    {
+        const int Times = 9;
+        var fights = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
+        var shots = new int[fights.Length * Times];
+        Parallel.For(0, shots.Length, i =>
+        {
+            ulong n = (ulong)(i % Times + 1);
+            var b = SB.Create(fights[i / Times].Scene(Design, Real, n), Real, n, false, true);
+            ISpaceCommander[] led = { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 1_000_003) };
+            while (shots[i] == 0 && b.Tick < 3000)
+            {
+                b.Step();
+                if (b.DrainEvents().Any(e => e is TurnFired)) shots[i] = b.Tick;
+                for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o);
+            }
+        });
+        for (int f = 0; f < fights.Length; f++)
+        {
+            var own = shots.Skip(f * Times).Take(Times).Order().ToArray();
+            string all = $"{fights[f].Id}: {string.Join(' ', own.Select(t => t / 10))} s";
+            Assert.True(own[0] >= 200 && own[Times / 2] is >= 300 and <= 700, all);
+        }
     }
 
     // m7-space-battle T203: who can meet

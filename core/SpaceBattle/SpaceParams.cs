@@ -176,6 +176,10 @@ public sealed record SpaceParams
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
     public int HotDriveTicks { get; init; } = 2100;
+    /// <summary>So long the slowest big ship of those who come flies from the start until the first gun can hit something: how far apart two fleets start follows from it. rule: m7-space-battle §20.3</summary>
+    public int StartFlyTicks { get; init; } = 600;
+    /// <summary>Two fleets never start nearer to each other than this. rule: m7-space-battle §20.3</summary>
+    public int StartLeastM { get; init; } = 7500;
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>

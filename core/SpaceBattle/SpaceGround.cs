@@ -32,8 +32,23 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
     };
 
-    /// <summary>The place as two fleets find it: the wide field as soon as a ship of the size huge fights. rule: m7-space-battle §20.2</summary>
-    public SpaceGround For(IEnumerable<SpaceFleet> fleets, SpaceData data) => fleets.Any(f => f.Ships.Any(s => data[s.Class].Size == SizeClass.Huge)) ? Wide : this;
+    /// <summary>The wide field as soon as a ship of the size huge fights, both starts where the file has them. rule: m7-space-battle §20.2</summary>
+    internal SpaceGround For(SpaceFleet first, SpaceFleet second, SpaceData data) => first.Ships.Concat(second.Ships).Any(s => data[s.Class].Size == SizeClass.Huge) ? Wide : this;
+
+    /// <summary>
+    /// The place as two fleets find it, the first at start 0: wide or not, and both starts so near to each other that the first shell flies within a minute (<see cref="SpaceScene.Apart"/>), but never
+    /// further off than the file has them. Both sides stand further in by the same. attacker: 0 the Hand, 1 the Collective, -1 both come. rule: m7-space-battle §20.2, §20.3
+    /// </summary>
+    public SpaceGround For(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
+    {
+        var g = For(first, second, data);
+        if (first.Ships.Length == 0 || second.Ships.Length == 0) return g;
+        var (a, b) = (g.Sides[0], g.Sides[1]);
+        long file = SpaceMath.Length(b.X - a.X, b.Y - a.Y), nearer = (file - SpaceScene.Apart(first, second, attacker, data)) / 2;
+        if (nearer <= 0) return g;
+        long dx = (b.X - a.X) * nearer / file, dy = (b.Y - a.Y) * nearer / file;
+        return g with { Sides = ImmutableArray.Create(a with { X = a.X + dx, Y = a.Y + dy }, b with { X = b.X - dx, Y = b.Y - dy }) };
+    }
 
     private static long Out(long v) => v * WideTo / WideFrom;
     private static long Grown(long v) => v * WideBodyPercent / 100;

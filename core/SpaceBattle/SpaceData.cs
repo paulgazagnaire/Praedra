@@ -264,7 +264,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
     {
-        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data);
+        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data, HotSide >= 0);
         if (n == 0) return this;
         var rng = new GameRng(n);
         for (int draw = 0; draw < StartDraws; draw++)
