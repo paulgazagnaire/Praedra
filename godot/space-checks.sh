@@ -24,7 +24,7 @@ for r in $(seq $runs); do
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"
   beside "open-$r" open "dice=$r" "seed=$r"; beside "open-$r-b" open "setup=$fight" "dice=$r" "seed=$r"
-  beside "words-$r" words "setup=$fight" from=80 rounds=12 "seed=$r" "dice=$r"
+  beside "words-$r" words setup=the-convoy from=80 rounds=12 "seed=$r" "dice=$r"
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"; beside "last-$r-c" last "setup=$fight" "seeds=$((r * 4 + 3)),$((r * 4 + 6))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60

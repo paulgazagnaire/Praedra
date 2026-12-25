@@ -208,6 +208,10 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>A hit or an attack order ends Passive: the ship is Defensive from then on. Admiral (order 93). rule: m7-space-battle §24.7</summary>
+    public bool QuietEnds { get; init; } = true;
+    /// <summary>Who is told to be Passive so soon after a hit means it: it holds its fire whatever hits it. DEFAULT. rule: m7-space-battle §24.7</summary>
+    public int QuietMeantTicks { get; init; } = 300;
     /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
     public int HidingTicks { get; init; } = 900;
     /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
