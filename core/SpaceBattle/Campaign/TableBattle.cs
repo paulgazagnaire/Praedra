@@ -30,7 +30,7 @@ public static class TableBattle
     }
 
     /// <summary>
-    /// "Your Admiral wins 61 of 100": the scene played so many times, every other one by other luck. A battle that nobody wins counts half. Only as good as the scene is: whoever asks puts into it
+    /// "wins about 6 of 10": the scene played so many times, every other one by other luck. A battle that nobody wins counts half. Only as good as the scene is: whoever asks puts into it
     /// the enemies that the side knows of. rule: m7-space-battle §34.4
     /// </summary>
     public static int Chance(SpaceScene scene, SpaceData data, int side, ulong number, int plays = Plays)
@@ -40,7 +40,7 @@ public static class TableBattle
         return Math.Clamp((won * 100 + plays) / (2 * plays), 1, 99);
     }
 
-    public const int Plays = 41; // for one chance. DEFAULT. rule: m7-space-battle §34.4
+    public const int Plays = 20; // for one chance. DEFAULT. rule: m7-space-battle §34.4
 }
 
 /// <summary>The numbers of a whole battle on the table, fitted to battles between two Normal admirals: <c>data/design/space-table.csv</c>, whole numbers. rule: m7-space-battle §34.3</summary>
