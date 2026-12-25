@@ -1399,7 +1399,7 @@ internal sealed class Planner
         Mover? threat = s.Attack.Threat;
         var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners, aside);
         var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners, q.Tick, friend.Class);
-        bool hounds = post.Kind != PostKind.Beside;
+        bool hounds = post.Kind is not (PostKind.Beside or PostKind.Near);
         long top = Math.Max(1, Flight.TopSpeed(q.Class, q.EngineHits));
         var m = q.From;
         var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);

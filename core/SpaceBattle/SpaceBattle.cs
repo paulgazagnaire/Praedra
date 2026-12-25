@@ -1144,8 +1144,29 @@ public sealed partial class SpaceBattle
         s.LookAt = Tick + ThinkTicks;
         var f = _ships[s.Order!.Target];
         ChooseThreat(s, s.Order);
-        KeepPost(s, f, PostOf(s, s.Order), ThreatTo(s));
+        var (post, threat) = (PostOf(s, s.Order), ThreatTo(s));
+        if (Hurries(s, f, post, threat) is var hurries && hurries != s.Catches > 0) { s.Catches = hurries ? 1 : 0; s.Helm = HelmOf(s, s.Order); MakePlan(s, PlanReason.Onward); return; }
+        KeepPost(s, f, post, threat);
     }
+
+    private const long BehindMm = 1_000_000, ThereMm = 400_000; // an escort hurries when it is further off its place than the one, until it is nearer than the other. rule: m7-space-battle §8 (Escort)
+
+    /// <summary>
+    /// A Writ makes 70 metres a second and its Mandate 98: whoever gives an escort order wants the two to stay together. So an escort with sound engines gives them all they have while its friend
+    /// flies faster than it could, and until it is back in its place. rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private bool Hurries(SpaceShip s, SpaceShip f, Post post, Mover? threat)
+    {
+        if (Data.Params.EscortKeepsUpPercent == 0 || s.EngineHits > 0 || s.Class.TopSpeed >= Flight.TopSpeed(f.Class, f.EngineHits)) return false;
+        if (f.M.Speed > s.Class.TopSpeed) return true;
+        var (x, y) = post.At(AsSeenBy(s, f), threat, 0);
+        return SpaceMath.Length(x - s.M.Xmm, y - s.M.Ymm) > (s.Catches > 0 ? ThereMm : BehindMm);
+    }
+
+    /// <summary>The class of an escort that hurries; null = its own.</summary>
+    private SpaceClass? KeepsUp(SpaceShip s, SpaceOrder o) => o == s.Order && s.Catches > 0 ? s.Class with { TopSpeed = Math.Max(s.Class.TopSpeed, _ships[o.Target].Class.TopSpeed * Data.Params.EscortKeepsUpPercent / 100) } : null;
+
+    private const int OffShare = 4; // so far off its place it corrects its way, at least: a quarter of the way that is left. rule: m7-space-battle §8 (Escort)
 
     /// <summary>A flight beside another ship is laid out on in good time, and anew when the place is not where it was expected. rule: m7-space-battle §8 (Escort), §10.10</summary>
     private void KeepPost(SpaceShip s, SpaceShip f, Post post, Mover? threat)
@@ -1153,7 +1174,8 @@ public sealed partial class SpaceBattle
         if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
-        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > EscortOffMm) MakePlan(s, PlanReason.Target);
+        // from far away it need not know its place to the metre: a way that is laid out from end to end is not thrown away for that
+        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > Math.Max(EscortOffMm, SpaceMath.Length(place.X - s.M.Xmm, place.Y - s.M.Ymm) / OffShare)) MakePlan(s, PlanReason.Target);
     }
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>
@@ -1166,9 +1188,42 @@ public sealed partial class SpaceBattle
     private Post PostOf(SpaceShip s, SpaceOrder order)
     {
         int nth = Nth(s, order);
-        if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
-        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm));
+        if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target]) && !FarAhead(s, _ships[order.Target], _ships[s.Threat])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
+        if (s.Threat >= 0)
+        {
+            long far = Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm);
+            return PostNear(s, order, far) ?? new Post(order.Bearing, far);
+        }
         return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, Data.Params.EscortAheadM * 1000L);
+    }
+
+    private const long FarAheadMm = 3_000_000; // rule: m7-space-battle §8 (Escort)
+
+    /// <summary>
+    /// The small enemy is still before the bow of a friend that is under way, and far off: the escort goes to meet it. To the stern it would have to let the friend pass and then
+    /// catch up again. rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private bool FarAhead(SpaceShip s, SpaceShip f, SpaceShip x)
+    {
+        var e = WhereNow(s.Side, x);
+        return f.M.Speed * 2 > f.Class.TopSpeed && Apart(f.M, e) > FarAheadMm && Math.Abs(SpaceMath.Delta(f.M.H, SpaceMath.Direction(e.Xmm - f.M.Xmm, e.Ymm - f.M.Ymm))) < 90 * SpaceMath.Degree;
+    }
+
+    private const int NearOffDegrees = 60; // a place beside a friend with an enemy close by lies at least so far off the line between those two. rule: m7-space-battle §8 (Escort)
+
+    /// <summary>
+    /// The enemy is so close to the friend that the place between the two would lie on top of it: the escort flew round and round that enemy, kilometres from its friend. Now it stays beside the friend
+    /// on the side where it is, out of the line between the two. Null = there is room. rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private Post? PostNear(SpaceShip s, SpaceOrder order, long far)
+    {
+        if (Math.Abs(SpaceMath.Delta(0, order.Bearing)) >= NearOffDegrees * SpaceMath.Degree) return null;
+        var (f, x) = (_ships[order.Target], _ships[s.Threat]);
+        var e = WhereNow(s.Side, x);
+        if (Apart(f.M, e) > far + Clear(s, x)) return null;
+        int to = SpaceMath.Direction(e.Xmm - f.M.Xmm, e.Ymm - f.M.Ymm), here = order == s.Order && s.Attack.Post.Kind == PostKind.Near ? s.Attack.Post.Bearing : SpaceMath.Direction(s.M.Xmm - f.M.Xmm, s.M.Ymm - f.M.Ymm);
+        int off = SpaceMath.Delta(to, here);
+        return new Post(Math.Abs(off) >= NearOffDegrees * SpaceMath.Degree ? here : SpaceMath.Wrap(to + (off < 0 ? -1L : 1L) * NearOffDegrees * SpaceMath.Degree), far, PostKind.Near);
     }
 
     /// <summary>How many escorts of the same friend come before it, by id: the first one guards the stern.</summary>

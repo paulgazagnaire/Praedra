@@ -128,6 +128,8 @@ public sealed record SpaceParams
     public int EscortM { get; init; } = 1500;
     /// <summary>With no enemy in sight an escort flies this far ahead of its friend's bow; several spread out to both sides, so many degrees apart. Admiral (42). rule: m7-space-battle §8 (Escort)</summary>
     public int EscortAheadM { get; init; } = 2000;
+    /// <summary>An escort that is slower than its friend flies at this share of the friend's top speed while it has fallen behind or the friend is under way. 0 = it stays behind. rule: m7-space-battle §8 (Escort)</summary>
+    public int EscortKeepsUpPercent { get; init; } = 140;
     public int EscortSpreadDegrees { get; init; } = 40;
     /// <summary>It keeps its place for a fight until its side has seen no enemy for so long. Admiral (47). rule: m7-space-battle §8 (Escort)</summary>
     public int EscortKeepTicks { get; init; } = 300;

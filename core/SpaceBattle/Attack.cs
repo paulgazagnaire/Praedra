@@ -76,12 +76,34 @@ internal sealed class AttackFlights
 
     private IEnumerable<bool> Beside(Search s)
     {
+        bool far = s.Attack.Fights && s.Attack.Post.Kind != PostKind.Astern && Off(s, s.Q.From, 0) > FarOffMm;
+        if (far)
+        {
+            foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
+            if (s.Best != null) yield break;
+        }
         foreach (var w in _planner.Escort(s)) yield return w;
-        if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
-        // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
+        if (far) yield break;
+        if (s.Best is { } b && (s.Attack.Fights ? !Strays(s, b.Plan) : b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
+        // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that, unless it gets away from its friend
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
         foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
     }
+
+    private const long FarOffMm = 2_500_000; // further than this from its place an escort lays out its whole way there, also in a fight. rule: m7-space-battle §8 (Escort)
+    private const long StraysMm = 2_000_000; // so far off its place, and no nearer than before, a flight of half a minute has led it astray. rule: m7-space-battle §8 (Escort)
+
+    /// <summary>
+    /// The helm of an escort goes round what is in its way by sight and may be led off by a field of rocks, further and further from its friend: then it needs a way that is laid out from end to end.
+    /// rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private static bool Strays(Search s, Plan p)
+    {
+        long then = Off(s, p.Frames[^1].M, p.Frames.Length);
+        return s.Attack.Post.Kind != PostKind.Astern && then > StraysMm && then >= Off(s, s.Q.From, 0);
+    }
+
+    private static long Off(Search s, in Motion m, int k) { var (x, y) = s.Attack.Post.At(s.Target!, s.Attack.Threat, k); return SpaceMath.Length(m.Xmm - x, m.Ymm - y); }
 
     /// <summary>Where its place will be when the escort gets there: the first time that it can be there and the friend does not run over that spot afterwards.</summary>
     private (long X, long Y) WhenItGetsThere(Search s)
