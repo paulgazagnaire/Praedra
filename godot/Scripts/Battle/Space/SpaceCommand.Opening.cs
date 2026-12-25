@@ -17,12 +17,12 @@ public partial class SpaceCommand
     float _open = -1, _leaves; (Vector3 Look, float Across)? _home; bool _homewards; readonly List<(Rules.MarkView[] Of, Vector3 Look, float Across, float There, float Leaves)> _places = new(); int _place, _saidPlaces; Rules.MarkView[] _comes = [];
     /// <summary>It is going on: neither lists nor orders yet.</summary>
     public bool Opening => _open >= 0;
-    float _opened = -9; const float Lately = 0.35f; /// <summary>It has only just ended: a key, a click or two fingers that were meant to skip it do nothing.</summary>
+    float _opened = -9; const float Lately = 0.35f; /// <summary>It has only just ended: a click or two fingers that were meant to skip it do nothing, nor does the key that has skipped it.</summary>
     bool TooLate => _real - _opened < Lately; float _slid = -9; // when the slide that began too soon was last felt: the rest of it does nothing either
 
     void OpenUp()
     {
-        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && !Chased) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
+        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && !Chased) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _skippedBy = Key.None; _early.Clear(); _places.Clear(); _place = _saidPlaces = 0;
         float turn = SpaceLog.Lies; foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
         var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
         {
@@ -43,15 +43,15 @@ public partial class SpaceCommand
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
-        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide)))
-            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide))).ToArray(); // in a chase they are in sight from the start
+        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide)))
+            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
         return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
     }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>
     void OpenOn(float dt)
     {
-        if (!Opening) return; _open += dt; if (_open > 0.2f) _home ??= Opened();
+        if (!Opening) { if (_early.Count > 0) { var keys = _early.ToArray(); _early.Clear(); foreach (var k in keys) Does(k); } return; } _open += dt; if (_open > 0.2f) _home ??= Opened();
         for (int p = 0; p < _places.Count; p++) { var (of, _, _, there, leaves) = _places[p]; for (int i = 0; i < of.Length; i++) { var s = _s.Ships[of[i].Id]; s.Comes = _open - there + RingsFrom - i * Staggers; s.Goes = 1 - Mathf.SmoothStep(leaves + 0.5f, leaves + 1.1f, _open); } }
         if (_saidPlaces < _places.Count && _open >= _places[_saidPlaces].There + 0.3f) Say();
         if (!_homewards && _place < _places.Count && _open >= _places[_place].There - Crosses) { _eye.Go(look: _places[_place].Look, across: _places[_place].Across, takes: Crosses, arc: 0.35f); _place++; }
@@ -61,6 +61,12 @@ public partial class SpaceCommand
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.Length == 1 ? "has" : "have")} come out of the Deep.", false); }
     void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); _eye.Go(look: _home.Value.Look, across: _home.Value.Across, takes: takes); }
+
+    Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>
+    public bool FliesHome => Opening && _homewards;
+    /// <summary>A key before the last view stands still. While the view still goes round it skips the rest and does nothing else. While it flies home the key counts, as soon as it is there: whoever presses "2" there wants his second ship. Only the key that
+    /// has skipped it, pressed once more, is impatience and does nothing. rule: 69-the-big-night board, order 128</summary>
+    void Early(InputEventKey k) { if (!_homewards) _skippedBy = k.Keycode; else if (k.Keycode != _skippedBy) _early.Add(k); if (Opening) Skip(); }
 
     /// <summary>A key, a click or two fingers: the player has seen enough.</summary>
     void Skip() { while (_saidPlaces < _places.Count) Say(); if (_homewards && _open >= _leaves + Home - Hurries) return; Homewards(Hurries); }

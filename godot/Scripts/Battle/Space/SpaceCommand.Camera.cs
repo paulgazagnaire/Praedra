@@ -27,7 +27,7 @@ public partial class SpaceCommand
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
-    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Kind.Length * RingWide)).ToArray(); Rect2[] Blocks() => Taken().ToArray(); const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() => Taken().ToArray(); const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
@@ -114,6 +114,6 @@ public partial class SpaceCommand
     void Finale()
     {
         float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f && !(Chased && _log.Lefts.Any(l => l.At > d.At + 1)) /* in a chase the one that got away last is looked after, not the wreck of before */).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown);
-        _cardAt = at + EndWaits; foreach (float jumps in _log.Jumps.Values) if (jumps > at - 2 && jumps < at + 10) _cardAt = Math.Max(_cardAt, jumps + JumpShows); /* the last one out is seen to go */ if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Kind.Length) + EndWaits); if (_last1 != shown) ToWreck(_last1);
+        _cardAt = at + EndWaits; foreach (float jumps in _log.Jumps.Values) if (jumps > at - 2 && jumps < at + 10) _cardAt = Math.Max(_cardAt, jumps + JumpShows); /* the last one out is seen to go */ if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Long) + EndWaits); if (_last1 != shown) ToWreck(_last1);
     }
 }

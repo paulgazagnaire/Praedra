@@ -40,7 +40,7 @@ public partial class SpaceCommand
         var left = Left(ship); var plan = PlanOf(ship); if (left.IsEmpty && !Retreats(ship) || Retreats(ship) && _newest.ContainsKey(ship) && (plan == null || Without(ship) > 0)) return null; if (plan != null && Without(ship) == 0) return (Place(plan.Rest), Deg(OrderOf(ship).Facing ?? plan.Rest.H)); // the way ends when the ship is there, a last turn may still go on
         var last = SpaceLog.Place(left[^1].X, left[^1].Y); var from = left.Length > 1 ? SpaceLog.Place(left[^2].X, left[^2].Y) : _s.Ships[ship].Flight.Place(_clock); return (last, OrderOf(ship).Facing is int f ? Deg(f) : _lie.TryGetValue(ship, out float nose) ? nose : Deg(Facing(from, last)));
     }
-    Vector3 Chevron(int ship, (Vector3 At, float Nose) end) => end.At + Ahead(end.Nose) * (_s.Ships[ship].Kind.Length * 0.5f + 24 * Pixel());
+    Vector3 Chevron(int ship, (Vector3 At, float Nose) end) => end.At + Ahead(end.Nose) * (_s.Ships[ship].Long * 0.5f + 24 * Pixel());
 
     (int Ship, int Point)? PointAt(Vector2 p)
     {
@@ -52,11 +52,11 @@ public partial class SpaceCommand
     /// <summary>The orders a right click there gives. look: the button is held and has been dragged to there: the ship will look that way.</summary>
     Rules.SpaceOrder[] OrdersAt(Vector2 p, bool add, Vector2? look)
     {
-        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
+        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null && _log.Deaths.Any(d => d.Ship == mark))) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
-        if (_holds) return on >= 0 && !Mine(on) ? HoldOrders(on) : []; if (on >= 0) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray();
-        if (!add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
-        int? hides = null; var goal = _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray();
+        if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
         if (_form is { } form && _chosen.Count > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, facing)]; }
         var moves = _chosen.Select(i =>
         {
@@ -200,7 +200,7 @@ public partial class SpaceCommand
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));
         }
         PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); DrawPlace(); } if (all) Everything();
-        _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? Lifted(ship) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
+        _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? Lifted(ship) : at; float r = ship >= 0 ? _s.Ships[ship].Long * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
         CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().Concat(new[] { _tag, _face }.Where(p => p.On).Select(p => p.Box)).ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
@@ -260,7 +260,7 @@ public partial class SpaceCommand
     {
         var kinds = names.GroupBy(n => n).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : !article ? g.Key : (g.Key[0] is 'A' or 'E' or 'I' or 'O' or 'U' ? "an " : "a ") + g.Key).ToArray(); return kinds.Length == 1 ? kinds[0] : string.Join(", ", kinds[..^1]) + " and " + kinds[^1];
     }
-    Vector2 Beside(int ship, Vector3 at) => Screen(at) + new Vector2(_s.Ships[ship].Kind.Length * 0.5f / Pixel() + 22, 0);
+    Vector2 Beside(int ship, Vector3 at) => Screen(at) + new Vector2(_s.Ships[ship].Long * 0.5f / Pixel() + 22, 0);
     readonly List<Vector2> _turning = new(); // where the small turning marks stand in this picture
     static HashSet<Rules.GunArc> Fires(IReadOnlyList<Rules.FireLine> lines) => lines == null ? [] : lines.Where(l => l.With != null).Select(l => l.With.Value).ToHashSet();
 
@@ -274,7 +274,7 @@ public partial class SpaceCommand
         if (plan != null) Fading(plan, ship, order, false, strong); if (plan != null && Without(ship) == 0) { if (order.Kind != Rules.SpaceOrderKind.Attack && order.Kind != Rules.SpaceOrderKind.Escort) Rest(plan, ship, chosen && !asked, strong); }
         else if ((plan != null || _newest.ContainsKey(ship) || _awaits.Contains(ship)) && End(ship) is { } end) { Lies(ship, end.At, end.Nose, null, chosen && !asked, strong); if (plan == null && _real - _sent.GetValueOrDefault(ship, _real) > Late) _turning.Add(Beside(ship, end.At)); } // the outline is there with the click, its way as soon as it is found
         if (Retreats(ship)) Points(order, plan, Without(ship), chosen && !asked && strong > Back); else if (order.Leader < 0) Points(Left(ship), ship, chosen && !asked && strong > Back, Without(ship));
-        if (order.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(order.Target) != null) { var foe = _s.Ships[order.Target]; Diamond(Lifted(order.Target) + BesideNames(order.Target, foe.Kind.Length * 0.35f + 26 * Pixel()), Number(ship), Foe * (0.5f + 0.7f * strong), Orange); if (plan == null) _over.Dashes(here, Lifted(order.Target), Foe * 0.4f * strong, 1.3f, 8, 7); }
+        if (order.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(order.Target) != null) { var foe = _s.Ships[order.Target]; Diamond(Lifted(order.Target) + BesideNames(order.Target, foe.Long * 0.35f + 26 * Pixel()), Number(ship), Foe * (0.5f + 0.7f * strong), Orange); if (plan == null) _over.Dashes(here, Lifted(order.Target), Foe * 0.4f * strong, 1.3f, 8, 7); }
         if (order.Kind == Rules.SpaceOrderKind.Escort && _view.Ship(order.Target) != null) _over.Dashes(here, Lifted(order.Target), WayDim * strong, 1.3f, 5, 9);
     }
     /// <summary>Where the mark of the attackers stands: above the ship, else below it or at one of its sides, where it lies on no name, its own or another ship's.</summary>
@@ -308,7 +308,7 @@ public partial class SpaceCommand
     {
         int k = Math.Max(0, (int)(_clock / SpaceLog.Tenth) - plan.Start), n = plan.Frames.Length; if (k >= n - 1) return; var run = new List<Vector3> { Lifted(ship) }; bool burns = plan.Frames[k].T.Main != 0; int step = Math.Max(2, (int)(3 * Pixel() / Math.Max(1, _log.Ships[ship].TopSpeed) / SpaceLog.Tenth));
         n = Math.Min(n, k + 2 + (int)((n - k - 2) * Math.Clamp((_real - _sent.GetValueOrDefault(ship, -9)) / Grows, 0, 1))); // an order is felt: its way runs from the ship to its end (70-the-battle-screen, C6)
-        void Flush() { var p = run.ToArray(); _ink.Line(p, (burns ? Way * 1.25f : Way * 0.55f) * strong, burns ? 3.4f : 1.5f); while (p.Length > 0 && p[0].DistanceTo(_s.Ships[ship].Flight.Place(_clock)) < _s.Ships[ship].Kind.Length * 0.55f) p = p[1..]; _over.Line(p, (burns ? Way * 0.30f : Way * 0.16f) * strong, burns ? 2.6f : 1.4f); }
+        void Flush() { var p = run.ToArray(); _ink.Line(p, (burns ? Way * 1.25f : Way * 0.55f) * strong, burns ? 3.4f : 1.5f); while (p.Length > 0 && p[0].DistanceTo(_s.Ships[ship].Flight.Place(_clock)) < _s.Ships[ship].Long * 0.55f) p = p[1..]; _over.Line(p, (burns ? Way * 0.30f : Way * 0.16f) * strong, burns ? 2.6f : 1.4f); }
         for (int i = k + 1; i < n; i++) { bool b = plan.Frames[i].T.Main != 0; if (b != burns || (i - k) % step == 0 || i == n - 1) run.Add(Place(plan.Frames[i].M)); if (b != burns) { Flush(); run = [run[^1]]; burns = b; } } Flush();
     }
 
@@ -379,7 +379,7 @@ public partial class SpaceCommand
             if (gun == Rules.GunKind.Ciws && thick) continue; foreach (var arc in fire) if (guns.Any(b => b.Arc == arc)) { float mid = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => Mathf.Pi / 2, Rules.GunArc.Stern => Mathf.Pi, _ => -Mathf.Pi / 2 }; Around(mid - Mathf.Pi / 4, mid + Mathf.Pi / 4, colour * 1.3f, 5, reach); thick = true; }
         }
         // the word lies on its circle where it covers no ship and no name
-        bool Free(Vector3 p) { if (!Open(p)) return false; var on = Screen(p); foreach (var s in _s.Ships) if (Here(s) && s.Flight.Place(_clock).DistanceTo(p) < s.Kind.Length * 0.57f + 70 + 34 * Pixel()) return false; foreach (var (_, spots, _, _) in _s.Names()) foreach (var q in spots) if (Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(on) < 40) return false; return true; }
+        bool Free(Vector3 p) { if (!Open(p)) return false; var on = Screen(p); foreach (var s in _s.Ships) if (Here(s) && s.Flight.Place(_clock).DistanceTo(p) < s.Long * 0.57f + 70 + 34 * Pixel()) return false; foreach (var (_, spots, _, _) in _s.Names()) foreach (var q in spots) if (Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(on) < 40) return false; return true; }
         void Around(float from, float to, Vector3 ink, float wide, float reach) { int n = Math.Clamp((int)(reach / Pixel() * (to - from) / 9), 12, 200); var p = new Vector3[n + 1]; for (int i = 0; i <= n; i++) p[i] = On(Mathf.Lerp(from, to, i / (float)n), reach); _ink.Line(p, ink, wide); }
     }
 }

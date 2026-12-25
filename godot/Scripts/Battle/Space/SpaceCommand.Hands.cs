@@ -52,8 +52,8 @@ public partial class SpaceCommand
         int best = -1; float least = Near + 0.01f, size = 1e9f;
         foreach (var s in _s.Ships)
         {
-            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Kind.Length / Pixel()) continue;
-            float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Kind.Length < size && off <= Near) { least = off; size = s.Kind.Length; best = s.Index; }
+            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Long / Pixel()) continue;
+            float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Long < size && off <= Near) { least = off; size = s.Long; best = s.Index; }
         }
         if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
     }
@@ -67,7 +67,7 @@ public partial class SpaceCommand
     int Aims(Vector2 p)
     {
         int on = Under(p); if (on >= 0 || _chosen.Count == 0 || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
-        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Kind.Length / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
+        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Long / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
         if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
         return best;
     }
@@ -89,7 +89,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture or InputEventKey { Pressed: true, Echo: false }) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton or InputEventKey)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
+        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if ((Opening || TooLate) && e is InputEventKey early) { if (early is { Pressed: true, Echo: false }) Early(early); AcceptEvent(); return; } if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: if (Touches(MathF.Abs(MathF.Log(g.Factor)))) _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
@@ -175,8 +175,9 @@ public partial class SpaceCommand
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k || _page != null && k.Keycode is not (Key.Escape or Key.Space)) return; if (Opening || TooLate) { if (Opening) Skip(); GetViewport().SetInputAsHandled(); return; } if (!Sign(k.Keycode) && !Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed)) return; GetViewport().SetInputAsHandled();
+        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
     }
+    bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 
     /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
     bool Sign(Key k)

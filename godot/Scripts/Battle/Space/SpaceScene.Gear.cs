@@ -77,7 +77,7 @@ public partial class SpaceScene
     /// </summary>
     void Holding(SpaceShip s, SpaceShip foe, float t, float strong, float held)
     {
-        if (strong <= 0.01f) return; var from = s.World(Projector(s.Kind)); var way = (from - foe.Node.Position).Normalized(); var local = foe.Node.Basis.Transposed() * way; var h = foe.Kind.Size * 0.5f; // the side of the hull that looks at the projector
+        if (strong <= 0.01f) return; var from = s.World(Projector(s.Kind)); var way = (from - foe.Node.Position).Normalized(); var local = foe.Node.Basis.Inverse() * way; var h = foe.Kind.Size * 0.5f; // the side of the hull that looks at the projector
         float reach = 1 / MathF.Sqrt(local.X * local.X / (h.X * h.X) + local.Y * local.Y / (h.Y * h.Y) + local.Z * local.Z / (h.Z * h.Z)); var to = foe.Node.Position + way * reach * 0.8f; var d = to - from; float len = d.Length(); if (len < 60) return; d /= len;
         var side = d.Cross(Vector3.Up).Normalized(); var up = side.Cross(d); float mouth = s.Kind.Name == "Edict" ? 46 : 22, end = Math.Clamp(foe.Kind.Length * 0.17f, 26, 120); var own = s.You ? SpaceLook.You : SpaceLook.Foe; var c = new Vector3(0.52f, 0.62f, 0.66f) * 0.78f + own * 0.16f; int seed = s.Index * 17 + 3;
         const int Many = 22; float point = Metre, least = 1.1f * point; float Wide(float x) => Math.Max(float.Lerp(mouth, end, x) * (0.72f + 0.28f * MathF.Abs(2 * x - 1)), 5 * point); Vector3 Place(float x) => from + d * (len * x); // from far away as wide as a line that one cannot overlook
