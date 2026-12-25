@@ -103,7 +103,7 @@ public partial class SpaceCommand
     string WhyLost(Rules.SpaceResult r)
     {
         if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string its = _log.Ships[w.Ship].Class, a = "AEIOU".Contains(its[0]) ? "An" : "A", guns = w.Guns * 2 == w.Of ? "half its guns" : w.Guns == 0 ? "none of its guns" : $"{w.Guns} of its {w.Of} guns";
-        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: let nobody get behind it" : "to the side: keep its bow on the enemy")}.";
+        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: " + (_view.Data[its].SideOn ? "keep its side to the enemy" : "let nobody get behind it") : "to the side: keep its bow on the enemy")}.";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
@@ -115,6 +115,6 @@ public partial class SpaceCommand
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
         _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
-        AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
+        var under = new VBoxContainer(); under.AddThemeConstantOverride("separation", 0); under.AddChild(Switches()); under.AddChild(keys); AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(under), () => Tall));
     }
 }

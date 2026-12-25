@@ -149,14 +149,14 @@ public partial class SpaceCommand : Control
     /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds.</summary>
     void Grey(float dt)
     {
-        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet("space_grey", _s.Calm);
+        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm);
     }
 
     public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); RenderingServer.GlobalShaderParameterSet("space_grey", 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 
@@ -177,7 +177,7 @@ public partial class SpaceCommand : Control
     /// <summary>The picture for the time until then: the place, both fleets, and what can be done. In a chase the enemy is who fled.</summary>
     SpaceLoading Loading()
     {
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default);
-        var rules = Rules.SpaceData.Load(data); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], "They fled here, and their jump drives are still hot.");
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, "They fled here, and their jump drives are still hot.");
     }
 }

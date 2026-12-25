@@ -12,7 +12,7 @@ public partial class SpaceCommand
     /// <summary>What a click there does, a number, and whether it is a bad idea; null: nothing worth a word.</summary>
     (string Verb, string Word, bool Bad)? AtPointer()
     {
-        if (MenuUp) return null; if (_no.Text != null && _real < _no.Until) return (_no.Text, "", true); if (_mouse.X < 0 || _overPanel || _wreck >= 0 && _edgeOver < 0) return null; if (_balance.At(Pointer) is { Name: "clock" or "help" } top) return top.Name == "help" ? ("Controls", "", false) : _host.Paused ? null : ("Stop", "space bar", false);
+        if (MenuUp) return null; if (_no.Text != null && _real < _no.Until) return (_no.Text, "", true); if (KeptWords() is { } kept) return kept; if (_mouse.X < 0 || _overPanel || _wreck >= 0 && _edgeOver < 0) return null; if (_balance.At(Pointer) is { Name: "clock" or "help" } top) return top.Name == "help" ? ("Controls", "", false) : _host.Paused ? null : ("Stop", "space bar", false);
         if (Watching) return _edgeOver >= 0 ? ("Go there", "", false) : _under >= 0 && !(_chosen.Count == 1 && _chosen[0] == _under) ? ("Choose", "", false) : null;
         if (_edgeOver >= 0) return _view.Ship(_edgeOver) == null ? ("Go there", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "its wreck" : "seen there last", false) : ("Go there", _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? "two fingers: escort" : "two fingers: attack", false);
         if (OnPlace() is { } put) return put; if (_left && _drawn && _grip == Grip.Box) return null; if (_grip is Grip.End or Grip.Point && _drawn) return (CoverWords() ?? "Move", Seconds(), false); if (_grip == Grip.Look && _drawn) return ("Look there", Seconds(), false);
@@ -31,11 +31,18 @@ public partial class SpaceCommand
     (string, string, bool)? OnFoe(Rules.ShipView foe)
     {
         if (_chosen.Count == 0) return null; bool already = _chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe.Id); string verb = (already ? "Attacking" : "Attack") + (_chosen.All(c => MannerOf(c) == Rules.AttackManner.FromBehind) ? " from behind" : _chosen.All(c => MannerOf(c) == Rules.AttackManner.KeepAway) ? " from afar" : ""); bool slow = _shown?.Ways.Any(w => w.TooSlow && w.Order.Target == foe.Id) == true || already && _chosen.Any(c => _view.Ship(c)?.TooSlow == true);
-        if (StaysOut(foe.Id)) return (verb, "waits until its shield is down", true); if (foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return (verb, "only CIWS: no harm to its hull", true); if (slow) return (verb, "it is faster than you", true);
+        if (StaysOut(foe.Id)) return (verb, "waits until its shield is down", true); if (foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return (verb, "only CIWS: no harm to its hull", true);
+        if (Arrivals(foe.Id) is var (when, bad)) return (verb, when, bad); if (slow) return (verb, "it is faster than you", true);
         // the guns that reach it from where they are now, the heavy ones first; else how long it takes until they do
         var kinds = new Dictionary<Rules.GunKind, int>(); foreach (var (ship, lines) in _shown?.Now ?? []) if (_view.Ship(ship) is { } s) foreach (var l in lines) if (l.Enemy == foe.Id && l.With is { } arc) for (int i = 0; i < s.Guns.Length; i++) if (s.Guns[i].Arc == arc && s.Class.Batteries[i].ReachMm >= Gap(s, foe)) kinds[s.Guns[i].Gun] = kinds.GetValueOrDefault(s.Guns[i].Gun) + s.Guns[i].ShellsLeft;
         foreach (var (gun, name) in new[] { (Rules.GunKind.Heavy, "heavy"), (Rules.GunKind.Pulse, "pulse"), (Rules.GunKind.Ciws, "CIWS") }) if (kinds.GetValueOrDefault(gun) is > 0 and int n) return (verb, $"{n} {name} in reach", false);
         var me = _chosen.Select(c => _view.Ship(c)).Where(s => s != null).MinBy(s => Gap(s, foe)); if (me == null) return (verb, "", false); float more = Math.Max(0, Gap(me, foe) - me.Class.LongReachMm) / 1e6f; return (verb, more < 0.05f ? "turns its guns there" : $"{more.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} km too far yet", false);
+    }
+    /// <summary>"first in 20 s, last in 1:25": when three ships or more are sent at one, how far apart they come within reach of it. By fives, so that it does not flicker under a moving pointer. Null: fewer, or their ways are not all laid out yet.</summary>
+    (string Words, bool Bad)? Arrivals(int on)
+    {
+        if (_chosen.Count < 3 || _shown == null) return null; var ways = _shown.Ways.Where(w => w.Order.Kind == Rules.SpaceOrderKind.Attack && w.Order.Target == on).ToArray(); if (ways.Length < 3 || ways.Any(w => w.Searching && w.Plan == null)) return null; var at = ways.Where(w => w.InRangeAt >= 0 && !w.TooSlow).Select(w => (Math.Max(0, w.InRangeAt - _view.Tick) + 25) / 50 * 5).ToArray(); var late = ways.Where(w => w.TooSlow).Select(w => _log.Ships[w.Order.Ship].Class).ToArray(); if (at.Length == 0 || late.Length == 0 && at.Length < 2) return null; int first = at.Min(), last = at.Max(); string soon = $"first {(first == 0 ? "now" : $"in {Time(first)}")}";
+        if (late.Length > 0) return ($"{soon}, {(late.Length == 1 ? $"the {late[0]} is" : $"{late.Length} are")} too slow", true); return (last == 0 ? "all in range now" : first == last ? $"all in range in {Time(first)}" : $"{soon}, last in {Time(last)}", false); static string Time(int s) => s < 60 ? $"{s} s" : $"{s / 60}:{s % 60:00}";
     }
     /// <summary>From hull to hull, as reach is counted, in millimetres; roughly: both seen as round at half their length.</summary>
     static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.LengthMm + b.Class.LengthMm) / 4f);
