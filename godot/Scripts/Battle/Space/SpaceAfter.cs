@@ -24,7 +24,8 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
     public (string Name, string Line)? Victor;
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
-    public event Action<string> Does;
+    public event Action<string> Does; /// <summary>A battle of the campaign: the only way on is back to the map.</summary>
+    public bool Map;
 
     static readonly Color Amber = new("e0b34f"), Bright = new("e6eaf6"), Line1 = new("2a3a66");
     const string Cannot = "cannot"; // nobody can go after them: the button is grey
@@ -39,7 +40,7 @@ public sealed partial class SpaceAfter : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; _all = new SpacePane { Holds = true, Pressed = (_, s, b) => { if (b is { Pressed: true, ButtonIndex: MouseButton.Left } && s is { Name: not "ship" and not "best" } on) Does?.Invoke(on.Name); } }; _tag = new SpacePane(); AddChild(_shade = new SpaceShade(_all)); AddChild(_all); AddChild(_tag);
-        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); Write();
+        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); if (Map) _keys.Add(("leave", "Back to the map", "Enter")); else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); } Write();
     }
     public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) _mouse = m.Position; }
     public override void _UnhandledKeyInput(InputEvent e)
@@ -66,11 +67,11 @@ public sealed partial class SpaceAfter : Control
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); at += WideOf(k) + 12; }
     }
-    static float WideOf((string Name, string Text, string Hint) k) => k.Name is "pursue" or Cannot ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + 48;
+    static float WideOf((string Name, string Text, string Hint) k) => k.Name is "pursue" or Cannot ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + (k.Hint == "" ? 48 : MathF.Round(SpacePane.Wide(k.Hint)) + 40);
     void Button(SpacePane p, (string Name, string Text, string Hint) k, Rect2 r)
     {
         if (k.Name == Cannot) { p.Frame(r, Look.Line); p.Words(r.GetCenter().X, r.Position.Y + 11, k.Text, Look.Dim, middle: true); return; } // it says that there is such a thing, and the line above why not now
-        bool first = k.Name == "pursue", over = _over == k.Name; var ink = first ? Amber : Ui.You; p.Fill(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, first ? new Color(Amber, over ? 0.34f : 0.18f + 0.06f * MathF.Sin(_real * 3)) : new Color(over ? Line1 : Look.Band, 0.85f)); p.Frame(r, first || over ? ink : Line1); p.Words(r.GetCenter().X - (k.Hint != "" ? 20 : 0), r.Position.Y + 11, k.Text, first ? over ? Colors.White : Amber : over ? Bright : Look.Text, middle: true); if (k.Hint != "") p.Words(r.End.X - 10, r.Position.Y + 11, k.Hint, new Color(ink, 0.7f), right: true);
+        bool first = k.Name == "pursue", over = _over == k.Name; var ink = first ? Amber : Ui.You; p.Fill(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, first ? new Color(Amber, over ? 0.34f : 0.18f + 0.06f * MathF.Sin(_real * 3)) : new Color(over ? Line1 : Look.Band, 0.85f)); p.Frame(r, first || over ? ink : Line1); p.Words(k.Hint != "" ? (r.Position.X + r.End.X - 10 - SpacePane.Wide(k.Hint)) / 2 : r.GetCenter().X, r.Position.Y + 11, k.Text, first ? over ? Colors.White : Amber : over ? Bright : Look.Text, middle: true); if (k.Hint != "") p.Words(r.End.X - 10, r.Position.Y + 11, k.Hint, new Color(ink, 0.7f), right: true);
         p.Spots.Add(new(r, k.Name, 0));
     }
 
