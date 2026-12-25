@@ -53,19 +53,28 @@ public partial class SpaceCommand
     {
         var run = _view.Ships.Where(s => Yours(s.Id) == HuntsMe).Select(s => s.Id).ToArray(); var hunt = Follow(_view.Ships.Where(s => Yours(s.Id) != HuntsMe).ToArray()); float Off(int ship) => hunt.Select(h => Apart(ship, h)).DefaultIfEmpty(0).Min();
         Remember(run); int nearest = run.OrderBy(Off).ThenBy(i => i).FirstOrDefault(-1), last = run.Where(i => float.IsFinite(LastOf(i))).OrderBy(i => MathF.Round(LastOf(i))).ThenBy(Off).ThenBy(i => i).FirstOrDefault(-1), to = _runner; if (run.Contains(_runner)) _runnerSeen = _clock; float gone = _clock - _runnerSeen;
-        if (_runner < 0) to = last >= 0 ? last : nearest; else if (gone > 0) { if (gone >= (last >= 0 ? Hastes : Lingers) && nearest >= 0) to = last >= 0 ? last : nearest; }
+        if (_runner < 0) to = last >= 0 ? last : nearest; else if (gone > 0) { if (gone >= (last >= 0 ? Hastes : Lingers) && (nearest >= 0 || hunt.Length > 0)) to = last >= 0 ? last : nearest; }
         else if (last >= 0) { if (!float.IsFinite(LastOf(_runner))) to = last; } else if (!busy && _clock - _pairAt >= StaysWith && Off(nearest) < Off(_runner) * ClearlyNearer) to = nearest;
-        if (to != _runner) { _runner = to; _pairAt = _runnerSeen = _clock; _hunter = -1; } if (_runner < 0) return;
+        if (to != _runner) { _runner = to; _pairAt = _runnerSeen = _clock; _hunter = -1; } if (_runner < 0) { if (!hunt.Contains(_hunter)) _hunter = hunt.OrderBy(h => LastSeen(h) is { } at ? At1(h).DistanceTo(at) : 0).ThenBy(h => h).FirstOrDefault(-1); return; } // nobody who runs is in sight: with those who look for them
         int near = hunt.OrderBy(h => Apart(_runner, h)).ThenBy(h => h).FirstOrDefault(-1); if (near >= 0 && (!hunt.Contains(_hunter) || Apart(_runner, near) < Apart(_runner, _hunter) * OtherHunter)) _hunter = near; else if (near < 0) _hunter = -1;
     }
 
+    Vector3 At1(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = 0 };
+    /// <summary>Where the nearest of those who run was seen last, when none of them is in sight.</summary>
+    Vector3? LastSeen(int hunter) => _view.Marks.Where(m => Yours(m.Id) == HuntsMe).Select(m => (Vector3?)(Place(m.Motion) with { Y = 0 })).OrderBy(p => p.Value.DistanceTo(At1(hunter))).FirstOrDefault();
     /// <summary>Where the view wants to be. Whoever jumps at the same time is in it if there is room; when hunter and runner are too far apart for one picture, it looks from the runner towards the hunter.</summary>
     (Vector3 Look, float Across)? AlongView()
     {
-        if (_runner < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) is { } s ? _s.Ships[ship].Flight.Place(_clock) + new Vector3(s.Motion.VX, 0, -s.Motion.VY) / 1e5f * (2 / AlongQuick) /* the view comes so much later: it aims at where they will be */ : Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
-        bool goes = LastsNow; float most = goes ? LastWide : _screen.CameraWidestOwn; var all = new List<Vector3> { At(_runner) };
+        if (_runner < 0 && _hunter < 0) return null; Vector3 At(int ship) => (_view.Ship(ship) is { } s ? _s.Ships[ship].Flight.Place(_clock) + new Vector3(s.Motion.VX, 0, -s.Motion.VY) / 1e5f * (2 / AlongQuick) /* the view comes so much later: it aims at where they will be */ : Broke(ship) ? _s.Ships[ship].Flight.Pose(_clock).Origin : _s.Ships[ship].Flight.Place(_clock)) with { Y = 0 };
+        if (_runner < 0) { _alongCan.Both = false; return Leaning([At(_hunter)], LastSeen(_hunter), _screen.CameraWidestOwn); } bool goes = LastsNow; float most = goes ? LastWide : _screen.CameraWidestOwn; var all = new List<Vector3> { At(_runner) };
         if (goes) foreach (int other in _view.Ships.Select(s => s.Id).Where(i => i != _runner && Yours(i) == HuntsMe && float.IsFinite(LastOf(i))).OrderBy(LastOf).ThenBy(i => i)) if (Holding([.. all, At(other)], _screen.CameraWidestOwn) != null) { all.Add(At(other)); most = Math.Max(most, Holding(all, _screen.CameraWidestOwn)!.Value.Across); }
-        _alongCan.Both = false; if (_hunter < 0) return Clear1(all, most); var from = At(_hunter); if (Holding([.. all, from], most) != null) { _alongCan.Both = true; return Clear1([.. all, from], most); } float has = 0, not = 1; for (int i = 0; i < 6; i++) { float t = (has + not) / 2; if (Holding([.. all, all[0].Lerp(from, t)], most) != null) has = t; else not = t; } return Clear1([.. all, all[0].Lerp(from, has)], most);
+        return Leaning(all, _hunter < 0 ? null : At(_hunter), most);
+    }
+    /// <summary>The picture that holds these places and that one too; if none can, it looks from the first of these towards that one, as far as it goes.</summary>
+    (Vector3 Look, float Across)? Leaning(List<Vector3> all, Vector3? also, float most)
+    {
+        _alongCan.Both = false; if (also is not { } from) return Clear1(all, most); if (Holding([.. all, from], most) != null) { _alongCan.Both = true; return Clear1([.. all, from], most); }
+        float has = 0, not = 1; for (int i = 0; i < 9; i++) { float t = (has + not) / 2; if (Holding([.. all, all[0].Lerp(from, t)], most) != null) has = t; else not = t; } return Clear1([.. all, all[0].Lerp(from, has)], most);
     }
     /// <summary>The nearest picture with all these places in its middle; nothing when it would be wider than most. With blocks: and none of them under something written; the picture leans to one side for that, and stays with that side as long as it can.</summary>
     (Vector3 Look, float Across)? Holding(IReadOnlyList<Vector3> all, float most, float least = 0, Rect2[] blocks = null)
