@@ -93,7 +93,7 @@ public class SpaceFrontTests
         var edict = Of(b, 0)[0];
         foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         long from = In(b, edict), furthest = from;
-        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 3, edict.Motion.Ymm / 3)));
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 6, edict.Motion.Ymm / 6))); // far enough for a trip of two minutes: in the Drain it was at a third of the way after 115 s
         int last = 0;
         while (b.Front == null && b.Tick < 9000 && b.Result == null)
         {
