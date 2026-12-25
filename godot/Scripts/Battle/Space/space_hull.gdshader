@@ -56,6 +56,7 @@ uniform float cut = 0.0;                // the hull is broken here (units along 
 uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
+uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
 
 varying vec3 v_p;
@@ -152,6 +153,9 @@ void fragment() {
 #endif
 #ifdef WAR
 	c *= 1.0 - 0.72 * burnt;
+#ifdef WRECK
+	if (frost > 0.0) { float lies = smoothstep(0.42, 0.72, 0.55 * A.r + 0.35 * B.g + 0.34 * exp(-edge * 0.16) + 0.16 * max(n.y, 0.0) - 0.05); c = mix(c, vec3(0.108, 0.132, 0.156) * (0.6 + 0.8 * B.r), frost * lies * 0.55 * (1.0 - inside)); }
+#endif
 	for (int i = 0; i < scar_n; i++) { // a torn hole, black, with an edge that glows until it is cold, and soot around it
 		float d = length(p - scars[i].xyz) / scars[i].w; if (d > 1.6) continue; d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
 		c *= mix(0.05, 1.0, smoothstep(0.30, 1.05, d)); float hole = smoothstep(0.50, 0.30, d);

@@ -34,7 +34,7 @@ public sealed partial class SpaceLog
         var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => new(new Vector2(c.X / 1000f, -c.Y / 1000f), c.R / 1000f);
         foreach (var r in scene.Rocks)
         {
-            if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
+            if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); if (WreckLook.Of(look.RootElement) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
             foreach (var c in r.Circles) log.Rocks.Add((r.Size, Round(c), null));
         }
         foreach (var g in scene.Gas) log.Gas.Add(g.Circles.Select(Round).ToArray());
@@ -110,7 +110,7 @@ public sealed partial class SpaceLog
                 if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
             case Rules.ShieldChanged e when !IsCraft(e.Ship): Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); break;
-            case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship)); break;
+            case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship, e.BreakM)); break;
             case Rules.WingChanged e: Berths.Add((t, e.Unit, Enum.Parse<Berth>(e.State.ToString()))); break;
             case Rules.FieldChanged e: Fields.Add((t, e.Ship, e.On)); break;
             case Rules.BeamChanged e: Beams.Add((t, e.Ship, e.Target, Enum.Parse<Grip>(e.What.ToString()))); break;

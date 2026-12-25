@@ -22,11 +22,12 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts, "map:rings+Ark:0:100:200:100,..." the same with old wrecks there (order 108); any other name is a set-up of space-scenes.csv.</summary>
     public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
         if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
+        if (setup.Split('+', 2) is [var map, var wrecks]) return Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, map[4..]) with { Wrecks = [.. wrecks.Split(',').Select(Rules.OldWreck.Parse)] }, Rules.SpaceFleet.Of("Mandate", "Writ"), Rules.SpaceFleet.Of("Rake", "Wasp"), -1, 0, rules);
         var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
         Rules.SpaceStart Stand(Rules.SpaceStart s)

@@ -45,7 +45,8 @@ public sealed partial class SpaceLog
     /// <summary>By unit (the ships, then the squadrons), then by tick.</summary>
     public List<Row>[] Rows { get; private set; }
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
-    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
+    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship, int Break)> Deaths = new(); /// <summary>What an earlier battle left here (order 108).</summary>
+    public readonly List<WreckLook> Wrecks = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
     public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
@@ -66,7 +67,7 @@ public sealed partial class SpaceLog
         log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); if (h.TryGetProperty("over", out var over)) log.Home = over.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
-            string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { log.Rocks.Add((size, null, Look(look, size))); continue; }
+            string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { if (WreckLook.Of(look) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((size, null, Look(look, size))); continue; }
             foreach (var c in r.GetProperty("circles").EnumerateArray()) log.Rocks.Add((size, Round(c), null));
         }
         foreach (var g in h.GetProperty("gas").EnumerateArray()) log.Gas.Add(g.GetProperty("circles").EnumerateArray().Select(Round).ToArray());
@@ -119,7 +120,7 @@ public sealed partial class SpaceLog
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
-            case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead)); } break;
+            case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead, e.TryGetProperty("break", out var broke) ? broke.GetInt32() : 0)); } break;
             case "wing": if (Who("id") is >= 0 and int craft) Berths.Add((t, craft, Enum.Parse<Berth>(e.GetProperty("state").GetString(), true))); break;
             case "field": if (Who("id") is >= 0 and int snare) Fields.Add((t, snare, e.GetProperty("on").GetInt32() == 1)); break;
             case "beam": if (Who("id") is >= 0 and int holder) Beams.Add((t, holder, Who("target"), Enum.Parse<Grip>(e.GetProperty("what").GetString(), true))); break;
@@ -170,9 +171,10 @@ public sealed class SpaceFlight
     public void Die(float at) { if (Dead < float.PositiveInfinity) return; Dead = Math.Max(0, _there) * _dt; _ends = at; }
 
     /// <summary>How it lies at this moment, lean and all. A dead ship keeps its way and slows over half a minute, its swing dies down, and it rolls over a little.</summary>
+    const float Swings = Praedra.Core.SpaceBattle.SpaceBattle.WreckSwingTicks * SpaceLog.Tenth; // the rules hand on where a wreck comes to rest: the same numbers
     public Transform3D Pose(float t)
     {
-        float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = 14, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * 2.5f * (1 - MathF.Exp(-past / 2.5f)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
+        float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = Praedra.Core.SpaceBattle.SpaceBattle.WreckGlideTicks * SpaceLog.Tenth, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * Swings * (1 - MathF.Exp(-past / Swings)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
         return new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
     }
     /// <summary>The state of the hull, 1 whole to 0, at this moment, and of the shield. Whether the Hand sees it.</summary>

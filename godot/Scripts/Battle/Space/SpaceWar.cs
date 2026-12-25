@@ -33,14 +33,6 @@ public sealed partial class SpaceWar
 
     /// <summary>How a ship dies, by its size (the table under check L20): how long fires run along it, how many pods leave, how wide the burst is, in how many seconds the hole in the gas closes. Cut: where it breaks, metres astern of its middle; or, when it breaks lengthwise (Aside), metres to starboard.</summary>
     public sealed record Death(float At, float Burn, int Pods, float Wide, float Closes, float Cut, bool Aside = false) { public float Bursts => At + Burn; }
-    /// <summary>The weak lines of a class, metres astern of its middle: joints, necks, waists, the hole through a Homeward (the thinnest places of the models). It breaks at the one next to the wound that killed it (74-every-ship §C).</summary>
-    static float[] Weak(string cls) => cls switch
-    {
-        "Edict" => [259, 778], "Warrant" => [89], "Writ" => [-12], "Subpoena" => [150], "Tender" => [126], "Statute" => [154], "Decree II" => [-44, 133], "Ark" => [-100], "Barricade" => [-300], "Homeward" => [-75], "Hauler" => [44, 108], "Grudge" => [138],
-        "Nest" => [100], "Mender" => [-105], "Snare" => [-43], "Barge" => [87], "Dodger" => [30], "Wasp" => [18], _ => [],
-    };
-    const float RakeGap = 47; // a Rake breaks between its two hulls: the pod in the middle stays with the port one
-
     readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas;
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
@@ -169,7 +161,7 @@ public sealed partial class SpaceWar
         if (Dies[i] == null) foreach (var d in log.Deaths) if (d.Ship == i)
         {
             float l = k.Length; var (pods, wide, closes) = l > 1500 ? (12, 1200f, 15f) : l > 600 ? (6, 700f, 10f) : l > 350 ? (4, l, 7f) : (2, l, 5f);
-            var weak = Weak(k.Name); Dies[i] = k.Name == "Rake" ? new Death(d.At, Burns(l), pods, wide, closes, RakeGap, true) : new Death(d.At, Burns(l), pods, wide, closes, weak.Length > 0 ? weak.MinBy(z => Math.Abs(z - first.Z)) : Math.Clamp(first.Z, -l * 0.12f, l * 0.16f));
+            bool aside = Praedra.Core.SpaceBattle.OldWreck.Lengthwise(k.Name); Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, aside ? d.Break : -d.Break, aside); // the rules say where: at the weak line next to the wound that did it (74-every-ship §C)
         }
         Look(log, i, Sight[i] == null ? 0 : then + 1);
     }
