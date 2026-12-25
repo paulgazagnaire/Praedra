@@ -77,6 +77,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Beside(Search s)
     {
         foreach (var w in _planner.Escort(s)) yield return w;
+        if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
@@ -148,12 +149,29 @@ internal sealed class AttackFlights
     public bool CanPress(SpaceClass c, in Motion m, in Motion t) => (c.Small && _p.DartPercent > _p.WayPercent || SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed)))
         && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
-    private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Hold(s, HoldMm(s.Q.Class));
+    private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Covered(s) ? Hold(s, HoldMm(s.Q.Class), FarSpotMm(s.Q.Class)) : Hold(s, HoldMm(s.Q.Class));
+
+    /// <summary>The target is near enough for its guns, and a rock lies between. rule: m7-space-battle §10.11</summary>
+    private bool Covered(Search s) => s.Target!.At(0) is var t && SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm) <= s.Q.Class.LongReachMm && !Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+
+    /// <summary>The target is near enough for its guns and flies out from behind the rock within ten seconds: no way round is laid out for that. rule: m7-space-battle §10.12</summary>
+    private bool ComesOut(Search s)
+    {
+        if (!Covered(s)) return false;
+        for (int k = RockSteps; k <= ComesOutTicks; k += RockSteps)
+            if (s.Target!.At(k) is var t && Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return true;
+        return false;
+    }
+
+    private const int ComesOutTicks = 100;
+
+    private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
     /// <summary>With no way to a place at good range, close by a rock for example, it goes slowly along its nose or turns aside, as it does near its target: it does not lie there. rule: m7-space-battle §10.6</summary>
     private IEnumerable<bool> HoldOrPress(Search s)
     {
         foreach (var w in HoldOrBackOff(s)) yield return w;
+        if (!s.OnlyClear && !s.Attack.BackingOff && !ComesOut(s)) foreach (var w in AsMove(s)) yield return w;
         if (s.Best != null || s.OnlyClear || _p.PressPercent == 0) yield break;
         s.Attack.Pressing = true;
         foreach (var w in _planner.Press(s)) yield return w;
@@ -172,10 +190,9 @@ internal sealed class AttackFlights
 
     private IEnumerable<bool> RoundOrHold(Search s)
     {
-        // hemmed in and slow, with the target in reach: it creeps on with its flank on it and fights, and leaves only by a way that is free for a while
-        var (m, t) = (s.Q.From, s.Target!.At(0));
-        bool stands = Planner.Crawls(s.Q) && SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) <= s.Q.Class.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
-        foreach (var w in _planner.Round(s, stands)) yield return w;
+        // with the target in reach it turns, creeps on with its flank on it and fights. It leaves only by a way on which it fires as soon and nearly as much; from a crawl only by one that is free for a while
+        bool stands = _planner.Reaches(s.Q.Class, s.Q.From, s.Target!.Class, s.Target.At(0));
+        foreach (var w in _planner.Round(s, stands && Planner.Crawls(s.Q))) yield return w;
         if (s.Best != null) yield break;
         s.Attack.Holding = true;
         if (stands)
@@ -188,28 +205,72 @@ internal sealed class AttackFlights
             s.Attack.Pressing = false;
         }
         if (s.OnlyClear) yield break;
-        foreach (var w in Hold(s, PassMm(s.Q.Class))) yield return w;
+        foreach (var w in Hold(s, PassMm(s.Q.Class), s.Q.Class.GoodRangeMm, FarSpotMm(s.Q.Class))) yield return w;
     }
 
-    /// <summary>To a place at <paramref name="range"/> from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none.</summary>
-    private IEnumerable<bool> Hold(Search s, long range)
+    /// <summary>
+    /// No place in reach within half a minute: it looks for its way as a move there would, which may turn on the spot first and goes round the rocks by the way a player would have drawn.
+    /// rule: m7-space-battle §10.12
+    /// </summary>
+    private IEnumerable<bool> AsMove(Search s)
+    {
+        if (s.Best is { } b && b.Plan.Frames.Length <= FarOffTicks) yield break;
+        s.AsMove = true; s.Q = Planner.AsMove(s.Q);
+        var ways = new List<(long Ticks, int K, long X, long Y)>();
+        foreach (var (_, k, x, y) in Spots(s, FarSpotMm(s.Q.Class)))
+        {
+            if (_planner.FliesFor(s, (x, y)) is { } ticks) ways.Add((ticks, k, x, y));
+            yield return false;
+        }
+        ways.Sort();
+        // the soonest, and the soonest on the other side of its target: what looks short may have bends in it that it cannot fly
+        var t = s.Target!.At(0);
+        bool Left((long Ticks, int K, long X, long Y) w) => SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), SpaceMath.Direction(w.X - s.Q.From.Xmm, w.Y - s.Q.From.Ymm)) < 0;
+        foreach (var way in ways.Take(1).Concat(ways.Where(w => Left(w) != Left(ways[0])).Take(1)).Concat(ways.Skip(1).Take(1)).ToList())
+        {
+            foreach (var w in _planner.To(s, new[] { new[] { (way.X, way.Y) } })) yield return w;
+            if (s.Best is { Plan.Kind: not PlanKind.LastWay }) yield break;
+        }
+        if (s.Best != null) yield break;
+        s.AsMove = false;
+    }
+
+    private const int FarOffTicks = 300; // a place in reach later than this is far. rule: m7-space-battle §10.12
+    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
+
+    /// <summary>
+    /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A ship behind a rock looks at
+    /// several ranges: the place from which it fires first counts, not the best one. rule: m7-space-battle §10.3, §10.11
+    /// </summary>
+    private IEnumerable<bool> Hold(Search s, params long[] ranges)
+    {
+        var spots = Spots(s, ranges);
+        return spots.Count == 0 ? Array.Empty<bool>() : _planner.To(s, spots.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray());
+    }
+
+    /// <summary>The places at these ranges with a clear line to the target, the nearest first.</summary>
+    private List<(long D, int K, long X, long Y)> Spots(Search s, params long[] ranges)
     {
         var q = s.Q;
-        var t = Expected(q, s.Target!, range);
-        long tx = t.Xmm, ty = t.Ymm;
-        int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
         var spots = new List<(long D, int K, long X, long Y)>();
-        for (int k = 0; k < PointsRound; k++)
+        for (int n = 0; n < ranges.Length; n++)
         {
-            int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
-            long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
-            if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
-            if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
-            if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
-            spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), k, x, y));
+            long range = ranges[n];
+            var t = Expected(q, s.Target!, range);
+            long tx = t.Xmm, ty = t.Ymm;
+            int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
+            for (int k = 0; k < PointsRound; k++)
+            {
+                int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
+                long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
+                if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
+                if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
+                if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
+                spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), n * PointsRound + k, x, y));
+            }
         }
         spots.Sort();
-        return spots.Count == 0 ? Array.Empty<bool>() : _planner.To(s, spots.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray());
+        return spots;
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>
