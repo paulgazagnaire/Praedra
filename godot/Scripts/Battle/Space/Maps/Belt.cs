@@ -91,7 +91,7 @@ public sealed class Belt : SpaceMap
                 {
                     float down = great ? 9000 + 26000 * (float)r() : 5000 + 34000 * (float)Math.Pow(r(), 0.8), along = -1.5f + 0.62f * (part + (float)r()), across = (0.34f + 0.07f * part) * (float)(r() + r() + r() - 1.5) * 1.5f - 0.10f * MathF.Sin(along * 1.7f); var p = on * along + side * across;
                     return (new Vector3(p.X * down, -down, p.Y * down), (great ? 150 + 420 * (float)Math.Pow(r(), 3) : 16 + 70 * (float)Math.Pow(r(), 2)) * (0.35f + down / 15000));
-                }, 0.8f)) { Look = Dim(part % 3 == 2 ? Metal : Stone, 0.20f + 0.40f * t), Haze = (2000, 90000 - 30000 * t), HazeInk = dust };
+                }, 0.8f)) { InSky = true, Look = Dim(part % 3 == 2 ? Metal : Stone, 0.20f + 0.40f * t), Haze = (2000, 90000 - 30000 * t), HazeInk = dust };
         }
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1500, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.55f), Haze = haze, HazeInk = ink };
     }

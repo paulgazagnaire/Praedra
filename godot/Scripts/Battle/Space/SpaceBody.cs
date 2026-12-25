@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
@@ -18,6 +19,14 @@ public sealed record SpaceBody(SpaceForm Form, BodyStuff Stuff, Vector3 At, floa
     /// <summary>Where it stands in the wide field, when that is not simply farther out like everything else: the row `wide` of the ground file.</summary>
     public Vector3? InWide { get; init; }
     public Transform3D Place => new(Basis.FromEuler(Turn, EulerOrder.Xyz) * Basis.FromScale(Stretch * Size), At);
+    /// <summary>The same body in the field of an Edict. It goes out as the rules move it: not the point it was built round, but the middle of what it cuts at the height of the ships goes 22/15 farther out, and round that it grows. For a half of
+    /// the Broken Moon the two are a kilometre apart. rule: m7-space-battle §20.2</summary>
+    public SpaceBody Wide()
+    {
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; Vector3 to; if (InWide is { } own) to = own;
+        else { var at = Place; var cuts = SpaceGroundFile.Cuts(Form.V.Select(v => at * v).ToArray(), Form.Ix); var mid = new Vector2(At.X, At.Z); if (cuts.Count > 0) { Vector2 low = cuts[0].A, high = low; foreach (var (a, b) in cuts) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); } mid = (low + high) / 2; } to = new Vector3(mid.X * P + (At.X - mid.X) * S, At.Y * S, mid.Y * P + (At.Z - mid.Y) * S); }
+        return this with { At = to, Size = Size * S, InWide = null };
+    }
 }
 
 /// <summary>The colours of a stuff in a place, as light goes back from it (0 to 1, linear), and how rough it is.</summary>
@@ -52,6 +61,8 @@ public sealed record BodyLook
 public sealed record StrewnLook(SpaceForm Form, BodyStuff Stuff, Transform3D[] At)
 {
     public Vector3 Drift { get; init; }
+    /// <summary>It belongs to the sky (a belt towards the sun, a ring round the planet) and not to the field: it hangs where the player sees it, however the place is turned (<see cref="SpacePlace.Lies"/>).</summary>
+    public bool InSky { get; init; }
     /// <summary>What it looks like; null: as all of its stuff in this place.</summary>
     public BodyLook Look { get; init; }
     /// <summary>Stones deeper than this many metres under the ships fade into the haze, all gone at the second number.</summary>

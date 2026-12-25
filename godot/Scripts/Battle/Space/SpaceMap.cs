@@ -72,6 +72,8 @@ public sealed record SunLook
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
     /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
     public Vector3 Fill { get; init; }
+    /// <summary>The same sun over a place that lies turned by so many degrees to the right (<see cref="SpacePlace.Lies"/>): it stands where the player sees it, whichever side he comes from.</summary>
+    public SunLook Over(int lies) => lies == 0 ? this : this with { From = From - lies };
     /// <summary>Towards the sun.</summary>
     public Vector3 Way { get { float a = Mathf.DegToRad(From); return new Vector3(Mathf.Sin(a), Mathf.Tan(Mathf.DegToRad(Up)), -Mathf.Cos(a)).Normalized(); } }
 }
@@ -111,6 +113,8 @@ public sealed class SpaceSeen
     /// <summary>Metres across the picture in its middle, degrees round the field, the place it looks at.</summary>
     public float Across { get; internal set; } public float Turn { get; internal set; } public Vector3 Look { get; internal set; }
     public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    /// <summary>What a place draws of its sky it draws for a player at 0 degrees; this lays it before whoever plays, however the place lies (<see cref="SpacePlace.Lies"/>). What belongs to the rocks and the field is not turned.</summary>
+    public Basis Sky { get; init; } = Basis.Identity;
     /// <summary>The picture's size in pixels, and pixels in one of its dots (<see cref="SpaceDots"/>).</summary>
     public Vector2 Pixels { get; internal set; } = new(1920, 1080); public float Dot { get; internal set; } = 2;
     /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
