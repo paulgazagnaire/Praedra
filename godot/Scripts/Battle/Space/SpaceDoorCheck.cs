@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// For our own check (`-- --space-door PICTURE.png`): from the main menu to a battle, to its end and back with nothing but real clicks, and every button on the way pressed once. The battle itself runs faster than a player's.
-/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
+/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=again: one battle again and again from its card, 24 times; only=sweep: the same while the memory is swept a thousand times a second, which presses out faults that kill the game once in a night; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
@@ -72,6 +72,21 @@ public partial class SpaceDoorCheck : Node
     {
         foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; foreach (bool b in Rush()) yield return b;
     }
+    /// <summary>
+    /// One fight 24 times in one sitting, from its card: with other dice, from another start, and so on. With the sweeps the game died of the engine's C# library in the 1st to 4th battle until that was mended (2026-12-25; tools/mend-godotsharp):
+    /// whatever gives the engine an address the sweep may move shows itself here within minutes.
+    /// </summary>
+    IEnumerable<bool> Again(bool sweep)
+    {
+        if (sweep) new System.Threading.Thread(() => { for (int n = 0; ; n++) { GC.Collect(n % 8 == 0 ? 1 : 0, GCCollectionMode.Forced, true, true); System.Threading.Thread.Sleep(1); } }) { IsBackground = true }.Start();
+        foreach (bool b in First()) yield return b;
+        for (int i = 0; i < 24; i++)
+        {
+            _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; if (Battle?.Ended != true) yield break;
+            foreach (bool b in Card(i % 2 == 0 ? "again" : "another")) yield return b; Check($"battle {i + 1} in a row, {GC.GetTotalMemory(false) >> 20} MB", true);
+        }
+    }
+
     /// <summary>The battle runs forty times as fast, to its end.</summary>
     IEnumerable<bool> Rush()
     {
@@ -121,7 +136,7 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> Steps()
     {
         _until = 1; yield return true; foreach (bool b in Names()) yield return b;
-        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
+        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
