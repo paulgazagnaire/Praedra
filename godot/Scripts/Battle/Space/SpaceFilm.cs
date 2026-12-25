@@ -23,7 +23,7 @@ public partial class SpaceFilm : Control
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { Watching = Opt("watch", "") != "", StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
@@ -49,7 +49,7 @@ public partial class SpaceFilm : Control
     static void Send(InputEvent e) => Input.ParseInputEvent(e);
     Vector2 Window(Vector2 p) => p * ((Vector2)GetWindow().Size / GetViewportRect().Size);
     void Mouse(MouseButton b, bool down) { if (down) { _press = _at; _pressed = _now; } Send(new InputEventMouseButton { ButtonIndex = b, Pressed = down, Position = Window(_at), GlobalPosition = Window(_at), ShiftPressed = _shift }); }
-    void Hit(Key k) { Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = true }); Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, Pressed = false }); }
+    void Hit(Key k) { Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, Pressed = true }); Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, Pressed = false }); }
     void Shift(bool down) { _shift = down; Send(new InputEventKey { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = down }); }
     IEnumerable<int> Wait(float seconds) { if (Real) { float until = _now + seconds; while (_now < until) yield return 0; } else for (int i = 0; i < seconds / Dt; i++) yield return 0; }
     /// <summary>The hand goes there, soft at both ends and on a slight bow, as a hand does. to is asked in every picture: a ship moves on meanwhile.</summary>
