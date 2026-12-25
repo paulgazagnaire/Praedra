@@ -207,9 +207,21 @@ internal static partial class SpaceCmd
     private static int Replay(string file, string[] a)
     {
         var o = Options(a, "--log", "--out");
-        var record = SpaceRecord.Read(file);
-        var b = record.Again(DesignDir, SpaceData.Default, true);
-        if (o.TryGetValue("--log", out var log)) File.WriteAllLines(log, b.Log!.Lines);
+        var (first, chase) = SpaceChase.Read(File.ReadAllLines(file), file); // two battles in one file when somebody was pursued
+        var fought = new List<(string Name, SpaceBattle Battle)>(); bool same = true;
+        foreach (var record in chase == null ? new[] { first } : new[] { first, chase })
+        {
+            var b = record.Again(DesignDir, SpaceData.Default, true);
+            if (record == chase) Console.WriteLine("The chase:");
+            Say(record, b); fought.Add((record == chase ? "The chase" : "Replay", b)); same &= record.PartsAt == null && record.Whole;
+        }
+        if (o.TryGetValue("--log", out var log)) File.WriteAllLines(log, fought.SelectMany(f => f.Battle.Log!.Lines));
+        if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, fought.Select(f => FilmRow(f.Name, f.Battle)).ToList());
+        return same ? 0 : 1;
+    }
+
+    private static void Say(SpaceRecord record, SpaceBattle b)
+    {
         Console.WriteLine($"{record.Scene}, start {record.Start}, dice {record.Dice}{(record.Version == "" ? "" : $", written by {record.Version}")}");
         Tell(b);
         Console.WriteLine(record.PartsAt switch
@@ -219,8 +231,6 @@ internal static partial class SpaceCmd
             0 => $"NOT the same battle: the numbers of {SpaceParams.File} have changed since.",
             int tick => $"NOT the same battle: it parts from the record between {Math.Max(0, tick - 100) / 10} and {tick / 10} s. The rules or the ships have changed since.",
         });
-        if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, new List<string> { FilmRow("Replay", b) });
-        return record.PartsAt == null && record.Whole ? 0 : 1;
     }
 
     private static void Tell(SpaceBattle b)

@@ -8,12 +8,12 @@ namespace PraedraViewer.Battle.Space;
 /// A name keeps to its circle but slides along it so that it never lies over a hull or over another name; when there is no such place it is not shown.</summary>
 public partial class SpaceLines : Node3D
 {
-    readonly List<(Node3D ring, Node3D ship)> _rings = new(); readonly List<Title> _words = new();
+    readonly List<(Node3D ring, Node3D ship, float round)> _rings = new(); readonly List<Title> _words = new();
     readonly List<ShaderMaterial> _mats = new(); // one for each ring, in the same order
     readonly Dictionary<Node3D, float> _shown = new(); // ships of a battle: how much of them is in sight
 
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
-    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
 
@@ -21,9 +21,9 @@ public partial class SpaceLines : Node3D
     public void Ship(Node3D ship, string name, bool you, float radius, float strength, bool thick)
     {
         var c = you ? SpaceLook.You : SpaceLook.Foe;
-        Add(ship, radius, c * strength, 3.0f, true, 0); if (thick) Add(ship, radius * 1.068f, c * strength * 0.9f, 5.8f, false, 1);
+        Add(ship, radius, c * strength, 3.0f, true, 0, radius); if (thick) Add(ship, radius * 1.068f, c * strength * 0.9f, 5.8f, false, 1, radius);
         var pale = (c * 0.9f + Vector3.One * 0.42f) * 1.6f; // light, with only a breath of the side's colour: the ring says whose it is, the name has to be read on any ground
-        float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, pale, line, true);
+        float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, pale, line, true); _words[^1].Round = radius;
     }
 
     /// <summary>A labelled circle: how far a kind of gun reaches (check K2).</summary>
@@ -33,8 +33,11 @@ public partial class SpaceLines : Node3D
         Add(ship, radius, c * 0.34f, 1.7f, false, 2); Word(ship, word, radius + 105, 0.21f, c * 0.9f + Vector3.One * 0.14f, 118, false);
     }
 
-    // kind: 0 quarters, 1 a thick arc ahead, 2 whole
-    void Add(Node3D ship, float r, Vector3 colour, float px, bool quarters, int kind)
+    /// <summary>The ring round a ship that is drawn smaller than its model (SpaceShipSize): the free space between hull and ring stays.</summary>
+    static float Drawn(float radius) => (radius - SpaceScene.RingOff) * SpaceShipSize.Share + SpaceScene.RingOff;
+
+    // kind: 0 quarters, 1 a thick arc ahead, 2 whole; hull: the ring's radius round a ship of full size, 0: it does not shrink with the ship
+    void Add(Node3D ship, float r, Vector3 colour, float px, bool quarters, int kind, float hull = 0)
     {
         const int N = 192; var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var round = new List<Vector2>(); var ix = new List<int>();
         for (int i = 0; i <= N; i++)
@@ -50,7 +53,7 @@ public partial class SpaceLines : Node3D
         arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV2] = round.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
         var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays);
         var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_line"), RenderPriority = 5 }; mat.Put("colour", colour); m.SurfaceSetMaterial(0, mat); _mats.Add(mat);
-        var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 200 }; AddChild(mi); _rings.Add((mi, ship));
+        var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 200 }; AddChild(mi); _rings.Add((mi, ship, hull));
     }
 
     /// <summary>A word laid flat along a circle around the ship, bent with it (scene.js "label"). It likes the camera's side of the circle best (near) or the far one;
@@ -91,7 +94,8 @@ public partial class SpaceLines : Node3D
     /// taken: other lines' names that are already laid out.</summary>
     public void Follow(float cameraYaw, float scale, float metre, float dt, IEnumerable<SpaceShip> all, SpaceLines first = null)
     {
-        foreach (var (ring, ship) in _rings) { ring.Position = ship.Position; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; }
+        foreach (var (ring, ship, round) in _rings) { ring.Position = ship.Position; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; if (round > 0) ring.Scale = Vector3.One * (Drawn(round) / round); }
+        foreach (var w in _words) if (w.Round > 0) w.R = Drawn(w.Round) * 1.1f + 47 + w.High * 0.45f;
         _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
         for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].Put("fade", shown); }
         if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].Put("full", full); }
@@ -99,8 +103,8 @@ public partial class SpaceLines : Node3D
         _bodies.Clear(); var from = _toCamera = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
         foreach (var s in all)
         {
-            if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float rise = s.Kind.Size.Y * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
-            _bodies.Add(new Body(Flat(s.Node), way, s.Kind.Length * 0.5f + rise * along, s.Kind.Size.X * 0.5f + rise, s.Kind.Length * 0.57f + 70, s.Node));
+            if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float big = s.Flight?.Scale ?? 1, rise = s.Kind.Size.Y * big * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
+            _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node));
         }
         _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
         foreach (var w in _words)

@@ -42,6 +42,7 @@ public static class GameBoot
     public static GameData LoadData()
     {
         if (_data != null) return _data;
+        GameData.NoRepository = true;
         string root = ProjectSettings.GlobalizePath("user://gamedata");
         foreach (var sub in new[] { "design", "design/day-one", "design/space-maps", "classic" })
         {
@@ -188,7 +189,7 @@ public static class GameBoot
         if (side == null)
         {
             using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-            if (f != null && PlayerSaveHeader.Read(f.GetLine()) is var (ps, pl)) { side = ps.ToString(); level = pl.ToString(); }
+            if (f != null && PlayerSaveHeader.Read(f.GetLine(), LoadData().Names) is var (ps, pl)) { side = ps.ToString(); level = pl.ToString(); }
         }
         string date = Time.GetDatetimeStringFromUnixTime(when + (long)(Time.GetTimeZoneFromSystem()["bias"].AsInt32() * 60), true).Replace('T', ' ');
         if (date.Length > 16) date = date[..16];
@@ -204,7 +205,7 @@ public static class GameBoot
         string all = f.GetAsText();
         int nl = all.IndexOf('\n');
         if (nl < 0) return null;
-        if (PlayerSaveHeader.Read(all[..nl]) is not var (side, level)) return null;
+        if (PlayerSaveHeader.Read(all[..nl], LoadData().Names) is not var (side, level)) return null;
         return (side, all[(nl + 1)..], level);
     }
 }
