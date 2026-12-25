@@ -31,6 +31,7 @@ public static class SpaceHelp
             ("Nearer and farther", "Wheel", "Pinch"),
             ("Turn the view", "Drag with the middle button", $"{option} + two fingers"),
             ("Start and stop the battle", "Space bar", "Space bar"),
+            ("Sound on and off", "M", "M"),
             ("The whole field", "0", "0"),
             ("Back to the ships of a chase", K(Key.F), K(Key.F)),
         ];
