@@ -182,6 +182,8 @@ public sealed record SpaceParams
     public int ChaseStartM { get; init; } = 2500;
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
+    /// <summary>In a battle about a place a big ship of the guard that is there stops the count. DEFAULT off: he has to destroy or drive out whoever stands there. rule: m7-space-battle §31.9</summary>
+    public bool HoldGuardStops { get; init; }
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>

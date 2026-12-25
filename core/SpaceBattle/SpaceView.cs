@@ -110,6 +110,10 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public Trap? Trapped { get; init; }
     /// <summary>So many of the ships that the battle is about are still on the field; -1 without a task. Both sides know it. rule: m7-space-battle §31.7</summary>
     public int TaskLeft { get; init; } = -1;
+    /// <summary>The ship that has stood longest at the place that the battle is about, and since how many ticks; (-1, 0) = nobody stands there. Both sides know it. rule: m7-space-battle §31.9</summary>
+    public (int Ship, int Ticks) TaskHeld { get; init; } = (-1, 0);
+    /// <summary>A ship of the guard stops the count.</summary>
+    public bool TaskStops { get; init; }
     /// <summary>The engines this side sees burning beyond its sight, by number. rule: m7-space-battle §24</summary>
     public ImmutableArray<Contact> Contacts { get; init; } = ImmutableArray<Contact>.Empty;
     /// <summary>The attackers' edge while it moves in; null while it is where it was. rule: m7-space-battle §27.5</summary>
@@ -134,7 +138,7 @@ public sealed partial class SpaceBattle
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)
         {
-            Helpless = Helpless, TaskLeft = Scene.Task?.Count(_ships).There ?? -1, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
+            Helpless = Helpless, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
             Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
         };
     }

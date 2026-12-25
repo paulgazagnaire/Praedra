@@ -76,6 +76,7 @@ HotDriveTicks,1200,Admiral,"m7-pursuit §C4 (order 83: a chase takes 90 to 150 s
 ChaseReachPercent,80,DEFAULT,"m7-pursuit §C3 (order 83: the hunters come out behind the hunted, so much of the reach of their longest gun away)"
 ChaseStartM,2500,DEFAULT,"m7-pursuit §C3 (and never nearer than this)"
 ChaseEngineHits,1,DEFAULT,"m7-pursuit §C2 (the hunters mend their engines on the way until at most so many hits are left, 4 = nothing; measured 2026-12-25)"
+HoldGuardStops,off,DEFAULT,"m7-space-battle §31.9 (a big ship of the guard at the place stops the count; off = he has to destroy or drive out whoever stands there)"
 FieldBuildTicks,50,Admiral,"m7-space-battle §21.2 (77-ground-and-specials B: 5 s to build up)"
 FieldStaysTicks,300,DEFAULT,"m7-space-battle §21.2 (how long a field that went on by itself stays after the last enemy seen to leave)"
 FieldSightPercent,150,Admiral,"m7-space-battle §21.3 (77-ground-and-specials B: seen at 1.5 times the distance)"
