@@ -107,7 +107,7 @@ public class SpaceTaskTests
             foreach (ulong start in new ulong[] { 1, 7 })
             {
                 var scene = f.Scene(Design, Real, start);
-                Assert.Equal((SpaceTaskKind.Escort, 0, 2100), (scene.Task!.Kind, scene.Task.Side, scene.Task.Ready));
+                Assert.Equal((SpaceTaskKind.Escort, 0, 2700), (scene.Task!.Kind, scene.Task.Side, scene.Task.Ready));
                 Assert.Equal(new[] { "Bond", "Bond II" }, scene.Task.Ships.Select(i => scene.Ships[i].Class));
             }
         Assert.Null(SpaceFight.Load(Design, "two-lamps").Scene(Design, Real).Task);

@@ -11,7 +11,6 @@ place,night,"One great rock in the dark. Whoever holds it, wins.",1f9b86,e8bd62,
 place,graveyard,"Dead ships stand like walls. Fight from room to room.",5f7f9a,a4542c,8aa0b4,a9c0d2,"78-before-and-after-the-battle.md (colours: 70-the-battle-screen.md, D1)"
 place,yard,"Docks and cranes. Cover on three sides, or a trap.",2f4690,f6c945,8b9bd0,e5c878,"78-before-and-after-the-battle.md (colours: 70-the-battle-screen.md, D1)"
 place,harvested,"The ribs of a dead world make long lanes.",b5a63c,e0482a,cfc37a,77705c,"78-before-and-after-the-battle.md (colours: 70-the-battle-screen.md, D1)"
-narrow,ice,"Edict+Barricade",,,,,"69-the-big-night/edict-cannot-get-about: 13 of 15 and 6 of 15 orders refused; take the row out when the streets of the Ice Field are wider"
 class,Edict,"The flagship. Nobody lives long in front of it.",,,,,"25-ship-specs.md"
 class,Mandate II,"The big one with a good shield and long guns.",,,,,"25-ship-specs.md"
 class,Mandate,"The backbone: strong ahead, six squadrons, a thin shield.",,,,,"25-ship-specs.md"
