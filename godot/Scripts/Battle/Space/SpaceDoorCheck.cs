@@ -26,7 +26,7 @@ public partial class SpaceDoorCheck : Node
         var at = Main.GetViewport().GetScreenTransform() * where; Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at }); foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at });
     }
     /// <summary>A click on the button with this text.</summary>
-    IEnumerable<bool> Click(string text) { var b = Find<Button>(q => q.Text == text); Check($"the button \"{text}\" is there", b != null); if (b != null) Press(b); _until = 0.4; yield return true; }
+    IEnumerable<bool> Click(string text) { var b = Find<BaseButton>(q => UiTest.TextOf(q) == text); Check($"the button \"{text}\" is there", b != null); if (b != null) Press(b); _until = 0.4; yield return true; }
     IEnumerable<bool> Shot(string page) { _until = 0.3; yield return true; GetViewport().GetTexture().GetImage().SavePng(Path.Replace(".png", "") + $"-{++_shot}.png"); GD.Print($"     picture {_shot}: {page}"); yield return true; }
     IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); for (int pictures = 0; !there() && (pictures < 30 || Time.GetTicksMsec() - from < most * 1000); pictures++) yield return true; }
     /// <summary>The page before the battle, and a click on something of it by its name.</summary>
