@@ -138,7 +138,7 @@ public sealed partial class ComputerAdmiral
             _table.Play(jobs, WayOut.Of(_p.View, ship).Seconds);
             bool lost = _table.After[i].Gone;
             yield return true;
-            if (lost && WayOut.Lives(_table, _p.View, jobs, i, ship))
+            if (lost && WayOut.Lives(_table, _p.View, jobs, i, ship, _p.Foes))
             {
                 if (_p.Mine(id) is { } hurt && !Bound(hurt)) { Away(hurt); Cover(hurt); }
                 yield break;

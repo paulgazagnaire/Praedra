@@ -7,24 +7,26 @@ namespace Praedra.Core.SpaceBattle;
 public static class WayOut
 {
     internal const int LongestS = 150;
+    private const long HeldSpareMm = 1_000_000; // an enemy whose hold beam is so far short of it still comes and takes hold. rule: m7-space-battle §30.6
     private const int SparePercent = 110; // it is played so long at most, and a little longer than the way takes. DEFAULT. rule: m7-space-battle §30.6
 
     /// <summary>The player's question: true when this ship, told to retreat now, is expected to be destroyed before it has jumped.</summary>
     public static bool TooLate(SpaceView v, int ship)
     {
-        if (v.Ship(ship) is not { } s || s.CannotLeave != null || v.Side != s.Side) return false;
+        if (v.Ship(ship) is not { } s || s.CannotLeave != null || s.JumpHeld != JumpHold.None || v.Side != s.Side) return false; // who is held is told so already
         var p = new Picture(s.Side);
         p.Look(v);
         var own = p.Own.Concat(p.Spent).ToList(); var foes = p.Foes.ToList();
         if (foes.Count == 0) return false;
         var table = new SandTable(v.Data, v.Scene);
         table.Set(own, foes, p.Waits); table.Bombers(v);
-        return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s);
+        return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes);
     }
 
-    /// <summary>It lives to jump when it goes now and everybody else does what he does.</summary>
-    internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s)
+    /// <summary>It lives to jump when it goes now and everybody else does what he does; whoever will be held does not get away.</summary>
+    internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes)
     {
+        if (s.JumpHeld != JumpHold.None || foes.Any(f => Holds(v, f, s))) return false;
         var (to, seconds) = Of(v, s);
         var had = jobs[i];
         jobs[i] = ComputerAdmiral.Goes(to, null);
@@ -32,6 +34,10 @@ public static class WayOut
         jobs[i] = had;
         return !table.After[i].Gone;
     }
+
+    /// <summary>An enemy in sight with a hold beam and a shield to draw on that reaches it, or nearly does. rule: m7-space-battle §22.1, §22.2</summary>
+    private static bool Holds(SpaceView v, Known f, ShipView s) => f.Seen && f.Class.HasBeam && f.Shield > 0 && s.Class.LengthMm * 100L < (long)f.Class.LengthMm * v.Data.Params.BeamSizePercent
+        && Picture.Far(s.Motion, f.M) < v.Data.Params.BeamReachM * 1000L + (s.Class.LengthMm + f.Class.LengthMm) / 2 + HeldSpareMm;
 
     /// <summary>Where it would leave the field, and how long that takes with its count at the edge: the turn, then straight there at the speed that its engines still give.</summary>
     internal static ((long X, long Y) To, int Seconds) Of(SpaceView v, ShipView s)
