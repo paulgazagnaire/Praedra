@@ -36,6 +36,8 @@ public sealed record SpaceChosen
     public Rules.SpaceData Data(string data) => FogOff ? Rules.SpaceData.Load(data, Rules.SpaceParams.Load(Path.Combine(data, "design")) with { Fog = false }) : Rules.SpaceData.Load(data);
     /// <summary>Throws ArgumentException when there is no room for these ships here, or one side has none.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong number) => Setup != null ? Rules.SpaceScene.Load(design, Setup).Start(number, data) : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), new(You), new(Foe), Attacker, number, data);
+    /// <summary>The side that has nothing that could ever hurt the other, asked of the rules: the battle stands for two steps. Such a battle is over after 15 seconds. rule: m7-space-battle §15.3</summary>
+    public static int? Helpless(Rules.SpaceScene scene, Rules.SpaceData data) { var b = Rules.SpaceBattle.Create(scene, data, 1); b.Step(); b.Step(); return b.Helpless; }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong number) => scene.Name == Rules.RaidEnemy.Scene ? Rules.RaidEnemy.Leads(scene) : DoorStandIns.Admiral(1 - Side, Grade, number);
 
     // ---------------------------------------------------------------- a fleet in one line: "Mandate(Sickle*2 Thresher)+Writ*2", as in space-fights.csv

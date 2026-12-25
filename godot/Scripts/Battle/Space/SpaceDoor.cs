@@ -93,10 +93,10 @@ public partial class SpaceDoor : Control
     /// <summary>Something has been chosen: it is kept, and everything that shows it is drawn anew.</summary>
     void Changed(bool save = true)
     {
-        _show = Now; _stale = 0; if (save) _c.Save(); int asked = ++_asked; var now = _show; _why = now.You.IsEmpty ? "You have no ship yet. Click a class on the right." : now.Foe.IsEmpty ? "There is no enemy yet. Click a class on the right." : ""; if (_why != "") { _stand = null; return; }
-        _placing = Task.Run(() => { try { return (asked, now.Scene(_design, _data, now.Number), (string)null); } catch (ArgumentException e) { return (asked, null, e.Message); } }); // where each ship will stand; the rules say so
+        _show = Now; _stale = 0; if (save) _c.Save(); int asked = ++_asked; var now = _show; _why = now.You.IsEmpty ? "You have no ship yet. Click a class on the right." : now.Foe.IsEmpty ? "There is no enemy yet. Click a class on the right." : ""; if (_why != "") { _stand = null; _helpless = null; return; }
+        _placing = Task.Run(() => { try { var s = now.Scene(_design, _data, now.Number); return (asked, s, SpaceChosen.Helpless(s, _data), (string)null); } catch (ArgumentException e) { return (asked, null, null, e.Message); } }); // where each ship will stand; the rules say so
     }
-    SpaceChosen _show; int _asked; Task<(int Asked, Rules.SpaceScene Scene, string Why)> _placing; Rules.SpaceScene _stand; string _why = "";
+    SpaceChosen _show; int _asked; Task<(int Asked, Rules.SpaceScene Scene, int? Helpless, string Why)> _placing; int? _helpless; Rules.SpaceScene _stand; string _why = "";
 
     /// <summary>To battle: with a number of its own every time, unless a tester wants a certain one. rule: m7-space-battle §2.3</summary>
     void Start()
@@ -157,7 +157,7 @@ public partial class SpaceDoor : Control
     void SideLine(SpacePane p, bool you, float y)
     {
         var fleet = you ? _show.You : _show.Foe; int side = you ? _show.Side : 1 - _show.Side; float x = Mid - RowWide / 2, x1 = Mid + RowWide / 2; p.Words(x, y, Named(side), you ? Ui.You : Ui.Enemy); p.Words(x, y + 18, $"cost {DoorStandIns.Worth(fleet, _data)}", Look.Muted);
-        p.Words(x1, y, you ? "You" : "Enemy", you ? Ui.You : Ui.Enemy, right: true); if (_show.Attacker >= 0) p.Words(x1, y + 18, _show.Attacker == side ? you ? "attack" : "attacks" : you ? "defend" : "defends", Look.Muted, right: true);
+        p.Words(x1, y, you ? "You" : "Enemy", you ? Ui.You : Ui.Enemy, right: true); if (_show.Attacker >= 0) p.Words(x1, y + 18, _show.Attacker == side ? you ? "attack" : "attacks" : you ? "defend" : "defends", Look.Muted, right: true); if (_helpless == side) p.Words(x, you ? y - 20 : y + 36, you ? "You cannot hurt them" : "They cannot hurt you", Amber);
     }
     /// <summary>One side's ships in a row, their names under them, alike ones together under one name.</summary>
     void Row(SpacePane p, bool you, float y)

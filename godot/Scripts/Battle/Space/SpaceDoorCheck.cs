@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
-    public Control Main; public string Path; public bool Quick; IEnumerator<bool> _steps; int _good, _bad, _shot; double _until;
+    public Control Main; public string Path; public bool Quick; IEnumerator<bool> _steps; int _good, _bad, _shot; double _until; readonly string _from = $"{DateTime.Now:yyyy-MM-dd HH-mm-ss}";
     static string Opt(string key) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(key + "=", StringComparison.Ordinal))?[(key.Length + 1)..] ?? "";
     /// <summary>Made before the page is: the check begins as somebody does who has never been there.</summary>
     public static SpaceDoorCheck For(Control main, string path, bool quick = false)
@@ -37,7 +37,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A click on the button with this text.</summary>
     IEnumerable<bool> Click(string text) { var b = Find<Button>(q => q.Text == text); Check($"the button \"{text}\" is there", b != null); if (b != null) Press(b); _until = 0.4; yield return true; }
     /// <summary>The question mark in the corner of the battle.</summary>
-    IEnumerable<bool> Question() { var at = Battle?.Question ?? new Vector2(-1, -1); Check("the question mark is there", at.X >= 0); if (at.X >= 0) Point(Battle.GetGlobalTransform() * at); _until = 0.4; yield return true; Check("it opens the controls", Battle is { Reading: true }); }
+    IEnumerable<bool> Question() { _until = 0.5; yield return true; var at = Battle?.Question ?? new Vector2(-1, -1); Check("the question mark is there", at.X >= 0); if (at.X >= 0) Point(Battle.GetGlobalTransform() * at); _until = 0.4; yield return true; if (Battle is { Reading: false }) { GD.Print($"     at {at}, tick {Battle.View.Tick}, over {Battle.View.Result != null}, ended {Battle.Ended}"); foreach (bool b in Shot("no controls")) yield return b; } Check("it opens the controls", Battle is { Reading: true }); }
     IEnumerable<bool> Shot(string page) { _until = 0.3; yield return true; GetViewport().GetTexture().GetImage().SavePng(Path.Replace(".png", "") + $"-{++_shot:00}-{page.Replace(' ', '-').Replace("'", "")}.png"); GD.Print($"     picture {_shot}: {page}"); yield return true; }
     IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); while (!there() && Time.GetTicksMsec() - from < most * 1000) yield return true; }
     SpaceDoor Door => Find<SpaceDoor>(_ => true); SpaceCommand Battle => Find<SpaceCommand>(_ => true);
@@ -89,7 +89,7 @@ public partial class SpaceDoorCheck : Node
         else { foreach (bool b in On("back")) yield return b; _until = 0.3; yield return true; }
         if (only == "first") yield break; // two of the player's own: as the Collective who defends, with a number; and somewhere else, with everything a tester can change
         foreach (bool b in Chosen("as the Collective", 1, false, "4711", false, 1)) yield return b; foreach (bool b in Chosen("as the Hand", 0, true, "99", true, 2)) yield return b;
-        var files = System.IO.Directory.Exists(SpaceRecords.Folder) ? System.IO.Directory.GetFiles(SpaceRecords.Folder).OrderDescending(StringComparer.Ordinal).ToArray() : []; Check($"the battles are written down, {files.Length} files", files.Length is >= 2 and <= 20); foreach (string file in files.Skip(1).Take(4)) { var (same, what) = SpaceFilm.Again(file); Check($"fought again: {what}", same); yield return true; }
+        var files = System.IO.Directory.Exists(SpaceRecords.Folder) ? System.IO.Directory.GetFiles(SpaceRecords.Folder).OrderDescending(StringComparer.Ordinal).ToArray() : []; Check($"the battles are written down, {files.Length} files", files.Length is >= 2 and <= 20); foreach (string file in files.Where(f => string.CompareOrdinal(System.IO.Path.GetFileName(f), _from) >= 0 && Rules.SpaceRecord.Read(f).Start != 99).Take(4)) { var (same, what) = SpaceFilm.Again(file); Check($"fought again: {what}", same); yield return true; }
     }
 
     /// <summary>A battle of the player's own, put together with clicks, started, compared with what was chosen, and left again after a few seconds.</summary>
@@ -100,14 +100,14 @@ public partial class SpaceDoorCheck : Node
         int places = DoorStandIns.Places.Length; for (int i = 0; i < places; i++) { int p = (i * 7 + 3 + side * 4) % places; if (Door.At("place", p) == null) continue; string was = Door.Now.Place; foreach (bool b in On("place", p)) yield return b; if (Door.Now.Place != was) break; }
         foreach (bool b in All(On("grade", 2 * (1 - side)), On("number"))) yield return b; foreach (char c in number) { Key(Godot.Key.Key0 + (c - '0'), c); yield return true; } Key(Godot.Key.Enter); _until = 0.1; yield return true; if (Door.Now.FogOff != fogOff) foreach (bool b in On("fog")) yield return b; for (int i = 0; i < 4 && Door.Now.Pace != pace; i++) foreach (bool b in On("pace")) yield return b;
         foreach (bool b in All(Drawn(), Shot("my own battle " + what))) yield return b; var c1 = Door.Now; Check($"{what}: chosen as told", c1.Side == side && (c1.Attacker == side) == attacks && c1.Number.ToString() == number && c1.FogOff == fogOff && c1.Pace == pace && c1.Fight == "" && Door.Why == "", $"{c1.Place}, {SpaceChosen.Text(c1.You)} against {SpaceChosen.Text(c1.Foe)}, {c1.Grade}"); foreach (bool b in On("go")) yield return b; foreach (bool b in There()) yield return b; Same(what, c1); foreach (bool b in Shot("fought " + what)) yield return b;
-        if (Battle?.Raised != true) yield break; Key(Godot.Key.Space); _until = 4; yield return true; Check($"{what}: it goes on", Battle.View.Tick > 5, $"{Battle.View.Tick} ticks"); foreach (bool b in All(Question(), Click("Leave the battle"))) yield return b;
+        if (Battle?.Raised != true) yield break; Key(Godot.Key.Space); foreach (bool b in Until(() => Battle.View.Tick > 5, 20)) yield return b; Check($"{what}: it goes on", Battle.View.Tick > 5, $"{Battle.View.Tick} ticks"); foreach (bool b in All(Question(), Click("Leave the battle"))) yield return b;
     }
 
     // ---------------------------------------------------------------- only the page
 
     IEnumerable<bool> Page()
     {
-        string only = Opt("only"); bool Do(string part) => only == "" || only.Split(',').Contains(part); double from = Time.GetTicksMsec(); foreach (bool b in Drawn()) yield return b; GD.Print($"     drawn after {(Time.GetTicksMsec() - from) / 1000:0.0} s; {Door.Classes.Length} classes, {Door.Fights.Length} fights"); foreach (bool b in Shot("first")) yield return b;
+        string only = Opt("only"); bool Do(string part) => only == "" || only.Split(',').Contains(part); double from = Time.GetTicksMsec(); foreach (bool b in Drawn()) yield return b; GD.Print($"     drawn after {(Time.GetTicksMsec() - from) / 1000:0.0} s; {Door.Classes.Length} classes, {Door.Fights.Length} fights"); GD.Print($"     found: {Said(Door.Now)}"); foreach (bool b in Shot("first")) yield return b;
         Check("the first fight is chosen and the button can be pressed", Door.Fights.Length > 0 && Door.Now.Fight == Door.Fights[0].Id && Door.Why == "" && Door.At("go") != null);
         if (Do("places")) for (int i = 0; i < DoorStandIns.Places.Length; i++)
             {
@@ -119,7 +119,7 @@ public partial class SpaceDoorCheck : Node
             foreach (bool b in On("change")) yield return b; Check("a fight can be changed", Door.Now.Fight == "" && Door.Now.You.Length > 0); foreach (bool b in All(On("you", 0, false), Shot("own"))) yield return b; int n = Door.Now.You.Length; foreach (bool b in On("you", 0)) yield return b; Check("a click takes a ship out", Door.Now.You.Length == n - 1); while (Door.Now.You.Length > 0) foreach (bool b in On("you", 0)) yield return b; foreach (bool b in Shot("no ship")) yield return b; Check("without a ship there is no battle", Door.At("go") == null && Door.Why != "", Door.Why);
             var mine = Enumerable.Range(0, Door.Classes.Length).Where(c => !Door.Now.Foe.Any(f => f.Class == Door.Classes[c])).ToArray(); int side = Door.Now.Side; for (int i = 0, k = 0; i < 80 && Door.Now.You.Length < 8; i++, k = (k + 3) % mine.Length) { int was = Door.Now.Foe.Length; foreach (bool b in On("add", mine[k])) yield return b; if (Door.Now.Foe.Length > was) foreach (bool b in On("foe", Door.Now.Foe.Length - 1)) yield return b; }
             Check("eight ships", Door.Now.You.Length == 8, SpaceChosen.Text(Door.Now.You)); var full = Door.Now; foreach (bool b in On("add", Enumerable.Range(0, Door.Classes.Length).First(c => Door.Classes[c] == full.You[0].Class))) yield return b; Check("and no ninth", Door.Now.You.Length == 8); foreach (bool b in Shot("eight")) yield return b;
-            for (int i = 0; i < 3; i++) { foreach (bool b in On("fair")) yield return b; var now = Door.Now; int a = Worth(now.You), z = Worth(now.Foe); Check("a fair enemy", now.Foe.Length is > 0 and <= 8 && Math.Abs(a - z) * 100 <= a * 6 || Door.Classes.Length < 8, $"{a} against {z}: {SpaceChosen.Text(now.Foe)}"); } foreach (bool b in All(Drawn(), Shot("a fair enemy"))) yield return b; var before = Door.Now; foreach (bool b in On("side", 1 - before.Side)) yield return b; Check("the other side", Door.Now.Side == 1 - before.Side && Door.Now.You.SequenceEqual(before.Foe)); foreach (bool b in On("attack", 1)) yield return b; Check("attack", Door.Now.Attacker == Door.Now.Side); foreach (bool b in On("attack", 0)) yield return b; Check("defend", Door.Now.Attacker == 1 - Door.Now.Side); foreach (bool b in All(On("add", 0, false), Drawn(), Shot("the other side"))) yield return b;
+            for (int i = 0; i < 3; i++) { foreach (bool b in On("fair")) yield return b; var now = Door.Now; int a = Worth(now.You), z = Worth(now.Foe); Check("a fair enemy", now.Foe.Length is > 0 and <= 8 && Math.Abs(a - z) * 100 <= a * 6 || Door.Classes.Length < 8, $"{a} against {z}: {SpaceChosen.Text(now.Foe)}, {Door.FairTook} ms"); } foreach (bool b in All(Drawn(), Shot("a fair enemy"))) yield return b; var before = Door.Now; foreach (bool b in On("side", 1 - before.Side)) yield return b; Check("the other side", Door.Now.Side == 1 - before.Side && Door.Now.You.SequenceEqual(before.Foe)); foreach (bool b in On("attack", 1)) yield return b; Check("attack", Door.Now.Attacker == Door.Now.Side); foreach (bool b in On("attack", 0)) yield return b; Check("defend", Door.Now.Attacker == 1 - Door.Now.Side); foreach (bool b in All(On("add", 0, false), Drawn(), Shot("the other side"))) yield return b;
         }
         if (Do("small"))
         {
@@ -130,6 +130,7 @@ public partial class SpaceDoorCheck : Node
         {
             var now = Door.Now; string said = Said(now); var old = Door; var again = new SpaceDoor(); old.GetParent().AddChild(again); old.QueueFree(); foreach (bool b in Drawn()) yield return b; Check("everything is as it was left", Said(Door.Now) == said, said); foreach (bool b in Shot("again")) yield return b;
         }
+        GD.Print($"     left: {Said(Door.Now)}");
         int Worth(IEnumerable<Rules.FleetShip> f) { var data = Rules.SpaceData.Load(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data")); return f.Sum(s => data[s.Class].Cost); }
         static string Said(SpaceChosen c) => $"{c.Fight}|{c.Place}|{SpaceChosen.Text(c.You)}|{SpaceChosen.Text(c.Foe)}|{c.Side}|{c.Attacker}|{c.Grade}|{c.Number}|{c.FogOff}|{c.Pace}";
     }

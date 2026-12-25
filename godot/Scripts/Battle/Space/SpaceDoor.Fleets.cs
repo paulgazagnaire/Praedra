@@ -73,7 +73,7 @@ public partial class SpaceDoor
     void Take(bool you, int of) { if (!_c.Mine) return; var fleet = you ? _c.Own.You : _c.Own.Foe; if (of < fleet.Length) Set(you, fleet.RemoveAt(of)); }
     /// <summary>The other side: the two fleets change places, so what was built is not lost.</summary>
     void Lead(int side) { var o = _c.Own; if (o.Side == side) return; _c.Own = o with { Side = side, You = o.Foe, Foe = o.You }; Changed(); }
-    ulong _fair; void Fair() { if (_c.Own.You.IsEmpty) return; if (_fair == 0) _fair = GD.Randi(); var foe = DoorStandIns.Against(_c.Own.You, 1 - _c.Own.Side, ++_fair, _data, _classes); Set(false, foe.Select(s => s with { Squadrons = s.Squadrons.IsDefaultOrEmpty ? Aboard(s.Class, 0) : s.Squadrons }).ToImmutableArray()); }
+    ulong _fair; public int FairTook { get; private set; } void Fair() { if (_c.Own.You.IsEmpty) return; ulong began = Time.GetTicksMsec(); if (_fair == 0) _fair = GD.Randi(); ImmutableArray<Rules.FleetShip> foe = []; for (int tries = 0; tries < 8; tries++) { foe = DoorStandIns.Against(_c.Own.You, 1 - _c.Own.Side, ++_fair, _data, _classes); try { if (SpaceChosen.Helpless((_c.Own with { Foe = foe, Number = 0 }).Scene(_design, _data, 0), _data) != 1 - _c.Own.Side) break; } catch (ArgumentException) { } } Set(false, foe.Select(s => s with { Squadrons = s.Squadrons.IsDefaultOrEmpty ? Aboard(s.Class, 0) : s.Squadrons }).ToImmutableArray()); FairTook = (int)(Time.GetTicksMsec() - began); }
 
     // ---------------------------------------------------------------- squadrons, as they fit
 

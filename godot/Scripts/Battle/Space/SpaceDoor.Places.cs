@@ -35,7 +35,7 @@ public partial class SpaceDoor
     /// <summary>In every picture: what is missing is ordered, what is ready is hung up, and one place dissolves into the next.</summary>
     void Draws(float dt)
     {
-        if (_placing is { IsCompleted: true } done) { _placing = null; if (done.IsFaulted) { _stand = null; _why = "This battle can not be laid out."; GD.PushWarning(done.Exception.ToString()); } else if (done.Result.Asked == _asked) { _stand = done.Result.Scene; if (_stand == null) { _why = "There is no room for all of them here."; GD.Print($"     no room: {done.Result.Why}"); } } }
+        if (_placing is { IsCompleted: true } done) { _placing = null; if (done.IsFaulted) { _stand = null; _why = "This battle can not be laid out."; GD.PushWarning(done.Exception.ToString()); } else if (done.Result.Asked == _asked) { (_stand, _helpless) = (done.Result.Scene, done.Result.Helpless); if (_stand == null) { _why = "There is no room for all of them here."; GD.Print($"     no room: {done.Result.Why}"); } } }
         if (_turn < 1) { _turn = Math.Min(1, _turn + dt / 0.35f); _backInk.SetShaderParameter("turn", _turn); } if (_real < _stale && _shown != null) return; float px = Points; int unit = Unit; var pixels = GetWindow().Size; bool wide = _show.You.Concat(_show.Foe).Any(s => _data[s.Class].Size == Praedra.Core.Battle.SizeClass.Huge); string size = $"{pixels.X}x{pixels.Y} {px:0.000}", key = $"{_show.Place} {wide} {size}";
         if (_smallKey != size && _small12 == null)
         {
