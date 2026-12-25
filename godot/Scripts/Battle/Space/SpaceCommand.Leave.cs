@@ -86,7 +86,7 @@ public partial class SpaceCommand
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
     float Measured(Rules.ShipView s)
     {
-        float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Deg(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
+        float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Degrees(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
         var at = new Vector2(s.Motion.Xmm, s.Motion.Ymm) / 1000; var goes = new Vector2(s.Motion.VX, s.Motion.VY) / 1e5f; float quarter = s.Class.QuarterTicks * SpaceLog.Tenth, burn = s.Class.BurnTicks * SpaceLog.Tenth;
         float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor + Math.Max(0, _view.Scene.HotUntil(s, _view.Data.Params) * SpaceLog.Tenth - _clock), gone - _clock); // no jump drive counts while it is hot. rule: m7-pursuit §C4
         float Takes(int i) // to the edge that way at top speed, and what it loses until it has turned there and is as fast
@@ -107,7 +107,7 @@ public partial class SpaceCommand
     {
         _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
         {
-            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock); float edge = SpaceScene.SideRing(s), r = edge - 9 * Pixel(), rim; if (r < s.Long * RingWide) r = edge * (s.Long > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
             if (counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
             if (held == null && s.You && !counts && !byEdge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
             // above the ring; below it, and then beside it, where a name or a panel lies there
@@ -121,7 +121,7 @@ public partial class SpaceCommand
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>
-    bool NearlyOut(int ship) => Retreats(ship) && PlanOf(ship) is { } plan && (Screen(Place(plan.Rest)) - Screen(_s.Ships[ship].Flight.Place(_clock))).Length() < SpaceScene.SideRing(_s.Ships[ship].Kind) / Pixel() + 60 * Tall;
+    bool NearlyOut(int ship) => Retreats(ship) && PlanOf(ship) is { } plan && (Screen(Place(plan.Rest)) - Screen(_s.Ships[ship].Flight.Place(_clock))).Length() < SpaceScene.SideRing(_s.Ships[ship]) / Pixel() + 60 * Tall;
     readonly Dictionary<int, int> _leavePlace = new(); // where the words stood in the last picture: they do not jump to and fro
 
     // ---------------------------------------------------------------- the news
@@ -158,7 +158,7 @@ public partial class SpaceCommand
     {
         if (!Over) foreach (var s in _view.Ships.Where(s => s.Side == Side && s.Class.Armoured).ToArray())
         {
-            var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Deg(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
+            var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Degrees(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
             var near = foes.Where(f => stands ? f.Off < LooseDegrees && f.Far < LooseFar : f.Off < BehindDegrees && f.Far < BehindFar).OrderBy(f => f.Far).ThenBy(f => f.Id).ToArray(); if ((s.State & 4) != 0 || near.Length < (stands ? 1 : 2)) { if (stands) { _behind.Remove(s.Id); _news.RemoveAll(n => n.Text == line); } continue; }
             string text = $"{Capital(Counted(near.Select(f => _log.Ships[f.Id].Class), true))} behind your {s.Class.Name}."; int at = stands ? _news.FindIndex(n => n.Text == line) : -1; _behind[s.Id] = text; if (at < 0) Put(near[0].Id, text, true); else _news[at] = (near.Any(f => f.Id == _news[at].Ship) ? _news[at].Ship : near[0].Id, text, _clock, true);
         }

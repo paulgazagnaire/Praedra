@@ -94,7 +94,7 @@ public static class SpaceShips
         byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(Turret).ToArray(), mid, out marks);
         else { k.Turrets = GuessTurrets(k); marks = new byte[parts.Count][]; }
         int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
-        var faces = new Faces[(far + 1) * parts.Count]; System.Threading.Tasks.Parallel.For(0, faces.Length, j => { int l = j / parts.Count, i = j % parts.Count; faces[j] = Cut(parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i], l < 2, k.Grown); });
+        var faces = new Faces[(far + 1) * parts.Count]; System.Threading.Tasks.Parallel.For(0, faces.Length, j => { int l = j / parts.Count, i = j % parts.Count; faces[j] = Cut(parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i], true, k.Grown); }); // the far models have lit edges too, or a ship went dark in the very picture in which it changes its model
         for (int l = 0; l <= far; l++) { k.Meshes[l] = new ArrayMesh(); for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], faces[l * parts.Count + i]); }
         if (ring.Count > 0)
         {
@@ -292,19 +292,23 @@ public static class SpaceShips
     // in the fighting view lettering, bolts and thin lines are to be gone, check L13).
     static readonly float[] FarPixels = { 260, 90 };
 
+    /// <summary>One box round all the models of a ship. Godot measures the distance at which it swaps them to the middle of each model's own box; a far model without its masts has another middle, and between the two
+    /// distances the ship was not drawn at all: a hull vanished for a second in the middle of its flight, or for good when the camera stood still there.</summary>
+    static Aabb Around(ArrayMesh[] models) { var box = models[0].GetAabb(); foreach (var m in models) box = box.Merge(m.GetAabb()); return box; }
+
     /// <summary>A ship for the scene. Its far models stand by from the start; the camera's distance picks one.</summary>
     public static Node3D Spawn(Kind k, ShaderMaterial hull = null, ShaderMaterial lit = null)
     {
-        var root = new Node3D { Name = k.Name.Replace(' ', '_') }; float from = 0;
+        var root = new Node3D { Name = k.Name.Replace(' ', '_') }; float from = 0; var box = Around(k.Meshes); var ringBox = k.Ring is { Length: > 0 } ? Around(k.Ring) : box;
         for (int i = 0; i < k.Meshes.Length; i++)
         {
             float to = i + 1 < k.Meshes.Length ? k.Length * 1080 / (FarPixels[i] * 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2))) : 0;
-            var mi = new MeshInstance3D { Mesh = k.Meshes[i], VisibilityRangeBegin = from, VisibilityRangeEnd = to };
+            var mi = new MeshInstance3D { Mesh = k.Meshes[i], CustomAabb = box, VisibilityRangeBegin = from, VisibilityRangeEnd = to };
             if (hull != null) for (int s = 0; s < k.Meshes[i].GetSurfaceCount(); s++) mi.SetSurfaceOverrideMaterial(s, k.Meshes[i].SurfaceGetName(s) == "lit" ? lit : hull);
             root.AddChild(mi);
             if (i < (k.Ring?.Length ?? 0))
             {
-                bool last = i == k.Ring.Length - 1; var turns = new MeshInstance3D { Name = "Ring" + i, Mesh = k.Ring[i], VisibilityRangeBegin = from, VisibilityRangeEnd = last ? 0 : to };
+                bool last = i == k.Ring.Length - 1; var turns = new MeshInstance3D { Name = "Ring" + i, Mesh = k.Ring[i], CustomAabb = ringBox, VisibilityRangeBegin = from, VisibilityRangeEnd = last ? 0 : to };
                 if (hull != null) for (int s = 0; s < k.Ring[i].GetSurfaceCount(); s++) turns.SetSurfaceOverrideMaterial(s, k.Ring[i].SurfaceGetName(s) == "lit" ? lit : hull);
                 root.AddChild(turns);
             }

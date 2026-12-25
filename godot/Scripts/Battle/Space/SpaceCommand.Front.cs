@@ -16,7 +16,7 @@ public partial class SpaceCommand
     void ShowFront()
     {
         if (_view.Front is not { } f) { _s.Rim.Front = null; return; }
-        float a = Mathf.DegToRad(f.Heading / (float)Rules.SpaceMath.Degree); var way = new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
+        float a = Mathf.DegToRad(Deg(f.Heading)); var way = new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
         float late = f.Held || f.Stopped ? 0 : Math.Clamp(_view.Tick * SpaceLog.Tenth - _clock, 0, 1);
         _s.Rim.Front = (SpaceLog.Place(f.X, f.Y) - way * (late * _view.Data.Params.FrontMps), way, f.Side == Side);
     }

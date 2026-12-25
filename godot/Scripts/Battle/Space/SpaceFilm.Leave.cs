@@ -10,14 +10,14 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceFilm
 {
     /// <summary>The script of the rules engine, which breaks off so many seconds after the player has seen the first of its ships: all of them leave, or only its small ones.</summary>
-    sealed class Leaver(float after, bool all, bool quiet = false) : Rules.ISpaceCommander
+    sealed class Leaver(float after, bool all, bool quiet = false, int side = 1) : Rules.ISpaceCommander
     {
-        readonly Rules.SimpleEnemy _script = new(1); readonly Nobody _still = new(); int _from = -1; readonly HashSet<int> _sent = new(); public bool Off => _sent.Count > 0; public volatile bool Now; /// <summary>When each of its ships will really be gone, in ticks: its own side knows.</summary>
+        readonly Rules.SimpleEnemy _script = new(side); readonly Nobody _still = new(); int _from = -1; readonly HashSet<int> _sent = new(); public bool Off => _sent.Count > 0; public volatile bool Now; /// <summary>When each of its ships will really be gone, in ticks: its own side knows.</summary>
         public readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Truth = new();
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
         {
-            if (Now) _from = v.Tick; else if (_from < 0 && v.Ships.Any(s => s.Side == 1 && (s.SeenBy & 1) != 0)) _from = v.Tick + (int)(after / SpaceLog.Tenth); bool goes = _from >= 0 && v.Tick >= _from; var orders = (quiet ? _still.Think(v) : _script.Think(v)).Where(o => !_sent.Contains(o.Ship)).ToList();
-            foreach (var s in v.Ships) if (s.Side == 1 && s.LeavesAt >= 0) Truth[s.Id] = s.LeavesAt; if (goes) foreach (var s in v.Ships.Where(s => s.Side == 1 && (all || s.Class.Small) && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
+            if (Now) _from = v.Tick; else if (_from < 0 && v.Ships.Any(s => s.Side == side && (s.SeenBy & 2 >> side) != 0)) _from = v.Tick + (int)(after / SpaceLog.Tenth); bool goes = _from >= 0 && v.Tick >= _from; var orders = (quiet ? _still.Think(v) : _script.Think(v)).Where(o => !_sent.Contains(o.Ship)).ToList();
+            foreach (var s in v.Ships) if (s.Side == side && s.LeavesAt >= 0) Truth[s.Id] = s.LeavesAt; if (goes) foreach (var s in v.Ships.Where(s => s.Side == side && (all || s.Class.Small) && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
         }
     }
 
@@ -118,7 +118,7 @@ public partial class SpaceFilm
         foreach (int i in Again(null, true)) yield return i; Hit(Key.Space); int big = Own(0), both = 0, stood = 0, none = 0, lame = 0, shot = 0; float since = 0, free = 0; string name = _c.Log.Ships[big].Class;
         while (View.Result == null && _c.Clock < 600)
         {
-            yield return 0; if (View.Ship(big) is not { } s) break; var me = SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm); int At(float degrees, float far) => (s.State & 4) != 0 ? 0 : View.Ships.Count(f => f.Side != 0 && f.Class.Small && !f.Leaving && SpaceLog.Place(f.Motion.Xmm, f.Motion.Ymm) - me is var d && d.Length() < far && Math.Abs(Mathf.RadToDeg(Mathf.AngleDifference(Mathf.Atan2(d.X, -d.Z), Mathf.DegToRad(s.Motion.H / 1e6f + 180)))) < degrees);
+            yield return 0; if (View.Ship(big) is not { } s) break; var me = SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm); int At(float degrees, float far) => (s.State & 4) != 0 ? 0 : View.Ships.Count(f => f.Side != 0 && f.Class.Small && !f.Leaving && SpaceLog.Place(f.Motion.Xmm, f.Motion.Ymm) - me is var d && d.Length() < far && Math.Abs(Mathf.RadToDeg(Mathf.AngleDifference(Mathf.Atan2(d.X, -d.Z), Mathf.DegToRad(SpaceLog.Nose(s.Motion.H) + 180)))) < degrees);
             // with its engines dead there is nothing left that they can shoot from there: the line goes
             int near = At(45, 2500), loose = At(60, 3000); string line = _c.News.FirstOrDefault(n => n.EndsWith($"behind your {name}.")); since = near >= 2 ? since + Dt : 0; free = loose == 0 ? free + Dt : 0;
             if (since > 0.1f) { both++; Check("two behind it are news", line != null && Number(line) >= near, $"{near} behind, {loose} about, {_c.Clock:0.0} s: {string.Join(" / ", _c.News)}"); if (both == 20) foreach (int i in Keep("9-behind")) yield return i; } if (free > 0.1f) { none++; Check("nobody there, no line", line == null, $"{_c.Clock:0.0} s: {line}"); } if (line != null) stood++;

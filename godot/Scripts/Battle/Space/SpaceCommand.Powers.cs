@@ -118,7 +118,7 @@ public partial class SpaceCommand
     /// <summary>One of eight directions, as the picture is turned now: "from the upper right".</summary>
     string From(int eighth)
     {
-        float a = eighth * Mathf.Pi / 4; var way = Screen(_eye.Look + new Vector3(MathF.Sin(a), 0, -MathF.Cos(a)) * 1000) - Screen(_eye.Look); int k = Mathf.PosMod(Mathf.RoundToInt(MathF.Atan2(way.X, -way.Y) / (Mathf.Pi / 4)), 8); return "from " + new[] { "above", "the upper right", "the right", "the lower right", "below", "the lower left", "the left", "the upper left" }[k];
+        float a = eighth * Mathf.Pi / 4; var way = Screen(_eye.Look + SpaceLog.Back(MathF.Sin(a), MathF.Cos(a)) * 1000) - Screen(_eye.Look); int k = Mathf.PosMod(Mathf.RoundToInt(MathF.Atan2(way.X, -way.Y) / (Mathf.Pi / 4)), 8); return "from " + new[] { "above", "the upper right", "the right", "the lower right", "below", "the lower left", "the left", "the upper left" }[k];
     }
     void Trapped(Rules.SideTrapped q) => Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out until its ship is gone." : "The field is gone. Your ships can leave.", false);
     void Beamed(Rules.BeamChanged q)

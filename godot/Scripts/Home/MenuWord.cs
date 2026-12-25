@@ -7,6 +7,7 @@ namespace PraedraViewer.Home;
 public partial class MenuWord : BaseButton
 {
     static readonly Color White = new("ffffff"); readonly string _words, _small; const int Tall = 32;
+    public string Small => _small;
 
     /// <param name="small">A line of small words under it.</param>
     /// <param name="name">Its name for the checks, where that is not its words.</param>

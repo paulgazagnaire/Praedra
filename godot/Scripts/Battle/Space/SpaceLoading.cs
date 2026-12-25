@@ -19,10 +19,10 @@ public sealed partial class SpaceLoading : Control
     /// <summary>The picture of the place is there. For our own check.</summary>
     public bool Drawn => _chart != null;
     /// <summary>The chart the page has painted, so that it need not be done twice.</summary>
-    public static (string Place, float Points, Texture2D Of) Painted;
+    public static (string Place, int Turn, float Points, Texture2D Of) Painted;
 
     const float Edge = 16, Each = 2.6f, Top = 110, HeadGap = 12, HeadRoom = 232; const int Long = 480, Big = 2; static readonly Color White = new("e6eaf6");
-    string _title, _line; bool _chase, _hunts; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
+    string _title, _line; bool _chase, _hunts; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = []; int _tip = _nextTip; static int _nextTip; // each page goes on where the last one stopped
     readonly Head[] _heads = new Head[2];
     /// <summary>For the check: the Hand's head and the Collective's.</summary>
     public (Head Hand, Head Collective) Heads => (_heads[0], _heads[1]); public bool HasChart => _chart != null;
@@ -30,9 +30,9 @@ public sealed partial class SpaceLoading : Control
     public readonly record struct Head(string Name, string Aboard, string Says);
 
     /// <summary>What the battle will be, as far as it is known before it is laid out.</summary>
-    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false)
+    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, int lies = 0)
     {
-        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (chase != null) ground = chase; else if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
+        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (chase != null) ground = chase; else { ground = ground.Turned(lies, false); if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); } var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
         var bar = new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _chase = chase != null, _hunts = hunts, _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() }; if (!fleets.IsDefaultOrEmpty) for (int k = 0; k < 2; k++) bar._heads[k] = Leader(k); return bar;
         Head Leader(int of)
         {
@@ -45,7 +45,7 @@ public sealed partial class SpaceLoading : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; TextureFilter = TextureFilterEnum.Nearest; _shade = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Battle/Space/space_before.gdshader") };
         var under = new ColorRect { Material = _shade, MouseFilter = MouseFilterEnum.Ignore, ShowBehindParent = true }; AddChild(under); under.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); float per = Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X); _points = SpaceBefore.ChartOf(Size);
-        if (Painted.Of != null && Painted.Place == _ground.Id && Math.Abs(Painted.Points - _points) < 1) _chart = Painted.Of;
+        if (Painted.Of != null && (Painted.Place, Painted.Turn) == (_ground.Id, _ground.Turn) && Math.Abs(Painted.Points - _points) < 1) _chart = Painted.Of;
         else { float fine = per / Math.Max(1, Mathf.RoundToInt(per)); int side = Mathf.CeilToInt(_points * SpaceBefore.Spread * fine), dot = Math.Max(1, Mathf.RoundToInt(2 * fine)); _painting = Task.Run(() => SpaceChart.Paint(_place, _ground, new Vector2I(side, side), Vector2.One * (side / 2f), _points / 2 * fine, dot, SpaceBefore.Spread - 1)); }
     }
 
@@ -61,7 +61,7 @@ public sealed partial class SpaceLoading : Control
             if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points);
         }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
-        if (_tips.Length > 0) { float turn = Now / Each; var (what, how) = _tips[(int)turn % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
+        if (_tips.Length > 0) { float turn = Now / Each; _nextTip = _tip + (int)turn + 1; var (what, how) = _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
         float left = MathF.Round(mid - Long / 2), low = Size.Y - 70; DrawRect(new Rect2(left, low, Long, 2), Look.Line); DrawRect(new Rect2(left, low, MathF.Round(Long * Math.Clamp(Done, 0, 1)), 2), Ui.You); Put("Making the battle ready", left, low + 10, Look.Muted);
         for (int i = 0; i < 5; i++) DrawRect(new Rect2(left + Long - 72 + i * 16, low + 17, 8, 8), new Color(Ui.You, 0.2f + 0.8f * MathF.Pow(0.5f + 0.5f * MathF.Sin(Now * 5 - i * 0.9f), 3))); // these move until the battle is there
     }

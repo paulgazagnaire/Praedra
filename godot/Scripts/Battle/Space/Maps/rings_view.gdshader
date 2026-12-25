@@ -37,9 +37,9 @@ void fragment() {
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = -normalize(giant), n = normalize(cross(along, to)); if (n.y < 0.0) n = -n;
 	float over = dot(vec3(0.0, low, 0.0) - from, n), t0 = (low - from.y) / d.y, t = max(t0, over < 0.0 ? over / min(dot(d, n), -1e-4) : t0); // flat under the field, sinking to the north: the farther of the two planes
 	vec3 p = from + d * t, q = p - giant; float r = length(q), x = dot(q, along), s = atan(x, dot(q, to)) * length(giant); // how far from the giant, how far along the river
-	float away = moon.x - s; // behind the moon (it overtakes what lies outside, so its waves run west)
+	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen
 	float at = away / 1.15 + 0.35 * sin(away * 1.9), crest = floor(at), high = mix(0.35, 1.35, mix(dice(vec2(crest, 3.0)), dice(vec2(crest + 1.0, 3.0)), smoothstep(0.0, 1.0, at - crest)));
-	float wave = 0.27 * high * exp(-pow(max(away, 0.0) / 3.6, 2.0)) * sin(at * 6.2832) * smoothstep(0.6, 1.9, away); // strong next to the moon, gone after a few kilometres, no crest like the other
+	float wave = 0.27 * high * exp(-pow(away / 3.6, 2.0)) * sin(at * 6.2832) * smoothstep(0.6, 1.9, abs(away)); // strong next to the moon, gone after a few kilometres, no crest like the other
 	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half, open = smoothstep(-0.012, 0.03 + fwidth(r), shore);
 	vec2 dx = vec2(dFdx(r), 0.0) / (bands_from.y - bands_from.x), dy = vec2(dFdy(r), 0.0) / (bands_from.y - bands_from.x);
 	vec4 b = textureGrad(bands, vec2((r + wave * smoothstep(2.4, 0.4, abs(shore)) - bands_from.x) / (bands_from.y - bands_from.x), 0.5), dx, dy);

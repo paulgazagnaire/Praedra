@@ -42,6 +42,7 @@ public static class GameBoot
     public static GameData LoadData()
     {
         if (_data != null) return _data;
+        GameData.NoRepository = true;
         string root = ProjectSettings.GlobalizePath("user://gamedata");
         foreach (var sub in new[] { "design", "design/day-one", "design/space-maps", "classic" })
         {
@@ -165,28 +166,30 @@ public static class GameBoot
     /// <summary>Slot 1 is the one save slot of older versions (so their saves show up as slot 1); the others sit beside it.</summary>
     public static string SlotPath(int n) => n <= 1 ? SaveSlot : SaveSlot.Replace("save1.json", $"save{n}.json");
 
-    /// <summary>How many worlds the player held when he saved (the home screen's line under Continue), or null: an empty slot, or a save from before this was written down.</summary>
-    public static int? SlotWorlds(string path)
+    /// <summary>The note beside a save: side, level, day, when (seconds since 1970), worlds. Old saves have a shorter one or none.</summary>
+    static string[] Note(string path)
     {
-        if (!FileAccess.FileExists(path) || !FileAccess.FileExists(path + ".meta")) return null; using var m = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Read); var parts = (m?.GetLine() ?? "").Split('|');
-        return parts.Length >= 5 && int.TryParse(parts[4], out int n) && n >= 0 ? n : null;
+        if (!FileAccess.FileExists(path + ".meta")) return []; using var m = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Read); return (m?.GetLine() ?? "").Split('|');
     }
+
+    static long SavedAt(string path) => Note(path) is { Length: >= 4 } note && long.TryParse(note[3], out long when) ? when : (long)FileAccess.GetModifiedTime(path);
+
+    /// <summary>The save written last, the autosave or one of the slots: what Continue goes on with. Null when there is none.</summary>
+    public static string LastSave() => Enumerable.Range(1, Slots).Select(SlotPath).Prepend(AutoSaveSlot).Where(SaveExists).MaxBy(SavedAt);
+
+    /// <summary>How many worlds the player held when he saved (the home screen's line under Continue), or null: an empty slot, or a save from before this was written down.</summary>
+    public static int? SlotWorlds(string path) => SaveExists(path) && Note(path) is { Length: >= 5 } note && int.TryParse(note[4], out int n) && n >= 0 ? n : null;
 
     /// <summary>What a save list shows for a slot: "Hand, day 120, Medium · 2026-10-28 14:03", or null when the slot is empty.</summary>
     public static string SlotInfo(string path)
     {
         if (!FileAccess.FileExists(path)) return null;
-        string side = null, level = null, day = null; long when = (long)FileAccess.GetModifiedTime(path);
-        if (FileAccess.FileExists(path + ".meta"))
-        {
-            using var m = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Read);
-            var parts = (m?.GetLine() ?? "").Split('|');
-            if (parts.Length >= 4) { side = parts[0]; level = parts[1]; day = parts[2] == "-1" ? null : parts[2]; if (long.TryParse(parts[3], out long w)) when = w; }
-        }
+        string side = null, level = null, day = null; long when = SavedAt(path);
+        if (Note(path) is { Length: >= 4 } note) { side = note[0]; level = note[1]; day = note[2] == "-1" ? null : note[2]; }
         if (side == null)
         {
             using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-            if (f != null && PlayerSaveHeader.Read(f.GetLine()) is var (ps, pl)) { side = ps.ToString(); level = pl.ToString(); }
+            if (f != null && PlayerSaveHeader.Read(f.GetLine(), LoadData().Names) is var (ps, pl)) { side = ps.ToString(); level = pl.ToString(); }
         }
         string date = Time.GetDatetimeStringFromUnixTime(when + (long)(Time.GetTimeZoneFromSystem()["bias"].AsInt32() * 60), true).Replace('T', ' ');
         if (date.Length > 16) date = date[..16];
@@ -202,7 +205,7 @@ public static class GameBoot
         string all = f.GetAsText();
         int nl = all.IndexOf('\n');
         if (nl < 0) return null;
-        if (PlayerSaveHeader.Read(all[..nl]) is not var (side, level)) return null;
+        if (PlayerSaveHeader.Read(all[..nl], LoadData().Names) is not var (side, level)) return null;
         return (side, all[(nl + 1)..], level);
     }
 }

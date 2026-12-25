@@ -31,12 +31,12 @@ vec2 lamps(vec2 p, float size, float px, float much) {
 
 // hills and valleys of bare ground in the light of the moon
 float hills(vec2 p, vec4 soil) {
-	vec2 to = normalize(sun_dir.xz + 1e-4); vec4 a = texture(gas_map, (p + to * 1.6) * 0.031), b = texture(gas_map, p * 0.083 + 0.2), c = texture(gas_map, (p + to * 0.6) * 0.083 + 0.2);
+	vec2 to = normalize((sky_from * sun_dir).xz + 1e-4); vec4 a = texture(gas_map, (p + to * 1.6) * 0.031), b = texture(gas_map, p * 0.083 + 0.2), c = texture(gas_map, (p + to * 0.6) * 0.083 + 0.2);
 	float lean = 1.5 * (soil.x - a.x) + 0.9 * (soil.z - a.z) + 0.8 * (b.x - c.x) + 0.45 * (b.z - c.z); return (0.55 + 0.75 * soil.x + 0.35 * (b.y - 0.5)) * clamp(1.0 + 1.5 * lean, 0.45, 1.9);
 }
 
 void fragment() {
-	vec3 eye = look_from / UNIT / KM, d = normalize(half_ray(SCREEN_UV)), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
+	vec3 eye = sky_from * look_from / UNIT / KM, d = normalize(sky_from * half_ray(SCREEN_UV)), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
 	vec3 pole = -normalize(middle), ax = vec3(1.0, 0.0, 0.0), ay = cross(ax, pole); float px = 0.7071 * length(fwidth(d.xz / -d.y));
 	// the dawn: strongest where the sun waits behind the edge
 	vec3 out_way = d * along - to; out_way = normalize(out_way - pole * dot(out_way, pole)); float side = dot(out_way, normalize(dawn_at - pole * dot(dawn_at, pole))), rising = 0.55 + 0.45 * smoothstep(0.0, 420.0, now), sun_side = exp(-max(0.0, 1.0 - side) * 7.0);
@@ -51,7 +51,7 @@ void fragment() {
 		vec2 uv = p / reach * 0.5 + 0.5; vec4 w = texture(world_map, uv); float land = smoothstep(shore - 0.0125, shore + 0.0125, w.b), built = clamp(w.r * people, 0.0, 1.0) * mix(land, 1.0, max(floats, step(every, 0.0))), live = built;
 		// ground and sea without light: slate, a breath of moonlight, the sea a little brighter towards the moon
 		vec4 soil = texture(gas_map, p * 0.031); c = mix(sea_ink * mix(1.0, (0.35 + 1.2 * soil.x) * (1.0 - 0.55 * smoothstep(0.035, 0.0, abs(soil.z - 0.5))), frozen), mix(soil_ink, high_ink, smoothstep(0.42, 0.70, soil.z * 0.6 + soil.x * 0.4)) * (hilly > 0.0 ? hills(p, soil) : 0.4 + 1.3 * soil.x), land); live = clamp(live + every * land * smoothstep(0.25, 0.75, soil.y * 0.5 + soil.x * 0.5), 0.0, 1.0); float roads = w.g * people * max(land, floats);
-		vec3 half_way = normalize(sun_dir - d); c += (1.0 - land) * vec3(0.030, 0.042, 0.046) * pow(max(dot(n + (vec3(soil.x, 0.5, soil.y) - 0.5) * 0.10, half_way), 0.0), 60.0);
+		vec3 half_way = normalize(sky_from * sun_dir - d); c += (1.0 - land) * vec3(0.030, 0.042, 0.046) * pow(max(dot(n + (vec3(soil.x, 0.5, soil.y) - 0.5) * 0.10, half_way), 0.0), 60.0);
 		// light: lamps in points. How many burn says the map of the world: a lamp is lit where its own brightness reaches over what is missing there
 		float wide = 157.0 * sqrt(length(dFdx(p)) * length(dFdy(p))); // lamps finer than a point of the screen become one glow
 		vec2 a = p / 13.0, b = mat2(vec2(0.78, 0.625), vec2(-0.625, 0.78)) * p / 31.0 + 0.37; vec4 ca = texture(city_map, a, -0.4), cb = texture(city_map, b, -0.4);
