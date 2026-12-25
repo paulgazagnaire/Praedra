@@ -120,6 +120,8 @@ public partial class GameScreen
         _view.QueueRedraw();
     }
 
+    static readonly Color HullGone = new("8c2c30"); // the part of a hull that is shot away
+
     /// <summary>The ships that ran, as they were when they jumped: each one's picture and what is left of its hull. rule: m7-pursuit §3.</summary>
     Control RunnersRow(PursuitRefuge r)
     {
@@ -135,9 +137,11 @@ public partial class GameScreen
             tile.TooltipText = $"{o.Class}, hull {Mathf.RoundToInt(hull * 100)}%";
             var v = Ui.VBox(0);
             v.MouseFilter = MouseFilterEnum.Ignore;
-            var icon = UnitIcon.For(UnitIcon.Kind.Ship, o.Side == Praedra.Core.Clock.Side.Hand, Ui.Enemy, SizeOfClass(o.Class), new Vector2(53, 37), cls: o.Class);
+            var icon = UnitIcon.For(UnitIcon.Kind.Ship, o.Side == Praedra.Core.Clock.Side.Hand, Ui.Enemy, SizeOfClass(o.Class), new Vector2(53, 36), cls: o.Class);
             v.AddChild(icon);
-            v.AddChild(new ThinBar { Share = hull, Fill = HullInk(hull) ?? Look.Accent, Track = Look.Divider, CustomMinimumSize = new Vector2(53, 3) });
+            // a hurt ship must look hurt at a glance: amber, and what is missing dark red and never under 6 px of the 53
+            v.AddChild(hull >= 1 ? new ThinBar { Share = 1, Fill = Look.Accent, Track = Look.Divider, CustomMinimumSize = new Vector2(53, 4) }
+                : new ThinBar { Share = Mathf.Min(hull, 47 / 53f), Fill = HullInk(hull) ?? Ui.Warn, Track = HullGone, CustomMinimumSize = new Vector2(53, 4) });
             tile.AddChild(v);
             row.AddChild(tile);
         }

@@ -25,12 +25,16 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public FieldSwitch Switch { get; init; }
     /// <summary>Attack: how it goes about it. rule: m7-space-battle §22, §23</summary>
     public AttackManner Manner { get; init; }
+    /// <summary>Move: to this contact of its side, wherever that goes; 0 = none. Its places are where the contact was when the way was laid out last. rule: m7-space-battle §24.4</summary>
+    public int Contact { get; init; }
     /// <summary>It leads to places: Move, Back and Retreat.</summary>
     internal bool Goes => Kind is SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat;
     /// <summary>The preview of this order that was on the screen: the ship flies what it shows. rule: m7-space-battle §17.3</summary>
     public SpacePreview? Shown { get; init; }
 
     public static SpaceOrder Move(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Move) { Points = points.ToImmutableArray() };
+    /// <summary>To this contact, and at it as soon as it is seen what it is. rule: m7-space-battle §24.4</summary>
+    public static SpaceOrder Towards(int ship, int contact, AttackManner manner = AttackManner.Close) => new(ship, SpaceOrderKind.Move) { Contact = contact, Manner = manner };
     public static SpaceOrder Back(int ship, long x, long y) => new(ship, SpaceOrderKind.Back) { Points = ImmutableArray.Create((x, y)) };
     public static SpaceOrder Attack(int ship, int target, AttackManner manner = AttackManner.Close) => new(ship, SpaceOrderKind.Attack) { Target = target, Manner = manner };
     /// <summary>An attack that takes hold of its target. rule: m7-space-battle §22</summary>
@@ -383,7 +387,8 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
         {
             if (s.Gone || s.EnginesOut || s.Told) continue;
-            if (s.FightsOn) FightOn(s);
+            if (s.Order is { Contact: > 0 }) Follow(s);
+            else if (s.FightsOn) FightOn(s);
             else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, AsBefore(s, t.Id), true);
         }
     }
@@ -499,7 +504,9 @@ public sealed partial class SpaceBattle
     private SpaceOrder OnField(SpaceOrder o, SpacePreview? shown = null)
     {
         if (o.Kind == SpaceOrderKind.Retreat && o.Ship >= 0 && o.Ship < _ships.Length && !_ships[o.Ship].Gone) return ToEdge(o, shown);
-        if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Back) || o.Points.IsDefaultOrEmpty || o.Ship < 0 || o.Ship >= _ships.Length) return o;
+        if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Back) || o.Ship < 0 || o.Ship >= _ships.Length) return o;
+        o = ToContact(o);
+        if (o.Points.IsDefaultOrEmpty) return o;
         var s = _ships[o.Ship];
         return o with { Points = o.Points.Select(p => _planner.Reachable(s.Class, p, s.M)).ToImmutableArray() };
     }
@@ -513,7 +520,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
-        if (o.Goes) return o.Points.IsDefaultOrEmpty ? "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
+        if (o.Goes) return o.Points.IsDefaultOrEmpty ? o.Contact > 0 ? "nocontact" : "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
         if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : null;

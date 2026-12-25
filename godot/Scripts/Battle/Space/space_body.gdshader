@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic; // SpaceGrain: slopes, depth, tone
 uniform vec3 tone_dark = vec3(0.055);
@@ -105,7 +106,7 @@ void fragment() {
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
-	vec3 fire = fire_on_stone(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
+	vec3 fire = fire_on_wall(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
 	v_sky += fire * fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0)) * mix(0.5, 1.0, shut) * smoothstep(16.0, 2.0, v_world.y);
 #endif
 	v_sky *= c;
@@ -123,9 +124,7 @@ void fragment() {
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 #endif
-		vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_world - eye), dark, lit; float cover;
-		gas_colour(eye, d, dark, lit, cover); // the very gas that lies in front of this spot
-		v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
+		vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 		float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
 #ifdef STREWN
 		v_sunk = max(v_sunk, sunk * cover);
