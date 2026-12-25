@@ -119,7 +119,7 @@ public partial class SpaceCommand
             case MouseButton.WheelUp when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); return; }
-            case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" } top: if (top.Name == "help") ToggleControls(); else TogglePause(); return;
+            case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" } top: if (top.Name == "help") ToggleControls(); else if (top.Name == "follow") FollowAgain(); else TogglePause(); return;
             case MouseButton.Left when b.Pressed && _wire.At(b.Position) is { Name: "fire" }: Wake(); return;
             case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Known(far)); return; // a ship outside the picture, or a line of news
             case MouseButton.Left when b.Pressed: if (_wreck < 0) _eye.Rest(); _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.Ship ? _s.Ships[_gripShip].Flight.Place(_clock) with { Y = 0 } - Ground(b.Position) : _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
@@ -200,7 +200,7 @@ public partial class SpaceCommand
             case Key.R: Do("Retreat"); return true;
             case Key.C: Do("Quiet"); return true;
             case Key.N: Do("Attack"); return true;
-            case Key.F: Do("Field"); return true;
+            case Key.F: if (FollowKey) FollowAgain(); else Do("Field"); return true;
             case Key.H: Do("Hold beam"); return true;
             case Key.L: Do("Launch"); return true;
             case Key.G: if (_chosen.Count > 1) Do("Formation"); else Refuse("Choose several ships first", Pointer); return true;

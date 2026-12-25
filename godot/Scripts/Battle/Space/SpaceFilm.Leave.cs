@@ -10,14 +10,14 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceFilm
 {
     /// <summary>The script of the rules engine, which breaks off so many seconds after the player has seen the first of its ships: all of them leave, or only its small ones.</summary>
-    sealed class Leaver(float after, bool all, bool quiet = false) : Rules.ISpaceCommander
+    sealed class Leaver(float after, bool all, bool quiet = false, int side = 1) : Rules.ISpaceCommander
     {
-        readonly Rules.SimpleEnemy _script = new(1); readonly Nobody _still = new(); int _from = -1; readonly HashSet<int> _sent = new(); public bool Off => _sent.Count > 0; public volatile bool Now; /// <summary>When each of its ships will really be gone, in ticks: its own side knows.</summary>
+        readonly Rules.SimpleEnemy _script = new(side); readonly Nobody _still = new(); int _from = -1; readonly HashSet<int> _sent = new(); public bool Off => _sent.Count > 0; public volatile bool Now; /// <summary>When each of its ships will really be gone, in ticks: its own side knows.</summary>
         public readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> Truth = new();
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
         {
-            if (Now) _from = v.Tick; else if (_from < 0 && v.Ships.Any(s => s.Side == 1 && (s.SeenBy & 1) != 0)) _from = v.Tick + (int)(after / SpaceLog.Tenth); bool goes = _from >= 0 && v.Tick >= _from; var orders = (quiet ? _still.Think(v) : _script.Think(v)).Where(o => !_sent.Contains(o.Ship)).ToList();
-            foreach (var s in v.Ships) if (s.Side == 1 && s.LeavesAt >= 0) Truth[s.Id] = s.LeavesAt; if (goes) foreach (var s in v.Ships.Where(s => s.Side == 1 && (all || s.Class.Small) && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
+            if (Now) _from = v.Tick; else if (_from < 0 && v.Ships.Any(s => s.Side == side && (s.SeenBy & 2 >> side) != 0)) _from = v.Tick + (int)(after / SpaceLog.Tenth); bool goes = _from >= 0 && v.Tick >= _from; var orders = (quiet ? _still.Think(v) : _script.Think(v)).Where(o => !_sent.Contains(o.Ship)).ToList();
+            foreach (var s in v.Ships) if (s.Side == side && s.LeavesAt >= 0) Truth[s.Id] = s.LeavesAt; if (goes) foreach (var s in v.Ships.Where(s => s.Side == side && (all || s.Class.Small) && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
         }
     }
 
