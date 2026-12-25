@@ -198,7 +198,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> HoldOrPress(Search s)
     {
         foreach (var w in HoldOrBackOff(s)) yield return w;
-        if (!s.OnlyClear && !s.Attack.BackingOff && RockBetween(s) && !ComesOut(s)) foreach (var w in AsMove(s)) yield return w; // a friend in front flies on, a rock does not
+        if (!s.OnlyClear && !s.Q.Fights && !s.Attack.BackingOff && RockBetween(s) && !ComesOut(s)) foreach (var w in AsMove(s)) yield return w; // a friend in front flies on, a rock does not; and in the thick of the fight it stays where it fires
         if (s.Best != null || s.OnlyClear || _p.PressPercent == 0) yield break;
         s.Attack.Pressing = true;
         foreach (var w in _planner.Press(s)) yield return w;
