@@ -11,10 +11,10 @@ public static class SpaceHelp
     /// <summary>What a player can do and how, in the names his own keyboard has on its keys.</summary>
     static (string What, string Mouse, string Pad)[] Rows()
     {
-        string K(Key k) => TacticalLook.KeyLabel(k); string option = OS.GetName() == "macOS" ? "Option" : "Alt"; return
+        string K(Key k) => TacticalLook.KeyLabel(k); string option = OS.GetName() == "macOS" ? "Option" : "Alt", command = OS.GetName() == "macOS" ? "Cmd" : "Ctrl"; return
         [
             ("Choose a ship", "Click it", "Tap it"),
-            ("Choose several", "Drag a box, or Shift + click", "Drag a box, or Shift + tap"),
+            ("Choose several", "Drag a box, or Shift + click or number", "Drag a box, or Shift + tap or number"),
             ("Send it there", "Right click", "Tap with two fingers"),
             ("Attack, or escort", "Right click on the ship", "Tap on the ship with two fingers"),
             ("All that can be done there", "Hold the right button still", "Hold two fingers still"),
@@ -22,10 +22,10 @@ public static class SpaceHelp
             ("Where it looks, where it stops", "Drag the arrow, drag the end", "Drag the arrow, drag the end"),
             ("Orders", "The buttons below, or their keys", "The buttons below, or their keys"),
             ("Which side to the enemy", "Click that side on the ship's picture", "Tap that side on the ship's picture"),
-            ("The next idle ship, all ships", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}"),
+            ("The next idle ship, all ships", $"Tab, {command} + {K(Key.A)}", $"Tab, {command} + {K(Key.A)}"),
             ("Hide behind a rock", "Right click on the rock", "Tap on the rock with two fingers"),
             ("Every way, reach and sight", $"Hold {option}", $"Hold {option}"),
-            ("Keep ships under a number", "Shift + 1 to 9, then the number", "Shift + 1 to 9, then the number"),
+            ("Keep ships under a number", $"{command} + 1 to 9, then the number", $"{command} + 1 to 9, then the number"),
             ("Go to a ship", "Click its icon, its line or its news", "Tap its icon, its line or its news"),
             ("Look elsewhere", TacticalLook.SlideKeys, "Two fingers"),
             ("Nearer and farther", "Wheel", "Pinch"),

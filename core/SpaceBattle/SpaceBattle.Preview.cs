@@ -50,6 +50,8 @@ public sealed class SpacePreview
     public int LeavesAt { get; internal set; } = -1;
     /// <summary>The tick in which the front would take the ship out of the battle on this way; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
     public int FrontAt { get; internal set; } = -1;
+    /// <summary>A formation: the enemy under whose guns this ship would come together with the others, as things stand; -1 = nobody's. rule: m7-space-battle §25.7</summary>
+    public int FormsUnder { get; internal set; } = -1;
     /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
     public JumpHold JumpHeld { get; internal set; }
     /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
@@ -82,7 +84,7 @@ public sealed partial class SpaceBattle
     public SpacePreview? Preview(SpaceOrder order, SpacePreview? before = null) => Preview(new[] { order }, new[] { before })[0];
 
     /// <summary>
-    /// The same for several ships that get their orders together, each at most one. The bigger ones lay out their ways first, for the smaller ones clear them; of
+    /// The same for several ships that get their orders together, each at most one. Those that set out in turn do so in that order; else the bigger ones lay out their ways first, for the smaller ones clear them; of
     /// the same size each knows the new ways of those before it in the list. Submit them in the same order, each with its preview. They share the work of one
     /// tick. rule: m7-space-battle §17.3
     /// </summary>
@@ -97,7 +99,7 @@ public sealed partial class SpaceBattle
         foreach (var o in orders) _told.Add(o.Ship);
         try
         {
-            foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
+            foreach (int i in Enumerable.Range(0, shown.Length).OrderBy(i => orders[i].Turn).ThenByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
                 shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, StepsPerTick / shown.Length, hints?[i], hints != null);
                 began[i] = shown[i]?.Ship.Hint;
@@ -158,6 +160,7 @@ public sealed partial class SpaceBattle
         p.InRangeAt = o.Kind == SpaceOrderKind.Attack && !p.Waits ? InRangeAt(s, _ships[o.Target], p.Plan) : -1;
         p.LeavesAt = LeavesAt(s);
         p.FrontAt = FrontAt(s);
+        p.FormsUnder = FormsUnder(real, o);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
         p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;

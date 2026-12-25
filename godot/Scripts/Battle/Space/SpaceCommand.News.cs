@@ -102,7 +102,7 @@ public partial class SpaceCommand
     string WhyLost(Rules.SpaceResult r)
     {
         if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string its = _log.Ships[w.Ship].Class, a = "AEIOU".Contains(its[0]) ? "An" : "A", guns = w.Guns * 2 == w.Of ? "half its guns" : w.Guns == 0 ? "none of its guns" : $"{w.Guns} of its {w.Of} guns";
-        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: let nobody get behind it" : $"to the side: keep its {(_view.Data[its].SideOn ? "side to" : "bow on")} the enemy")}.";
+        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: " + (_view.Data[its].SideOn ? "keep its side to the enemy" : "let nobody get behind it") : "to the side: keep its bow on the enemy")}.";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
