@@ -1,0 +1,34 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// The check of the camera of a battle that nobody leads (order 95): --space-trial director setup=what-the-hand-left watch=1 [for=SECONDS]
+public partial class SpaceFilm
+{
+    /// <summary>
+    /// It begins five seconds after the last movement and not before, ends with the next one, and begins again. It stays six to twelve seconds with one thing; what it shows is in the picture as soon as it has got there; the camera is never in a rock, never lower than 28 degrees, and no rock stands before the ship for long;
+    /// there are no panels meanwhile; it sees the first shells and every big ship that breaks; and whoever takes it finds the picture of always.
+    /// </summary>
+    IEnumerable<int> Directs()
+    {
+        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (_c.Paused) Hit(Key.Space); yield return 0; yield return 0; float rests = _c.Screen1.WatcherRestsMs / 1000f, least = _c.Screen1.ShotLeastMs / 1000f, most = _c.Screen1.ShotMostMs / 1000f, long1 = F("for", 240), went = 0, sinceHand = 0;
+        var rocks = View.Scene.RockCircles.Select(r => (At: SpaceLog.Place(r.X, r.Y) with { Y = 0 }, R: r.R / 1000f)).ToArray(); var told = new HashSet<int>(); var shots = new List<string>(); (string What, int Ship, int With) was = default; float began = 0, behind = 0, lost = 0; bool filmed = false; bool firstShells = false; float nextHand = Any(40, 60);
+        while (went < long1 && View.Result == null)
+        {
+            yield return 0; went += Dt; if (View.Result != null) break; bool films = _c.Films; float rested = _c.HandRested; if (_c.Paused) { Hit(Key.Space); continue; }
+            Check("it waits until the hand has rested", films == rested >= rests - 0.001f || Math.Abs(rested - rests) < 2 * Dt, $"{rested:0.00} s after the hand, films {films}"); if (!films) { if (sinceHand > 1.5f && filmed) Check("the watcher has the height of always", Math.Abs(_c.Eye.Slant - SpaceLook.Slant) < 0.5f, $"{_c.Eye.Slant:0.0}"); sinceHand += Dt; behind = lost = 0; was = default; continue; }
+            filmed = true; sinceHand = 0; var now = _c.Filming; float age = _c.FilmedFor; Check("no panels meanwhile", !_c.PanelsUp || age < 1 || went < 9, $"after {age:0.0} s"); Check("not lower than the picture is good for", _c.Eye.Slant > 27.9f && _c.Eye.Slant < SpaceLook.Slant + 0.1f, $"{_c.Eye.Slant:0.0}");
+            if (now.Ship != was.Ship || now.What != was.What && age < 2 * Dt) { if (was.What != null && now.Ship != was.Ship) Check("it stays six to twelve seconds", began >= least - 3 * Dt, $"{was.What} of {was.Ship}: {began:0.0} s"); shots.Add($"{_c.Clock:0} {now.What} {_c.Log.Ships[now.Ship].Class}"); behind = lost = 0; } if (now.Ship != was.Ship) began = 0; began += Dt; was = (now.What, now.Ship, now.With);
+            Check("not one thing for ever while there are others", began < 3.2f * most, $"{now.What} of {now.Ship} for {began:0.0} s"); if (now.What == "first shells") firstShells = true;
+            var cam = _c.Scene.Cam.GlobalPosition; Check("never in a rock", rocks.All(r => cam.DistanceTo(r.At) > r.R), $"{cam}"); if (_c.Eye.Rides) continue; var at = Spot(now.Ship); bool inside = at.X > 0 && at.Y > 0 && at.X < Size.X && at.Y < Size.Y; lost = inside ? 0 : lost + Dt; Check("what it shows is in the picture", lost < 0.5f, $"{now.What} of {_c.Log.Ships[now.Ship].Class} at {at}, for {lost:0.0} s");
+            var p = _c.Scene.Ships[now.Ship].Flight.Place(_c.Clock); bool hidden = rocks.Any(r => { var d = p - cam; float t = Math.Clamp((r.At - cam).Dot(d) / d.LengthSquared(), 0, 1); return t < 0.97f && (cam + d * t).DistanceTo(r.At) < r.R * 0.8f && p.DistanceTo(r.At) > r.R; }); behind = hidden ? behind + Dt : 0; Check("no rock before it for long", behind < 5, $"{now.What} of {_c.Log.Ships[now.Ship].Class} for {behind:0.0} s");
+            foreach (var d in _c.Log.Deaths.Where(d => d.At < _c.Clock - 5 && d.At > _c.Clock - 5.5f && _c.Log.Ships[d.Ship].Length > 600).ToArray()) if (rested > rests + 9 && told.Add(d.Ship)) Check("a big ship that breaks is seen", now.Ship == d.Ship || _c.Log.Deaths.Any(o => o.Ship == now.Ship && Math.Abs(o.At - d.At) < 12), $"the {_c.Log.Ships[d.Ship].Class} at {d.At:0}, seen is {now.What} of {_c.Log.Ships[now.Ship].Class}");
+            if ((nextHand -= Dt) < 0) { nextHand = Any(30, 60); var before = (_c.Eye.Look, _c.Eye.Across); foreach (int i in Go(() => new Vector2(Any(200, Size.X - 200), Any(200, Size.Y - 200)), 0.1f)) yield return i; yield return 0; Check("a movement takes the camera", !_c.Films, ""); foreach (int i in Wait(0.5f)) yield return i; Check("and it stands where it was", (_c.Eye.Look - before.Look).Length() < 400, $"{(_c.Eye.Look - before.Look).Length():0} m"); went += 0.6f; }
+        }
+        foreach (string s in shots) GD.Print("     " + s); Check("it has filmed", filmed && shots.Count > 5, $"{shots.Count} shots"); if (F("first", 0) > 0) Check("the first shells", firstShells, "");
+    }
+}

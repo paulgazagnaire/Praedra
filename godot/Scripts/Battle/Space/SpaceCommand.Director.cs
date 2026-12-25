@@ -15,12 +15,12 @@ public partial class SpaceCommand
     public readonly record struct Scene1(string What, int Ship, int With, float Worth);
     bool _films; float _handAt = -99, _sceneAt = -99, _circles1 = 1; Scene1 _now1 = new("", -1, -1, 0); Vector3 _aim1; (float Share, float Slant) _pose; readonly Dictionary<int, float> _filmed = new(); // when a ship was last the one that is looked at
     /// <summary>For the checks: it leads the camera now, what it shows, and since when (seconds of the watcher's clock).</summary>
-    public bool Films => _films; public Scene1 Filming => _now1; public float FilmedFor => _real - _sceneAt; public float HandRested => _real - _handAt;
+    public bool Films => _films; public Scene1 Filming => _now1; public SpaceScreen Screen1 => _screen; public float FilmedFor => _real - _sceneAt; public float HandRested => _real - _handAt; public bool PanelsUp => _fleet.On || _ship.On || _orderBar.On || _balance.On || _tag.On;
 
     /// <summary>In every picture: whether it leads, and what it does then. dt: seconds of the watcher, however fast the battle runs.</summary>
     void Direct(float dt)
     {
-        bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (!may) { if (_films) Hands(); return; }
+        bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (Over && _films) { _films = false; Shown(); return; } /* the last ship is shown by the end of the battle itself */ if (!may) { if (_films) Hands(); return; }
         float age = _real - _sceneAt; bool begins = !_films; if (begins || age >= _screen.ShotLeastMs / 1000f)
         {
             var all = Scenes().Select(s => s with { Worth = s.Worth * (s.What != "breaks" && s.Ship != _now1.Ship && _filmed.TryGetValue(s.Ship, out float ago) && _real - ago < 25 ? 0.6f : 1) }).OrderByDescending(s => s.Worth).ThenBy(s => s.Ship).ToArray(); if (all.Length == 0) return;
@@ -30,7 +30,8 @@ public partial class SpaceCommand
         if (!_films) return; _filmed[_now1.Ship] = _real; _aim1 = _aim1.Lerp(Aim1(), 1 - MathF.Exp(-dt * 1.6f)); if (!_eye.Rides) _eye.Spin(_circles1 * dt); // it goes slowly round what it shows
     }
     /// <summary>The watcher's hand takes the camera: the picture stands where it is and comes up again to where he always looks from.</summary>
-    void Hands() { _films = _ours = false; _now1 = new("", -1, -1, 0); _eye.Free(); if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible; }
+    void Hands() { _films = _ours = false; _now1 = new("", -1, -1, 0); _eye.Free(); Shown(); }
+    static void Shown() { if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible; }
 
     void To(Scene1 what)
     {
