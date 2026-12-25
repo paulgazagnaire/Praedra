@@ -41,8 +41,8 @@ public partial class SpaceCommand
     /// <summary>What the player has to know before he goes after somebody he cannot catch: a hunt nobody can win is three minutes of nothing.</summary>
     string Slow(Rules.SpaceBattle ended, int ran)
     {
-        if (Rules.SpaceChase.TooSlow(ended, Side) is not { } slow) return ""; string they = ran == 1 ? "It is" : "They are", them = ran == 1 ? "it" : "them"; if (slow.Count == 0) return $"Nothing you have left can hurt {them}.";
-        return $"{they} faster than your {(slow.Count == 1 ? slow[0].Class.Name : "ships")}. You catch {them} only if {(ran == 1 ? "it comes" : "they come")} to you.";
+        if (Rules.SpaceChase.TooSlow(ended, Side) is not { } slow) return ""; string them = ran == 1 ? "it" : "them"; if (slow.Count == 0) return $"Nothing you have left can hurt {them}.";
+        return $"Your {(slow.Count == 1 ? $"{slow[0].Class.Name} is" : "ships are")} too slow to reach {them} in that time. You catch {them} only if {(ran == 1 ? "it comes" : "they come")} to you.";
     }
 
     /// <summary>After them: to the place where they fled, with what is left. rule: m7-pursuit §C3</summary>
