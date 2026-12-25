@@ -37,12 +37,12 @@ public sealed class Shallows : SpaceMap
         sky.Add(new SpacePlanet
         {
             At = new Vector3(19000, -60000, -41000), Radius = 22500, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
-            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.66f, // ground under a fight: calm and dark, only its edge is bright
+            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.66f, NightLost = 1, // ground under a fight: calm and dark, only its edge is bright
         });
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });
         // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, so that the other sides have a second colour too
-        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.7f); var heart = new Vector3(0.40f, -0.80f, 0.45f).Normalized(); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
+        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); var heart = new Vector3(0.40f, -0.80f, 0.45f).Normalized(); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
         float Dark(Vector3 d) => SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(d * 5.2f + Vector3.One * 71, 5)); // the lanes
         sky.Far = d =>
         {

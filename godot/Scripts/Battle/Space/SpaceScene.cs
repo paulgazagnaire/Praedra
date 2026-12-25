@@ -154,11 +154,11 @@ public partial class SpaceScene : Node3D
         _sun = new DirectionalLight3D { LightEnergy = 1, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, ShadowBias = 0.06f, ShadowNormalBias = 0.8f, ShadowBlur = 4f, DirectionalShadowFadeStart = 1, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly };
         AddChild(Wing); AddChild(_sun); _sun.LookAtFromPosition(Vector3.Zero, -place.Sun.Way, Vector3.Up);
         RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftMedium); RenderingServer.DirectionalShadowAtlasSetSize(4096, true);
-        AddChild(Field = new SpaceField(SpaceLook.SpanOf(place.Radius)) { Low = GasY }); AddChild(_back = new SpaceBackdrop(baked.Back)); AddChild(_behind = new SpaceBehind()); _back.Hang(_behind); yield return "sky";
+        AddChild(Field = new SpaceField(SpaceLook.SpanOf(place.Radius)) { Low = GasY }); AddChild(_back = new SpaceBackdrop(baked.Back)); AddChild(_behind = new SpaceBehind()); _back.Hang(_behind, place.Gas != null); yield return "sky";
 
         AddChild(_view = new SpaceGasView()); _gasMat = new ShaderMaterial { RenderPriority = -70 };
         _gas = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(120000, 120000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = _gasMat, Position = new Vector3(0, GasY, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true };
-        AddChild(_gas); _under = new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * 2 }, MaterialOverride = _underMat = new ShaderMaterial { RenderPriority = -70 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f) }; AddChild(_under);
+        AddChild(_gas); _under = new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * 2 }, MaterialOverride = _underMat = new ShaderMaterial { RenderPriority = -72 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f) }; AddChild(_under);
 
         AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open; _bankMap = baked.BankMap; _bankSpan = baked.BankSpan;
         for (int i = 0; i < rocks.Count; i++)
@@ -188,7 +188,7 @@ public partial class SpaceScene : Node3D
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx()); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
-        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Bodies = place.Bodies }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Bodies = place.Bodies }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;

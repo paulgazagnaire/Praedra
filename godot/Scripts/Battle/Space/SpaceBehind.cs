@@ -28,6 +28,13 @@ public partial class SpaceBehind : SubViewport
         foreach (var c in node.GetChildren()) Take(c);
     }
 
+    /// <summary>What a place itself draws lower than the gas (-70) would be covered by the finished picture, so it goes into it by itself. A sheet at -70 is drawn over the picture and stays where it is: the ships' shadows fall on it (The Rings).</summary>
+    public void TakeLow(Node node)
+    {
+        if (node is GeometryInstance3D { MaterialOverride: ShaderMaterial { RenderPriority: < -70 } }) { Take(node); return; }
+        foreach (var c in node.GetChildren()) TakeLow(c);
+    }
+
     /// <summary>A place without planets that hangs nothing in pays nothing.</summary>
     public bool Used => Mats.Count > 0;
     /// <summary>Before every picture, once the camera stands. px: the big picture's pixels, dot: pixels in a dot. The small picture may reach a pixel or two over the right and lower edge, so that its dots lie exactly under the big one's.</summary>
