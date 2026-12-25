@@ -44,6 +44,19 @@ public sealed class SpaceChase
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
         ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
 
+    /// <summary>
+    /// Those of the hunters that could hurt the hunted, when each of them needs longer across the field than the drives stay hot and no squadron goes along: then the hunted are only caught if they come. Null: somebody can reach them.
+    /// To be slower than they are is no such reason: of 30 battles (2026-12-25) a whole Mandate caught 10 of 15 faster ships, for most of them come and fight; one with half its engines 2 of 8.
+    /// </summary>
+    public static IReadOnlyList<SpaceShip>? TooSlow(SpaceBattle ended, int hunter)
+    {
+        long hot = ended.Data.Params.HotDriveTicks, across = 2 * ended.Scene.RadiusMm;
+        bool Reaches(SpaceShip s) => Flight.TopSpeed(s.Class, s.Hits(SpaceSystem.Engines)) * hot / 1000 >= across; // a top speed is in thousandths of a millimetre a tick
+        var hunters = Hunters(ended, hunter).ToList(); var hunted = Hunted(ended, hunter).ToList();
+        if (hunters.Count == 0 || Aboard(ended, hunters).Any(a => a.Length > 0) || hunters.Any(h => Reaches(h) && hunted.Any(t => ended.CanHurt(h, t)))) return null;
+        return hunters.Where(h => hunted.Any(t => ended.CanHurt(h, t))).ToList();
+    }
+
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
     public static SpaceGround Refuge(IReadOnlyList<SpaceGround> places, SpaceBattle ended, ulong number)
     {

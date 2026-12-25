@@ -45,6 +45,28 @@ public class SpaceChaseTests
         Assert.False(SpaceChase.Can(stuck, 0));
     }
 
+    // m7-pursuit C1: the card says it before the click when none of the hunters gets across the field while the drives are hot and no squadron goes along
+    [Fact]
+    public void WhoIsTooSlow()
+    {
+        SB Alone(int engines, params string[] squadrons)
+        {
+            var hits = Enum.GetValues<SpaceSystem>().Select(s => s == SpaceSystem.Engines ? engines : 0).ToImmutableArray();
+            var fleet = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = hits, Squadrons = squadrons.ToImmutableArray() }));
+            var b = Fought(SB.Create(SpaceScene.Of(Shallows, fleet, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+            Assert.Equal(engines, b.Ships[0].Hits(SpaceSystem.Engines));
+            return b;
+        }
+        var whole = Alone(0);
+        Assert.True(SpaceChase.Can(whole, 0));
+        Assert.Null(SpaceChase.TooSlow(whole, 0));
+        var lame = Alone(2);
+        Assert.True(SpaceChase.Can(lame, 0));
+        Assert.Equal("Mandate", Assert.Single(SpaceChase.TooSlow(lame, 0)!).Class.Name);
+        var wings = Alone(2, "Sickle", "Sickle");
+        Assert.True(!SpaceChase.Can(wings, 0) || SpaceChase.TooSlow(wings, 0) == null, "squadrons get everywhere in time");
+    }
+
     // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
     [Fact]
     public void ShipsAsTheyAre()
