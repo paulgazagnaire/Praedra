@@ -7,12 +7,17 @@ public sealed record FighterKind(int Torpedoes, SpaceBattery? Tube)
 }
 
 /// <summary>A ship as the helm of a squadron looks at it: the two ends of its hull line now, and how far each moves in a tick while it flies and turns on as it does. Millimetres.
-/// Its speed goes on changing as in this tick (GX, GY), when it brakes until it stands (Until).</summary>
-internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long AVX, long AVY, long BVX, long BVY, long GX, long GY, int Until)
+/// Its speed goes on changing as in this tick (GX, GY), when it brakes until it stands (Until). A ship that turns where it lies swings round its middle: Half long to its bow, at the heading H, by Turn each tick.</summary>
+internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long AVX, long AVY, long BVX, long BVY, long GX, long GY, int Until, long Half = 0, int H = 0, int Turn = 0)
 {
     /// <summary>The two ends so many ticks ahead.</summary>
     public (long AX, long AY, long BX, long BY) After(int ticks)
     {
+        if (Turn != 0) // rule: m7-space-battle §14.2: the straight line on which its bow leaves this moment lies up to a hull's width beside where it is two seconds later
+        {
+            int h = SpaceMath.Wrap(H + (long)Turn * ticks); long x0 = (AX + BX) / 2, y0 = (AY + BY) / 2, ex = SpaceMath.Scale(Half, SpaceMath.Sin(h)), ey = SpaceMath.Scale(Half, SpaceMath.Cos(h));
+            return (x0 + ex, y0 + ey, x0 - ex, y0 - ey);
+        }
         long k = Math.Min(ticks, Until), sum = k * (k + 1) / 2, x = GX * sum, y = GY * sum;
         return (AX + AVX * k + x, AY + AVY * k + y, BX + BVX * k + x, BY + BVY * k + y);
     }
@@ -23,6 +28,7 @@ internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long
         long vx = m.VX / 1000, vy = m.VY / 1000, tx = (ay - m.Ymm) * m.W / 57_295_780, ty = (m.Xmm - ax) * m.W / 57_295_780; // the bow end swings by its turn in radians
         long gx = (m.VX - wasVX) / 1000, gy = (m.VY - wasVY) / 1000, slows = SpaceMath.Length(gx, gy);
         bool brakes = slows > 0 && gx * vx + gy * vy < 0;
+        if (m.W != 0 && m.Speed == 0) return new HullLine(id, ax, ay, bx, by, tx, ty, -tx, -ty, 0, 0, int.MaxValue, SpaceMath.Length(ax - bx, ay - by) / 2, m.H, m.W);
         return new HullLine(id, ax, ay, bx, by, vx + tx, vy + ty, vx - tx, vy - ty, brakes ? gx : 0, brakes ? gy : 0, brakes ? (int)(SpaceMath.Length(vx, vy) / slows) : int.MaxValue);
     }
 }
