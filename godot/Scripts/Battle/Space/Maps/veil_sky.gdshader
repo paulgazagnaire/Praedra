@@ -9,7 +9,7 @@ uniform float reach = 1.9;
 void vertex() { VERTEX = half_place(UV); }
 vec2 uv(vec2 q) { return q / reach * 0.5 + 0.5; }
 void fragment() {
-	vec3 eye = look_from / UNIT, d = normalize(half_ray(SCREEN_UV));
+	vec3 eye = sky_from * look_from / UNIT, d = normalize(sky_from * half_ray(SCREEN_UV));
 	vec2 q0 = layer(eye, d, 2600.0), q1 = layer(eye, d, 1300.0), q2 = layer(eye, d, 620.0);
 	float px = length(fwidth(q0)) * 0.7071;
 	vec4 g0 = texture(gas_map, q0 * 0.9), g1 = texture(gas_map, q1 * 1.7 + 0.31);

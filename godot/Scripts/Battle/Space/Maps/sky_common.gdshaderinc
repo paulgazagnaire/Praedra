@@ -3,6 +3,7 @@
 // The camera looks down at 52 degrees and never sees a horizon, so a sky is what lies under the field: a layer at some depth is a plane, and it slides the slower the deeper it lies.
 #include "res://Scripts/Battle/Space/space_half.gdshaderinc"
 uniform float now = 0.0;        // seconds
+uniform mat3 sky_from = mat3(1.0); // from the directions of the field to those of the sky: it hangs before the player as it was painted, whichever side he comes from (SpaceSeen.Sky)
 
 // Where the line of sight meets a layer so many units below the ships, in shares of that depth: 0,0 is straight down.
 vec2 layer(vec3 eye, vec3 d, float depth) { return (eye.xz + d.xz * ((eye.y + depth) / -d.y)) / depth; }

@@ -57,16 +57,18 @@ public partial class SpaceBefore : Control
     void Go(string place) { if (place != _now.Place) Change(_now with { Place = place, Over = Any(place) }); }
 
     /// <summary>The systems one can fight at in each place (data/design/system-battle-place.csv), by name.</summary>
-    readonly Dictionary<string, string[]> _systems = new(StringComparer.Ordinal); readonly PlanetLiveSet _planets = new();
+    readonly Dictionary<string, string[]> _systems = new(StringComparer.Ordinal); readonly PlanetLiveSet _planets = new(); ImmutableSortedDictionary<string, Rules.SystemPlace> _views;
+    /// <summary>How the place is turned at the system that is shown, for the side the player comes from.</summary>
+    public int Lies => _now.Lies(_views);
     void Systems()
     {
-        var known = PlanetLook.Names(); var of = Rules.SystemPlaces.Load(_design);
+        var known = PlanetLook.Names(); var of = _views = Rules.SystemPlaces.Load(_design);
         foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray();
     }
     public string[] Homes => _systems[_now.Place];
     /// <summary>Any of the systems that have this place.</summary>
     string Any(string place) => _systems[place] is { Length: > 0 } all ? all[_dice.Next(all.Length)] : "";
-    /// <summary>The next system of this place by name; before the first one stands the place's own world. It is only the picture: a fight of the list stays that fight.</summary>
+    /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
     void Lead(int side) { if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
@@ -92,12 +94,12 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast), out var chart)) SpaceLoading.Painted = (_now.Place, ChartSize, chart); Fight?.Invoke(_now);
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_now.Place, Lies, ChartSize, chart); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
 
-    readonly Dictionary<(string Id, bool Big, bool Wide), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, bool Wide, Sheet Sheet)> _drawn = new(); bool _drawing;
+    readonly Dictionary<(string Id, bool Big, bool Wide, int Turn), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, bool Wide, int Turn, Sheet Sheet)> _drawn = new(); bool _drawing;
     /// <summary>Pixels of the screen for a point of the page.</summary>
     float Per => Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X);
     int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per));
@@ -111,12 +113,12 @@ public partial class SpaceBefore : Control
     void Charts()
     {
         int want = Mathf.RoundToInt(ChartSize * Per); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); } if (_drawing || _grounds.Count == 0) return;
-        bool vast = Vast; var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true, Wide: vast)).Take(1).Concat(_places.Select(p => (p.Id, Big: false, Wide: false))).Concat(Near().Select(p => (Id: p, Big: true, Wide: vast))).Where(q => !_charts.ContainsKey(q)).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
+        bool vast = Vast; var todo = new[] { (Id: _now.Place, Big: true, Wide: vast, Turn: Lies) }.Concat(_places.Select(p => (p.Id, Big: false, Wide: false, Turn: 0))).Concat(Near().Select(p => (Id: p, Big: true, Wide: vast, Turn: 0))).Where(q => !_charts.ContainsKey(q)).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
         _drawing = true; float fine = Fine, radius = ChartSize / 2 * fine; int side = Mathf.CeilToInt(ChartSize * Spread * fine), small = Mathf.CeilToInt(Tiny * fine), dot = Math.Max(1, Mathf.RoundToInt(2 * fine)); var corner = ChartMid - Vector2.One * (ChartSize * Spread / 2);
         SpaceChart.Quiet[] quiet = Still().Select(q => new SpaceChart.Quiet(new Rect2((q.At.Position - corner) * fine, q.At.Size * fine), q.Fade * fine)).ToArray();
         Task.Run(() =>
         {
-            foreach (var (id, large, open) in todo) _drawn.Enqueue((want, id, large, open, large ? SpaceChart.Paint(_page.Of(id), open ? _grounds[id].Wide : _grounds[id], new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet)
+            foreach (var (id, large, open, turn) in todo) _drawn.Enqueue((want, id, large, open, turn, large ? SpaceChart.Paint(_page.Of(id), (open ? _grounds[id].Wide : _grounds[id]).Turned(turn, false), new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet)
                 : SpaceChart.Arrows(SpaceChart.Paint(_page.Of(id), _grounds[id], new Vector2I(small, small), Vector2.One * (small / 2f), small / 2f - 1, 1, 0), _grounds[id], small / 2f - 1)));
         }).ContinueWith(t => { if (t.IsFaulted) GD.PushError(t.Exception.ToString()); _drawing = false; });
     }
@@ -125,13 +127,13 @@ public partial class SpaceBefore : Control
     /// <summary>Where words stand near the big chart: there it stays dark.</summary>
     IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 372, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
     /// <summary>For the checks: every small chart hangs, and the big one of this place.</summary>
-    public bool Drawn => _charts.ContainsKey((_now.Place, true, Vast)) && _places.All(p => _charts.ContainsKey((p.Id, false, false)));
+    public bool Drawn => _charts.ContainsKey((_now.Place, true, Vast, Lies)) && _places.All(p => _charts.ContainsKey((p.Id, false, false, 0)));
     /// <summary>The places the arrows lead to next.</summary>
     IEnumerable<string> Near() { int i = Array.FindIndex(_places, p => p.Id == _now.Place); return new[] { 1, _places.Length - 1 }.Select(k => _places[(i + k) % _places.Length].Id); }
 
     float _asked; public override void _Process(double delta)
     {
-        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide)] = one.Sheet.Texture(); QueueRedraw(); }
+        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide, one.Turn)] = one.Sheet.Texture(); QueueRedraw(); }
         if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 
