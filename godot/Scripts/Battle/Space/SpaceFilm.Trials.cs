@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Handed(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -421,6 +421,9 @@ public partial class SpaceFilm
         }
         GD.Print($"{ticks} ticks, worst {worst:0.0} m beside the way in the picture; {again} times the ship had laid out another way and the next picture showed it; {orders} orders, {kept.Count} of them were flown differently later on, after {string.Join(" ", kept.Select(k => k.ToString("0.0")))} s");
     }
+
+    /// <summary>The running game from any moment of a battle (from=SECONDS), for whoever plays it by hand.</summary>
+    IEnumerable<int> Handed() { Draws(true); _c.Led = false; GD.Print("yours"); while (true) yield return 0; }
 
     /// <summary>
     /// The battle at its real speed on its own thread, 3 minutes with 20 orders, pointing, looking at enemies and pauses (review 53, point 1). The picture itself is not drawn here (this computer draws it by program, a second and more
