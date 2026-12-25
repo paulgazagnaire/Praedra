@@ -37,7 +37,7 @@ public sealed partial class SpaceLoading : Control
         Head Leader(int of)
         {
             if (leaders[of == 0 ? led.Hand : led.Collective] is not { } who || fleets[of].Ships.IsEmpty) return default; string ship = SpaceBefore.Flag(fleets[of], rules);
-            return chase == null ? new(who.Name, $"Aboard the {ship}.", who.Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(who.Name, $"After {(of == side ? "them" : "you")} in the {ship}.", who.Says(Rules.AdmiralMoment.Before)) : new(who.Name, $"On the run in the {ship}.", who.Says(Rules.AdmiralMoment.Retreat));
+            return chase == null ? new(who.Name, $"Aboard the {ship}.", who.Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(who.Name, $"After {(of == side ? "them" : "you")} in the {ship}.", who.Says(Rules.AdmiralMoment.Hunts)) : new(who.Name, $"On the run in the {ship}.", who.Says(Rules.AdmiralMoment.Retreat));
         }
     }
 
