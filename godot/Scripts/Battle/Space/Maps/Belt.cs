@@ -71,6 +71,7 @@ public sealed class Belt : SpaceMap
         return MathF.Abs(new Vector2(p.X / 5100, p.Y / 5200).Length() - 1) * 5150 < room;
     }
 
+    public override (Vector3 Colour, float Dense)? High => (new(0.074f, 0.060f, 0.045f), 28);
     public override IEnumerable<StrewnLook> Strewn()
     {
         BodyLook Dim(BodyLook l, float k) => l with { Dark = l.Dark * k, Pale = l.Pale * k, Dust = l.Dust * k }; SpaceForm a = SpaceForms.Rock(41, 5.5f), b = SpaceForms.Rubble(42, 5.5f), c = SpaceForms.Metal(43, 5.5f), d = SpaceForms.Rock(44, 1.8f);
