@@ -55,7 +55,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
     }
     /// <summary>A click on a button of the card after the battle, by its name there.</summary>
-    IEnumerable<bool> Card(string name) { var at = Battle?.Card?.At(name); Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
+    IEnumerable<bool> Card(string name) { var at = Battle?.Ended == true ? Battle.Card.At(name) : null; /* it is made when the battle ends and shown some seconds later */ Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
     /// <summary>The first fight of the list, started with the big button.</summary>
     IEnumerable<bool> First() { foreach (bool b in On(Page.Names.First(n => n.StartsWith("fight ")))) yield return b; foreach (bool b in On("start")) yield return b; }
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
@@ -87,7 +87,7 @@ public partial class SpaceDoorCheck : Node
         bool Fought() => log.WingShots.Count > 0 && log.Downs.Count > 0; GetViewport().Disable3D = true; Engine.MaxFps = 10; Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 180000; int stood = 0; long tick = -1;
         while (!Battle.Ended && !Fought() && stood < 40 && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); stood = Battle.View.Tick == tick ? stood + 1 : 0; tick = Battle.View.Tick; }
         GetViewport().Disable3D = false; Engine.MaxFps = 0; Battle.Host.Speed = 1; Check($"squadrons have fought after {Battle.View.Tick} ticks and {(Time.GetTicksMsec() - from) / 1000:0} s: {log.Berths.Count} times out of a hangar or into one, {log.WingShots.Count} shots, {log.Downs.Count} down", Fought()); Check("the battle did not stand still", stood < 40); foreach (bool b in Shot("squadrons in the fight")) yield return b;
-        if (Battle.View.Result != null) { /* it is over: the last wreck burns before the card comes */ foreach (bool b in Until(() => Battle.Ended, 60)) yield return b; foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
+        if (Battle.View.Result != null) { /* it is over: the last wreck burns before the card comes */ GetViewport().Disable3D = true; /* no picture counts for more than 0.1 s of the battle: drawn by a slow machine the last seconds take minutes */ foreach (bool b in Until(() => Battle.Ended, 240)) yield return b; GetViewport().Disable3D = false; foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
     }
 
     static IEnumerable<bool> All(params IEnumerable<bool>[] parts) { foreach (var p in parts) foreach (bool b in p) yield return b; }
