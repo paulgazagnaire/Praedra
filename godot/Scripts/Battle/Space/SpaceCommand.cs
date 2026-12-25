@@ -17,6 +17,8 @@ public partial class SpaceCommand : Control
     public string Setup = "first"; public ulong Seed = 1, Start;
     /// <summary>The battle as it was put together on the page before it (SpaceBefore): its place, fleets, sides and enemy count then, and <see cref="Setup"/> is only what its record is called.</summary>
     public SpaceChoice Choice;
+    /// <summary>The system one fights at when nobody has chosen one on the page (films and checks); null: just the place.</summary>
+    public string FoughtAt;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -48,7 +50,7 @@ public partial class SpaceCommand : Control
         {
             string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
-            var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
+            var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over ?? FoughtAt : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
     }
 

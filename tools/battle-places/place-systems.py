@@ -10,15 +10,17 @@ THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md
 
  1. A place that has the name of a system belongs to that system and to no other (Charter, as soon as data/design/space-maps/charter.csv is there).
  2. A world harvested before the game is The Harvested World, and no other world is. A world harvested during a game becomes one then; that is the game's business, not this file's.
- 3. The Drain only where the lore has space that pulls ships in. No system of the lore has a dead star. The Lantern has "a knot of gravity wells that wrecked any ship that tried to cut through".
+ 3. The Drain only where the lore has a dead star: The Lantern and nowhere else (the Lore Master, 2026-12-25).
  4. Everything else goes by signs, the table SIGNS: each sign gives a place points at a system. A sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
-    (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 6 to 8: it says so in other words. 1 to 5: it goes with that kind of world. Of the signs for one place
+    (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 6 to 8: it says so in other words. 1 to 5: it goes with that kind of world, or (1 and 2) it can be anywhere. Of the signs for one place
     the strongest counts, and it stands in the column `why`. A place without any sign at a system is never given to it.
- 5. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one.
+    What the lore denies does not count: no ring where it says "no rings", no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25).
+ 5. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one. Where a moon was its dockyard, the
+    moon went with the yard: The Broken Moon (the Lore Master, 2026-12-25).
  6. Neighbours have different places. Neighbours are two systems with a lane between them, and each system and the three nearest to it. Two neighbours with the same place cost 12 points,
-    more than any sign gives: it happens only where nothing else fits.
+    more than any sign gives: it happens only where nothing else fits. But two worlds with rings side by side both have The Rings (the Lore Master, 2026-12-25): the ring hangs in the sky of both.
  7. A place has 20 systems at least and 72 at most (The Harvested World, The Drain and a place with a system's name: as many as rules 1 to 3 give).
- 8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, or two in exchange, in the order of their names, until no such move makes the sum better.
+ 8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, one together with the neighbours in its way, or two in exchange, in the order of their names, until no such move makes the sum better.
  9. TURNS says how each place may be turned (to the right, seen from above) and mirrored (left and right first). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
     round only in Night Side, The Storm and The Veil: everywhere else rock lies where a fleet would start, eight ships stand scattered over up to 6 km instead of 4, an Edict gets no nearer to the enemy's
     start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test EveryViewCanBeFought holds it). What somebody built is never
@@ -39,8 +41,9 @@ TURNS = {"night": ALL_EIGHT, "storm": ALL_EIGHT, "veil": ALL_EIGHT, "yard": BUIL
 
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
-    ("drain", 10, "h", r"knot of gravity wells that wrecked any ship"),
-    ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of [a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
+    ("drain", 10, "h", r"\bdead star\b"),
+    ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of (?!satellite)[a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
+    ("graveyard", 9, "f", r"orbit of dark hulls"),
     ("graveyard", 8, "wfm", r"\bwrecks?\b|wreckage|\bhulks?\b|breakers?\b"),
     ("graveyard", 7, "wsr", r"breaking yard|old hulls|salvage camps|ship salvage|hull salvage"),
     ("graveyard", 5, "wsr", r"\bsalvage[a-z]*\b|\bscrap\b|\bwrecks\b|wreckage"),
@@ -54,34 +57,38 @@ WORDS = [
     ("ice", 8, "wfm", r"\bcomet\b|icebergs?|pack ice|ice sheets?|glaciers?|drifting ice"),
     ("ice", 6, "m", r"ice moons|dark ice-rocks|two [a-z ]*ice"),
     ("ice", 4, "m", r"ice moon|ice-rock|frozen moon"),
-    ("ice", 3, "wf", r"\b(frozen|snow|frost)\b"),
+    ("ice", 3, "wf", r"\b(frozen|snow|frost(?! lies only))\b"),
     ("storm", 10, "wf", r"\blightning\b|thunder"),
+    ("storm", 10, "f", r"\b(vast|great|violet) [a-z ]{0,10}storm\b"),
     ("night", 10, "f", r"no dark side"),
     ("night", 9, "wf", r"never dark|one city covers|whole world is lit|city-world"),
-    ("night", 7, "f", r"(nearly|almost) (black|dark)|night side (is )?(black|dark)|without a single light|not a single light|blaze|carpet of light|grid of lights|sea of light"),
+    ("night", 7, "f", r"blaze|carpet of light|grid of lights|sea of light"),
     ("night", 4, "f", r"(at|by) night[^.;]*?\b(cit(y|ies)|towns?|lights?|lit)\b"),
     ("veil", 8, "wf", r"\bfog\b|\bmists?\b|\bsmog\b|aurora"),
     ("veil", 7, "f", r"\b(violet|mauve|purple|pink|rose|magenta|lilac|crimson|plum)\b"),
     ("veil", 5, "wf", r"\bhaz[ey]\b|dust storms?"),
     ("yard", 8, "wfms", r"dry ?docks?|refit|repair docks|dock frames|docking ring|dock ring|toll ring|orbital ring|slipways|ring of docks|parking rows?"),
     ("yard", 5, "wfm", r"\bdocks\b|toll stations?|\bslips\b|shipyards?"),
+    ("shallows", 7, "wf", r"\blagoons?\b|\breefs?\b|\bshallows\b"),
     ("shallows", 5, "wf", r"scattered (white )?cloud|light cloud|clear skies|blue sea|green and gold"),
 ]
+
+FEW_LIGHTS = r"\b(faint|few|small|tiny|thin|dim|dimmer)\b[a-z, -]{0,30}\b(lights?|lit|villages?|lamps?|chain|line|sprinkle|towns|clusters)\b|lights are faint|almost dark|nearly black|it is dark|sea is black"
 
 
 def picture(p):
     """The signs of a planet's picture: (place, points, words for the column `why`)."""
     kind, moons, ring = p["kind"], [m["type"] for m in p.get("moonList") or []], p["ring"].get("type") if p["ring"].get("on") else None
-    signs = []
+    signs = [("belt", 2, "a belt of rock can lie at any star"), ("veil", 1, "a cloud of gas can drift past any star")]
     if ring in ("broad", "narrow", "moonfed", "dusty"): signs.append(("rings", 10, f"a ring round it ({ring})"))
     if ring == "wreck": signs.append(("rings", 6, "a ring round it (broken pieces)"))
-    if kind == "gas": signs += [("storm", 7, "a giant with storms"), ("rings", 3, "a giant, and the lore says nothing against a ring"), ("veil", 3, "a giant's coloured clouds")]
+    if kind == "gas": signs += [("storm", 7, "a giant with storms"), ("rings", 1, "a giant, and the lore says nothing against a ring"), ("veil", 3, "a giant's coloured clouds")]
     if kind == "ice": signs.append(("ice", 7, "a world of ice"))
     if kind == "city": signs.append(("night", 9, "a city-world"))
-    if kind == "locked": signs.append(("night", 6, "one side of it never sees the sun"))
+    if kind == "locked": signs += [("night", 6, "one side of it never sees the sun"), ("ice", 4, "the side that never sees the sun is frozen")]
     if kind in ("ring", "shell"): signs += [("yard", 7, "built, not grown"), ("night", 5, "built, not grown")]
     if kind == "lava": signs += [("moon", 5, "a world of fire"), ("belt", 3, "bare rock")]
-    if kind == "rock": signs += [("belt", 4, "bare rock"), ("moon", 4, "bare rock"), ("graveyard", 2, "bare rock")]
+    if kind == "rock": signs += [("belt", 4, "bare rock"), ("moon", 4, "bare rock")]
     if kind == "swamp": signs += [("veil", 5, "a world under vapour")]
     if kind == "desert": signs += [("belt", 3, "a dry world"), ("veil", 4, "a world of dust"), ("shallows", 3, "a dry world")]
     if kind in ("terran", "ocean"): signs.append(("shallows", 4, "a green or blue world"))
@@ -95,8 +102,8 @@ def picture(p):
     if sum(m in ("ice", "frozen", "dirty") for m in moons) >= 2: signs.append(("ice", 5, "moons of ice"))
     if "industrial" in moons: signs.append(("yard", 5, "a moon full of works"))
     if "volcanic" in moons: signs.append(("moon", 6, "a moon of fire"))
-    if "rock" in moons: signs.append(("moon", 4, "a cratered moon"))
-    if p.get("craters", 0) >= 0.4: signs.append(("moon", 5, "covered with craters"))
+    if "rock" in moons: signs.append(("moon", 3, "a cratered moon"))
+    if p.get("craters", 0) >= 0.4: signs.append(("moon", 5, "covered with craters") if moons else ("moon", 7, "covered with craters, and no moon in its sky: here is where it fell"))
     return signs
 
 
@@ -123,8 +130,12 @@ def signs_of(lore, planet, shipyard):
         for c in where:
             if found := re.search(words, lore[column[c]] or "", re.I): add(place, points, f"the lore: \"{around(lore[column[c]], found)}\" ({column[c]})"); break
     for place, points, why in picture(planet): add(place, points, why)
-    if re.search(r"\bno (natural )?rings?\b|\b(n?or) rings", lore["moons"], re.I) and best.get("rings", (0,))[0] < 10: best.pop("rings", None)
-    if shipyard: best.pop("yard", None)
+    if best.get("night", (9,))[0] < 7 and any(re.search(r"\bnights?\b", x, re.I) and re.search(FEW_LIGHTS, x, re.I) for x in re.split(r"[.;:]\s", lore["from_space"])): best.pop("night")
+    if planet["kind"] == "ocean" and best.get("yard", (0,))[0] == 5: best.pop("yard") # docks for boats
+    if re.search(r"\bno (natural )?rings?\b|\b(n?or) rings", lore["moons"] + " " + lore["from_space"], re.I) and best.get("rings", (0,))[0] < 10: best.pop("rings", None)
+    if shipyard:
+        best.pop("yard", None)
+        if found := re.search(r"dry docks?|dock frames", lore["moons"], re.I): add("moon", 8, f"its moon was a dockyard, and went with the yard: \"{around(lore['moons'], found)}\"")
     return best
 
 
@@ -143,7 +154,10 @@ def share_out(free, signs, near, given):
     places = sorted({p for n in free for p in signs[n]})
     has = dict(given); count = {p: 0 for p in places}
     def crowd(p, more): return -1000 * max(0, LEAST - count[p] - more) - 1000 * max(0, count[p] + more - MOST)
-    def alone(n, p, but=None): return signs[n][p][0] - SAME_NEIGHBOUR * sum(1 for o in near[n] if o != but and has.get(o) == p)
+    def ringed(n): return signs[n].get("rings", (0,))[0] == 10
+    def alone(n, p, but=None): return signs[n][p][0] - SAME_NEIGHBOUR * sum(1 for o in near[n] if o != but and has.get(o) == p and not (p == "rings" and ringed(n) and ringed(o)))
+    def gain(n, p): return alone(n, p) - alone(n, has[n]) + crowd(p, 1) - crowd(p, 0) + crowd(has[n], -1) - crowd(has[n], 0)
+    def move(n, p): count[has[n]] -= 1; count[p] += 1; has[n] = p
     for n in free: has[n] = max(sorted(signs[n]), key=lambda p: signs[n][p][0]); count[has[n]] += 1
     better = True
     while better:
@@ -151,11 +165,18 @@ def share_out(free, signs, near, given):
         for n in free:
             now = has[n]
             for p in sorted(signs[n]):
-                if p == has[n]: continue
-                old = has[n]
-                gain = alone(n, p) - alone(n, old) + crowd(p, 1) - crowd(p, 0) + crowd(old, -1) - crowd(old, 0)
-                if gain > 0: has[n] = p; count[old] -= 1; count[p] += 1
+                if p != has[n] and gain(n, p) > 0: move(n, p)
             better |= has[n] != now
+        for n in free: # n moves, and the neighbours that have this place already make room
+            for p in sorted(signs[n]):
+                if p == has[n]: continue
+                before = {n: has[n]}; won = gain(n, p); move(n, p)
+                for o in sorted(near[n]):
+                    if has[o] != p or o in given or len(signs[o]) < 2: continue
+                    q = max((q for q in sorted(signs[o]) if q != p), key=lambda q: gain(o, q)); before[o] = p; won += gain(o, q); move(o, q)
+                if won > 0: better = True
+                else:
+                    for o, old in before.items(): move(o, old)
         for i, a in enumerate(free):
             for b in free[i + 1:]:
                 pa, pb = has[a], has[b]

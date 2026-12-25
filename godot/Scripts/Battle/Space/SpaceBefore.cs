@@ -56,12 +56,12 @@ public partial class SpaceBefore : Control
     void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
     void Go(string place) { if (place != _now.Place) Change(_now with { Place = place, Over = Any(place) }); }
 
-    /// <summary>The systems one can fight at in each place (data/design/system-battle-place.csv; without that file every system can have every place), by name.</summary>
+    /// <summary>The systems one can fight at in each place (data/design/system-battle-place.csv), by name.</summary>
     readonly Dictionary<string, string[]> _systems = new(StringComparer.Ordinal); readonly PlanetLiveSet _planets = new();
     void Systems()
     {
-        var known = PlanetLook.Names(); string file = System.IO.Path.Combine(_design, "system-battle-place.csv"); var of = new Dictionary<string, string>(StringComparer.Ordinal); if (System.IO.File.Exists(file)) { var t = Praedra.Core.Data.CsvTable.Load(file); t.Require("system", "place"); for (int r = 0; r < t.RowCount; r++) of[t.Get(r, "system").Trim()] = t.Get(r, "place").Trim(); }
-        foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.Count == 0 || of.GetValueOrDefault(s) == id).ToArray();
+        var known = PlanetLook.Names(); var of = Rules.SystemPlaces.Load(_design);
+        foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray();
     }
     public string[] Homes => _systems[_now.Place];
     /// <summary>Any of the systems that have this place.</summary>
