@@ -104,6 +104,7 @@ public sealed partial class SpaceShip
     internal int LookAt;            // attack: the next tick it thinks about its flight
     internal AttackState Attack;
     internal Search? Search;        // the work on its next flight, when it is not done yet
+    internal int LastTurn = -1;     // the tick in which it was last its turn with that. rule: m7-space-battle §7.4 (The work is shared out)
 
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
@@ -1291,8 +1292,8 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// The trial flights of this tick, as many for each side, so that nobody's plans come later because of what an enemy out of sight works out: orders given
     /// just now come first, then all other searches in equal shares, each at least one trial. Counted in ticks flown ahead, never timed, so that the battle is
-    /// the same on every machine. In a big battle a side's share is smaller, and when it is used up the others wait for the next tick: whoever has waited longest
-    /// comes first. rule: m7-space-battle §7.4 (The work is shared out)
+    /// the same on every machine. In a big battle a side's share is smaller, and when it is used up the others wait for the next tick: the ship
+    /// whose last turn is longest ago comes first. rule: m7-space-battle §7.4 (The work is shared out)
     /// </summary>
     private void PlanAhead()
     {
@@ -1300,16 +1301,16 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++)
         {
             long left = StepsPerTick;
-            bool any = false;
             foreach (bool fresh in new[] { true, false })
             {
+                bool any = false; // one of each kind gets its turn in every tick
                 var mine = _ships.Where(s => s.Side == side && s.Search is { } w && (w.Best == null && w.On == null && !w.OnlyClear) == fresh && !WaitsForFriend(s, w)).ToList();
                 int open = mine.Count;
-                foreach (var s in turns ? mine.OrderBy(s => s.Search!.LastTurn).ToList() : mine)
+                foreach (var s in turns ? mine.OrderBy(s => s.LastTurn).ToList() : mine)
                 {
                     if (turns && any && left == 0) break;
                     long before = _planner.Steps;
-                    any = true; s.Search!.LastTurn = Tick;
+                    any = true; s.LastTurn = Tick;
                     Work(s, s.Search!, left / open--);
                     left = Math.Max(0, left - (_planner.Steps - before));
                 }
