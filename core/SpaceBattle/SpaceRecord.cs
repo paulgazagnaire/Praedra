@@ -34,6 +34,8 @@ public sealed class SpaceRecord
     public ulong Dice { get; private init; }
     /// <summary>One number for all of <see cref="SpaceParams"/>: with other rules it is another battle.</summary>
     public ulong Numbers { get; private init; }
+    /// <summary>These are the rules it was fought with.</summary>
+    public bool Fits(SpaceData data) => data.Params.Mark == Numbers;
     public ImmutableArray<SpaceStart> Ships { get; private init; }
     public ImmutableArray<SquadronStart> Squadrons { get; private init; }
     /// <summary>For a battle put together from a place and two fleets: Scene is the place, and this is what else <see cref="SpaceScene.Of(SpaceGround, SpaceFleet, SpaceFleet, int, ulong, SpaceData)"/> was told. rule: m7-space-battle §20.5</summary>
@@ -199,9 +201,9 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, MostSquadrons = MostSquadrons, Task = Task }, data, Dice, log, events);
+        var b = Begin(designDir, data, log, events);
         var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
-        PartsAt = data.Params.Mark == Numbers ? null : 0;
+        PartsAt = Fits(data) ? null : 0;
         var lines = Lines();
         void StepTo(int tick) { while (b.Tick < tick && b.Result == null) { b.Step(); stepped?.Invoke(b); } }
         for (int i = 0; i < lines.Count; i++)
@@ -227,6 +229,10 @@ public sealed class SpaceRecord
         }
         return b;
     }
+
+    /// <summary>The same battle before its first tick.</summary>
+    public SpaceBattle Begin(string designDir, SpaceData data, bool log = false, bool events = false) =>
+        SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, MostSquadrons = MostSquadrons, Task = Task }, data, Dice, log, events);
 
     private SpaceScene Field(string designDir, SpaceData data)
     {

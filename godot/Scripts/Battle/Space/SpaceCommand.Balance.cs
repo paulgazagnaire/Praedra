@@ -15,7 +15,7 @@ public partial class SpaceCommand
     readonly HashSet<int> _met = new(); /// <summary>The player has seen this ship, in this battle, and does not forget it.</summary>
     bool Saw(int ship) { if (!_met.Contains(ship) && (Yours(ship) && !StillWaits(ship) || _view.Ship(ship) != null || _view.Marks.Any(m => m.Id == ship) || _away.Contains(ship) || _log.Deaths.Any(d => d.Ship == ship))) _met.Add(ship); return _met.Contains(ship); }
     /// <summary>The player knows that this ship is here: he saw it, or it is one of those he hunts. rule: m7-pursuit §C2</summary>
-    bool Met(int ship) => Saw(ship) || Chase != null;
+    bool Met(int ship) => Saw(ship) || Chased;
 
     void WriteBalance(SpacePane p)
     {
