@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// For our own check (`-- --space-after PICTURE.png`): a battle from which somebody runs, seen from its last seconds, the card after it, a real click on Pursue, the chase with its clock, and the card that tells both. The battles are looked for first by the rules alone
-/// and then shown from shortly before their end, the player's side led by the rules' own script. place=ID: the place of the first battle; side=1: the player leads the Collective; flee=1: his own side runs from a battle and the enemy comes after it; none=1: a battle after which nobody of the player's that could hurt those who ran can jump, so that nobody may be pursued; fight=ID: a named fight that ends by its task, both sides led by the computer (side=0 or 1 is the player's), and its card. Leaves with 1 when something is not as it should be.
+/// and then shown from shortly before their end, the player's side led by the rules' own script. place=ID: the place of the first battle; side=1: the player leads the Collective; flee=1: his own side runs from a battle and the enemy comes after it; none=1: a battle after which nobody of the player's that could hurt those who ran can jump, so that nobody may be pursued; fight=ID: a named fight that ends by its task, both sides led by the computer (side=0 or 1 is the player's, wins=0 or 1 the one that wins, else the player), and its card. Leaves with 1 when something is not as it should be.
 /// </summary>
 public partial class SpaceAfterCheck : Node
 {
@@ -59,9 +59,10 @@ public partial class SpaceAfterCheck : Node
     /// <summary>A named fight that its task decides: a place is held, the prey has burned and the raiders are home, or the escorted one is away. The battle from shortly before its end, and what the card makes of it.</summary>
     IEnumerable<bool> ByItsTask(SpaceChoice choice, string design, Rules.SpaceData data)
     {
+        int wins = int.Parse(Arg("wins", $"{choice.Side}"));
         Rules.ISpaceCommander Leads(int side, Rules.SpaceScene scene, ulong seed) => side == choice.Side ? Rules.SpaceFight.Enemy(scene, side, choice.Grade, seed) : choice.Enemy(scene, seed);
         Rules.SpaceBattle Play(ulong seed) { var scene = choice.Scene(design, data, seed); return Fought(Rules.SpaceBattle.Create(scene, data, seed, false, true), Leads(0, scene, seed), Leads(1, scene, seed)); }
-        var look = Task.Run(() => { for (ulong from = 1; from < 40; from += 3) { var all = Enumerable.Range(0, 3).AsParallel().AsOrdered().Select(i => Play(from + (ulong)i)).ToArray(); foreach (var b in all) GD.Print($"     battle {b.Seed}: {b.Result.Reason} for side {b.Result.Winner} after {b.Tick / 10} s"); if (all.FirstOrDefault(b => b.Result.Reason == Rules.SpaceEndReason.Task) is { } one) return one; } return null; }); while (!look.IsCompleted) yield return true;
+        var look = Task.Run(() => { for (ulong from = 1; from < 40; from += 3) { var all = Enumerable.Range(0, 3).AsParallel().AsOrdered().Select(i => Play(from + (ulong)i)).ToArray(); foreach (var b in all) GD.Print($"     battle {b.Seed}: {b.Result.Reason} for side {b.Result.Winner} after {b.Tick / 10} s"); if (all.FirstOrDefault(b => b.Result.Reason == Rules.SpaceEndReason.Task && b.Result.Winner == wins) is { } one) return one; } return null; }); while (!look.IsCompleted) yield return true;
         if (look.Result is not { } first) { Check("its task decides one of forty battles", false); yield break; }
         float ends = first.Tick * Dt; SpaceCommand.Before = c => { c.ByHand = Dt; c.Led = true; c.Leader = Leads(choice.Side, first.Scene, first.Seed); c.Opens = false; c.StopsAtContact = false; c.Fought = ends - 6; }; Show(choice, first.Seed, first.Seed);
         foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; foreach (bool b in Shot("shortly before its end")) yield return b; Key(Godot.Key.Space); foreach (bool b in Until(() => Battle.Ended, 200)) yield return b; Check("the card comes", Battle.Ended); if (!Battle.Ended) yield break; _until = 1.2; yield return true;
