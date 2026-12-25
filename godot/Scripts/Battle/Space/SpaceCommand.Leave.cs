@@ -107,7 +107,7 @@ public partial class SpaceCommand
     {
         _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
         {
-            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock); float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock); float edge = SpaceScene.SideRing(s), r = edge - 9 * Pixel(), rim; if (r < s.Long * RingWide) r = edge * (s.Long > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
             if (counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
             if (held == null && s.You && !counts && !byEdge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
             // above the ring; below it, and then beside it, where a name or a panel lies there
@@ -121,7 +121,7 @@ public partial class SpaceCommand
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>
-    bool NearlyOut(int ship) => Retreats(ship) && PlanOf(ship) is { } plan && (Screen(Place(plan.Rest)) - Screen(_s.Ships[ship].Flight.Place(_clock))).Length() < SpaceScene.SideRing(_s.Ships[ship].Kind) / Pixel() + 60 * Tall;
+    bool NearlyOut(int ship) => Retreats(ship) && PlanOf(ship) is { } plan && (Screen(Place(plan.Rest)) - Screen(_s.Ships[ship].Flight.Place(_clock))).Length() < SpaceScene.SideRing(_s.Ships[ship]) / Pixel() + 60 * Tall;
     readonly Dictionary<int, int> _leavePlace = new(); // where the words stood in the last picture: they do not jump to and fro
 
     // ---------------------------------------------------------------- the news

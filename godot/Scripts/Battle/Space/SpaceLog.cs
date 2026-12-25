@@ -138,13 +138,15 @@ public sealed class SpaceFlight
 {
     readonly List<SpaceLog.Row> _r = new(); int _known; readonly float _dt; public readonly SpaceLog.Ship Ship; // _known: so many rows have happened; behind them stands a guess of where it goes on (a live battle only)
     readonly List<(float From, float To, float Full)> _burns = new(); // seconds; Full: the last moment it still burned hard
+    /// <summary>How big it is drawn, of its model: the player may choose that for the ships (SpaceShipSize).</summary>
+    public float Scale => _ship ? SpaceShipSize.Share : 1; readonly bool _ship;
     readonly float _leanMost, _leanSlow, _swingFull; int _there = -1, _full; bool _burning;
     /// <summary>When it was destroyed (seconds); from then on it glides, turns and rolls on by itself.</summary>
     public float Dead { get; private set; } = float.PositiveInfinity; readonly float _roll; float _ends = float.NegativeInfinity; // Dead: the last tick with a row of it; _ends: the tick of its end, one later, when the first fire of its death is drawn
 
     public SpaceFlight(SpaceLog log, int ship)
     {
-        Ship = log.Units[ship]; _dt = log.Tick; _roll = ship % 2 == 0 ? 1 : -1;
+        Ship = log.Units[ship]; _ship = !log.IsCraft(ship); _dt = log.Tick; _roll = ship % 2 == 0 ? 1 : -1;
         // the lean is for the eye only: up to 20 degrees for a Wasp (215 m), 5 for a Mandate (900 m), soft at both ends, slower on a big ship
         _leanMost = Math.Clamp(4300 / Ship.Length, 2, 20); _leanSlow = 0.22f + Ship.Length / 1000 * 0.55f; _swingFull = 2280 / Ship.Length;
         foreach (var r in log.Rows[ship]) Add(r); _known = _r.Count; foreach (var d in log.Deaths) if (d.Ship == ship) Die(d.At); foreach (var d in log.Downs) if (d.Unit == ship) Die(d.At);
@@ -173,7 +175,7 @@ public sealed class SpaceFlight
     public Transform3D Pose(float t)
     {
         float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = Slows, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * 2.5f * (1 - MathF.Exp(-past / 2.5f)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
-        return new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
+        var lies = new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)); float big = Scale; return new(big == 1 ? lies : lies * Basis.FromScale(Vector3.One * big), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
     }
     /// <summary>The state of the hull, 1 whole to 0, at this moment, and of the shield. Whether the Hand sees it.</summary>
     public float Hull(float t) => At(Tick(t)).Hull / Math.Max(1, Ship.Hull);
