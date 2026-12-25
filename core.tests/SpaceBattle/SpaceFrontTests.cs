@@ -19,10 +19,11 @@ public class SpaceFrontTests
     private static SB Quiet(int attacker = 1, SpaceData? data = null) => SB.Create(Scene(attacker), data ?? Data, 5, true, true);
     private static SpaceShip[] Of(SB b, int side) => b.Ships.Where(s => s.Side == side).ToArray();
     /// <summary>How far a ship lies from the attackers' edge, straight ahead of it, metres.</summary>
-    private static long In(SB b, SpaceShip s)
+    private static long In(SB b, SpaceShip s) => InMm(b, s) / M;
+    private static long InMm(SB b, SpaceShip s)
     {
         int way = b.Scene.Third!.Value.Heading; // to the attackers
-        return (b.Scene.RadiusMm - SpaceMath.Scale(s.Motion.Xmm, SpaceMath.Sin(way)) - SpaceMath.Scale(s.Motion.Ymm, SpaceMath.Cos(way))) / M;
+        return b.Scene.RadiusMm - SpaceMath.Scale(s.Motion.Xmm, SpaceMath.Sin(way)) - SpaceMath.Scale(s.Motion.Ymm, SpaceMath.Cos(way));
     }
     private static void Until(SB b, int tick, List<SpaceEvent>? told = null, int? side = null)
     {
@@ -83,9 +84,9 @@ public class SpaceFrontTests
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
     // When they lie still the edge comes for them, also there
     [Theory]
-    [InlineData("shallows", 3)]
-    [InlineData("drain", 5)] // further in: the way finder for crowded fields brings it to a third of its way within 115 s, and the trip has to be longer than the wait
-    public void WhoGoesForwardIsNotCaught(string ground, int part)
+    [InlineData("shallows")]
+    [InlineData("drain")] // between rocks: it goes round them and slows down for them
+    public void WhoGoesForwardIsNotCaught(string ground)
     {
         var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
         Assert.True(scene.IsWide);
@@ -93,17 +94,19 @@ public class SpaceFrontTests
         var edict = Of(b, 0)[0];
         foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         long from = In(b, edict), furthest = from;
-        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / part, edict.Motion.Ymm / part)));
+        var counted = Of(b, 0).ToDictionary(s => s.Id, s => InMm(b, s)); // how far each of them had come when the 90 s last began anew
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 3, edict.Motion.Ymm / 3)));
         int last = 0;
         while (b.Front == null && b.Tick < 9000 && b.Result == null)
         {
             b.Step();
-            if (Of(b, 0).Max(s => In(b, s)) is var now && now > furthest) { furthest = now; last = b.Tick; }
+            furthest = Math.Max(furthest, In(b, edict));
+            foreach (var s in Of(b, 0)) if (InMm(b, s) >= counted[s.Id] + 500 * M) (counted[s.Id], last) = (InMm(b, s), b.Tick);
         }
         Assert.True(last > Wait + 300, $"it was on its way for {last / 10} s only");
         Assert.True(furthest > from + 5000, $"{furthest - from} m");
         Assert.True(b.Front != null, $"no edge at {b.Tick}; seen by {string.Join(" ", b.Ships.Select(s => s.SeenBy))}, contacts {b.View(0).Contacts.Length} {b.View(1).Contacts.Length}, shots {string.Join(" ", b.FirstShot)}");
-        Assert.InRange(b.Front!.StartsAt, last + Wait - 300, last + Wait); // the last piece may be shorter than 500 m
+        Assert.InRange(b.Front!.StartsAt, last + Wait - 1, last + Wait + 1);
         Assert.All(Of(b, 0), s => Assert.False(s.Gone));
     }
 
