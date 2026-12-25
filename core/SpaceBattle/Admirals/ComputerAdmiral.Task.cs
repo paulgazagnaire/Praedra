@@ -12,7 +12,7 @@ public sealed partial class ComputerAdmiral
     private readonly SortedSet<int> _hunters = new(); // the ships that this part leads now: the small ones that go for them
 
     /// <summary>What it knows of the task; null = nothing, or there is none.</summary>
-    private SpaceTask? Cause => _d!.TaskPercent > 0 ? _p.View.Scene.Task : null;
+    private SpaceTask? Cause => _d!.TaskPercent > 0 && _p.View.Scene.Task is { Kind: not SpaceTaskKind.Hold } task ? task : null;
     private bool Guards(SpaceTask task) => task.Side == _side;
 
     /// <summary>The enemy ships that decide the task: those that it came for; for the guard of an escort the ones whose field keeps his ships here.</summary>

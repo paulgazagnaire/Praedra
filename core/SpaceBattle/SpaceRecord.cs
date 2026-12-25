@@ -88,7 +88,7 @@ public sealed class SpaceRecord
         if (Set is { } set) lines.Add($"ground {(set.Wide ? 1 : 0)} {set.Attacker} {set.FirstSide}");
         if (Admirals != default) lines.Add($"admirals {Admirals.Hand} {Admirals.Collective}");
         if (Hot >= 0) lines.Add($"hot {Hot}");
-        if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 ? $" {task.Home}" : "")}");
+        if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}" : "")}");
         foreach (var s in Ships)
             lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
                 + (Set == null && s.Bearing == 0 && s.HullMilli < 0 && s.Hits.IsEmpty && s.Squadrons.IsEmpty ? "" // as a record always was
@@ -152,7 +152,7 @@ public sealed class SpaceRecord
                 case "dice": dice = w.Mark(); break;
                 case "numbers": numbers = w.Mark(); break;
                 case "hot": hot = w.Int(); break;
-                case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); break;
+                case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); break;
                 case "admirals": admirals = new Admirals(w.Int(), w.Int()); break;
                 case "ship":

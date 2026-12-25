@@ -12,6 +12,8 @@ public enum SpaceTaskKind
     Escort,
     /// <summary>One side comes for ships of the other that cannot get away, destroys them and gets home again. rule: m7-space-battle §31.8</summary>
     Raid,
+    /// <summary>One side comes for a place of the ground: it wins when one of its big ships has stood there for so long without a break. rule: m7-space-battle §31.9</summary>
+    Hold,
 }
 
 /// <summary>
@@ -19,31 +21,45 @@ public enum SpaceTaskKind
 /// </summary>
 /// <param name="Side">The side that guards.</param>
 /// <param name="Ships">The ships it is about, by id.</param>
-/// <param name="Ready">The first tick in which their jump drives can count down: until then they have to be kept alive. Without it the convoy is gone before the enemy has come. In a raid: never.</param>
+/// <param name="Ready">The first tick in which their jump drives can count down: until then they have to be kept alive. Without it the convoy is gone before the enemy has come. In a raid: never. Hold: so many ticks one of them has to stand there.</param>
 /// <param name="Home">Raid: the raiders have to bring so many percent of what they came with home, by cost. Else 0.</param>
 public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableArray<int> Ships, int Ready, int Home = 0)
 {
+    /// <summary>Hold: the place it is about. Else null.</summary>
+    public GroundMark? Place { get; init; }
+
     private const int NeverTicks = 100_000_000; // these ships lie in a dock: their drives are cold for longer than any battle lasts
     private const int SecondTicks = 10; // rule: m7-space-battle §1.1
 
     /// <summary>
-    /// The task of a row of <see cref="SpaceFight.File"/> for the ships of this scene: <c>escort: Bond+Bond II after 210 s</c>, <c>raid: Tender home 50</c>; null when there is none.
+    /// The task of a row of <see cref="SpaceFight.File"/> for the ships of this scene: <c>escort: Bond+Bond II after 210 s</c>, <c>raid: Tender home 50</c>, <c>hold: Tabularium for 60 s</c>; null when there is none.
     /// All ships of these classes count.
     /// </summary>
     internal static SpaceTask? Of(string words, SpaceScene scene, SpaceData data, string name)
     {
         if (words.Length == 0) return null;
+        if (Hold().Match(words) is { Success: true } h)
+        {
+            if (scene.Ground?.Marks.FirstOrDefault(k => k.Name == h.Groups["place"].Value) is not { Name: not null } place) throw new DataLoadException($"{SpaceFight.File}: '{name}' is about '{h.Groups["place"].Value}', and its place has no mark of that name.");
+            if (scene.Attacker < 0) throw new DataLoadException($"{SpaceFight.File}: '{name}' is about a place, and nobody attacks it.");
+            return new SpaceTask(SpaceTaskKind.Hold, 1 - scene.Attacker, ImmutableArray<int>.Empty, Number(h, "n") * SecondTicks) { Place = place };
+        }
         bool raid = words.StartsWith("raid:", StringComparison.Ordinal);
         var m = (raid ? Raid() : Escort()).Match(words);
-        if (!m.Success) throw new DataLoadException($"{SpaceFight.File}: '{name}' has the task '{words}'; known are 'escort: Class+Class after 210 s' and 'raid: Class home 50'.");
+        if (!m.Success) throw new DataLoadException($"{SpaceFight.File}: '{name}' has the task '{words}'; known are 'escort: Class+Class after 210 s', 'raid: Class home 50' and 'hold: Place for 60 s'.");
         var classes = m.Groups["ships"].Value.Split('+').Select(c => c.Trim()).ToArray();
         var ships = Enumerable.Range(0, scene.Ships.Length).Where(i => classes.Contains(scene.Ships[i].Class)).ToImmutableArray();
         if (classes.FirstOrDefault(c => !ships.Any(i => scene.Ships[i].Class == c)) is { } missing) throw new DataLoadException($"{SpaceFight.File}: '{name}' has no '{missing}' for its task.");
         int side = data[scene.Ships[ships[0]].Class].Side;
         if (ships.Any(i => data[scene.Ships[i].Class].Side != side)) throw new DataLoadException($"{SpaceFight.File}: the task of '{name}' is about ships of both sides.");
-        int n = int.Parse(m.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture);
+        int n = Number(m, "n");
         return raid ? new SpaceTask(SpaceTaskKind.Raid, side, ships, NeverTicks, n) : new SpaceTask(SpaceTaskKind.Escort, side, ships, n * SecondTicks);
     }
+
+    private static int Number(Match m, string group) => int.Parse(m.Groups[group].Value, NumberStyles.None, CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"^hold: (?<place>.+) for (?<n>[1-9][0-9]{0,2}) s$")]
+    private static partial Regex Hold();
 
     [GeneratedRegex(@"^escort: (?<ships>.+) after (?<n>[0-9]{1,4}) s$")]
     private static partial Regex Escort();
@@ -62,14 +78,14 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
         return (int)(Cost(false) * 100 / Math.Max(1, Cost(true)));
     }
 
-    /// <summary>Who has won when it ends as things stand: the guard, unless all these ships are lost, and in a raid enough raiders are left as well.</summary>
-    public int Stands(IReadOnlyList<SpaceShip> ships) =>
+    /// <summary>Who has won when it ends as things stand: the guard, unless all these ships are lost, and in a raid enough raiders are left as well; a place is lost only when it has been held to the end.</summary>
+    public int Stands(IReadOnlyList<SpaceShip> ships) => Kind == SpaceTaskKind.Hold ? Over(ships) ? 1 - Side : Side :
         Ships.Any(i => ships[i].Fate != ShipFate.Destroyed) || Kind == SpaceTaskKind.Raid && RaidersLeft(ships) < Home ? Side : 1 - Side;
 
     /// <summary>
-    /// The battle ends in this tick: the last of its ships has jumped or is lost; in a raid, the last raider has gone home. When the raiders are all destroyed, or everybody else is, it ends as any battle does.
+    /// The battle ends in this tick: the last of its ships has jumped or is lost; in a raid, the last raider has gone home; or one of them has held the place for long enough. When the raiders are all destroyed, or everybody else is, it ends as any battle does.
     /// </summary>
-    internal bool Over(IReadOnlyList<SpaceShip> ships) => Kind == SpaceTaskKind.Raid
+    internal bool Over(IReadOnlyList<SpaceShip> ships) => Kind == SpaceTaskKind.Hold ? ships.Any(s => s.Holds >= Ready) : Kind == SpaceTaskKind.Raid
         ? ships.All(s => s.Side == Side || s.Gone) && ships.Any(s => s.Side != Side && s.Fate == ShipFate.Left)
         : Ships.All(i => ships[i].Fate != ShipFate.OnField);
 }
