@@ -719,9 +719,12 @@ public sealed partial class SpaceBattle
         };
     }
 
-    /// <summary>A Back order goes stern first; a big ship that attacks bow on what it sees goes bow first; every other flight as is best. rule: m7-space-battle §7.1, §10.3</summary>
+    /// <summary>
+    /// A Back order goes stern first; who attacks goes bow first, but one that waits out of reach and a small one that is shut in; every other flight as is best.
+    /// rule: m7-space-battle §7.1, §10.3, §10.12
+    /// </summary>
     private bool? SternFirst(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Back ? true
-        : o.Kind == SpaceOrderKind.Attack && !s.Waiting ? false : null;
+        : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null)) ? false : null;
 
     /// <summary>
     /// A friend that is not in the way: for a ship on its way to a place or an enemy every smaller one, which clears it (§10.8); and as long as it is not near every one that got its order with the same
@@ -1439,6 +1442,7 @@ public sealed partial class SpaceBattle
         {
             s.TurnsOnTo = -1;
             if (HasWay(s) && Planner.TurnsAbout(s.Plan!, _done - s.Plan!.Start, w.Best!.Plan)) s.TurnedAt = _done;
+            bool news = !HasWay(s) || s.PlanFor != s.Order || s.Plan!.Mark != w.Best!.Plan.Mark; // the very same way again is not told twice
             s.Plan = w.Best!.Plan; s.PlanFor = s.Order; s.PlannedTo = w.Yields ? -1 : w.Q.PlansTo; s.ShutBy = w.ShutBy;
             if (!w.Yields) s.YieldsTo = -1;
             if (s.ShutBy >= 0) { if (!s.OnlyShown) WaitFor(s, s.ShutBy); }
@@ -1450,7 +1454,7 @@ public sealed partial class SpaceBattle
             // a way round that is blocked further on: half of it is flown before the next look. Looking every 2 s it would turn to and fro and never burn. rule: m7-space-battle §10.3
             if (s.Class.SideOn && s.Order!.Kind == SpaceOrderKind.Attack && !s.Attack.Holding && !s.Attack.Approaching && !s.Attack.Lost && !s.Attack.Fights && s.Attack.Post.Kind == PostKind.Beside && s.Plan.Arrive - Tick < 2 * RoundOnTicks)
                 s.LookAt = Tick + Math.Max(HoldThinkTicks, (s.Plan.Arrive - Tick) / 2);
-            if (!s.OnlyShown) Tell(new PlanMade(Tick, s.Id, w.Why, s.Plan), Own(s));
+            if (news && !s.OnlyShown) Tell(new PlanMade(Tick, s.Id, w.Why, s.Plan), Own(s));
         }
         else if (w.Best == null && !w.OnlyClear && !s.OnlyShown && (over || _done - w.Since >= AnswerTicks))
             // no way yet: it keeps some way along its nose; without room for that it brakes, but a burn that has just begun still runs out its two seconds.

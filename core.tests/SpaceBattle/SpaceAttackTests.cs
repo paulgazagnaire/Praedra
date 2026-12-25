@@ -64,7 +64,7 @@ public class SpaceAttackTests
         var b = SB.Create(First with { Ships = First.Ships.Select((s, i) => s with { X = s.X + (i < 2 ? shift : -shift) }).ToImmutableArray() }, Sheet, 1);
         foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
         SpaceShip hand = b.Ships[0], enemy = b.Ships[2];
-        while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 1500); }
+        while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 2000); } // the Rake keeps off as far as its long guns reach (§10.11): 91 to 158 s, before 69 to 102
         int still = 0, beside = 0, after = 0;
         long flown = 0;
         for (int t = 0; t < 1800; t++)

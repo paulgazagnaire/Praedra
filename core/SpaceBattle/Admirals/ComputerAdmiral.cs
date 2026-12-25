@@ -66,6 +66,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
+        _orders.RemoveAll(o => o.Kind == SpaceOrderKind.Attack && v.Ship(o.Target) == null); // its picture is up to a second old: who went out of sight since cannot be attacked. rule: m7-space-battle §30.1
         _wings.Think(v, _orders);
         return _orders.ToArray();
     }
