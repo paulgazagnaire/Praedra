@@ -103,3 +103,5 @@ float lamp_falls(float given_attenuation) {
 }
 // The light of fire on stone and steel has the colour it has on the gas, a pale yellow. Orange is the enemy's colour. Blue light (engines, guns) stays as it is.
 vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.91, 0.53))); }
+// The gas lies flat and far fire only grazes it; a wall that stands up takes the same light full in the face.
+vec3 fire_on_wall(vec3 l) { l = fire_on_stone(l); return l * mix(5.0, 1.0, smoothstep(0.0, 0.7, l.r)); }
