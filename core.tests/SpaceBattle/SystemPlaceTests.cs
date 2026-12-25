@@ -34,11 +34,12 @@ public class SystemPlaceTests
         Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key is not ("harvested" or "drain") && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
     }
 
-    // order 98: what somebody built is never mirrored (the seal of the Hand is a right hand), and a place that only one system has stands as it was drawn
+    // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn
     [Fact]
-    public void WhatIsBuiltIsNotMirrored()
+    public void PlacesAreOnlyTurned()
     {
-        Assert.DoesNotContain(Places.Values, p => p.Mirrored && p.Place is ("yard" or "graveyard" or "harvested"));
+        Assert.DoesNotContain(Places.Values, p => p.Mirrored);
+        Assert.DoesNotContain(Places.Values, p => p.Turned is 90 or 270 && p.Place is not ("night" or "storm" or "veil"));
         Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Count() == 1), g => Assert.Equal((0, false), (g.First().Turned, g.First().Mirrored)));
     }
 
@@ -88,6 +89,19 @@ public class SystemPlaceTests
         }
         Assert.Throws<ArgumentException>(() => SpaceGround.Load(Design, "belt").Turned(45, false));
         Assert.Throws<InvalidOperationException>(() => SpaceGround.Load(Design, "belt").Turned(90, false).Turned(90, false));
+    }
+
+    // order 113: who attacks at a system stands where the enemy stands when he defends it, and sees the same place from there
+    [Fact]
+    public void WhoAttacksComesFromTheOtherSide()
+    {
+        foreach (var view in Views)
+        {
+            var (mine, theirs) = (view.Ground(Design), view.FromTheOtherSide().Ground(Design));
+            Assert.Equal(view, view.FromTheOtherSide().FromTheOtherSide());
+            Assert.Equal(mine.Rocks.Concat(mine.Gas).SelectMany(s => s.Circles).Select(c => (-c.X, -c.Y, c.R)), theirs.Rocks.Concat(theirs.Gas).SelectMany(s => s.Circles).Select(c => (c.X, c.Y, c.R)));
+            if (view.Turned is 0 or 180) for (int k = 0; k < 2; k++) Assert.Equal((-mine.Sides[k].X, -mine.Sides[k].Y), (theirs.Sides[1 - k].X, theirs.Sides[1 - k].Y));
+        }
     }
 
     // order 98: as every system sees its place, two full fleets find room at their starts, close together, and an Edict and a Barricade find a way from their own start to the other one
