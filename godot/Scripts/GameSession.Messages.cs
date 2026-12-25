@@ -198,7 +198,7 @@ public sealed partial class GameSession
             // ---- battle
             case BattleStarted b:
                 _battles[b.System] = new BattleDraft { Collective = b.CollectiveUnits.Items.ToList(), Hand = b.HandUnits.Items.ToList() };
-                o.PauseReason ??= "battle";
+                if (!_seen.Contains(b.System)) o.PauseReason ??= "battle";
                 break;
             case UnitDestroyed u when _battles.TryGetValue(u.System, out var bd):
                 // a unit aboard a ship (a regiment, a special force) is in neither list: whose it was comes from before the day ran
@@ -568,7 +568,7 @@ public sealed partial class GameSession
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail);
-        if (o.PauseReason != "destroyed") { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
+        if (o.PauseReason != "destroyed" && !_seen.Contains(r.System)) { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
     }
 

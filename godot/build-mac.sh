@@ -23,6 +23,9 @@ mkdir -p "$(dirname "$out")"
   && "$GODOT" --headless --path . --import >/dev/null 2>&1 \
   && "$GODOT" --headless --path . --export-release macOS "$work/unsigned.zip" >/dev/null 2>&1)
 (cd "$work" && unzip -q unsigned.zip)
+# our own icon in place of Godot's, before the signature: made from the dots in art/app-icon.json
+[ -f "$work/Praedra.app/Contents/Resources/icon.icns" ] || { echo "the export has no Contents/Resources/icon.icns any more: where does the icon go now?"; exit 1; }
+python3 -I "$here/../tools/app-icon/make-icns.py" "$here/art/app-icon.json" "$work/Praedra.app/Contents/Resources/icon.icns"
 "$RCODESIGN" sign --entitlements-xml-file "$here/mac-entitlements.plist" "$work/Praedra.app" >/dev/null
 rm -f "$out"
 (cd "$work" && zip -qry "$out.tmp" Praedra.app)

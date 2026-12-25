@@ -45,6 +45,8 @@ public sealed class StepOutcome
     /// <summary>A report to show at once (battle, capture), or null.</summary>
     public Message Popup { get; set; }
     public Side? Winner { get; set; }
+    /// <summary>The day stands still before its battles and waits for the player (<see cref="GameSession.Battles"/>); the next call goes on with it.</summary>
+    public bool Waits { get; init; }
 }
 
 /// <summary>
@@ -116,7 +118,7 @@ public sealed partial class GameSession
         Host = host; Player = player; Level = level;
         Opponent = GameBoot.CreateOpponent(host, player == Side.Hand ? Side.Collective : Side.Hand, level);
         Advisor = new Sibyl(host, player);
-        _printed = host.Fog.EventsFor(player).Count;
+        _printed = host.Fog.EventsFor(player).Count; AskForBattles();
         Snapshot();
     }
 
@@ -134,7 +136,7 @@ public sealed partial class GameSession
         new(GameBoot.LoadGame(data, json), player, level);
 
     /// <summary>The core's save plus the battle ruleset header, so Load fights by the same rules.</summary>
-    public string SaveText() => Host.SaveWithSettings();
+    public string SaveText() => Game.Waits ? _morning : Host.SaveWithSettings();
 
     /// <summary>The space battle rules of this game.</summary>
     public Praedra.Core.Battle.BattleRuleset Rules => Host.Battles.Params.Ruleset;
@@ -296,17 +298,28 @@ public sealed partial class GameSession
     /// <summary>One day: the opponent plans, the core steps, the events become messages. The only thing that advances the game.</summary>
     public StepOutcome StepDay()
     {
+        if (_half is { } half) { Game.Step(); return Evening(half.Day, half.FirstEvent, half.Switched, half.Advised); }
         Snapshot();
         int day = Game.Day;
         var switched = new List<string>();
         foreach (var (job, on) in _sibylWanted.OrderBy(kv => kv.Key))
             if (on != Advisor.IsOn(job)) { Advisor.Submit(job, on); switched.Add(on ? $"Sibyl will {SibylJobWords(job)} from tomorrow." : $"Sibyl stops {SibylJobWords(job, ing: true)}."); }
         _sibylWanted.Clear();
-        var advised = HasAdvisor ? Advisor.PlanDay() : Array.Empty<SubmittedOrder>(); // after the player's orders, before the opponent's
+        bool planned = _planned; _planned = false; // a morning that was saved with everybody's orders in it: they are not given twice
+        var advised = HasAdvisor && !planned ? Advisor.PlanDay() : Array.Empty<SubmittedOrder>(); // after the player's orders, before the opponent's
         foreach (var x in advised) _pending[x.Sequence] = "Sibyl's order (" + SibylWords(x.Detail).Text + ")";
-        if (!OpponentIdle) Opponent.PlanDay();
+        if (!OpponentIdle && !planned) Opponent.PlanDay();
         int firstEvent = Game.Events.Count; // this Step's events start here (the list only grows)
+        _morning = Host.Battles.MayWaitToday() ? Morning() : null;
         Game.Step();
+        if (Game.Waits) { _half = (day, firstEvent, switched, advised); return new StepOutcome { Waits = true }; }
+        return Evening(day, firstEvent, switched, advised);
+    }
+
+    /// <summary>The day is over: what happened in it becomes messages.</summary>
+    StepOutcome Evening(int day, int firstEvent, List<string> switched, IReadOnlyList<SubmittedOrder> advised)
+    {
+        _half = null; _morning = _fights = null;
         var outcome = new StepOutcome();
         foreach (var t in switched)
         {
@@ -330,7 +343,7 @@ public sealed partial class GameSession
             var m = new Message(day, $"Sibyl: no upkeep room to send regiments to {rising} (uprising). Free some upkeep, or order them yourself.", rising, MsgKind.Warn) { Cat = MsgCat.Orders, Tag = "Sibyl" };
             Messages.Add(m); outcome.New.Add(m);
         }
-        ReadEvents(outcome);
+        ReadEvents(outcome); _seen.Clear();
         // Every order given before this day was judged in this Step: nothing is "waiting" any more.
         _pending.Clear(); _pendingFleet.Clear(); _pendingInto.Clear(); _plannedMoves.Clear(); PendingHqMove = null; _hqSeq = -1;
         _pendingChar.Clear(); _charOrders.Clear(); _plannedCharMoves.Clear();

@@ -481,6 +481,16 @@ public partial class GameScreen
         }
         body.AddChild(row);
         body.AddChild(Ui.Label("Everything grows together: the map, the text and the panels.", "Hint"));
+        if (S.Rules == Praedra.Core.Battle.BattleRuleset.Space)
+        {
+            body.AddChild(Ui.Section("Ask me before a battle"));
+            var asks = Ui.HBox(6);
+            var one = new ButtonGroup();
+            foreach (var (ask, words, hint) in new[] { (BattleAsk.Always, "Always", "Every battle of your ships."), (BattleAsk.WhenItMatters, "When it matters", "A fair fight, a chase, a leader of yours, your capital or your headquarters, or troop ships that can still run."), (BattleAsk.Never, "Never", "Your Admirals fight them all.") })
+                asks.AddChild(Ui.Chip(words, () => { UiSettings.AskBattles = ask; UiSettings.Save(); }, hint, ask == UiSettings.AskBattles, one));
+            body.AddChild(asks);
+            body.AddChild(Ui.Label("The day stops, and you fight it yourself or let your Admiral do it.", "Hint"));
+        }
         body.AddChild(Ui.Section("Stop the clock when"));
         void Check(string text, bool value, Action<bool> set)
         {

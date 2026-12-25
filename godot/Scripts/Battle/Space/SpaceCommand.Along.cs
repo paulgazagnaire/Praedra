@@ -16,7 +16,7 @@ public partial class SpaceCommand
     int _runner = -1, _hunter = -1; float _pairAt = -99, _runnerSeen = -99;
 
     /// <summary>The view goes with the chase by itself; the player has taken it and may give it back.</summary>
-    public bool GoesAlong => Chase != null && !Watching && _ours; public bool CanFollow => Chase != null && !Watching && !_ours && !Over && !Opening;
+    public bool GoesAlong => Chased && !Watching && _ours; public bool CanFollow => Chased && !Watching && !_ours && !Over && !Opening;
     /// <summary>For the check: whom it keeps in the picture.</summary>
     public (int Runner, int Hunter) Pair => (_runner, _hunter); public (bool Both, bool Clear, float Across) AlongCan => _alongCan; (bool Both, bool Clear, float Across) _alongCan; /* one picture can hold both, and clear of what is written; how wide it wants to be */ public bool LastsNow => _runner >= 0 && (float.IsFinite(JumpsIn(_runner)) || _clock > _runnerSeen); // it jumps, or is gone: the picture is the runner's alone
 
@@ -102,7 +102,7 @@ public partial class SpaceCommand
     }
 
     const float FollowWide = 84, FollowHigh = 24; /// <summary>The key that gives the view back, unless a chosen ship has a field, which has the same one.</summary>
-    bool FollowKey => Chase != null && !Watching && !_chosen.Any(i => _view.Ship(i)?.Class.HasField == true);
+    bool FollowKey => Chased && !Watching && !_chosen.Any(i => _view.Ship(i)?.Class.HasField == true);
     /// <summary>Under the clock, as long as the view stands where the player has left it; returns how much room it took.</summary>
     float WriteFollow(SpacePane p, float mid, float y)
     {

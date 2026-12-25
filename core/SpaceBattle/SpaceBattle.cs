@@ -132,6 +132,9 @@ public sealed partial class SpaceShip
     internal int LastHit = int.MinValue / 2;
     /// <summary>Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     internal bool StaysQuiet;
+    internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
+    internal bool Torn;             // that one has come
+    internal Motion Rest;           // where it comes to rest when it is destroyed. rule: m7-space-battle §33.5
     internal long EngineBite;       // CIWS damage at its engines since the last engine hit from it. rule: m7-space-battle §12.10
     internal long HullSinceRoll;    // hull lost since the last roll for a system. rule: m7-space-battle §12.8
     internal GunState[] Guns = Array.Empty<GunState>();

@@ -17,6 +17,8 @@ public sealed record SpacePlace
     /// <summary>The worn stones of the target pictures; and the bodies of all other places.</summary>
     public IReadOnlyList<SpaceRocks.Rock> Rocks { get; init; } = []; public IReadOnlyList<SpaceBody> Bodies { get; init; } = []; public IReadOnlyList<StrewnLook> Strewn { get; init; } = [];
     public IReadOnlyList<CloudLook> Clouds { get; init; } = [];
+    /// <summary>What earlier battles left here (order 108). It is no part of what is worked out once for a place.</summary>
+    public IReadOnlyList<WreckLook> Wrecks { get; init; } = [];
     public SunLook Sun { get; init; } = new();
     /// <summary>The player sees it from another side: so many degrees it is turned to the right for its system (0, 90, 180, 270). Rocks, clouds and gas are drawn as ever and he comes from the other side; but sun, planets, far sky and
     /// everything else that lies behind the field goes with him, so that the light and the planet are for every player what they were made for. rule: 78-the-campaign-fights §The rules 11</summary>
@@ -62,7 +64,7 @@ public sealed record SpacePlace
     /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles. A place with bodies of its own is drawn by its class.</summary>
     public static SpacePlace Of(SpaceLog log)
     {
-        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun.Over(SpaceLog.Lies), Lies = SpaceLog.Lies, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius };
+        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun.Over(SpaceLog.Lies), Lies = SpaceLog.Lies, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius, Wrecks = log.Wrecks };
         if (log.Gas.Count > 8) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw 8: a cloud nobody sees would hide ships without a sign");
         if (map.Id != SpaceMap.First) return place;
         foreach (var (size, round, look) in log.Rocks)
