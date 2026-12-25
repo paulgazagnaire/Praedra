@@ -16,4 +16,6 @@ cd "$here"; dotnet build -v q --nologo PraedraViewer.csproj -p:RestoreAdditional
 # started from another folder and with an empty home, as on a machine that has never seen the project
 cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
 grep -E '^(ok|no) ' "$pictures/log.txt" || true; XDG_DATA_HOME="$work/home" GAME="$work/game/Praedra.x86_64" "$here/check-places.sh" "$pictures/places" || code=1; if grep -q "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/log.txt"; then grep -m5 "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/log.txt"; code=1; fi
+# what the engine itself complains about (a machine without sound is no fault)
+if grep -h '^ERROR' "$pictures/log.txt" "$pictures"/places/*.txt | grep -v '"status < 0"' | sort | uniq -c | head -5 | grep .; then code=1; fi
 exit $code

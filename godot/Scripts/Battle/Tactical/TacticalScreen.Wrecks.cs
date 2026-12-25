@@ -259,7 +259,7 @@ public partial class TacticalScreen
             }
             var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
             a[(int)Mesh.ArrayType.Vertex] = vv; a[(int)Mesh.ArrayType.Color] = cc;
-            var am = new ArrayMesh(); am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            var am = new ArrayMesh(); am.Fill(Mesh.PrimitiveType.Triangles, a);
             am.SurfaceSetMaterial(0, Charred);
             meshes.Add(am);
         }

@@ -196,7 +196,7 @@ public partial class TacticalScreen
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = _rv.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = _rc.ToArray();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        mesh.Fill(Mesh.PrimitiveType.Triangles, arrays);
     }
 
     // ---------------------------------------------------------------- damage on the ground
