@@ -59,9 +59,14 @@ public sealed record SpaceChoice
     public int Attacker => Comes switch { Role.Defend => 1 - Side, Role.Attack => Side, _ => -1 };
     public bool Ready => Fleets.All(f => f.Ships.Length > 0);
 
+    /// <summary>How the place is turned for the player at this battle's system: as the list says for who defends there, and from the other side when he attacks. A place's own world and a fight of the list stay as they were made. rule: 78-the-campaign-fights §The rules 10 and 11</summary>
+    public int Lies(ImmutableSortedDictionary<string, Rules.SystemPlace> of) => Fight == Own && Over != "" && of.TryGetValue(Over, out var at) && at.Place == Place ? (Comes == Role.Attack ? at.FromTheOtherSide() : at).Turned : 0;
+    /// <summary>The place as this battle finds it.</summary>
+    public Rules.SpaceGround Ground(string design) => Rules.SpaceGround.Load(design, Place).Turned(Lies(Rules.SystemPlaces.Load(design)), false);
+
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start, Admirals)
-        : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
+        : Rules.SpaceScene.Of(Ground(design), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
     /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
